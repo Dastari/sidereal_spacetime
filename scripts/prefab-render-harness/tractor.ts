@@ -146,8 +146,8 @@ async function main() {
     fixed: View | null = null;
   const views = {
     wide: look(27, -1, 0, 26, 0.32, -Math.PI / 2),
-    near: look(31, 6, 1, 15, 0.5, -Math.PI / 2),
-    bow: look(34, -5, 1, 17, 0.5, -Math.PI / 2),
+    near: look(28, 5, 1, 16, 0.5, -Math.PI / 2),
+    bow: look(30, -4, 1, 19, 0.5, -Math.PI / 2),
     door: look(14, -13, 1.5, 8.5, 0.86, 0),
     hold: look(11, -8, 1, 6.2, 0.62, 0, true),
   };
@@ -348,8 +348,21 @@ async function main() {
       });
     },
   });
+  let drawsBefore = 0;
   page.__tractor = {
     frames,
+    /** Draws of the last picture, and those of the projector and of the beam in it. */
+    cost() {
+      const active = scene.getActiveMeshes(),
+        names: string[] = [];
+      for (let i = 0; i < active.length; i++) names.push(active.data[i]!.name);
+      return {
+        draws: drawsBefore,
+        active: names.length,
+        projector: names.filter((n) => /tractor-projector/.test(n)),
+        beam: names.filter((n) => /weapon|feel|tractor-eff/.test(n)),
+      };
+    },
     views,
     look,
     times: {
@@ -383,6 +396,14 @@ async function main() {
     },
   };
   show();
+  const counter = (
+    scene!.getEngine() as unknown as { _drawCalls: { current: number } }
+  )._drawCalls;
+  let total = counter.current;
+  scene!.onBeforeRenderObservable.add(() => (total = counter.current));
+  scene!.onAfterRenderObservable.add(
+    () => (drawsBefore = counter.current - total),
+  );
   await scene!.whenReadyAsync();
   await frames(4);
   page.__ready = true;

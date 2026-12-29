@@ -87,6 +87,7 @@ export function createTractor(scene: Scene, changed: () => void) {
     out = new Vector3(),
     along = new Vector3(),
     point = new Vector3(),
+    side = new Vector3(),
     up = new Vector3(0, 1, 0),
     moment = { from, to: point } as BeamMoment;
   let batch: FeelBatch | undefined,
@@ -218,7 +219,12 @@ export function createTractor(scene: Scene, changed: () => void) {
     draw(
       ship: (id: string) => TransformNode | undefined,
       pixelsPerM: number,
-      look: { plain: boolean; detail: number },
+      look: {
+        plain: boolean;
+        detail: number;
+        /** The ship whose roof is open for a look inside. */
+        open?: string;
+      },
     ) {
       const scale = Math.min(2.2, Math.max(1, 15 / (pixelsPerM || 15))),
         tint = state.tint ?? TRACTOR_BLUE,
@@ -233,9 +239,18 @@ export function createTractor(scene: Scene, changed: () => void) {
           grip = smooth((one.on - REACH_S) / GRIP_S),
           passed =
             load.phase === "inside" ? 1 - smooth(one.inside / GONE_S) : 1;
+        const { door } = load,
+          last = load.points[load.points.length - 1]!.s,
+          left = load.phase === "approach" ? last - one.since : 0,
+          hands = !door
+            ? 0
+            : load.phase === "inside"
+              ? 1 - smooth((one.inside - last - 0.1) / 0.5)
+              : smooth((HANDS_S - left) / 0.7),
+          open = look.open === load.shipId;
         Object.assign(moment, {
           ...{ to: one.place, loadM: LOAD_M, seed: one.seed, tint, design },
-          ...{ plain: look.plain, detail: look.detail },
+          ...{ plain: look.plain, detail: look.detail, lines: true, veil: 0 },
         });
         if (tool.muzzle && passed > 0 && load.mountId) {
           moment.from = tool.muzzle;
@@ -243,32 +258,50 @@ export function createTractor(scene: Scene, changed: () => void) {
           moment.grip = grip;
           moment.power = passed * gone;
           moment.size = 1;
+          moment.holds = 1 - hands;
           moment.arch =
             Math.min(3.2, 0.07 * Vector3.Distance(tool.muzzle, one.place)) +
             0.35;
+          if (open && tool.foot && door) {
+            onShip(door.x, door.y, 0, along);
+            moment.veil =
+              1 + Math.hypot(along.x - tool.foot.x, along.z - tool.foot.z);
+          }
           beam.draw(moment, time, scale);
           // Its light on the roof about the projector.
-          if (tool.foot) {
+          if (tool.foot && !open) {
             out.set(tool.foot.x, tool.foot.y + 0.12, tool.foot.z);
-            beam.patch(out, up, 4.2, tint, 0.5 * passed * gone * reach);
+            beam.patch(out, up, 4.2, tint, 0.32 * passed * gone * reach);
           }
         }
-        const { door } = load;
-        if (!door) continue;
-        const last = load.points[load.points.length - 1]!.s,
-          since = load.phase === "inside" ? one.inside : -1,
-          left = load.phase === "approach" ? last - one.since : 0,
-          hands =
-            load.phase === "inside"
-              ? 1 - smooth((since - last - 0.1) / 0.5)
-              : smooth((HANDS_S - left) / 0.7),
-          power = hands * gone;
-        if (power <= 0.01) continue;
-        // Two small heads on the inside of the frame take it over.
+        const power = hands * gone;
+        if (!door || power <= 0.01) continue;
+        moment.veil = 0;
+        moment.reach = clamp(hands * 1.6);
+        moment.grip = smooth((hands - 0.5) * 2);
+        // One grip, along the way through the door.
+        onShip(
+          ...([one.at.x + door.nx * 3, one.at.y + door.ny * 3] as const),
+          ...([one.at.h, along] as const),
+        );
+        moment.from = along;
+        moment.lines = false;
+        moment.holds = 1;
+        moment.power = power;
+        moment.size = 0.75;
+        moment.arch = 0;
+        beam.draw(moment, time, scale);
+        // Two small heads on the inside of the frame hold it by its sides.
         const tx = -door.ny,
           ty = door.nx,
           half = door.wide / 2 - 0.1;
-        out.set(0, 0, 0);
+        moment.lines = true;
+        moment.holds = 0;
+        moment.size = 0.5;
+        moment.arch = 0.1;
+        moment.detail = look.detail * 0.5;
+        moment.loadM = 0.4;
+        moment.to = side;
         for (const s of [-1, 1]) {
           onShip(
             ...([door.x + tx * half * s - door.nx * 0.45] as const),
@@ -277,18 +310,12 @@ export function createTractor(scene: Scene, changed: () => void) {
             along,
           );
           emitter(along);
-          moment.from = along;
-          moment.reach = clamp(hands * 1.6);
-          moment.grip = smooth((hands - 0.5) * 2);
+          along.subtractToRef(one.place, side);
+          side.normalize().scaleInPlace(0.8).addInPlace(one.place);
           moment.power = power * 0.85;
-          moment.size = 0.5;
-          moment.arch = 0.12;
           moment.seed = one.seed + s;
-          moment.detail = look.detail * 0.55;
-          moment.loadM = LOAD_M * 0.92;
           beam.draw(moment, time, scale);
         }
-        moment.detail = look.detail;
         // The sill and the frame are lit while it goes through.
         const near = Math.exp(
           -(Math.hypot(one.at.x - door.x, one.at.y - door.y) ** 2) / 14,
@@ -306,7 +333,7 @@ export function createTractor(scene: Scene, changed: () => void) {
         const tool = tools.find(
           (t) => t.shipId === shipId && t.mountId === mountId,
         );
-        if (!tool?.foot || !tool.muzzle) continue;
+        if (!tool?.foot || !tool.muzzle || look.open === shipId) continue;
         head(tool, lamp, !!marked, tint, scale, look.plain);
       }
       const drawn = batch?.flush(time),

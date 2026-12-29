@@ -661,6 +661,8 @@ export function createFeelBatch(
       hot: number,
       power: number,
     ) {
+      // The stronger end last: its share is 1, and the other end is never whiter than white.
+      if (a.strong > b.strong) [a, b] = [b, a];
       if (!(b.strong > 0)) return;
       this.soft(
         Shape.Ribbon,

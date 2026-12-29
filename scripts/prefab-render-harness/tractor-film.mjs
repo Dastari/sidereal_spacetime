@@ -98,7 +98,12 @@ try {
         `(async () => { __tractor.camera = ${camera ? `__tractor.look(...${JSON.stringify(camera)})` : "null"}; await __tractor.jump(${t}); await __tractor.frames(2); })()`,
       );
       await shoot(name);
-      console.log(name, Date.now() - begun, "ms");
+      console.log(
+        name,
+        Date.now() - begun,
+        "ms",
+        await run("JSON.stringify(__tractor.cost())"),
+      );
     }
   else {
     const first = Math.round(Number(option("from", 0)) * fps),

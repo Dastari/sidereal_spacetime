@@ -5114,6 +5114,7 @@ async function buildWorld(
     tractor?.draw(shipNode, pixelsPerM(), {
       plain: !!state.reducedMotion,
       detail: plainMining && !state.reducedMotion ? 0 : 1,
+      open: state.interior && vesselPresented ? state.mountShipId : undefined,
     });
     if (lightLamps(bodies, dt, frameStarted / 1000)) {
       flightActiveSet.invalidate();
