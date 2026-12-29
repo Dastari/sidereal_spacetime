@@ -52,6 +52,8 @@ import {
   evaReleaseReason,
   evaStaysAtStation,
   evaWorldContact,
+  evaBodyBlocked,
+  worldToShip,
   evaSolids,
   type EvaFreeState,
   type P2,
@@ -1878,6 +1880,40 @@ function meetShip(
   );
 }
 
+/** A station's nearest exit can be inside a berthed ship. Only resolve
+ * door access for ships that actually stand in the way of the correction. */
+function meetStation(
+  ctx: Context,
+  actor: CharacterRow,
+  body: EvaRow,
+  state: EvaFreeState,
+  ships: ReturnType<typeof nearbyShips>,
+) {
+  let openings: Map<string, Set<string>> | undefined;
+  return stationContact(
+    ctx.db,
+    actor.owner,
+    body.systemId,
+    state,
+    body,
+    (x, y) =>
+      ships.some(({ motion, model }) => {
+        if (
+          Math.hypot(x - motion.x, y - motion.y) >
+          model.radiusM + EVA.bodyRadiusM
+        )
+          return false;
+        openings ??= new Map();
+        let open = openings.get(motion.shipId);
+        if (!open) {
+          open = passableEntries(ctx, actor, motion.shipId);
+          openings.set(motion.shipId, open);
+        }
+        return evaBodyBlocked(model, worldToShip(poseOf(motion), [x, y]), open);
+      }),
+  );
+}
+
 function stepLocal(
   ctx: Context,
   actor: CharacterRow,
@@ -1982,7 +2018,7 @@ function stepLocal(
   const rocks = rocksAround(ctx.db, body.systemId, worldState);
   for (const wall of [
     rockContact(ctx.db, rocks, worldState),
-    stationContact(ctx.db, actor.owner, body.systemId, worldState, body),
+    meetStation(ctx, actor, body, worldState, ships),
   ]) {
     if (!wall) continue;
     worldState = { ...worldState, ...wall.body };
@@ -2153,7 +2189,7 @@ function stepFree(
   }
   for (const wall of [
     rockContact(ctx.db, rocks, state),
-    stationContact(ctx.db, actor.owner, body.systemId, state, body),
+    meetStation(ctx, actor, body, state, ships),
   ]) {
     if (!wall) continue;
     state = wall.body;
