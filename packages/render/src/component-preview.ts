@@ -11,6 +11,7 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import type { Color3 } from "@babylonjs/core/Maths/math.color";
 import { facePrint } from "./component-print";
+import { surfaceOf } from "./surface/open-surfaces";
 
 export interface SelectedPiece {
   mesh: Mesh;
@@ -177,12 +178,16 @@ export function selectionPose(
       // where the window may not show a picture.
       for (const source of sources) source.load?.();
       // Babylon still owns the source buffers. Transfer only private copies.
-      return sources.map(({ mesh, p, vertices, paint, uv }) => ({
-        points: new Float32Array(p),
-        indices: new Uint32Array(vertices),
-        paint: paint ? { data: paint.slice() } : copyAttribute(mesh, "color"),
-        uv: uv ? copyAttribute(mesh, uv) : undefined,
-      }));
+      return sources.map(({ mesh, p, vertices, paint, uv }) => {
+        const surface = surfaceOf(mesh),
+          own = paint?.slice() ?? surface?.ship.paintOf(surface);
+        return {
+          points: new Float32Array(p),
+          indices: new Uint32Array(vertices),
+          paint: own ? { data: own } : copyAttribute(mesh, "color"),
+          uv: uv ? copyAttribute(mesh, uv) : undefined,
+        };
+      });
     },
     frame() {
       return sources.map(({ local, tint }) => ({ matrix: local.m, tint }));

@@ -1,3 +1,4 @@
+import { openGaps } from "./surface-damage-tables";
 /**
  * Shots that are heard on a station (#951). A shot leaves a mark: here was a
  * bang, and it carries this far. Who hears it goes or turns there. Nothing says
@@ -106,20 +107,33 @@ export function forgetBangs(ctx: Context, stationId: string) {
       ctx.db.stationNotice.id.delete(row.id);
 }
 
-const nets = new WeakMap<CompiledStation, SoundPaths>();
+const nets = new WeakMap<CompiledStation, Map<string, SoundPaths>>();
+function hearingNet(ctx: Context, stationId: string, station: CompiledStation) {
+  const broken = openGaps(ctx.db, stationId)
+    .map((g) => g.edgeId)
+    .sort();
+  const key = JSON.stringify(broken);
+  let known = nets.get(station);
+  if (!known) nets.set(station, (known = new Map()));
+  const cached = known.get(key);
+  if (cached) return cached;
+  // Layouts are shared by several stations. Bound the remembered combinations.
+  if (known.size >= 8) known.delete(known.keys().next().value!);
+  const net = createSoundPaths(stationSoundPlan(station, new Set(broken)));
+  known.set(key, net);
+  return net;
+}
 /** Whether somebody at a place hears a bang, by the way sound takes through the
  * rooms as the doors are now. */
 export function hears(ctx: Context, stationId: string) {
   const station = stationStructureOf(ctx, stationId);
-  let doors: ReadonlySet<string> | undefined;
+  let doors: ReadonlySet<string> | undefined, net: SoundPaths | undefined;
   return (bang: Heard, at: { deck: number; x: number; y: number }) => {
     // The way round is never shorter than the straight one.
     if (!station || Math.hypot(at.x - bang.x, at.y - bang.y) > bang.metres)
       return false;
-    let net = nets.get(station);
-    if (!net)
-      nets.set(station, (net = createSoundPaths(stationSoundPlan(station))));
     const open = (doors ??= stationPassages(ctx, stationId).doors);
+    net ??= hearingNet(ctx, stationId, station);
     net.listen(bang, ({ id }) => (open.has(id) ? 0 : 1));
     const way = net.from(at.x, at.y, at.deck);
     return !!way && heardM(way) <= bang.metres;

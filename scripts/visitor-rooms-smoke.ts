@@ -263,7 +263,7 @@ export async function visitorRoomsSmoke(options: {
       [{ name: unseen.label.toUpperCase() }],
       "only the real room name",
     );
-    await visitorRepairSmoke(host.c, spy, shipId, write, wait);
+    await visitorRepairSmoke(host.c, spy, shipId, options);
     await wait(
       () => !spy.db.ownFireAlarms.count(),
       "leaving ends alarms without resubscribing",

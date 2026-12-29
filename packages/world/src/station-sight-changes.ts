@@ -1,3 +1,4 @@
+import { openGaps } from "./surface-damage-tables";
 /**
  * What opens or shuts a way that people on a station see through (#1882). Views read only the
  * remembered row of a person (`station_sight`), so whatever changes sight must renew those rows in
@@ -41,7 +42,13 @@ const openTube = (claim: Claim) =>
  * for feet. */
 export function openForSight(
   db: Partial<
-    Pick<ReadDb, "stationDoorState" | "stationBerthClaim" | "stationHatch">
+    Pick<
+      ReadDb,
+      | "stationDoorState"
+      | "stationBerthClaim"
+      | "stationHatch"
+      | "surfaceDamage"
+    >
   >,
   stationId: string,
   station: CompiledStation,
@@ -60,6 +67,12 @@ export function openForSight(
   }
   for (const row of db.stationHatch?.by_station.filter(stationId) ?? [])
     if (row.phase === "open" && !held.has(row.berthId)) open.add(row.berthId);
+  for (const gap of openGaps(db, stationId)) {
+    // Station sight caches and earshot use the opening id. The portal rule also needs
+    // to distinguish a broken pane from an ordinary glazed door.
+    open.add(gap.edgeId);
+    open.add("pane:" + gap.edgeId);
+  }
   return open;
 }
 
