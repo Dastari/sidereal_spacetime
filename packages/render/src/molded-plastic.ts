@@ -432,6 +432,8 @@ export interface MoldedFinishOptions {
   studio?: boolean;
   /** Override the clear-coat quality switch for this call. */
   clearCoat?: boolean;
+  /** `false`: the shader of this material keeps narrow highlights calm by itself (surface-plugin.ts). */
+  specularAA?: boolean;
 }
 
 /**
@@ -542,7 +544,7 @@ export function applySurfaceFinish(
     material.clearCoat.indexOfRefraction = 1.5;
   } else material.clearCoat.isEnabled = false;
   // Specular anti-aliasing keeps the narrow bevel highlights from sparkling at distance.
-  material.enableSpecularAntiAliasing = true;
+  material.enableSpecularAntiAliasing = options.specularAA ?? true;
   material.imageProcessingConfiguration = moldedImageProcessing(scene);
   const studio =
     options.studio === false ? undefined : moldedStudioEnvironment(scene);
