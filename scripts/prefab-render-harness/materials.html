@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>
+      One material system: old beside new (proposal, not for release)
+    </title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #120a24;
+      }
+      canvas {
+        display: block;
+      }
+      .label,
+      #hud {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="labels"></div>
+    <div id="hud"></div>
+    <script type="module" src="./materials.ts"></script>
+  </body>
+</html>
