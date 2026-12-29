@@ -10,6 +10,7 @@ import {
 } from "spacetimedb/server";
 import type { Identity } from "spacetimedb";
 import type world from "./index";
+import { ownerPresenceChanged } from "./construction-passenger-session";
 import { syncGameReadAccess } from "./game-read-access";
 import { rightsOf } from "./developer-safety";
 import { resolveShipOperator } from "./ship-operator";
@@ -151,8 +152,10 @@ function admitProofs(ctx: Context, owner: Identity) {
       proof.expiresMicros > ctx.timestamp.microsSinceUnixEpoch &&
       ctx.db.connectionPresence.connectionId.find(proof.connectionId) &&
       !ctx.db.retiredIdentity.source.find(owner)
-    )
+    ) {
       ctx.db.authSession.insert({ ...proof, game: true });
+      ownerPresenceChanged(ctx, owner, true);
+    }
   }
   syncGameReadAccess(ctx.db, owner);
 }

@@ -1,3 +1,7 @@
+import {
+  freshPassengerGrantId,
+  NO_TRIP_DEADLINE,
+} from "./construction-passenger-session";
 import { SHIP_RIGHT, validShipRights } from "@sidereal/sim/passenger-admission";
 import {
   constructionPilotRepository,
@@ -222,7 +226,7 @@ function issuePass(
     if (old.granteeId === g.id)
       throw new SenderError("Revoke the existing passenger admission first");
   }
-  const id = ctx.newUuidV4().toString();
+  const id = freshPassengerGrantId(ctx);
   ctx.db.constructionPassengerGrant.insert({
     id,
     shipId: i.id,
@@ -236,7 +240,7 @@ function issuePass(
     endWithOwner: args.endWithOwner ?? false,
     accepted: false,
     expiresMicros: args.rights
-      ? 0xffffffffffffffffn
+      ? NO_TRIP_DEADLINE
       : ctx.timestamp.microsSinceUnixEpoch +
         BigInt(args.durationSeconds) * 1_000_000n,
     revision: 1n,
@@ -376,7 +380,7 @@ export function setShipRights(
     oneVisit: args.oneVisit,
     endWithOwner: args.endWithOwner,
     accepted: aboard || g.accepted,
-    expiresMicros: 0xffffffffffffffffn,
+    expiresMicros: NO_TRIP_DEADLINE,
     revision,
   });
   receipt(ctx, op, g.id, revision);
@@ -774,6 +778,36 @@ function freeSeat(ctx: Context, v: Visit) {
   if (ctx.db.couchSeat.characterId.find(v.characterId))
     releaseConstructionSeat(ctx, v.characterId, "grant-loss");
 }
+/** Recheck the current pass on entry, before the next expiry tick. A jump
+ * moves the whole admission, including a disconnected passenger. A refit or
+ * another crew member can still have occupied the old standing point. */
+export function resumePassenger(ctx: Context, characterId: string) {
+  const { db } = ctx;
+  const v = db.constructionPassengerVisit.characterId.find(characterId);
+  if (!v) return;
+  if (
+    !acceptedPassengerAccess(
+      ctx,
+      characterId,
+      ctx.timestamp.microsSinceUnixEpoch,
+    ).walkDeck
+  )
+    return recover(ctx, v);
+  const a = db.character.id.find(characterId)!,
+    i = db.constructionInstance.id.find(v.shipId)!,
+    d = db.constructionDeck.id.find(v.deckId)!,
+    location = db.constructionLocation.characterId.find(characterId)!;
+  const spot =
+    freeDeckSpot(ctx, a, i, d, location, [a.localX, a.localY]) ??
+    freeDeckSpot(ctx, a, i, d, location, [i.spawnX, i.spawnY]);
+  if (!spot) return recover(ctx, v);
+  if (spot.x !== a.localX || spot.y !== a.localY)
+    commitFlightCharacter(
+      ctx,
+      { ...a, localX: spot.x, localY: spot.y, sprinting: false },
+      (row) => saveCharacter(ctx, row),
+    );
+}
 function recover(ctx: Context, v: Visit) {
   freeSeat(ctx, v);
   if (settlePassengerAshore(ctx, v.characterId)) return;
@@ -796,15 +830,9 @@ function recover(ctx: Context, v: Visit) {
   // Mutation failures propagate so the reducer transaction rolls back.
   commit();
 }
-/** The last game connection closed. Only explicitly linked visits and
- * pending offers end here. A standing pass survives both sign-outs. */
+/** Explicit owner sign-out only. A guest's disconnect releases their
+ * controls through clearOwner, but leaves their place aboard intact. */
 export function endOwnerVisits(ctx: Context) {
-  // Return a signing-out passenger before their session disappears. A fast
-  // reconnect must never see a stale deck or wait for the recovery sweep.
-  for (const visit of [
-    ...ctx.db.constructionPassengerVisit.by_owner.filter(ctx.sender),
-  ])
-    recover(ctx, visit);
   for (const g of [
     ...ctx.db.constructionPassengerGrant.by_owner.filter(ctx.sender),
   ]) {
@@ -859,11 +887,12 @@ export function expireShipPassengers(ctx: Context) {
       (!g ||
         g.revision !== v.grantRevision ||
         v.recoveryReason ||
-        !acceptedPassengerAccess(
-          { ...ctx, sender: v.owner },
-          v.characterId,
-          now,
-        ).walkDeck) &&
+        (ctx.db.character.id.find(v.characterId)?.connected !== false &&
+          !acceptedPassengerAccess(
+            { ...ctx, sender: v.owner },
+            v.characterId,
+            now,
+          ).walkDeck)) &&
       v.retryAfterMicros <= now
     ) {
       recover(ctx, v);

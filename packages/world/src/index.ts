@@ -1951,7 +1951,7 @@ function leaveGame(ctx: StepContext, logout: boolean) {
   trials.dropDraftFlight(ctx);
   inputControl.disconnectInputControl(ctx);
   if (lastDisconnected(ctx, logout)) {
-    passengers.endOwnerVisits(ctx);
+    if (logout) passengers.endOwnerVisits(ctx);
     const actor = activeCharacterFor(ctx.db, ctx.sender);
     if (actor?.connected) shipBuildQueueOps.pauseHandWork(ctx, actor);
     trades.leaveTrade(ctx);

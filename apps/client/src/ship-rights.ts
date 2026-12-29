@@ -309,7 +309,7 @@ export function openShipRights(
           id: "rights-end-with-owner",
           label: "End when I sign out",
           description: p.endWithOwner
-            ? "Returns them to their own ship."
+            ? "A brief outage keeps the trip open."
             : "They can finish the trip without you.",
           on: p.endWithOwner,
           disabled: pending,

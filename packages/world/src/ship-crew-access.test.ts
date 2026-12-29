@@ -21,7 +21,11 @@ import {
   type TestSession,
   type WorldTestContext,
 } from "./module-test-harness";
-import { FED_WAYFARER_PLAN_PIN, FED_BASTION_PIN } from "./prefab-ship-pins";
+import {
+  FED_WAYFARER_PLAN_PIN,
+  FED_BASTION_PIN,
+  REGISTERED_PREFAB_PINS,
+} from "./prefab-ship-pins";
 import { saveFuel, tanksOf } from "./ship-running";
 import { saveShipMotion } from "./ship-place";
 import { show, watched } from "./view-scenario-test-support";
@@ -932,28 +936,223 @@ test("only the owner delegates, each right stands alone, and a revoked pilot sto
   ]).toHaveLength(0);
 });
 
+test("same first UUID and operation ID from different owners produce independent replayable invitations", () => {
+  const w = createWorldTestContext(),
+    db = w.harness.db as any;
+  w.configureStarterPrefab();
+  const first = w.connectDevPlayer("first"),
+    second = w.connectDevPlayer("second"),
+    visitor = w.connectDevPlayer("visitor");
+  const one = w.enterPlayer(first, "First"),
+    two = w.enterPlayer(second, "Second"),
+    guest = w.enterPlayer(visitor, "Visitor");
+  w.stepWorldTicks(2);
+  for (const [user, shipId] of [
+    [first, one.shipId],
+    [second, two.shipId],
+  ] as const) {
+    for (let replay = 0; replay < 2; replay++) {
+      w.harness.withReducerTx(user.auth, (ctx: any) => {
+        let draw = 0;
+        const simultaneous = new Proxy(ctx, {
+          get: (context, key) =>
+            key === "newUuidV4" ? () => `same-seed-${++draw}` : context[key],
+        });
+        worldModule.grantShipPassenger(simultaneous, {
+          shipId,
+          granteeId: guest.characterId,
+          expectedInstanceRevision:
+            ctx.db.constructionInstance.id.find(shipId).revision,
+          expectedFlightRevision:
+            ctx.db.constructionFlightBinding.shipId.find(shipId).revision,
+          durationSeconds: 600,
+          operationId: "same-op",
+        });
+      });
+    }
+    const receipt = db.constructionPassengerReceipt.id.find(
+      JSON.stringify([user.identity.toHexString(), "same-op"]),
+    );
+    expect(db.constructionPassengerGrant.id.find(receipt.resultId).shipId).toBe(
+      shipId,
+    );
+  }
+  expect(
+    [...db.constructionPassengerGrant.iter()].map((g) => g.id).sort(),
+  ).toEqual(["same-seed-1", "same-seed-2"]);
+});
+
+function tripAboard(
+  rights: number,
+  endWithOwner: boolean,
+  pin?: Parameters<typeof guestAboard>[0],
+) {
+  const party = guestAboard(pin);
+  const { db, guest, owner, theirs, shipId, run } = party;
+  const id = theirs.characterId,
+    [original] = db.constructionPassengerGrant.by_grantee.filter(
+      guest.identity,
+    );
+  expect(
+    run(owner.auth, (ctx) =>
+      worldModule.setShipRights(ctx, {
+        shipId,
+        granteeId: id,
+        grantId: original.id,
+        expectedRevision: original.revision,
+        rights,
+        oneVisit: true,
+        endWithOwner,
+        operationId: "trip",
+      }),
+    ),
+  ).toBe("");
+  return {
+    ...party,
+    id,
+    pass: db.constructionPassengerGrant.id.find(original.id),
+  };
+}
+
+test.each(["in flight", "after a jump", "when the old spot is occupied"])(
+  "a guest can reload %s, with no stale helm",
+  (scenario) => {
+    const { db, w, owner, guest, shipId, run, mine, id, pass } = tripAboard(
+      SHIP_ROLES.Pilot,
+      true,
+    );
+    const seat = db.station.shipId.find(shipId);
+    if (scenario === "in flight") {
+      expect(
+        run(guest.auth, (ctx) => {
+          worldModule.claimInputControl(ctx, {});
+          saveCharacter(ctx, {
+            ...ctx.db.character.id.find(id),
+            localX: seat.localX,
+            localY: seat.localY,
+          });
+        }),
+      ).toBe("");
+      w.stepWorldTicks(2);
+      expect(
+        run(guest.auth, (ctx) =>
+          worldModule.enterAuthoredPilot(ctx, {
+            stationId: seat.id,
+            expectedStationRevision:
+              ctx.db.constructionFlightBinding.shipId.find(shipId).revision,
+            operationId: "fly",
+          }),
+        ),
+      ).toBe("");
+      expect(db.station.shipId.find(shipId).occupantId).toBe(id);
+      w.harness.withReducerTx(w.operatorAuth, (ctx) =>
+        saveShipMotion(ctx.db, {
+          ...ctx.db.shipWorldMotion.shipId.find(shipId)!,
+          vx: 15,
+        }),
+      );
+    }
+    const deckId = db.constructionLocation.characterId.find(id).deckId;
+    w.disconnectPlayer(guest);
+    const { localX, localY } = db.character.id.find(id);
+    expect(db.station.shipId.find(shipId).occupantId).not.toBe(id);
+    expect(db.constructionPilotSeat.characterId.find(id)).toBeFalsy();
+    expect(
+      mayAboard(w.harness.viewContext(guest.auth), id, shipId, "fly"),
+    ).toBe(false);
+    w.disconnectPlayer(owner);
+    w.advanceMicros(30_000_000n);
+    w.stepWorldTicks(7);
+    const back = w.reconnectDevPlayer(owner);
+    w.enterPlayer(back, "Owner");
+    w.advanceMicros(181_000_000n);
+    w.stepWorldTicks(7);
+    if (scenario === "after a jump")
+      w.harness.withReducerTx(w.operatorAuth, (ctx) =>
+        relocateShip(
+          ctx as any,
+          shipId,
+          "away",
+          { x: 100, y: 100, heading: 0 },
+          0,
+        ),
+      );
+    if (scenario === "when the old spot is occupied")
+      expect(
+        run(back.auth, (ctx) =>
+          saveCharacter(ctx, {
+            ...ctx.db.character.id.find(mine.characterId),
+            localX,
+            localY,
+          }),
+        ),
+      ).toBe("");
+    const again = w.reconnectDevPlayer(guest);
+    w.enterPlayer(again, "Guest");
+    expect(db.character.id.find(id)).toMatchObject({ shipId, connected: true });
+    expect(db.constructionLocation.characterId.find(id).deckId).toBe(deckId);
+    expect(db.constructionPassengerVisit.characterId.find(id).grantId).toBe(
+      pass.id,
+    );
+    expect(db.constructionPilotSeat.characterId.find(id)).toBeFalsy();
+    expect(
+      mayAboard(w.harness.viewContext(again.auth), id, shipId, "fly"),
+    ).toBe(true);
+    if (scenario === "after a jump")
+      expect(db.worldAdmission.characterId.find(id).systemId).toBe("away");
+    if (scenario === "when the old spot is occupied")
+      expect(db.character.id.find(id)).not.toMatchObject({ localX, localY });
+    else expect(db.character.id.find(id)).toMatchObject({ localX, localY });
+  },
+);
+
+test("a lost gunner connection frees the gun seat and leaves the gunner aboard", () => {
+  const { db, w, guest, run, shipId, id } = tripAboard(
+    SHIP_ROLES.Gunner,
+    false,
+    REGISTERED_PREFAB_PINS.find((p) => p.prefabId === "fed.l.bastion-plan")!,
+  );
+  expect(
+    run(guest.auth, (ctx) => {
+      worldModule.claimInputControl(ctx, {});
+      saveCharacter(ctx, {
+        ...ctx.db.character.id.find(id),
+        localX: -8.6,
+        localY: -2.58,
+      });
+    }),
+  ).toBe("");
+  w.stepWorldTicks(2);
+  const objectId = shipId + ":seat:prefab:mount:bunk-4:edge-1";
+  expect(
+    run(guest.auth, (ctx) =>
+      worldModule.interactObject(ctx, {
+        objectId,
+        action: "sit",
+        expectedRevision: 1n,
+        operationId: "guns-seat",
+      }),
+    ),
+  ).toBe("");
+  expect(db.couchSeat.characterId.find(id).objectId).toBe(objectId);
+  w.disconnectPlayer(guest);
+  expect(db.couchSeat.characterId.find(id)).toBeFalsy();
+  const again = w.reconnectDevPlayer(guest);
+  w.enterPlayer(again, "Guest");
+  expect(db.character.id.find(id).shipId).toBe(shipId);
+  expect(db.couchSeat.characterId.find(id)).toBeFalsy();
+  expect(mayAboard(w.harness.viewContext(again.auth), id, shipId, "guns")).toBe(
+    true,
+  );
+});
+
 test.each([false, true])(
   "last owner sign-out respects the visit setting endWithOwner=%s",
   (endWithOwner) => {
-    const { db, w, owner, guest, shipId, theirs, run } = guestAboard();
-    const [pass] = db.constructionPassengerGrant.by_grantee.filter(
-      guest.identity,
+    const { db, w, owner, guest, shipId, theirs, run, id, pass } = tripAboard(
+      SHIP_ROLES.Pilot,
+      endWithOwner,
     );
-    const id = theirs.characterId;
-    expect(
-      run(owner.auth, (ctx) =>
-        worldModule.setShipRights(ctx, {
-          shipId,
-          granteeId: id,
-          grantId: pass.id,
-          expectedRevision: pass.revision,
-          rights: SHIP_ROLES.Pilot,
-          oneVisit: true,
-          endWithOwner,
-          operationId: "linked-visit",
-        }),
-      ),
-    ).toBe("");
     const canFly = () =>
       mayAboard(w.harness.viewContext(guest.auth), id, shipId, "fly");
     expect(canFly()).toBe(true);
@@ -971,27 +1170,14 @@ test("cargo sales are a separate decision for every preset", () => {
   for (const role of Object.values(SHIP_ROLES))
     expect(role & SHIP_RIGHT.sell).toBe(0);
 });
-test.each(["revoke", "owner signs out", "guest reconnects"])(
+test.each(["revoke", "owner signs out", "the pass expires while away"])(
   "after a jump the guest has a visible, walkable return immediately when %s",
   (action) => {
-    const { db, w, guest, owner, shipId, theirs, run } = guestAboard();
-    const id = theirs.characterId,
-      home = theirs.shipId;
-    const [g] = db.constructionPassengerGrant.by_grantee.filter(guest.identity);
-    expect(
-      run(owner.auth, (ctx) =>
-        worldModule.setShipRights(ctx, {
-          shipId,
-          granteeId: id,
-          grantId: g.id,
-          expectedRevision: g.revision,
-          rights: SHIP_ROLES.Crew,
-          oneVisit: true,
-          endWithOwner: action === "owner signs out",
-          operationId: "trip",
-        }),
-      ),
-    ).toBe("");
+    const { db, w, guest, owner, shipId, theirs, run, id, pass } = tripAboard(
+      SHIP_ROLES.Crew,
+      action !== "revoke",
+    );
+    const home = theirs.shipId;
     const jump = (id: string, system: string) =>
       w.harness.withReducerTx(w.operatorAuth, (ctx) =>
         relocateShip(ctx as any, id, system, { x: 100, y: 100, heading: 0 }, 0),
@@ -1008,8 +1194,8 @@ test.each(["revoke", "owner signs out", "guest reconnects"])(
       expect(
         run(owner.auth, (ctx) =>
           worldModule.revokeShipPassenger(ctx, {
-            grantId: g.id,
-            expectedRevision: g.revision + 1n,
+            grantId: pass.id,
+            expectedRevision: pass.revision,
             operationId: "end-trip",
           }),
         ),
@@ -1019,14 +1205,16 @@ test.each(["revoke", "owner signs out", "guest reconnects"])(
         "",
       );
     else {
-      expect(run(guest.auth, (ctx) => worldModule.signOutGame(ctx, {}))).toBe(
-        "",
-      );
+      w.disconnectPlayer(guest);
+      w.disconnectPlayer(owner);
+      w.advanceMicros(181_000_000n);
+      // Neither the next expiry sweep nor a late owner login may decide this.
+      w.reconnectDevPlayer(owner);
       user = w.reconnectDevPlayer(guest);
       w.enterPlayer(user, "Guest");
     }
     expect(db.constructionPassengerVisit.characterId.find(id)).toBeFalsy();
-    expect(db.constructionPassengerGrant.id.find(g.id)).toBeFalsy();
+    expect(db.constructionPassengerGrant.id.find(pass.id)).toBeFalsy();
     expect(db.character.id.find(id)).toMatchObject({
       connected: true,
       shipId: home,
