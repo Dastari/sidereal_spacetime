@@ -112,7 +112,7 @@ export function surfaceSystem(
   scene: Scene,
   tier: SurfaceTier = "high",
   load = loadRelief,
-  wanted = surfacesWanted(),
+  wanted = surfacesWanted(globalThis.location?.search, tier),
 ): SurfaceSystem | undefined {
   if (!wanted || scene.isDisposed) return undefined;
   let system = systems.get(scene);

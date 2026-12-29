@@ -80,6 +80,9 @@ describe("one material system", () => {
       );
       if (gpu)
         expect(code).not.toMatch(/\bfloat\b|\bvec[234]\(|dFdx|texelFetch/);
+      expect(code).toMatch(/if \(gap<=0\.0\) \{ break; \}/);
+      expect(code).toMatch(/if \(surfMetal>0\.001 \|\| water>0\.001\)/);
+      expect(code).toMatch(/if \(abs\(hx\)\+abs\(hy\)>0\.000001\)/);
     }
   });
 
@@ -323,10 +326,26 @@ describe("one material system", () => {
     engine.dispose();
   });
 
-  it("spares a phone the large file on every step", () => {
+  it("spares a phone the large file on every step, and defaults surfaces off on low and phones unless ?surfaces=1", () => {
     expect(surfaceTier("medium", true)).toBe("low");
     expect(surfaceTier("medium", false)).toBe("medium");
     expect(surfaceTier("ultra", false)).toBe("high");
+    expect(surfacesWanted("", "high", false)).toBe(true);
+    expect(surfacesWanted("", "medium", false)).toBe(true);
+    expect(surfacesWanted("", "low", false)).toBe(false);
+    expect(surfacesWanted("", "high", true)).toBe(false);
+    expect(surfacesWanted("?surfaces=1", "low", false)).toBe(true);
+    expect(surfacesWanted("?surfaces=1", "low", true)).toBe(true);
+    expect(surfacesWanted("?surfaces=0", "high", false)).toBe(false);
+  });
+
+  it("drops relief anisotropy to 1 on low tier and keeps 8 on high", () => {
+    const engine = capable(),
+      lowStore = new SurfaceStore(new Scene(engine), "marks"),
+      highStore = new SurfaceStore(new Scene(engine), 512);
+    expect(lowStore.relief.anisotropicFilteringLevel).toBe(1);
+    expect(highStore.relief.anisotropicFilteringLevel).toBe(8);
+    engine.dispose();
   });
 
   it("fetches the marks of use on the lowest step only when something is worn or hurt", () => {
