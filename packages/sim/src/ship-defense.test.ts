@@ -153,7 +153,11 @@ test("triple salvo trades cadence for synchronized barrels at equal ammunition, 
   expect(remainingWeaponHeat(state, 3000000n, dry.coolingW)).toBeGreaterThan(0);
   for (const component of definitions.components.filter((c) => c.weapon)) {
     const cycle = weaponCycle(component, "salvo");
-    expect(cycle.energyPerShotJ > 0).toBe(component.kind === "laser-cannon");
+    expect(cycle.energyPerShotJ).toBe(
+      (component.kind === "laser-cannon"
+        ? component.weapon!.energyPerShotKj
+        : component.weapon!.capacitorKjPerShot) * 1000,
+    );
     expect(cycle.heatPerShotJ).toBeGreaterThan(0);
     expect(cycle.heatPerShotJ).toBeLessThanOrEqual(cycle.heatCapacityJ);
   }

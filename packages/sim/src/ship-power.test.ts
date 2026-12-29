@@ -260,7 +260,15 @@ test("a ship at rest keeps its rooms and lets its guns stand by (#1220)", () => 
         .filter((d) => d.generationW === 0 && d.priority === priority)
         .reduce((sum, d) => sum + d.demandW, 0) / 1000;
   expect(kw(rest, 0)).toBe(kw(devices, 0));
-  expect(kw(rest, 5)).toBeLessThan(kw(devices, 5) / 4);
+  expect(
+    kw(
+      rest.filter((d) => !d.pulseJ),
+      5,
+    ),
+  ).toBeLessThan(kw(devices, 5) / 4);
+  expect(rest.filter((d) => d.pulseJ).every((d) => d.demandW > d.idleW)).toBe(
+    true,
+  );
 });
 
 test("a ship short of power goes dark in three steps, flight and air last (#337)", () => {
@@ -282,6 +290,8 @@ test("a ship short of power goes dark in three steps, flight and air last (#337)
       [...all, device("store", { capacityJ: 1e12, dischargeW: watts })],
       [island("store", ...all.map((d) => d.id))],
       [state("store", 1e11)],
+      POWER_STEP_SECONDS,
+      1, // Test each priority boundary at the full rated load.
     );
     return POWER_CLASSES.filter((step) =>
       all.some(
@@ -295,4 +305,45 @@ test("a ship short of power goes dark in three steps, flight and air last (#337)
   expect(dark(production! + flight! + 1)).toEqual(["comfort"]);
   expect(dark(flight! + 1)).toEqual(["comfort", "production"]);
   expect(dark(flight! / 2)).toEqual(["comfort", "production", "flight"]);
+});
+
+test("only the peak spends the bank, then battery and generation carry a slower pulse", () => {
+  const bank = { ...battery, id: "cap", reserve: true };
+  const gun = device("gun", {
+    priority: 5,
+    demandW: 8000,
+    idleW: 1000,
+    mountW: 1000,
+    peakW: 6000,
+  });
+  const solve = (charge?: number, cells = 10000) => {
+    const devices = [
+      reactor,
+      battery,
+      gun,
+      ...(charge === undefined ? [] : [bank]),
+    ];
+    const result = stepPower(
+      devices,
+      [island(...devices.map((d) => d.id))],
+      [
+        state("reactor", 0, true),
+        state("battery", cells),
+        state("cap", charge),
+      ],
+    );
+    conserved(result);
+    expect(result.supply.gun).toBe(1);
+    expect(result.networks[0].brownout).toBe(false);
+    return {
+      battery: result.devices.find((d) => d.id === "battery")!.energyJ,
+      cap: result.devices.find((d) => d.id === "cap")?.energyJ,
+      limited: result.limitedW?.gun,
+    };
+  };
+  expect(solve(500)).toEqual({ battery: 10000, cap: 200, limited: undefined });
+  expect(solve(40)).toEqual({ battery: 9800, cap: 0, limited: 6800 });
+  expect(solve(0)).toEqual({ battery: 9760, cap: 0, limited: 6800 });
+  expect(solve(0, 0).limited).toBe(6800);
+  expect(solve()).toEqual({ battery: 10000, cap: undefined, limited: 6800 });
 });

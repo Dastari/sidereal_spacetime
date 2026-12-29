@@ -66,6 +66,7 @@ export type ShipHudState = {
     generationW: number;
     demandW: number;
     brownout: boolean;
+    capacitors?: { percent: number; direction: number };
     /** Set while none of its own reactors runs. */
     battery?:
       | { source: "station" }
@@ -150,6 +151,36 @@ function ratio(value?: number, maximum?: number) {
   )
     return;
   return Math.max(0, Math.min(1, value / maximum));
+}
+
+export function capacitorMeter(
+  bank: NonNullable<ShipHudState["grid"]>["capacitors"],
+) {
+  if (!bank) return;
+  const { percent, direction } = bank;
+  const arrow = direction > 0 ? "↑" : direction < 0 ? "↓" : "";
+  return {
+    label: "Capacitors",
+    icon: "power-cell" as const,
+    fraction: percent / 100,
+    color:
+      percent <= 10
+        ? colors.signalRed
+        : percent <= 25
+          ? palette.gold
+          : colors.energy,
+    summary: percent + "%" + arrow,
+    value:
+      percent +
+      "%" +
+      (direction > 0
+        ? " · Filling"
+        : direction < 0
+          ? " · Draining"
+          : percent <= 25
+            ? " · Low"
+            : ""),
+  };
 }
 
 export function shipMeters(ship: ShipHudState, mass?: number): StatusMeter[] {
@@ -271,6 +302,8 @@ export function shipMeters(ship: ShipHudState, mass?: number): StatusMeter[] {
         : "—",
     });
   }
+  const bank = capacitorMeter(grid?.capacitors);
+  if (bank) rows.push(bank);
   if (propellant) {
     const fraction = ratio(propellant.remainingL, propellant.capacityL);
     rows.push({
@@ -346,6 +379,7 @@ export function drawHudStatus(ui: CanvasUI, r: Rect, state: HudStatus): Rect {
 export function drawTouchStatus(ui: CanvasUI, r: Rect, state: HudStatus): Rect {
   const readings: {
     icon: StatusMeter["icon"];
+    summary?: string;
     color: string;
     fraction?: number;
   }[] = state.ship
@@ -376,14 +410,19 @@ export function drawTouchStatus(ui: CanvasUI, r: Rect, state: HudStatus): Rect {
     else x += drawText(ui, course, x, y, { size }) + 12;
   }
   const each = (r.x + r.w - 8 - x) / Math.max(1, readings.length);
-  readings.forEach(({ icon, color, fraction = NaN }, i) => {
+  readings.forEach(({ icon, color, fraction = NaN, summary }, i) => {
     const at = x + i * each,
       known = Number.isFinite(fraction);
     drawIcon(ui, { x: at, y: y - 1, w: size + 1, h: size + 1 }, icon, {
       color,
     });
     const from = at + size + (stacked ? 2 : 5),
-      label = known ? `${Math.round(fraction * 100)}` : "—",
+      label =
+        icon === "power-cell" && summary
+          ? summary
+          : known
+            ? `${Math.round(fraction * 100)}`
+            : "—",
       bar = each - size - 13 - 26;
     // Numbers alone where a bar would be too short to read.
     if (bar > 24) {

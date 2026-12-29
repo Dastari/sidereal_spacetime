@@ -810,3 +810,23 @@ test("gunner instruments omit private or unavailable readings", () => {
     }),
   ).toMatchObject([{ label: "Shields", summary: "80%" }]);
 });
+
+test("the capacitor meter sits beside grid, shows low charge and stays private", () => {
+  const grid = {
+    generationW: 2000,
+    demandW: 1000,
+    brownout: false,
+    capacitors: { percent: 10, direction: -1 },
+  };
+  const rows = shipMeters({ ...ship, grid });
+  expect(rows.map((r) => r.label)).toEqual(["Hull", "Grid", "Capacitors"]);
+  expect(rows[2]).toMatchObject({
+    summary: "10%↓",
+    value: "10% · Draining",
+    fraction: 0.1,
+  });
+  expect(shipMeters({ ...ship, grid, crewReadings: true })).toEqual([]);
+  expect(
+    shipMeters({ ...ship, grid: { ...grid, capacitors: undefined } }),
+  ).toHaveLength(2);
+});

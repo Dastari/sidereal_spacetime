@@ -1,4 +1,4 @@
-import { incomingAlarm, pingReading } from "../ship-hud";
+import { capacitorMeter, incomingAlarm, pingReading } from "../ship-hud";
 import { shieldFaces } from "../ship-ring";
 import { cardActions, drawPhoneTarget, targetCard } from "../target-card";
 import { warnings } from "./access";
@@ -100,6 +100,7 @@ export function helm(p: Play) {
   const { ui, controls, actions: m, state: s, tip } = p,
     ship = s.shipHud!,
     sh = ship.shields ?? [],
+    capacitors = capacitorMeter(ship.grid?.capacitors),
     fuel = ship.propellant,
     hull = ship.integrity;
   const shMax = sh.reduce((n, t) => n + t.capacityHp, 0),
@@ -119,6 +120,16 @@ export function helm(p: Play) {
     [
       ...(shMax
         ? [{ icon: "shield", text: percent(shields), part: shields } as const]
+        : []),
+      ...(capacitors
+        ? [
+            {
+              icon: capacitors.icon,
+              text: capacitors.summary,
+              part: capacitors.fraction,
+              color: capacitors.color,
+            },
+          ]
         : []),
       { icon: "fuel", text: percent(gas), part: gas, pieces: true },
     ],

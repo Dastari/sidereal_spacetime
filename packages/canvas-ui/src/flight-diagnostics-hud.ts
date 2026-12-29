@@ -44,6 +44,7 @@ export function flightHudPixels(s: GameUIState) {
         Math.round(grid.demandW / 1000),
         Math.round(grid.generationW / 1000),
         grid.brownout,
+        grid.capacitors,
         // Without a reactor the plate shows the battery and how long it lasts.
         grid.battery?.source === "battery"
           ? [Math.round(grid.battery.level * 100), grid.battery.left]

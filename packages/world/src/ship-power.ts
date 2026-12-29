@@ -27,7 +27,8 @@ import { airReadings } from "./ship-air";
 import { applyPropulsionLoad } from "./ship-propellant";
 import { activeAutopilot } from "./ship-autopilot-order";
 import { powerSignature } from "@sidereal/sim/sensor-signature";
-import { laserPulseJ } from "@sidereal/sim/ship-defense";
+import { economyFactors } from "@sidereal/content/economy-factors";
+import { PULSE_FALLBACK } from "@sidereal/content/pulse-power";
 import { holdsCruise } from "@sidereal/sim/ifcs";
 import { consumeInputControl } from "./input-control";
 /** S4-2: installed state owns joules; S4-1 compiles only topology and pinned rules. */
@@ -1076,53 +1077,61 @@ export function stepShipPower(
         d.alive = false;
         d.demandW = 0;
         d.generationW = 0;
-      } else if (d.definition.startsWith("shield-") && !charging) {
-        d.demandW = mode === "cruise" ? 0 : Math.min(d.demandW, d.idleW);
+      } else if (d.definition.startsWith("shield-")) {
+        if (!charging)
+          d.demandW = mode === "cruise" ? 0 : Math.min(d.demandW, d.idleW);
+        else if (d.peakW) {
+          // Keep the engines ahead of shield recovery, including on an empty bank.
+          d.priority = 4;
+          d.order = 3;
+        }
       }
     }
-    // The combat solver budgets steady active demand. Lasers instead draw
+    // The combat solver budgets steady active demand. Pulse weapons instead draw
     // that allowance while charging, then drop to idle. Debit only the
     // delivered load above idle, after network and physical route losses.
-    const chargeLasers: ((supply: Readonly<Record<string, number>>) => void)[] =
-      [];
-    let lasersSteady = true;
+    const chargeWeapons: ((
+      supply: Readonly<Record<string, number>>,
+    ) => void)[] = [];
+    let weaponsSteady = true;
     const installedByMount = new Map(installed.map((r) => [r.mountId, r]));
     const installedById = new Map(installed.map((r) => [r.id, r]));
     for (const d of devices) {
-      if (
-        isolated.has(d.id) ||
-        !d.definition.startsWith("laser-cannon.") ||
-        !d.id.startsWith("mount:")
-      )
+      if (!d.pulseJ || isolated.has(d.id) || !d.id.startsWith("mount:"))
         continue;
-      const component = meta.componentById.get(componentOf(d.definition));
-      const installedLaser = installedByMount.get(d.id);
-      if (!installedLaser || !component) continue;
-      const capacity = laserPulseJ(component);
-      if (!capacity) continue;
+      const installedGun = installedByMount.get(d.id);
+      if (!installedGun) continue;
+      const capacity = d.pulseJ;
       const key = shipId + "/" + d.id.slice(6);
       const prev = ctx.db.shipWeaponCharge.key.find(key);
       const initial =
-        d.alive && prev?.deviceId === installedLaser.id
+        d.alive && prev?.deviceId === installedGun.id
           ? Math.min(prev.energyJ, capacity)
           : 0;
-      if (d.alive && initial < capacity) lasersSteady = false;
+      if (d.alive && initial < capacity && d.demandW > d.idleW)
+        weaponsSteady = false;
       // The mount follows the target all the time, also when the pulse is ready.
       const heldW = d.idleW + (d.mountW ?? 0);
       d.demandW = Math.min(
         d.demandW,
         heldW + (capacity - initial) / POWER_STEP_SECONDS,
       );
-      chargeLasers.push((supply) => {
+      if (
+        prev?.deviceId === installedGun.id &&
+        initial === capacity &&
+        prev.energyJ === capacity
+      )
+        continue;
+      chargeWeapons.push((supply) => {
         const delivered = d.alive
           ? Math.max(0, d.demandW * (supply[d.id] ?? 0) - heldW) *
             POWER_STEP_SECONDS
           : 0;
         const energyJ = Math.min(capacity, initial + delivered);
-        if (prev?.deviceId === installedLaser.id && energyJ === prev.energyJ)
+        if (prev?.deviceId === installedGun.id && energyJ === prev.energyJ)
           return;
-        lasersSteady = false;
-        const next = { key, deviceId: installedLaser.id, energyJ };
+        weaponsSteady = false;
+        const next = { key, deviceId: installedGun.id, energyJ };
         if (prev) ctx.db.shipWeaponCharge.key.update(next);
         else ctx.db.shipWeaponCharge.insert(next);
       });
@@ -1188,17 +1197,26 @@ export function stepShipPower(
         JUMP_DRIVE_POWER_DEVICE_ID,
       );
     const loads = extraDevices.length ? [...devices, ...extraDevices] : devices;
-    const result = stepPower(loads, powerNetworks, [
-      ...installed.map((r) => ({
-        id: r.mountId,
-        uuid: r.id,
-        energyJ: r.energyJ,
-        running: r.running,
-      })),
-      ...(shore
-        ? [{ id: shore.id, uuid: shore.id, energyJ: 0, running: true }]
-        : []),
-    ]);
+    const result = stepPower(
+      loads,
+      powerNetworks,
+      [
+        ...installed.map((r) => ({
+          id: r.mountId,
+          uuid: r.id,
+          energyJ: r.energyJ,
+          running: r.running,
+        })),
+        ...(shore
+          ? [{ id: shore.id, uuid: shore.id, energyJ: 0, running: true }]
+          : []),
+      ],
+      POWER_STEP_SECONDS,
+      PULSE_FALLBACK.read(economyFactors()) / 100,
+    );
+    // Charge stores, physical routes and the meter all use the same actual demand.
+    if (result.limitedW)
+      for (const d of devices) d.demandW = result.limitedW[d.id] ?? d.demandW;
     let devicesSteady = true;
     for (const state of result.devices) {
       if (
@@ -1298,7 +1316,7 @@ export function stepShipPower(
       noteLinesCooling(supply, devices);
     }
     if (jumpDrive) supply[jumpDrive.id] = result.supply[jumpDrive.id] ?? 0;
-    for (const charge of chargeLasers) charge(supply);
+    for (const charge of chargeWeapons) charge(supply);
     advanceBays?.(supply);
     const coreIds = meta.coreIds;
     // A damaged or patched computer still steers the ship (#422); a broken one gets nothing.
@@ -1327,6 +1345,9 @@ export function stepShipPower(
         capacityHp: shield.capacityHp * condition,
         rechargePerS: ready
           ? shield.rechargePerS *
+            (result.limitedW?.[d.id] !== undefined && d.peakW
+              ? (d.demandW - d.idleW) / d.peakW
+              : 1) *
             condition *
             (pushed.has(d.id) ? ABILITY_RULES.pushed : 1)
           : 0,
@@ -1441,7 +1462,7 @@ export function stepShipPower(
       driveSupply.steady &&
       shieldsSteady &&
       (!charging || strength.chargePerM2 === 0) &&
-      lasersSteady &&
+      weaponsSteady &&
       (advanceBays ? advanceBays.steady : true) &&
       // Lines ask for power by table (#565): `syncLoad` wakes the ship whenever they draw
       // more or less, so a hold full of machines at rest costs nothing here.
@@ -1473,7 +1494,7 @@ export function stepShipPower(
                     ? "propulsion"
                     : !shieldsSteady || (charging && strength.chargePerM2 !== 0)
                       ? "shields"
-                      : !lasersSteady
+                      : !weaponsSteady
                         ? "lasers"
                         : advanceBays && !advanceBays.steady
                           ? "bays"
@@ -2258,6 +2279,7 @@ function prepareShipPowerDevices(
     for (const d of devices) {
       if (!isolated.has(d.id)) continue;
       d.generationW = d.demandW = d.idleW = 0;
+      d.chargeW = d.dischargeW = 0;
     }
   }
   if (flags?.guns)

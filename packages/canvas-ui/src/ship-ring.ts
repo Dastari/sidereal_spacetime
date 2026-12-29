@@ -59,8 +59,9 @@ export function drawShipRing(
       ...(!hull || (whole && !exact) ? [] : [hull]),
       ...rest,
     ],
+    rowH = Math.min(ROW, Math.floor(r.h / rows.length)),
     x = at.x + RING + GAP,
-    top = r.y + (r.h - rows.length * ROW) / 2,
+    top = r.y + (r.h - rows.length * rowH) / 2,
     // The exact values are longer. Nothing stands so close beside it while they are read.
     w = exact ? 178 : ROWS,
     words = ship.crewReadings
@@ -72,7 +73,7 @@ export function drawShipRing(
         : state.mode !== "Helm"
           ? state.mode
           : "";
-  drawShade(ui, { x, y: top, w: ROWS, h: rows.length * ROW }, 0.74);
+  drawShade(ui, { x, y: top, w: ROWS, h: rows.length * rowH }, 0.74);
   drawShade(ui, at, 0.7);
   const {
       x: mx,
@@ -96,7 +97,7 @@ export function drawShipRing(
   });
   onPicture(ui, undefined, () => {
     rows.forEach((row, i) => {
-      const y = top + i * ROW,
+      const y = top + i * rowH,
         meter = "label" in row ? row : undefined,
         tone = meter?.color,
         trouble =
@@ -108,7 +109,11 @@ export function drawShipRing(
       drawIcon(ui, { x, y: y + 3, w: 18, h: 18 }, row.icon, { color });
       drawText(
         ui,
-        exact || !meter ? row.value : (meter.summary ?? meter.value),
+        exact && meter?.icon === "power-cell"
+          ? "Capacitors · " + meter.value
+          : exact || !meter
+            ? row.value
+            : (meter.summary ?? meter.value),
         x + 26,
         y + 3,
         {

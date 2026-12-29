@@ -1,4 +1,6 @@
 /** The Ship Hall simulator. Nothing here has a world id, an inventory or a reward path. */
+import { economyFactors } from "@sidereal/content/economy-factors";
+import { PULSE_FALLBACK } from "@sidereal/content/pulse-power";
 import { FUEL_RULES } from "@sidereal/content/ship-fuel";
 import {
   PHYSICAL_CATALOG,
@@ -354,7 +356,7 @@ export function stepDraftFlight(
     const brakes = cruising
       ? []
       : cruiseBrakes(f.motion, SHIP_FLIGHT_SPEED.forward);
-    // As in ship-power, a laser has one pulse, charged by supply above idle and mount draw.
+    // As in ship-power, each energy weapon has one pulse, charged by supply above idle and mount draw.
     const devices = m[mode].slice();
     // As on the ship, the previous solve's delivered impulse sets each drive's
     // electrical load and fuel draw, including the side nozzles of an RCS cluster.
@@ -395,11 +397,23 @@ export function stepDraftFlight(
         gun.pulse = Math.min(
           cycle.energyPerShotJ,
           gun.pulse +
-            dt * Math.max(0, demandW * (supply[device.id] ?? 0) - held),
+            dt *
+              Math.max(
+                0,
+                (p.limitedW?.[device.id] ?? demandW) *
+                  (supply[device.id] ?? 0) -
+                  held,
+              ),
         );
       });
     }
-    const p = stepPower(devices, m.networks, state.power, dt);
+    const p = stepPower(
+      devices,
+      m.networks,
+      state.power,
+      dt,
+      PULSE_FALLBACK.read(economyFactors()) / 100,
+    );
     for (const charge of charging) charge(p.supply);
     state.power = p.devices;
     f.powerKw = p.networks.reduce((w, n) => w + n.loadJ / dt / 1000, 0);
