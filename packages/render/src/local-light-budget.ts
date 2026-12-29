@@ -64,31 +64,22 @@ export function normalizeLocalLightLimit(
   return fallback;
 }
 
-type RankedEntry = { candidate: LocalLightCandidate; score: number };
-const compareRanked = (a: RankedEntry, b: RankedEntry) =>
-  b.score - a.score || (a.candidate.id < b.candidate.id ? -1 : 1);
-
-function selectLocalLightsInto(
+/** Deterministic greedy allocation with 15% incumbent score hysteresis.
+ * A challenger must be materially more relevant, so doorway/camera jitter does
+ * not alternate two fixtures every frame. No timers or simulation clock needed.
+ */
+export function selectLocalLights(
   candidates: readonly LocalLightCandidate[],
   frame: LocalLightBudgetFrame,
   limit: LocalLightLimit,
-  previous: ReadonlySet<string>,
-  decisions: Map<string, LocalLightDecision>,
-  selectedIds: Set<string>,
-  ranked: RankedEntry[],
-  rankedPool: RankedEntry[],
-): {
-  eligibleLights: number;
-  enabledLights: number;
-  enabledShadowLights: number;
-} {
-  decisions.clear();
-  selectedIds.clear();
-  ranked.length = 0;
+  previous: ReadonlySet<string> = EMPTY_PREVIOUS,
+): LocalLightSelection {
+  const decisions = new Map<string, LocalLightDecision>();
   const hasFiniteFocus = finitePoint(frame.focus);
   const fx = frame.focus.x;
   const fy = frame.focus.y;
   const fz = frame.focus.z;
+  const ranked: { candidate: LocalLightCandidate; score: number }[] = [];
   for (let i = 0; i < candidates.length; i++) {
     const c = candidates[i];
     if (!c.id || decisions.has(c.id))
@@ -113,19 +104,12 @@ function selectLocalLightsInto(
       const score =
         ((1 + priority) / (1 + distance / c.range)) *
         (previous.has(c.id) ? 1.15 : 1);
-      const idx = ranked.length;
-      let slot = rankedPool[idx];
-      if (!slot) {
-        slot = { candidate: c, score };
-        rankedPool[idx] = slot;
-      } else {
-        slot.candidate = c;
-        slot.score = score;
-      }
-      ranked.push(slot);
+      ranked.push({ candidate: c, score });
     }
   }
-  ranked.sort(compareRanked);
+  ranked.sort(
+    (a, b) => b.score - a.score || (a.candidate.id < b.candidate.id ? -1 : 1),
+  );
   const lightCap = limit === "all" ? Infinity : limit;
   const shadowCap =
     frame.maxShadowLights === undefined
@@ -133,6 +117,7 @@ function selectLocalLightsInto(
       : Number.isFinite(frame.maxShadowLights)
         ? Math.max(0, Math.floor(frame.maxShadowLights))
         : 0;
+  const selectedIds = new Set<string>();
   let enabledShadowLights = 0;
   for (let i = 0; i < ranked.length; i++) {
     const c = ranked[i].candidate;
@@ -144,41 +129,11 @@ function selectLocalLightsInto(
     if (shadowEnabled) enabledShadowLights++;
   }
   return {
+    decisions,
+    selectedIds,
     eligibleLights: ranked.length,
     enabledLights: selectedIds.size,
     enabledShadowLights,
-  };
-}
-
-/** Deterministic greedy allocation with 15% incumbent score hysteresis.
- * A challenger must be materially more relevant, so doorway/camera jitter does
- * not alternate two fixtures every frame. No timers or simulation clock needed.
- */
-export function selectLocalLights(
-  candidates: readonly LocalLightCandidate[],
-  frame: LocalLightBudgetFrame,
-  limit: LocalLightLimit,
-  previous: ReadonlySet<string> = EMPTY_PREVIOUS,
-): LocalLightSelection {
-  const decisions = new Map<string, LocalLightDecision>();
-  const selectedIds = new Set<string>();
-  const ranked: RankedEntry[] = [];
-  const counts = selectLocalLightsInto(
-    candidates,
-    frame,
-    limit,
-    previous,
-    decisions,
-    selectedIds,
-    ranked,
-    [],
-  );
-  return {
-    decisions,
-    selectedIds,
-    eligibleLights: counts.eligibleLights,
-    enabledLights: counts.enabledLights,
-    enabledShadowLights: counts.enabledShadowLights,
   };
 }
 
@@ -202,28 +157,12 @@ export function createLocalLightBudget(storage?: Storage) {
   } catch {
     /* restricted/corrupt storage */
   }
-  let previous = new Set<string>();
-  let nextSelected = new Set<string>();
-  const decisions = new Map<string, LocalLightDecision>();
-  const ranked: RankedEntry[] = [];
-  const rankedPool: RankedEntry[] = [];
+  let previous: ReadonlySet<string> = new Set();
   let managed = new Map<string, ManagedLocalLight>();
-  let incoming = new Map<string, ManagedLocalLight>();
-  const savedFocus = { x: 0, y: 0, z: 0 };
-  const savedFrame: { focus: LightBudgetPoint; maxShadowLights?: number } = {
-    focus: savedFocus,
-    maxShadowLights: undefined,
-  };
-  let hasLastFrame = false;
+  let lastFrame: LocalLightBudgetFrame | undefined;
   let disposed = false;
-  const selection: {
-    decisions: ReadonlyMap<string, LocalLightDecision>;
-    selectedIds: ReadonlySet<string>;
-    eligibleLights: number;
-    enabledLights: number;
-    enabledShadowLights: number;
-  } = {
-    decisions,
+  let selection: LocalLightSelection = {
+    decisions: new Map(),
     selectedIds: previous,
     eligibleLights: 0,
     enabledLights: 0,
@@ -232,20 +171,11 @@ export function createLocalLightBudget(storage?: Storage) {
   function update(
     candidates: readonly ManagedLocalLight[],
     frame: LocalLightBudgetFrame,
-  ): LocalLightSelection {
+  ) {
     if (disposed) return selection;
     // Validate all IDs before changing any sink or lifecycle state.
-    const counts = selectLocalLightsInto(
-      candidates,
-      frame,
-      limit,
-      previous,
-      decisions,
-      nextSelected,
-      ranked,
-      rankedPool,
-    );
-    incoming.clear();
+    const next = selectLocalLights(candidates, frame, limit, previous);
+    const incoming = new Map<string, ManagedLocalLight>();
     for (let i = 0; i < candidates.length; i++) {
       const c = candidates[i];
       incoming.set(c.id, c);
@@ -256,26 +186,15 @@ export function createLocalLightBudget(storage?: Storage) {
     }
     for (let i = 0; i < candidates.length; i++) {
       const c = candidates[i];
-      c.apply(decisions.get(c.id)!);
+      c.apply(next.decisions.get(c.id)!);
     }
-    const prevManaged = managed;
     managed = incoming;
-    incoming = prevManaged;
-    incoming.clear();
     // Copy the focus so caller-owned mutable vectors cannot change a setting replay.
     // Babylon Vector3 exposes coordinates through prototype getters.
-    savedFocus.x = frame.focus.x;
-    savedFocus.y = frame.focus.y;
-    savedFocus.z = frame.focus.z;
-    savedFrame.maxShadowLights = frame.maxShadowLights;
-    hasLastFrame = true;
-    const prevSelected = previous;
-    previous = nextSelected;
-    nextSelected = prevSelected;
-    selection.selectedIds = previous;
-    selection.eligibleLights = counts.eligibleLights;
-    selection.enabledLights = counts.enabledLights;
-    selection.enabledShadowLights = counts.enabledShadowLights;
+    const { x, y, z } = frame.focus;
+    lastFrame = { ...frame, focus: { x, y, z } };
+    previous = next.selectedIds;
+    selection = next;
     return selection;
   }
   function setLimit(value: unknown, save = true) {
@@ -287,7 +206,7 @@ export function createLocalLightBudget(storage?: Storage) {
     } catch {
       /* session-only preference */
     }
-    if (hasLastFrame) update([...managed.values()], savedFrame);
+    if (lastFrame) update([...managed.values()], lastFrame);
     return limit;
   }
   return {
@@ -305,17 +224,15 @@ export function createLocalLightBudget(storage?: Storage) {
       disposed = true;
       for (const c of managed.values()) c.apply(OFF);
       managed.clear();
-      incoming.clear();
-      previous.clear();
-      nextSelected.clear();
-      decisions.clear();
-      ranked.length = 0;
-      rankedPool.length = 0;
-      hasLastFrame = false;
-      selection.selectedIds = previous;
-      selection.eligibleLights = 0;
-      selection.enabledLights = 0;
-      selection.enabledShadowLights = 0;
+      previous = new Set();
+      lastFrame = undefined;
+      selection = {
+        decisions: new Map(),
+        selectedIds: previous,
+        eligibleLights: 0,
+        enabledLights: 0,
+        enabledShadowLights: 0,
+      };
     },
   };
 }

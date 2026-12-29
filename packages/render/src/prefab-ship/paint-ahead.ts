@@ -42,9 +42,30 @@ type CheckedWear = {
   copied: boolean;
   receiveShadows: boolean;
   hasVertexAlpha: boolean;
-  vertices: number;
+  kinds: readonly string[];
+  sizes: readonly number[];
 };
 const checkedMeshes = new WeakMap<AbstractMesh, CheckedWear[]>();
+
+function buffersMatch(
+  from: Mesh,
+  kinds: readonly string[],
+  sizes: readonly number[],
+): boolean {
+  const buffers = from.geometry?.getVertexBuffers();
+  if (!buffers) return kinds.length === 0;
+  let count = 0;
+  for (const kind in buffers) {
+    const vb = from.getVertexBuffer(kind) as VertexBuffer | null;
+    if (vb && !vb.getIsInstanced()) count++;
+  }
+  if (count !== kinds.length) return false;
+  for (let i = 0; i < kinds.length; i++) {
+    const vb = from.getVertexBuffer(kinds[i]) as VertexBuffer | null;
+    if (!vb || vb.getIsInstanced() || vb.getSize() !== sizes[i]) return false;
+  }
+  return true;
+}
 
 function alreadyChecked(
   mesh: AbstractMesh,
@@ -58,7 +79,6 @@ function alreadyChecked(
   if (!list) return false;
   const receiveShadows = from.receiveShadows;
   const hasVertexAlpha = from.hasVertexAlpha;
-  const vertices = from.getTotalVertices();
   for (let i = 0; i < list.length; i++) {
     const e = list[i];
     if (
@@ -68,7 +88,7 @@ function alreadyChecked(
       e.copied === copied &&
       e.receiveShadows === receiveShadows &&
       e.hasVertexAlpha === hasVertexAlpha &&
-      e.vertices === vertices
+      buffersMatch(from, e.kinds, e.sizes)
     )
       return true;
   }
@@ -82,6 +102,8 @@ function markChecked(
   role: string | undefined,
   coloured: boolean,
   copied: boolean,
+  kinds: readonly string[],
+  sizes: readonly number[],
 ) {
   let list = checkedMeshes.get(mesh);
   if (!list) {
@@ -95,7 +117,8 @@ function markChecked(
     copied,
     receiveShadows: from.receiveShadows,
     hasVertexAlpha: from.hasVertexAlpha,
-    vertices: from.getTotalVertices(),
+    kinds,
+    sizes,
   });
 }
 
@@ -126,6 +149,8 @@ export function paintAhead(scene: Scene) {
     kinds.sort();
     let hasColor = false;
     let key = `${copied ? 1 : 0}|${from.receiveShadows ? 1 : 0}|${from.hasVertexAlpha ? 1 : 0}|${role ?? ""}`;
+    const rawKinds: string[] = [];
+    const rawSizes: number[] = [];
     const sizeKinds: string[] = [];
     const sizeValues: number[] = [];
     for (let i = 0; i < kinds.length; i++) {
@@ -133,6 +158,8 @@ export function paintAhead(scene: Scene) {
       const buffer = from.getVertexBuffer(kind) as VertexBuffer | null;
       if (buffer && !buffer.getIsInstanced()) {
         const size = buffer.getSize();
+        rawKinds.push(kind);
+        rawSizes.push(size);
         sizeKinds.push(kind);
         sizeValues.push(size);
         if (kind === VertexBuffer.ColorKind) hasColor = true;
@@ -152,7 +179,16 @@ export function paintAhead(scene: Scene) {
     }
     for (let i = 0; i < sizeKinds.length; i++)
       key += `|${sizeKinds[i]}:${sizeValues[i]}`;
-    markChecked(mesh, from, material, role, coloured, copied);
+    markChecked(
+      mesh,
+      from,
+      material,
+      role,
+      coloured,
+      copied,
+      rawKinds,
+      rawSizes,
+    );
     let known = done.get(material);
     if (!known) done.set(material, (known = new Set()));
     if (known.has(key)) return;
@@ -181,9 +217,10 @@ export function paintAhead(scene: Scene) {
         const w = wears[i];
         const from =
           w.mesh instanceof InstancedMesh ? w.mesh.sourceMesh : w.mesh;
+        if (!(from instanceof Mesh) || from.isDisposed()) continue;
         const material = w.material ?? from.material;
-        if (!(from instanceof Mesh) || !material || from.isDisposed()) continue;
         if (
+          material &&
           alreadyChecked(
             w.mesh,
             from,

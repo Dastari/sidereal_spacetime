@@ -53,39 +53,47 @@ const has = ({ kinds }: Part, components: Iterable<string>) => {
   return kinds.every((group) => group.some((kind) => fitted.has(kind)));
 };
 
+const KIND_BITS = new Map<string, number>();
+const COMPILED_PARTS: readonly {
+  readonly id: SkillPart;
+  readonly groups: readonly number[];
+}[] = (Object.keys(PARTS) as SkillPart[]).map((id) => ({
+  id,
+  groups: PARTS[id].kinds.map((group) => {
+    let mask = 0;
+    for (const kind of group) {
+      let bit = KIND_BITS.get(kind);
+      if (bit === undefined) {
+        if (KIND_BITS.size >= 31)
+          throw new Error("PARTS exceeds 31 distinct component kinds");
+        bit = 1 << KIND_BITS.size;
+        KIND_BITS.set(kind, bit);
+      }
+      mask |= bit;
+    }
+    return mask;
+  }),
+}));
+
 /** What of all this a ship with these components has. */
 export function skillPartsOf(components: readonly string[]): SkillPart[] {
-  let hasShieldGen = false,
-    hasShieldEmit = false,
-    hasFlak = false,
-    hasGun = false,
-    hasWarp = false,
-    hasDrone = false;
+  let fitted = 0;
   for (let i = 0; i < components.length; i++) {
-    const kind = kindOf(components[i]);
-    if (kind === "shield-generator") hasShieldGen = true;
-    else if (kind === "shield-emitter") hasShieldEmit = true;
-    else if (kind === "flak-cannon") {
-      hasFlak = true;
-      hasGun = true;
-    } else if (
-      kind === "autocannon" ||
-      kind === "laser-cannon" ||
-      kind === "railgun" ||
-      kind === "plasma-turret" ||
-      kind === "point-defense" ||
-      kind === "side-cannon"
-    )
-      hasGun = true;
-    else if (kind === "warp-drive") hasWarp = true;
-    else if (kind === "drone-bay") hasDrone = true;
+    const bit = KIND_BITS.get(kindOf(components[i]));
+    if (bit !== undefined) fitted |= bit;
   }
   const out: SkillPart[] = [];
-  if (hasShieldGen && hasShieldEmit) out.push("shield");
-  if (hasFlak) out.push("flak");
-  if (hasGun) out.push("guns");
-  if (hasWarp) out.push("jump-drive");
-  if (hasDrone) out.push("drone-bay");
+  for (let i = 0; i < COMPILED_PARTS.length; i++) {
+    const part = COMPILED_PARTS[i];
+    let ok = true;
+    for (let j = 0; j < part.groups.length; j++) {
+      if ((fitted & part.groups[j]) === 0) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) out.push(part.id);
+  }
   return out;
 }
 

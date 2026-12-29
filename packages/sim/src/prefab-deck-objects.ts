@@ -66,6 +66,7 @@ import {
   type ShipVec3,
 } from "@sidereal/content/ship-components";
 import {
+  SHIP_COMPONENT_CATALOG_ID,
   SHIP_COMPONENT_CATALOG_REVISION,
   SHIP_COMPONENT_CATALOG_REVISIONS,
   buildShipComponentCatalog,
@@ -183,7 +184,7 @@ const composedIndexes = new WeakMap<
 >();
 const revisionPinIndexes = new Map<
   string,
-  ReadonlyMap<string, ShipComponentDefinition> | null
+  ReadonlyMap<string, ShipComponentDefinition>
 >();
 /**
  * Full catalog definition of a component at the prefab's catalog revision (default: current).
@@ -206,8 +207,8 @@ export function prefabComponentDefinition(
     }
   }
   const cacheKey = catalogRevision ?? "";
-  let cached = revisionPinIndexes.get(cacheKey);
-  if (cached !== undefined) return cached?.get(id);
+  const cached = revisionPinIndexes.get(cacheKey);
+  if (cached !== undefined) return cached.get(id);
   const at = catalogRevision?.match(/@(\d+)$/);
   const revision = (
     at ? Number(at[1]) : SHIP_COMPONENT_CATALOG_REVISION
@@ -215,14 +216,16 @@ export function prefabComponentDefinition(
   const key = String(revision);
   let index = componentIndexes.get(key);
   if (!index) {
-    if (!SHIP_COMPONENT_CATALOG_REVISIONS.includes(revision)) {
-      if (!cacheKey.includes("+")) revisionPinIndexes.set(cacheKey, null);
-      return undefined;
-    }
+    if (!SHIP_COMPONENT_CATALOG_REVISIONS.includes(revision)) return undefined;
     index = shipComponentIndex(buildShipComponentCatalog(revision));
     componentIndexes.set(key, index);
   }
-  if (!cacheKey.includes("+")) revisionPinIndexes.set(cacheKey, index);
+  if (
+    cacheKey === "" ||
+    cacheKey === `${SHIP_COMPONENT_CATALOG_ID}@${revision}`
+  ) {
+    revisionPinIndexes.set(cacheKey, index);
+  }
   return index.get(id);
 }
 

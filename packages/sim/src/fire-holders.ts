@@ -6,7 +6,10 @@ import {
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import type { PrefabCargoSocket } from "./prefab-cargo-sockets";
+import {
+  freezeCachedSockets,
+  type PrefabCargoSocket,
+} from "./prefab-cargo-sockets";
 import { prefabShipObjects } from "./prefab-deck-objects";
 import { canOccupyDeck } from "./construction-collision";
 import { prefabWalkFrame } from "./prefab-construction";
@@ -218,7 +221,8 @@ export function fireHolders(
     if (best && (!own || best.room === target?.room))
       out.push({ ...best, key: key + "/" + FIRE_HOLDER });
   }
-  if (own) entry.own = out;
-  else entry.all = out;
-  return out;
+  const frozen = freezeCachedSockets(out);
+  if (own) entry.own = frozen;
+  else entry.all = frozen;
+  return frozen;
 }

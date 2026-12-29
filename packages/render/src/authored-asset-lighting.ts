@@ -9,7 +9,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { ManagedLocalLight } from "./local-light-budget";
 import { registerLocalPbrLight } from "./pbr-light-budget";
-import { createReusableOwnedTransformRefresh } from "./shadow-transform-refresh";
+import { createOwnedTransformRefresh } from "./shadow-transform-refresh";
 
 export type AssetEmission = { factor: readonly number[]; strength: number };
 export type AssetLightSocket = {
@@ -323,20 +323,19 @@ export function hideAssetLight(light: Light, hidden: boolean): boolean {
 
 // Keep determinant history across pictures, but check each ancestry anew.
 const socketScales = new WeakMap<Node, number>();
-const socketRefresh = createReusableOwnedTransformRefresh(socketScales);
 
-/** Append authored light candidates directly into `out` without per-frame array/Set allocations. */
-export function collectAuthoredAssetLightSources(
+/** Called by the existing scene budget; no private selection or camera priority. */
+export function getAuthoredAssetLightSources(
   scene: Scene,
-  allowed: boolean,
-  out: ManagedLocalLight[],
-): void {
+  allowed = true,
+): ManagedLocalLight[] {
   const entries = registries.get(scene);
-  if (!entries || !entries.size) return;
+  if (!entries || !entries.size) return [];
   if (sharedParentEnabled.size > 0) sharedParentEnabled.clear();
   lastAssetParent = null;
   lastAssetParentEnabled = true;
-  socketRefresh.reset();
+  const refresh = createOwnedTransformRefresh(socketScales);
+  const result: ManagedLocalLight[] = [];
   for (const source of entries.values()) {
     const { light, parent } = source;
     const eligible =
@@ -349,7 +348,7 @@ export function collectAuthoredAssetLightSources(
     source.eligible = eligible;
     const entry = source.entry;
     if (eligible) {
-      socketRefresh.run(parent);
+      refresh(parent);
       Vector3.TransformCoordinatesToRef(
         light.position,
         parent.getWorldMatrix(),
@@ -361,17 +360,8 @@ export function collectAuthoredAssetLightSources(
     }
     entry.range = light.range;
     entry.eligible = eligible;
-    out.push(entry);
+    result.push(entry);
   }
-}
-
-/** Called by the existing scene budget; no private selection or camera priority. */
-export function getAuthoredAssetLightSources(
-  scene: Scene,
-  allowed = true,
-): ManagedLocalLight[] {
-  const result: ManagedLocalLight[] = [];
-  collectAuthoredAssetLightSources(scene, allowed, result);
   return result;
 }
 

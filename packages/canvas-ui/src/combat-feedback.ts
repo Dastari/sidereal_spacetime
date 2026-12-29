@@ -270,7 +270,7 @@ export function createCombatFeedback(
         grad.addColorStop(1, "rgba(255,40,70,1)");
         hurtGradCache = { ctx: c, w, h, grad };
       }
-      c.globalAlpha = alpha;
+      c.globalAlpha *= alpha;
       c.fillStyle = hurtGradCache.grad;
       c.fillRect(0, 0, w, h);
       c.restore();

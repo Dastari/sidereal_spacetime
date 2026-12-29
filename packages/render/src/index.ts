@@ -85,7 +85,7 @@ import {
 } from "./prefab-ship/loose-pieces";
 import type { FurnishingOverride } from "@sidereal/content/wayfarer-furnishings";
 import { cabinLighting, type ParkedCabinLighting } from "./cabin-lighting";
-import { collectAuthoredAssetLightSources } from "./authored-asset-lighting";
+import { getAuthoredAssetLightSources } from "./authored-asset-lighting";
 import { createPbrLightBudget } from "./pbr-light-budget";
 import { LIGHTNING } from "@sidereal/sim/area-hazards";
 import {
@@ -136,9 +136,7 @@ import {
 } from "./construction-instance";
 import {
   createLocalLightBudget,
-  type LocalLightBudgetFrame,
   type LocalLightLimit,
-  type ManagedLocalLight,
 } from "./local-light-budget";
 import { prepareWorldAntialiasing } from "./antialiasing-pipeline";
 import { createTargetView } from "./target-view";
@@ -2602,11 +2600,6 @@ async function buildWorld(
   let temporalAppearance = "";
   let customizedCrew: typeof crew;
   const localLights = createLocalLightBudget();
-  const localLightCandidates: ManagedLocalLight[] = [];
-  const localLightFrame: LocalLightBudgetFrame = {
-    focus: camera.target,
-    maxShadowLights: undefined,
-  };
   if (preferences.lights !== undefined)
     localLights.setLimit(preferences.lights, false);
   // Vessel installation replaces the pointer. Always resolve the current
@@ -4680,30 +4673,23 @@ async function buildWorld(
     state.starAudio?.(focusedBodyId ? undefined : environment.starHeard());
     step?.("updateEnvironmentMs");
     debugFeatures.afterFrame();
+    localGlow.sync();
     const lightingAllowed = scene.lightsEnabled;
-    localLightCandidates.length = 0;
-    const fxSources = fxPlayer?.getLocalLightSources(lightingAllowed);
-    if (fxSources)
-      for (let i = 0; i < fxSources.length; i++)
-        localLightCandidates.push(fxSources[i]);
-    const lightingSources = lighting.getLocalLightSources(lightingAllowed);
-    for (let i = 0; i < lightingSources.length; i++)
-      localLightCandidates.push(lightingSources[i]);
-    collectAuthoredAssetLightSources(
-      scene,
-      lightingAllowed,
-      localLightCandidates,
+    localLights.update(
+      [
+        ...(fxPlayer?.getLocalLightSources(lightingAllowed) ?? []),
+        ...lighting.getLocalLightSources(lightingAllowed),
+        ...getAuthoredAssetLightSources(scene, lightingAllowed),
+        ...shipEquipment.flatMap((placement) =>
+          placement.lighting.getLocalLightSources(lightingAllowed),
+        ),
+      ],
+      {
+        focus: camera.target,
+        maxShadowLights:
+          renderQuality.shadows === "all" ? undefined : renderQuality.shadows,
+      },
     );
-    for (let i = 0; i < shipEquipment.length; i++) {
-      const equipSources =
-        shipEquipment[i].lighting.getLocalLightSources(lightingAllowed);
-      for (let j = 0; j < equipSources.length; j++)
-        localLightCandidates.push(equipSources[j]);
-    }
-    localLightFrame.focus = camera.target;
-    localLightFrame.maxShadowLights =
-      renderQuality.shadows === "all" ? undefined : renderQuality.shadows;
-    localLights.update(localLightCandidates, localLightFrame);
     if (pbrLights.update(camera.target)) {
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();

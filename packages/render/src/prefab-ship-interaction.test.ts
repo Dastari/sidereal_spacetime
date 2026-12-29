@@ -457,8 +457,13 @@ describe("prefab ship interaction presentation", () => {
     scene.render();
     expect(flash.meshes().length).toBe(0);
     expect(second.every((m) => !m.isEnabled())).toBe(true);
+    // Disposed pooled rigs (e.g. after shipRoot disposal) are skipped cleanly.
+    for (const m of second) m.dispose();
+    const third = flash.play(5, 6, 1.4);
+    expect(third).not.toEqual(second);
+    expect(third.every((m) => !m.isDisposed() && m.isEnabled())).toBe(true);
     flash.dispose();
-    expect(second.every((m) => m.isDisposed())).toBe(true);
+    expect(third.every((m) => m.isDisposed())).toBe(true);
   });
 });
 it("clips a pointing cue on the sliding leaf until the central passage is clear", () => {

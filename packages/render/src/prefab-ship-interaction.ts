@@ -249,7 +249,7 @@ export function createImpactFlash(
     last: number;
   }[] = [];
   const recycle = (meshes: AbstractMesh[]) => {
-    if (pool.length < IMPACT_MAX_POOL) {
+    if (pool.length < IMPACT_MAX_POOL && meshes.every((m) => !m.isDisposed())) {
       for (let j = 0; j < meshes.length; j++) {
         const m = meshes[j];
         m.setEnabled(false);
@@ -257,7 +257,8 @@ export function createImpactFlash(
       }
       pool.push(meshes);
     } else {
-      for (let j = 0; j < meshes.length; j++) meshes[j].dispose(false, false);
+      for (let j = 0; j < meshes.length; j++)
+        if (!meshes[j].isDisposed()) meshes[j].dispose(false, false);
     }
   };
   const observer = scene.onBeforeRenderObservable.add(() => {
@@ -295,7 +296,14 @@ export function createImpactFlash(
       }
       const py = FLOOR_TOP_M + heightM;
       const pz = -y;
-      let meshes = pool.pop();
+      let meshes: AbstractMesh[] | undefined;
+      while (pool.length) {
+        const candidate = pool.pop()!;
+        if (candidate.every((m) => !m.isDisposed())) {
+          meshes = candidate;
+          break;
+        }
+      }
       if (meshes) {
         const core = meshes[0];
         core.parent = shipRoot;
@@ -311,7 +319,9 @@ export function createImpactFlash(
           s.setEnabled(true);
         }
       } else {
-        const template = live[0]?.meshes;
+        const template = live.find(
+          (f) => !f.meshes[0].isDisposed() && !f.meshes[1].isDisposed(),
+        )?.meshes;
         const core = template
           ? template[0].clone("prefab-impact-core", shipRoot, true)!
           : CreateSphere(

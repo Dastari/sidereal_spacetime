@@ -65,17 +65,17 @@ export const PREFAB_STORAGE_DESIGNS: readonly string[] = [
 
 export interface PrefabCargoSocket {
   /** `<room>/<designId>` plus `#<n>` for the second and later socket of a design in a room. */
-  sourceId?: string;
+  readonly sourceId?: string;
   /** The part of the ship that it belongs to, for the place at a tank. */
-  mountId?: string;
-  key: string;
-  designId: string;
-  room: string;
+  readonly mountId?: string;
+  readonly key: string;
+  readonly designId: string;
+  readonly room: string;
   /** Footprint centre in the ship-local frame (m). */
-  centreM: [number, number];
-  facing: FaceNormal;
+  readonly centreM: [number, number];
+  readonly facing: FaceNormal;
   /** Approach points (ship-local m), front first, nearest first. */
-  approachesM: [number, number][];
+  readonly approachesM: readonly [number, number][];
 }
 
 /** The design of the storage a container is bound to, by its place `<instance>:<deck>:<socket key>`. */
@@ -127,10 +127,30 @@ export function planToShip(doc: ShipPrefabDocumentV1) {
   ];
 }
 
+const FREEZE_CACHED =
+  Boolean((import.meta as { env?: { DEV?: boolean } }).env?.DEV) ||
+  (typeof process !== "undefined" && process.env?.NODE_ENV !== "production");
+
+export function freezeCachedSockets(
+  sockets: readonly PrefabCargoSocket[],
+): readonly PrefabCargoSocket[] {
+  if (!FREEZE_CACHED) return sockets;
+  for (let i = 0; i < sockets.length; i++) {
+    const s = sockets[i];
+    if (Object.isFrozen(s)) continue;
+    Object.freeze(s.centreM);
+    for (let j = 0; j < s.approachesM.length; j++)
+      Object.freeze(s.approachesM[j]);
+    Object.freeze(s.approachesM);
+    Object.freeze(s);
+  }
+  return Object.freeze(sockets);
+}
+
 const NO_CATALOG = {};
 const emptyFurnishingsSocketCache = new WeakMap<
   ShipPrefabDocumentV1,
-  WeakMap<object, Map<number, PrefabCargoSocket[]>>
+  WeakMap<object, Map<number, readonly PrefabCargoSocket[]>>
 >();
 
 function isEmptyRecord(record: FurnishingOverrides): boolean {
@@ -143,9 +163,9 @@ export function prefabCargoSockets(
   deck: number,
   catalog?: PrefabComponentCatalog,
   furnishings: FurnishingOverrides = {},
-): PrefabCargoSocket[] {
+): readonly PrefabCargoSocket[] {
   const emptyFurnishings = isEmptyRecord(furnishings);
-  let byDeck: Map<number, PrefabCargoSocket[]> | undefined;
+  let byDeck: Map<number, readonly PrefabCargoSocket[]> | undefined;
   if (emptyFurnishings) {
     let byCatalog = emptyFurnishingsSocketCache.get(doc);
     if (!byCatalog) {
@@ -210,7 +230,11 @@ export function prefabCargoSockets(
             ...holders,
           ]
         : [];
-    if (byDeck) byDeck.set(deck, result);
+    if (byDeck) {
+      const frozen = freezeCachedSockets(result);
+      byDeck.set(deck, frozen);
+      return frozen;
+    }
     return result;
   }
   const seen = new Map<string, number>();
@@ -268,6 +292,10 @@ export function prefabCargoSockets(
       });
     }
   const result = out.concat(holders);
-  if (byDeck) byDeck.set(deck, result);
+  if (byDeck) {
+    const frozen = freezeCachedSockets(result);
+    byDeck.set(deck, frozen);
+    return frozen;
+  }
   return result;
 }
