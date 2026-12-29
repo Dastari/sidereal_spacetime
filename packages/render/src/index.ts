@@ -1142,15 +1142,12 @@ async function buildWorld(
   /** Another number whenever something is put on or taken off. */
   let clothes = 0;
   const suited = new WeakSet<AbstractMesh>();
-  /** The same for the light of a ship without power. Each comes after its shaders for outside. */
-  let darkMeshes: AbstractMesh[] = [];
   const suitAttempts = new WeakMap<AbstractMesh, number>();
   const MAX_SUIT_ATTEMPTS = 60;
   /** True when each of them had its turn. */
   const suitUp = (ms: number) => {
     const until = performance.now() + ms,
-      waiting: AbstractMesh[] = [],
-      darkLater: AbstractMesh[] = [];
+      waiting: AbstractMesh[] = [];
     while (
       suitMeshes.length &&
       performance.now() < until &&
@@ -1188,8 +1185,6 @@ async function buildWorld(
         }
         if (outsideReady) {
           suited.add(mesh);
-          suitAttempts.delete(mesh);
-          darkMeshes.push(mesh);
         } else {
           const tries = (suitAttempts.get(mesh) ?? 0) + 1;
           suitAttempts.set(mesh, tries);
@@ -1203,33 +1198,7 @@ async function buildWorld(
         else waiting.push(mesh);
       }
     }
-    while (
-      !suitMeshes.length &&
-      darkMeshes.length &&
-      performance.now() < until &&
-      (firstFrame || !shaderFrameBusy(scene))
-    ) {
-      const mesh = darkMeshes.pop()!,
-        lights = deckLight.prepareDark(mesh);
-      if (!lights) continue;
-      const effects = mesh.subMeshes.map((sub) => sub.effect),
-        tries = (suitAttempts.get(mesh) ?? 0) + 1;
-      if (effects.some((effect) => effect?.isReady()))
-        worldPipelinePrewarm.enqueueOutsideVariant(
-          mesh,
-          "eva",
-          effects,
-          lights,
-          "dark",
-        );
-      else if (worldPipelinePrewarm.supported && tries < MAX_SUIT_ATTEMPTS) {
-        suitAttempts.set(mesh, tries);
-        darkLater.push(mesh);
-      }
-      restoreMeshEffect(mesh);
-    }
-    darkMeshes.push(...darkLater);
-    const all = !suitMeshes.length && !waiting.length && !darkMeshes.length;
+    const all = !suitMeshes.length && !waiting.length;
     suitMeshes.push(...waiting);
     return all;
   };
@@ -1448,7 +1417,7 @@ async function buildWorld(
     // the door. Keep their normal priority during loading and on EVA.
     if (
       !firstFrame &&
-      (suitMeshes.length || darkMeshes.length) &&
+      suitMeshes.length &&
       (!(state.interior && state.interiorScope) ||
         !shaderBudget(scene).due("background"))
     ) {
@@ -2015,7 +1984,6 @@ async function buildWorld(
     // What is joined for drawing says nothing of what somebody puts on.
     clothes = mine.filter(isWorn).reduce((sum, mesh) => sum + mesh.uniqueId, 0);
     suitMeshes = mine.filter((mesh) => inPicture(mesh) && !suited.has(mesh));
-    darkMeshes = darkMeshes.filter((mesh) => !mesh.isDisposed());
     evaPrewarmDirty = true;
   };
   setGlowOccludingActors(scene, crew?.root.getChildMeshes() ?? []);
@@ -4725,6 +4693,7 @@ async function buildWorld(
           renderQuality.shadows === "all" ? undefined : renderQuality.shadows,
       },
     );
+    shaderBudget(scene).light(true);
     if (pbrLights.update(camera.target)) {
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
@@ -4790,6 +4759,7 @@ async function buildWorld(
     );
     throughLock &&= lastPicture.active;
     throughBay &&= throughLock;
+    shaderBudget(scene).light(viewReadyForEntry());
     if (!vesselPresented) vesselRoot.setEnabled(false);
     else if (stationVessel) {
       // Seen from space it has its roofs on.
@@ -5397,7 +5367,7 @@ async function buildWorld(
         crewPending: !!crewOutfit?.pending,
         viewReady: viewReadyForEntry(),
         webgpuPrewarm: worldPipelinePrewarm.supported,
-        hasSuitMeshes: suitMeshes.length + darkMeshes.length > 0,
+        hasSuitMeshes: suitMeshes.length > 0,
         suitUp: () => suitUp(LOAD_SLICE_MS),
       });
     }

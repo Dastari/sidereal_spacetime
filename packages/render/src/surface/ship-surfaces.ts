@@ -64,8 +64,8 @@ export class ShipSurfaces {
   /** Parts of batches that are no mesh yet. */
   private readonly building = new Set<ReadonlySet<string>>();
   private readonly materials = new Map<string, PBRMaterial>();
-  /** How many meshes of lamps each of those has. */
-  private readonly lampUsers = new Map<PBRMaterial, number>();
+  /** How many hold each of those: a mesh, a batch that is no mesh yet, or the floors and walls of a room. */
+  private readonly wearers = new Map<PBRMaterial, number>();
   private readonly lost = new Map<string, number>();
   private closed = false;
   private users = 1;
@@ -117,7 +117,8 @@ export class ShipSurfaces {
         : first,
     ] as const;
   }
-  start(light: SurfaceMesh["light"] = "solid") {
+  /** `wears`: what `material` gave for this batch. It is let go with the mesh. */
+  start(light: SurfaceMesh["light"] = "solid", wears?: PBRMaterial) {
     const spans: Span[] = [],
       batch = new SurfaceBatch(),
       parts = new Set<string>();
@@ -163,11 +164,13 @@ export class ShipSurfaces {
           } satisfies SurfaceMesh,
         };
         this.building.delete(parts);
+        if (wears)
+          mesh.onDisposeObservable.addOnce(() => this.freeMaterial(wears));
         return mesh;
       },
       /** No mesh comes of it, as when the player left before the room was there. Its places go with the view. */
       drop: () => {
-        this.building.delete(parts);
+        if (this.building.delete(parts) && wears) this.freeMaterial(wears);
       },
     };
   }
@@ -216,7 +219,8 @@ export class ShipSurfaces {
       } satisfies SurfaceMesh,
     };
   }
-  /** One copy for each group of lamps: Babylon works a material out anew when its lamps change from draw to draw. */
+  /** One copy for each group of lamps: Babylon works a material out anew when its lamps change from draw to draw. A room
+   * that is built again has lamps of its own, so whoever asks for one lets go of it (`freeMaterial`). */
   material(
     lamps: string,
     like: Pick<PBRMaterial, "backFaceCulling" | "twoSidedLighting">,
@@ -234,32 +238,33 @@ export class ShipSurfaces {
       setPbrLightBudget(m, GAME_PBR_LIGHT_LIMIT);
       this.materials.set(key, m);
     }
-    return m;
+    return this.worn(m);
   }
-  /** The same for its lamps: they shine by the palette (`shine`), and mirror nothing of the studio in a room. A room
-   * that is built again has lamps of its own, so each mesh lets go of it (`freeLampMaterial`). */
+  /** The same for its lamps: they shine by the palette (`shine`), and mirror nothing of the studio in a room. */
   lampMaterial(family: string, like: PBRMaterial) {
     const key = "lamps:" + family;
     let m = this.materials.get(key);
     if (!m) {
       m = this.system.make();
       m.name = "surface:lamps";
-      applySurfaceFinish(m, "emissive", {
-        specularAA: like.enableSpecularAntiAliasing,
-      });
+      applySurfaceFinish(m, "emissive");
       m.environmentIntensity = like.environmentIntensity;
       m.backFaceCulling = like.backFaceCulling;
       m.twoSidedLighting = like.twoSidedLighting;
       setPbrLightBudget(m, GAME_PBR_LIGHT_LIMIT);
       this.materials.set(key, m);
     }
-    this.lampUsers.set(m, (this.lampUsers.get(m) ?? 0) + 1);
+    return this.worn(m);
+  }
+  private worn(m: PBRMaterial) {
+    this.wearers.set(m, (this.wearers.get(m) ?? 0) + 1);
     return m;
   }
-  freeLampMaterial(m: PBRMaterial) {
-    const left = (this.lampUsers.get(m) ?? 0) - 1;
-    if (left > 0) return void this.lampUsers.set(m, left);
-    if (!this.lampUsers.delete(m)) return;
+  freeMaterial(m: PBRMaterial) {
+    const left = (this.wearers.get(m) ?? 0) - 1;
+    if (left > 0) return void this.wearers.set(m, left);
+    // A ship that is gone has taken them all with it.
+    if (!this.wearers.delete(m)) return;
     for (const [key, one] of this.materials)
       if (one === m) this.materials.delete(key);
     m.dispose(false, false);
@@ -350,6 +355,7 @@ export class ShipSurfaces {
     if (--this.users) return this.tidy();
     this.closed = true;
     for (const m of this.materials.values()) m.dispose(false, false);
+    this.wearers.clear();
     for (const at of this.parts.values()) this.system.store.freePart(at);
     this.system.store.freePaint(this.paint);
   }
