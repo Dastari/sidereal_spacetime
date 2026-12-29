@@ -75,7 +75,8 @@ it("composites a full-canvas UI and restores a cropped3D camera viewport", () =>
   scene.dispose();
   engine.dispose();
 });
-it("requests CPU backing on the first context of both WebGPU interface canvases", () => {
+it("requests CPU backing for both WebGPU interface canvases with ?uiCpu=1", () => {
+  vi.stubGlobal("location", { search: "?uiCpu=1" });
   const engine = new NullEngine();
   const scene = new Scene(engine);
   vi.spyOn(engine, "isWebGPU", "get").mockReturnValue(true);

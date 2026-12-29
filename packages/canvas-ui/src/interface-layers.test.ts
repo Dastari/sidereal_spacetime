@@ -648,3 +648,33 @@ test("world-following anchor and point holds suppress 1-2 px settle repaints and
   pointHold.prune(new Set());
   expect(pointHold.hold("npc-1", 214, 151)).toEqual({ x: 214, y: 151 });
 });
+
+test("an opaque live inset repaints over its panel inside a scroll clip, but never over another window", () => {
+  const { ui, frame } = kit();
+  const panel = vi.fn(),
+    inset = { x: 24, y: 46, w: 104, h: 50 };
+  let covered = false;
+  ui.draw = () => {
+    panel();
+    ui.ctx.fillRect(10, 10, 200, 200);
+    ui.ctx.save();
+    ui.ctx.beginPath();
+    ui.ctx.rect(18, 46, 150, 100);
+    ui.ctx.clip();
+    ui.piece("camera", () => ui.ctx.fillRect(22, 32, 108, 68), inset);
+    ui.ctx.restore();
+    if (covered) ui.ctx.fillRect(60, 60, 100, 100);
+  };
+  frame();
+  ui.repaint("camera", 0);
+  expect(frame()).toEqual([
+    { on: "panels", part: { x: 48, y: 92, w: 208, h: 100 } },
+  ]);
+  expect(panel).toHaveBeenCalledTimes(1);
+  covered = true;
+  ui.invalidate();
+  frame();
+  ui.repaint("camera", 0);
+  frame();
+  expect(panel).toHaveBeenCalledTimes(3);
+});

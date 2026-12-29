@@ -4,7 +4,8 @@ import { CanvasTexture } from "./canvas-texture";
 it("skips zero-sized rects and clamps fractional partial uploads to canvas bounds", () => {
   const copyExternalImageToTexture = vi.fn();
   const update = vi.fn();
-  const underlying = {};
+  const underlying = { format: "rgba8unorm" };
+  const writeTexture = vi.fn();
   const texture = { _hardwareTexture: { underlyingResource: underlying } };
   const fake = Object.assign(Object.create(CanvasTexture.prototype), {
     sent: texture,
@@ -12,7 +13,7 @@ it("skips zero-sized rects and clamps fractional partial uploads to canvas bound
     getContext: () => ({ canvas: { width: 200, height: 100 } }),
     _getEngine: () => ({
       isWebGPU: true,
-      _device: { queue: { copyExternalImageToTexture } },
+      _device: { queue: { copyExternalImageToTexture, writeTexture } },
     }),
     update,
   }) as CanvasTexture;
@@ -38,4 +39,15 @@ it("skips zero-sized rects and clamps fractional partial uploads to canvas bound
     },
     { width: 31, height: 17 },
   );
+
+  // The small opaque inset is already bottom up. No GPU canvas copy.
+  const bytes = new Uint8ClampedArray(12 * 4 * 4);
+  fake.send({ x: 11, y: 32, w: 12, h: 4 }, bytes);
+  expect(writeTexture).toHaveBeenCalledWith(
+    { texture: underlying, origin: { x: 11, y: 64 } },
+    bytes,
+    { bytesPerRow: 48 },
+    { width: 12, height: 4 },
+  );
+  expect(copyExternalImageToTexture).toHaveBeenCalledTimes(1);
 });
