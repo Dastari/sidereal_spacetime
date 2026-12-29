@@ -289,8 +289,42 @@ export function createMarkedPieces(
     mesh.isPickable = false;
     mesh.doNotSerialize = true;
     if (probeKind === "holes" && source.geometry) {
-      // Share source's exact Geometry so WebGPU GPURenderPipeline vertex buffer layouts/strides/formats match 1:1.
-      source.geometry.applyToMesh(mesh);
+      // Independent 3-vertex buffers matching source's exact interleaved strides/offsets/types/normalized flags
+      // so WebGPU GPURenderPipeline layouts match 1:1 without mutating or sharing source.geometry.
+      const engine = scene.getEngine(),
+        kinds = source.geometry.getVerticesDataKinds(),
+        byBuffer = new Map<unknown, { data: Uint8Array; byteStride: number }>();
+      for (const kind of kinds) {
+        const vb = source.geometry.getVertexBuffer(kind)!;
+        if (vb.getIsInstanced()) continue;
+        const rawBuf = vb.getBuffer();
+        let copy = byBuffer.get(rawBuf);
+        if (!copy) {
+          const byteStride = vb.byteStride || vb.getSize(true);
+          copy = {
+            data: new Uint8Array(Math.max(4, byteStride * 3)),
+            byteStride,
+          };
+          byBuffer.set(rawBuf, copy);
+        }
+        mesh.setVerticesBuffer(
+          new VertexBuffer(
+            engine,
+            copy.data,
+            kind,
+            false,
+            false,
+            copy.byteStride,
+            false,
+            vb.byteOffset,
+            vb.getSize(),
+            vb.type,
+            vb.normalized,
+            true,
+          ),
+        );
+      }
+      mesh.setIndices([0, 1, 2]);
     } else {
       const { kinds, order } = pieceOf(source, strips, indices);
       for (const { kind, size, out } of kinds)
