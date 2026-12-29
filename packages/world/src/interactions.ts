@@ -60,6 +60,7 @@ export function clearInteractionInput(ctx: Context, characterId: string) {
       throttle: 0,
       turn: 0,
       sprint: false,
+      brake: false,
     });
 }
 export function leaveCouch(

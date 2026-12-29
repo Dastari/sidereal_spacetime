@@ -498,7 +498,12 @@ export function constructionPilotRepository(
       const input = ctx.db.input.characterId.find(id);
       if (
         input &&
-        (input.throttle || input.turn || input.dx || input.dy || input.sprint)
+        (input.throttle ||
+          input.turn ||
+          input.dx ||
+          input.dy ||
+          input.sprint ||
+          input.brake)
       )
         ctx.db.input.characterId.update({
           ...input,
@@ -507,6 +512,7 @@ export function constructionPilotRepository(
           dx: 0,
           dy: 0,
           sprint: false,
+          brake: false,
         });
       clearAim(ctx, id);
     },

@@ -127,6 +127,7 @@ export function releaseForDeath(
       dx: 0,
       dy: 0,
       sprint: false,
+      brake: false,
     });
   const now = ctx.db.character.id.find(characterId);
   if (now?.sprinting) saveCharacter(ctx, { ...now, sprinting: false });

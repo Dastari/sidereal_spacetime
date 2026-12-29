@@ -1,6 +1,8 @@
 import { isEditableTarget, type GameUIState } from "@sidereal/canvas-ui";
 import { shipTankNeedL } from "@sidereal/canvas-ui/ship-refuel";
 import { spareFuelL } from "@sidereal/content/ship-fuel";
+import { PREFAB_FLIGHT_PROFILE } from "@sidereal/sim/prefab-flight";
+import { brakeStopDistanceM } from "@sidereal/sim/space-brake";
 import type { CharacterRow, DbConnection, StationRow } from "@sidereal/net";
 import type { SceneState } from "@sidereal/render";
 import { HELM_REACH_M } from "@sidereal/sim/construction-pilot";
@@ -925,6 +927,18 @@ export function createMovementSync(
         const nextHeadingDeg =
           ((((owned.heading * 180) / Math.PI) % 360) + 360) % 360;
 
+        const nextBrake =
+          nextUi.shipHud?.brake && ctx.envelope
+            ? {
+                ...nextUi.shipHud.brake,
+                stopM: brakeStopDistanceM(
+                  owned,
+                  ctx.envelope,
+                  nextUi.shipHud.brake.mode,
+                  PREFAB_FLIGHT_PROFILE,
+                ),
+              }
+            : nextUi.shipHud?.brake;
         nextUi = {
           ...nextUi,
           speed: nextSpeed,
@@ -938,6 +952,7 @@ export function createMovementSync(
                 ...nextUi.shipHud,
                 autopilot: autopilotText,
                 route: shipRoute,
+                brake: nextBrake,
               }
             : undefined,
         };
@@ -1082,7 +1097,8 @@ export function createMovementSync(
       if (
         Boolean(nextBurner) !== Boolean(prevBurner) ||
         nextBurner?.active !== prevBurner?.active ||
-        nextBurner?.locked !== prevBurner?.locked
+        nextBurner?.locked !== prevBurner?.locked ||
+        nextBurner?.brakeMode !== prevBurner?.brakeMode
       )
         return false;
       nextUi = {

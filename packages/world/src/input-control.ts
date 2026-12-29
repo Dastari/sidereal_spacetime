@@ -26,6 +26,7 @@ interface Motion {
   dx: number;
   dy: number;
   sprint: boolean;
+  brake?: boolean;
   updatedMicros: bigint;
   walkFloorId?: string;
 }
@@ -116,6 +117,7 @@ function clearMotion(
       dx: 0,
       dy: 0,
       sprint: false,
+      brake: false,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
   const actor = ctx.db.character.id.find(characterId);

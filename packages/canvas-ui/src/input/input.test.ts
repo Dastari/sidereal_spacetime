@@ -6,6 +6,7 @@ import { createPlayerControls, type ActionPress } from "./controls";
 import { nextInDirection } from "./focus-direction";
 import { createPadPointer } from "./pad-pointer";
 import {
+  createTouchControls,
   touchHudRects,
   touchLayout,
   touchRects,
@@ -470,8 +471,27 @@ it("separates paying at the helm from lights, quick slots and personal reload", 
   expect(bindings.forKey("KeyR", "foot")).toEqual(["reload"]);
   expect(bindings.forKey("KeyR", "eva")).toEqual(["reload"]);
   expect(bindings.forKey("KeyO", "helm")).toEqual(["front-lights"]);
-  expect(bindings.forKey("Digit0", "helm")).toEqual([]);
+  expect(bindings.forKey("Digit0", "helm")).toEqual(["fire-key"]);
+  expect(bindings.forKey("Space", "helm")).toEqual(["brake"]);
   expect(bindings.forKey("Digit0", "foot")).toEqual(["quick-2"]);
+});
+
+it("preserves custom fire-key/Space/Pad2 bindings without double use", () => {
+  // Player who kept fire-key explicitly on Space keeps it; brake stays unbound until rebound.
+  const keptSpace = createBindings(store('{"keys":{"fire-key":"Space"}}'));
+  expect(keptSpace.forKey("Space", "helm")).toEqual(["fire-key"]);
+  expect(keptSpace.keys("brake")).toEqual([]);
+
+  // Player who already bound Digit0 at the helm keeps it; fire-key clears instead of double-binding.
+  const keptZero = createBindings(store('{"keys":{"comms":"Digit0"}}'));
+  expect(keptZero.forKey("Digit0", "helm")).toEqual(["comms"]);
+  expect(keptZero.keys("fire-key")).toEqual([]);
+  expect(keptZero.forKey("Space", "helm")).toEqual(["brake"]);
+
+  // Player who already bound Pad2 at the helm keeps it; brake pad clears instead of double-binding.
+  const keptPad = createBindings(store('{"pad":{"dark":"Pad2"}}'));
+  expect(keptPad.forPad(2, false, "helm")).toEqual(["dark"]);
+  expect(keptPad.pad("brake", "helm")).toBeUndefined();
 });
 
 it("emits a single fresh passage press while R is held", () => {
@@ -494,4 +514,82 @@ it("keeps a saved helm shortcut from paying a pirate as well", () => {
   bindings.set("keys", "pay-passage", "KeyH");
   expect(bindings.forKey("KeyH", "helm")).toEqual(["pay-passage"]);
   expect(bindings.forKey("KeyH", "foot")).toEqual(["reload"]);
+});
+
+it("holds touch brake cleanly and upgrades a long hold to emergency stop", () => {
+  vi.useFakeTimers();
+  try {
+    const controls = createPlayerControls(createBindings(store()));
+    controls.situation = () => "helm";
+    const seen = listen(controls);
+    const listeners = new Map<string, (e: PointerEvent) => void>();
+    vi.stubGlobal("window", {
+      addEventListener: (type: string, fn: (e: PointerEvent) => void) =>
+        listeners.set(type, fn),
+      removeEventListener: (type: string) => listeners.delete(type),
+    });
+    const ui = {
+      canvas: {
+        getBoundingClientRect: () => ({
+          left: 0,
+          top: 0,
+          width: 400,
+          height: 800,
+        }),
+      } as unknown as HTMLCanvasElement,
+      scale: 1,
+      hits: [],
+      invalidate() {},
+    };
+    const brakeBtn = {
+      id: "brake" as const,
+      x: 260,
+      y: 660,
+      r: 28,
+      rect: { x: 230, y: 632, w: 60, h: 56 },
+    };
+    const touch = createTouchControls(ui as never, controls, () => ({
+      area: { x: 0, y: 0, w: 400, h: 800 },
+      now: { situation: "helm", aiming: false },
+      phone: {
+        stick: { x: 66, y: 732, r: 54 },
+        stickZone: { x: 0, y: 664, w: 145, h: 136 },
+        buttons: [brakeBtn],
+      },
+    }));
+    const send = (type: string, pointerId = 7) =>
+      listeners.get(type)?.({
+        pointerType: "touch",
+        pointerId,
+        target: ui.canvas,
+        clientX: 260,
+        clientY: 660,
+        preventDefault() {},
+        stopImmediatePropagation() {},
+      } as unknown as PointerEvent);
+
+    // Short hold: brake only, no afterburner
+    send("pointerdown");
+    expect(seen).toEqual(["+brake"]);
+    vi.advanceTimersByTime(200);
+    expect(controls.isHeld("afterburner")).toBe(false);
+    send("pointerup");
+    expect(seen).toEqual(["+brake", "-brake"]);
+
+    // Long hold: engages afterburner after touchLongHoldMs and releases both cleanly on lift
+    seen.length = 0;
+    send("pointerdown");
+    expect(seen).toEqual(["+brake"]);
+    vi.advanceTimersByTime(500);
+    expect(seen).toEqual(["+brake", "+afterburner"]);
+    expect(controls.isHeld("brake")).toBe(true);
+    expect(controls.isHeld("afterburner")).toBe(true);
+    send("pointerup");
+    expect(seen).toEqual(["+brake", "+afterburner", "-afterburner", "-brake"]);
+    expect(controls.isHeld("brake")).toBe(false);
+    expect(controls.isHeld("afterburner")).toBe(false);
+    touch.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
 });

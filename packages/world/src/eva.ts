@@ -518,6 +518,7 @@ function zeroInput(ctx: Context, characterId: string) {
       dx: 0,
       dy: 0,
       sprint: false,
+      brake: false,
     });
 }
 
@@ -1553,6 +1554,7 @@ export function commitAboard(
       dx: 0,
       dy: 0,
       sprint: false,
+      brake: false,
       // A spacewalker at the hull already used the directions of this ship (walk-floor.ts).
       walkFloorId: body && input.walkFloorId ? shipId : input.walkFloorId,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,

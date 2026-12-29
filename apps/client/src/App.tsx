@@ -255,8 +255,11 @@ import {
   createKeyHandover,
   retainsHeldInput,
   createAfterburnerControl,
+  createSpaceBrakeControl,
   DIRECTIONS,
 } from "./flight-controls";
+import { PREFAB_FLIGHT_PROFILE } from "@sidereal/sim/prefab-flight";
+import { brakeStopDistanceM } from "@sidereal/sim/space-brake";
 import { shipComponentIntegrity } from "./ship-hud";
 import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
 import { LAB_STORAGE_FIXTURES } from "@sidereal/content/storage-fixtures";
@@ -804,6 +807,7 @@ export default function App({
   const [cruise] = useState(createCruiseControl);
   const [continuity] = useState(createHelmContinuity);
   const [burner] = useState(createAfterburnerControl);
+  const [spaceBrake] = useState(createSpaceBrakeControl);
   /** The canvas service panel opened from the system menu ("" when none). */
   const [servicePanel, setServicePanel] = useState(""),
     openPanel = servicePanel;
@@ -4600,6 +4604,30 @@ export default function App({
                   (r) => r.shipId === ship.id,
                 )
               : undefined,
+          brake: (() => {
+            const row =
+              c && ship
+                ? [...c.db.ownAfterburner.iter()].find(
+                    (r) => r.shipId === ship.id,
+                  )
+                : undefined;
+            const mode =
+              row?.brakeMode === "emergency" || row?.brakeMode === "brake"
+                ? row.brakeMode
+                : undefined;
+            if (!mode || !ship || transit) return undefined;
+            return {
+              mode,
+              stopM: envelope
+                ? brakeStopDistanceM(
+                    ship,
+                    envelope,
+                    mode,
+                    PREFAB_FLIGHT_PROFILE,
+                  )
+                : undefined,
+            };
+          })(),
           cruiseAvailable: !!cruiseRelation,
           cruiseActive:
             (!!transit || cruise.active || autopilot.stage === "Cruising") &&
@@ -9577,6 +9605,7 @@ export default function App({
     // speed against the admitted pilot and seat when the new rows arrive.
     autopilot.refused();
     burner.reset();
+    spaceBrake.reset();
     trigger.reset();
     suitInput.reset();
     combatInputRef.current?.reset();
@@ -9776,18 +9805,40 @@ export default function App({
         );
         return;
       }
+      const brakingHeld = seated && !blocked && keys.has("brake");
       // A hand on the controls takes over from the autopilot.
-      if (seated && autopilot.active && (intent.throttle || intent.turn))
+      if (
+        seated &&
+        autopilot.active &&
+        (intent.throttle || intent.turn || brakingHeld)
+      )
         orderAutopilot();
       const field = live.current.transit;
       if (seated && (field || fieldRequest.current === "enter")) {
         // Losing power, the seat or the lease is the server's decision. Only a
         // deliberate control ends the run from here.
-        if (intent.throttle) stopField();
+        if (intent.throttle || brakingHeld) stopField();
+        if (brakingHeld) cruise.cancel();
+        spaceBrake.offer(c, brakingHeld, relation, (enabled) =>
+          c.reducers.setSpaceBrake({
+            enabled,
+            sequence: control.nextSequence(c),
+          }),
+        );
+        burner.offer(
+          c,
+          !blocked && keys.has("afterburner"),
+          relation,
+          (enabled) =>
+            c.reducers.setAfterburner({
+              enabled,
+              sequence: control.nextSequence(c),
+            }),
+        );
         const burn = fieldRequest.current !== "exit";
         // Let go: what the ship is to do as soon as the field is gone.
         const after =
-          field?.ending === LET_GO
+          !brakingHeld && field?.ending === LET_GO
             ? cruise.demand(intent.throttle, relation, suspended)
             : 0;
         transmitter.offer(
@@ -9805,7 +9856,13 @@ export default function App({
         );
         return;
       }
-      if (seated)
+      if (seated) {
+        spaceBrake.offer(c, brakingHeld, relation, (enabled) =>
+          c.reducers.setSpaceBrake({
+            enabled,
+            sequence: control.nextSequence(c),
+          }),
+        );
         burner.offer(
           c,
           !blocked && keys.has("afterburner"),
@@ -9816,8 +9873,15 @@ export default function App({
               sequence: control.nextSequence(c),
             }),
         );
+      } else {
+        spaceBrake.reset();
+        burner.reset();
+      }
       const wasCruising = cruise.active;
-      const throttle = cruise.demand(intent.throttle, relation, suspended);
+      if (brakingHeld) cruise.cancel();
+      const throttle = brakingHeld
+        ? 0
+        : cruise.demand(intent.throttle, relation, suspended);
       if (wasCruising !== cruise.active) refresh((v) => v + 1);
       const walk = stepUp.steer(
         view.current?.screenToDeck(intent.horizontal, intent.vertical) ?? {
@@ -9837,7 +9901,7 @@ export default function App({
           turn: intent.turn,
           dx: walk.dx,
           dy: walk.dy,
-          sprint: seated ? cruise.active : intent.sprint,
+          sprint: seated ? !brakingHeld && cruise.active : intent.sprint,
         },
         seated,
       );
@@ -10039,7 +10103,11 @@ export default function App({
       if (!actor?.connected || !ready) return;
       const direction = DIRECTIONS.some((d) => d === id);
       const held =
-        direction || id === "sprint" || id === "afterburner" || id === "spin";
+        direction ||
+        id === "sprint" ||
+        id === "afterburner" ||
+        id === "brake" ||
+        id === "spin";
       // The view key remains owned by the game throughout the accepted entry
       // handoff. Visual preparation can block a view change without releasing
       // focus to browser chrome. Kit/service dialogs retain their own focus
@@ -10072,12 +10140,12 @@ export default function App({
       const afoot =
         !seated && interior && !live.current.couch && !live.current.evaPhase;
       if (held) {
-        if (!repeat && direction) {
+        if (!repeat && (direction || id === "brake")) {
           const active = cruise.active;
           // Walking off is getting up.
-          if (!gui.current?.movementBlocked()) standUp();
+          if (direction && !gui.current?.movementBlocked()) standUp();
           // Cruise goes on in a turn. Only braking ends it.
-          if (!seated || id === "back") cruise.cancel();
+          if (!seated || id === "back" || id === "brake") cruise.cancel();
           if (active) refresh((v) => v + 1);
         }
         if (!stick) handover.press(id, repeat);

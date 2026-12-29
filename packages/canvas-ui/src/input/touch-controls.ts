@@ -1,6 +1,7 @@
 /** A stick and buttons for thumbs, drawn over the game world. Several fingers
  * work at once, so these read the pointer events themselves. */
 import { uiTheme } from "@sidereal/ui/theme";
+import { SPACE_BRAKE } from "@sidereal/sim/space-brake";
 import { HELM_ABILITIES } from "../ability-bar";
 import { drawIcon } from "../kit/display/icon";
 import { alpha, drawText } from "../kit/display/text";
@@ -267,6 +268,8 @@ type Finger =
       readonly id: ActionId;
       readonly x: number;
       readonly y: number;
+      longTimer?: ReturnType<typeof setTimeout>;
+      longBoost?: boolean;
     }
   | { kind: "view"; x: number; y: number; moved: boolean };
 
@@ -327,7 +330,22 @@ export function createTouchControls(
     const button = now.buttons.find((b) => near(b, x, y));
     if (button) {
       consume(e);
-      fingers.set(e.pointerId, { kind: "button", id: button.id, x, y });
+      const entry: Finger & { kind: "button" } = {
+        kind: "button",
+        id: button.id,
+        x,
+        y,
+      };
+      if (button.id === "brake") {
+        entry.longTimer = setTimeout(() => {
+          entry.longTimer = undefined;
+          if (fingers.get(e.pointerId) !== entry) return;
+          entry.longBoost = true;
+          controls.touchDown("afterburner");
+          ui.invalidate();
+        }, SPACE_BRAKE.touchLongHoldMs);
+      }
+      fingers.set(e.pointerId, entry);
       controls.touchDown(button.id);
       if (button.id === "fire") controls.holdAim();
       ui.invalidate();
@@ -419,12 +437,26 @@ export function createTouchControls(
       controls.touchMove({ x: 0, y: 0 });
     } else if (finger.kind === "button") {
       consume(e);
+      if (finger.longTimer !== undefined) {
+        clearTimeout(finger.longTimer);
+        finger.longTimer = undefined;
+      }
+      if (
+        finger.longBoost &&
+        ![...fingers.values()].some(
+          (f) => f.kind === "button" && f.id === "afterburner",
+        )
+      )
+        controls.touchUp("afterburner");
       controls.touchUp(finger.id);
     }
     ui.invalidate();
   };
   const release = () => {
     if (!fingers.size) return;
+    for (const f of fingers.values())
+      if (f.kind === "button" && f.longTimer !== undefined)
+        clearTimeout(f.longTimer);
     fingers.clear();
     thumb = undefined;
     controls.leaveTouch();
@@ -478,7 +510,13 @@ export function createTouchControls(
         const { id, x, y, r } = button;
         const { touch, label } = actionRow(id);
         const pressed = controls.isHeld(id);
-        const tone = id === "fire" ? palette.red : palette.blue;
+        const tone =
+          id === "fire" ||
+          (id === "brake" && pressed && controls.isHeld("afterburner"))
+            ? palette.red
+            : id === "brake"
+              ? palette.gold
+              : palette.blue;
         c.save();
         c.beginPath();
         c.arc(x, y, r, 0, Math.PI * 2);

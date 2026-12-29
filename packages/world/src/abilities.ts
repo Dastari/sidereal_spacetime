@@ -567,7 +567,7 @@ const USE: Readonly<
       shipId,
       ...{ characterId: actor.id, connectionId: "" },
       ...burner,
-      ...{ heat: 1, locked: true, requested: false, mode: "" },
+      ...{ heat: 1, locked: true, requested: false, mode: "", brakeMode: "" },
     });
     showCue(ctx, actor.id, id, lastsMs, String(side));
     setWait(ctx, actor.id, id, waitMs);
@@ -588,6 +588,7 @@ const USE: Readonly<
       locked: false,
       requested: false,
       mode: "",
+      brakeMode: "",
     });
     showCue(ctx, actor.id, id, lastsMs);
     setWait(ctx, actor.id, id, waitMs);

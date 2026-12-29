@@ -131,6 +131,7 @@ interface Input {
   dx: number;
   dy: number;
   sprint: boolean;
+  brake?: boolean;
   updatedMicros: bigint;
 }
 export interface SharedJoinContext {
@@ -559,6 +560,7 @@ export function joinSharedSystem(
       throttle: 0,
       turn: 0,
       sprint: false,
+      brake: false,
       updatedMicros: 0n,
     });
   ctx.db.worldJoinReceipt.insert({

@@ -123,6 +123,7 @@ function clearControls(ctx: Context, characterId: string) {
       dx: 0,
       dy: 0,
       sprint: false,
+      brake: false,
     });
   clearAim(ctx, characterId);
 }

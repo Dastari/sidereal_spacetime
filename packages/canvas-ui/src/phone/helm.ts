@@ -8,7 +8,7 @@ import {
 import { shieldFaces } from "../ship-ring";
 import { cardActions, drawPhoneTarget, targetCard } from "../target-card";
 import { warnings } from "./access";
-import { shipSpeed } from "../helm-strip";
+import { shipSpeed, stopDistanceText } from "../helm-strip";
 import type { GameUIState } from "../index";
 import { drawButton } from "../kit/display/button";
 import { drawText, nameText, textWidth } from "../kit/display/text";
@@ -171,21 +171,37 @@ export function helm(p: Play) {
   const speed = speedRect(a, onTop);
   if (speedShown(a, speed)) {
     // The speed is what one looks for, the course beside it is quiet.
-    const words = shipSpeed(s.speed ?? 0),
-      course =
-        s.heading === undefined || speed.w < 118
-          ? ""
-          : Math.round(s.heading) + "°",
-      side = course ? textWidth(ui, course, 16) + 12 : 0,
-      x = speed.x + (speed.w - textWidth(ui, words, 20) - side) / 2;
+    const braking = ship.brake;
+    const words = braking
+      ? braking.mode === "emergency"
+        ? "EMERGENCY STOP"
+        : "BRAKE"
+      : shipSpeed(s.speed ?? 0);
+    const course = braking
+      ? braking.stopM !== undefined && Number.isFinite(braking.stopM)
+        ? stopDistanceText(braking.stopM)
+        : ""
+      : s.heading === undefined || speed.w < 118
+        ? ""
+        : Math.round(s.heading) + "°";
+    const size = braking && braking.mode === "emergency" ? 14 : 20,
+      side = course ? textWidth(ui, course, 15) + 10 : 0,
+      x = speed.x + (speed.w - textWidth(ui, words, size) - side) / 2;
     drawShade(ui, { ...speed, x, w: speed.w - 2 * (x - speed.x) }, 0.5);
     if (course)
       drawText(ui, course, x, speed.y + 13, {
-        ...{ size: 16, color: palette.muted },
+        ...{ size: 15, color: palette.muted },
       });
-    drawText(ui, words, x + side, speed.y + 10, {
-      size: 20,
-      color: ship.cruiseActive ? palette.green : palette.text,
+    drawText(ui, words, x + side, speed.y + (size < 20 ? 13 : 10), {
+      size,
+      color:
+        braking?.mode === "emergency"
+          ? palette.red
+          : braking
+            ? palette.gold
+            : ship.cruiseActive
+              ? palette.green
+              : palette.text,
     });
   }
   const leave =
@@ -300,6 +316,19 @@ export function helm(p: Play) {
       corner(150, 70, 60, 56),
       () => press(controls, "afterburner"),
       { pressed: ship.afterburner.active },
+    );
+  if (armed && !held && !s.interior)
+    thumbButton(
+      ui,
+      "phone-brake",
+      "Brake",
+      "stop",
+      corner(156, 134, 60, 56),
+      () => press(controls, "brake"),
+      {
+        pressed: controls.isHeld("brake") || !!ship.brake,
+        danger: ship.brake?.mode === "emergency",
+      },
     );
   if (armed && !held && canShoot(s)) trigger(p, fire);
   if (armed && !held && !s.interior && (bank || ship.weapons))

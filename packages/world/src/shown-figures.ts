@@ -86,15 +86,27 @@ function showById<T extends CompactRow>(
 
 type Burner = Infer<typeof shipAfterburner.rowType>;
 /** Whole percent, as the ship HUD shows it. */
-const burnerShown = ({ shipId, requested, mode, locked, heat }: Burner) => ({
+const burnerShown = ({
+  shipId,
+  requested,
+  mode,
+  brakeMode = "",
+  locked,
+  heat,
+}: Burner) => ({
   shipId,
   requested,
   active: mode === "burn",
   locked,
   heat: Math.round(heat * 100) / 100,
+  brakeMode,
 });
-const burnerFlags = ({ requested, mode, locked }: Burner) =>
-  (requested ? 1 : 0) | (mode === "burn" ? 2 : 0) | (locked ? 4 : 0);
+const burnerFlags = ({ requested, mode, brakeMode, locked }: Burner) =>
+  (requested ? 1 : 0) |
+  (mode === "burn" ? 2 : 0) |
+  (locked ? 4 : 0) |
+  (brakeMode === "brake" ? 8 : 0) |
+  (brakeMode === "emergency" ? 16 : 0);
 const burnerHeatPct = (heat: number) =>
   Math.max(0, Math.min(255, Math.round(heat * 100)));
 /** The one way to write engine heat and the burner request. */
@@ -143,9 +155,11 @@ export function shownBurner(db: ReadDb, shipId: string) {
         active: Boolean(compact.flags & 2),
         locked: Boolean(compact.flags & 4),
         heat: compact.heatPct / 100,
+        brakeMode:
+          compact.flags & 16 ? "emergency" : compact.flags & 8 ? "brake" : "",
       };
     const shown = db.shipBurnerShown?.shipId.find(shipId);
-    if (shown) return shown;
+    if (shown) return { ...shown, brakeMode: shown.brakeMode ?? "" };
   }
   const row = burnerOf(db, shipId);
   return row && burnerShown(row);

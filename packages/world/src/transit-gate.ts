@@ -784,6 +784,7 @@ function clearPilotAndShipInputs(
         ...command,
         throttle: 0,
         turn: 0,
+        brake: false,
         ...(seated && { dx: 0, dy: 0, sprint: false }),
       });
     }

@@ -170,6 +170,7 @@ export const AfterburnerReading = __t.object("AfterburnerReading", {
   active: __t.bool(),
   locked: __t.bool(),
   heat: __t.f64(),
+  brakeMode: __t.string(),
 });
 export type AfterburnerReading = __Infer<typeof AfterburnerReading>;
 
@@ -2934,6 +2935,7 @@ export const Input = __t.object("Input", {
   walkOwedMicros: __t.u64(),
   walkFloorId: __t.string(),
   walkDueMicros: __t.u64(),
+  brake: __t.bool(),
 });
 export type Input = __Infer<typeof Input>;
 
@@ -5628,6 +5630,7 @@ export const ShipAfterburner = __t.object("ShipAfterburner", {
   connectionId: __t.string(),
   requested: __t.bool(),
   mode: __t.string(),
+  brakeMode: __t.string(),
   heat: __t.f64(),
   locked: __t.bool(),
 });
@@ -5806,6 +5809,7 @@ export const ShipBurnerShown = __t.object("ShipBurnerShown", {
   active: __t.bool(),
   locked: __t.bool(),
   heat: __t.f64(),
+  brakeMode: __t.string(),
 });
 export type ShipBurnerShown = __Infer<typeof ShipBurnerShown>;
 

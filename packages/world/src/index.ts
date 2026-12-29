@@ -1063,6 +1063,8 @@ const input = table(
     walkFloorId: t.string().default(""),
     /** Walking time that repeats of a held key have earned and nobody has walked yet: `settleWalk`. */
     walkDueMicros: t.u64().default(0n),
+    /** Held Space brake at the helm. Rechecked against seat, lease, power and grants each tick. */
+    brake: t.bool().default(false),
   },
 );
 const editReceipt = table(
@@ -2048,6 +2050,7 @@ export const setSupercruise = db.reducer(
             throttle: cruises ? 1 : 0,
             turn: 0,
             sprint: cruises,
+            brake: false,
             updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
           });
       }
@@ -2121,6 +2124,7 @@ export const setSupercruise = db.reducer(
       throttle: 1,
       turn: 0,
       sprint: true,
+      brake: false,
       dx: 0,
       dy: 0,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
@@ -2240,6 +2244,7 @@ export const setAfterburner = db.reducer(
       throw new SenderError("Occupy the helm first");
     const row = {
       mode: "",
+      brakeMode: "",
       heat: 0,
       locked: false,
       ...current,
@@ -2249,6 +2254,52 @@ export const setAfterburner = db.reducer(
       requested: true,
     };
     saveAfterburner(ctx.db, row);
+  },
+);
+/** Edge of the held space brake key at the helm. The physics tick rechecks the helm,
+ * lease, power and grants every step; this column grants nothing by itself. */
+export const setSpaceBrake = db.reducer(
+  { enabled: t.bool(), sequence: t.u64() },
+  (ctx, { enabled, sequence }) => {
+    auth.requireGame(ctx);
+    const actor = activeCharacterFor(ctx.db, ctx.sender);
+    if (!actor?.connected || !inputControl.recordInput(ctx, actor.id, sequence))
+      return;
+    const command = ctx.db.input.characterId.find(actor.id);
+    if (!command) return;
+    if (!enabled) {
+      if (command.brake)
+        ctx.db.input.characterId.update({
+          ...command,
+          sequence,
+          brake: false,
+        });
+      return;
+    }
+    if (
+      ctx.db.evaBody.characterId.find(actor.id) ||
+      ctx.db.station.shipId.find(actor.shipId)?.occupantId !== actor.id ||
+      !mayAboard(
+        ctx,
+        actor.id,
+        actor.shipId,
+        "fly",
+        ctx.timestamp.microsSinceUnixEpoch,
+      ) ||
+      combatDamage.isDead(ctx, actor.id)
+    )
+      throw new SenderError("Occupy the helm first");
+    endShipAutopilot(ctx.db, actor.shipId, "Manual control");
+    endField(ctx.db, actor.shipId, LET_GO);
+    ctx.db.input.characterId.update({
+      ...command,
+      sequence,
+      throttle: 0,
+      sprint: false,
+      brake: true,
+      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
+    wakeShip(ctx.db, actor.shipId);
   },
 );
 export const ownAfterburner = db.view(
@@ -2261,6 +2312,8 @@ export const ownAfterburner = db.view(
       locked: t.bool(),
       /** Engine temperature as a fraction of its limit, in whole percent. */
       heat: t.f64(),
+      /** "" | "brake" | "emergency": server-confirmed helm space brake mode. */
+      brakeMode: t.string(),
     }),
   ),
   auth.gameView((ctx) => {
@@ -2274,6 +2327,7 @@ export const ownAfterburner = db.view(
             active: row.active,
             locked: row.locked,
             heat: row.heat,
+            brakeMode: row.brakeMode ?? "",
           },
         ]
       : [];
@@ -2429,6 +2483,13 @@ export const setIntent = db.reducer(
         (controlled
           ? args.throttle > 0 && args.dx === 0 && args.dy === 0
           : args.dx !== 0 || args.dy !== 0),
+      brake:
+        command.brake &&
+        !evaBody &&
+        seat?.operational === true &&
+        seat.occupantId === actor.id &&
+        args.dx === 0 &&
+        args.dy === 0,
       ...paid,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
@@ -2563,6 +2624,7 @@ export const useStation = db.reducer((ctx) => {
       dx: 0,
       dy: 0,
       sprint: false,
+      brake: false,
     });
 });
 export const renameShip = db.reducer(
@@ -3265,7 +3327,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         flownByHand: lookout?.look,
         afterburner: {
           read: (shipId) => shipFigures.burnerOf(ctx.db, shipId),
-          write: (row) => saveAfterburner(ctx.db, row),
+          write: (row) => saveAfterburner(ctx.db, { brakeMode: "", ...row }),
           supplied: (shipId) => {
             const power = powerOf(shipId);
             return !!power?.corePowered && !power.brownout;
@@ -3508,11 +3570,15 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       if (!actor.connected) {
         if (!DISCONNECTED_WALK_CLEARED.has(actor.id)) {
           const stored = ctx.db.input.characterId.find(actor.id);
-          if (stored && (stored.walkOwedMicros || stored.walkDueMicros))
+          if (
+            stored &&
+            (stored.walkOwedMicros || stored.walkDueMicros || stored.brake)
+          )
             ctx.db.input.characterId.update({
               ...stored,
               walkOwedMicros: 0n,
               walkDueMicros: 0n,
+              brake: false,
             });
           if (DISCONNECTED_WALK_CLEARED.size >= MAX_DISCONNECTED_WALK_CLEARED)
             DISCONNECTED_WALK_CLEARED.clear();
@@ -7233,6 +7299,7 @@ export const flyDraft = db.procedure(
     aimY: t.f64(),
     boost: t.bool(),
     cruise: t.bool(),
+    brake: t.bool(),
   },
   t.string(),
   (ctx, args) => ctx.withTx((tx) => trials.flyDraft(tx, args)),

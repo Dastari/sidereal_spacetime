@@ -3856,6 +3856,7 @@ export function createGameUI(
       const beside = room.x < w / 2 ? room.x + room.w + 4 : room.x - width - 4;
       const free = [
         [beside, topHud.bottom + 4],
+        [beside, underButtons + 4],
         [beside, room.y],
         [(w - width) / 2, room.y + room.h + 2],
         [

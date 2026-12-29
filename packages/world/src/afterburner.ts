@@ -6,6 +6,7 @@ import {
   stepEngineHeat,
   type OverdriveMode,
 } from "@sidereal/sim/afterburner";
+import { applySpaceBrake, type BrakeMode } from "@sidereal/sim/space-brake";
 import type {
   SystemFlightControl,
   SystemSpaceStep,
@@ -17,6 +18,7 @@ export type AfterburnerRow = {
   connectionId: string;
   requested: boolean;
   mode: string;
+  brakeMode?: string;
   heat: number;
   locked: boolean;
 };
@@ -32,30 +34,80 @@ export interface AfterburnerHooks {
 }
 export type Overdriven = {
   mode: OverdriveMode;
+  brakeMode?: BrakeMode;
   reverse?: boolean;
+  /** Emergency stop boosted all helping actuators (retro, side, turning, main). */
+  allBoosted?: boolean;
+  flipping?: boolean;
   engines: ReadonlySet<string>;
 };
+
+/** Per-ship transient flip-and-burn hysteresis state. Only populated while a ship
+ * is actively performing an emergency flip-and-burn; zero cost for all other ships. */
+const FLIP_STATE = new Map<string, boolean>();
+export function clearSpaceBrakeFlip(shipId?: string) {
+  if (shipId === undefined) FLIP_STATE.clear();
+  else FLIP_STATE.delete(shipId);
+}
 
 /** Choose this tick's engine mode from already validated pilot authority. */
 export function applyOverdrive(
   control: SystemFlightControl,
-  motion: { heading: number; vx: number; vy: number },
+  motion: { heading: number; vx: number; vy: number; omega?: number },
   ordinaryLimit: number,
-  input: { sprint: boolean },
+  input: { sprint: boolean; brake?: boolean },
   pilot: { characterId: string; connectionId: string | undefined },
   hooks: AfterburnerHooks,
 ): { control: SystemFlightControl; overdriven: Overdriven } {
   const row = hooks.read(control.bodyId);
-  if (hooks.vented?.(control.bodyId))
+  const vented = !!hooks.vented?.(control.bodyId);
+  const baseControl = vented
+    ? scaleThrust(control, isMainDrive, "forward", 0, control.mass.massKg)
+    : control;
+
+  if (input.brake && baseControl.enabled) {
+    const emergencyRequested = !!(
+      row?.requested &&
+      row.characterId === pilot.characterId &&
+      row.connectionId === pilot.connectionId
+    );
+    const emergencyAllowed = !!(
+      emergencyRequested &&
+      !row?.locked &&
+      !vented &&
+      hooks.supplied(control.bodyId)
+    );
+    const prevFlip = FLIP_STATE.size > 0 && !!FLIP_STATE.get(control.bodyId);
+    const stopped = applySpaceBrake(
+      baseControl,
+      { ...motion, omega: motion.omega ?? 0 },
+      ordinaryLimit,
+      {
+        brake: true,
+        emergency: emergencyAllowed,
+        emergencyRequested,
+        prevFlip,
+      },
+    );
+    if (stopped.flipping) FLIP_STATE.set(control.bodyId, true);
+    else if (FLIP_STATE.size > 0) FLIP_STATE.delete(control.bodyId);
     return {
-      control: scaleThrust(
-        control,
-        isMainDrive,
-        "forward",
-        0,
-        control.mass.massKg,
-      ),
-      overdriven: { mode: "", engines: new Set() },
+      control: stopped.control,
+      overdriven: {
+        mode: stopped.mode,
+        brakeMode: stopped.brakeMode,
+        allBoosted: stopped.allBoosted,
+        flipping: stopped.flipping,
+        engines: stopped.engines,
+      },
+    };
+  }
+
+  if (FLIP_STATE.size > 0) FLIP_STATE.delete(control.bodyId);
+  if (vented)
+    return {
+      control: baseControl,
+      overdriven: { mode: "", brakeMode: "", engines: new Set() },
     };
   const requested = !!(
     control.enabled &&
@@ -72,7 +124,7 @@ export function applyOverdrive(
     requested,
     ordinaryLimit,
   );
-  return { control: next, overdriven };
+  return { control: next, overdriven: { ...overdriven, brakeMode: "" } };
 }
 
 /** One temperature step per admitted ship, after its commands are accepted. */
@@ -85,14 +137,19 @@ export function recordEngineHeat(
   const byShip = new Map(commands.map((c) => [c.bodyId, c.actuators]));
   for (const { shipId } of ships) {
     const old = hooks.read(shipId);
-    const { mode, engines } = overdriven.get(shipId) ?? {
+    const {
+      mode,
+      brakeMode = "",
+      engines,
+    } = overdriven.get(shipId) ?? {
       mode: "" as const,
+      brakeMode: "" as const,
       engines: new Set<string>(),
     };
     let load = 0;
     for (const a of byShip.get(shipId) ?? [])
       if (engines.has(a.id)) load = Math.max(load, a.throttle);
-    if (!old && !load && !mode) continue;
+    if (!old && !load && !mode && !brakeMode) continue;
     const redline =
       mode === "burn" &&
       !!old &&
@@ -111,6 +168,7 @@ export function recordEngineHeat(
       old.heat === next.heat &&
       old.locked === next.locked &&
       old.mode === mode &&
+      (old.brakeMode ?? "") === brakeMode &&
       old.requested === requested
     )
       continue;
@@ -121,6 +179,7 @@ export function recordEngineHeat(
       shipId,
       requested,
       mode,
+      brakeMode,
       ...next,
     });
   }

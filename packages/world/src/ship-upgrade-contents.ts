@@ -595,7 +595,7 @@ export function settlePeople(
     if (input)
       db.input.characterId.update({
         ...input,
-        ...{ throttle: 0, turn: 0, dx: 0, dy: 0, sprint: false },
+        ...{ throttle: 0, turn: 0, dx: 0, dy: 0, sprint: false, brake: false },
         ...{
           updatedMicros: now,
           walkOwedMicros: 0n,

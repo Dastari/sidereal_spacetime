@@ -679,7 +679,7 @@ function letGoOfStick(ctx: Context, characterId: string, sequence: bigint) {
   if (input)
     ctx.db.input.characterId.update({
       ...input,
-      ...{ sequence, throttle: 0, turn: 0, sprint: false },
+      ...{ sequence, throttle: 0, turn: 0, sprint: false, brake: false },
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
 }

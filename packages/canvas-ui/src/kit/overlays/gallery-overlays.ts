@@ -1174,7 +1174,8 @@ const finders: KitPage = {
             { keys: ["w", "arrowup"], label: "Thrust forward" },
             { keys: ["s", "arrowdown"], label: "Slow down" },
             { keys: "shift+q", label: "Raise shields", when: "At the helm" },
-            { keys: "space", label: "Fire" },
+            { keys: "space", label: "Space brake" },
+            { keys: "shift+space", label: "Emergency stop" },
           ],
         },
         {
