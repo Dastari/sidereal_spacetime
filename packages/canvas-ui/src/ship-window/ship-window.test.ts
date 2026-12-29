@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { layCards, placeShip } from "./map";
+import { layCards, layWires, placeShip } from "./map";
 import {
   healthWords,
   kindState,
@@ -83,6 +83,25 @@ test("cards never cover each other or leave the page", () => {
     }, r.x);
     expect(row.at(-1)!.x + row.at(-1)!.w).toBeLessThanOrEqual(r.x + r.w + 0.01);
   }
+});
+
+test("lines to parts behind each other run side by side, and each ends on its own part", () => {
+  // Port, middle and starboard at one place along the ship, as the lights of a large ship are.
+  const card = { x: 0, y: 0, w: 300, h: 100 },
+    wires = [200, 340, 480].map((y) => ({
+      ...{ card, low: false, level: 110, end: [150, y] as const },
+      box: { x: 132, y: y - 18, w: 36, h: 36 },
+    })),
+    paths = layWires(wires);
+  expect(paths.map((path) => path.at(-1))).toEqual(wires.map((w) => w.end));
+  const lanes = paths.map((path) => path.find(([, y]) => y > 110)![0]);
+  expect(lanes[0]).toBe(150);
+  for (const [i, lane] of lanes.entries())
+    for (const [n, { box }] of wires.entries())
+      if (n < i) {
+        expect(lane < box.x || lane > box.x + box.w).toBe(true);
+        expect(Math.abs(lane - lanes[n]!)).toBeGreaterThan(6);
+      }
 });
 
 test("buttons only for what this player may and can do; the rest is said in words", () => {

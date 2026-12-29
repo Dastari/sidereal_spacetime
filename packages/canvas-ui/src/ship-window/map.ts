@@ -325,5 +325,65 @@ export function layCards<T extends { x: number; y: number }>(
     }));
   });
 }
+export interface Wire {
+  /** The middle of its part, where it ends, and that part on the page. */
+  readonly end: readonly [number, number];
+  readonly box: Rect;
+  /** The card it comes from, and the height at which it turns. */
+  readonly card: Rect;
+  readonly low: boolean;
+  readonly level: number;
+}
+/** The corners of each line. It goes straight to its part, or beside what it would run over: another
+ * line, or a part that is not its own. */
+export function layWires(
+  wires: readonly Wire[],
+): (readonly [number, number])[][] {
+  const laid: { x: number; top: number; bottom: number }[] = [],
+    paths: (readonly [number, number])[][] = [];
+  const boxes = wires.map((wire) => wire.box);
+  const order = wires
+    .map((wire, i) => ({ wire, i }))
+    .sort(
+      (a, b) =>
+        Math.abs(a.wire.end[1] - a.wire.level) -
+        Math.abs(b.wire.end[1] - b.wire.level),
+    );
+  for (const { wire, i } of order) {
+    const { card, low, level } = wire,
+      [x, y] = wire.end,
+      top = Math.min(level, y),
+      bottom = Math.max(level, y);
+    let best = x,
+      least = Infinity;
+    for (let step = 0; step <= 12; step++)
+      for (const lane of step ? [x + step * 8, x - step * 8] : [x]) {
+        const over = boxes.filter(
+            (b, n) =>
+              n !== i &&
+              lane > b.x - 3 &&
+              lane < b.x + b.w + 3 &&
+              b.y < bottom &&
+              b.y + b.h > top,
+          ).length,
+          along = laid.filter(
+            (l) => Math.abs(l.x - lane) < 7 && l.top < bottom && l.bottom > top,
+          ).length,
+          cost = over + along + step * 0.05;
+        if (cost < least - 1e-6) [best, least] = [lane, cost];
+      }
+    laid.push({ x: best, top, bottom });
+    const from = Math.max(card.x + 14, Math.min(card.x + card.w - 14, best));
+    paths[i] = [
+      [from, low ? card.y : card.y + card.h] as const,
+      ...(Math.abs(from - best) > 1
+        ? [[from, level] as const, [best, level] as const]
+        : []),
+      ...(best === x ? [] : [[best, y] as const]),
+      [x, y] as const,
+    ];
+  }
+  return paths;
+}
 export const cardsInRow = (w: number) =>
   Math.max(1, Math.floor((w + 12) / 232));

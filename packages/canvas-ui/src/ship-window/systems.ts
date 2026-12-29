@@ -9,6 +9,7 @@ import {
   cardsInRow,
   drawShip,
   layCards,
+  layWires,
   mapGround,
   onMap,
   placeShip,
@@ -457,36 +458,34 @@ function mapWithCards(ui: CanvasUI, p: ShipPageInput, r: Rect) {
     // Low cards are wide ones, so that the sentence still has room.
     places = layCards(r, cards, cardH, 12, cardH < 110 ? 400 : 300);
   const c = ui.ctx;
-  for (const { item, rect, low, level } of places) {
-    const on = item.id === kind,
-      // Those beyond the middle light up without a line, or lines would cross the whole ship.
-      near =
-        on && item.all.length <= 4
-          ? item.all
-          : item.all.filter((q) => placed.spot(q)[1] > middle === low);
+  const wires = places.flatMap(({ item, rect, low, level }) => {
+    // Those beyond the middle light up without a line, or lines would cross the whole ship.
+    const near =
+      item.id === kind && item.all.length <= 4
+        ? item.all
+        : item.all.filter((q) => placed.spot(q)[1] > middle === low);
+    return (near.length ? near : item.all).map((part) => ({
+      ...{ item, part, card: rect, low, level },
+      end: placed.spot(part),
+      box: placed.box(part),
+    }));
+  });
+  layWires(wires).forEach((path, i) => {
+    const { item, part, end } = wires[i]!,
+      on = item.id === kind,
+      strong = on && (part === meant || item.all.length === 1);
     c.save();
     c.globalAlpha = on || !kind ? 1 : 0.7;
-    for (const part of near.length ? near : item.all) {
-      const [x, y] = placed.spot(part),
-        edge = low ? rect.y : rect.y + rect.h,
-        from = Math.max(rect.x + 14, Math.min(rect.x + rect.w - 14, x)),
-        strong = on && (part === meant || item.all.length === 1);
-      c.strokeStyle = c.fillStyle = colored(part);
-      c.lineWidth = strong ? 2.5 : 1.5;
-      c.beginPath();
-      c.moveTo(from, edge);
-      if (Math.abs(from - x) > 1) {
-        c.lineTo(from, level);
-        c.lineTo(x, level);
-      }
-      c.lineTo(x, y);
-      c.stroke();
-      c.beginPath();
-      c.arc(x, y, strong ? 6 : 4, 0, 7);
-      c.fill();
-    }
+    c.strokeStyle = c.fillStyle = colored(part);
+    c.lineWidth = strong ? 2.5 : 1.5;
+    c.beginPath();
+    path.forEach(([x, y], n) => (n ? c.lineTo(x, y) : c.moveTo(x, y)));
+    c.stroke();
+    c.beginPath();
+    c.arc(...end, strong ? 6 : 4, 0, 7);
+    c.fill();
     c.restore();
-  }
+  });
   for (const { item, rect } of places)
     card(ui, p, item.all, rect, item.id === kind);
   if (paged)
