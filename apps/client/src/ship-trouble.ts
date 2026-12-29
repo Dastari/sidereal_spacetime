@@ -230,7 +230,8 @@ export function shipTroubles(ship: ShipReadings): ShipTrouble[] {
   // Cracked or broken glass between rooms (#3025); a star in it can wait for the drones.
   for (const row of ship.damage ?? [])
     for (const pane of row.panes) {
-      if (pane.hits < 2) continue;
+      // What mends itself is a station's: its staff replace the glass.
+      if (pane.hits < 2 || pane.expiresMs) continue;
       const { x, y } = pane,
         distance = at ? Math.hypot(x - at.x, y - at.y) : Infinity,
         id = surfaceRepairId(row.id, pane, true);
