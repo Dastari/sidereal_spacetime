@@ -1,0 +1,206 @@
+/** Ship-local waypoints. A segment is clear only if a swept load clears every solid outline. */
+import {
+  deriveInterior,
+  type PrefabComponentCatalog,
+  prefabCargoGrids,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
+import {
+  evaBodyBlocked,
+  firstContact,
+  shipToWorld,
+  worldToShip,
+  type EvaShipModel,
+  type P2,
+  type ShipPose,
+} from "./eva";
+import { planToShipMetres } from "./prefab-deck-objects";
+import type { ShipLogicModel } from "./ship-logic-model";
+
+export type PullPoint = { x: number; y: number; h: number; s: number };
+export type PullPath = {
+  shipId: string;
+  mountId: string;
+  kind: "beam" | "drone";
+  doorId: string;
+  phase: "approach" | "hold" | "inside";
+  points: PullPoint[];
+};
+export const distance = (a: P2, b: P2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+export const xy = (p: PullPoint): P2 => [p.x, p.y];
+export function pullPosition(points: PullPoint[], seconds: number): P2 {
+  let a = points[0];
+  for (const b of points.slice(1)) {
+    if (seconds < b.s) {
+      const t = Math.max(0, seconds - a.s) / (b.s - a.s);
+      return [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t];
+    }
+    a = b;
+  }
+  return xy(a);
+}
+
+/** Prefer a freight door, then a personnel lock. A remote grid is served at
+ * the chamber transfer point, never by drawing through a sealed inner door. */
+export function receivingDoor(
+  doc: ShipPrefabDocumentV1,
+  eva: EvaShipModel,
+  logic: ShipLogicModel | null,
+  crate?: P2,
+  catalog?: PrefabComponentCatalog,
+) {
+  const grids = prefabCargoGrids(doc);
+  const local = planToShipMetres(doc);
+  const grid =
+    grids.find(
+      ({ rect: [a, b, c, d] }) =>
+        crate && crate[0] >= a && crate[0] < c && crate[1] >= b && crate[1] < d,
+    ) ?? grids[0];
+  if (!grid || !logic) return;
+  const [a, b, c, d] = grid.rect;
+  const dest = local(crate ?? [(a + c) / 2, (b + d) / 2]);
+  // Rooms are rectangles. Joining doorway centres within a room never
+  // crosses its walls. Walk backwards from the crate to find reachable locks.
+  const doors = deriveInterior(doc, grid.deck, catalog).doors;
+  const ways = new Map<string, { id: string; at: P2 }[]>([[grid.room, []]]);
+  for (const [room, way] of ways)
+    for (const door of doors) {
+      if (door.exterior || !door.rooms.includes(room)) continue;
+      const other = door.rooms.find((id) => id && id !== room);
+      if (!other || ways.has(other)) continue;
+      const { a, b, id } = door;
+      const at = local([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+      ways.set(other, [{ id, at: [...at] }, ...way]);
+    }
+  const candidates = eva.entries.flatMap((entry) => {
+    const way = entry.room && ways.get(entry.room);
+    if (!way) return [];
+    const chamber = logic.chambers.find((c) => c.room === entry.room);
+    const door = logic.doors.find((d) => d.doorId === entry.id);
+    if (
+      !chamber ||
+      !door ||
+      !logic.graph.wires
+        .get(chamber.controllerId + ".outer")
+        ?.some((w) => w.device === door.deviceId)
+    )
+      return [];
+    const here = grids.find((g) => g.room === entry.room);
+    const rect = here?.rect;
+    const landing: P2 =
+      here?.room === grid.room
+        ? [...dest]
+        : rect
+          ? [...local([(rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2])]
+          : [
+              (chamber.bounds[0] + chamber.bounds[2]) / 2,
+              (chamber.bounds[1] + chamber.bounds[3]) / 2,
+            ];
+    return [
+      {
+        entry,
+        chamber,
+        door,
+        landing,
+        way,
+        dest: [...dest] as P2,
+        near: distance(entry.hatch, [...dest]),
+      },
+    ];
+  });
+  return candidates.sort(
+    (a, b) =>
+      Number(a.entry.airlock) - Number(b.entry.airlock) ||
+      Number(b.entry.room === grid.room) - Number(a.entry.room === grid.room) ||
+      a.near - b.near,
+  )[0];
+}
+
+/** A wall in the collecting ship's frame. Most hauls have just one, the ship itself. */
+export type Wall = { model: EvaShipModel; pose: ShipPose };
+const closed = new Set<string>();
+function blocks(wall: Wall, a: P2, b: P2, clearance: number) {
+  const { model, pose } = wall,
+    start = worldToShip(pose, a),
+    end = worldToShip(pose, b);
+  return (
+    evaBodyBlocked(model, start, closed, clearance) ||
+    !!firstContact(model, start, end, closed, clearance)
+  );
+}
+export const blocked = (walls: Wall[], a: P2, b: P2, r: number) =>
+  walls.some((w) => blocks(w, a, b, r));
+
+/** Visibility graph around the bounds of encountered hulls. Corners are in each
+ * obstacle's own axes, so rotating either ship doesn't invalidate the detour.
+ * Use the real swept outlines for shortcuts and for the final clearance test. */
+export function routeAround(
+  walls: Wall[],
+  start: P2,
+  end: P2,
+  r: number,
+): P2[] | undefined {
+  if (!blocked(walls, start, end, r)) return [start, end];
+  const nodes = [start, end];
+  for (const { model, pose } of walls) {
+    if (!model.hull.length) continue;
+    let x0 = Infinity,
+      y0 = Infinity,
+      x1 = -Infinity,
+      y1 = -Infinity;
+    for (const { outline } of model.hull)
+      for (const [x, y] of outline.outer) {
+        x0 = Math.min(x0, x - r);
+        x1 = Math.max(x1, x + r);
+        y0 = Math.min(y0, y - r);
+        y1 = Math.max(y1, y + r);
+      }
+    const [sx, sy] = worldToShip(pose, start),
+      [ex, ey] = worldToShip(pose, end);
+    for (const x of [x0, x1]) {
+      for (const y of [y0, y1]) nodes.push(shipToWorld(pose, [x, y]));
+      for (const y of [sy, ey])
+        if (y > y0 && y < y1) nodes.push(shipToWorld(pose, [x, y]));
+    }
+    for (const y of [y0, y1])
+      for (const x of [sx, ex])
+        if (x > x0 && x < x1) nodes.push(shipToWorld(pose, [x, y]));
+  }
+  const done = new Set<number>(),
+    cost = nodes.map(() => Infinity),
+    via: number[] = [];
+  cost[0] = 0;
+  // Bound work in crowds. Refuse a blocked route instead of guessing.
+  for (let step = 0; step < 64; step++) {
+    let best = Infinity,
+      i = -1;
+    for (let j = 0; j < nodes.length; j++) {
+      const estimate = cost[j] + distance(nodes[j], end);
+      if (!done.has(j) && estimate < best) {
+        best = estimate;
+        i = j;
+      }
+    }
+    if (i < 0) return;
+    if (i === 1) {
+      const path = [end];
+      while (i !== 0) {
+        i = via[i];
+        path.unshift(nodes[i]);
+      }
+      return path;
+    }
+    done.add(i);
+    for (let j = 1; j < nodes.length; j++) {
+      const next = cost[i] + distance(nodes[i], nodes[j]);
+      if (
+        done.has(j) ||
+        next >= cost[j] ||
+        blocked(walls, nodes[i], nodes[j], r)
+      )
+        continue;
+      cost[j] = next;
+      via[j] = i;
+    }
+  }
+}

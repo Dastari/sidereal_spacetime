@@ -1,3 +1,6 @@
+import { withEconomyFactors } from "@sidereal/content/economy-factors";
+import { stepShipLogic } from "./ship-logic";
+import { stepSalvageDoors } from "./salvage-intake";
 import { describe, expect, test } from "vitest";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import * as worldModule from "./index";
@@ -13,10 +16,10 @@ import { addCargoCrate } from "./grid-storage-test-fixture";
 import { createWorldTestContext } from "./module-test-harness";
 
 describe("ship salvage drones (#1034)", () => {
-  test(
-    "refuses clearly when no bay, no crate, full, too far, enemy near, or already claimed; collects via collectPile; destroyed if shot",
+  test.each([false, true])(
+    "cargo door %s, refuses clearly when no bay, no crate, full, too far, enemy near, or already claimed; collects via collectPile; destroyed if shot",
     { timeout: 30_000 },
-    () => {
+    (routed) => {
       const worldCtx = createWorldTestContext();
       const { harness } = worldCtx;
       worldCtx.configureStarterPrefab(FED_BASTION_PIN);
@@ -271,15 +274,37 @@ describe("ship salvage drones (#1034)", () => {
         const current = harness.db.shipSalvageDrone.salvageId.find(pileNoBay);
         if (!current) break;
         trips++;
-        worldCtx.advanceMicros(
-          current.returnMicros +
-            100_000n -
-            harness.clock.now().microsSinceUnixEpoch,
-        );
-        worldCtx.stepShipPowerTicks(1);
-        harness.withReducerTx(alice.auth, (ctx) => {
-          stepShipSalvageDrones(ctx);
-        });
+        const advanceTo = (due: bigint) => {
+          worldCtx.advanceMicros(
+            due + 100_000n - harness.clock.now().microsSinceUnixEpoch,
+          );
+          worldCtx.stepShipPowerTicks(1);
+          harness.withReducerTx(alice.auth, (ctx) => {
+            stepSalvageDoors(ctx);
+            stepShipLogic(ctx);
+            stepShipSalvageDrones(ctx);
+          });
+        };
+        if (!routed) advanceTo(current.returnMicros);
+        else
+          withEconomyFactors(
+            { "setting:salvage-route:enabled": { price: 2 } },
+            () => {
+              advanceTo(current.departMicros);
+              const route = () =>
+                harness.db.salvageIntake.salvageId.find(pileNoBay);
+              expect(JSON.parse(route()!.path)).toMatchObject({
+                kind: "drone",
+                phase: "approach",
+              });
+              for (let n = 0; n < 8 && route(); n++) {
+                const due = route()!.endMicros,
+                  now = harness.clock.now().microsSinceUnixEpoch;
+                advanceTo(due > now ? due : now + 4_000_000n);
+              }
+              expect(route()).toBeNull();
+            },
+          );
       }
       expect(trips).toBeGreaterThanOrEqual(1);
       expect(harness.db.shipSalvageDrone.salvageId.find(pileNoBay)).toBeNull();
