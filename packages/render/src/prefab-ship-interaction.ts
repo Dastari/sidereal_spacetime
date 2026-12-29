@@ -1,5 +1,6 @@
 import {
   createComponentPreview,
+  prepareComponentPreview,
   selectionPose,
   type SelectedPiece,
 } from "./component-preview";
@@ -535,7 +536,7 @@ export function followingProxy(
     for (let i = 0; i < data.indices.length; i++) data.indices[i] = i;
     data.applyToMesh(proxy, true);
   }
-  const portrait = createComponentPreview(pose, FRONT_TURNS[front]);
+  const portrait = createComponentPreview(scene, pose, FRONT_TURNS[front]);
   portraits.set(proxy, portrait);
   const observer = scene.onBeforeRenderObservable.add(() => {
     if (pose.update())
@@ -792,6 +793,7 @@ export function createPrefabObjectPicker(
   const localOrigin = Vector3.Zero();
   const localDir = Vector3.Zero();
   // Build a proxy only for the selected object, never on pointer movement.
+  prepareComponentPreview(scene);
   const silhouette = createSeenOutline(scene);
   const sight = createSight(scene);
   const viewRootName = `prefab-ship:${binding.doc.id}`;
@@ -826,7 +828,7 @@ export function createPrefabObjectPicker(
           hit.object,
           direct,
         );
-        silhouette.select([direct.length ? direct : [mesh]]);
+        silhouette.select([direct.length ? direct : [mesh]], true);
       },
       portrait(refresh: () => void) {
         return mesh && portraits.get(mesh)?.read(refresh);

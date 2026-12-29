@@ -184,3 +184,63 @@ test("the device join stays fresh across updates, replacements and a gap in list
   device = "first";
   expect(source.now()?.battery?.energyJ).toBe(7);
 });
+
+test("the helm sums only its own capacitors by capacity and reports net flow", () => {
+  const bank = shipStoreReader((id) => ({
+    power: { generationKw: 0, storageKwh: id.endsWith(".lg") ? 3 : 1 },
+  }));
+  const cell = {
+    ...rows(1, 0)[1]!,
+    mountId: "c",
+    definition: "c/capacitor.sm@1",
+    energyJ: 3600000,
+    flowW: 100,
+  };
+  const large = {
+    ...cell,
+    mountId: "d",
+    definition: "c/capacitor.lg@1",
+    energyJ: 0,
+    flowW: -500,
+  };
+  expect(bank(rows(1, 1), "s")?.capacitors).toBeUndefined();
+  const both = [
+    cell,
+    large,
+    ...rows(1, 2000),
+    { ...cell, shipId: "other", mountId: "e" },
+  ];
+  const shown = bank(both, "s");
+  expect(shown?.capacitors).toEqual({ percent: 25, direction: -1 });
+  expect(bank(both, "s")).toBe(shown);
+  expect(bank([cell], "s")?.capacitors).toEqual({ percent: 100, direction: 0 });
+});
+
+test("capacitor arrows wait for a change of charge through reversals of flow", () => {
+  const read = shipStoreReader(() => ({
+    power: { generationKw: 0, storageKwh: 1 },
+  }));
+  const arrow = (percent: number, flowW: number) =>
+    read(
+      [
+        {
+          ...rows(1, 0)[1]!,
+          definition: "c/capacitor.sm@1",
+          energyJ: percent * 36000,
+          flowW,
+        },
+      ],
+      "s",
+    )?.capacitors?.direction;
+  expect(arrow(100, 500)).toBe(0);
+  expect(arrow(95, -500)).toBe(-1);
+  expect(arrow(95, 500)).toBe(0);
+  expect(arrow(95, -500)).toBe(0);
+  expect(arrow(96, 500)).toBe(0);
+  expect(arrow(97, 500)).toBe(1);
+  expect(arrow(90, -500)).toBe(-1);
+  expect(arrow(0, -500)).toBe(0);
+  expect(arrow(0, 500)).toBe(0);
+  expect(arrow(5, 500)).toBe(0);
+  expect(arrow(10, 500)).toBe(1);
+});

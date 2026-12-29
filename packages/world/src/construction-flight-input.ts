@@ -1,3 +1,4 @@
+import { pileMassKg } from "./salvage";
 import { isMachineBox } from "@sidereal/sim/machine-box";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import {
@@ -502,6 +503,17 @@ export function readConstructionFlightInput(ctx: Context, shipId: string) {
       massKg: body.massKg + carried,
       inertiaKgM2: body.inertiaKgM2,
       position: [actor.localX, actor.localY],
+    });
+  }
+  // A parcel on the hold floor has an unowned inventory root. Read only
+  // this root, never the legacy inventory of every unowned item in space.
+  for (const pile of ctx.db.salvageContainer?.by_ship?.filter(shipId) ?? []) {
+    if (!pile.id.startsWith("floor:")) continue;
+    roots.add(pile.containerId);
+    cargo.push({
+      containerId: pile.containerId,
+      massKg: pileMassKg(ctx, pile),
+      position: [pile.x, pile.y],
     });
   }
   // Legacy ground inventory remains physical after its previous owner leaves.
