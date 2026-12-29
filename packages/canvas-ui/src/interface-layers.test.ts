@@ -557,42 +557,94 @@ test("placeActionTip snaps arrow coordinates to whole pixels so sub-pixel anchor
   expect(Number.isInteger(a!.arrow.y)).toBe(true);
 });
 
-test("world-following anchor and point holds suppress 1-2 px drift repaints and follow >= 3 px moves", () => {
+test("world-following anchor and point holds suppress 1-2 px settle repaints and follow slow 0.5 px/frame drift smoothly without stepping", () => {
+  // 1. Settling by 1-2 px while at rest produces zero repaints on CanvasUI.
+  const { ui, frame } = kit(1280, 720);
   const anchorHold = createAnchorHold();
-  const base = anchorHold.hold(
-    "helm",
-    { x: 500, y: 300, w: 80, h: 60 },
-    240,
-    180,
-  );
-  // 1-2 px camera settle keeps the exact held rect
-  expect(
-    anchorHold.hold("helm", { x: 501, y: 301, w: 80, h: 60 }, 240, 180),
-  ).toEqual(base);
-  expect(
-    anchorHold.hold("helm", { x: 502.4, y: 302.1, w: 81, h: 60 }, 240, 180),
-  ).toEqual(base);
-  // >= 3 px movement updates cleanly
-  const moved = anchorHold.hold(
-    "helm",
-    { x: 503.2, y: 302.1, w: 80, h: 60 },
-    240,
-    180,
-  );
-  expect(moved.x).toBe(503);
-  // Switching target id snaps immediately
-  const other = anchorHold.hold(
-    "door",
-    { x: 504, y: 303, w: 80, h: 60 },
-    240,
-    180,
-  );
-  expect(other.x).toBe(504);
+  let rawAnchor: Rect = { x: 500, y: 300, w: 80, h: 60 };
+  let heldAnchor = anchorHold.hold("helm", rawAnchor, 240, 180);
+  const pieceDraw = vi.fn();
+  ui.followByPiece = () => {
+    heldAnchor = anchorHold.hold("helm", rawAnchor, 240, 180);
+    return {
+      beside: `${heldAnchor.x},${heldAnchor.y},${heldAnchor.w},${heldAnchor.h}`,
+    };
+  };
+  ui.draw = () => {
+    ui.piece("beside", () => {
+      pieceDraw();
+      ui.ctx.fillRect(heldAnchor.x, heldAnchor.y, 40, 20);
+    });
+  };
+  frame(0);
+  pieceDraw.mockClear();
+  for (const [dx, dy] of [
+    [0.8, 0.5],
+    [1.6, 1.1],
+    [2.2, 1.8],
+    [2.0, 1.9],
+  ]) {
+    rawAnchor = { x: 500 + dx, y: 300 + dy, w: 80, h: 60 };
+    expect(frame(16)).toEqual([]);
+  }
+  expect(pieceDraw).not.toHaveBeenCalled();
 
+  // 2. Slow drift of 0.5 px per picture: once released past 3 px, moves steadily
+  //    with no step larger than 1 px per picture (no 3 px staircase jumps).
+  let prevX = heldAnchor.x;
+  let released = false;
+  let maxStepAfterRelease = 0;
+  let movedStepsAfterRelease = 0;
+  for (let i = 1; i <= 30; i++) {
+    rawAnchor = { x: 500 + i * 0.5, y: 300, w: 80, h: 60 };
+    frame(16);
+    const step = Math.abs(heldAnchor.x - prevX);
+    if (!released && step > 0) {
+      released = true;
+    } else if (released) {
+      maxStepAfterRelease = Math.max(maxStepAfterRelease, step);
+      if (step > 0) movedStepsAfterRelease++;
+    }
+    prevX = heldAnchor.x;
+  }
+  expect(released).toBe(true);
+  expect(maxStepAfterRelease).toBeLessThanOrEqual(1);
+  expect(movedStepsAfterRelease).toBeGreaterThanOrEqual(10);
+  expect(heldAnchor.x).toBe(515);
+
+  // 3. After ~200 ms of stillness, the hold re-engages and suppresses 1-2 px drift again.
+  for (let i = 0; i < 14; i++) frame(16); // 224 ms still
+  pieceDraw.mockClear();
+  rawAnchor = { x: 516.5, y: 301.2, w: 80, h: 60 };
+  expect(frame(16)).toEqual([]);
+  expect(pieceDraw).not.toHaveBeenCalled();
+
+  // 4. Same rest-only hold + smooth 0.5 px/frame drift for point labels.
   const pointHold = createPointHold();
-  const p0 = pointHold.hold("npc-1", 200.2, 150.4);
-  expect(pointHold.hold("npc-1", 201.9, 151.8)).toEqual(p0);
-  expect(pointHold.hold("npc-1", 203.1, 150.4)).toEqual({ x: 203, y: 150 });
+  let pPrev = pointHold.hold("npc-1", 200, 150);
+  expect(pointHold.hold("npc-1", 201.9, 151.8)).toEqual(pPrev);
+  let pReleased = false;
+  let pMaxStep = 0;
+  let pMoved = 0;
+  for (let i = 1; i <= 24; i++) {
+    now += 16;
+    const p = pointHold.hold("npc-1", 200 + i * 0.5, 150);
+    const step = Math.abs(p.x - pPrev.x);
+    if (!pReleased && step > 0) pReleased = true;
+    else if (pReleased) {
+      pMaxStep = Math.max(pMaxStep, step);
+      if (step > 0) pMoved++;
+    }
+    pPrev = p;
+  }
+  expect(pReleased).toBe(true);
+  expect(pMaxStep).toBeLessThanOrEqual(1);
+  expect(pMoved).toBeGreaterThanOrEqual(8);
+  // Rest >= 200 ms re-engages hold.
+  now += 220;
+  const settled = pointHold.hold("npc-1", 212, 150);
+  now += 16;
+  expect(pointHold.hold("npc-1", 213.5, 151.4)).toEqual(settled);
   pointHold.prune(new Set());
-  expect(pointHold.hold("npc-1", 204, 151)).toEqual({ x: 204, y: 151 });
+  expect(pointHold.hold("npc-1", 214, 151)).toEqual({ x: 214, y: 151 });
 });
