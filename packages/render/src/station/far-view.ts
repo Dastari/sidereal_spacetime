@@ -19,13 +19,15 @@ import {
   STATION_PALETTE_ROWS,
   STATION_SLOTS,
   STATION_TABLE_ROWS,
+  type PackedStationMesh,
   type StationGeometry,
   type StationSink,
   type StationSlot,
 } from "./geometry";
 import { lightOf } from "../compact-geometry";
+import { unpackLight } from "../packed-light";
 import { ROOF_DROP_M } from "./layout";
-import { STATION_OUTSIDE_ROW } from "./materials";
+import { STATION_OUTSIDE_ROW, stationWingRow } from "./paint-tables";
 
 /** Samples of the roof stand this far apart, metres. */
 const SAMPLE_M = 0.5;
@@ -78,14 +80,29 @@ export interface FarRoof {
   /** Beside a roof: only what stands out about as high as it. */
   edge?: boolean;
 }
+/** Pre-packed near mesh input for measuring the far view in a worker (no Babylon Mesh needed). */
+export interface PackedFarMesh {
+  positions: Float32Array;
+  uvs2: Uint16Array;
+  packedLight: Uint8Array;
+  indices: Uint16Array | Uint32Array;
+  /** Column-major 4x4 matrix, or omit for identity. */
+  matrix?: ArrayLike<number>;
+}
 export interface FarViewSource {
   station: CompiledStation;
   /** What the near version draws, each with its place in the station. */
   meshes: readonly { mesh: Mesh; at: Matrix }[];
+  /** Optional pre-packed meshes (used by the exterior worker in place of `meshes`). */
+  packed?: readonly PackedFarMesh[];
   roofs: readonly FarRoof[];
   /** How a paint looks in plain light, linear. */
   paint(slot: number, row: number): readonly number[];
 }
+
+const IDENTITY_MATRIX = [
+  1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1,
+] as const;
 
 /** How strongly a slot shines, 0 for paint, and which lamp it belongs to. */
 const lampOf = STATION_SLOTS.map((slot) => {
@@ -132,14 +149,14 @@ function measure({ station, meshes, paint }: FarViewSource) {
   // The reader finishes one mesh before starting the next, including across yields.
   // Keep up to 768 KiB per measurement. Larger meshes use temporary storage.
   let scratch: Float32Array | undefined;
-  function* read({ mesh, at }: FarViewSource["meshes"][number]) {
-    const positions = mesh.getVerticesData("position"),
-      paints = mesh.getVerticesData("uv2"),
-      tints = lightOf(mesh),
-      indices = mesh.getIndices();
-    if (!positions || !paints || !tints || !indices) return;
+  function* readRaw(
+    positions: ArrayLike<number>,
+    paints: ArrayLike<number>,
+    tints: ArrayLike<number>,
+    indices: ArrayLike<number>,
+    m: ArrayLike<number>,
+  ) {
     // The renderer's (x, up, -y).
-    const { m } = at;
     const n = positions.length / 3;
     let work = scratch;
     if (!work || work.length < positions.length) {
@@ -253,10 +270,10 @@ function measure({ station, meshes, paint }: FarViewSource) {
       return normal;
     }
     function rowOf(a: number) {
-      return Math.floor(paints![a * 2 + 1]! * STATION_TABLE_ROWS);
+      return Math.floor(paints[a * 2 + 1]! * STATION_TABLE_ROWS);
     }
     function colorOf(a: number, b: number, c: number): Rgb {
-      const slot = Math.floor(paints![a * 2]! * STATION_PALETTE_COLUMNS),
+      const slot = Math.floor(paints[a * 2]! * STATION_PALETTE_COLUMNS),
         row = rowOf(a),
         key = row * STATION_PALETTE_COLUMNS + slot;
       let own = known.get(key);
@@ -264,13 +281,38 @@ function measure({ station, meshes, paint }: FarViewSource) {
       for (let i = 0; i < 3; i++)
         tint[i] =
           (own[i]! *
-            (tints![a * 4 + i]! + tints![b * 4 + i]! + tints![c * 4 + i]!)) /
+            (tints[a * 4 + i]! + tints[b * 4 + i]! + tints[c * 4 + i]!)) /
           3;
       return tint;
     }
   }
+  function* read({ mesh, at }: FarViewSource["meshes"][number]) {
+    const positions = mesh.getVerticesData("position"),
+      paints = mesh.getVerticesData("uv2"),
+      tints = lightOf(mesh),
+      indices = mesh.getIndices();
+    if (!positions || !paints || !tints || !indices) return;
+    yield* readRaw(positions, paints, tints, indices, at.m);
+  }
+  function* readPacked(entry: PackedFarMesh) {
+    const paints = new Float32Array(entry.uvs2.length);
+    for (let i = 0; i < entry.uvs2.length; i++)
+      paints[i] = entry.uvs2[i]! / 65535;
+    const norm = new Float32Array(entry.packedLight.length);
+    for (let i = 0; i < entry.packedLight.length; i++)
+      norm[i] = entry.packedLight[i]! / 255;
+    const tints = unpackLight(norm);
+    yield* readRaw(
+      entry.positions,
+      paints,
+      tints,
+      entry.indices,
+      entry.matrix ?? IDENTITY_MATRIX,
+    );
+  }
   return {
     read,
+    readPacked,
     /** After the last mesh: lamps that something stands over do not count. */
     lamps() {
       for (const { x, y, z, area, key } of lamps) {
@@ -412,10 +454,14 @@ export function* stationFarView(
   /** Simple stand-ins for what stands on the outside as a mesh of its own. */
   standIns?: (sink: StationGeometry, plan: StationPlan) => void,
 ) {
-  const { station, meshes, roofs, paint } = source,
+  const { station, meshes, packed, roofs, paint } = source,
     seenFromAbove = measure(source);
   for (const mesh of meshes) {
     yield* seenFromAbove.read(mesh);
+    yield;
+  }
+  for (const entry of packed ?? []) {
+    yield* seenFromAbove.readPacked(entry);
     yield;
   }
   seenFromAbove.lamps();
@@ -662,4 +708,61 @@ export function* stationFarView(
   }
   yield;
   return far;
+}
+
+/**
+ * Lightweight plan-derived far silhouette built before the kit GLBs are stamped.
+ * Gives an arriving player something light to see at once (fading in with stipple)
+ * until the full near version and exact measured far view are ready.
+ */
+export function buildQuickStationFar(
+  station: CompiledStation,
+  roofs: readonly {
+    wing: string;
+    rect: StationRect;
+    z: number;
+    glass: boolean;
+    bay: boolean;
+  }[],
+  ambient: number,
+  dirty = false,
+): PackedStationMesh | undefined {
+  const { plan } = station;
+  const far = createStationGeometry(STATION_OUTSIDE_ROW);
+  const turn = (wing: string) => {
+    const found = plan.wings.find(({ id }) => id === wing)!;
+    return { origin: found.origin, angle: (found.angleDeg * Math.PI) / 180 };
+  };
+  for (const { wing, rect, z, glass, bay } of roofs) {
+    const { origin, angle } = turn(wing),
+      [x0, y0, x1, y1] = rect,
+      w = x1 - x0,
+      d = y1 - y0,
+      row = stationWingRow(plan, wing),
+      sink = far.at(origin[0], origin[1], z, angle).at(x0, y0);
+    const slot: StationSlot = glass ? "emit_b_low" : bay ? "metal" : "primary";
+    const shade = glass ? 1 : bay ? 0.58 : 0.78;
+    sink.mesh({
+      slot,
+      palette: row,
+      positions: [0, 0, 0, w, 0, 0, w, d, 0, 0, d, 0],
+      normals: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1],
+      shades: [shade, shade, shade, shade],
+      indices: [0, 1, 2, 0, 2, 3],
+    });
+  }
+  const top = plan.deckPitchM - ROOF_DROP_M;
+  for (const { from, length, angle, deck } of outerWalls(station)) {
+    const sink = far.at(from[0], from[1], deck.elevationM, angle);
+    sink.box("primary", [0, -0.25, -0.4], [length, 0, top], {
+      skip: "udb",
+      shade: 0.72,
+    });
+    sink.box("secondary", [0, -0.32, 1.2], [length, -0.25, 1.85], {
+      skip: "b",
+      shade: 0.8,
+    });
+  }
+  far.light([], ambient, false, dirty);
+  return far.packCompact(true);
 }

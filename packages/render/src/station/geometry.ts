@@ -4,13 +4,121 @@
  * whole room. Nothing here knows what a piece is.
  */
 import type { Scene } from "@babylonjs/core/scene";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { BoundingInfo } from "@babylonjs/core/Culling/boundingInfo";
+import { Constants } from "@babylonjs/core/Engines/constants";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { Geometry } from "@babylonjs/core/Meshes/geometry";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { SubMesh } from "@babylonjs/core/Meshes/subMesh";
 import { inLampShadow, type LampShadow } from "../lamp-walls";
 import { createCompactMesh } from "../compact-geometry";
 import { packLightAt } from "../packed-light";
 import { finishSteps } from "../steps";
+import { sortTiltIndices } from "./tilt";
+
+/** Compact typed-array mesh ready for zero-copy transfer from a worker and direct GPU upload. */
+export interface PackedStationMesh {
+  positions: Float32Array;
+  normals: Int16Array;
+  uvs2: Uint16Array;
+  packedLight: Uint8Array;
+  indices: Uint16Array | Uint32Array;
+  tiltEnds?: Uint32Array;
+  min: [number, number, number];
+  max: [number, number, number];
+}
+
+/** Uploads a pre-packed station mesh directly to Babylon without re-packing or re-sorting. */
+export function createPrepackedStationMesh(
+  name: string,
+  scene: Scene,
+  packed: PackedStationMesh,
+  held = false,
+): Mesh {
+  const mesh = new Mesh(name, scene);
+  const engine = scene.getEngine();
+  const geometry = new Geometry(Geometry.RandomId(), scene);
+  const put = (
+    kind: string,
+    size: number,
+    data: Float32Array | Int16Array | Uint16Array | Uint8Array,
+    type: number,
+    stride: number,
+    normalized: boolean,
+  ) => {
+    geometry.setVerticesBuffer(
+      new VertexBuffer(
+        engine,
+        data,
+        kind,
+        false,
+        true,
+        stride,
+        false,
+        0,
+        size,
+        type,
+        normalized,
+        true,
+      ),
+    );
+  };
+  put(
+    VertexBuffer.PositionKind,
+    3,
+    packed.positions,
+    VertexBuffer.FLOAT,
+    12,
+    false,
+  );
+  put(VertexBuffer.NormalKind, 3, packed.normals, VertexBuffer.SHORT, 8, true);
+  put(
+    VertexBuffer.UV2Kind,
+    2,
+    packed.uvs2,
+    VertexBuffer.UNSIGNED_SHORT,
+    4,
+    true,
+  );
+  put(
+    VertexBuffer.ColorKind,
+    4,
+    packed.packedLight,
+    VertexBuffer.UNSIGNED_BYTE,
+    4,
+    true,
+  );
+  geometry.setIndices(packed.indices, packed.positions.length / 3, false);
+  if (!held) {
+    geometry.applyToMesh(mesh);
+  } else {
+    geometry.delayLoadState = Constants.DELAYLOADSTATE_NOTLOADED;
+    geometry.applyToMesh(mesh);
+    geometry.delayLoadState = Constants.DELAYLOADSTATE_NONE;
+    geometry._rebuild = () => {};
+    mesh.setBoundingInfo(
+      new BoundingInfo(
+        new Vector3(packed.min[0], packed.min[1], packed.min[2]),
+        new Vector3(packed.max[0], packed.max[1], packed.max[2]),
+      ),
+    );
+    mesh.subMeshes = [];
+    new SubMesh(
+      0,
+      0,
+      packed.positions.length / 3,
+      0,
+      packed.indices.length,
+      mesh,
+    );
+  }
+  mesh.isPickable = false;
+  mesh.cullingStrategy = AbstractMesh.CULLINGSTRATEGY_STANDARD;
+  return mesh;
+}
 
 /** The nine paint slots of the station kit, in palette order, then the
  * two lamp colours dimmed: vertex colour does not dim a glowing surface. Last
@@ -193,6 +301,14 @@ export interface StationGeometry extends StationSink {
     void,
     (name: string, scene: Scene, held?: boolean) => Mesh | undefined
   >;
+  /** Pack directly into compact typed arrays (no Babylon Mesh/VertexData), optionally tilt-sorted. */
+  packCompact(tilt?: boolean): PackedStationMesh | undefined;
+  /** Partition and pack directly into compact typed arrays (no Babylon Mesh/VertexData), optionally tilt-sorted. */
+  packPartsCompact(
+    turn?: number,
+    partM?: number,
+    tilt?: boolean,
+  ): PackedStationMesh[];
   /**
    * The same picture in meshes of about `STATION_PART_M` each way, so the
    * camera leaves out what is far from the view. `turn` is the direction of the
@@ -358,6 +474,110 @@ export function createStationGeometry(
     data.normals = directions;
     data.uvs2 = paint;
     return { data, packedLight };
+  }
+  function packPartCompact(
+    part: readonly number[],
+    tilt: boolean,
+  ): PackedStationMesh {
+    const at = new Uint32Array(vertices),
+      corners: number[] = [],
+      index = new Uint32Array(part.length);
+    for (let i = 0; i < part.length; i++) {
+      const corner = part[i]!;
+      index[i] = (at[corner] ||= corners.push(corner)) - 1;
+    }
+    const count = corners.length;
+    const points = new Float32Array(count * 3),
+      normals = new Int16Array(count * 4),
+      uvs2 = new Uint16Array(count * 2),
+      packedLight = new Uint8Array(count * 4);
+    let minX = Infinity,
+      minY = Infinity,
+      minZ = Infinity,
+      maxX = -Infinity,
+      maxY = -Infinity,
+      maxZ = -Infinity;
+    for (let own = 0; own < count; own++) {
+      const corner = corners[own]!,
+        page = pageOf(corner),
+        start = offset(corner);
+      const px = Math.fround(page[start + 6]!),
+        py = Math.fround(page[start + 7]!),
+        pz = Math.fround(page[start + 8]!);
+      points[own * 3] = px;
+      points[own * 3 + 1] = py;
+      points[own * 3 + 2] = pz;
+      if (px < minX) minX = px;
+      if (py < minY) minY = py;
+      if (pz < minZ) minZ = pz;
+      if (px > maxX) maxX = px;
+      if (py > maxY) maxY = py;
+      if (pz > maxZ) maxZ = pz;
+      for (let k = 0; k < 3; k++) {
+        const n = Math.fround(page[start + k]!);
+        normals[own * 4 + k] = Math.round(Math.max(-1, Math.min(1, n)) * 32767);
+      }
+      const u = Math.fround(
+          (paintOf(corner, 0) + 0.5) / STATION_PALETTE_COLUMNS,
+        ),
+        v = Math.fround((paintOf(corner, 1) + 0.5) / STATION_TABLE_ROWS);
+      uvs2[own * 2] = Math.round(u * 65535);
+      uvs2[own * 2 + 1] = Math.round(v * 65535);
+      const atColor = start + 3;
+      packLightAt(
+        packedLight,
+        own * 4,
+        Math.fround(page[atColor]!),
+        Math.fround(page[atColor + 1]!),
+        Math.fround(page[atColor + 2]!),
+      );
+    }
+    let outIndices: Uint16Array | Uint32Array;
+    if (options.floorBackingLast) {
+      const Indices = count < 65_536 ? Uint16Array : Uint32Array;
+      const ordered = new Indices(index.length);
+      let next = 0,
+        behind = 0;
+      for (let i = 0; i < index.length; i += 3) {
+        const a = index[i]!,
+          b = index[i + 1]!,
+          c = index[i + 2]!;
+        if (
+          Math.min(points[a * 3 + 1]!, points[b * 3 + 1]!, points[c * 3 + 1]!) <
+          0
+        ) {
+          index[behind++] = a;
+          index[behind++] = b;
+          index[behind++] = c;
+        } else {
+          ordered[next++] = a;
+          ordered[next++] = b;
+          ordered[next++] = c;
+        }
+      }
+      ordered.set(index.subarray(0, behind), next);
+      outIndices = ordered;
+    } else {
+      outIndices = count < 65_536 ? new Uint16Array(index) : index;
+    }
+    let tiltEnds: Uint32Array | undefined;
+    if (tilt) {
+      const sorted = sortTiltIndices(points, outIndices);
+      if (sorted) {
+        outIndices = sorted.indices;
+        tiltEnds = sorted.ends;
+      }
+    }
+    return {
+      positions: points,
+      normals,
+      uvs2,
+      packedLight,
+      indices: outIndices,
+      ...(tiltEnds && { tiltEnds }),
+      min: [minX, minY, minZ],
+      max: [maxX, maxY, maxZ],
+    };
   }
   function meshOf(
     name: string,
@@ -832,6 +1052,15 @@ export function createStationGeometry(
       const data = indices.length ? yield* packed(indices) : undefined;
       return (name, scene, held = false) =>
         data && meshOf(name, scene, data, held);
+    },
+    packCompact(tilt = false) {
+      return indices.length ? packPartCompact(indices, tilt) : undefined;
+    },
+    packPartsCompact(turn = 0, partM = STATION_PART_M, tilt = false) {
+      if (!indices.length) return [];
+      return finishSteps(partsOf(turn, partM)).map((part) =>
+        packPartCompact(part, tilt),
+      );
     },
     build: (name, scene, held = false) =>
       indices.length
