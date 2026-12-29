@@ -26,6 +26,7 @@ export interface CrewCarryRow {
   kind: string;
   look: string;
   quantity: number;
+  subjectId?: string;
   arms: number;
   startedMicros: bigint;
   massKg: number;
@@ -54,6 +55,8 @@ export function loadsOf(rows: Iterable<CrewCarryRow>) {
           pace,
           arms: row.arms === 1 ? 1 : 2,
           key: `${row.characterId}/${row.startedMicros}`,
+          // Told only of the own load; that of others comes from where they took it up.
+          ...(row.subjectId && { id: row.subjectId }),
         }),
       );
     }

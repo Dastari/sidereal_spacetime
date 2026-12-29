@@ -1438,8 +1438,9 @@ export interface WebGPUPipelinePrewarmController {
 
 const scenePrewarmers = new WeakMap<Scene, WebGPUPipelinePrewarmController>();
 
-/** Prepare a hidden group on either backend. Wait for its real material
- * effects before spending the WebGPU queue's limited retries on them. */
+/** Prepare a hidden group on either backend. Enqueue each mesh into the WebGPU
+ * pipeline prewarmer as soon as its material effect is ready, rather than waiting
+ * for every mesh in the batch to finish first. */
 export async function prepareDrawsAhead(
   scene: Scene,
   meshes: readonly AbstractMesh[],
@@ -1454,8 +1455,37 @@ export async function prepareDrawsAhead(
     false,
     false,
     priority,
+    (mesh) => {
+      if (current()) enqueueWebGPUPipelinePrewarm(scene, mesh, tag);
+    },
   );
-  if (current()) enqueueWebGPUPipelinePrewarm(scene, meshes, tag);
+}
+
+/**
+ * Prewarm a standalone WebGPU draw pipeline asynchronously (for layers or overlays
+ * drawn outside the normal scene mesh pass). Returns `undefined` while the loading
+ * cover is still active (`!firstFrameReady`) so callers can retry on the first
+ * post-open frame without extending load time. Safe no-op (`[]`) on WebGL2,
+ * NullEngine, or when WebGPU pipeline prewarming is disabled on the scene.
+ */
+export function prewarmDrawPipeline(
+  scene: Scene,
+  entry: IWebGPURenderPipelineAsyncCreationOptions,
+): Promise<GPURenderPipeline>[] | undefined {
+  const engine = scene.getEngine();
+  if (!isWebGPUPipelineEngine(engine) || !canPrewarmIsolated(engine)) return [];
+  const prewarmer = scenePrewarmers.get(scene);
+  if (prewarmer) {
+    const snap = prewarmer.snapshot();
+    if (!snap.prewarmEnabled) return [];
+    if (!snap.firstFrameReady) return undefined;
+  }
+  return createIsolatedPipelinesAsync(
+    engine as unknown as WebGPUEngine,
+    undefined,
+    [entry],
+    true,
+  );
 }
 
 /** Retrieve the WebGPU pipeline prewarmer attached to a scene, if any. */

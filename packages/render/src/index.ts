@@ -5419,7 +5419,7 @@ async function buildWorld(
       );
       void freightShaderSamples(scene).then((samples) => {
         if (scene.isDisposed || !samples.length) return;
-        moldedLightRig(scene).include(samples.slice(0, 1));
+        moldedLightRig(scene).include(samples.slice(0, 2));
         return prepareDrawsAhead(
           scene,
           samples,

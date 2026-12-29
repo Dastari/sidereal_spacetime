@@ -119,7 +119,7 @@ def strongbox():
         for k in (-1, 0, 1):
             lid.plate(IRON, (s * 0.42 + 0.12 * k, 0.035, SEAM + 0.335), (0.06, 0.42, 0.02), 0.01, 0.005)
     lid.plate(IRON, (0, 0.035, SEAM + 0.31), (0.15, 0.8, 0.06), 0.02, 0.014)
-    lid.plate(LIGHT, (0, 0.035, SEAM + 0.335), (0.045, 0.56, 0.02), 0.01)
+    lid.plate(LIGHT, (0, 0.035, SEAM + 0.345), (0.045, 0.56, 0.02), 0.01)
     # The hasp over the lock.
     lid.prism(STEEL, (0, -0.7, 0), [(-0.13, SEAM - 0.04), (0.13, SEAM - 0.04), (0.17, SEAM + 0.02), (0.17, SEAM + 0.13), (-0.17, SEAM + 0.13), (-0.17, SEAM + 0.02)], 0.07, 0.014, FRONT)
     lid.plate(AMBER, (0, -0.74, SEAM + 0.06), (0.2, 0.035, 0.012), 0.01, 0, FRONT)
@@ -167,7 +167,7 @@ def crystal():
     taper(body, INK, octagon(0.2), octagon(0.14), 0, 0.1)
     taper(body, WHITE, octagon(0.14), octagon(0), 0.08, 0.24, 0.02)
     body.prism(GOLD, (0, 0, 0.255), octagon(0.02), 0.04, 0.008)
-    body.prism(INK, (0, 0, 0.5), octagon(0.09), 0.54, 0.01)
+    body.prism(INK, (0, 0, 0.495), octagon(0.09), 0.53, 0.01)
     body.prism(GOLD, (0, 0, SEAM - 0.05), octagon(0.02), 0.04, 0.008)
     line = octagon(0.05)
     for i in range(8):
@@ -229,7 +229,7 @@ def crystal():
     for x in (-0.36, 0.36):
         lid.plate(GOLD, (x, 0.68, SEAM + 0.03), (0.2, 0.1, 0.09), 0.02, 0.014)
     lid.prism(INK, (0, 0, SEAM + 0.002), octagon(0.1), 0.02, 0.004)
-    lid.prism(SLATE, (0, 0, SEAM - 0.004), octagon(0.2), 0.012, 0.003)
+    lid.prism(SLATE, (0, 0, SEAM - 0.01), octagon(0.2), 0.016, 0.003)
     furnish(inside, WHITE, GOLD, 0.72, 0.5, octagon(0.15))
     for x, y, r, h in ((0.42, 0.24, 0.08, 0.2), (0.52, 0.16, 0.055, 0.14), (0.34, 0.3, 0.05, 0.15), (0.53, 0.32, 0.055, 0.12)):
         inside.spike(EMERALD, (x, y, SEAM + 0.09), r, h, UP)

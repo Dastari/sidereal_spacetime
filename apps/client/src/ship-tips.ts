@@ -27,7 +27,10 @@ import { cannotFlyYet } from "@sidereal/sim/ship-new";
 import type { HullButton } from "@sidereal/sim/structure/from-ship";
 import type { FireSceneRow } from "@sidereal/sim/ship-fire";
 import type { ActionVerb } from "@sidereal/sim/object-actions";
-import type { StorageShortcut } from "@sidereal/sim/storage-shortcuts";
+import {
+  inKeyOrder,
+  type StorageShortcut,
+} from "@sidereal/sim/storage-shortcuts";
 import {
   planRectToShip,
   prefabShipObjects,
@@ -509,24 +512,31 @@ export function shipTips(input: ShipTipsInput): {
         (stowed ? cargoBox(stowed, ship) : wallStorage(row.placedObjectId)),
       name = placedName(row);
     add(id, name, box, [
-      {
-        id: "open-storage",
-        verb: "crate",
-        label: actionText("Open", name),
-        distanceM: 0,
-        reachM: REACH_M,
-        run: { kind: "container", id: row.id },
-      },
-      ...(input.owner ? [manageLock(row.id)] : []),
-      ...(input.shortcuts?.(row.id) ?? []).map((shortcut): TipOffer => ({
-        id: shortcut.id,
-        verb: "crate",
-        label: shortcut.label,
-        distanceM: 0,
-        reachM: REACH_M,
-        refusal: shortcut.refusal,
-        run: { kind: "storage", containerId: row.id, shortcut },
-      })),
+      ...inKeyOrder<TipOffer>(
+        [
+          {
+            id: "open-storage",
+            verb: "crate",
+            label: actionText("Open", name),
+            distanceM: 0,
+            reachM: REACH_M,
+            run: { kind: "container", id: row.id },
+          },
+          ...(input.owner ? [manageLock(row.id)] : []),
+        ],
+        (input.shortcuts?.(row.id) ?? []).map((shortcut) => ({
+          direct: shortcut.direct,
+          offer: {
+            id: shortcut.id,
+            verb: "crate",
+            label: shortcut.label,
+            distanceM: 0,
+            reachM: REACH_M,
+            refusal: shortcut.refusal,
+            run: { kind: "storage", containerId: row.id, shortcut },
+          },
+        })),
+      ),
       ...(stowed && input.tractorOffers
         ? input.tractorOffers(stowed.id, boxGapM(box, at.x, at.y))
         : []),
@@ -853,6 +863,7 @@ export function spaceTips(input: {
     out.push({
       id: `panel:${button.deviceId}`,
       name: "Hull button",
+      facingBody: true,
       box: panelBox(
         worldToShip(
           ship,
@@ -872,6 +883,7 @@ export function spaceTips(input: {
       name: hatch.name,
       box: boxAt(...worldToShip(ship, [hatch.x, hatch.y]), 0.6, 0, 2.2),
       speaks: true,
+      facingBody: true,
       offers: [
         {
           id: "airlock",

@@ -21,8 +21,10 @@ function flip(indices: number[]) {
   return indices;
 }
 /** The objects of a file of `scripts/art_library/mining` or `chests.py`, with every corner where the game puts it. */
-export async function loadPieces(scene: Scene, url: string) {
-  const asset = await LoadAssetContainerAsync(url, scene),
+export async function loadPieces(scene: Scene, file: string | Uint8Array) {
+  const asset = await LoadAssetContainerAsync(file, scene, {
+      pluginExtension: ".glb",
+    }),
     pieces = new Map<string, Piece[]>();
   for (const mesh of asset.meshes) {
     const found = mesh.getVerticesData(VertexBuffer.PositionKind);
@@ -55,7 +57,8 @@ export async function loadPieces(scene: Scene, url: string) {
       for (let k = 0; k < 3; k++) piece.colors.push(colour?.[at + k] ?? 1);
       piece.colors.push(1);
     }
-    const name = mesh.name.split("_primitive")[0]!;
+    // What glows is an object of its own beside the rest: Blender writes a number after its name.
+    const name = mesh.name.split(/_primitive|\.\d/)[0]!;
     pieces.set(name, [...(pieces.get(name) ?? []), piece]);
   }
   asset.dispose();

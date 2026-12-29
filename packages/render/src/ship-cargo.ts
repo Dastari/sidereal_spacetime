@@ -34,6 +34,7 @@ import type { DockTarget } from "@sidereal/sim/station-cargo";
 import { cargoOutlines, createCargoPreview } from "./cargo-preview";
 import { assetSha256 } from "./asset-digest";
 import { litLike } from "./lit-like";
+import { staysSolid } from "./see-player";
 import { prepareDrawsAhead } from "./webgpu-pipeline-prewarm";
 import { loadHandover } from "./load-handover";
 import { openedCrate, type OpenedCrateView } from "./open-crate";
@@ -772,14 +773,18 @@ export async function freightShaderSamples(scene: Scene) {
   if (!model || !source) return [];
   model.asset.addAllToScene();
   source.setEnabled(false);
-  return ["ship", "outside", "station"].map((kind) => {
-    const sample = freightSample(source, "freight shader " + kind);
-    // Like the people there, without the lights of space.
-    litLike(sample, source);
-    if (kind === "station") {
-      sample.layerMask |= 0x10000000;
-      sample._resyncLightSources();
-    }
-    return sample;
-  });
+  return ["ship", "held ship", "outside", "station", "held station"].map(
+    (kind) => {
+      const sample = freightSample(source, "freight shader " + kind);
+      // Like the people there, without the lights of space.
+      litLike(sample, source);
+      // In somebody's arms it never opens for the view of them.
+      if (kind.startsWith("held")) staysSolid(sample);
+      if (kind.endsWith("station")) {
+        sample.layerMask |= 0x10000000;
+        sample._resyncLightSources();
+      }
+      return sample;
+    },
+  );
 }

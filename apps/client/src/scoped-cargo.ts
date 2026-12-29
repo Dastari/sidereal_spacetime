@@ -473,6 +473,7 @@ export function shortcutsOf(
         gear: inventory.items.filter((i) => i.equipmentSlot),
         definitionOf: itemDefinitionOf,
         slotId,
+        roomKg: inventory.carryLimitKg - inventory.carriedMassKg,
       })
     : [];
 }
@@ -510,6 +511,7 @@ export function rackShortcutsOf(
     gear: inventory.items.filter((i) => i.equipmentSlot),
     definitionOf: itemDefinitionOf,
     slotId,
+    roomKg: inventory.carryLimitKg - inventory.carriedMassKg,
   });
 }
 /** The canister that a press at a tank is about: into the ship, or out of it. */
@@ -537,13 +539,13 @@ export async function runStorageShortcut(
   if (!now) throw Error("It has changed. Look again at what is in it.");
   if (id === "fill-tank" || id === "fill-canister")
     return useCanister(c, inventory, now);
-  if (id === "store-weapon")
+  if (id === "store-weapon" || id === "hang-extinguisher")
     return moveScopedCargo(
       c,
       inventory.items.find((i) => i.equipmentSlot === "hand")!.id,
       containerId,
     );
-  if (id === "equip-weapon")
+  if (id === "equip-weapon" || id === "take-extinguisher")
     return c.reducers.equipScopedCargoItem({
       ...planCargoEquip(state, now.itemId!)!,
       operationId: createOperationId(),

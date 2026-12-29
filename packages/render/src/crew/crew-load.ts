@@ -11,6 +11,7 @@ import {
 import { layDown, loadGroundItem } from "../ground-items";
 import { loadHandover, type LoadBearer } from "../load-handover";
 import { dressFreight } from "../freight-paint";
+import { staysSolid } from "../see-player";
 import { loadFreight } from "../ship-cargo";
 import { createHands, type Hands, type Side } from "../station-people/hands";
 import { openings, type OpenedHere } from "../openings";
@@ -32,6 +33,8 @@ export interface CrewLoadState {
   arms: 1 | 2;
   /** Another one for each lift. */
   key: string;
+  /** Which crate it is, if that is known: it has its colours from there. */
+  id?: string;
 }
 
 /** Width, depth and height of a load, metres. */
@@ -277,7 +280,7 @@ export function createCrewLoad(
       load,
       abort: new AbortController(),
       node,
-      ...{ phase: "wait", id: load.key },
+      ...{ phase: "wait", id: load.id ?? load.key },
       t: 0,
       gone: 0,
     };
@@ -295,6 +298,8 @@ export function createCrewLoad(
         for (const mesh of model.meshes) {
           mesh.isPickable = false;
           mesh.metadata = { ...mesh.metadata, partId: "crew-load" };
+          // Held between the body and the camera it does not hide the body, and stays whole.
+          if (load.kind === "crate") staysSolid(mesh);
         }
         shown?.(model.meshes);
       })
