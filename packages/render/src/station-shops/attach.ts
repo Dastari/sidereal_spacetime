@@ -1,7 +1,7 @@
 import { attachCaptains } from "../station-people/captains";
 import { BoundingInfo } from "@babylonjs/core/Culling/boundingInfo";
 import type { Ray } from "@babylonjs/core/Culling/ray";
-import type { Matrix } from "@babylonjs/core/Maths/math.vector";
+import { type Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
@@ -142,8 +142,16 @@ export function attachStationShops(
       const box = mesh.getBoundingInfo().boundingBox;
       mesh.setBoundingInfo(
         new BoundingInfo(
-          box.minimum.subtractFromFloats(padXZ, padDown, padXZ),
-          box.maximum.addFromFloats(padXZ, padUp, padXZ),
+          new Vector3(
+            box.minimum.x - padXZ,
+            box.minimum.y - padDown,
+            box.minimum.z - padXZ,
+          ),
+          new Vector3(
+            box.maximum.x + padXZ,
+            box.maximum.y + padUp,
+            box.maximum.z + padXZ,
+          ),
         ),
       );
       mesh.alwaysSelectAsActiveMesh = false;

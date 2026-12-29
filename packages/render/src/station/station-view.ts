@@ -254,8 +254,7 @@ export function createStationView(
     culledRoomNodes.clear();
     if (disposed || !parent.isEnabled() || visible.size === 0) return;
     syncFrozenParentWorld();
-    const skipClip = (scene as { _skipFrustumClipping?: boolean })
-      ._skipFrustumClipping;
+    const skipClip = scene.skipFrustumClipping;
     const planes = scene.frustumPlanes;
     if (skipClip || !planes || planes.length < 6) return;
     const parentWorld = parent.computeWorldMatrix(false);
