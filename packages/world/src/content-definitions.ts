@@ -35,15 +35,12 @@ import {
   CONTENT_DEFINITION_SEED_ID,
   SEEDED_DEFINITION_KINDS,
 } from "@sidereal/content/content-definition-seed";
-import { LAB_WEAPONS } from "@sidereal/content/weapons";
-import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import {
   archiveJson,
   priorOperation,
   requireShipOperator,
 } from "./ship-operator";
 import { writeOperatorGrant } from "./operator-grants";
-import { itemDefinitions } from "./item-definitions";
 import { componentChangeBlocker } from "./component-catalog";
 import { REGISTERED_PREFAB_PINS } from "./prefab-ship-pins";
 import { linkIssues } from "./rules/definitions";
@@ -517,71 +514,6 @@ export function retireDefinition(
   recordReceipt(ctx, op, kind, ref, head.revision + 1n);
 }
 
-/**
- * Where-used snapshot. Items: `inventory_item` rows by definition ID, counted by pinned item
- * revision. Weapons: instances of the item with the same ID, counted by pinned weapon revision
- * (instances without weapon rules are not counted). Instances created before X-2 pin revision 1.
- * Planned kinds have no instances yet, so their snapshot is empty.
- */
-export function refreshDefinitionUsage(ctx: Context, args: { kind: string }) {
-  const kind = requireKind(args.kind);
-  requireDefinitionGrant(ctx, kind, "definition.read");
-  for (const row of [...ctx.db.contentDefinitionUsage.by_kind.filter(kind)])
-    ctx.db.contentDefinitionUsage.definitionKey.delete(row.definitionKey);
-  if (kind !== "item" && kind !== "weapon") return;
-  const counts = new Map<string, number>(),
-    pins = new Map<string, Record<string, number>>(),
-    defs = itemDefinitions(ctx);
-  let scanned = 0;
-  for (const item of ctx.db.inventoryItem.iter()) {
-    if (++scanned > DEFINITION_LIMITS.usageScanRows)
-      throw new SenderError("Too many item instances to count in one refresh");
-    const pin = defs.pin(item),
-      revision = kind === "item" ? pin.itemRevision : pin.weaponRevision;
-    if (revision === 0n) continue;
-    counts.set(item.definitionId, (counts.get(item.definitionId) ?? 0) + 1);
-    const byRevision = pins.get(item.definitionId) ?? {};
-    byRevision[revision.toString()] =
-      (byRevision[revision.toString()] ?? 0) + 1;
-    pins.set(item.definitionId, byRevision);
-  }
-  const heads = (k: DefinitionKind) =>
-    new Set(
-      [...ctx.db.contentDefinitionHead.by_kind.filter(k)].map(
-        (h) => h.definitionId,
-      ),
-    );
-  const itemIds = new Set([
-    ...heads("item"),
-    ...INVENTORY_DEFINITIONS.map((d) => d.id),
-  ]);
-  const weaponIds = new Set([...heads("weapon"), ...Object.keys(LAB_WEAPONS)]);
-  const ids =
-    kind === "item"
-      ? new Set([...heads("item"), ...counts.keys()])
-      : new Set([...heads("weapon"), ...counts.keys()]);
-  for (const definitionId of [...ids].sort()) {
-    const instanceCount = counts.get(definitionId) ?? 0;
-    const referencedBy =
-      kind === "item"
-        ? weaponIds.has(definitionId)
-          ? [definitionKey("weapon", definitionId)]
-          : []
-        : itemIds.has(definitionId)
-          ? [definitionKey("item", definitionId)]
-          : [];
-    ctx.db.contentDefinitionUsage.insert({
-      definitionKey: definitionKey(kind, definitionId),
-      kind,
-      definitionId,
-      instanceCount: BigInt(instanceCount),
-      pinsJson: JSON.stringify(pins.get(definitionId) ?? {}),
-      referencedByJson: JSON.stringify(referencedBy),
-      computedMicros: ctx.timestamp.microsSinceUnixEpoch,
-    });
-  }
-}
-
 // ---------------------------------------------------------------------------------------------
 // Operator reducers (deployment identity, audited in ship_operator_operation)
 
@@ -720,10 +652,5 @@ export function adminHeads(ctx: ReadContext) {
 export function adminRevisions(ctx: ReadContext) {
   return readableKinds(ctx).flatMap((k) => [
     ...ctx.db.contentDefinition.by_kind.filter(k),
-  ]);
-}
-export function adminUsage(ctx: ReadContext) {
-  return readableKinds(ctx).flatMap((k) => [
-    ...ctx.db.contentDefinitionUsage.by_kind.filter(k),
   ]);
 }

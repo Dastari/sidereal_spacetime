@@ -270,6 +270,8 @@ function createFixture(
       { shipId, massKg: 158_000 },
     ]),
     constructionFlightBinding: mockTable("shipId"),
+    constructionFlightReview: mockTable("characterId"),
+    constructionPassengerVisit: mockTable("characterId"),
     constructionDoor: mockTable("id", { by_deck: "deckId" }),
     constructionCargoAssembly: mockTable("id", { by_instance: "instanceId" }),
     shipCargoContainer: mockTable("id", { by_ship: "shipId" }),
@@ -371,7 +373,24 @@ function createFixture(
     shipComponentDamage: mockTable("id", { by_ship: "shipId" }),
     shipJumpDrive: mockTable("shipId"),
     shipJumpDriveReceipt: mockTable("key", { by_actor: "actorId" }),
-    transitGateStructure: mockTable("gateId", { by_system: "systemId" }),
+    transitGateStructure: mockTable("gateId", { by_system: "systemId" }, [
+      {
+        gateId: "here",
+        systemId: HOME_SYSTEM,
+        destinationGateId: "there",
+        destinationSystemId: ACUBENS.id,
+        x: 500_000,
+        y: 0,
+        specJson: JSON.stringify(DEFAULT_JUMP_GATE_SPEC),
+      },
+      {
+        gateId: "there",
+        systemId: ACUBENS.id,
+        x: ACUBENS.gate.x,
+        y: ACUBENS.gate.y,
+        specJson: JSON.stringify(DEFAULT_JUMP_GATE_SPEC),
+      },
+    ]),
     transitGateState: mockTable("gateId", { by_active_ship: "activeShipId" }),
     stationPlanHost: mockTable("stationId", { by_system: "systemId" }),
     stationBerthClaim: mockTable("shipId"),
@@ -457,6 +476,48 @@ function createFixture(
 }
 
 describe("server jump-drive authority", () => {
+  it("needs a known route to another system through departure, even for a correctly guessed destination", () => {
+    const f = createFixture(albatross);
+    f.fit();
+    const far = f.db.transitGateStructure.gateId.find("there");
+    const hide = () =>
+      f.db.transitGateStructure.gateId.update({
+        ...far,
+        heading: 0,
+        specJson: JSON.stringify({ ...DEFAULT_JUMP_GATE_SPEC, look: "halves" }),
+      });
+    const ask = (operationId: string) =>
+      requestShipJumpDrive(f.ctx(f.pilotOwner), {
+        operationId,
+        shipId: f.shipId,
+        targetSystemId: far.systemId,
+        targetX: far.x,
+        targetY: far.y,
+        targetName: "",
+      });
+    f.db.stationTester.owner.delete(f.pilotOwner);
+    hide();
+    expect(() => ask("unknown")).toThrow(
+      /^Choose a destination you know on the map$/,
+    );
+    f.db.transitGateStructure.gateId.update(far);
+    ask("known");
+    expect(visibleShipJumpDrives(f.ctx(f.pilotOwner))[0]?.targetSystemId).toBe(
+      far.systemId,
+    );
+    hide();
+    expect(visibleShipJumpDrives(f.ctx(f.pilotOwner))[0]).toMatchObject({
+      targetSystemId: "",
+      targetName: "",
+    });
+    f.advance(500_000n);
+    stepShipJumpDrives(f.ctx());
+    expect(f.db.shipJumpDrive.shipId.find(f.shipId)).toMatchObject({
+      phase: "standby",
+      fuelL: 280,
+    });
+  });
+
   it("checks the pilot's station and gate access on request and throughout charging", () => {
     const f = createFixture(albatross);
     f.fit();

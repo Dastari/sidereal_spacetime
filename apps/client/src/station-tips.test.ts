@@ -629,3 +629,35 @@ test("the force curtain offers an immediate way back out while room objects are 
     expect.objectContaining({ run: { kind: "airlock", stationId: "s" } }),
   );
 });
+
+test("a hurt visitor sees the clinic bill before lying down and can still rest for free", () => {
+  const station = stationStructure("nelcynda", 3)!;
+  const seat = stationSeat(station, "clinic/bed.medical-1/1")!;
+  const offers = (patientCredits?: bigint) =>
+    stationTips(station, {
+      spot: {
+        station: { stationId: "port", planId: "nelcynda", planRevision: 3 },
+        deck: seat.deck,
+        ...stationSeatExits(station, seat)[0]!,
+      },
+      patientCredits,
+      people: [],
+      lines: [],
+    }).object("station:piece:clinic/bed.medical-1")!.offers;
+  expect(offers(40n).slice(0, 2)).toMatchObject([
+    { label: "Rest for free", run: { kind: "seat" } },
+    {
+      label: "Treatment · 40 credits",
+      run: {
+        kind: "treatment",
+        expectedPrice: 40,
+        objectId: "port/seat/clinic/bed.medical-1/1",
+      },
+    },
+  ]);
+  expect(offers(0n)[1]).toMatchObject({
+    label: "Free treatment",
+    run: { expectedPrice: 0 },
+  });
+  expect(offers().some((o) => o.id === "treatment")).toBe(false);
+});

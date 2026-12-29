@@ -14,6 +14,7 @@ import { canAppear, shareOf } from "../appear-fade";
 import { createCompactMesh } from "../compact-geometry";
 import { setGlowStrength } from "../glow-strength";
 import { setMeshRole } from "../mesh-roles";
+import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { applySurfaceFinish } from "../molded-plastic";
 import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "../pbr-light-budget";
 import {
@@ -115,6 +116,7 @@ export function createShipLampModels(
   const drawn = new Map<
     string,
     {
+      modelKey: string;
       mesh: Mesh;
       matrices: Float32Array;
       paint?: Float32Array[];
@@ -124,8 +126,10 @@ export function createShipLampModels(
       ranges: LampPart["ranges"];
       nearest: number;
       detail: number;
+      shownOnce: boolean;
     }
   >();
+  const warmGate = new Map<string, { waited: number; startedMs: number }>();
   // Dynamic buffers can lose their contents with the graphics context. A new
   // array also invalidates the copy held by sendThinInstances, even if hidden.
   const restored = scene.getEngine().onContextRestoredObservable.add(() => {
@@ -211,9 +215,11 @@ export function createShipLampModels(
       mesh.doNotSyncBoundingInfo = true;
       canAppear(setMeshRole(mesh, "equipment"));
       if (finish === "glowing") onGlow?.(mesh);
+      if (getWebGPUPipelinePrewarm(scene)?.supported) mesh.setEnabled(false);
       drawn.set(
         key,
         (group = {
+          modelKey,
           mesh,
           matrices: new Float32Array(0),
           paint: paint?.map(() => new Float32Array(0)),
@@ -223,6 +229,7 @@ export function createShipLampModels(
           ranges: part.ranges,
           nearest: Infinity,
           detail: 0,
+          shownOnce: false,
         }),
       );
     }
@@ -288,15 +295,20 @@ export function createShipLampModels(
         add(key, glass, model.glass, head, world, view);
       }
       let changed = false;
+      const prewarm = getWebGPUPipelinePrewarm(scene);
+      type DrawnGroup = typeof drawn extends Map<string, infer G> ? G : never;
+      const pendingByModel = new Map<string, DrawnGroup[]>();
       for (const group of drawn.values()) {
         const { mesh, count, matrices } = group;
-        changed ||= group.shown !== count;
-        group.shown = count;
         if (!count) {
-          if (mesh.isEnabled()) mesh.setEnabled(false);
+          changed ||= group.shown !== 0;
+          group.shown = 0;
+          if (mesh.isEnabled()) {
+            mesh.setEnabled(false);
+            changed = true;
+          }
           continue;
         }
-        if (!mesh.isEnabled()) mesh.setEnabled(true);
         const level = lampDetail(
           dotsPerMetre(scene, group.nearest),
           group.detail,
@@ -320,6 +332,42 @@ export function createShipLampModels(
         group.paint?.forEach((row, i) =>
           sendThinInstances(mesh, CHANNELS[i]!, row, 4, count),
         );
+        if (!mesh.isEnabled()) {
+          const list = pendingByModel.get(group.modelKey);
+          if (list) list.push(group);
+          else pendingByModel.set(group.modelKey, [group]);
+        } else {
+          changed ||= group.shown !== count;
+          group.shown = count;
+        }
+      }
+      for (const [modelKey, pending] of pendingByModel) {
+        if (prewarm?.supported && pending.some((group) => !group.shownOnce)) {
+          let gate = warmGate.get(modelKey);
+          if (!gate) {
+            gate = { waited: 0, startedMs: performance.now() };
+            warmGate.set(modelKey, gate);
+          }
+          const ready = prewarm.ensureMeshReady(
+            pending.map((group) => group.mesh),
+            "scene",
+          );
+          if (
+            !ready &&
+            gate.waited < 20 &&
+            performance.now() - gate.startedMs < 500
+          ) {
+            gate.waited++;
+            continue;
+          }
+          warmGate.delete(modelKey);
+        }
+        for (const group of pending) {
+          group.shownOnce = true;
+          group.mesh.setEnabled(true);
+          group.shown = group.count;
+          changed = true;
+        }
       }
       return changed;
     },
@@ -332,6 +380,7 @@ export function createShipLampModels(
       scene.getEngine().onContextRestoredObservable.remove(restored);
       for (const { mesh } of drawn.values()) mesh.dispose();
       drawn.clear();
+      warmGate.clear();
       if (finishes)
         for (const finish of Object.values(finishes)) finish.dispose();
     },

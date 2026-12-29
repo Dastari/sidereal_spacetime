@@ -26,6 +26,8 @@ import {
   makeFarForJoining,
   plainerVersion,
 } from "../screen-detail";
+import { framePassed } from "../mesh-readiness";
+import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { bake, type Finishes, painted, still } from "./bake";
 import { type FacePicture, paintedFace } from "./painted-face";
 
@@ -179,6 +181,26 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       );
     return { crew, body, leave };
   }
+  async function waitPipelinesReady(
+    meshes: readonly Mesh[],
+    wanted: () => boolean,
+  ) {
+    const prewarm = getWebGPUPipelinePrewarm(scene);
+    if (!prewarm?.supported || !meshes.length) return;
+    const deadline = performance.now() + 2000;
+    for (let waited = 0; waited < 60; waited++) {
+      if (disposed || scene.isDisposed || !wanted()) return;
+      if (prewarm.ensureMeshReady(meshes, "scene")) return;
+      if (performance.now() >= deadline) return;
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 100);
+        void framePassed(scene).then(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
+  }
   async function awake(
     look: Look,
     wanted: () => boolean,
@@ -192,7 +214,23 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         if (!scene.isDisposed) stage.dispose();
         return undefined;
       }
-      return livingBody(scene, stage, fitted, finishes);
+      const prewarm = getWebGPUPipelinePrewarm(scene);
+      const living = livingBody(
+        scene,
+        stage,
+        fitted,
+        finishes,
+        prewarm?.supported ? { hidden: true } : undefined,
+      );
+      if (prewarm?.supported) {
+        await waitPipelinesReady(living.meshes, wanted);
+        if (disposed || scene.isDisposed || !wanted()) {
+          living.dispose();
+          return undefined;
+        }
+        living.show();
+      }
+      return living;
     } catch (error) {
       // The still one stays where it is.
       console.warn("station person stays still", error);

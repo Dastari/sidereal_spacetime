@@ -1,3 +1,5 @@
+import { readDeveloperAnswer } from "../packages/sim/src/developer-rights";
+import type { DefinitionDetail } from "../packages/sim/src/developer-definitions";
 import assert from "node:assert/strict";
 import { DbConnection, tables } from "../packages/net/src/generated";
 import { LAB_WEAPONS } from "../packages/content/src/weapons";
@@ -30,7 +32,6 @@ async function connect(host: string, database: string, wait: Wait) {
           tables.ownConstructionGrants,
           tables.adminContentDefinitionHeads,
           tables.adminContentDefinitions,
-          tables.adminContentDefinitionUsage,
         ]),
     )
     .build();
@@ -245,17 +246,12 @@ export async function contentDefinitionsSmoke(
       () => head().currentRevision === 1n,
       "retire returns to revision 1",
     );
-    await designer.reducers.refreshDefinitionUsage({ kind: "weapon" });
-    await wait(
-      () => designer.db.adminContentDefinitionUsage.count() === BigInt(weapons),
-      "where-used snapshot",
-    );
-    const usage =
-      designer.db.adminContentDefinitionUsage.definitionKey.find(
-        "weapon:pistol",
-      )!;
-    assert.deepEqual(JSON.parse(usage.referencedByJson), ["item:pistol"]);
-    assert.equal(outsider.db.adminContentDefinitionUsage.count(), 0n);
+    const detail = (c: DbConnection) =>
+      c.procedures
+        .developerDefinition({ kind: "weapon", id: "pistol" })
+        .then((raw) => readDeveloperAnswer<DefinitionDetail>(raw));
+    const usage = (await detail(designer)).uses ?? {};
+    await assert.rejects(detail(outsider), /grant required/);
 
     // Retire guard: the pistol is in operator kits, so its last published revision stays.
     await rejects(
@@ -345,7 +341,7 @@ export async function contentDefinitionsSmoke(
       seeded: { items: INVENTORY_DEFINITIONS.length, weapons },
       pistolRevisions: 2,
       currentAfterRetire: 1,
-      pistolInstances: Number(usage.instanceCount),
+      pistolInstances: Object.values(usage).reduce((sum, n) => sum + n, 0),
     };
   } finally {
     designer.disconnect();

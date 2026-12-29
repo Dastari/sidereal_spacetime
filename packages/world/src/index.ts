@@ -665,10 +665,12 @@ import { pilotLayoutReceipt } from "./pilot-layout-tables";
 import { constrainLabDeck } from "@sidereal/content/pilot-layout";
 import {
   interactionObject,
+  clinicTimer,
   couchSeat,
   interactionReceipt,
 } from "./interaction-tables";
 import * as interactions from "./interactions";
+import * as clinic from "./clinic";
 import {
   characterUniformIssue,
   inventoryState,
@@ -1340,6 +1342,7 @@ const db = schema(
     pilotLayoutReceipt,
     interactionObject,
     couchSeat,
+    clinicTimer,
     interactionReceipt,
     characterUniformIssue,
     inventoryState,
@@ -3867,6 +3870,16 @@ export const interactObject = db.reducer(
   auth.gameAction(alive(interactions.interact)),
 );
 
+export const requestTreatment = db.reducer(
+  { objectId: t.string(), expectedPrice: t.u32() },
+  auth.gameAction(alive(clinic.requestTreatment)),
+);
+export const treatPatient = db.reducer(
+  { onSchedule: clinicTimer },
+  { timer: clinicTimer.rowType },
+  clinic.treatPatient,
+);
+
 export const ownCombat = db.view(
   { name: "own_combat", public: true },
   t.array(combat.combatProjection),
@@ -4896,11 +4909,6 @@ export const adminContentDefinitions = db.view(
   t.array(contentDefinition.rowType),
   auth.gameView(contentDefinitions.adminRevisions),
 );
-export const adminContentDefinitionUsage = db.view(
-  { name: "admin_content_definition_usage", public: true },
-  t.array(contentDefinitionUsage.rowType),
-  auth.gameView(contentDefinitions.adminUsage),
-);
 /** Reactions for whoever holds a grant on `definitions:behaviour` (#879): the authored ones, why
  * they fired, and which ones failed. */
 export const adminAuthoredRules = db.view(
@@ -4960,10 +4968,6 @@ export const retireDefinition = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(contentDefinitions.retireDefinition),
-);
-export const refreshDefinitionUsage = db.reducer(
-  { kind: t.string() },
-  auth.gameAction(contentDefinitions.refreshDefinitionUsage),
 );
 /** Operator-only (deployment identity): seed items/weapons as revision 1; bootstrap grants. */
 export const operatorImportContentSeed = db.reducer(
@@ -6046,31 +6050,11 @@ export const ownInteriorRooms = db.view(
   auth.gameView(visitorShip.ownInteriorRooms),
 );
 
-export const ownSystemMaps = db.view(
-  { name: "own_system_maps", public: true },
-  t.array(systemMap.mapProjection),
-  auth.gameView(systemMap.ownMaps),
-);
-export const ownMapShips = db.view(
-  { name: "own_map_ships", public: true },
-  t.array(systemMap.mapShipProjection),
-  auth.gameView(systemMap.ownMapShips),
-);
 export const admittedSystemScapes = db.view(
   { name: "admitted_system_scapes", public: true },
   t.array(systemMap.systemScapeProjection),
   auth.gameView(systemMap.admittedSystemScapes),
 );
-export const applySystemMap = db.reducer(
-  {
-    documentJson: t.string(),
-    expectedRevision: t.u64(),
-    sourceFingerprint: t.string(),
-    operationId: t.string(),
-  },
-  auth.gameAction(systemMap.applySystemMap),
-);
-
 export const nearbyFieldAsteroids = db.view(
   { name: "nearby_field_asteroids", public: true },
   t.array(systemMap.nearbyFieldProjection),

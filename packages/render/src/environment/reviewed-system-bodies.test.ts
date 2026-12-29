@@ -9,6 +9,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { createAppearFades } from "../appear-fade";
+import { createWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { createReviewedSystemBodies } from "./reviewed-system-bodies";
 import { createStarRuntime } from "./stellar-runtime";
 import { starLook } from "@sidereal/content/stars";
@@ -572,6 +573,38 @@ it("uses covered departure slots and waits for every selected arrival body", asy
     for (const body of bodies)
       expect(f.manager.bodyPosition(body.id)).toBeUndefined();
   } finally {
+    f.dispose();
+  }
+});
+
+it("never re-gates a previously shown body when turning back under stalled WebGPU prewarm", async () => {
+  const f = fixture();
+  const cam = new FreeCamera("cam", Vector3.Zero(), f.scene);
+  cam.minZ = 1;
+  cam.maxZ = 5000;
+  cam.setTarget(new Vector3(0, 0, 100));
+  f.scene.activeCamera = cam;
+  const star = f.ready("star");
+  CreateBox("globe", {}, f.scene).parent = star.root;
+  const queue = createWebGPUPipelinePrewarm(f.scene);
+  Object.defineProperty(queue, "supported", { value: true });
+  queue.ensureMeshReady = () => true;
+  vi.mocked(createStarRuntime).mockResolvedValueOnce(star);
+  const visible = { ...f.body("star"), y: -400, height: -10, radius: 36 };
+  try {
+    f.update([visible]);
+    await Promise.resolve();
+    f.update([visible]);
+    expect(star.root.isEnabled()).toBe(true);
+    // Turn away so the body leaves the frustum.
+    f.update([{ ...visible, y: 400 }]);
+    expect(star.root.isEnabled()).toBe(false);
+    // Turn back while pipeline prewarm is stalled: must show on the very first frame.
+    queue.ensureMeshReady = () => false;
+    f.update([visible]);
+    expect(star.root.isEnabled()).toBe(true);
+  } finally {
+    queue.dispose();
     f.dispose();
   }
 });

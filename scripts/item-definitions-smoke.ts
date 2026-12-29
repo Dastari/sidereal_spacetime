@@ -1,3 +1,5 @@
+import { readDeveloperAnswer } from "../packages/sim/src/developer-rights";
+import type { DefinitionDetail } from "../packages/sim/src/developer-definitions";
 import assert from "node:assert/strict";
 import { DbConnection, tables } from "../packages/net/src/generated";
 import { inventoryDefinition } from "../packages/content/src/inventory";
@@ -25,7 +27,6 @@ async function connect(host: string, database: string, wait: Wait) {
           tables.ownItemDefinitionPins,
           tables.publishedItemDefinitions,
           tables.adminContentDefinitionHeads,
-          tables.adminContentDefinitionUsage,
         ]),
     )
     .build();
@@ -202,19 +203,13 @@ export async function itemDefinitionsSmoke(
     );
 
     // Where used, by pinned revision.
-    await designer.reducers.refreshDefinitionUsage({ kind: "item" });
-    await wait(
-      () =>
-        !!designer.db.adminContentDefinitionUsage.definitionKey.find(
-          "item:power-cell",
-        ),
-      "usage",
-    );
-    const usage = JSON.parse(
-      designer.db.adminContentDefinitionUsage.definitionKey.find(
-        "item:power-cell",
-      )!.pinsJson,
-    ) as Record<string, number>;
+    const usage =
+      readDeveloperAnswer<DefinitionDetail>(
+        await designer.procedures.developerDefinition({
+          kind: "item",
+          id: "power-cell",
+        }),
+      ).uses ?? {};
     assert((usage[cellRevision.toString()] ?? 0) >= 2, JSON.stringify(usage));
     return {
       cellRevision: Number(cellRevision),

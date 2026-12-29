@@ -11,7 +11,6 @@ import type {
   FieldSizeDistribution,
 } from "./asteroid-fields";
 export * from "./asteroid-fields";
-export const MAP_WORKSPACE = "universe-map";
 export const MAP_BACKGROUNDS = SPACE_VISTAS.map(
   ({ id, name, nebulaAsset }) => ({
     id,

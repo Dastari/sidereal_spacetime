@@ -5,7 +5,10 @@ import {
   ICE_SIZE as SIZE,
 } from "./planet-ice-strip";
 import type {} from "@babylonjs/core/Engines/AbstractEngine/abstractEngine.scissor";
-import { getWebGPUPipelinePrewarm } from "../../webgpu-pipeline-prewarm";
+import {
+  getWebGPUPipelinePrewarm,
+  type WebGPUPipelinePrewarmTag,
+} from "../../webgpu-pipeline-prewarm";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import type { Material } from "@babylonjs/core/Materials/material";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
@@ -17,9 +20,29 @@ import type { Scene } from "@babylonjs/core/scene";
  * worlds beyond it and the sky. A ship, a gate or a person never belongs in it, so none of them is drawn a
  * second time, and none needs a second shader. */
 const backdrops = new WeakSet<AbstractMesh>();
+const backdropMaterials = new WeakMap<
+  AbstractMesh,
+  () => Material | null | undefined
+>();
+const activeIceTargets = new WeakMap<Scene, Set<RenderTargetTexture>>();
 /** The sky: always behind everything. */
-export function showBehindIce(mesh: AbstractMesh) {
+export function showBehindIce(
+  mesh: AbstractMesh,
+  ordinaryMaterial?: () => Material | null | undefined,
+) {
   backdrops.add(mesh);
+  if (ordinaryMaterial) backdropMaterials.set(mesh, ordinaryMaterial);
+}
+/** Enqueue a newly staged backdrop (such as the jump sky) into any active ice refraction targets. */
+export function enqueueBehindIce(
+  scene: Scene,
+  mesh: AbstractMesh,
+  tag: WebGPUPipelinePrewarmTag = "jump",
+) {
+  const queue = getWebGPUPipelinePrewarm(scene);
+  const targets = activeIceTargets.get(scene);
+  if (!queue?.supported || !targets?.size || mesh.isDisposed()) return;
+  for (const target of targets) queue.enqueue(mesh, tag, target);
 }
 
 /** The picture stays while nothing in it moved by more than this part of one of its points. */
@@ -43,11 +66,31 @@ export function createPlanetIceCopy(
   target.lodGenerationScale = 1;
   target.lodGenerationOffset = -4;
   target.samples = 4;
+  let targets = activeIceTargets.get(scene);
+  if (!targets) {
+    targets = new Set();
+    activeIceTargets.set(scene, targets);
+  }
+  targets.add(target);
+  target.onDisposeObservable.addOnce(() => targets?.delete(target));
   const queue = getWebGPUPipelinePrewarm(scene);
-  if (queue?.supported)
-    for (const mesh of scene.meshes)
-      if (backdrops.has(mesh) && mesh.isEnabled() && mesh.isVisible)
-        queue.enqueue(mesh, "planet-arrival", target);
+  if (queue?.supported) {
+    for (const mesh of scene.meshes) {
+      if (!backdrops.has(mesh) || mesh.isDisposed()) continue;
+      const ordinary = backdropMaterials.get(mesh)?.();
+      const ordinaryEffect =
+        ordinary && ordinary !== mesh.material ? ordinary.getEffect() : null;
+      if (
+        ordinaryEffect &&
+        !ordinaryEffect.isDisposed &&
+        ordinaryEffect.isReady()
+      ) {
+        queue.enqueue(mesh, "jump", target, ordinaryEffect);
+      } else {
+        queue.enqueue(mesh, "jump", target);
+      }
+    }
+  }
   target.renderSprites = target.renderParticles = false;
   target.disableImageProcessing = true;
   target.clearColor = scene.clearColor.clone();

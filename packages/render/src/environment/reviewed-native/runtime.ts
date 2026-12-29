@@ -23,7 +23,11 @@ import {
   createPlanetReferenceLocalLights,
   CRYSTAL_REFERENCE_HERO_IDS,
 } from "./planet_reference_local_lights";
-import { enqueueWebGPUPipelinePrewarm } from "../../webgpu-pipeline-prewarm";
+import {
+  enqueueWebGPUPipelinePrewarm,
+  getWebGPUPipelinePrewarm,
+  type WebGPUPipelinePrewarmTag,
+} from "../../webgpu-pipeline-prewarm";
 
 type WorkerClient = Pick<
   ReturnType<typeof createPlanetWorkerClient>,
@@ -42,6 +46,7 @@ export interface ReviewedRuntimeOptions {
     nextFrame: () => Promise<void>,
     opaqueRefraction: RenderTargetTexture | undefined,
   ) => Promise<void>;
+  prewarmTag?: WebGPUPipelinePrewarmTag;
 }
 
 /** Shared worker and scheduler are borrowed; this body owns its GPU resources. */
@@ -116,6 +121,8 @@ export async function createReviewedPlanetRuntime(
     lifetime.check();
     const ownedMaterials = materialSet;
     const nextFrame = worker.nextFrame;
+    const prewarmTag = options.prewarmTag ?? "planet-lod";
+    const webgpuPrewarm = getWebGPUPipelinePrewarm(scene);
     const prepare = (mesh: Mesh) =>
       options.prepareMaterial
         ? options.prepareMaterial(
@@ -217,7 +224,8 @@ export async function createReviewedPlanetRuntime(
           syncLights();
           await lifetime.yieldFrame(nextFrame);
           await lifetime.wait(prepare(mesh));
-          enqueueWebGPUPipelinePrewarm(scene, mesh, "planet-lod");
+          if (webgpuPrewarm?.supported) mesh.isReady(true);
+          enqueueWebGPUPipelinePrewarm(scene, mesh, prewarmTag);
         }
         if (result.weather?.indices.length) {
           if (!ownedMaterials.weather)
@@ -253,7 +261,8 @@ export async function createReviewedPlanetRuntime(
           };
           await lifetime.yieldFrame(nextFrame);
           await lifetime.wait(prepare(mesh));
-          enqueueWebGPUPipelinePrewarm(scene, mesh, "planet-lod");
+          if (webgpuPrewarm?.supported) mesh.isReady(true);
+          enqueueWebGPUPipelinePrewarm(scene, mesh, prewarmTag);
         }
         if (result.smoke) {
           await lifetime.yieldFrame(nextFrame);
@@ -262,7 +271,8 @@ export async function createReviewedPlanetRuntime(
             mesh.metadata.bodyId = bodyId;
             await lifetime.yieldFrame(nextFrame);
             await lifetime.wait(prepare(mesh));
-            enqueueWebGPUPipelinePrewarm(scene, mesh, "planet-lod");
+            if (webgpuPrewarm?.supported) mesh.isReady(true);
+            enqueueWebGPUPipelinePrewarm(scene, mesh, prewarmTag);
           }
         }
       });

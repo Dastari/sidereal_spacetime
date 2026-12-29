@@ -23,6 +23,7 @@ import { stationChamber } from "@sidereal/sim/station-airlock";
 import { berthFrame, berthHoldsShip } from "@sidereal/sim/station-docking";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
+import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { stationWallIsLow } from "./layout";
 import {
   BELOW_SHIPS_M,
@@ -418,6 +419,7 @@ export function createStationSurround(scene: Scene) {
       if (mesh) return;
       const cover = build();
       material!.isReady(cover);
+      enqueueWebGPUPipelinePrewarm(scene, cover, "eva");
     },
     /** `inside` is undefined anywhere but inside a station; the same sets while
      * nothing changes. `dt` Infinity: the first look, nothing fades. True when

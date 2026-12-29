@@ -83,7 +83,7 @@ const InterfaceGallery = lazy(() => import("./InterfaceGallery"));
 const AtlasWorlds = lazy(() => import("./AtlasWorlds"));
 import { manifest as kitPins } from "@sidereal/render/orbital-kit";
 const kitTriangles = new Map(kitPins.pieces.map((p) => [p.id, p.triangles]));
-const StationStudio = lazy(() => import("./StationStudio"));
+const NotesDialog = lazy(() => import("./OldNotes"));
 const wiki = (page: string) =>
   "https://wiki.sidereal.dastari.net/" +
   page.split("/").map(encodeURIComponent).join("/");
@@ -363,9 +363,6 @@ export default function Atlas({
   const worlds = studio === "worlds";
   const [expanded, setExpanded] = useState(false);
   const [texture, setTexture] = useState<Uint8Array>();
-  const [stationKit, setStationKit] = useState<Source["kit"]>();
-  const [stationStatus, setStationStatus] = useState("");
-
   const start = entries.findIndex((e) => e.id === initial.get("asset"));
   const initialStyle =
     styles.find((e) => e.id === initial.get("theme")) ?? styles[0];
@@ -388,9 +385,6 @@ export default function Atlas({
     original: false,
   });
   const input = useRef<HTMLInputElement>(null);
-  const whole = studio === "assembly";
-  const [exteriorMaps, setExteriorMaps] = useState<Uint8Array>();
-  const station = studio === "station" || whole;
   const [mapsError, setMapsError] = useState("");
   useEffect(() => {
     if (studio !== "textures" || source.kit?.maps || !host || texture) return;
@@ -411,39 +405,6 @@ export default function Atlas({
       active = false;
     };
   }, [studio, host, source.kit, texture]);
-  useEffect(() => {
-    if (!station || !host || source.kit || stationKit) return;
-    const stop = new AbortController();
-    if (whole) {
-      if (exteriorMaps) return;
-      void host
-        .maps()
-        .then((m) => {
-          if (!stop.signal.aborted) setExteriorMaps(m);
-        })
-        .catch(() => {
-          if (!stop.signal.aborted)
-            setStationStatus("Exterior surface maps unavailable");
-        });
-      return () => stop.abort();
-    }
-    setStationStatus("Streaming station models…");
-    void host
-      .assembly(stop.signal, "station")
-      .then((kit) => {
-        if (!stop.signal.aborted) {
-          setStationKit(kit);
-          setStationStatus("");
-        }
-      })
-      .catch(() => {
-        if (!stop.signal.aborted)
-          setStationStatus(
-            "Station models failed to load. Close and reopen to retry.",
-          );
-      });
-    return () => stop.abort();
-  }, [host, station, source.kit, stationKit, whole, exteriorMaps]);
   const [docs, setDocs] = useState(false);
   const categories = useMemo(
     () =>
@@ -671,8 +632,6 @@ export default function Atlas({
             }
           >
             <DraftStudio
-              key={draft}
-              mode={draft}
               arena={studio === "arena"}
               setArena={(on) => go(on ? "arena" : "crew")}
               close={close}
@@ -725,22 +684,9 @@ export default function Atlas({
             </button>
           </AtlasBar>
         )}
-        {station && (
-          <Suspense fallback={<span>Opening studio…</span>}>
-            <StationStudio
-              panels={panels}
-              setPanels={setPanels}
-              whole={whole}
-              setWhole={(on) => go(on ? "assembly" : "station")}
-              exteriorMaps={exteriorMaps}
-              kit={source.kit ?? stationKit}
-              finish={finish}
-              faction={style.id}
-              choose={choose}
-              load={() => input.current?.click()}
-              close={close}
-              notice={notice || (!source.kit && stationStatus) || ""}
-            />
+        {studio === "notes" && (
+          <Suspense fallback={null}>
+            <NotesDialog close={close} />
           </Suspense>
         )}
         <nav aria-label="Asset library">
@@ -841,14 +787,9 @@ export default function Atlas({
           ))}
           <div className="at-links">
             {!host && (
-              <>
-                <a href={tools.shipyard ?? "/shipyard/prefabs"}>
-                  Shipyard <ArrowUpRight />
-                </a>
-                <a href="/planets">
-                  Planet studio <ArrowUpRight />
-                </a>
-              </>
+              <a href={tools.shipyard ?? "/shipyard/prefabs"}>
+                Shipyard <ArrowUpRight />
+              </a>
             )}
             <a href={wiki("Art/Visual Theme")} target="_blank" rel="noreferrer">
               Art direction <ArrowUpRight />

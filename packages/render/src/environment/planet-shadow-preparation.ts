@@ -1,6 +1,9 @@
 import type { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import type { Effect } from "@babylonjs/core/Materials/effect";
-import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
+import {
+  getWebGPUPipelinePrewarm,
+  type WebGPUPipelinePrewarmTag,
+} from "../webgpu-pipeline-prewarm";
 import { createOpaquePlanetPreparationMaterial } from "./planet-shadow-preparation-material";
 import { appears } from "../appear-fade";
 import {
@@ -39,6 +42,7 @@ export interface PlanetShadowPreparationRequest {
   cast: boolean;
   /** Caller confirms this mesh participates in the opaque transmission target. */
   opaqueRefraction?: RenderTargetTexture;
+  tag?: WebGPUPipelinePrewarmTag;
   signal?: AbortSignal;
 }
 export interface PlanetShadowPreparationOptions {
@@ -178,8 +182,14 @@ export function createPlanetShadowPreparation(
             chargeBackgroundPrep(scene, opaqueStart);
             await opaqueCompile;
             check();
-            if (copyEffect && !copyEffect.isDisposed)
-              queue?.enqueue(source, "planet-arrival", target, copyEffect);
+            copyEffect ??= opaque.material.getEffect() ?? undefined;
+            if (copyEffect && !copyEffect.isDisposed && copyEffect.isReady())
+              queue?.enqueue(
+                source,
+                request.tag ?? "planet-arrival",
+                target,
+                copyEffect,
+              );
             await yieldWhenReady();
           }
           proxy.material = material;

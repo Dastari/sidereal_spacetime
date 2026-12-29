@@ -51,6 +51,8 @@ import {
   seatSteps,
   stationSeatAt,
   stationSeatTaken,
+  isClinicBed,
+  treatmentPrice,
   type StationSeat,
 } from "@sidereal/sim/station-seats";
 import {
@@ -111,6 +113,8 @@ export interface StationTipsInput {
   people: readonly { localX: number; localY: number }[];
   /** The character sits or lies on something here. */
   sitting?: boolean;
+  /** Only supplied for a living, injured character whose wallet has loaded. */
+  patientCredits?: bigint;
   lines: Iterable<FactoryLineRow>;
   machinePages?: readonly PageScreenPlace[];
   /** Whether the server lets this container be opened from here. */
@@ -591,18 +595,33 @@ export function stationTips(
         open = here.find((s) => canTakeStationSeat(station, s, spot)),
         seat = open ?? free[0] ?? first,
         { pose } = seat.spec;
-      return [
-        {
-          id: pose,
-          verb: pose,
-          label: seatLabel(pose, thing.name),
-          distanceM: away(seat),
-          reachM: SEAT_REACH_M[pose],
-          blocked: free.length > 0 && !open,
-          refusal: free.length ? undefined : "Taken",
-          run: { kind: "seat", objectId: `${stationId}/seat/${seat.id}` },
-        },
-      ];
+      const objectId = `${stationId}/seat/${seat.id}`;
+      const rest: TipOffer = {
+        id: pose,
+        verb: pose,
+        label: seatLabel(pose, thing.name),
+        distanceM: away(seat),
+        reachM: SEAT_REACH_M[pose],
+        blocked: free.length > 0 && !open,
+        refusal: free.length ? undefined : "Taken",
+        run: { kind: "seat", objectId },
+      };
+      if (
+        input.patientCredits === undefined ||
+        input.sitting ||
+        !isClinicBed(station.plan.id, seat)
+      )
+        return [rest];
+      const expectedPrice = treatmentPrice(input.patientCredits);
+      const treatment: TipOffer = {
+        ...rest,
+        id: "treatment",
+        label: expectedPrice
+          ? `Treatment · ${expectedPrice} credits`
+          : "Free treatment",
+        run: { kind: "treatment", objectId, expectedPrice },
+      };
+      return [{ ...rest, label: "Rest for free" }, treatment];
     });
   }
   const hasWork = (npc: { id: string } | undefined) =>

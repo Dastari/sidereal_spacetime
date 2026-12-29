@@ -11,6 +11,7 @@ import {
   stationSpacePits,
   stationSpaceRooms,
 } from "./space-openings";
+import { createWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { createStationSurround } from "./surround";
 
 const station = stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!;
@@ -201,5 +202,19 @@ describe("plain black around the rooms in view", () => {
     expect(surround.complete).toBe(true);
     look(undefined, 0.016, [], true);
     expect(surround.mesh!.isEnabled()).toBe(false);
+  });
+  it("enqueues the surround cover for WebGPU pipeline prewarm on prepare()", () => {
+    const { scene, surround } = setup();
+    const prewarm = createWebGPUPipelinePrewarm(scene);
+    Object.defineProperty(prewarm, "supported", { value: true });
+    const enqueued: string[] = [];
+    prewarm.enqueue = ((meshes: unknown) => {
+      const list = Array.isArray(meshes) ? meshes : [meshes];
+      for (const m of list) enqueued.push((m as { name: string }).name);
+      return list.length;
+    }) as typeof prewarm.enqueue;
+    surround.prepare();
+    expect(enqueued).toContain("station-surround");
+    prewarm.dispose();
   });
 });

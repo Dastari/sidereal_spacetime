@@ -4,6 +4,19 @@
  * built to; `seatProblems` says where a piece does not keep to them.
  */
 import file from "./seating.v1.json";
+import { tunedRow } from "./economy-factors";
+
+/** The bed is always free to rest on. Only the clinic offers treatment. */
+export const clinic = tunedRow(
+  "clinic",
+  "Clinic",
+  { price: 40, seconds: 2 },
+  {
+    price: ["Treatment", "credits", 0, 10000],
+    seconds: ["Time before treatment", "s", 1, 30],
+  },
+  true,
+);
 
 /** x and y on the piece, degrees (0 looks to +Y, counter-clockwise), own height. */
 export type SeatPlace = [
