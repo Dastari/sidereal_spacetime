@@ -14,7 +14,10 @@ import { shipToWorld } from "@sidereal/sim/eva";
 import { salvageProjectors } from "@sidereal/sim/salvage-projector";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { prefabDoorSpecs } from "../../packages/render/src/prefab-ship/doors";
-import type { TractorDesign, WayPoint } from "../../packages/render/src/tractor";
+import type {
+  TractorDesign,
+  WayPoint,
+} from "../../packages/render/src/tractor";
 
 const q = new URLSearchParams(location.search),
   canvas = document.getElementById("view") as HTMLCanvasElement,
@@ -45,7 +48,11 @@ function glide(a: View, b: View, t: number): View {
   const k = ease(t);
   return {
     ...a,
-    at: [0, 1, 2].map((i) => mix(a.at[i]!, b.at[i]!, k)) as [number, number, number],
+    at: [0, 1, 2].map((i) => mix(a.at[i]!, b.at[i]!, k)) as [
+      number,
+      number,
+      number,
+    ],
     half: mix(a.half, b.half, k),
     beta: mix(a.beta, b.beta, k),
     alpha: mix(a.alpha, b.alpha, k),
@@ -65,7 +72,9 @@ async function main() {
     today = design === "today",
     pose = { x: 0, y: 0, heading: 0 };
   /** Places of the plan, height and seconds between them. */
-  const way = (...stops: [x: number, y: number, h: number, seconds: number][]) => {
+  const way = (
+    ...stops: [x: number, y: number, h: number, seconds: number][]
+  ) => {
     let s = 0;
     return stops.map(([px, py, h, seconds]): WayPoint => {
       const [x, y] = local(px, py);
@@ -149,12 +158,26 @@ async function main() {
     if (t < a - 0.2) return views.wide;
     if (t < a + 2.2) return glide(views.wide, views.near, (t - a + 0.2) / 1.6);
     if (t < b - 1.9) return glide(views.near, views.bow, (t - a - 2.2) / 2.6);
-    if (t < b + 1.25) return glide({ ...views.door, half: 10.5 }, views.door, (t - b + 1.9) / 2.4);
+    if (t < b + 1.25)
+      return glide(
+        { ...views.door, half: 10.5 },
+        views.door,
+        (t - b + 1.9) / 2.4,
+      );
     if (t < c + 0.6) return views.hold;
-    if (t < handed(scrap) - 0.9) return glide(look(20, -14, 0, 19, 0.42, -Math.PI / 2), look(17, -14, 0, 15, 0.5, -Math.PI / 2), (t - c) / 3);
+    if (t < handed(scrap) - 0.9)
+      return glide(
+        look(20, -14, 0, 19, 0.42, -Math.PI / 2),
+        look(17, -14, 0, 15, 0.5, -Math.PI / 2),
+        (t - c) / 3,
+      );
     if (t < landed(scrap) - 0.9) return views.door;
     if (t < landed(scrap) + 0.7) return views.hold;
-    return glide(views.door, look(20, -8, 0, 22, 0.42, -Math.PI / 2), (t - shuts - 0.9) / 2);
+    return glide(
+      views.door,
+      look(20, -8, 0, 22, 0.42, -Math.PI / 2),
+      (t - shuts - 0.9) / 2,
+    );
   }
   type Pile = NonNullable<SceneState["salvagePiles"]>[number];
   function show() {
@@ -180,32 +203,56 @@ async function main() {
         first = load.approach[0]!,
         lastPoint = load.inside[load.inside.length - 1]!,
         rests = t >= done,
-        [x, y] = shipToWorld(pose, rests ? [lastPoint.x, lastPoint.y] : [first.x, first.y]),
+        [x, y] = shipToWorld(
+          pose,
+          rests ? [lastPoint.x, lastPoint.y] : [first.x, first.y],
+        ),
         pile: Pile = {
-          ...{ id: load.id, x, y, theme: "riftjack", debris: "hull:2,engine:1" },
-          ...(load === crate ? { find: "crate" as const, theme: "federation" } : {}),
+          ...{
+            id: load.id,
+            x,
+            y,
+            theme: "riftjack",
+            debris: "hull:2,engine:1",
+          },
+          ...(load === crate
+            ? { find: "crate" as const, theme: "federation" }
+            : {}),
         };
       // What has arrived is the hold's; it is not in space any more.
       if (rests && !view.inside) continue;
       if (rests && load === scrap) continue;
       if (today && t >= load.begins) {
         // As the game does it now: straight to the projector.
-        const apart = Math.hypot(first.x - projector.at[0], first.y - projector.at[1]),
+        const apart = Math.hypot(
+            first.x - projector.at[0],
+            first.y - projector.at[1],
+          ),
           seconds = apart / 12 + 1.5;
         if (t > load.begins + seconds) continue;
         const [px, py] = shipToWorld(pose, projector.at);
         pile.pull = { x: px, y: py, seconds };
         tethers.push({
-          ...{ sourceCharacterId: `ship-beam:${load.id}`, targetKind: "salvage" },
+          ...{
+            sourceCharacterId: `ship-beam:${load.id}`,
+            targetKind: "salvage",
+          },
           ...{ targetId: load.id, mode: "reel_in", maxLengthM: 400, width: 5 },
         });
       }
       piles.push(pile);
       if (!today && t >= load.begins && (!rests || load === crate))
         loads.push({
-          ...{ id: load.id, shipId: "own", mountId: rests ? "" : projector.mountId, phase },
+          ...{
+            id: load.id,
+            shipId: "own",
+            mountId: rests ? "" : projector.mountId,
+            phase,
+          },
           points: phase === "approach" ? load.approach : load.inside,
-          startedMs: Date.now() - (t - (phase === "approach" ? load.begins : inAt)) * 1000,
+          startedMs:
+            Date.now() -
+            (t - (phase === "approach" ? load.begins : inAt)) * 1000,
           door: rests
             ? undefined
             : {
@@ -218,7 +265,13 @@ async function main() {
     const [lx, ly] = local(20, -3),
       works = loads.some(({ phase }) => phase === "approach");
     Object.assign(state, {
-      ...{ x: pose.x, y: pose.y, heading: pose.heading, localX: lx, localY: ly },
+      ...{
+        x: pose.x,
+        y: pose.y,
+        heading: pose.heading,
+        localX: lx,
+        localY: ly,
+      },
       ...{ interior: !!view.inside, seated: !view.inside },
       reducedMotion: q.has("plain"),
       salvagePiles: piles,
@@ -238,7 +291,9 @@ async function main() {
                   {
                     ...{ shipId: "own", mountId: projector.mountId },
                     lamp: works ? "working" : (page.__lamp ?? "ready"),
-                    marked: (page.__marked as boolean | undefined) ?? (t > 0.7 && t < crate.begins),
+                    marked:
+                      (page.__marked as boolean | undefined) ??
+                      (t > 0.7 && t < crate.begins),
                   },
                 ],
           },
@@ -264,7 +319,11 @@ async function main() {
       ships: {
         localShipId: () => "own",
         store: {
-          getSnapshot: () => ({ epoch: 1, shipMotion: [], shipDescription: [] }),
+          getSnapshot: () => ({
+            epoch: 1,
+            shipMotion: [],
+            shipDescription: [],
+          }),
           subscribeTable: () => () => {},
           sampleShip: () => undefined,
         },
@@ -282,14 +341,24 @@ async function main() {
     onFrameCamera: (camera) => {
       const { at, half, beta, alpha } = fixed ?? filmed(now);
       camera.target.set(at[0] - pose.x, at[2], pose.y - at[1]);
-      Object.assign(camera, { radius: half / Math.tan(camera.fov / 2), beta, alpha });
+      Object.assign(camera, {
+        radius: half / Math.tan(camera.fov / 2),
+        beta,
+        alpha,
+      });
     },
   });
   page.__tractor = {
     frames,
     views,
     look,
-    times: { opens, shuts, end: END, crate: [crate.begins, handed(crate), landed(crate)], scrap: [scrap.begins, handed(scrap), landed(scrap)] },
+    times: {
+      opens,
+      shuts,
+      end: END,
+      crate: [crate.begins, handed(crate), landed(crate)],
+      scrap: [scrap.begins, handed(scrap), landed(scrap)],
+    },
     set camera(view: View | null) {
       fixed = view;
     },

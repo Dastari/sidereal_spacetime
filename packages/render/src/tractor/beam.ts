@@ -5,7 +5,7 @@ import { Shape, type FeelBatch, type RibbonEnd } from "../weapon-feel/batch";
 export type TractorDesign = "strands" | "rings" | "ribbon";
 export type Tint = readonly [r: number, g: number, b: number];
 
-const MOST = 25,
+const MOST = 32,
   UP = new Vector3(0, 1, 0);
 const end = (): RibbonEnd => ({
   at: new Vector3(),
@@ -86,13 +86,20 @@ export function createTractorBeam(batch: () => FeelBatch) {
     return p;
   }
   /** One smooth line of `n` points in `line`. */
-  function draw(n: number, tint: Tint, hot: number, power: number) {
+  function draw(
+    n: number,
+    tint: Tint,
+    hot: number,
+    power: number,
+    /** The last point is the first one again. */
+    closed = false,
+  ) {
     colour.r = tint[0];
     colour.g = tint[1];
     colour.b = tint[2];
     for (let i = 0; i < n; i++) {
-      const a = line[Math.max(0, i - 1)]!.at,
-        b = line[Math.min(n - 1, i + 1)]!.at,
+      const a = line[closed && !i ? n - 2 : Math.max(0, i - 1)]!.at,
+        b = line[closed && i === n - 1 ? 1 : Math.min(n - 1, i + 1)]!.at,
         w = line[i]!.way,
         l = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) || 1;
       w.x = (b.x - a.x) / l;
@@ -139,20 +146,30 @@ export function createTractorBeam(batch: () => FeelBatch) {
       put(
         ...([i, at, a, Math.cos(w) * radius, b, Math.sin(w) * radius] as const),
         wide,
-        turn === undefined ? 1 : 0.35 + 0.65 * (0.5 + 0.5 * Math.cos(w - turn)) ** 2,
+        turn === undefined
+          ? 1
+          : 0.35 + 0.65 * (0.5 + 0.5 * Math.cos(w - turn)) ** 2,
       );
     }
-    draw(pieces + 1, tint, hot, power);
-    // The ends of a ring meet: their directions are those of a line.
+    draw(pieces + 1, tint, hot, power, true);
   }
   /** Light that runs to the ship: a pattern fixed to the distance from the projector. */
-  const runs = (m: BeamMoment, far: number, time: number, every: number, speed: number) =>
+  const runs = (
+    m: BeamMoment,
+    far: number,
+    time: number,
+    every: number,
+    speed: number,
+  ) =>
     m.plain
       ? 0.7
       : 0.24 +
         0.76 *
           (0.5 +
-            0.5 * Math.cos((Math.PI * 2 * (far + time * speed)) / every + m.seed)) **
+            0.5 *
+              Math.cos(
+                (Math.PI * 2 * (far + time * speed)) / every + m.seed,
+              )) **
             3;
 
   function light(
@@ -184,10 +201,14 @@ export function createTractorBeam(batch: () => FeelBatch) {
       for (let i = 0; i < n; i++) {
         const t = (i / (n - 1)) * reach,
           p = middle(m, t, i),
-          ends = Math.min(1, 0.45 + t * 5) * (1 - 0.55 * smooth((t - 0.82) / 0.18));
+          ends =
+            Math.min(1, 0.45 + t * 5) * (1 - 0.55 * smooth((t - 0.82) / 0.18));
         put(
           ...([i, p.at, p.side, 0, p.over, 0] as const),
-          wide * broad * (0.85 + 0.35 * m.grip) * (hot ? 1 - 0.35 * t : 0.7 + 0.8 * t),
+          wide *
+            broad *
+            (0.85 + 0.35 * m.grip) *
+            (hot ? 1 - 0.35 * t : 0.7 + 0.8 * t),
           ends * (hot ? 1 : runs(m, t * length, time, 7, 9)),
         );
       }
@@ -221,7 +242,8 @@ export function createTractorBeam(batch: () => FeelBatch) {
           ...([i, p.at, p.side, Math.cos(angle) * r] as const),
           ...([p.over, Math.sin(angle) * r] as const),
           (0.13 + 0.07 * t) * m.size * scale,
-          Math.min(1, t * 7) * runs(m, t * length + (k % 2) * 1.7, time, 5.2, 7.5),
+          Math.min(1, t * 7) *
+            runs(m, t * length + (k % 2) * 1.7, time, 5.2, 7.5),
         );
       }
       let points = n;
@@ -237,7 +259,14 @@ export function createTractorBeam(batch: () => FeelBatch) {
       for (let i = 1; i <= wrap && points < MOST; i++, points++) {
         const w = (i / wrap) * close;
         put(
-          ...([points, p.at, side, Math.cos(w) * r, p.way, Math.sin(w) * r] as const),
+          ...([
+            points,
+            p.at,
+            side,
+            Math.cos(w) * r,
+            p.way,
+            Math.sin(w) * r,
+          ] as const),
           0.2 * m.size * scale * (1 - 0.55 * (i / wrap)),
           0.95,
         );
@@ -249,10 +278,29 @@ export function createTractorBeam(batch: () => FeelBatch) {
         r = field(m, 1);
       // Where the staves meet behind it, and the belt that holds them.
       arc.set(p.at.x + p.way.x * r, p.at.y + p.way.y * r, p.at.z + p.way.z * r);
-      light(Shape.Glow, arc, 0.75 * m.size * scale, m.tint, 0.9 * m.power * m.grip, 0.8);
+      light(
+        Shape.Glow,
+        arc,
+        0.75 * m.size * scale,
+        m.tint,
+        0.9 * m.power * m.grip,
+        0.8,
+      );
       ring(
-        ...([p.at, p.side, p.over, r, 0.13 * m.size * scale, m.tint, 0.7] as const),
-        ...([0.8 * m.power * m.grip, 20, m.plain ? undefined : -time * 1.6] as const),
+        ...([
+          p.at,
+          p.side,
+          p.over,
+          r,
+          0.13 * m.size * scale,
+          m.tint,
+          0.7,
+        ] as const),
+        ...([
+          0.8 * m.power * m.grip,
+          20,
+          m.plain ? undefined : -time * 1.6,
+        ] as const),
       );
     }
   }
@@ -262,7 +310,9 @@ export function createTractorBeam(batch: () => FeelBatch) {
       full = length * m.reach,
       count = Math.min(Math.round(15 * m.detail), Math.floor(full / every) + 1),
       gap = Math.max(every, full / Math.max(1, count)),
-      shift = m.plain ? 0.5 : (time * 6.5) / gap - Math.floor((time * 6.5) / gap);
+      shift = m.plain
+        ? 0.5
+        : (time * 6.5) / gap - Math.floor((time * 6.5) / gap);
     for (let k = 0; k < count; k++) {
       const far = (k + 1 - shift) * gap,
         t = far / length;
@@ -272,7 +322,10 @@ export function createTractorBeam(batch: () => FeelBatch) {
       ring(
         ...([p.at, p.side, p.over, field(m, t)] as const),
         ...([(0.12 + 0.05 * t) * m.size * scale, m.tint, 0.65] as const),
-        ...([0.95 * ends * m.power, Math.max(8, Math.round(14 * m.detail))] as const),
+        ...([
+          0.95 * ends * m.power,
+          Math.max(8, Math.round(14 * m.detail)),
+        ] as const),
       );
     }
     // The still field between them.
@@ -300,7 +353,13 @@ export function createTractorBeam(batch: () => FeelBatch) {
         (k === 1 ? p.side.z : p.way.z) * c + p.over.z * s,
       );
       ring(
-        ...([p.at, side, over, r * (1 + 0.07 * k), 0.15 * m.size * scale] as const),
+        ...([
+          p.at,
+          side,
+          over,
+          r * (1 + 0.07 * k),
+          0.15 * m.size * scale,
+        ] as const),
         ...([m.tint, 0.75, 0.95 * m.power * m.grip, 20] as const),
       );
     }
@@ -312,10 +371,21 @@ export function createTractorBeam(batch: () => FeelBatch) {
       for (let i = 0; i < n; i++) {
         const t = (i / (n - 1)) * m.reach,
           p = mid[i]!,
-          a = k * Math.PI + t * turns * Math.PI * 2 + (m.plain ? 0 : time * 2.1) + m.seed,
+          a =
+            k * Math.PI +
+            t * turns * Math.PI * 2 +
+            (m.plain ? 0 : time * 2.1) +
+            m.seed,
           r = 0.62 * field(m, t);
         put(
-          ...([i, p.at, p.side, Math.cos(a) * r, p.over, Math.sin(a) * r] as const),
+          ...([
+            i,
+            p.at,
+            p.side,
+            Math.cos(a) * r,
+            p.over,
+            Math.sin(a) * r,
+          ] as const),
           (0.2 + 0.24 * t) * m.size * scale,
           // The band that is behind the core is darker: it reads as wound round it.
           Math.min(1, t * 6) * (0.5 + 0.5 * Math.sin(a)) * 0.85 + 0.15,
@@ -328,7 +398,8 @@ export function createTractorBeam(batch: () => FeelBatch) {
       fingers = Math.max(4, Math.round(6 * m.detail)),
       r = m.loadM * 1.22;
     for (let k = 0; k < fingers; k++) {
-      const a = (k / fingers) * Math.PI * 2 + (m.plain ? 0 : time * 0.35) + m.seed,
+      const a =
+          (k / fingers) * Math.PI * 2 + (m.plain ? 0 : time * 0.35) + m.seed,
         c = Math.cos(a),
         s = Math.sin(a);
       side.set(
@@ -369,16 +440,34 @@ export function createTractorBeam(batch: () => FeelBatch) {
       if (i % 3 === 0) {
         const h = a * 1.7,
           grey = 0.2 + 0.28 * chance(i, 6),
-          size = (0.07 + 0.09 * chance(i, 7)) * m.size * show * Math.min(1.5, scale);
+          size =
+            (0.07 + 0.09 * chance(i, 7)) * m.size * show * Math.min(1.5, scale);
         batch().solid(
           ...([x, y, z, size, size * 2.6] as const),
-          ...([Math.sin(h) * 0.7, Math.sin(h) * 0.5, Math.sin(h) * 0.51, Math.cos(h)] as const),
-          ...([grey + 0.1 * m.tint[0], grey + 0.12 * m.tint[1], grey + 0.2 * m.tint[2]] as const),
+          ...([
+            Math.sin(h) * 0.7,
+            Math.sin(h) * 0.5,
+            Math.sin(h) * 0.51,
+            Math.cos(h),
+          ] as const),
+          ...([
+            grey + 0.1 * m.tint[0],
+            grey + 0.12 * m.tint[1],
+            grey + 0.2 * m.tint[2],
+          ] as const),
           true,
         );
       } else {
         arc.set(x, y, z);
-        light(Shape.Mote, arc, 0.13 * m.size * scale, m.tint, 0.9 * show, 0.8, chance(i, 8));
+        light(
+          Shape.Mote,
+          arc,
+          0.13 * m.size * scale,
+          m.tint,
+          0.9 * show,
+          0.8,
+          chance(i, 8),
+        );
       }
     }
   }
@@ -386,7 +475,10 @@ export function createTractorBeam(batch: () => FeelBatch) {
     draw(m: BeamMoment, time: number, scale: number) {
       if (m.power <= 0.004 || m.reach <= 0.01) return;
       length = Math.max(0.5, Vector3.Distance(m.from, m.to) + m.arch);
-      const n = Math.max(8, Math.min(18, Math.round((6 + length / 2.4) * (0.5 + 0.5 * m.detail))));
+      const n = Math.max(
+        8,
+        Math.min(18, Math.round((6 + length / 2.4) * (0.5 + 0.5 * m.detail))),
+      );
       core(m, n, time, scale);
       if (m.detail > 0.3) {
         if (m.design === "strands") strands(m, n, time, scale);
@@ -400,23 +492,56 @@ export function createTractorBeam(batch: () => FeelBatch) {
           ...([0.9 * m.power * m.grip, 14] as const),
         );
       // The lens, and the head of a beam that still reaches out.
-      light(Shape.Glow, m.from, 1.15 * m.size * scale, m.tint, 0.95 * m.power, 1);
+      light(
+        Shape.Glow,
+        m.from,
+        1.15 * m.size * scale,
+        m.tint,
+        0.95 * m.power,
+        1,
+      );
       if (!m.plain)
-        light(Shape.Flare, m.from, 2.1 * m.size * scale, m.tint, 0.55 * m.power, 1);
+        light(
+          Shape.Flare,
+          m.from,
+          2.1 * m.size * scale,
+          m.tint,
+          0.55 * m.power,
+          1,
+        );
       if (m.reach < 1) {
         const p = middle(m, m.reach, MOST - 1);
         light(Shape.Glow, p.at, 1.1 * m.size * scale, m.tint, 1.1 * m.power, 1);
       } else {
         // Light on the load itself, a little brighter in the moment of the catch.
         const caught = m.plain ? 0 : 4 * m.grip * (1 - m.grip);
-        light(Shape.Glow, m.to, m.loadM * 2.3, m.tint, (0.34 * m.grip + 0.4 * caught) * m.power);
+        light(
+          Shape.Glow,
+          m.to,
+          m.loadM * 2.3,
+          m.tint,
+          (0.34 * m.grip + 0.4 * caught) * m.power,
+        );
       }
     },
     /** A lit patch on a plate: `out` is the way the plate looks. */
-    patch(at: Vector3, out: Vector3, radius: number, tint: Tint, power: number) {
+    patch(
+      at: Vector3,
+      out: Vector3,
+      radius: number,
+      tint: Tint,
+      power: number,
+    ) {
       batch().soft(
         ...([Shape.Pool, 0, at.x, at.y, at.z, out.x, out.y, out.z, 0] as const),
-        ...([...tint, power, radius, radius, 0, 0] as [...Tint, number, number, number, number, number]),
+        ...([...tint, power, radius, radius, 0, 0] as [
+          ...Tint,
+          number,
+          number,
+          number,
+          number,
+          number,
+        ]),
       );
     },
     ring,

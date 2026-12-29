@@ -63,6 +63,8 @@ interface Held {
   state: TractorLoadState;
   /** Seconds since the beam went out, since the piece went in at the door, and since it was let go. */
   on: number;
+  /** Seconds since this phase began. */
+  since: number;
   inside: number;
   off: number;
   tool: AimedTool;
@@ -139,7 +141,7 @@ export function createTractor(scene: Scene, changed: () => void) {
               state: load,
               // Who comes later sees the beam as it is by now.
               on: load.phase === "approach" ? since : 9,
-              ...{ inside: 0, off: -1, turn: 0 },
+              ...{ since, inside: 0, off: -1, turn: 0 },
               tool: {
                 ...{ shipId: load.shipId, mountId: load.mountId },
                 target: { x: 0, y: 0 },
@@ -147,19 +149,29 @@ export function createTractor(scene: Scene, changed: () => void) {
               at: { x: 0, y: 0, h: 0 },
               place: new Vector3(),
               world: { x: 0, y: 0 },
-              seed: ([...load.id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7) / 997) * 6,
+              seed:
+                ([...load.id].reduce(
+                  (n, c) => (n * 31 + c.charCodeAt(0)) % 997,
+                  7,
+                ) /
+                  997) *
+                6,
             }),
           );
         else one.on += dt;
         one.state = load;
         one.off = -1;
+        one.since = since;
         one.inside = load.phase === "inside" ? since : 0;
         seat(hull);
         placeOnWay(load.points, since, one.at);
         // It lifts out of the plane that everything floats in, and turns calmly until it is set down.
         const end = load.points[load.points.length - 1]!.s,
-          down = load.phase === "inside" ? smooth((since - end + 1.6) / 1.4) : 0;
-        one.turn = -root.yaw + (0.55 * Math.sin(one.on * 0.7 + one.seed) + 0.5) * (1 - down);
+          down =
+            load.phase === "inside" ? smooth((since - end + 1.6) / 1.4) : 0;
+        one.turn =
+          -root.yaw +
+          (0.55 * Math.sin(one.on * 0.7 + one.seed) + 0.5) * (1 - down);
         onShip(one.at.x, one.at.y, one.at.h, one.place);
         one.world.x = one.place.x + origin.x;
         one.world.y = origin.y - one.place.z;
@@ -184,7 +196,11 @@ export function createTractor(scene: Scene, changed: () => void) {
         const id = key(shipId, mountId);
         if (busy.has(id)) continue;
         let tool = idle.get(id);
-        if (!tool) idle.set(id, (tool = { shipId, mountId, target: { x: 0, y: 0 }, rests: true }));
+        if (!tool)
+          idle.set(
+            id,
+            (tool = { shipId, mountId, target: { x: 0, y: 0 }, rests: true }),
+          );
         tools.push(tool);
       }
     },
@@ -212,7 +228,8 @@ export function createTractor(scene: Scene, changed: () => void) {
         const gone = one.off < 0 ? 1 : 1 - one.off / GONE_S,
           reach = clamp(one.on / REACH_S),
           grip = smooth((one.on - REACH_S) / GRIP_S),
-          passed = load.phase === "inside" ? 1 - smooth(one.inside / GONE_S) : 1;
+          passed =
+            load.phase === "inside" ? 1 - smooth(one.inside / GONE_S) : 1;
         Object.assign(moment, {
           ...{ to: one.place, loadM: LOAD_M, seed: one.seed, tint, design },
           ...{ plain: look.plain, detail: look.detail },
@@ -223,7 +240,9 @@ export function createTractor(scene: Scene, changed: () => void) {
           moment.grip = grip;
           moment.power = passed * gone;
           moment.size = 1;
-          moment.arch = Math.min(3.2, 0.07 * Vector3.Distance(tool.muzzle, one.place)) + 0.35;
+          moment.arch =
+            Math.min(3.2, 0.07 * Vector3.Distance(tool.muzzle, one.place)) +
+            0.35;
           beam.draw(moment, time, scale);
           // Its light on the roof about the projector.
           if (tool.foot) {
@@ -235,10 +254,7 @@ export function createTractor(scene: Scene, changed: () => void) {
         if (!door) continue;
         const last = load.points[load.points.length - 1]!.s,
           since = load.phase === "inside" ? one.inside : -1,
-          left =
-            load.phase === "approach"
-              ? last - (one.on > 8 ? last : one.on)
-              : 0,
+          left = load.phase === "approach" ? last - one.since : 0,
           hands =
             load.phase === "inside"
               ? 1 - smooth((since - last - 0.1) / 0.5)
@@ -271,7 +287,9 @@ export function createTractor(scene: Scene, changed: () => void) {
         }
         moment.detail = look.detail;
         // The sill and the frame are lit while it goes through.
-        const near = Math.exp(-(Math.hypot(one.at.x - door.x, one.at.y - door.y) ** 2) / 14);
+        const near = Math.exp(
+          -(Math.hypot(one.at.x - door.x, one.at.y - door.y) ** 2) / 14,
+        );
         onShip(door.x, door.y, 0.24, along);
         beam.patch(along, up, 0.75 * door.wide, tint, 0.6 * near * power);
         // Where it will stand.
@@ -282,7 +300,9 @@ export function createTractor(scene: Scene, changed: () => void) {
         }
       }
       for (const { shipId, mountId, lamp, marked } of state.heads) {
-        const tool = tools.find((t) => t.shipId === shipId && t.mountId === mountId);
+        const tool = tools.find(
+          (t) => t.shipId === shipId && t.mountId === mountId,
+        );
         if (!tool?.foot || !tool.muzzle) continue;
         head(tool, lamp, !!marked, tint, scale, look.plain);
       }
@@ -316,7 +336,8 @@ export function createTractor(scene: Scene, changed: () => void) {
     scale: number,
     plain: boolean,
   ) {
-    const colour = lamp === "ready" ? READY : lamp === "working" ? tint : BROKEN,
+    const colour =
+        lamp === "ready" ? READY : lamp === "working" ? tint : BROKEN,
       // Working breathes slowly; without power it winks once in two seconds.
       beat = plain
         ? 0.85
@@ -328,7 +349,11 @@ export function createTractor(scene: Scene, changed: () => void) {
       dx = foot!.x - muzzle!.x,
       dz = foot!.z - muzzle!.z,
       l = Math.hypot(dx, dz) || 1;
-    along.set(foot!.x + (dx / l) * 0.78, muzzle!.y + 0.62, foot!.z + (dz / l) * 0.78);
+    along.set(
+      foot!.x + (dx / l) * 0.78,
+      muzzle!.y + 0.62,
+      foot!.z + (dz / l) * 0.78,
+    );
     // A mast, a collar and the glass of the lamp.
     const bar = (y: number, radius: number, long: number, c: Tint) =>
       fx().solid(
@@ -351,7 +376,17 @@ export function createTractor(scene: Scene, changed: () => void) {
     out.set(1, 0, 0);
     from.set(0, 0, 1);
     beam.ring(
-      ...([along, out, from, 1.95 + wave, 0.2 * scale, tint, 0.85, 1, 28] as const),
+      ...([
+        along,
+        out,
+        from,
+        1.95 + wave,
+        0.2 * scale,
+        tint,
+        0.85,
+        1,
+        28,
+      ] as const),
     );
     beam.patch(along, up, 3.4, tint, 0.55);
   }
