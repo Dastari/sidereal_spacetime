@@ -1,6 +1,7 @@
 import { afterEach, it, expect, vi } from "vitest";
-import { kitFixture } from "../test-fixture";
+import { kitFixture, touchScreen } from "../test-fixture";
 import { phoneSize } from "../../phone/layout";
+import * as phone from "../../phone";
 import { safeRect, frame } from "./frame";
 afterEach(() => {
   vi.restoreAllMocks();
@@ -33,4 +34,63 @@ it("returns through the same Back target after rotation", () => {
   expect(f.find("test-close").rect.h).toBeGreaterThanOrEqual(48);
   f.click("Back");
   expect(back).toHaveBeenCalledOnce();
+});
+
+it("keeps SETTINGS readable beside Reset at 100%, 125% and 150% with word-sized tools", () => {
+  touchScreen();
+  for (const scale of [1, 1.25, 1.5]) {
+    const f = kitFixture(390, 844);
+    f.ui.phone = phone;
+    f.ui.phonePage = true;
+    f.ui.scale = scale;
+    const cut: string[] = [];
+    const drawn: string[] = [];
+    f.ui.screen = {
+      least: 11,
+      cut: (text) => {
+        cut.push(text);
+      },
+    };
+    // Realistic proportional width based on the active canvas font size.
+    f.ui.ctx.measureText = ((text: string) => {
+      const px = Number.parseFloat(
+        /(\d+(?:\.\d+)?)px/.exec(String(f.ui.ctx.font))?.[1] ?? "16",
+      );
+      return { width: text.length * px * 0.62 } as TextMetrics;
+    }) as CanvasRenderingContext2D["measureText"];
+    const fillText = f.ui.ctx.fillText.bind(f.ui.ctx);
+    f.ui.ctx.fillText = ((text: string, x: number, y: number, max?: number) => {
+      drawn.push(text);
+      fillText(text, x, y, max);
+    }) as CanvasRenderingContext2D["fillText"];
+    f.ui.draw = () => {
+      frame(
+        f.ui,
+        {
+          id: "system-menu",
+          title: "Settings",
+          headerAction: {
+            id: "settings-reset",
+            label: "Reset page",
+            compactLabel: "Reset",
+            onActivate() {},
+          },
+        },
+        () => {},
+      );
+    };
+    f.paint();
+    const back = f.find("system-menu-close").rect;
+    const reset = f.find("settings-reset").rect;
+    expect(drawn, `SETTINGS shown at ${scale * 100}%`).toContain("SETTINGS");
+    expect(cut, `SETTINGS not cut at ${scale * 100}%`).not.toContain(
+      "SETTINGS",
+    );
+    expect(reset.h, `Reset height at ${scale * 100}%`).toBeGreaterThanOrEqual(
+      44,
+    );
+    expect(reset.w, `Reset width at ${scale * 100}%`).toBeLessThan(110);
+    expect(reset.x).toBeGreaterThan(back.x + back.w);
+    expect(reset.x + reset.w).toBeLessThanOrEqual(f.ui.width);
+  }
 });

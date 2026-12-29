@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createDiagnosticsUI } from "./diagnostics";
+import * as phone from "./phone";
 import { changedFields, changedReadings } from "./flight-diagnostics-hud";
 import type { GameUIState } from "./index";
 import { placeActionTip } from "./kit/overlays/action-tip";
@@ -7,6 +8,7 @@ import { createAnchorHold, createPointHold } from "./label-hold";
 import type { Rect } from "./layout";
 import { CanvasUI, type CanvasSurface } from "./toolkit";
 import { inkContext as context } from "./kit/test-context";
+import { touchScreen } from "./kit/test-fixture";
 
 const W = 400,
   H = 300;
@@ -560,6 +562,89 @@ test("F3 diagnostics samples at most twice a second and repaints as its own piec
     }
     expect(ui.paintMetrics().pieces).toBeGreaterThanOrEqual(1);
     diag.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("F3 diagnostics draws on phones in portrait and landscape with FPS at top, touch scroll, >=44 px close, and zero cost closed", () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  touchScreen();
+  try {
+    for (const [w, h] of [
+      [390, 844],
+      [844, 390],
+    ] as const) {
+      const { ui, frame } = kit(w, h);
+      ui.phone = phone;
+      ui.pointerType = "touch";
+      const sample = vi.fn(() => ({
+        fps: 60,
+        frameMs: 16.6,
+        renderCpuMs: 2.1,
+        drawCalls: 120,
+        activeMeshes: 40,
+        totalMeshes: 100,
+        activeIndices: 1000,
+        materials: 20,
+        textures: 10,
+        lights: 4,
+        shadowMaps: 1,
+        renderWidth: w,
+        renderHeight: h,
+        hardwareScale: 1,
+      }));
+      const fpsYs: number[] = [];
+      const origFillText = ui.ctx.fillText.bind(ui.ctx);
+      ui.ctx.fillText = ((text: string, x: number, y: number, max?: number) => {
+        if (text === "60 fps") fpsYs.push(y);
+        origFillText(text, x, y, max);
+      }) as CanvasRenderingContext2D["fillText"];
+      const diag = createDiagnosticsUI(ui, sample);
+      ui.draw = () => {
+        diag.draw();
+      };
+      // Closed: zero samples, zero hits.
+      frame(0);
+      expect(sample).not.toHaveBeenCalled();
+      expect(ui.hits).toHaveLength(0);
+
+      // Open on phone.
+      diag.toggle();
+      frame(0);
+      frame(50);
+      expect(sample).toHaveBeenCalledTimes(1);
+      const surface = ui.hits.find((hit) => hit.id === "diagnostics-surface");
+      const closeBtn = ui.hits.find((hit) => hit.id === "diagnostics-close");
+      const scroller = ui.hits.find(
+        (hit) => hit.id === "diagnostics-page-scroll",
+      );
+      expect(surface, `surface at ${w}x${h}`).toBeDefined();
+      expect(closeBtn, `close at ${w}x${h}`).toBeDefined();
+      expect(scroller, `scroller at ${w}x${h}`).toBeDefined();
+      expect(surface!.rect.w).toBeLessThanOrEqual(356);
+      expect(surface!.rect.x).toBeGreaterThanOrEqual(0);
+      expect(surface!.rect.x + surface!.rect.w).toBeLessThanOrEqual(w);
+      expect(surface!.rect.y + surface!.rect.h).toBeLessThanOrEqual(h);
+      expect(closeBtn!.rect.w).toBeGreaterThanOrEqual(44);
+      expect(closeBtn!.rect.h).toBeGreaterThanOrEqual(44);
+      const fpsTopBefore = fpsYs.at(-1)!;
+      expect(fpsTopBefore).toBeLessThan(scroller!.rect.y);
+
+      // Touch pan / scroll keeps FPS line pinned at the top.
+      expect(
+        diag.scroll(120, scroller!.rect.x + 10, scroller!.rect.y + 10),
+      ).toBe(true);
+      fpsYs.length = 0;
+      frame(50);
+      expect(fpsYs.at(-1)).toBe(fpsTopBefore);
+
+      // Close button closes and notifies renderer.
+      closeBtn!.action?.();
+      expect(diag.isOpen()).toBe(false);
+      expect(sample).toHaveBeenLastCalledWith(false);
+      diag.dispose();
+    }
   } finally {
     vi.useRealTimers();
   }

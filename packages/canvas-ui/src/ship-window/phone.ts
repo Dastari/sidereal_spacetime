@@ -334,7 +334,7 @@ export function drawPhone(
     if (view.tab === "Overview") {
       const v = verdict(p);
       y += para(ui, v.title, x, y, w, 26, v.ink, 2) + 4;
-      y += para(ui, v.words, x, y, w, 16, palette.text, 5) + 14;
+      y += para(ui, v.words, x, y, w, 16, v.wordsInk, 5) + 14;
       if (bad.length) {
         groupRow(
           ui,

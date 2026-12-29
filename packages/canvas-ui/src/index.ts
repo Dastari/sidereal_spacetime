@@ -3571,6 +3571,7 @@ export function createGameUI(
         if (chat?.open() || !said.some((r) => overlaps(r, at)))
           chat?.draw(ui.height, false, at);
       }
+      diagnostics.draw();
       return;
     }
     const berth = dockingState() ?? targetHint();

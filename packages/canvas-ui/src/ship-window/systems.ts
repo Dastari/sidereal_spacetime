@@ -38,6 +38,7 @@ import {
   fill,
   fullName,
   GROUP_ICONS,
+  healthInk,
   icon,
   para,
   partColor,
@@ -551,16 +552,7 @@ export function drawSystems(ui: CanvasUI, r: Rect, p: ShipPageInput) {
   say(ui, "The whole ship", side.x, side.y + 6, 24);
   const health = healthWords(p.ship.parts);
   let y = side.y + 44;
-  y +=
-    para(
-      ui,
-      health.words,
-      side.x,
-      y,
-      side.w,
-      18,
-      health.bad ? palette.gold : health.known ? palette.green : palette.muted,
-    ) + 12;
+  y += para(ui, health.words, side.x, y, side.w, 18, healthInk(health)) + 12;
   para(
     ui,
     "Choose a group on the left, or press a part on the ship.",
