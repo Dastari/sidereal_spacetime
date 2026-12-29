@@ -1,6 +1,20 @@
+import { BinaryWriter } from "spacetimedb";
+import { prefabOrigin } from "@sidereal/content/ship-prefab";
+import { STRUCTURE_MATERIALS } from "@sidereal/content/ship-materials";
+import { RECOVERY } from "@sidereal/content/recycling";
 import { afterEach, expect, test } from "vitest";
 import { setEconomyFactors } from "@sidereal/content/economy-factors";
-import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
+import { prefabById } from "@sidereal/content/prefabs";
+import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
+import {
+  compileDeckVisibilityGraph,
+  computeInteriorVisibility,
+} from "@sidereal/sim/interior-visibility";
+import { deckVisibilityGraphFor } from "./interior-visibility";
+import {
+  prefabLayout,
+  prefabToShipMetres,
+} from "@sidereal/sim/prefab-construction";
 import { stationDeckId } from "@sidereal/sim/station-structure";
 import { openPartitions, surfaceRepairId } from "@sidereal/sim/surface-damage";
 import { saveCharacter } from "./character-place";
@@ -13,17 +27,21 @@ import {
 import { createWorldTestContext } from "./module-test-harness";
 import { giveItems } from "./rules/quests";
 import { shipPrefabBinding } from "./ship-logic";
-import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
+import { CURRENT_SHIP_PINS, FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { stationWorld, table, STATION } from "./station-test-world";
 import {
   batchHullHits,
+  cleanMarks,
+  clearSurfaceDamage,
+  projectSurface,
+  deductBrokenGlass,
   deckHits,
   hullHit,
   mendStationSurfaces,
   surfaceSteps,
   finishSurface,
 } from "./surface-damage";
-import { openGaps } from "./surface-damage-tables";
+import { openGaps, surfaceDamageProjection } from "./surface-damage-tables";
 import * as api from "./index";
 
 const enable = () =>
@@ -80,10 +98,57 @@ test("a ship window needs real glass and joins two rooms, never vacuum", () => {
   const mend = () =>
     run((ctx) => api.startHandRepair(ctx, { targetId, withKits: true }));
 
+  const gap = row.gaps[0];
+  const [ox, oy] = prefabOrigin(binding.doc);
+  const crate = {
+    shipId,
+    deckId: deck,
+    id: "obstruction",
+    x: ox + (gap.ay + gap.by) / 2 - 0.5,
+    y: oy - (gap.ax + gap.bx) / 2 - 0.5,
+    sizeClass: "cargo-crate-tall",
+    quarterTurns: 0,
+    baseZM: 0,
+    label: "Box",
+    revision: 1n,
+    updatedMicros: 0n,
+  };
+  run((ctx) => ctx.db.shipCargoContainer.insert(crate));
+  expect(mend).toThrow(/nothing to repair/);
+  run((ctx) => expect(finishSurface(ctx, shipId, targetId)).toBe(false));
+  run((ctx) => ctx.db.shipCargoContainer.id.delete(crate.id));
+  const glass = STRUCTURE_MATERIALS.window(1).glass;
+  const back = { glass: glass + 2 };
+  deductBrokenGlass(
+    db,
+    shipId,
+    binding.doc,
+    binding.doc,
+    binding.catalog,
+    back,
+  );
+  expect(back.glass).toBe(glass + 2);
+  const after = {
+    ...binding.doc,
+    edges: binding.doc.edges.filter((e) => !gap.edgeId.startsWith(e.id)),
+  };
+  deductBrokenGlass(db, shipId, binding.doc, after, binding.catalog, back);
+  expect(back.glass).toBe(2 + Math.floor(glass * RECOVERY.hull));
   expect(mend).toThrow(/glass/);
 
   run((ctx) => giveItems(ctx, characterId, [{ item: "glass", count: 1 }]));
 
+  mend();
+  run((ctx) => ctx.db.shipCargoContainer.insert(crate));
+  world.advanceMicros(60000000n);
+  world.stepWorldTicks();
+  expect(openGaps(db, shipId)).toHaveLength(1);
+  expect(
+    [...db.inventoryItem.by_character.filter(characterId)].some(
+      (i) => i.definitionId === "glass",
+    ),
+  ).toBe(true);
+  run((ctx) => ctx.db.shipCargoContainer.id.delete(crate.id));
   mend();
   world.advanceMicros(60000000n);
 
@@ -96,6 +161,9 @@ test("a ship window needs real glass and joins two rooms, never vacuum", () => {
     ),
   ).toBe(false);
   run((ctx) => expect(finishSurface(ctx, shipId, targetId)).toBe(false));
+  const stable = JSON.stringify(["pane", shipId, deck, gap.targetId]);
+  expect(db.objectLifecycle.objectId.find(stable)).toBeTruthy();
+  expect(db.objectLifecycle.objectId.find(targetId)).toBeNull();
   const id = JSON.stringify([shipId, "private", row.gaps[0].roomA]);
   run((ctx) => ctx.db.propertyLock.insert({ id, mode: "Private", grade: 1 }));
   shoot();
@@ -169,7 +237,33 @@ test("a fixed station pane lets a chest-high shot through until staff replace it
     -1,
     false,
   );
+  w.db.shipCargoContainer = table("id", { by_ship: "shipId" });
+  w.db.shipCargoContainer.insert({
+    id: "in-window",
+    shipId: STATION,
+    deckId: stationDeckId(STATION, pane.deck),
+    sizeClass: "cargo-crate-tall",
+    x: (ax + bx) / 2 - 0.5,
+    y: (ay + by) / 2 - 0.5,
+    quarterTurns: 0,
+  });
   ctx.timestamp.microsSinceUnixEpoch += 300000000n;
+  mendStationSurfaces(ctx);
+  expect(shot().targetId).not.toBe(pane.id);
+  w.db.shipCargoContainer.id.delete("in-window");
+  w.db.placedGear = table("id", { by_ship: "shipId" });
+  w.db.placedGear.insert({
+    id: "gear",
+    shipId: STATION,
+    deckId: stationDeckId(STATION, pane.deck),
+    localX: (ax + bx) / 2,
+    localY: (ay + by) / 2,
+  });
+  ctx.timestamp.microsSinceUnixEpoch += 15000000n;
+  mendStationSurfaces(ctx);
+  expect(shot().targetId).not.toBe(pane.id);
+  w.db.placedGear.id.delete("gear");
+  ctx.timestamp.microsSinceUnixEpoch += 15000000n;
   mendStationSurfaces(ctx);
   expect(shot().targetId).toBe(pane.id);
   expect(w.db.surfaceDamage.iter().flatMap((r: any) => r.marks)).toHaveLength(
@@ -228,4 +322,125 @@ test("open only the struck metre of a floor-height pane, preserving obstacles", 
       ],
     ),
   ).toEqual([wall]);
+});
+
+test("intact glass preserves the original guest sight graph on every current ship plan", () => {
+  for (const pin of CURRENT_SHIP_PINS) {
+    const doc = prefabById(pin.prefabId)!;
+    const layout = prefabLayout(
+      doc,
+      prefabComponentCatalogFor(pin.catalogRevision),
+    );
+    const instance = {
+      id: doc.id,
+      revision: 1n,
+      documentJson: JSON.stringify({
+        layout,
+        prefab: { document: doc, catalog: pin.catalogRevision },
+      }),
+    };
+    const ship = prefabToShipMetres(doc);
+    for (const deck of layout.decks) {
+      const edges = doc.edges.filter((e) => (e.deck ?? 0) === deck.order);
+      const transparentPortals = edges
+        .filter((e) =>
+          ["window", "wall.glazed", "canopy", "canopy.upright"].includes(
+            e.type,
+          ),
+        )
+        .map((e) => ({
+          id: e.id,
+          a: ship(e.a),
+          b: ship(e.b),
+          kind: "glazed" as const,
+        }));
+      const doors = edges.filter((e) => e.type.startsWith("door."));
+      const original = compileDeckVisibilityGraph(layout, deck.id, {
+        transparentPortals,
+        doorIdMap: Object.fromEntries(
+          doors.map((e) => ["opening-" + e.id, e.id]),
+        ),
+      });
+      const before = {
+        ...original,
+        portals: original.portals.map((p) =>
+          doors.some((d) => d.id === p.sourceId && d.type === "door.forcefield")
+            ? { ...p, opaqueWhenClosed: false }
+            : p,
+        ),
+      };
+      const current = deckVisibilityGraphFor(instance, deck)!;
+      // Graph equality covers all viewpoints and door combinations, including the auto doors.
+      expect(current, doc.id).toEqual(before);
+      for (const room of before.rooms) {
+        const tile = room.polygons[0];
+        const at = {
+          observerX: tile.reduce((n, p) => n + p[0], 0) / tile.length,
+          observerY: tile.reduce((n, p) => n + p[1], 0) / tile.length,
+          mode: "visitor_scoped" as const,
+        };
+        expect(
+          computeInteriorVisibility(current, at).visibleRoomIds,
+          doc.id + "/" + room.roomId,
+        ).toEqual(computeInteriorVisibility(before, at).visibleRoomIds);
+      }
+    }
+  }
+}, 60000);
+
+test("cleaning and replacing a ship in a firing step cannot resurrect earlier hits", () => {
+  const { ctx, db } = testStation();
+  const fire = (y: number) => hullHit(ctx, "ship", [4, y], "kinetic", [1, 0]);
+  fire(0);
+  batchHullHits(ctx, () => {
+    fire(1);
+    cleanMarks(db, "ship", (p) => p.y < 2);
+    fire(2);
+  });
+  expect(
+    db.surfaceDamage.iter()[0].marks.map((p: { y: number }) => p.y),
+  ).toEqual([2]);
+  batchHullHits(ctx, () => {
+    fire(3);
+    clearSurfaceDamage(db, "ship");
+  });
+  expect(db.surfaceDamage.count()).toBe(0n);
+  batchHullHits(ctx, () => {
+    fire(4);
+    clearSurfaceDamage(db, "ship");
+    fire(5);
+  });
+  expect(
+    db.surfaceDamage.iter()[0].marks.map((p: { y: number }) => p.y),
+  ).toEqual([5]);
+});
+test("one more hit on a full hull side sends only the groups that changed", () => {
+  const { ctx, db } = testStation();
+  const shipId = "00000000-0000-4000-8000-000000000001";
+  const fire = (n: number) =>
+    hullHit(ctx, shipId, [4, n / 10], "kinetic", [1, 0]);
+  const bytes = (row: ReturnType<typeof projectSurface>[number]) => {
+    const writer = new BinaryWriter(16384);
+    surfaceDamageProjection.serialize(writer, row);
+    return writer.offset;
+  };
+  for (let n = 0; n < 100; n++) fire(n);
+  const first = db.surfaceDamage.iter()[0],
+    views = projectSurface(first);
+  fire(100);
+  const next = projectSurface(db.surfaceDamage.iter()[0]);
+  const changed = next.filter(
+    (r) =>
+      JSON.stringify(r) !== JSON.stringify(views.find((v) => v.id === r.id)),
+  );
+  expect(changed.length).toBeLessThanOrEqual(2);
+  expect(next.flatMap((r) => r.marks)).toHaveLength(100);
+  const wire = changed.reduce((n, r) => n + bytes(r), 0);
+  expect(wire).toBeLessThan(bytes(first) / 3);
+  const shown = next[0];
+  expect(surfaceRepairId(shown.id, shown.marks[0], false)).toEqual(
+    surfaceRepairId(first.id, shown.marks[0], false),
+  );
+  // BSATN payload, before transport compression and subscription framing.
+  expect([bytes(first), wire]).toEqual([9431, 1383]);
 });

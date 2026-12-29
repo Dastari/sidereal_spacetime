@@ -244,6 +244,7 @@ export const UPGRADE_REBUILT_SHIP_TABLES = [
 
 /** Of those above, damage: an upgrade is no free repair, so it stays (`partsWithSomething`). */
 const DAMAGE_TABLES = new Set<string>([
+  "surfaceDamage",
   "shipComponentDamage",
   "shipVoxelDamage",
   "shipWound",
@@ -1617,6 +1618,12 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
   settleShip(ctx.db, S);
   dropCompactShown(ctx.db, S);
   settleShipMotion(ctx.db, S);
+  // Keep exterior wear on this ship. Interior target numbers belong to the old plan.
+  for (const row of [...(ctx.db.surfaceDamage?.by_ship.filter(S) ?? [])]) {
+    if (row.side) continue;
+    archiveRow(ctx.db, op, sequence, "surfaceDamage", "deleted", row);
+    ctx.db.surfaceDamage.id.delete(row.id);
+  }
   // 1. Archive and delete the rebuilt ship rows (containers, items and bindings stay).
   for (const [table, column] of [
     ...UPGRADE_REBUILT_SHIP_TABLES.filter(([t]) => !DAMAGE_TABLES.has(t)),

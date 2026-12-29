@@ -71,6 +71,7 @@ interface ActorLike {
 interface CompiledDeckVisibilityEntry {
   readonly documentJson: string;
   readonly idMapJson: string;
+  readonly broken: readonly string[];
   readonly deckIndex: number;
   readonly graph: DeckVisibilityGraph | null;
   readonly logic: ShipLogicModel | null;
@@ -149,9 +150,12 @@ function compileEntryForDeck(
     "id" | "revision" | "documentJson" | "idMapJson"
   >,
   deck: DeckLike,
+  broken: readonly string[] = [],
 ): CompiledDeckVisibilityEntry {
   const idMapJson = instance.idMapJson ?? "";
-  const cacheKey = `${instance.id}:${instance.revision}:${deck.id}`;
+  const cacheKey =
+    `${instance.id}:${instance.revision}:${deck.id}` +
+    (broken.length ? JSON.stringify(broken) : "");
   const cached = visibilityGraphCache.get(cacheKey);
   if (
     cached &&
@@ -259,6 +263,16 @@ function compileEntryForDeck(
               const edgeDeck = (edge as { deck?: number }).deck ?? 0;
               if (edgeDeck !== deckIndex) continue;
               if (GLASS_EDGES.has(edge.type)) {
+                // Preserve the original segment, room associations and sight lines until it breaks.
+                if (!broken.some((id) => id.startsWith(edge.id + "@"))) {
+                  transparentPortals.push({
+                    id: edge.id,
+                    a: toShip(edge.a),
+                    b: toShip(edge.b),
+                    kind: "glazed",
+                  });
+                  continue;
+                }
                 // A broken metre can carry sight beyond the next room. Its neighbours stay glass.
                 const [x, y] = edge.a,
                   dx = edge.b[0] - x,
@@ -334,6 +348,7 @@ function compileEntryForDeck(
     documentJson: instance.documentJson,
     idMapJson,
     deckIndex,
+    broken,
     graph,
     logic,
     roomSourceToInstance,
@@ -391,8 +406,7 @@ function openDoorsOf(
   own: () => readonly string[],
 ): Set<string> {
   const openDoorIds = new Set<string>();
-  for (const gap of openGaps(db, instance.id, deck.id))
-    openDoorIds.add("pane:" + gap.edgeId);
+  for (const id of entry.broken) openDoorIds.add("pane:" + id);
   const explicitDoors = new Set<string>();
 
   if (db.constructionDoor?.by_instance) {
@@ -492,7 +506,11 @@ export function sightOf(
   instance: InstanceLike,
   deck: DeckLike,
 ): SightRow | undefined {
-  const entry = compileEntryForDeck(instance, deck);
+  const entry = compileEntryForDeck(
+    instance,
+    deck,
+    openGaps(db, instance.id, deck.id).map((g) => g.edgeId),
+  );
   if (!entry.graph?.rooms.length) return undefined;
   const mode: InteriorVisibilityMode = instance.owner.isEqual(body.owner)
     ? "owner_full"
@@ -593,7 +611,11 @@ export function resolveInteriorVisibility(
     ? "owner_full"
     : "visitor_scoped";
 
-  const entry = compileEntryForDeck(instance, deck);
+  const entry = compileEntryForDeck(
+    instance,
+    deck,
+    openGaps(ctx.db, instance.id, deck.id).map((g) => g.edgeId),
+  );
   const { graph } = entry;
   if (!graph) {
     return {
