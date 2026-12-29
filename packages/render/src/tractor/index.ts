@@ -1,0 +1,358 @@
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Scene } from "@babylonjs/core/scene";
+import type { AimedTool } from "../mining";
+import { createFeelBatch, Shape, type FeelBatch } from "../weapon-feel/batch";
+import {
+  createTractorBeam,
+  type BeamMoment,
+  type Tint,
+  type TractorDesign,
+} from "./beam";
+import { placeOnWay, type WayPlace, type WayPoint } from "./way";
+export type { TractorDesign, WayPoint };
+
+/** A load that a ship brings into its hold, as the server says (`pullPath`). */
+export interface TractorLoadState {
+  /** The pile (`salvagePiles`) that it is. */
+  id: string;
+  shipId: string;
+  mountId: string;
+  phase: "approach" | "hold" | "inside";
+  points: readonly WayPoint[];
+  /** When this phase began, by the clock of this page (ms). */
+  startedMs: number;
+  /** The door it goes through: middle and outward direction, ship-local, and its opening (m). */
+  door?: {
+    x: number;
+    y: number;
+    nx: number;
+    ny: number;
+    wide: number;
+    high: number;
+  };
+}
+/** A projector that is in the picture, whether it works or not. */
+export interface TractorHeadState {
+  shipId: string;
+  mountId: string;
+  lamp: "ready" | "working" | "off";
+  /** The player looks for it: it is lit up on the ship. */
+  marked?: boolean;
+}
+export interface TractorSceneState {
+  loads: readonly TractorLoadState[];
+  heads: readonly TractorHeadState[];
+  /** Until the owner has chosen. */
+  design?: TractorDesign;
+  tint?: Tint;
+}
+/** Seconds: to reach out, to close round the load, to let go, and how long before the door the second beam comes. */
+const REACH_S = 0.55,
+  GRIP_S = 0.5,
+  GONE_S = 0.6,
+  HANDS_S = 1.6;
+export const TRACTOR_BLUE: Tint = [0.16, 0.5, 1.25];
+const READY: Tint = [0.25, 1.05, 0.42],
+  BROKEN: Tint = [1.15, 0.16, 0.05],
+  LOAD_M = 1.15;
+const clamp = (v: number) => Math.max(0, Math.min(1, v));
+const smooth = (v: number) => clamp(v) ** 2 * (3 - 2 * clamp(v));
+
+interface Held {
+  state: TractorLoadState;
+  /** Seconds since the beam went out, since the piece went in at the door, and since it was let go. */
+  on: number;
+  inside: number;
+  off: number;
+  tool: AimedTool;
+  at: WayPlace;
+  /** Scene metres. */
+  place: Vector3;
+  world: { x: number; y: number };
+  turn: number;
+  seed: number;
+}
+
+/** Everything that the tractor projector of a ship shows: its head, its lamp, the beam, the way of the
+ * load into the hold and the second beam at the door. Nothing is made before the first is in the picture. */
+export function createTractor(scene: Scene, changed: () => void) {
+  const held = new Map<string, Held>(),
+    tools: AimedTool[] = [],
+    idle = new Map<string, AimedTool>(),
+    root = { matrix: Matrix.Identity(), yaw: 0 },
+    from = new Vector3(),
+    out = new Vector3(),
+    along = new Vector3(),
+    point = new Vector3(),
+    up = new Vector3(0, 1, 0),
+    moment = { from, to: point } as BeamMoment;
+  let batch: FeelBatch | undefined,
+    node: TransformNode | undefined,
+    state: TractorSceneState = { loads: [], heads: [] },
+    time = 0,
+    wasBusy = false;
+  const fx = () =>
+      (batch ??= createFeelBatch(
+        scene,
+        (node ??= new TransformNode("tractor-effects", scene)),
+        { soft: 900, solid: 96 },
+      )),
+    beam = createTractorBeam(fx),
+    key = (shipId: string, mountId: string) => `${shipId}/${mountId}`;
+
+  /** Ship-local metres and height over the deck, in the scene. */
+  function onShip(x: number, y: number, h: number, to: Vector3) {
+    return Vector3.TransformCoordinatesFromFloatsToRef(
+      ...([x, h, -y, root.matrix, to] as const),
+    );
+  }
+  function seat(ship: TransformNode) {
+    root.matrix.copyFrom(ship.computeWorldMatrix(true));
+    root.yaw = ship.rotation.y;
+  }
+  return {
+    /** For the ships of this picture, which turn their projectors to the load. */
+    tools: tools as readonly AimedTool[],
+    /** First in a picture, before the piles are drawn: where every load is now. */
+    begin(
+      next: TractorSceneState | undefined,
+      ship: (id: string) => TransformNode | undefined,
+      origin: { x: number; y: number },
+      nowMs: number,
+      dt: number,
+    ) {
+      state = next ?? { loads: [], heads: [] };
+      time += dt;
+      tools.length = 0;
+      const now = new Set<string>();
+      for (const load of state.loads) {
+        const hull = ship(load.shipId);
+        if (!hull || !load.points.length) continue;
+        now.add(load.id);
+        let one = held.get(load.id);
+        const since = Math.max(0, (nowMs - load.startedMs) / 1000);
+        if (!one)
+          held.set(
+            load.id,
+            (one = {
+              state: load,
+              // Who comes later sees the beam as it is by now.
+              on: load.phase === "approach" ? since : 9,
+              ...{ inside: 0, off: -1, turn: 0 },
+              tool: {
+                ...{ shipId: load.shipId, mountId: load.mountId },
+                target: { x: 0, y: 0 },
+              },
+              at: { x: 0, y: 0, h: 0 },
+              place: new Vector3(),
+              world: { x: 0, y: 0 },
+              seed: ([...load.id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7) / 997) * 6,
+            }),
+          );
+        else one.on += dt;
+        one.state = load;
+        one.off = -1;
+        one.inside = load.phase === "inside" ? since : 0;
+        seat(hull);
+        placeOnWay(load.points, since, one.at);
+        // It lifts out of the plane that everything floats in, and turns calmly until it is set down.
+        const end = load.points[load.points.length - 1]!.s,
+          down = load.phase === "inside" ? smooth((since - end + 1.6) / 1.4) : 0;
+        one.turn = -root.yaw + (0.55 * Math.sin(one.on * 0.7 + one.seed) + 0.5) * (1 - down);
+        onShip(one.at.x, one.at.y, one.at.h, one.place);
+        one.world.x = one.place.x + origin.x;
+        one.world.y = origin.y - one.place.z;
+        one.tool.target.x = one.world.x;
+        one.tool.target.y = one.world.y;
+      }
+      for (const [id, one] of held)
+        if (!now.has(id)) {
+          one.off = one.off < 0 ? 0 : one.off + dt;
+          if (one.off > GONE_S) held.delete(id);
+        }
+      const busy = new Set<string>();
+      for (const one of held.values()) {
+        // At the door it hands over and is free for the next one.
+        if (one.state.phase === "inside" && one.inside > GONE_S) continue;
+        const id = key(one.state.shipId, one.state.mountId);
+        if (busy.has(id)) continue;
+        busy.add(id);
+        tools.push(one.tool);
+      }
+      for (const { shipId, mountId } of state.heads) {
+        const id = key(shipId, mountId);
+        if (busy.has(id)) continue;
+        let tool = idle.get(id);
+        if (!tool) idle.set(id, (tool = { shipId, mountId, target: { x: 0, y: 0 }, rests: true }));
+        tools.push(tool);
+      }
+    },
+    /** Where a pile is drawn, while a beam brings it: world metres, height in the scene, its turn. */
+    lifted(id: string) {
+      const one = held.get(id);
+      return one && one.off < 0
+        ? { x: one.world.x, y: one.world.y, h: one.place.y, turn: one.turn }
+        : undefined;
+    },
+    /** Last in a picture. `detail` 0 is the plain beam for little power. */
+    draw(
+      ship: (id: string) => TransformNode | undefined,
+      pixelsPerM: number,
+      look: { plain: boolean; detail: number },
+    ) {
+      const scale = Math.min(2.2, Math.max(1, 15 / (pixelsPerM || 15))),
+        tint = state.tint ?? TRACTOR_BLUE,
+        design = state.design ?? "strands";
+      for (const one of held.values()) {
+        const { state: load, tool } = one,
+          hull = ship(load.shipId);
+        if (!hull) continue;
+        seat(hull);
+        const gone = one.off < 0 ? 1 : 1 - one.off / GONE_S,
+          reach = clamp(one.on / REACH_S),
+          grip = smooth((one.on - REACH_S) / GRIP_S),
+          passed = load.phase === "inside" ? 1 - smooth(one.inside / GONE_S) : 1;
+        Object.assign(moment, {
+          ...{ to: one.place, loadM: LOAD_M, seed: one.seed, tint, design },
+          ...{ plain: look.plain, detail: look.detail },
+        });
+        if (tool.muzzle && passed > 0 && load.mountId) {
+          moment.from = tool.muzzle;
+          moment.reach = reach;
+          moment.grip = grip;
+          moment.power = passed * gone;
+          moment.size = 1;
+          moment.arch = Math.min(3.2, 0.07 * Vector3.Distance(tool.muzzle, one.place)) + 0.35;
+          beam.draw(moment, time, scale);
+          // Its light on the roof about the projector.
+          if (tool.foot) {
+            out.set(tool.foot.x, tool.foot.y + 0.12, tool.foot.z);
+            beam.patch(out, up, 4.2, tint, 0.5 * passed * gone * reach);
+          }
+        }
+        const { door } = load;
+        if (!door) continue;
+        const last = load.points[load.points.length - 1]!.s,
+          since = load.phase === "inside" ? one.inside : -1,
+          left =
+            load.phase === "approach"
+              ? last - (one.on > 8 ? last : one.on)
+              : 0,
+          hands =
+            load.phase === "inside"
+              ? 1 - smooth((since - last - 0.1) / 0.5)
+              : smooth((HANDS_S - left) / 0.7),
+          power = hands * gone;
+        if (power <= 0.01) continue;
+        // Two small heads on the inside of the frame take it over.
+        const tx = -door.ny,
+          ty = door.nx,
+          half = door.wide / 2 - 0.1;
+        out.set(0, 0, 0);
+        for (const s of [-1, 1]) {
+          onShip(
+            ...([door.x + tx * half * s - door.nx * 0.45] as const),
+            door.y + ty * half * s - door.ny * 0.45,
+            Math.min(1.45, door.high * 0.62),
+            along,
+          );
+          emitter(along);
+          moment.from = along;
+          moment.reach = clamp(hands * 1.6);
+          moment.grip = smooth((hands - 0.5) * 2);
+          moment.power = power * 0.85;
+          moment.size = 0.5;
+          moment.arch = 0.12;
+          moment.seed = one.seed + s;
+          moment.detail = look.detail * 0.55;
+          moment.loadM = LOAD_M * 0.92;
+          beam.draw(moment, time, scale);
+        }
+        moment.detail = look.detail;
+        // The sill and the frame are lit while it goes through.
+        const near = Math.exp(-(Math.hypot(one.at.x - door.x, one.at.y - door.y) ** 2) / 14);
+        onShip(door.x, door.y, 0.24, along);
+        beam.patch(along, up, 0.75 * door.wide, tint, 0.6 * near * power);
+        // Where it will stand.
+        if (load.phase === "inside") {
+          const spot = load.points[load.points.length - 1]!;
+          onShip(spot.x, spot.y, 0.24, along);
+          beam.patch(along, up, 1.9, tint, 0.55 * power);
+        }
+      }
+      for (const { shipId, mountId, lamp, marked } of state.heads) {
+        const tool = tools.find((t) => t.shipId === shipId && t.mountId === mountId);
+        if (!tool?.foot || !tool.muzzle) continue;
+        head(tool, lamp, !!marked, tint, scale, look.plain);
+      }
+      const drawn = batch?.flush(time),
+        busy = !!drawn && drawn.soft + drawn.solid > 0;
+      if (busy || busy !== wasBusy) changed();
+      wasBusy = busy;
+      return drawn;
+    },
+    dispose() {
+      held.clear();
+      batch?.dispose();
+      node?.dispose();
+    },
+  };
+  /** A small head on the inside of a door frame: a dark case with a bright lens. */
+  function emitter(at: Vector3) {
+    fx().solid(
+      ...([at.x, at.y - 0.02, at.z, 0.17, 0.36] as const),
+      ...([0.7071, 0, 0, 0.7071] as const),
+      ...([0.1, 0.12, 0.17] as const),
+      false,
+    );
+  }
+  /** The lamp behind the head, and the ring that shows where the projector is. */
+  function head(
+    { foot, muzzle }: AimedTool,
+    lamp: TractorHeadState["lamp"],
+    marked: boolean,
+    tint: Tint,
+    scale: number,
+    plain: boolean,
+  ) {
+    const colour = lamp === "ready" ? READY : lamp === "working" ? tint : BROKEN,
+      // Working breathes slowly; without power it winks once in two seconds.
+      beat = plain
+        ? 0.85
+        : lamp === "working"
+          ? 0.75 + 0.25 * Math.sin(time * 4)
+          : lamp === "off"
+            ? 0.25 + 0.75 * smooth(4 * Math.sin(time * Math.PI))
+            : 0.9,
+      dx = foot!.x - muzzle!.x,
+      dz = foot!.z - muzzle!.z,
+      l = Math.hypot(dx, dz) || 1;
+    along.set(foot!.x + (dx / l) * 0.78, muzzle!.y + 0.62, foot!.z + (dz / l) * 0.78);
+    // A mast, a collar and the glass of the lamp.
+    const bar = (y: number, radius: number, long: number, c: Tint) =>
+      fx().solid(
+        ...([along.x, y, along.z, radius, long, 0.7071, 0, 0, 0.7071] as const),
+        ...c,
+        false,
+      );
+    bar(along.y - 0.3, 0.05, 0.49, [0.16, 0.18, 0.24]);
+    bar(along.y - 0.1, 0.13, 0.08, [0.1, 0.11, 0.15]);
+    bar(along.y + 0.04, 0.1 * Math.min(1.5, scale), 0.2, [
+      0.2 + colour[0] * beat,
+      0.2 + colour[1] * beat,
+      0.2 + colour[2] * beat,
+    ]);
+    along.y += 0.06;
+    beam.light(Shape.Glow, along, 0.62 * scale, colour, 0.95 * beat, 0.7);
+    if (!marked) return;
+    const wave = plain ? 0 : 0.06 * Math.sin(time * 3.2);
+    along.set(foot!.x, foot!.y + 0.3, foot!.z);
+    out.set(1, 0, 0);
+    from.set(0, 0, 1);
+    beam.ring(
+      ...([along, out, from, 1.95 + wave, 0.2 * scale, tint, 0.85, 1, 28] as const),
+    );
+    beam.patch(along, up, 3.4, tint, 0.55);
+  }
+}

@@ -231,6 +231,8 @@ import {
   type SalvageDroneSceneState,
 } from "./salvage-drones";
 export type { SalvagePileSceneState } from "./salvage-piles";
+import { createTractor, type TractorSceneState } from "./tractor";
+export type { TractorSceneState } from "./tractor";
 export type { SensorPing } from "./sensor-ping";
 import { createMining, type MiningSceneState } from "./mining";
 export type { MiningBeamSceneState, MiningSceneState } from "./mining";
@@ -777,6 +779,8 @@ export type SceneState = {
   salvagePiles?: readonly SalvagePileSceneState[];
   /** Mining lasers that are on, and the rocks that have lost ore. */
   mining?: MiningSceneState;
+  /** Tractor projectors, and what they lead into a hold (#3030). Without it all is drawn as before. */
+  tractor?: TractorSceneState;
   salvageDrones?: readonly SalvageDroneSceneState[];
   /** How far the beam of the suit or of the flown ship reaches a pile. None: no beam. */
   salvageReachM?: number;
@@ -5020,6 +5024,11 @@ async function buildWorld(
       frameStarted,
       state,
     );
+    if (state.tractor || tractor)
+      (tractor ??= createTractor(scene, () => {
+        fastSnapshot?.invalidate();
+        flightActiveSet.invalidate();
+      })).begin(state.tractor, shipNode, displayed, Date.now(), dt);
     salvagePiles.update(
       state.salvagePiles ?? [],
       displayed,
@@ -5031,6 +5040,7 @@ async function buildWorld(
         floorY: avatar.position.y,
       },
       new Set(state.salvageDrones?.map(({ salvageId }) => salvageId)),
+      tractor?.lifted,
     );
     spaceFinds.update(
       state.airCaches ?? [],
@@ -5080,7 +5090,9 @@ async function buildWorld(
           shieldImpacts: state.shieldImpacts ?? [],
           stationField: docks.field,
           stationMounts: docks.mounts,
-          tools: mining.tools,
+          tools: tractor?.tools.length
+            ? [...mining.tools, ...tractor.tools]
+            : mining.tools,
           pixelsPerM: pixelsPerM(),
           struck,
           detail: fightDetail(renderQuality),
@@ -5099,6 +5111,10 @@ async function buildWorld(
       pixelsPerM(),
       plainMining,
     );
+    tractor?.draw(shipNode, pixelsPerM(), {
+      plain: !!state.reducedMotion,
+      detail: plainMining && !state.reducedMotion ? 0 : 1,
+    });
     if (lightLamps(bodies, dt, frameStarted / 1000)) {
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
@@ -5454,6 +5470,12 @@ async function buildWorld(
     },
     environment.rockFades,
   );
+  let tractor: ReturnType<typeof createTractor> | undefined;
+  /** The ship as it stands in this picture, from outside or from inside. */
+  const shipNode = (id: string) =>
+    id === state.mountShipId && vesselPresented && prefabBinding
+      ? shipRoot
+      : remoteShips?.activationTarget(id)?.root;
   const pixelsPerM = () =>
     engine.getRenderHeight() /
     (2 * Math.max(0.1, camera.radius) * Math.tan(camera.fov / 2));
@@ -7330,6 +7352,7 @@ async function buildWorld(
       evaCollars.dispose();
       evaTethers.dispose();
       salvagePiles.dispose();
+      tractor?.dispose();
       mining.dispose();
       salvageDrones.dispose();
       evaCrew?.dispose();

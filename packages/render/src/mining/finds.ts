@@ -49,6 +49,9 @@ export interface Find {
   open: boolean;
   /** A beam or a drone has it. */
   taken?: boolean;
+  /** In a beam that leads it round the hull: its height in the scene, and how it is turned. */
+  h?: number;
+  turn?: number;
 }
 /** World metres, and how far over the ships. */
 interface Cut {
@@ -323,7 +326,8 @@ export function createFinds(
         } else state.from = undefined;
         place.set(
           x - origin.x,
-          height + (still ? 0 : 0.16 * Math.sin(time * 0.7 + seed * 9)),
+          find.h ??
+            height + (still ? 0 : 0.16 * Math.sin(time * 0.7 + seed * 9)),
           origin.y - y,
         );
         if (find.find === "ore") {
@@ -383,12 +387,15 @@ export function createFinds(
         const wasOpen = own.lid !== 0;
         swing(own, state.lid ? LID_OPEN * smooth(state.lid) : 0);
         other ||= wasOpen !== (own.lid !== 0);
-        Quaternion.RotationYawPitchRollToRef(
-          seed * 6.28 + (still ? 0 : time * 0.05),
-          0.16 + (still ? 0 : 0.05 * Math.sin(time * 0.5)),
-          0.12 * (other2 - 0.5),
-          turn,
-        );
+        if (find.turn !== undefined)
+          Quaternion.RotationYawPitchRollToRef(find.turn, 0, 0, turn);
+        else
+          Quaternion.RotationYawPitchRollToRef(
+            seed * 6.28 + (still ? 0 : time * 0.05),
+            0.16 + (still ? 0 : 0.05 * Math.sin(time * 0.5)),
+            0.12 * (other2 - 0.5),
+            turn,
+          );
         own.root.position.copyFrom(place);
         own.root.rotationQuaternion = (
           own.root.rotationQuaternion ?? new Quaternion()

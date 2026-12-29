@@ -796,10 +796,11 @@ function aimTool(
     s = Math.sin(yaw),
     x = root.position.x + c * origin.x + s * origin.z,
     z = root.position.z - s * origin.x + c * origin.z,
-    wanted =
-      Math.atan2(x + frame.x - tool.target.x, z - frame.y + tool.target.y) -
-      yaw -
-      origin.rest,
+    wanted = tool.rests
+      ? 0
+      : Math.atan2(x + frame.x - tool.target.x, z - frame.y + tool.target.y) -
+        yaw -
+        origin.rest,
     last = controls.headings.get(origin.id) ?? 0,
     way = Math.atan2(Math.sin(wanted - last), Math.cos(wanted - last)),
     turned = last + (reduced ? way : way * 0.14);
@@ -810,6 +811,11 @@ function aimTool(
     dx = -Math.sin(bearing),
     dz = -Math.cos(bearing);
   tool.component = origin.component;
+  tool.foot = (tool.foot ?? new Vector3()).set(
+    x,
+    root.position.y + origin.deck,
+    z,
+  );
   tool.muzzle = (tool.muzzle ?? new Vector3()).set(
     x + dx * -barrel.z - dz * barrel.x,
     root.position.y + barrel.y,

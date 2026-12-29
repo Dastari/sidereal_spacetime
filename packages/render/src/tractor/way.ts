@@ -1,0 +1,55 @@
+/** Where a load is on its way into the hold: the points that the server sent once, read at any moment.
+ * No state and nothing drawn here, so everybody sees the same place without a write per step. */
+export interface WayPoint {
+  /** Ship-local metres, height above the deck, seconds from the start. */
+  readonly x: number;
+  readonly y: number;
+  readonly h: number;
+  readonly s: number;
+}
+export interface WayPlace {
+  x: number;
+  y: number;
+  h: number;
+}
+/** The corners of the way are cut within this much time, and never by more than this many metres. */
+const ROUND_S = 0.6,
+  ROUND_M = 0.5;
+
+function straight(points: readonly WayPoint[], s: number, out: WayPlace) {
+  let i = 1;
+  while (i < points.length - 1 && points[i]!.s <= s) i++;
+  const b = points[Math.min(i, points.length - 1)]!,
+    a = points[Math.max(0, i - 1)]!,
+    t = b.s > a.s ? Math.max(0, Math.min(1, (s - a.s) / (b.s - a.s))) : 1;
+  out.x = a.x + (b.x - a.x) * t;
+  out.y = a.y + (b.y - a.y) * t;
+  out.h = a.h + (b.h - a.h) * t;
+  return out;
+}
+const before = { x: 0, y: 0, h: 0 },
+  after = { x: 0, y: 0, h: 0 },
+  exact = { x: 0, y: 0, h: 0 };
+/** The place at `s` seconds, with its corners rounded. It starts and ends exactly on the way. */
+export function placeOnWay(
+  points: readonly WayPoint[],
+  s: number,
+  out: WayPlace,
+): WayPlace {
+  const end = points[points.length - 1]!.s,
+    at = Math.max(points[0]!.s, Math.min(end, s)),
+    wide = Math.min(ROUND_S, at - points[0]!.s, end - at);
+  straight(points, at, exact);
+  // The mean of a moment before and a moment after: on a straight piece that is the way itself.
+  straight(points, at - wide, before);
+  straight(points, at + wide, after);
+  const dx = (before.x + after.x) / 2 - exact.x,
+    dy = (before.y + after.y) / 2 - exact.y,
+    dh = (before.h + after.h) / 2 - exact.h,
+    off = Math.hypot(dx, dy, dh),
+    k = off > ROUND_M ? ROUND_M / off : 1;
+  out.x = exact.x + dx * k;
+  out.y = exact.y + dy * k;
+  out.h = exact.h + dh * k;
+  return out;
+}

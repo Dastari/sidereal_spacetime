@@ -30,7 +30,11 @@ export interface AimedTool {
   mountId: string;
   target: { x: number; y: number };
   muzzle?: Vector3;
+  /** The middle of its foot, where it stands on the hull. */
+  foot?: Vector3;
   component?: string;
+  /** It has no target now and looks straight ahead. */
+  rests?: boolean;
 }
 /** Seconds until the ore glints in full. */
 const GLINT_S = 0.6;
