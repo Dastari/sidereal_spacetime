@@ -465,3 +465,34 @@ it("warms compact snorm16x4 and fading ping samples plus late answer meshes on W
     engine.dispose();
   }
 });
+
+it("does not re-walk already-warmed answer roots on quiet prepare(false) frames", () => {
+  const { scene, engine, thing, pings, frame } = world();
+  const prewarm = createWebGPUPipelinePrewarm(scene);
+  Object.defineProperty(prewarm, "supported", { value: true });
+  prewarm.ensureMeshReady = () => true;
+  prewarm.ensureTargetReady = () => true;
+  try {
+    const { root, mesh } = thing("station");
+    answersPing(root, "station");
+    for (let i = 0; i < 100; i++) {
+      const copy = mesh.createInstance(`part-${i}`);
+      copy.parent = root;
+    }
+    for (let i = 0; i < 200 && !pings.prepare(false); i++) frame(9_000);
+    expect(pings.state.warmed).toBe(true);
+
+    let childWalks = 0;
+    const orig = root.getChildMeshes.bind(root);
+    root.getChildMeshes = ((...args: Parameters<typeof orig>) => {
+      childWalks++;
+      return orig(...args);
+    }) as typeof root.getChildMeshes;
+    for (let i = 0; i < 300; i++) pings.prepare(false);
+    expect(childWalks).toBe(0);
+  } finally {
+    pings.dispose();
+    prewarm.dispose();
+    engine.dispose();
+  }
+});

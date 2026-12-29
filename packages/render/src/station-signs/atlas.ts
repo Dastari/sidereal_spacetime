@@ -425,8 +425,61 @@ export function drawSignAtlas(
   };
 }
 
+/** Release Babylon's CPU recovery copy; the deterministic atlas and wear textures repaint on restore. */
+function dropRecoveryCopy(texture: Texture) {
+  const internal = texture.getInternalTexture() as
+    | (ReturnType<Texture["getInternalTexture"]> & {
+        _bufferView?: ArrayBufferView | null;
+        _bufferViewArray?: (ArrayBufferView | null)[] | null;
+      })
+    | null;
+  if (!internal) return;
+  internal._bufferView = null;
+  internal._bufferViewArray = null;
+}
+
+/** Paint into an ephemeral 2D canvas, read RGBA bytes, and release its backing store immediately. */
+function paintToPixels<T>(
+  size: number,
+  draw: (paint: Paint) => T,
+): { data: Uint8ClampedArray; fontReady: boolean; result: T } | undefined {
+  if (typeof document === "undefined") return undefined;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  try {
+    const paint = canvas.getContext("2d", {
+      willReadFrequently: true,
+    }) as Paint | null;
+    if (!paint) return undefined;
+    const result = draw(paint);
+    const fontReady = signFontReady(paint);
+    const { data } = paint.getImageData(0, 0, size, size);
+    return { data, fontReady, result };
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
+function fontsReadyNow(): boolean {
+  if (typeof document === "undefined") return true;
+  const canvas = document.createElement("canvas");
+  canvas.width = 1;
+  canvas.height = 1;
+  try {
+    const paint = canvas.getContext("2d") as Paint | null;
+    return !paint || signFontReady(paint);
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
 /** On WebGPU, upload from CPU pixel bytes via RawTexture (writeTexture) instead of
- * DynamicTexture (copyExternalImageToTexture), avoiding a >500 ms readback stall on 2048x2048. */
+ * DynamicTexture (copyExternalImageToTexture), avoiding a >500 ms readback stall on 2048x2048.
+ * Neither the scratch canvas nor Babylon's recovery buffer is retained after upload; context
+ * restore repaints deterministically on demand. */
 function createPaintedTexture<T>(
   scene: Scene,
   name: string,
@@ -434,21 +487,16 @@ function createPaintedTexture<T>(
   draw: (paint: Paint) => T,
 ): {
   texture: Texture;
-  paint: Paint;
-  upload(): void;
+  fontReady: boolean;
+  repaint(): void;
   result: T;
 } {
-  if (scene.getEngine().isWebGPU && typeof document !== "undefined") {
-    const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = size;
-    const paint = canvas.getContext("2d", {
-      willReadFrequently: true,
-    }) as Paint | null;
-    if (paint) {
-      const result = draw(paint);
+  const engine = scene.getEngine();
+  if (engine.isWebGPU) {
+    const painted = paintToPixels(size, draw);
+    if (painted) {
       const texture = RawTexture.CreateRGBATexture(
-        paint.getImageData(0, 0, size, size).data,
+        painted.data,
         size,
         size,
         scene,
@@ -458,18 +506,25 @@ function createPaintedTexture<T>(
       );
       texture.name = name;
       texture.hasAlpha = true;
+      dropRecoveryCopy(texture);
       let disposed = false;
+      const repaint = () => {
+        if (disposed) return;
+        const next = paintToPixels(size, draw);
+        if (!next) return;
+        texture.update(next.data);
+        dropRecoveryCopy(texture);
+      };
+      const restored = engine.onContextRestoredObservable?.add(repaint);
       texture.onDisposeObservable.addOnce(() => {
         disposed = true;
+        if (restored) engine.onContextRestoredObservable?.remove(restored);
       });
       return {
         texture,
-        paint,
-        upload: () => {
-          if (!disposed)
-            texture.update(paint.getImageData(0, 0, size, size).data);
-        },
-        result,
+        fontReady: painted.fontReady,
+        repaint,
+        result: painted.result,
       };
     }
   }
@@ -483,11 +538,15 @@ function createPaintedTexture<T>(
   texture.hasAlpha = true;
   const paint = texture.getContext() as unknown as Paint;
   const result = draw(paint);
+  const fontReady = signFontReady(paint);
   texture.update();
   return {
     texture,
-    paint,
-    upload: () => texture.update(),
+    fontReady,
+    repaint: () => {
+      draw(paint);
+      texture.update();
+    },
     result,
   };
 }
@@ -496,8 +555,8 @@ export function createSignAtlas(scene: Scene, part?: SignAtlasPart) {
   const size = atlasSize(part);
   const {
     texture,
-    paint,
-    upload,
+    fontReady,
+    repaint,
     result: atlas,
   } = createPaintedTexture(scene, "station-sign-atlas", size, (c) =>
     drawSignAtlas(c, part),
@@ -507,17 +566,23 @@ export function createSignAtlas(scene: Scene, part?: SignAtlasPart) {
   // The typeface may come after the signs. Every letter keeps its place, so
   // only the picture is drawn again.
   const fonts = globalThis.document?.fonts;
-  if (fonts?.addEventListener && !signFontReady(paint)) {
+  if (fonts?.addEventListener && !fontReady) {
+    let disposeObserver:
+      ReturnType<Texture["onDisposeObservable"]["addOnce"]> | undefined;
     const again = () => {
-      if (!signFontReady(paint)) return;
+      if (!fontsReadyNow()) return;
       fonts.removeEventListener("loadingdone", again);
-      drawSignAtlas(paint, part);
-      upload();
+      if (disposeObserver) {
+        texture.onDisposeObservable.remove(disposeObserver);
+        disposeObserver = undefined;
+      }
+      repaint();
     };
     fonts.addEventListener("loadingdone", again);
-    texture.onDisposeObservable.addOnce(() =>
-      fonts.removeEventListener("loadingdone", again),
-    );
+    disposeObserver = texture.onDisposeObservable.addOnce(() => {
+      disposeObserver = undefined;
+      fonts.removeEventListener("loadingdone", again);
+    });
   }
   return { texture, atlas };
 }

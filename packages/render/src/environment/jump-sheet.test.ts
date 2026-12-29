@@ -118,3 +118,57 @@ it("builds both skies of a jump ahead, one at a time, and the jump builds nothin
   engine.dispose();
   ready.mockRestore();
 });
+
+it("covers space immediately during active transit even when WebGPU pipeline prewarm is not ready", () => {
+  const ready = vi
+    .spyOn(ShaderMaterial.prototype, "isReady")
+    .mockReturnValue(true);
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    queue = createWebGPUPipelinePrewarm(scene),
+    picture = RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, scene),
+    sky = CreateSphere("sky", {}, scene),
+    starfield = {
+      mesh: CreateSphere("stars", {}, scene),
+      jump: () => {},
+    } as unknown as Parameters<typeof createJumpSky>[2];
+  Object.defineProperty(engine, "isWebGPU", {
+    value: true,
+    configurable: true,
+  });
+  Object.defineProperty(queue, "supported", { value: true });
+  queue.ensureMeshReady = () => false;
+  const jump = createJumpSky(scene, sky, starfield, {
+    nebula: picture,
+    violet: picture,
+  });
+  const tints = { tint: Vector3.One(), tint2: Vector3.One(), gas: 1 },
+    frame = {
+      camera: new Vector3(0, 60, 0),
+      heading: 0,
+      reducedMotion: false,
+    };
+  try {
+    for (let i = 0; i < 3; i++) jump.prepare();
+    const first = jump.update(
+      {
+        phase: "travel",
+        elapsed: 1,
+        length: 6,
+        ship: { length: 19.5, width: 9 },
+      },
+      frame,
+      tints,
+    );
+    expect(first.covers).toBe(true);
+    expect(sky.material).toBe(jump.material);
+    jump.update(undefined, frame, tints);
+    expect(sky.material).toBeNull();
+  } finally {
+    queue.dispose();
+    jump.dispose();
+    scene.dispose();
+    engine.dispose();
+    ready.mockRestore();
+  }
+});

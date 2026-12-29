@@ -36,7 +36,12 @@ import {
   enqueueWebGPUPipelinePrewarm,
   getWebGPUPipelinePrewarm,
 } from "../webgpu-pipeline-prewarm";
-import { PING_KINDS, pingAnswers, type PingAnswer } from "./answers";
+import {
+  PING_KINDS,
+  pingAnswers,
+  pingAnswersRevision,
+  type PingAnswer,
+} from "./answers";
 import { glowM, pingFogOf } from "./fog";
 import {
   answerShader,
@@ -182,6 +187,13 @@ export function createSensorPings(scene: Scene) {
   const MAX_WARM_PIPELINE_WAIT = 60;
   const dressed = new Map<Mesh, ShaderMaterial>();
   const warmedAnswers = new WeakSet<Mesh>();
+  const scannedRoots = new WeakSet<TransformNode>();
+  const disabledRoots = new Set<TransformNode>();
+  let scannedRevision = -1;
+  let meshAdded = true;
+  const meshAddedObserver = scene.onNewMeshAddedObservable.add(() => {
+    meshAdded = true;
+  });
   let pendingWarm: AbstractMesh[] = [];
   let pendingWarmWaited = 0;
 
@@ -564,7 +576,16 @@ export function createSensorPings(scene: Scene) {
             undress();
             target.renderList = [];
           }
-          if (!some.length) break;
+          if (!some.length) {
+            scannedRevision = pingAnswersRevision(scene);
+            meshAdded = false;
+            disabledRoots.clear();
+            for (const [node] of pingAnswers(scene)) {
+              if (node.isEnabled()) scannedRoots.add(node);
+              else disabledRoots.add(node);
+            }
+            break;
+          }
           yield;
         }
       }
@@ -662,42 +683,71 @@ export function createSensorPings(scene: Scene) {
               pendingWarmWaited = 0;
             }
           } else {
-            const fresh: AbstractMesh[] = [];
-            const seen = new Set<Mesh>();
-            for (const [node, answer] of pingAnswers(scene)) {
-              if (!node.isEnabled()) continue;
-              const lookMat = looks[lookOf(answer)]!;
-              const meshes = node.getChildMeshes(false);
-              if (node instanceof Mesh || node instanceof InstancedMesh)
-                meshes.push(node);
-              for (const mesh of meshes) {
-                if (!solid(mesh)) continue;
-                const source =
-                  mesh instanceof InstancedMesh
-                    ? mesh.sourceMesh
-                    : (mesh as Mesh);
-                if (warmedAnswers.has(source) || seen.has(source)) continue;
-                seen.add(source);
-                target.setMaterialForRendering(source, lookMat);
-                dressed.set(source, lookMat);
-                fresh.push(mesh);
-                if (fresh.length >= WARM_AT_ONCE) break;
+            const rev = pingAnswersRevision(scene);
+            let reEnabled = false;
+            if (disabledRoots.size) {
+              for (const node of [...disabledRoots]) {
+                if (node.isDisposed()) disabledRoots.delete(node);
+                else if (node.isEnabled()) {
+                  disabledRoots.delete(node);
+                  reEnabled = true;
+                }
               }
-              if (fresh.length >= WARM_AT_ONCE) break;
             }
-            if (fresh.length) {
-              if (prewarm.ensureTargetReady(fresh, target, "scene")) {
-                for (const mesh of fresh) {
+            if (meshAdded || rev !== scannedRevision || reEnabled) {
+              const scanAll = meshAdded;
+              const fresh: AbstractMesh[] = [];
+              const seen = new Set<Mesh>();
+              let hitCap = false;
+              for (const [node, answer] of pingAnswers(scene)) {
+                if (!node.isEnabled()) {
+                  disabledRoots.add(node);
+                  continue;
+                }
+                if (!scanAll && scannedRoots.has(node)) continue;
+                const lookMat = looks[lookOf(answer)]!;
+                const meshes = node.getChildMeshes(false);
+                if (node instanceof Mesh || node instanceof InstancedMesh)
+                  meshes.push(node);
+                let nodeCapped = false;
+                for (const mesh of meshes) {
+                  if (!solid(mesh)) continue;
                   const source =
                     mesh instanceof InstancedMesh
                       ? mesh.sourceMesh
                       : (mesh as Mesh);
-                  warmedAnswers.add(source);
+                  if (warmedAnswers.has(source) || seen.has(source)) continue;
+                  seen.add(source);
+                  target.setMaterialForRendering(source, lookMat);
+                  dressed.set(source, lookMat);
+                  fresh.push(mesh);
+                  if (fresh.length >= WARM_AT_ONCE) {
+                    nodeCapped = true;
+                    hitCap = true;
+                    break;
+                  }
                 }
-                undress();
-              } else {
-                pendingWarm = fresh;
-                pendingWarmWaited = 0;
+                if (!nodeCapped) scannedRoots.add(node);
+                if (hitCap) break;
+              }
+              if (!hitCap) {
+                meshAdded = false;
+                scannedRevision = rev;
+              }
+              if (fresh.length) {
+                if (prewarm.ensureTargetReady(fresh, target, "scene")) {
+                  for (const mesh of fresh) {
+                    const source =
+                      mesh instanceof InstancedMesh
+                        ? mesh.sourceMesh
+                        : (mesh as Mesh);
+                    warmedAnswers.add(source);
+                  }
+                  undress();
+                } else {
+                  pendingWarm = fresh;
+                  pendingWarmWaited = 0;
+                }
               }
             }
           }
@@ -912,6 +962,8 @@ export function createSensorPings(scene: Scene) {
       };
     },
     dispose() {
+      scene.onNewMeshAddedObservable.remove(meshAddedObserver);
+      disabledRoots.clear();
       rest(true);
       made?.front.dispose();
       made?.sheet.dispose();

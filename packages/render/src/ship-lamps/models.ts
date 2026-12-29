@@ -126,6 +126,8 @@ export function createShipLampModels(
       nearest: number;
       detail: number;
       warmWaited: number;
+      warmStartedMs?: number;
+      shownOnce: boolean;
     }
   >();
   // Dynamic buffers can lose their contents with the graphics context. A new
@@ -227,6 +229,7 @@ export function createShipLampModels(
           nearest: Infinity,
           detail: 0,
           warmWaited: 0,
+          shownOnce: false,
         }),
       );
     }
@@ -326,12 +329,16 @@ export function createShipLampModels(
         );
         if (!mesh.isEnabled()) {
           if (
+            !group.shownOnce &&
             prewarm?.supported &&
             group.warmWaited < 20 &&
+            performance.now() - (group.warmStartedMs ??= performance.now()) <
+              500 &&
             !prewarm.ensureMeshReady([mesh], "scene")
           ) {
             group.warmWaited++;
           } else {
+            group.shownOnce = true;
             mesh.setEnabled(true);
           }
         }

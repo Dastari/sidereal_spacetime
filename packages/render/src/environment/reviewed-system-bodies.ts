@@ -69,6 +69,7 @@ type Entry = {
   /** It was coming or going in the last picture. */
   faded?: boolean;
   warmWaited?: number;
+  warmStartedMs?: number;
   glowMeshes?: Set<Mesh>;
   glowActive: boolean;
   glowDirty: boolean;
@@ -591,13 +592,16 @@ export function createReviewedSystemBodies(
               activeFrustum,
             );
           let showNow = inView;
-          if (showNow && !active.root.isEnabled(false)) {
+          if (showNow && !entry.shown && !active.root.isEnabled(false)) {
             const prewarm = getWebGPUPipelinePrewarm(scene);
             if (prewarm?.supported && (entry.warmWaited ?? 0) < 20) {
-              const meshes = active.root.getChildMeshes();
-              if (meshes.length && !prewarm.ensureMeshReady(meshes, "jump")) {
-                entry.warmWaited = (entry.warmWaited ?? 0) + 1;
-                showNow = false;
+              const started = (entry.warmStartedMs ??= nowMs);
+              if (nowMs - started < 500) {
+                const meshes = active.root.getChildMeshes();
+                if (meshes.length && !prewarm.ensureMeshReady(meshes, "jump")) {
+                  entry.warmWaited = (entry.warmWaited ?? 0) + 1;
+                  showNow = false;
+                }
               }
             }
           }

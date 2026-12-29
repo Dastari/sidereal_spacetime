@@ -89,7 +89,10 @@ export function livingBody(
 
   const prewarm = getWebGPUPipelinePrewarm(scene);
   const props = new Map<string, Mesh>();
-  const propGate = new Map<string, { ready: boolean; waited: number }>();
+  const propGate = new Map<
+    string,
+    { ready: boolean; waited: number; startedMs: number }
+  >();
   /** What a hand holds at a job, made when it is first needed. */
   function prop(job: Job, side: Side) {
     const key = job + side;
@@ -119,13 +122,14 @@ export function livingBody(
         if (prewarm?.supported) {
           let gate = propGate.get(key);
           if (!gate) {
-            gate = { ready: false, waited: 0 };
+            gate = { ready: false, waited: 0, startedMs: performance.now() };
             propGate.set(key, gate);
           }
           if (!gate.ready) {
             if (
               prewarm.ensureMeshReady([mesh], "scene") ||
-              ++gate.waited >= 20
+              ++gate.waited >= 20 ||
+              performance.now() - gate.startedMs >= 500
             ) {
               gate.ready = true;
             } else {

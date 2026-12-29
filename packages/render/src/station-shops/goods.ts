@@ -399,6 +399,7 @@ export function createShopGoods(
         }
       const parts = node.getChildMeshes(false);
       const needsWarm =
+        !now &&
         !!prewarm?.supported &&
         near.has(display.id) &&
         parts.length > 0 &&

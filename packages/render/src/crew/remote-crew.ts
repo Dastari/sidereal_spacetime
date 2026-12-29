@@ -155,6 +155,8 @@ interface Entry {
   label?: Mesh;
   labelKey: string;
   labelWarmWaited?: number;
+  labelWarmStartedMs?: number;
+  labelShown?: boolean;
   namePlace?: NamePlacement;
   lastShot?: bigint;
   evaBody?: ReturnType<typeof createEvaBodyPresentation>;
@@ -859,15 +861,20 @@ export function createRemoteCrew(
             !entry.leaving &&
             !fades?.fades(crew.root);
           let showLabel = wantLabel;
-          if (wantLabel && !entry.label.isEnabled()) {
+          if (wantLabel && !entry.labelShown && !entry.label.isEnabled()) {
             const prewarm = getWebGPUPipelinePrewarm(scene);
             if (prewarm?.supported && (entry.labelWarmWaited ?? 0) < 20) {
-              if (!prewarm.ensureMeshReady([entry.label], "scene")) {
+              const started = (entry.labelWarmStartedMs ??= t);
+              if (
+                t - started < 500 &&
+                !prewarm.ensureMeshReady([entry.label], "scene")
+              ) {
                 entry.labelWarmWaited = (entry.labelWarmWaited ?? 0) + 1;
                 showLabel = false;
               }
             }
           }
+          if (showLabel) entry.labelShown = true;
           entry.label.setEnabled(showLabel);
         }
         if (!d) {
