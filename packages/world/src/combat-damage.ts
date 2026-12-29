@@ -418,6 +418,11 @@ function parseBinding(documentJson: string): PrefabBinding | undefined {
   }
 }
 
+const criticalMountsCache = new WeakMap<
+  PrefabBinding["doc"],
+  readonly PrefabBinding["doc"]["mounts"][number][]
+>();
+
 /**
  * Determine whether a prefab ship has suffered catastrophic destruction:
  * all reactor mounts destroyed (or, for reactorless craft, all damageable mounts destroyed).
@@ -435,18 +440,21 @@ export function isShipDestroyed(
     })();
   if (!resolved) return false;
 
-  const damageableMounts = resolved.doc.mounts.filter((m) => {
-    const def = prefabComponentDefinition(m.component, resolved.catalog);
-    return !!def && def.integrity.hp > 0;
-  });
-  if (damageableMounts.length === 0) return false;
-
-  const reactorMounts = damageableMounts.filter((m) => {
-    const def = prefabComponentDefinition(m.component, resolved.catalog);
-    return def?.kind === "reactor" || m.component.startsWith("reactor.");
-  });
-  const criticalMounts =
-    reactorMounts.length > 0 ? reactorMounts : damageableMounts;
+  let criticalMounts = criticalMountsCache.get(resolved.doc);
+  if (!criticalMounts) {
+    const damageableMounts = resolved.doc.mounts.filter((m) => {
+      const def = prefabComponentDefinition(m.component, resolved.catalog);
+      return !!def && def.integrity.hp > 0;
+    });
+    const reactorMounts = damageableMounts.filter((m) => {
+      const def = prefabComponentDefinition(m.component, resolved.catalog);
+      return def?.kind === "reactor" || m.component.startsWith("reactor.");
+    });
+    criticalMounts =
+      reactorMounts.length > 0 ? reactorMounts : damageableMounts;
+    criticalMountsCache.set(resolved.doc, criticalMounts);
+  }
+  if (criticalMounts.length === 0) return false;
 
   return criticalMounts.every((m) => {
     const dmg = ctx.db.shipComponentDamage?.id.find(`${shipId}|mount:${m.id}`);

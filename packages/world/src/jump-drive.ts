@@ -79,6 +79,10 @@ import { activeCharacterFor } from "./active-character";
 import { arrivalObstaclesIn, freeOfRocks, shipRadiusOf } from "./jump-arrival";
 export { CONVOY_GAP_M, shipRadiusOf } from "./jump-arrival";
 import { requireGame } from "./auth";
+import {
+  FLOOR_GOODS_WAITING,
+  floorGoodsBlockedByPolygons,
+} from "./cargo-in-beam";
 import { clearAim } from "./combat";
 import { isDead, isShipDestroyed, requireAlive } from "./combat-damage";
 import { pilotHoldsHelm } from "./pilot-intent-guard";
@@ -497,6 +501,16 @@ export function applyShipJumpDriveConfig(
     0,
   );
   const deck0Id = deckZeroIdOf(db.constructionInstance.id.find(input.shipId));
+  if (
+    floorGoodsBlockedByPolygons(
+      db,
+      input.shipId,
+      deck0Id,
+      obstacles.map((o) => o.vertices),
+    )
+  ) {
+    fail(FLOOR_GOODS_WAITING);
+  }
   for (const crate of db.shipCargoContainer.by_ship.filter(input.shipId)) {
     if (deck0Id && crate.deckId !== deck0Id) continue;
     const spec = cargoContainerSpec(crate.sizeClass);

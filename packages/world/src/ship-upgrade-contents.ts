@@ -37,7 +37,7 @@ import { goodsInBay } from "@sidereal/sim/repair-drones";
 import { ammoCapacity, ammoStore } from "@sidereal/sim/ship-ammo-store";
 import { shipAmmoItemId } from "@sidereal/content/ship-ammunition";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
-import { crateSealed } from "./cargo-in-beam";
+import { crateSealed, polygonsOverlapFloorGoods } from "./cargo-in-beam";
 import { isTestCopy } from "./armoury";
 import { MAX_CONTAINERS_PER_SHIP } from "./cargo-containers";
 import { saveCharacter } from "./character-place";
@@ -248,6 +248,8 @@ export interface UpgradeDeck {
   otherCrates: readonly string[];
   /** Whom a new crate must not be put on. */
   people: readonly Point[];
+  /** Staged floor goods that a new crate must not cover or cut off. */
+  floorGoods?: readonly Point[];
   /** What one gets to on foot when these crates stand there too. */
   reached(frame: DeckCollisionFrame, crates: readonly CargoRow[]): Set<string>;
 }
@@ -284,6 +286,11 @@ export function findPlace(
             ...{ x, y, width, height, quarterTurns },
             prefabOriginM: origin,
           });
+          if (
+            deck.floorGoods?.length &&
+            polygonsOverlapFloorGoods([at.polygonM], deck.floorGoods)
+          )
+            continue;
           if (
             !validateCargoDeckPlacement({
               cellPolygonM: at.cellPolygonM,
