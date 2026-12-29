@@ -516,6 +516,7 @@ function drawHelmStatus(
   const motionH = small ? 17 : 25;
   const readings = shipMeters(ship, state.mass).map((row) => ({
     ...row,
+    label: !exact && row.warning ? row.warning : row.label,
     value: exact ? row.value : (row.summary ?? row.value),
   }));
   const columns = tall ? 1 : 2,
