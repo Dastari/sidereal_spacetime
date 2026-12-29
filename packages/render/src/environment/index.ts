@@ -249,7 +249,7 @@ export function createSpaceEnvironment(
     sky.material = skyMat;
   }
   const starfield = createDistantStarfield(scene, root);
-  showBehindIce(sky);
+  showBehindIce(sky, () => jumpSky?.ordinaryMaterial ?? sky.material);
   showBehindIce(starfield.mesh);
   const planetGlow = new GlowLayer("celestial-deposit-glow", scene, {
     blurKernelSize: 24,

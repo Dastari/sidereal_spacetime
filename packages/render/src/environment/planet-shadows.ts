@@ -3,6 +3,7 @@ import { qualityOf } from "../quality-presets";
 import { planetShadowCoverage } from "./planet-shadow-coverage";
 import { applyPlanetShadowDepthOffset } from "./planet-shadow-depth-offset";
 import { createPlanetShadowPreparation } from "./planet-shadow-preparation";
+import type { WebGPUPipelinePrewarmTag } from "../webgpu-pipeline-prewarm";
 import { pbrLightOrder, protectPbrLight } from "../pbr-light-budget";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Scene } from "@babylonjs/core/scene";
@@ -143,9 +144,10 @@ export function createPlanetShadows(scene: Scene, defer?: () => boolean) {
       options: {
         signal?: AbortSignal;
         opaqueRefraction?: RenderTargetTexture;
+        tag?: WebGPUPipelinePrewarmTag;
       } = {},
     ) {
-      const { signal, opaqueRefraction } = options;
+      const { signal, opaqueRefraction, tag } = options;
       const epoch = lightEpoch;
       const run = preparationTail
         .catch(() => {})
@@ -177,6 +179,7 @@ export function createPlanetShadows(scene: Scene, defer?: () => boolean) {
             mesh,
             signal,
             opaqueRefraction,
+            tag,
             cast: tier !== 0 && mesh.metadata?.planetShadow?.cast !== false,
             variants: [
               {

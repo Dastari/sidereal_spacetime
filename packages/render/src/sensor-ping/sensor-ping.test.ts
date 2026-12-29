@@ -413,3 +413,152 @@ it("preserves WebGPU warmup render-pass overrides and avoids renderList churn ac
     engine.dispose();
   }
 });
+
+it("warms compact snorm16x4 and fading ping samples plus late answer meshes on WebGPU", () => {
+  const { engine, scene, thing, pings } = world();
+  const prewarm = createWebGPUPipelinePrewarm(scene);
+  Object.defineProperty(prewarm, "supported", { value: true });
+  prewarm.ensureMeshReady = () => true;
+  const seenNames = new Set<string>();
+  let holdLate = true;
+  let lateRef:
+    { name: string; getMaterialForRenderPass(id: number): unknown } | undefined;
+  let lateOverrideSeen = false;
+  prewarm.ensureTargetReady = (meshes, target) => {
+    for (const m of meshes) {
+      seenNames.add(m.name);
+      if (m === lateRef) {
+        lateOverrideSeen = !!m.getMaterialForRenderPass(target.renderPassId);
+        return !holdLate;
+      }
+    }
+    return true;
+  };
+  try {
+    for (let i = 0; i < 60 && !pings.prepare(); i++) {}
+    expect(pings.state.warmed).toBe(true);
+    expect(seenNames.has("ping-sample-compact-alone")).toBe(true);
+    expect(seenNames.has("ping-sample-compact-fade")).toBe(true);
+    expect(seenNames.has("ping-sample-compact-many")).toBe(true);
+
+    // Late answer arriving after initial warmup is warmed incrementally without undressing early.
+    const late = thing("late-gate");
+    answersPing(late.root, "station");
+    lateRef = late.mesh;
+    expect(pings.prepare()).toBe(true);
+    expect(lateOverrideSeen).toBe(true);
+    const target = scene.textures.find(
+      (t) => t.name === "sensor-ping-answers",
+    ) as RenderTargetTexture;
+    expect(
+      late.mesh.getMaterialForRenderPass(target.renderPassId),
+    ).toBeDefined();
+
+    holdLate = false;
+    expect(pings.prepare()).toBe(true);
+    expect(
+      late.mesh.getMaterialForRenderPass(target.renderPassId),
+    ).toBeUndefined();
+  } finally {
+    pings.dispose();
+    prewarm.dispose();
+    engine.dispose();
+  }
+});
+
+it("does not re-walk already-warmed answer roots on quiet prepare(false) frames", () => {
+  const { scene, engine, thing, pings, frame } = world();
+  const prewarm = createWebGPUPipelinePrewarm(scene);
+  Object.defineProperty(prewarm, "supported", { value: true });
+  prewarm.ensureMeshReady = () => true;
+  prewarm.ensureTargetReady = () => true;
+  try {
+    const { root, mesh } = thing("station");
+    answersPing(root, "station");
+    for (let i = 0; i < 100; i++) {
+      const copy = mesh.createInstance(`part-${i}`);
+      copy.parent = root;
+    }
+    for (let i = 0; i < 200 && !pings.prepare(false); i++) frame(9_000);
+    expect(pings.state.warmed).toBe(true);
+
+    let childWalks = 0;
+    const orig = root.getChildMeshes.bind(root);
+    root.getChildMeshes = ((...args: Parameters<typeof orig>) => {
+      childWalks++;
+      return orig(...args);
+    }) as typeof root.getChildMeshes;
+    for (let i = 0; i < 300; i++) pings.prepare(false);
+    expect(childWalks).toBe(0);
+  } finally {
+    pings.dispose();
+    prewarm.dispose();
+    engine.dispose();
+  }
+});
+
+it("warms re-enabled and root-restored meshes under a warmed station without quiet walks", () => {
+  const { scene, engine, thing, pings, frame } = world();
+  const prewarm = createWebGPUPipelinePrewarm(scene);
+  Object.defineProperty(prewarm, "supported", { value: true });
+  const warmedNames = new Set<string>();
+  prewarm.ensureMeshReady = () => true;
+  prewarm.ensureTargetReady = (meshes, _target, tag) => {
+    if (tag === "scene") {
+      for (const m of meshes) warmedNames.add(m.name);
+      return true;
+    }
+    return meshes.every((m) => warmedNames.has(m.name));
+  };
+  try {
+    const host = thing("host");
+    answersPing(host.root, "station");
+    const hidden = thing("hidden");
+    hidden.mesh.parent = host.root;
+    hidden.mesh.setEnabled(false);
+    const disabledPart = thing("disabledPart");
+    disabledPart.root.parent = host.root;
+    disabledPart.root.setEnabled(false);
+
+    for (let i = 0; i < 200 && !pings.prepare(false); i++) frame(9_000);
+    expect(pings.state.warmed).toBe(true);
+    expect(warmedNames.has("host-hull")).toBe(true);
+    expect(warmedNames.has("hidden-hull")).toBe(false);
+    expect(warmedNames.has("disabledPart-hull")).toBe(false);
+
+    // Switch on direct child and disabled subtree.
+    hidden.mesh.setEnabled(true);
+    disabledPart.root.setEnabled(true);
+    for (let i = 0; i < 10; i++) pings.prepare(false);
+    expect(warmedNames.has("hidden-hull")).toBe(true);
+    expect(warmedNames.has("disabledPart-hull")).toBe(true);
+
+    // Switch root off, add a child while root is off, run quiet frames, then switch root on.
+    host.root.setEnabled(false);
+    const joinedHidden = thing("joined-hidden");
+    joinedHidden.mesh.parent = host.root;
+    for (let i = 0; i < 5; i++) pings.prepare(false);
+    expect(warmedNames.has("joined-hidden-hull")).toBe(false);
+    host.root.setEnabled(true);
+    for (let i = 0; i < 10; i++) pings.prepare(false);
+    expect(warmedNames.has("joined-hidden-hull")).toBe(true);
+
+    // Quiet frames after settling must still do zero child walks.
+    let childWalks = 0;
+    const orig = host.root.getChildMeshes.bind(host.root);
+    host.root.getChildMeshes = ((...args: Parameters<typeof orig>) => {
+      childWalks++;
+      return orig(...args);
+    }) as typeof host.root.getChildMeshes;
+    for (let i = 0; i < 100; i++) pings.prepare(false);
+    expect(childWalks).toBe(0);
+
+    // First ping starts immediately on frame 0 with all 4 hulls warm.
+    expect(frame(10_000)).toBe(true);
+    expect(pings.state.answers).toBe(4);
+  } finally {
+    pings.dispose();
+    prewarm.dispose();
+    engine.dispose();
+  }
+});
