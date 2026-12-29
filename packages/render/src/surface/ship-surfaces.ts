@@ -9,6 +9,7 @@ import {
   surfaceRow,
 } from "@sidereal/content/surface-materials";
 import { shipSurface, structureSurface } from "@sidereal/content/surface-parts";
+import { applySurfaceFinish } from "../molded-plastic";
 import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "../pbr-light-budget";
 import {
   putKeys,
@@ -220,6 +221,34 @@ export class ShipSurfaces {
       this.materials.set(key, m);
     }
     return m;
+  }
+  /** The same for its lamps: they shine by the palette (`shine`), and mirror nothing of the studio in a room. */
+  lampMaterial(family: string, like: PBRMaterial) {
+    const key = "lamps:" + family;
+    let m = this.materials.get(key);
+    if (!m) {
+      m = this.system.make();
+      m.name = "surface:lamps";
+      applySurfaceFinish(m, "emissive");
+      m.enableSpecularAntiAliasing = like.enableSpecularAntiAliasing;
+      m.environmentIntensity = like.environmentIntensity;
+      m.backFaceCulling = like.backFaceCulling;
+      m.twoSidedLighting = like.twoSidedLighting;
+      setPbrLightBudget(m, GAME_PBR_LIGHT_LIMIT);
+      this.materials.set(key, m);
+    }
+    return m;
+  }
+  /** A place for one lamp, and back. */
+  lamp() {
+    return this.closed ? undefined : this.store.takeLamp(this.paint);
+  }
+  freeLamp(at: number) {
+    // Its row may be another ship's by now.
+    if (!this.closed) this.store.freeLamp(this.paint, at);
+  }
+  shine(at: number, look: ArrayLike<number>) {
+    if (!this.closed) this.store.shine(this.paint, at, look);
   }
   /** Other colours for the paints of a mesh, four bytes a corner. */
   tint(
