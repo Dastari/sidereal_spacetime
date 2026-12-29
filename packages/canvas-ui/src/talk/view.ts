@@ -1,3 +1,5 @@
+import type { TalentNode } from "@sidereal/content/progression";
+import type { ChatLink } from "@sidereal/content/chat-links";
 import type { Currency } from "@sidereal/content/currencies";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import type { EmblemId } from "@sidereal/content/ship-prefab";
@@ -9,7 +11,12 @@ import { palette } from "../toolkit";
 /** What a talk shows (#879). The server sends only this node and the answers this player may see;
  * nothing here can tell what an answer does. */
 export type TalkLink =
-  | { readonly kind: "item"; readonly definition: InventoryDefinition }
+  | { readonly kind: "skill"; readonly node: TalentNode }
+  | {
+      readonly kind: "item";
+      readonly definition: InventoryDefinition;
+      readonly snapshot?: Extract<ChatLink, { kind: "item" }>;
+    }
   | {
       readonly kind: "quest" | "place" | "person" | "faction";
       readonly id: string;
@@ -108,6 +115,7 @@ export const HINT_LOOK: Readonly<
 export const LINK_LOOK: Readonly<
   Record<TalkLink["kind"], { icon: KitIcon; color: string }>
 > = {
+  skill: { icon: "star", color: palette.blue },
   item: { icon: "backpack", color: palette.green },
   quest: { icon: "task-list", color: colors.accent },
   place: { icon: "map-pin", color: palette.gold },

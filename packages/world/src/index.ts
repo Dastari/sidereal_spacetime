@@ -6074,6 +6074,11 @@ export const sendChat = db.reducer(
   },
   auth.gameAction(chat.sendChat),
 );
+export const ownChatLinks = db.view(
+  { name: "own_chat_links", public: true },
+  t.array(chat.chatLinksRow),
+  auth.gameView(chat.ownChatLinks),
+);
 export const ownChat = db.view(
   { name: "own_chat", public: true },
   t.array(chat.chatRow),

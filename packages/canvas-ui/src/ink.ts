@@ -260,8 +260,8 @@ export function measureInk(c: CanvasRenderingContext2D) {
   }
 
   const settings = keepSettings(c);
-  /** Clip and dashes, which `save` keeps: two hashes each. */
-  let state = [0, 0, 0, 0];
+  /** Clip and dashes, two hashes each, then the empty-clip flag. */
+  let state = [0, 0, 0, 0, 0];
   let kept: { state: number[]; at: Matrix; zoom: number }[] = [];
   /** The transform, counted along: to ask for it makes an object each time. */
   let at: Matrix = PLAIN;
@@ -512,6 +512,10 @@ export function measureInk(c: CanvasRenderingContext2D) {
       state[3] = hash[1]!;
     },
     clip: (args) => {
+      // measureHeight draws under a zero-size rectangle. These calls
+      // cannot change a pixel, even if the measured text changes.
+      if (!whole && !args.length && path[0] === path[2] && path[1] === path[3])
+        state[4] = 1;
       mix(state[0]!);
       mix(state[1]!);
       usePath();
@@ -640,6 +644,7 @@ export function measureInk(c: CanvasRenderingContext2D) {
             return real.apply(c, args);
           }
         : (...args: number[]) => {
+            if (paint && state[4]) return;
             if (clipped && paint) return real.apply(c, args);
             begin();
             if (note) note(args);
@@ -686,6 +691,10 @@ export function measureInk(c: CanvasRenderingContext2D) {
       gone = (to: number) => {
         for (; j < to; j += 6) take(b, j);
       };
+    // The insertion of a whole window can exceed the local look-ahead.
+    // Extend just one search by the difference in length. This still
+    // bounds the total work when no calls match at all.
+    let extra = Math.abs(length - (to - from));
     while (i < length && j < to) {
       if (same(i, j)) {
         i += 6;
@@ -693,12 +702,14 @@ export function measureInk(c: CanvasRenderingContext2D) {
         continue;
       }
       // One call replaced, or some new ones or old ones in between.
+      const reach = AHEAD + extra;
       let by = 6;
-      if (!same(i + 6, j + 6))
-        while (by < AHEAD && !same(i + by, j) && !same(i, j + by)) by += 6;
-      else by = AHEAD;
-      if (by < AHEAD && same(i + by, j)) fresh(i + by);
-      else if (by < AHEAD) gone(j + by);
+      if (!same(i + 6, j + 6)) {
+        while (by < reach && !same(i + by, j) && !same(i, j + by)) by += 6;
+        if (by >= AHEAD) extra = 0;
+      } else by = reach;
+      if (by < reach && same(i + by, j)) fresh(i + by);
+      else if (by < reach) gone(j + by);
       else {
         fresh(i + 6);
         gone(j + 6);
@@ -723,7 +734,7 @@ export function measureInk(c: CanvasRenderingContext2D) {
     widths = new Map();
     settings.refresh();
     if (!emptied) return;
-    state = [0, 0, 0, 0];
+    state = [0, 0, 0, 0, 0];
     kept = [];
     turn(PLAIN);
     settings.reset();
@@ -744,14 +755,15 @@ export function measureInk(c: CanvasRenderingContext2D) {
     end(
       width: number,
       height: number,
+      transparent = false,
     ): { ink?: Rect; changed: Rect[]; bands?: Rect[] } {
       const full = { x: 0, y: 0, w: width, h: height };
       const area = whole ? full : pixels(all, width, height);
       const old = before;
       const changed =
-        whole || !old
+        whole || (!old && !(transparent && area))
           ? [full]
-          : differing(old, 0, old.length, width, height, loose);
+          : differing(old ?? now, 0, old?.length ?? 0, width, height, loose);
       const bands = whole ? undefined : bandsOf(now, width, height);
       const last = now;
       before = whole ? undefined : last;

@@ -713,7 +713,7 @@ export async function visibilityLeakSmoke(options: {
       ...{ kind: "type", x: localX, y: localY, heightM: 1 },
     });
     await chat("say", "nearby");
-    await chat("ship", "aboard");
+    await chat("ship", "aboard {skill:brace}");
     await chat("radio", "calling");
     await wait(
       () => [...spy.db.ownChat.iter()].some((r) => r.channel === "radio"),
@@ -747,7 +747,7 @@ export async function visibilityLeakSmoke(options: {
       body: "",
       replyTo: "",
     });
-    await chat("radio", "ignored");
+    await chat("radio", "ignored {skill:brace}");
     await chat(
       "whisper",
       "ignored",
@@ -757,7 +757,14 @@ export async function visibilityLeakSmoke(options: {
       () => [...spy.db.ownChat.iter()].some((r) => r.channel === "system"),
       "ignore set",
     );
-    assert(![...spy.db.ownChat.iter()].some((r) => r.body === "ignored"));
+    assert(
+      ![...spy.db.ownChat.iter()].some((r) => r.body.startsWith("ignored")),
+    );
+    assert.equal(
+      spy.db.ownChatLinks.count(),
+      0n,
+      "private and ignored links stay private",
+    );
     // A private attack report predates login. The observer is subscribed to
     // every view. Removing ownership must end delivery even with the report left.
     const write = (query: string) =>
