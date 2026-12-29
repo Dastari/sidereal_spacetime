@@ -3209,6 +3209,13 @@ async function buildWorld(
     ...(state.crewmates ?? []).map((c) => ({ x: c.localX, y: c.localY })),
   ];
   const arrivals = createRosterArrivals();
+  const arrivingBody = () => ({
+    root: avatar,
+    marker,
+    seated: state.seated,
+    seatContact: state.seatContact,
+    crouched: state.crouched,
+  });
   let firstFrame = true;
   const pipelineHistory = visiblePipelines(scene, () =>
     firstFrame || options.isPresentationSuspended?.() || scene.isDisposed
@@ -4133,9 +4140,22 @@ async function buildWorld(
         );
       }
       if (crew && !crew.root.isDisposed()) {
-        const worn = crew.root.getChildMeshes().filter(inPicture);
+        const bodyMeshes = crew.root.getChildMeshes();
+        const worn = bodyMeshes.filter(inPicture);
         worldPipelinePrewarm.enqueue(worn, "ship-bank");
         worldPipelinePrewarm.enqueueShadowCasters(worn, "ship-bank");
+        if (
+          firstFrame &&
+          options.isCoverShown?.() &&
+          avatar.isEnabled() &&
+          !state.dead &&
+          !state.reducedMotion &&
+          !state.reducedFlash
+        ) {
+          const landing = arrivals.prepareOwn(arrivingBody());
+          worldPipelinePrewarm.enqueue(landing.column, "first-view");
+          if (!landing.fixed) worldPipelinePrewarm.enqueueArrival(bodyMeshes);
+        }
       }
       for (const pose of state.stations ?? []) {
         if (stationExteriors.assembling(pose.id)) continue;
@@ -4992,16 +5012,7 @@ async function buildWorld(
         arrivals.draw(
           frameStarted,
           (id) => {
-            if (!id)
-              return crew && !state.dead
-                ? {
-                    root: avatar,
-                    marker,
-                    seated: state.seated,
-                    seatContact: state.seatContact,
-                    crouched: state.crouched,
-                  }
-                : undefined;
+            if (!id) return crew && !state.dead ? arrivingBody() : undefined;
             const mate =
               state.crewmates?.find((person) => person.id === id) ??
               state.stationPeople?.find((person) => person.id === id);

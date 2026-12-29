@@ -63,15 +63,45 @@ interface Flight {
 export function createRosterArrivals() {
   const live = new Map<string, Flight>();
   let ownDeckY: number | undefined;
+  let prepared:
+    | {
+        root: TransformNode;
+        volume: ReturnType<typeof arrivalVolume>;
+        beam: ReturnType<typeof createEntryBeam>;
+      }
+    | undefined;
+  const fits = (body: ArrivalBody, volume: ReturnType<typeof arrivalVolume>) =>
+    prepared?.root === body.root &&
+    !prepared.beam.column.isDisposed() &&
+    prepared.volume.base === volume.base &&
+    prepared.volume.height === volume.height &&
+    prepared.volume.fixed === volume.fixed;
+  const discardPrepared = () => {
+    prepared?.beam.dispose();
+    prepared = undefined;
+  };
   const seen = new Map<string, number>();
   const drop = (id: string) => {
     live.get(id)?.beam?.dispose();
     live.delete(id);
   };
   const clear = () => {
+    discardPrepared();
     for (const id of live.keys()) drop(id);
   };
   return {
+    /** Compile the real column under the loading cover. Its clock still
+     * starts at the first draw of the local arrival. */
+    prepareOwn(body: ArrivalBody) {
+      const volume = arrivalVolume(body);
+      if (!prepared || !fits(body, volume)) {
+        discardPrepared();
+        const beam = createEntryBeam(body.root, true, volume);
+        beam.column.setEnabled(false);
+        prepared = { root: body.root, volume, beam };
+      }
+      return { column: prepared.beam.column, fixed: volume.fixed };
+    },
     own() {
       drop("");
       live.set("", { key: "" });
@@ -134,6 +164,13 @@ export function createRosterArrivals() {
         }
         flight.root = body.root;
         flight.volume = volume;
+        if (!id && !flight.beam && prepared) {
+          if (fits(body, volume)) {
+            flight.beam = prepared.beam;
+            prepared = undefined;
+            flight.beam.column.setEnabled(true);
+          } else discardPrepared();
+        }
         flight.beam ??= createEntryBeam(body.root, true, volume);
         if (!id) ownDeckY = body.root.position.y;
         try {

@@ -188,6 +188,7 @@ export function createEntryBeam(
     material.dispose();
   }
   return {
+    column,
     dispose,
     /** Hold the last picture only once the full departure has been drawn. */
     get departed() {
