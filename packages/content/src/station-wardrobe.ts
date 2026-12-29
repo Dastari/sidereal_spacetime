@@ -265,6 +265,28 @@ const PORT = {
     ],
     worn(1, 2),
   ),
+  "port-guard-pier": outfit(
+    "Port guard: patched dock coat",
+    [
+      ["uniform-dockhand-common", { s: SOOT, m: RED }],
+      ["armor-chest-picket-common", { p: SOOT, s: RUST, d: TAR }],
+      ["wear-legs-dockhand-common", { s: LEATHER }],
+      ["wear-boots-garrison-common", { s: ASH, d: TAR }],
+      ["wear-hat-dockhand-common", { p: RUST }],
+      ...HOUSE,
+    ],
+    worn(0.8, 2),
+  ),
+  "port-lookout": outfit(
+    "Port: saffron vest and field trousers",
+    [
+      ["uniform-garrison-common", { p: SOOT, s: LEATHER }],
+      ["wear-chest-dockhand-common", { p: OCHRE, s: RUST, m: ASH }],
+      ["wear-legs-dockhand-common", { s: SOOT }],
+      ["wear-boots-dockhand-common", { s: LEATHER, d: TAR }],
+    ],
+    worn(0.7, 3),
+  ),
   "port-guard-plate": outfit(
     "Port guard: half a breastplate",
     [
@@ -1016,6 +1038,8 @@ const OF_PERSON: Readonly<
   "nelcynda.visitor-quay": ["civilian_f", "port-hood"],
   "nelcynda.heavy-1": ["mechanic", "port-guard-jacket"],
   "nelcynda.heavy-2": ["engineer", "port-guard-vest"],
+  "nelcynda.heavy-pier": ["mechanic", "port-guard-pier"],
+  "nelcynda.pier-desk": ["mechanic", "port-lookout"],
   "nelcynda.heavy-row": ["engineer", "port-guard-plate"],
   "nelcynda.bar-hand": ["civilian", "port-bar"],
   "nelcynda.board-hand": ["civilian", "port-bookmaker"],

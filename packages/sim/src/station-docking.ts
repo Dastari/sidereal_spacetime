@@ -548,6 +548,17 @@ export function berthOffers(
   });
 }
 
+/** Largest class a pilot can walk ashore from. */
+export function largestBerthClass(plan: StationPlan) {
+  let largest: ShipClass | undefined;
+  for (const { kind, maxClass } of plan.berths) {
+    if (kind === "eva" || kind === "cargo") continue;
+    if (!largest || CLASS_RANK[maxClass] > CLASS_RANK[largest])
+      largest = maxClass;
+  }
+  return largest;
+}
+
 /** Why the station cannot take this ship at the berth it asks for, or at any, and which ones would do.
  * Undefined: it can, now or later. */
 export function berthRefusal(
@@ -570,10 +581,7 @@ export function berthRefusal(
     const names = fit.slice(0, 3).map(({ berthId }) => berthId);
     return `${wanted}: ${asked!.note}. Dock at ${names.join(" or ")}`;
   }
-  const largest = shipBerths(plan)
-    .filter(({ kind }) => kind !== "cargo")
-    .map(({ maxClass }) => maxClass)
-    .reduce<ShipClass>((a, b) => (CLASS_RANK[b] > CLASS_RANK[a] ? b : a), "XS");
+  const largest = largestBerthClass(plan) ?? "XS";
   return CLASS_RANK[ship.shipClass] > CLASS_RANK[largest]
     ? `Your ship is too large to dock here. It is class ${ship.shipClass}, and the berths take up to ${largest}`
     : "No berth here has room for a ship of this shape";

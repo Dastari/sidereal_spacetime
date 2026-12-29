@@ -34,6 +34,33 @@ export const CAMERA_LENS_M = 2.7;
 export const STATION_CAMERAS: Readonly<
   Record<string, { planRevision: number; cameras: readonly StationCamera[] }>
 > = {
+  nelcynda: {
+    planRevision: 3,
+    cameras: [
+      {
+        id: "pier-eva",
+        wing: "core",
+        deck: 2,
+        room: "pier",
+        at: [54.82, 87],
+        wallDeg: 270,
+        lookDeg: 285,
+        swingDeg: 12,
+        periodMs: 9600,
+      },
+      {
+        id: "pier-collar",
+        wing: "core",
+        deck: 2,
+        room: "pier",
+        at: [51, 90.82],
+        wallDeg: 180,
+        lookDeg: 165,
+        swingDeg: 12,
+        periodMs: 8500,
+      },
+    ],
+  },
   keystone: list as unknown as {
     planRevision: number;
     cameras: StationCamera[];
@@ -47,6 +74,7 @@ export const stationCameras = (
   if (!Object.hasOwn(STATION_CAMERAS, planId)) return [];
   const entry = STATION_CAMERAS[planId]!;
   const fallback = baseRevision ?? stationBaseRevisionFor(planId, planRevision);
+  if (planId === "nelcynda" && (fallback ?? planRevision) === 2) return [];
   // An older plan that no longer ships loads as the one that does, and so do its cameras.
   return (fallback ?? planRevision) <= entry.planRevision ? entry.cameras : [];
 };

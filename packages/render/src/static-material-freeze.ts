@@ -688,6 +688,14 @@ function createWebGpuFrozenPbrBinder(scene: Scene) {
           }
         }
         const idx = uboRaw._slotByOwner.get(dc) ?? -1;
+        if (idx >= 0 && uboRaw._slotFrameId[idx] === engine.frameId) {
+          // Babylon's _updateOwnerKeyed diverts a second changed flush in the
+          // same engine frame to a temporary slot, leaving owned slot `idx`
+          // with the first draw's bytes. Discard the cached stamp so the next
+          // frame runs stock bind and refreshes the owned slot.
+          slotCache.delete(dc);
+          return;
+        }
         const slotBuf = idx >= 0 ? uboRaw._buffers[idx]?.[0] : null;
         let rec = slotCache.get(dc);
         if (!rec) {

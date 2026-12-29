@@ -6,7 +6,7 @@
  *
  * They only look the part: what the station's guards see, warn and shoot at is
  * decided by its cameras and drones (#799). A plan can give somebody eyes and
- * ears for them (`watches`, #876). Of those who ship with the game only the heavies in the hall of the port have
+ * ears for them (`watches`, #876). Of those who ship with the game only the heavies in the port have
  * them.
  */
 import nelcynda from "./station-nelcynda-people.v1.json";
@@ -477,12 +477,40 @@ const TUMBE: readonly Omit<StationPost, "planId">[] = [
     place: stands(32.7, 8.3, 180),
   },
 ];
+const PIER_POSTS: StationPost[] = [
+  {
+    planId: "nelcynda",
+    id: "heavy-pier",
+    trade: "watch",
+    role: "House heavy",
+    bodyType: "male",
+    manner: "dry",
+    hair: ["hair.crop", "#8A8D93"],
+    clothes: MECHANIC,
+    reaction: "wary",
+    place: { deck: 2, at: [44, 80], faceDeg: -45 },
+    watches: { seesM: 14, angleDeg: 145, hearsM: 14 },
+  },
+  {
+    planId: "nelcynda",
+    id: "pier-desk",
+    trade: "dock",
+    role: "Pier lookout",
+    bodyType: "male",
+    manner: "brisk",
+    hair: ["hair.short_side", "#1F1B1E"],
+    clothes: MECHANIC,
+    place: { seat: "pier/chair.desk-1/1" },
+    cameraDesk: true,
+  },
+];
 export const STATION_POSTS: readonly StationPost[] = [
   ...KEYSTONE.map((post) => ({ planId: "keystone", ...post })),
   ...TUMBE.map((post) => ({ planId: "tumbe", ...post })),
   ...(nelcynda.posts as unknown as Omit<StationPost, "planId">[]).map(
     (post) => ({ planId: "nelcynda", ...post }),
   ),
+  ...PIER_POSTS,
 ].map(({ planId, ...post }) => {
   const known = VISITOR_ROUNDS.find(
     (round) => round.planId === planId && round.postId === post.id,
@@ -491,6 +519,14 @@ export const STATION_POSTS: readonly StationPost[] = [
   const { planId: _plan, postId: _post, ...round } = known;
   return { planId, ...post, round };
 });
+/** The earlier layout has no pier, chair or monitors for these two posts. */
+export const NELCYNDA_PEOPLE_V2: StationPeople = {
+  posts: STATION_POSTS.filter(
+    (post) =>
+      post.planId === "nelcynda" && !PIER_POSTS.some((p) => p.id === post.id),
+  ),
+  keepers: [],
+};
 const SHIPPED = new Map<string, StationPeople>();
 /** The people of a plan: its own list, or the one that ships with the game. */
 export function stationPeople({
