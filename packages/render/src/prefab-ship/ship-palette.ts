@@ -83,6 +83,12 @@ export function tintShipPaint(
   mesh: Mesh,
   colour: (name: string, piece?: string) => readonly number[] | undefined,
 ) {
+  const surface = mesh.metadata?.surface as
+    { ship: { tint(m: Mesh, c: typeof colour): void } } | undefined;
+  if (surface) {
+    surface.ship.tint(mesh, colour);
+    return true;
+  }
   const spans = mesh.metadata?.paintSpans as PaintSpan[] | undefined;
   if (!spans) return false;
   const count = mesh.getTotalVertices(),

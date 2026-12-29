@@ -1,6 +1,7 @@
 import { shieldReadings, type ShieldBank } from "../shield-motion";
 import type { MachineSignals } from "../machine-state";
 import { shipCovers } from "../machine-damage";
+import { surfaceOf } from "../surface/open-surfaces";
 import { offLamps } from "./off-lamps";
 import { pressureLights } from "./pressure-light";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
@@ -108,6 +109,8 @@ export function shipSystems(
     }
   >();
   const meshes = root.getChildMeshes();
+  /** Its solid parts in the one material (#2969): a damaged device shows it on its own skin, a repaired one is clean. */
+  const skins = new Set(meshes.flatMap((m) => surfaceOf(m)?.ship ?? []));
   const warning = pressureLights(meshes);
   const shield = shieldReadings(meshes, controls);
   const discrete: AbstractMesh[] = [];
@@ -180,6 +183,7 @@ export function shipSystems(
     }
     if (shown && (damage.size || covers))
       (covers ??= shipCovers(meshes, onCover, told)).update(damage);
+    if (shown) for (const skin of skins) skin.damage(damage);
     told ||= !!state?.damage;
     controls.mountFaults = faults;
     const out = new Set<string>();

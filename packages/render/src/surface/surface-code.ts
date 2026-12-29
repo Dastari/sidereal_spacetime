@@ -6,6 +6,7 @@
  * Everything is worked out in metres of the object that carries the mesh, so nothing swims when a ship
  * flies, and slopes are added as gradients on the surface, so no tangents and no seams are needed.
  */
+import { FAR_BORDER } from "./piece-faces";
 import { layerOf } from "./relief-layers";
 
 const n = (x: number) => (Number.isInteger(x) ? x + ".0" : String(x));
@@ -16,7 +17,7 @@ export const SURFACE_VARYINGS = [
   "vSurfPlace", // place in the object, edge
   "vSurfNormal", // direction in the object, part row
   "vSurfKeys", // material, colour one, colour two, paint row
-  "vSurfPlate", // the flat plate this pixel lies on, in its two directions
+  "vSurfPlate", // how far to the four borders of the flat plate this pixel lies on
   "vSurfX", // the object's x direction in the world
   "vSurfY",
 ] as const;
@@ -64,16 +65,18 @@ FN F surfStep(F low, F high, F x) { F t=clamp((x-low)/(high-low),0.0,1.0); retur
  * stay where they are while somebody walks by. 1 is the brightness of the lamps. */
 FN F surfRoom(V3 r, V3 p, F tall, F rough) {
   F soft=0.06+rough*0.9;
-  F room=mix(0.05,0.42,surfStep(-0.55-soft,soft*0.7,r.y))*(1.0-0.35*surfStep(0.2,1.0,r.y));
+  // On a rod or a hinge the whole room lies within a few pixels: there it is one calm grey instead of stripes.
+  F quick=surfStep(0.05,0.35,length(DDX(r))+length(DDY(r)));
+  F room=mix(0.12,0.42,surfStep(-0.55-soft,soft*0.7,r.y))*(1.0-0.35*surfStep(0.2,1.0,r.y));
   // The wall across the room has panels and posts, so that a flat plate is never one flat grey.
   F panel=fract((p.x+p.z+(r.x+r.z)*2.2+r.y*0.7)*0.8);
-  room=room*mix(1.0,0.45+1.2*surfStep(0.0,0.5+soft*0.3,min(panel,1.0-panel)*1.6),clamp(1.35-rough,0.0,1.0));
+  room=room*mix(1.0,0.45+1.2*surfStep(0.0,0.5+soft*0.3,min(panel,1.0-panel)*1.6),clamp(1.35-rough,0.0,1.0)*(1.0-0.85*quick));
   F rise=max(r.y,0.12);
   F far=clamp((2.4-tall)/rise,0.0,9.0);
   F along=(p.z+r.z*far)/1.7;
   F strip=abs(along-floor(along)-0.5)*1.7;
-  F lamp=1.0-surfStep(0.1,0.14+rough*1.3,strip);
-  return room+lamp*surfStep(0.02,0.3+rough,r.y)*mix(1.5,0.35,surfStep(0.1,0.6,rough));
+  F lamp=mix(1.0-surfStep(0.1,0.14+rough*1.3,strip),0.3,quick);
+  return room+lamp*surfStep(0.02,0.3+rough,r.y)*mix(0.55,0.3,surfStep(0.1,0.6,rough));
 }
 `;
 
@@ -88,6 +91,20 @@ export const BEFORE_LIGHTS = `
   V4 state=FETCH(surfaceState,part*2,0); V4 state2=FETCH(surfaceState,part*2+1,0);
   V3 first=FETCH(surfacePalette,INT(IN(vSurfKeys).y+0.5),paint).rgb;
   V3 second=FETCH(surfacePalette,INT(IN(vSurfKeys).z+0.5),paint).rgb;
+#ifdef SURFACE_SKIN
+  // Layered floors and walls bring their paint in the corners and their seams, rivets and marks in two pictures of
+  // their own (structure/skin.ts), and both are in the colour, the direction and the roughness by now.
+  F skinDim=1.0;
+#ifdef CABIN_BOUNCE
+  skinDim=max(abs(IN(vCabinLight).a),0.02);
+#endif
+  V3 skinBefore=surfaceAlbedo;
+  first=surfaceAlbedo/skinDim;
+  // The pile of a carpet is as bright as its paint on the whole; grips are a little paler than their plate.
+  F pile=step(1.5,kind.z);
+  second=first*mix(1.14,0.9,pile)+V3(0.004,0.004,0.004);
+  first=first*mix(1.0,1.16,pile);
+#endif
 
   V3 p=IN(vSurfPlace).xyz; F edge=IN(vSurfPlace).w;
   V3 nObj=normalize(IN(vSurfNormal).xyz);
@@ -99,19 +116,25 @@ export const BEFORE_LIGHTS = `
   F axis2=surfAxis(b); F side=surfPart(b,axis2);
   F blend=0.5*(1.0-surfStep(0.0,0.35,facing-side));
 
-  V2 m=surfPlane(p,axis); V2 dmx=DDX(m); V2 dmy=DDY(m);
-  V2 m2=surfPlane(p,axis2); V2 dm2x=DDX(m2); V2 dm2y=DDY(m2);
+  // How big a pixel is comes from the place itself: on a bevel the direction of the picture changes between two pixels.
+  V3 px=DDX(p); V3 py=DDY(p);
+  V2 m=surfPlane(p,axis); V2 dmx=surfPlane(px,axis); V2 dmy=surfPlane(py,axis);
+  V2 m2=surfPlane(p,axis2); V2 dm2x=surfPlane(px,axis2); V2 dm2y=surfPlane(py,axis2);
   F away=length(scenePosition-IN(vPositionW));
   F upward=nObj.y; F wall=1.0-surfStep(0.35,0.75,abs(nObj.y));
 
   // How far to the border of this plate. A bevel is all border.
-  V4 plate=IN(vSurfPlate);
-  F border=min(min(m.x-plate.x,plate.z-m.x),min(m.y-plate.y,plate.w-m.y));
+  V4 plate=IN(vSurfPlate)*FAR_BORDER;
+  F border=min(min(plate.x,plate.z),min(plate.y,plate.w));
   F rim=max(edge,1.0-surfStep(0.004,0.02,border));
 
   // Fine relief. Patterns stop at the edge of the flat plate; grain goes round it.
   F density=build.z; F patterned=kind.y; F depth=kind.x; F strength=build.w;
   F relief=mix(1.0,flatFace*surfStep(0.0,0.012,border),patterned);
+#ifdef SURFACE_SKIN
+  // No grips across a seam, a hatch or a vent.
+  relief=relief*mix(1.0,surfStep(0.985,0.998,dot(skinFlat,normalW)),patterned);
+#endif
   V2 uv=m*density; V2 ux=dmx*density; V2 uy=dmy*density;
   F shadeDeep=1.0; F height=0.5;
 #ifdef SURFACE_PARALLAX
@@ -158,6 +181,12 @@ export const BEFORE_LIGHTS = `
   else { if (kind.z>0.5) { base=mix(first,second,surfStep(0.4,0.65,height)*relief); } }
   F metal=look.x; F rough=clamp(look.y*(1.0+gloss*0.22),0.04,1.0); F f0=look.z;
   F studio=build.x; F glint=build.y;
+#ifdef SURFACE_SKIN
+  // Large plates stay calm, or they would show the lamps of the studio instead of their colour.
+  F painted=1.0-step(0.5,look.x);
+  rough=mix(rough,clamp(skinRough*(1.0+gloss*0.22),0.04,1.0),painted);
+  studio=mix(studio,SKIN_STUDIO,painted); glint=mix(glint,SKIN_GLINT,painted);
+#endif
 
   V4 masks=surfMap(m*0.45,${layer("masks")},dmx*0.45,dmy*0.45);
   // Hardly there: no two plates are quite the same.
@@ -166,6 +195,7 @@ export const BEFORE_LIGHTS = `
   // Things look as their part does (damage of a ship) or as their place does (drawn by whoever laid it out).
   V4 home=FETCH(surfacePalette,PLACE_A,paint); V4 home2=FETCH(surfacePalette,PLACE_B,paint);
   F tall=p.y-home2.x;
+#ifndef SURFACE_SKIN
   if (home.w>0.5) {
     V2 spot=(p.xz-home.xy)*home.z;
     F page=FLOAT(paint); V2 still=V2(0.0,0.0);
@@ -173,6 +203,7 @@ export const BEFORE_LIGHTS = `
     state=V4(max(state.x,drawn.r),max(state.y,drawn.g),max(state.z,drawn.b),state.w);
     state2.z=max(state2.z,drawn.a);
   }
+#endif
   F aged=max(max(max(state.x,state.y),max(state.z,state.w)),max(max(state2.x,state2.y),state2.z));
   F relieved=0.0; F water=0.0;
   V3 weather=V3(0.0,0.0,0.0);
@@ -217,28 +248,42 @@ export const BEFORE_LIGHTS = `
     // Feet polish the high parts of a grip plate first.
     F polished=raised*surfStep(0.3,0.9,used*mix(0.45,1.0,busy)*1.5)*(0.55+0.45*masks.g);
 
-    // A blow: dent, torn skin, gouges and cracks sit in one place and come one after the other.
-    F torn=0.0; F crack=0.0;
+    // A hit has one middle: a hole, dark bare steel, a bright torn rim, gouges that run away from it and a
+    // scorched ring. The harder the part was hit, the more of them there are and the larger they get.
+    F torn=0.0; F lip=0.0; F hole=0.0; F scorch=0.0; F crack=0.0;
     if (broken>0.001) {
       V4 blow=surfMap(m*0.75+own,${layer("damage")},dmx*0.75,dmy*0.75);
-      // Fewer and weaker away from where it was hit hardest.
-      F limit=1.0-broken*mix(0.5,1.0,surfStep(0.4,0.62,wide*0.6+masks.r*0.4));
-      torn=surfStep(limit*0.9,limit*0.9+0.16,blow.b)*min(broken*4.0,1.0);
-      F felt=surfStep(0.0,0.5,broken);
-      weather=weather+surfLift(surfSlope(blow)*(1.3*felt*ages.z*(1.0-0.5*surfStep(0.6,0.95,upward))),axis);
-      crack=surfStep(limit*0.8+0.02,limit*0.8+0.3,blow.a)*ages.w;
+      F limit=1.0-broken*mix(0.3,0.52,surfStep(0.35,0.65,wide*0.6+masks.r*0.4));
+      // Never the same outline twice: the paint breaks where it is weak.
+      F into=blow.b-limit+(chips.a-0.5)*0.09+(masks.g-0.5)*0.07; F fuzzy=0.008+3.0*(length(dmx)+length(dmy));
+      torn=surfStep(0.0-fuzzy,fuzzy,into);
+      // The rim is bent up on some sides only. Cloth and carpet have none, they char.
+      F soft=surfStep(0.4,0.7,takes.x);
+      lip=torn*(1.0-surfStep(0.01,0.04+fuzzy,into))*surfStep(0.3,0.62,marks.b*0.5+chips.g*0.5)*(1.0-soft);
+      hole=max(surfStep(0.27,0.3+fuzzy,into)*mix(0.35,1.0,wall),torn*soft*0.8);
+      scorch=surfStep(-0.3,-0.03,into+(masks.g-0.5)*0.16)*(1.0-torn);
+      F felt=surfStep(-0.4,0.0,into);
+      weather=weather+surfLift(surfSlope(blow)*(1.5*felt*ages.z*(1.0-soft)),axis);
+      crack=surfStep(0.35,0.6,blow.a-max(limit-0.42,0.0)*1.4)*(1.0-torn)*(1.0-soft);
       // The blast lifts the paint of the edges near it too.
-      F split=broken*rim*0.3; torn=max(torn,surfStep(1.0-split,1.0-split+0.05,chips.a));
+      F split=broken*rim*0.12; flake=max(flake,surfStep(1.0-split,1.0-split+0.05,chips.a));
     }
-    F bare=clamp(flake+polished+scratch*0.6+torn,0.0,1.0);
+    F bare=clamp(flake+polished+scratch*0.6+torn+crack*0.8,0.0,1.0);
     base=mix(base,mix(base*0.86,V3(0.36,0.35,0.33),hasMetal*0.7),clamp(fringe,0.0,1.0)*step(metal,0.5));
     base=mix(base,below,bare);
     metal=mix(metal,under.w,bare*hasMetal);
     rough=mix(rough,more.x+(masks.g-0.5)*0.16,bare);
     f0=mix(f0,0.04,bare*hasMetal);
     glint=mix(glint,0.4,bare*hasMetal); studio=mix(studio,0.75,bare*hasMetal);
-    relieved=relieved-0.0011*max(flake,torn)*step(metal-0.2,under.w)-0.0005*scratch;
-    base=mix(base,base*0.12,crack); rough=mix(rough,0.8,crack); relieved=relieved-0.002*crack;
+    relieved=relieved-0.0011*flake*step(metal-0.2,under.w)-0.0005*scratch;
+    // Steel that a shot went through is dark and rough; only the torn rim is bright.
+    base=mix(base,mix(base*0.3,V3(0.095,0.094,0.098),hasMetal),torn);
+    rough=mix(rough,0.6,torn);
+    base=mix(base,base*0.4,crack); relieved=relieved-0.0015*crack;
+    base=mix(base,mix(first*1.2+V3(0.05,0.05,0.05),V3(0.62,0.62,0.64),hasMetal),lip*0.9); rough=mix(rough,0.3,lip);
+    relieved=relieved+0.0018*lip;
+    base=mix(base,V3(0.006,0.006,0.007),hole); metal=metal*(1.0-hole); rough=mix(rough,0.95,hole);
+    base=mix(base,base*0.16+V3(0.006,0.005,0.005),scorch*0.9*(1.0-0.75*crack)); rough=mix(rough,0.85,scorch);
 
     // Soot of shots and fire.
     F soot=surfStep(1.0-0.8*state2.x*takes.y,1.55-0.8*state2.x*takes.y,wide*0.72+masks.r*0.16+masks.g*0.12);
@@ -250,7 +295,7 @@ export const BEFORE_LIGHTS = `
       V4 crust=surfMap(m*1.7+own,${layer("rust")},dmx*1.7,dmy*1.7);
       F eaten=clamp(damp*(0.10+0.5*rim+0.3*beside*masks.r+0.75*bare+0.35*(1.0-height)*relief*step(0.0001,depth)),0.0,0.95);
       F red=surfStep(1.0-eaten,1.12-eaten,crust.b*0.6+masks.r*0.4);
-      F below2=surfStep(0.0,0.05,plate.w-m.y)*(1.0-surfStep(0.15,1.1,plate.w-m.y));
+      F below2=surfStep(0.0,0.05,plate.w)*(1.0-surfStep(0.15,1.1,plate.w));
       F run=surfStep(1.0-damp*0.6,1.25-damp*0.6,masks.b)*wall*below2;
       base=mix(base,base*V3(0.72,0.42,0.24),run*0.75*(1.0-red));
       V3 oxide=mix(V3(0.055,0.021,0.011),V3(0.30,0.095,0.025),surfStep(0.15,0.9,crust.a*0.65+crust.b*0.35));
@@ -316,6 +361,12 @@ export const BEFORE_LIGHTS = `
   surfShade=clamp(1.0+dot(bentN-smoothN,V3(0.5,0.62,-0.38))*0.85,0.35,1.5)*shadeDeep;
   normalW=bentN;
   surfaceAlbedo=max(base,V3(0.0,0.0,0.0));
+#ifdef SURFACE_SKIN
+  surfaceAlbedo=surfaceAlbedo*skinDim;
+#ifdef CABIN_BOUNCE
+  cabinDiffuse=cabinDiffuse*surfaceAlbedo/max(skinBefore,V3(0.0001,0.0001,0.0001));
+#endif
+#endif
   surfMetal=clamp(metal,0.0,1.0); surfRough=clamp(rough,0.035,1.0); surfF0=f0; surfIor=look.w;
   V3 eyeW=viewDirectionW; V3 back=bentN*(2.0*dot(bentN,eyeW))-eyeW;
   F gleam=surfRoom(V3(dot(back,xW),dot(back,yW),dot(back,zW)),p,tall,surfRough);
@@ -372,6 +423,7 @@ export function surfaceCode(source: string, gpu: boolean) {
       )
       .replace(/DDX\(/g, gpu ? "dpdx(" : "dFdx(")
       .replace(/DDY\(/g, gpu ? "dpdy(" : "dFdy(")
+      .replace(/FAR_BORDER/g, n(FAR_BORDER))
       .replace(/PLACE_A/g, "254")
       .replace(/PLACE_B/g, "255")
       .replace(/INT\(/g, gpu ? "i32(" : "int(")

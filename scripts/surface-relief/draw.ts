@@ -150,78 +150,83 @@ function strokesOf(
     }),
   );
 }
-/** Places where something struck: a dent with a lip, gouges that fly off from it, chips around it and cracks
- * out of its middle. All of one blow belongs together. Stronger blows have higher numbers, so that a
- * rising limit shows one after the other. */
-function blows(n: number, seed: number, keep: number) {
-  const list: {
-    x: number;
-    y: number;
-    big: number;
-    rays: Line[];
-    splits: Line[];
-  }[] = [];
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      if (dice(i, j, seed) > keep) continue;
-      const big = 0.35 + 0.65 * dice(i, j, seed + 1),
-        x = (i + 0.5 + (dice(i, j, seed + 2) - 0.5) * 0.7) / n,
-        y = (j + 0.5 + (dice(i, j, seed + 3) - 0.5) * 0.7) / n,
-        way = TAU * dice(i, j, seed + 4),
-        ray = (k: number, spread: number, from: number, long: number) => {
-          const turn = way + (dice(k, i + 9 * j, seed + 5) - 0.5) * spread,
-            reach =
-              (long * big * (0.4 + 0.6 * dice(k, i + 9 * j, seed + 6))) / n;
+/** Hits: each one has one middle. Three pictures: the height (a bowl with a lip), how far inside the hit a
+ * point lies, and the gouges that run away from the middle. The second one falls from the middle outwards and is
+ * higher for hard hits, so the shader can say with one falling limit which hits are there and how large they are,
+ * and finds the hole, the bare steel, the torn rim and the scorched ring in it. */
+function blows(n: number, seed: number, sizes: readonly number[]) {
+  const list = sizes.map((big, k) => {
+      const points = 9 + Math.floor(5 * dice(k, 3, seed)),
+        way = TAU * dice(k, 4, seed);
+      return {
+        // Spread over a grid with one free place in between, so that no two lie on each other.
+        x: ((k * 2) % n) / n + (0.3 + 0.4 * dice(k, 1, seed)) / n,
+        y:
+          (Math.floor((k * 2) / n) % n) / n +
+          (0.3 + 0.4 * dice(k, 2, seed)) / n,
+        ...{ big, points, k },
+        rays: Array.from({ length: 4 + Math.round(5 * big) }, (_, i) => {
+          // Most of them follow the shot.
+          const turn = way + (dice(i, k, seed + 5) - 0.5) * (i % 4 ? 1.5 : TAU);
           return {
-            ...{ dx: Math.cos(turn), dy: Math.sin(turn), reach },
-            x: x + Math.cos(turn) * (reach + (from * big) / n),
-            y: y + Math.sin(turn) * (reach + (from * big) / n),
-            wide: 0.0032 + 0.002 * dice(k, i, seed + 7),
-            deep: 0.5 + 0.5 * dice(k, j, seed + 8),
+            ...{ dx: Math.cos(turn), dy: Math.sin(turn) },
+            long: big * (0.09 + 0.13 * dice(i, k, seed + 6)),
+            wide: 0.0035 + 0.0035 * dice(i, k, seed + 7),
           };
-        };
-      list.push({
-        ...{ x, y, big },
-        // Most gouges run on in the direction of the blow.
-        rays: Array.from({ length: 7 }, (_, k) =>
-          ray(k, k < 5 ? 0.9 : TAU, 0.05, 0.2),
-        ),
-        splits: Array.from({ length: 6 }, (_, k) =>
-          ray(k + 20, 2 * TAU, 0, 0.24),
-        ),
-      });
-    }
-  const rough = cloud(22, 3, seed + 11),
-    bend = cloud(9, 2, seed + 12);
+        }),
+      };
+    }),
+    rough = cloud(40, 3, seed + 11);
+  /** The torn rim: sharp points of different length, 1 in the middle. */
+  const rim = (k: number, points: number, turn: number) => {
+    const at = (turn / TAU + 0.5) * points,
+      i = Math.floor(at),
+      t = at - i,
+      out = (j: number) => dice(j % points, k, seed + 9),
+      base = (j: number) => dice(j % points, k, seed + 8);
+    return (
+      0.86 +
+      0.42 * out(i) * (t < 0.5 ? t * 2 : 2 - t * 2) +
+      0.24 * (base(i) * (1 - t) + base(i + 1) * t - 0.5)
+    );
+  };
   return (u: number, v: number) => {
     let height = 0.7,
-      torn = 0,
-      split = 0;
+      inside = 0,
+      gouge = 0;
     for (const b of list) {
       const x = near(u - b.x),
         y = near(v - b.y),
-        d = ((Math.hypot(x, y) * n) / b.big) * (1 + 1.1 * (bend(u, v) - 0.5));
-      if (d > 0.62) continue;
+        reach = Math.hypot(x, y),
+        // `big` 1 is a hit with a hole of ten centimetres.
+        size = 0.055 * b.big + 0.012,
+        d =
+          // The hole in the middle is round, the rim is torn.
+          reach /
+            size /
+            (1 +
+              (rim(b.k, b.points, Math.atan2(y, x)) - 1) *
+                Math.min(1, reach / size)) +
+          0.34 * (rough(u, v) - 0.5);
+      if (reach > 0.32) continue;
+      const hard = 0.62 + 0.38 * b.big;
       height +=
         b.big *
-        (0.3 * Math.exp(-(((d - 0.2) / 0.045) ** 2)) -
-          0.7 * (1 - smooth(0.02, 0.2, d)));
-      const chip = smooth(
-        0.5,
-        0.62,
-        rough(u, v) + 0.3 * (1 - smooth(0.05, 0.3, d)) - 0.12,
+        (0.34 * Math.exp(-(((d - 1.02) / 0.2) ** 2)) -
+          0.75 * (1 - smooth(0.1, 0.95, d)));
+      inside = Math.max(
+        inside,
+        hard * (d < 1 ? 1 - 0.5 * d : 0.5 * Math.max(0, 1 - (d - 1) / 1.9)),
       );
-      torn = Math.max(
-        torn,
-        b.big *
-          Math.max(chip * (1 - smooth(0.2, 0.36, d)), strokes(b.rays)(u, v)),
-      );
-      split = Math.max(
-        split,
-        strokes(b.splits)(u + 0.006 * rough(v, u), v) * (0.5 + 0.5 * b.big),
-      );
+      for (const r of b.rays) {
+        const along = x * r.dx + y * r.dy - size * 0.8,
+          t = along / r.long;
+        if (t < 0 || t > 1) continue;
+        const off = Math.abs(x * r.dy - y * r.dx) / (r.wide * (1 - t) ** 0.7);
+        gouge = Math.max(gouge, hard * (1 - smooth(0.35, 1, off)));
+      }
     }
-    return [height, torn, split] as const;
+    return [height, inside, gouge] as const;
   };
 }
 
@@ -514,9 +519,9 @@ export function reliefLayers(size = 512) {
     even(fill((u, v) => chipCloud(u, v) + 0.22 * (flake(u, v)[2] - 0.5))),
   );
 
-  // r, g: slope of the dents; b: skin torn away; a: cracks. See `blows`.
+  // r, g: slope of the bowl and its lip; b: how far inside a hit; a: gouges. See `blows`.
   const damage = layerOf("damage"),
-    blow = blows(3, 211, 0.75),
+    blow = blows(3, 211, [1, 0.3, 0.55, 0.16, 0.4]),
     struck = [0, 1, 2].map(() => new Float32Array(size * size));
   for (let i = 0; i < size * size; i++)
     blow(
