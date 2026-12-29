@@ -200,6 +200,20 @@ export function logicDoorOpen(
   return s?.kind === "door" ? s.open : undefined;
 }
 
+/** Start of the current opening stroke, or zero for a door open from spawn. */
+export function logicDoorOpenSince(
+  db: Pick<ReadDb, "shipLogicState">,
+  binding: ShipPrefabBinding,
+  doorId: string,
+) {
+  const door = binding.logic?.doors.find((d) => d.doorId === doorId);
+  if (!door || !logicDoorOpen(db, binding, doorId)) return;
+  const row = db.shipLogicState.key.find(
+    stateKey(binding.shipId, door.deviceId),
+  );
+  return row?.instanceRevision === binding.revision ? row.updatedMicros : 0n;
+}
+
 /** Ids of the ship's exterior doors that are open now. */
 export function openExteriorDoors(
   db: Pick<ReadDb, "shipLogicState">,

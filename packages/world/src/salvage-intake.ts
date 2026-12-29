@@ -15,6 +15,10 @@ import {
 } from "@sidereal/sim/eva";
 import { inChamber, type LogicChamber } from "@sidereal/sim/ship-logic-model";
 import {
+  cargoContainerSpec,
+  cargoFootprintForRotation,
+} from "@sidereal/sim/cargo-containers";
+import {
   stationHullModel,
   stationChamberModels,
 } from "@sidereal/sim/station-hull";
@@ -40,6 +44,7 @@ import { shipMotionsIn, type ShipMotionRow } from "./ship-motion";
 import {
   logicDeviceState,
   logicDoorOpen,
+  logicDoorOpenSince,
   shipPrefabBinding,
   signalShipLogic,
   type ShipPrefabBinding,
@@ -91,13 +96,22 @@ const clearance = numberSetting(
   5,
 );
 const speed = numberSetting("speed", "Tow speed", "m/s", 24, 1, 100);
-const lift = numberSetting("lift", "Take hold and lift", "s", 0.45, 0.1, 5);
+const lift = numberSetting("lift", "Take hold and lift", "s", 0.8, 0.1, 5);
+// The rendered leaves take 0.7 s for a full stroke.
+const doorTravel = numberSetting(
+  "opening",
+  "Wait for cargo door leaves",
+  "s",
+  0.8,
+  0.7,
+  5,
+);
 const height = numberSetting("height", "Carrying height", "m", 1.2, 0.5, 1.5);
 const unload = numberSetting(
   "unload",
   "Cross threshold and set down",
   "s",
-  1.1,
+  1.8,
   0.4,
   10,
 );
@@ -164,12 +178,23 @@ function obstacles(
 
 function destination(ctx: Context, b: ShipPrefabBinding, salvageId: string) {
   const crate = receivingCrate(ctx, b.shipId, salvageId);
-  return receivingDoor(
+  const spec = crate && cargoContainerSpec(crate.sizeClass);
+  const size =
+    crate && spec && cargoFootprintForRotation(spec, crate.quarterTurns);
+  const target = receivingDoor(
     b.doc,
     b.eva,
     b.logic,
-    crate ? [crate.x + 0.5, crate.y + 0.5] : undefined,
+    crate && size
+      ? [crate.x + size.width / 2, crate.y + size.height / 2]
+      : undefined,
     b.catalog,
+  );
+  return (
+    target && {
+      ...target,
+      topM: crate && spec ? crate.baseZM + spec.heightM : 0,
+    }
   );
 }
 
@@ -381,10 +406,12 @@ export function advanceIntake(
       controllerId: string;
       way: { id: string; at: P2 }[];
       dest: P2;
+      topM: number;
+      delivering?: boolean;
     };
     const lock = logicDeviceState(ctx.db, b, transfer.controllerId);
     if (lock?.kind !== "airlock-controller") return "drop";
-    if (last.h > 0) {
+    if (!transfer.delivering) {
       if (now < route.endMicros)
         return lock.phase === "vacuum" ? "wait" : "drop";
       if (now - route.endMicros > micros(timeout())) return "drop";
@@ -399,19 +426,20 @@ export function advanceIntake(
       transfer.way.some((d) => logicDoorOpen(ctx.db, b, d.id) === false)
     )
       return "drop";
-    if (!last.h) return now >= route.endMicros ? "ready" : "wait";
+    if (transfer.delivering) return now >= route.endMicros ? "ready" : "wait";
     let s = Number(now - route.startMicros) / 1e6,
       from = xy(last);
     points.push(point(from, last.h, s));
     for (const to of [...transfer.way.map((d) => d.at), transfer.dest]) {
       s += distance(from, to) / speed();
-      points.push(point(to, last.h, s));
+      points.push(point(to, Math.max(last.h, transfer.topM), s));
       from = to;
     }
-    points.push(point(from, 0, s + lift()));
+    points.push(point(from, transfer.topM, s + lift()));
     ctx.db.salvageIntake.salvageId.update({
       ...route,
       path: JSON.stringify(path),
+      transfer: JSON.stringify({ ...transfer, delivering: true }),
       endMicros: route.startMicros + micros(s + lift()),
     });
     return "wait";
@@ -495,20 +523,32 @@ export function advanceIntake(
       return wait("Cycling the cargo door.");
     }
     if (lock.phase !== "vacuum") return wait("Cycling the cargo door.");
-    if (!logicDoorOpen(ctx.db, b, doorId)) return "drop";
+    const opened = logicDoorOpenSince(ctx.db, b, doorId);
+    if (opened === undefined) return "drop";
+    if (now < opened + micros(doorTravel()))
+      return wait("Cycling the cargo door.");
     const target = destination(ctx, b, route.salvageId);
     if (target?.entry.id !== doorId) return "drop";
-    const { landing, way, dest } = target;
+    const { landing, way, dest, topM } = target;
     inside.push(
       point(entry.hatch, last.h, duration * 0.35),
       point(entry.inside, last.h, duration * 0.45),
-      point(landing, last.h, duration * 0.85),
+      point(
+        landing,
+        way.length ? last.h : Math.max(last.h, topM),
+        duration * 0.85,
+      ),
     );
     if (way.length) {
-      update("inside", inside, "", JSON.stringify({ controllerId, way, dest }));
+      update(
+        "inside",
+        inside,
+        "",
+        JSON.stringify({ controllerId, way, dest, topM }),
+      );
       return "wait";
     }
-    inside.push(point(landing, 0, duration));
+    inside.push(point(landing, topM, duration));
   } else inside.push(point(front, 0, duration));
   update("inside", inside, "");
   return "wait";
