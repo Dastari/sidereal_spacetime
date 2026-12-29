@@ -25,7 +25,6 @@ import type world from "./index";
 import {
   mapBodyName,
   mapBodyMetadata,
-  MAP_WORKSPACE,
   newSystemMap,
   systemCenter,
   type FieldAsteroid,
@@ -34,14 +33,12 @@ import {
   type MapGate,
   type SystemMapDocument,
 } from "@sidereal/content/system-map";
-import { readSystemMap, generateMapFields } from "@sidereal/sim/system-map";
-import { constructionHash } from "@sidereal/sim/construction-transactions";
+import { generateMapFields } from "@sidereal/sim/system-map";
 import {
   neighboringSpatialCells,
   spatialCell,
 } from "@sidereal/sim/spatial-cells";
-import { requireGrant, operation, receipt } from "./construction";
-import { allShipMotions, shipMotionOf, shipMotionsIn } from "./ship-motion";
+import { shipMotionOf, shipMotionsIn } from "./ship-motion";
 import {
   nearbyProceduralFieldRocks,
   fieldRockHorizon,
@@ -51,36 +48,11 @@ import {
 } from "./asteroid-fields";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
-export const mapProjection = t.row("SystemMapProjection", {
-  id: t.string().primaryKey(),
-  revision: t.u64(),
-  documentJson: t.string(),
-  sourceFingerprint: t.string(),
-});
-export const mapShipProjection = t.row("MapShipProjection", {
-  shipId: t.string().primaryKey(),
-  systemId: t.string(),
-  name: t.string(),
-  x: t.f64(),
-  y: t.f64(),
-  heading: t.f64(),
-  serverTick: t.u64(),
-});
 export const systemScapeProjection = t.row("SystemScapeProjection", {
   id: t.string().primaryKey(),
   backgroundId: t.string(),
   regionsJson: t.string(),
 });
-// Views have no clock. expireGrants materializes revocation on each authority
-// tick; reducers additionally enforce exact expiry at command consumption.
-function canRead(ctx: ReadContext) {
-  return [...ctx.db.constructionGrant.by_principal.filter(ctx.sender)].some(
-    (g) =>
-      g.workspaceId === MAP_WORKSPACE &&
-      g.capability === "draft.read" &&
-      !g.revoked,
-  );
-}
 type Rows = Pick<ReadContext, "db">;
 function liveBodies(ctx: Rows, systemId: string): MapBody[] {
   return [...ctx.db.systemBody.by_system.filter(systemId)]
@@ -105,9 +77,6 @@ function liveBodies(ctx: Rows, systemId: string): MapBody[] {
       };
     })
     .sort((a, b) => a.id.localeCompare(b.id));
-}
-function sourceFingerprint(ctx: Rows, systemId: string) {
-  return constructionHash(JSON.stringify(liveBodies(ctx, systemId)));
 }
 // The first system is older than its map. Until one is saved, this is its sky, and a saved one begins
 // with it: changing a planet must not change what everybody sees behind it.
@@ -215,24 +184,7 @@ function projection(ctx: Rows, id: string) {
     id,
     revision: stored?.revision ?? 0n,
     documentJson: JSON.stringify(doc),
-    sourceFingerprint: sourceFingerprint(ctx, id),
   };
-}
-export function ownMaps(ctx: ReadContext) {
-  if (!canRead(ctx)) return [];
-  return [...ctx.db.worldSystem.iter()].map((s) => projection(ctx, s.id));
-}
-export function ownMapShips(ctx: ReadContext) {
-  if (!canRead(ctx)) return [];
-  return [...allShipMotions(ctx.db)].map((s) => ({
-    shipId: s.shipId,
-    systemId: s.systemId,
-    name: ctx.db.ship.id.find(s.shipId)?.name ?? "Ship",
-    x: s.x,
-    y: s.y,
-    heading: s.heading,
-    serverTick: s.serverTick,
-  }));
 }
 function activeAdmissions(ctx: ReadContext) {
   const session = ctx.db.activeCharacterSession?.owner?.find(ctx.sender);
@@ -553,57 +505,6 @@ export function othersIn(ctx: Context, systemId: string): string[] {
     })
     .sort();
 }
-export function applySystemMap(
-  ctx: Context,
-  args: {
-    documentJson: string;
-    expectedRevision: bigint;
-    sourceFingerprint: string;
-    operationId: string;
-  },
-) {
-  requireGrant(ctx, MAP_WORKSPACE, "draft.read");
-  requireGrant(ctx, MAP_WORKSPACE, "draft.write");
-  let doc: SystemMapDocument;
-  try {
-    doc = readSystemMap(args.documentJson);
-  } catch (e) {
-    throw new SenderError(String(e));
-  }
-  const old = ctx.db.systemMapDefinition.id.find(doc.id);
-  const op = operation(
-    ctx,
-    args.operationId,
-    {
-      kind: "apply-system-map",
-      ...args,
-      expectedRevision: args.expectedRevision.toString(),
-    },
-    args.expectedRevision,
-    old?.revision ?? 0n,
-  );
-  if (op.replay) return;
-  const bodies = liveBodies(ctx, doc.id);
-  if (sourceFingerprint(ctx, doc.id) !== args.sourceFingerprint)
-    throw new SenderError("Celestial chart changed; reload the current map");
-  if (
-    bodies.length !== doc.bodies.length ||
-    doc.bodies.some(
-      (b) => !bodies.some((old) => old.id === b.id && old.kind === b.kind),
-    )
-  )
-    throw new SenderError(
-      "Celestial identity and type must match the live chart",
-    );
-  // Here nothing is shown first, so it is only for a system where nobody else is.
-  if (othersIn(ctx, doc.id).length)
-    throw new SenderError(
-      "Players are in this star system. Change it in developer mode in the game, which shows first what will be different",
-    );
-  const revision = putSystemMap(ctx, doc, op.key);
-  receipt(ctx, op.key, op.request, doc.id, revision);
-}
-
 export const nearbyFieldProjection = t.row("NearbyFieldAsteroid", {
   id: t.string().primaryKey(),
   systemId: t.string(),

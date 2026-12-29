@@ -5665,7 +5665,6 @@ export function createGameUI(
     },
   };
 }
-export { mountRackInventory, type RackInventoryState } from "./rack-inventory";
 export {
   drawSlot,
   drawTransferSlot,

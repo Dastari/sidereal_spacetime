@@ -130,9 +130,8 @@ UNPUBLISHED_PATTERNS = (
     "equipment/contact-sheet.png",
     "equipment/icons/contact-sheet.png",
 )
-# Pictures of the sky the game loads as WebP; only the map editor of the dashboard
-# still asks for the originals.
-DASHBOARD_ONLY_FILES = (
+# Both clients load the WebP skies. Keep the source PNGs out of published assets.
+UNPUBLISHED_SKIES = (
     "environment/orion-veil-v1.png",
     "environment/veil-nebula-v1.png",
 )
@@ -258,8 +257,10 @@ def _collect_published_files(
         else:
             raise FileNotFoundError(f"Published runtime entry missing: {entry}")
     desired.update(_hand_technology_assets(resolved_root, resolved_root / ".runtime/hand-technology"))
+    for sky in UNPUBLISHED_SKIES:
+        desired.pop(sky, None)
     if app == "client":
-        for unused in (*DASHBOARD_ONLY_FILES, *superseded_crew_files(resolved_root)):
+        for unused in superseded_crew_files(resolved_root):
             desired.pop(unused, None)
         used = crew_models_in_use(resolved_root)
         if used is not None:
