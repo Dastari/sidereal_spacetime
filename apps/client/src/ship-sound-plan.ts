@@ -1,3 +1,4 @@
+import type { SurfaceMaterialId } from "@sidereal/content/surface-materials";
 import { acousticPlan } from "./room-acoustics";
 /** Which way a sound comes to the player aboard a ship: its rooms and doors as the
  * client was sent them, for the ways of `@sidereal/sim/sound-path`. */
@@ -45,16 +46,26 @@ export function shipSoundPlan({ documentJson, deckId, prefab }: ShipCabin) {
   const spots = new Map<string, { x: number; y: number; gap?: string }>();
   const named = new Map<string, { id: string; field: boolean }>();
   const mounts = new Map<string, readonly [number, number]>();
-  const carpets: ReturnType<typeof boxOf>[] = [];
+  const floors: (ReturnType<typeof boxOf> & { surface: SurfaceMaterialId })[] =
+    [];
+  const finish = {
+    plate: "steel",
+    tread: "deckplate",
+    carpet: "carpet",
+    tile: "ceramic",
+    grate: "grating",
+  } as const;
   if (prefab) {
     const toShip = prefabToShipMetres(prefab.doc);
     for (const m of prefab.doc.mounts)
       mounts.set("mount:" + m.id, toShip(m.at));
     for (const room of prefab.doc.rooms) {
-      if (room.deck !== deck.order || roomFinish(room).floor !== "carpet")
-        continue;
+      if (room.deck !== deck.order) continue;
       const [x0, y0, x1, y1] = room.rect;
-      carpets.push(boxOf(toShip([x0, y0]), toShip([x1, y1])));
+      floors.push({
+        ...boxOf(toShip([x0, y0]), toShip([x1, y1])),
+        surface: finish[roomFinish(room).floor],
+      });
     }
     for (const door of deriveInterior(prefab.doc, deck.order, prefab.catalog)
       .doors) {
@@ -82,6 +93,7 @@ export function shipSoundPlan({ documentJson, deckId, prefab }: ShipCabin) {
         y: (g.y0 + g.y1) / 2,
         gap: g.id,
       });
+  const carpets = floors.filter((f) => f.surface === "carpet");
   const acoustics = acousticPlan();
   for (const room of deck.rooms) {
     const x = (room.minX + room.maxX) / 2,
@@ -102,6 +114,13 @@ export function shipSoundPlan({ documentJson, deckId, prefab }: ShipCabin) {
     acoustics,
     gaps,
     mounts,
+    surface: (x: number, y: number, wall = false) =>
+      wall
+        ? map.nearest(x, y, SILL_M)
+          ? "enamel"
+          : "steel"
+        : (floors.find((r) => x >= r.x0 && y >= r.y0 && x < r.x1 && y < r.y1)
+            ?.surface ?? "deckplate"),
     hasCarpets: carpets.length > 0,
     carpet: (x: number, y: number) =>
       carpets.some((r) => x >= r.x0 && y >= r.y0 && x < r.x1 && y < r.y1),

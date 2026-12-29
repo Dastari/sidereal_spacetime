@@ -31,6 +31,7 @@ export type WeaponCue = {
       kind: "impact";
       surface: Surface;
       material?: HitMaterial;
+      surfaceId?: string;
       contact?: MaterialContact;
     }
   | { kind: "part"; part: WeaponPart; seconds?: number; soft?: boolean }

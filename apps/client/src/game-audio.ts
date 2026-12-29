@@ -87,8 +87,7 @@ export function createGameAudio() {
   let previewMusicTrack: string | undefined;
   let questMusicTrack: string | undefined;
   let talkStep: TalkStep | undefined;
-  let talkAllowed = false,
-    materialPilot = false;
+  let talkAllowed = false;
   const talkMusic = () => (talkAllowed ? talkStep : undefined);
   let mix = defaults,
     state = menu;
@@ -109,7 +108,6 @@ export function createGameAudio() {
   function connect(ctx: AudioContext) {
     const { master, buses, wave, output } = createMixer(ctx);
     const sound = createSoundscape(ctx, buses, wave);
-    if (materialPilot) void sound.enableMaterialSounds().catch(() => {});
     function apply() {
       sound.setRinging(mix.ringing);
       sound.lightning.configure({ ...mix, output: output(mix.output) });
@@ -255,8 +253,6 @@ export function createGameAudio() {
     combatMusic: (active = true) => audible()?.combatMusic(active),
     install() {
       try {
-        materialPilot =
-          localStorage.getItem("sidereal.materialSounds") === "on";
         talkAllowed = localStorage.getItem(talkKey) === "on";
         mix = normalizeMix(JSON.parse(localStorage.getItem(key) ?? "null"));
       } catch {}

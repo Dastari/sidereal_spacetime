@@ -19,6 +19,7 @@ export type FloorRect = readonly [
   y1: number,
 ];
 export interface LandingFloor {
+  mark?: import("../station/floor-contact").MarkFloor;
   /** Where the plate lies, in metres of the floor. */
   rect: FloorRect;
   /** What the pad is called, such as P2. */
@@ -262,9 +263,11 @@ export function litChannel(
   watts: number,
   first = 0,
   lod: 0 | 1 = 0,
+  mark?: (at: number, length: number, lit: boolean) => void,
 ) {
   for (const [i, run] of plainRun("floor.grate.run", length).entries()) {
     const lit = (i + first) % 3 === 1;
+    mark?.(run.at, run.length, lit);
     kit.stamp(
       withoutEnds(sink, run.length),
       lit ? run.id.replace("grate", "glass") : run.id,
@@ -291,7 +294,7 @@ export const landingTaken =
 export function landingFloor(
   kit: StationKit,
   sink: StationSink,
-  { rect, name, size }: LandingFloor,
+  { rect, name, size, mark }: LandingFloor,
   far = false,
 ) {
   const lod = far ? 1 : 0,
@@ -299,6 +302,7 @@ export function landingFloor(
     [w, d] = [x1 - x0, y1 - y0],
     [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2],
     [nx, ny] = [Math.round(w / 4), Math.round(d / 4)];
+  mark?.("casting", x0, y0, 0, w, d);
   // Heavy plates, darker than the floor for people round them.
   for (let i = 0; i < nx; i++)
     for (let j = 0; j < ny; j++)
@@ -323,7 +327,15 @@ export function landingFloor(
     [x0 - RING_M, y1, -Math.PI / 2, d],
   ] as const) {
     const side = sink.at(x, y, 0, turn);
-    litChannel(kit, side, length, LAMP_WATTS, 0, lod);
+    litChannel(kit, side, length, LAMP_WATTS, 0, lod, (at, len, lit) =>
+      mark?.(
+        lit ? "glass" : "grating",
+        x + at * Math.cos(turn),
+        y + at * Math.sin(turn),
+        turn,
+        len,
+      ),
+    );
     // The band that keeps feet off the plate, on its own edge. Each begins where
     // the one before it ends, so that no two cross in a corner.
     for (const { id, at, stretch } of plainRun(

@@ -1297,7 +1297,7 @@ it("picks distinct hard answers for heavy drops, suppresses airborne layers in v
   sound.dispose();
 });
 
-it("uses the disclosed material for ballistic hits and leaves other damage and unsupported materials alone", async () => {
+it("layers ballistic and energy strikes on the disclosed material", async () => {
   const { sound, voices } = graph();
   await sound.enableMaterialSounds();
   const hit = {
@@ -1317,8 +1317,10 @@ it("uses the disclosed material for ballistic hits and leaves other damage and u
   ).toEqual([
     "bullet.opus",
     "panel.opus",
-    "impact.laser.metal.opus",
-    "impact.ballistic.metal.opus",
+    "energy.opus",
+    "panel.opus",
+    "bullet.opus",
+    "casting.opus",
   ]);
   sound.dispose();
 });

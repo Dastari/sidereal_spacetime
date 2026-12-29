@@ -381,6 +381,8 @@ export function stationKitPieces(
         )
           continue;
       }
+      if (id.startsWith("floor.grate."))
+        spec.mark?.("grating", at, y, (turn * Math.PI) / 2, length);
       // The light line lights the kerb and the foot of the wall beside it.
       if (/^floor\.edge\.\d$/.test(id)) {
         const line = sink.at(at, y, 0, (turn * Math.PI) / 2);
@@ -402,6 +404,15 @@ export function stationKitPieces(
         length,
         CHANNEL_WATTS,
         i,
+        0,
+        (at, len, lit) =>
+          spec.mark?.(
+            lit ? "glass" : "grating",
+            x + (turn ? 0 : at),
+            y + (turn ? at : 0),
+            (turn * Math.PI) / 2,
+            len,
+          ),
       );
       yield;
     }

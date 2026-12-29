@@ -78,6 +78,7 @@ export type SoundFrom = {
 };
 export type SoundState = ShipTelemetry & {
   scene: "menu" | "deck" | "helm" | "eva" | "training";
+  contactFloor?: string;
   surroundings?: Surroundings;
   pressureKpa?: number;
   helmetSealed?: boolean;
@@ -196,6 +197,30 @@ export function createSoundscape(
   const ship = shipBeds(ctx, mix.cabin, mix.stellar, mix.suit, play);
   const rounds = createRoundAudio(ctx, mix.contact, samples);
   let contacts: MaterialSounds | undefined;
+  let standing: string | undefined;
+  let wakeContacts: ReturnType<typeof setTimeout> | undefined;
+  async function enableMaterialSounds() {
+    const { materialSounds } = await import("./material-sound");
+    if (!disposed) {
+      contacts ??= materialSounds(ctx);
+      contacts.prepare(standing);
+    }
+  }
+  function prepareContacts(floor?: string) {
+    if (standing === floor) return;
+    standing = floor;
+    if (contacts) return contacts.prepare(floor);
+    if (!floor) {
+      clearTimeout(wakeContacts);
+      wakeContacts = undefined;
+    }
+    // The loading screen and first frames get the whole decode budget.
+    else if (!wakeContacts)
+      wakeContacts = setTimeout(() => {
+        wakeContacts = undefined;
+        void enableMaterialSounds().catch(() => {});
+      }, 1500);
+  }
   const weapons = createWeaponSound(
     ctx,
     mix.weapon,
@@ -308,6 +333,7 @@ export function createSoundscape(
       });
       return;
     }
+    if (mix.vacuum() && from?.who && from.contact) return;
     const layers = contacts?.ship(
       cue,
       from?.contact,
@@ -529,11 +555,7 @@ export function createSoundscape(
     play("radiation-warning", 0.94);
   }
   return {
-    /** Private listening pilot. Nothing in the sign-in path waits for these samples. */
-    async enableMaterialSounds() {
-      const { materialSounds } = await import("./material-sound");
-      if (!disposed) contacts ??= materialSounds(ctx);
-    },
+    enableMaterialSounds,
     echoReady: mix.echoReady,
     mountAudio,
     playMusic: beds.playMusic,
@@ -578,6 +600,11 @@ export function createSoundscape(
         if (scene === "training") prepare("step");
         if (scene === "menu" || scene === "training") rounds.clear();
       }
+      prepareContacts(
+        scene === "menu" || scene === "training"
+          ? undefined
+          : state.contactFloor,
+      );
       mix.update(state, weapons.space);
       beds.update(state);
       const away =
@@ -619,6 +646,8 @@ export function createSoundscape(
     dispose() {
       if (disposed) return;
       disposed = true;
+      clearTimeout(wakeContacts);
+      contacts?.prepare();
       restoring.clear();
       rounds.clear();
       lightning.dispose();

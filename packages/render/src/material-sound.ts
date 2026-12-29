@@ -9,22 +9,43 @@ import { sampleBank } from "./sample-bank";
 
 // Counts are per file. The second half of an answer is the hard set.
 const counts = {
+  bare: 6,
+  board: 8,
+  body: 8,
   boot: 4,
-  clamp: 5,
-  release: 4,
-  small: 4,
-  crate: 4,
   bullet: 5,
-  splash: 6,
-  plate: 8,
-  grating: 8,
-  panel: 8,
-  rubber: 8,
   carpet: 8,
+  casting: 8,
+  ceramic: 8,
+  clamp: 5,
+  cloth: 8,
+  crate: 4,
+  energy: 5,
   glass: 8,
+  grating: 8,
+  hull: 4,
+  ice: 8,
+  landing: 5,
+  leaf: 8,
+  panel: 8,
+  plate: 8,
+  rattle: 8,
+  release: 4,
+  rock: 8,
+  rubber: 8,
+  run: 4,
+  small: 4,
+  splash: 6,
+  tool: 6,
+  vault: 4,
 } as const;
 type Clip = keyof typeof counts;
-type Strike = "boot" | "clamp" | "release" | "small" | "crate" | "bullet";
+type Strike = Exclude<
+  Clip,
+  | import("@sidereal/content/surface-materials").AnswerSound
+  | "splash"
+  | "release"
+>;
 const materials = new Map(SURFACE_MATERIALS.map((m) => [m.id, m]));
 
 /** Disclosed material ids. Mass is the moving part at contact, speed normal to the surface. */
@@ -34,6 +55,7 @@ export interface MaterialContact {
   kg: number;
   speedMps: number;
   wet?: boolean;
+  running?: boolean;
 }
 
 export interface ContactLayer {
@@ -49,7 +71,16 @@ const steps: Partial<Record<ShipCue, Strike>> = {
   step: "boot",
   "soft-carpet": "boot",
   grating: "boot",
-  land: "boot",
+  land: "landing",
+  vault: "vault",
+  "hull-hit": "hull",
+  "port-plate": "rattle",
+  "hull-patch": "tool",
+  "builder-place": "tool",
+  "rock-cut-ice": "tool",
+  "rock-cut-stone": "tool",
+  "rock-cut-seam-crystal": "tool",
+  "rock-cut-seam-metal": "tool",
   magboot: "clamp",
   "crate-set": "crate",
   item: "small",
@@ -62,6 +93,42 @@ export function materialSounds(
   random = Math.random,
 ) {
   const bank = sampleBank(ctx);
+  const url = (name: Clip) => "/audio/contacts/r001/" + name + ".opus";
+  const preload = (name: Clip, priority: "play" | "ahead" = "ahead") =>
+    bank.preload(url(name), bank.small, priority);
+  const queue = new Set(Object.keys(counts) as Clip[]);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let here: Clip | undefined;
+  let busy = false;
+  function next() {
+    if (!here || busy || timer || !queue.size) return;
+    timer = setTimeout(() => {
+      timer = undefined;
+      const clip = queue.values().next().value;
+      if (!clip || !here) return;
+      queue.delete(clip);
+      busy = true;
+      void preload(clip).finally(() => {
+        busy = false;
+        next();
+      });
+    }, 180);
+  }
+  function prepare(surface?: string) {
+    const family = surface ? materials.get(surface)?.sound : undefined;
+    if (here === family) return;
+    here = family;
+    if (!family) {
+      clearTimeout(timer);
+      timer = undefined;
+      return;
+    }
+    for (const name of [family, "boot", "run"] as const) {
+      queue.delete(name);
+      void preload(name);
+    }
+    next();
+  }
   const last = new Map<Clip, number>();
   function select(
     strike: Strike,
@@ -72,8 +139,12 @@ export function materialSounds(
     const a = materials.get(hit.object),
       b = materials.get(hit.surface);
     if (!a || !b || !Object.hasOwn(counts, b.sound)) return;
-    if (vacuum && strike === "bullet") return [];
-    const answer = b.sound as Clip;
+    if (
+      vacuum &&
+      (strike === "small" || strike === "crate" || strike === "rattle")
+    )
+      return [];
+    const answer: Clip = b.sound;
     const { kg, speedMps } = hit;
     if (!(kg > 0 && speedMps > 0 && Number.isFinite(kg * speedMps))) return;
     const energy = 0.5 * kg * speedMps ** 2;
@@ -85,10 +156,9 @@ export function materialSounds(
     // Never queue the event. Request every missing file and leave this hit to the normal player.
     const buffers = new Map<Clip, AudioBuffer>();
     for (const name of layers) {
-      const url = "/audio/contacts/r001/" + name + ".opus";
-      const buffer = bank.get(url);
+      const buffer = bank.get(url(name));
       if (buffer) buffers.set(name, buffer);
-      else void bank.preload(url, false, "play");
+      else void preload(name, "play");
     }
     if (buffers.size !== layers.length) return;
     const weight = Math.log2(kg / 6),
@@ -128,6 +198,7 @@ export function materialSounds(
     });
   }
   return {
+    prepare,
     ship(
       cue: ShipCue,
       hit: MaterialContact | undefined,
@@ -137,6 +208,28 @@ export function materialSounds(
     ) {
       let strike = steps[cue];
       if (!strike || (!hit && strike === "small")) return;
+      if (hit?.running && strike === "boot") strike = "run";
+      if (
+        !hit &&
+        (strike === "tool" || strike === "hull" || strike === "rattle")
+      ) {
+        const surface =
+          cue === "rock-cut-ice"
+            ? "ice"
+            : cue === "rock-cut-stone"
+              ? "stone"
+              : cue === "rock-cut-seam-crystal"
+                ? "crystal"
+                : cue === "port-plate"
+                  ? "deckplate"
+                  : "steel";
+        hit = {
+          object: "steel",
+          surface,
+          kg: strike === "hull" ? 36 : 2,
+          speedMps: strike === "rattle" ? 1 : 5,
+        };
+      }
       // A disclosed heavy load uses the box recording even on the generic drop event.
       if (hit && cue === "item" && hit.kg >= 10) strike = "crate";
       // The old footstep event gives us gait volume, but no measured vertical velocity.
@@ -158,16 +251,18 @@ export function materialSounds(
     },
     weapon(cue: WeaponCue, limit: number, vacuum: boolean) {
       if (cue.kind !== "impact") return;
-      const { damage, weight } = weaponSoundProfile(cue.profile);
-      if (damage !== "ballistic") return;
+      if (vacuum) return [];
+      const { damage, weight, family } = weaponSoundProfile(cue.profile);
+
       const surface =
-        cue.material !== undefined
+        cue.surfaceId ??
+        (cue.material !== undefined
           ? HIT_MATERIAL[cue.material]
           : cue.surface === "metal"
             ? "steel"
             : cue.surface === "glass"
               ? "glass"
-              : undefined;
+              : undefined);
       const contact =
         cue.contact ??
         (surface && {
@@ -176,7 +271,18 @@ export function materialSounds(
           kg: 0.008 * weight,
           speedMps: 330,
         });
-      return contact ? select("bullet", contact, vacuum, limit) : undefined;
+      return contact
+        ? select(
+            family === "melee"
+              ? "tool"
+              : damage === "ballistic"
+                ? "bullet"
+                : "energy",
+            contact,
+            vacuum,
+            limit,
+          )
+        : undefined;
     },
   };
 }
