@@ -1,5 +1,6 @@
 import { mayAboard } from "./ship-crew-access";
 import {
+  hullMarksShown,
   surfaceDamage,
   surfaceDamageProjection,
 } from "./surface-damage-tables";
@@ -1284,6 +1285,7 @@ const db = schema(
     combatAction,
     characterVitals,
     characterStruck,
+    hullMarksShown,
     surfaceDamage,
     shipComponentDamage,
     shipVoxelDamage,
@@ -3014,7 +3016,6 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     medkits.stepMedkits(ctx);
     abilities.stepAbilities(ctx);
     handRepairs.stepHandRepairs(ctx);
-    marks.mendStationSurfaces(ctx);
     shipSystems.stepShipSystems(ctx);
     characterDeath.stepRespawns(ctx);
     lifecycle.pruneLifecycleEvents(ctx);
@@ -3622,6 +3623,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       knowledge.stepLeads(ctx, connected);
     }
     if (movedLately) refreshSignals(ctx, movedLately);
+    marks.stepSurfaceDamage(ctx);
   } finally {
     noteStepBefore(undefined);
     restoreCaller();

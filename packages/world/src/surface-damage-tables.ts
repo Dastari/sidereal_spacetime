@@ -59,6 +59,20 @@ export const surfaceDamage = table(
     ),
   },
 );
+/** The last published snapshot per hull side. Viewers never subscribe to incoming
+ * exterior hits, so separate fire commands cannot invalidate every viewer's marks. */
+export const hullMarksShown = table(
+  {
+    name: "hull_marks_shown",
+    indexes: [{ accessor: "by_ship", algorithm: "btree", columns: ["shipId"] }],
+  },
+  {
+    id: t.string().primaryKey(),
+    shipId: t.string(),
+    side: t.string(),
+    marks: t.array(impact),
+  },
+);
 export type SurfaceRow = Infer<typeof surfaceDamage.rowType>;
 export type PaneGap = SurfaceRow["gaps"][number];
 export function openGaps(

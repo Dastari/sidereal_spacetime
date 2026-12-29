@@ -44,7 +44,8 @@ import {
   deductBrokenGlass,
   deckHits,
   hullHit,
-  mendStationSurfaces,
+  stepSurfaceDamage,
+  visibleSurfaceDamage,
   surfaceSteps,
   finishSurface,
 } from "./surface-damage";
@@ -210,6 +211,7 @@ test("a ship window needs real glass and joins two rooms, never vacuum", () => {
 function testStation() {
   const w = stationWorld();
   w.db.stationDoorState = table("id", { by_station: "stationId" });
+  w.db.hullMarksShown = table("id", { by_ship: "shipId" });
   w.db.surfaceDamage = table("id", {
     by_ship: "shipId",
     by_open: "openFrame",
@@ -269,7 +271,7 @@ test("a fixed station pane lets a chest-high shot through until staff replace it
     quarterTurns: 0,
   });
   ctx.timestamp.microsSinceUnixEpoch += 300000000n;
-  mendStationSurfaces(ctx);
+  stepSurfaceDamage(ctx);
   expect(shot().targetId).not.toBe(pane.id);
   w.db.shipCargoContainer.id.delete("in-window");
   w.db.placedGear = table("id", { by_ship: "shipId" });
@@ -281,17 +283,17 @@ test("a fixed station pane lets a chest-high shot through until staff replace it
     localY: (ay + by) / 2,
   });
   ctx.timestamp.microsSinceUnixEpoch += 15000000n;
-  mendStationSurfaces(ctx);
+  stepSurfaceDamage(ctx);
   expect(shot().targetId).not.toBe(pane.id);
   w.db.placedGear.id.delete("gear");
   ctx.timestamp.microsSinceUnixEpoch += 15000000n;
-  mendStationSurfaces(ctx);
+  stepSurfaceDamage(ctx);
   expect(shot().targetId).toBe(pane.id);
   expect(w.db.surfaceDamage.iter().flatMap((r: any) => r.marks)).toHaveLength(
     1,
   );
   ctx.timestamp.microsSinceUnixEpoch += 900000000n;
-  mendStationSurfaces(ctx);
+  stepSurfaceDamage(ctx);
   expect(w.db.surfaceDamage.count()).toBe(0n);
 });
 
@@ -498,7 +500,7 @@ function glassShip(pin: typeof FED_WREN_PLAN_PIN) {
       enable();
       deckHits(ctx, actor, deck, "compact-pistol", hits, 0, false);
     });
-  return { world, shipId, characterId, db, run, shoot, binding };
+  return { world, shipId, characterId, db, run, shoot, binding, session };
 }
 
 test.each([
@@ -607,6 +609,82 @@ test("every breakable pane on every current ship takes both hand and drone repai
   expect(count).toBeGreaterThanOrEqual(31);
 }, 120000);
 
+test("two viewers share the published hull side while a pane breaks without waiting for the next update", () => {
+  const { world, shipId, session, run, shoot } = glassShip(FED_WREN_PLAN_PIN);
+  const other = world.connectDevPlayer("hull-observer");
+  world.enterPlayer(other, "Observer");
+  world.stepWorldTicks();
+  const seen = (viewer: typeof session) =>
+    world.harness.withReducerTx(viewer.auth, (ctx) =>
+      visibleSurfaceDamage(ctx).filter((row) => row.shipId === shipId),
+    );
+  const hit = (y: number) =>
+    run((ctx) => {
+      enable();
+      hullHit(ctx, shipId, [4, y], "kinetic", [1, 0]);
+    });
+  hit(1);
+  shoot();
+  expect(
+    seen(session)
+      .flatMap((r) => r.panes)
+      .some((p) => p.hits === 3),
+  ).toBe(true);
+  world.stepWorldTicks(6);
+  expect(seen(session).filter((r) => r.side)).toEqual([]);
+  hit(2);
+  world.stepWorldTicks();
+  const hull = seen(session).filter((r) => r.side);
+  expect(hull.flatMap((r) => r.marks)).toHaveLength(2);
+  expect(seen(other)).toEqual(hull);
+  hit(3);
+  expect(seen(other)).toEqual(hull);
+  world.stepWorldTicks(7);
+  expect(seen(other)).toEqual(seen(session).filter((r) => r.side));
+  expect(seen(other).flatMap((r) => r.marks)).toHaveLength(3);
+  run((ctx) => clearSurfaceDamage(ctx.db, shipId));
+  expect(seen(other)).toEqual([]);
+}, 60000);
+
+test("a side flushes once on the configured deadline, including same-step hits, and never restores a repair", () => {
+  const { ctx, db } = testStation();
+  setEconomyFactors({
+    "setting:battle-marks:enabled": { price: 2 },
+    "setting:battle-marks:hullHz": { price: 1 / 3 },
+  });
+  const fire = (y: number) => hullHit(ctx, "ship", [4, y], "kinetic", [1, 0]);
+  fire(0);
+  ctx.timestamp.microsSinceUnixEpoch += 999999n;
+  fire(1);
+  stepSurfaceDamage(ctx);
+  expect(db.hullMarksShown.count()).toBe(0n);
+  ctx.timestamp.microsSinceUnixEpoch += 1n;
+  batchHullHits(ctx, () => {
+    fire(2);
+    stepSurfaceDamage(ctx);
+  });
+  const shown = () =>
+    db.hullMarksShown.iter()[0].marks.map((m: { y: number }) => m.y);
+  expect(shown()).toEqual([0, 1, 2]);
+  cleanMarks(db, "ship", (m) => m.y === 0);
+  expect(shown()).toEqual([1, 2]);
+  fire(3);
+  cleanMarks(db, "ship", (m) => m.y === 1);
+  expect(shown()).toEqual([1, 2]);
+  ctx.timestamp.microsSinceUnixEpoch += 1000000n;
+  stepSurfaceDamage(ctx);
+  expect(shown()).toEqual([2, 3]);
+  const n = db.hullMarksShown.writes;
+  ctx.timestamp.microsSinceUnixEpoch += 1000000n;
+  stepSurfaceDamage(ctx);
+  expect(db.hullMarksShown.writes).toBe(n);
+  fire(4);
+  clearSurfaceDamage(db, "ship");
+  ctx.timestamp.microsSinceUnixEpoch += 1000000n;
+  stepSurfaceDamage(ctx);
+  expect(db.hullMarksShown.count()).toBe(0n);
+});
+
 test("one second of ten gunners on a full hull side counts both halves of each subscription change", () => {
   function measure(together: boolean) {
     const { ctx, db } = testStation(),
@@ -614,9 +692,13 @@ test("one second of ten gunners on a full hull side counts both halves of each s
     const fire = (n: number) =>
       hullHit(ctx, ship, [4, n / 10], "kinetic", [1, 0]);
     for (let n = 0; n < 100; n++) fire(n);
+    ctx.timestamp.microsSinceUnixEpoch += 500000n;
+    stepSurfaceDamage(ctx);
     const start = db.surfaceDamage.writes;
     const snapshot = () =>
-      new Map(projectSurface(db.surfaceDamage.iter()[0]).map((r) => [r.id, r]));
+      new Map(
+        projectSurface(db.hullMarksShown.iter()[0]).map((r) => [r.id, r]),
+      );
     let old = snapshot(),
       added = 0,
       removed = 0;
@@ -631,25 +713,46 @@ test("one second of ten gunners on a full hull side counts both halves of each s
       return writer.offset;
     };
     // Each burst spreads across eight distinct places. Cycle through 200 positions.
-    for (let tick = 0; tick < 10; tick++) {
-      ctx.timestamp.microsSinceUnixEpoch += 100000n;
-      const width = together ? 10 : 1;
-      for (let first = 0; first < 10; first += width) {
+    // Ten synchronized volleys or a separate command every 10 ms. Check what a
+    // viewer receives after every transaction, including the final quiet flush.
+    const observe = () => {
+      const next = snapshot();
+      added += bytes(next, old);
+      removed += bytes(old, next);
+      old = next;
+    };
+    const width = together ? 10 : 1;
+    for (let i = 0; i < 100; i++) {
+      if (i % width === 0) {
         batchHullHits(ctx, () => {
-          for (let gun = first; gun < first + width; gun++)
+          for (let gun = i; gun < i + width; gun++)
             for (let pellet = 0; pellet < 8; pellet++)
-              fire((100 + tick * 80 + gun * 8 + pellet) % 200);
+              fire((100 + gun * 8 + pellet) % 200);
         });
-        const next = snapshot();
-        added += bytes(next, old);
-        removed += bytes(old, next);
-        old = next;
+        observe();
+      }
+      ctx.timestamp.microsSinceUnixEpoch += 10000n;
+      if (i % 5 === 4) {
+        stepSurfaceDamage(ctx);
+        observe();
       }
     }
-    return { writes: db.surfaceDamage.writes - start, added, removed };
+    ctx.timestamp.microsSinceUnixEpoch += 500000n;
+    stepSurfaceDamage(ctx);
+    observe();
+    expect(db.hullMarksShown.iter()[0].marks).toEqual(
+      db.surfaceDamage.iter()[0].marks,
+    );
+    expect(added + removed).toBeLessThan(100000);
+    return {
+      privateWrites: db.surfaceDamage.writes - start,
+      shown: db.hullMarksShown.writes,
+      added,
+      removed,
+    };
   }
   expect([measure(true), measure(false)]).toEqual([
-    { writes: 10, added: 114340, removed: 114340 },
-    { writes: 100, added: 867160, removed: 867160 },
+    { privateWrites: 13, shown: 3, added: 34302, removed: 34302 },
+    { privateWrites: 103, shown: 3, added: 34302, removed: 34302 },
   ]);
 });
