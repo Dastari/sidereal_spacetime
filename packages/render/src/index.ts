@@ -474,6 +474,7 @@ import {
   createEntryGate,
   createFirstFrameGate,
   pausePartialDraws,
+  shouldRearmEntryGate,
   unreadyParts,
 } from "./first-frame-gate";
 import { droneActions } from "./station-drones/actions";
@@ -924,6 +925,9 @@ export interface WorldOptions {
   /** Skip hidden world frames only after first usable-frame readiness completes.
    * Does not pause subscriptions, authoritative simulation, or another preview engine. */
   isPresentationSuspended?: () => boolean;
+  /** True only while App shows a full-screen cover (character roster or loading screen).
+   * Mid-play place changes without a cover never re-arm first-frame loading behaviour. */
+  isCoverShown?: () => boolean;
   /** Prewarm real WebGPU GPURenderPipelines in bounded background work (default true on WebGPU). */
   webgpuPrewarm?: boolean;
   /** Opt-in Babylon 9.40 WebGPUEngine.asynchronousPipelineCreation (default false).
@@ -5980,21 +5984,21 @@ async function buildWorld(
       options.ownedVesselId = owner;
       options.construction = input.construction;
       options.station = input.station;
-      if (nextKey !== prevKey || !!options.isPresentationSuspended?.()) {
-        if (firstFrame) {
-          entryGate.invalidateView();
-        } else if (
-          !sameShipRebuild &&
-          !sameStationRebuild &&
-          !fromAhead &&
-          !cachedEvaReturn &&
-          (!!options.isPresentationSuspended?.() ||
-            ((!!input.construction || !!input.station) && !lastPicture.active))
-        ) {
-          // Entering as another character or loading a new vessel behind a cover:
-          // re-arm the first-view gate so its real first view prepares under the cover.
-          rearmFirstViewGate();
-        }
+      const coverShown = !!options.isCoverShown?.();
+      if (firstFrame) {
+        if (nextKey !== prevKey || coverShown) entryGate.invalidateView();
+      } else if (
+        shouldRearmEntryGate({
+          firstFrame,
+          coverShown,
+          sameVesselRebuild: sameShipRebuild || sameStationRebuild,
+          fromAhead: !!fromAhead,
+          cachedEvaReturn,
+        })
+      ) {
+        // Behind a real cover (character roster / switch or App's loading screen):
+        // re-arm the first-view gate so its real first view prepares under the cover.
+        rearmFirstViewGate();
       }
       const installed = vesselLifecycle.replace(
         nextKey,

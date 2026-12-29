@@ -4,6 +4,7 @@ import {
   createFirstFrameGate,
   createFirstViewPipelineLatch,
   pausePartialDraws,
+  shouldRearmEntryGate,
   unreadyParts,
 } from "./first-frame-gate";
 
@@ -422,4 +423,129 @@ it("handles immediate ENTER, second character re-arm, world without a ship (suit
   expect(latchAndOpen(12_000)).toBe(true);
   expect(warn).toHaveBeenCalledTimes(1);
   warn.mockRestore();
+});
+
+it("never re-arms first-frame loading during live play place changes without a cover, and preserves live draws and onDeckShown", () => {
+  const midPlayScenarios = [
+    {
+      name: "docked ship to station through lock (no old picture)",
+      fromAhead: false,
+      cachedEvaReturn: false,
+      sameVesselRebuild: false,
+      nextDeck: "station-1",
+    },
+    {
+      name: "docked station back to ship through lock",
+      fromAhead: true,
+      cachedEvaReturn: false,
+      sameVesselRebuild: false,
+      nextDeck: "ship-1",
+    },
+    {
+      name: "stepping out of an airlock into EVA",
+      fromAhead: false,
+      cachedEvaReturn: false,
+      sameVesselRebuild: false,
+      nextDeck: undefined,
+    },
+    {
+      name: "returning from EVA without the parked copy",
+      fromAhead: false,
+      cachedEvaReturn: false,
+      sameVesselRebuild: false,
+      nextDeck: "ship-1",
+    },
+    {
+      name: "waking up in the clinic after death",
+      fromAhead: false,
+      cachedEvaReturn: false,
+      sameVesselRebuild: false,
+      nextDeck: "station-clinic",
+    },
+    {
+      name: "taking the lift to a landing pad or hangar",
+      fromAhead: false,
+      cachedEvaReturn: false,
+      sameVesselRebuild: false,
+      nextDeck: "hangar-1",
+    },
+    {
+      name: "arriving by jump",
+      fromAhead: false,
+      cachedEvaReturn: false,
+      sameVesselRebuild: false,
+      nextDeck: "ship-1",
+    },
+  ];
+
+  for (const scenario of midPlayScenarios) {
+    let firstFrame = false;
+    let heldDraws = 0;
+    let sceneDraws = 0;
+    const shownDecks: string[] = [];
+
+    if (
+      shouldRearmEntryGate({
+        firstFrame,
+        coverShown: false,
+        sameVesselRebuild: scenario.sameVesselRebuild,
+        fromAhead: scenario.fromAhead,
+        cachedEvaReturn: scenario.cachedEvaReturn,
+      })
+    ) {
+      firstFrame = true;
+    }
+
+    // Simulate the very next render tick after vessel installation.
+    const holdFirstWebGPUDraw = firstFrame;
+    if (holdFirstWebGPUDraw) heldDraws++;
+    else sceneDraws++;
+    if (!firstFrame && scenario.nextDeck) shownDecks.push(scenario.nextDeck);
+
+    expect(firstFrame, scenario.name).toBe(false);
+    expect(heldDraws, scenario.name).toBe(0);
+    expect(sceneDraws, scenario.name).toBe(1);
+    expect(shownDecks, scenario.name).toEqual(
+      scenario.nextDeck ? [scenario.nextDeck] : [],
+    );
+  }
+
+  // Only an explicit App cover (character roster / switch or loading cover) re-arms,
+  // and still skips same-vessel rebuilds, cached EVA returns, and preloaded hatch swaps.
+  expect(
+    shouldRearmEntryGate({
+      firstFrame: false,
+      coverShown: true,
+      sameVesselRebuild: false,
+      fromAhead: false,
+      cachedEvaReturn: false,
+    }),
+  ).toBe(true);
+  expect(
+    shouldRearmEntryGate({
+      firstFrame: false,
+      coverShown: true,
+      sameVesselRebuild: true,
+      fromAhead: false,
+      cachedEvaReturn: false,
+    }),
+  ).toBe(false);
+  expect(
+    shouldRearmEntryGate({
+      firstFrame: false,
+      coverShown: true,
+      sameVesselRebuild: false,
+      fromAhead: true,
+      cachedEvaReturn: false,
+    }),
+  ).toBe(false);
+  expect(
+    shouldRearmEntryGate({
+      firstFrame: false,
+      coverShown: true,
+      sameVesselRebuild: false,
+      fromAhead: false,
+      cachedEvaReturn: true,
+    }),
+  ).toBe(false);
 });

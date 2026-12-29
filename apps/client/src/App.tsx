@@ -2230,6 +2230,8 @@ export default function App({
     !paused &&
     status === "ready" &&
     !!actor?.connected;
+  const coverShownRef = useRef(true);
+  coverShownRef.current = !enteredWorld || showingDeckLoad;
   const destination = showingDeckLoad
     ? nameText(
         (ship?.id === actor.shipId && ship.name) ||
@@ -7947,6 +7949,7 @@ export default function App({
             isPresentationSuspended: () =>
               pausedRef.current ||
               (entryBlocked.current && !enteringRef.current),
+            isCoverShown: () => coverShownRef.current,
             blocksObjectSelection: () =>
               entryBlocked.current ||
               loadingRef.current ||

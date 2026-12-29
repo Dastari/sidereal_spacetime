@@ -193,6 +193,28 @@ export function createFirstViewPipelineLatch() {
   };
 }
 
+export interface RearmEntryGateInput {
+  firstFrame: boolean;
+  coverShown: boolean;
+  sameVesselRebuild: boolean;
+  fromAhead: boolean;
+  cachedEvaReturn: boolean;
+}
+
+/** Decide whether setVessel should re-arm the first-view entry gate.
+ * Never re-arms during live play when no cover is shown (docked ship/station
+ * lock crossing, airlock EVA, EVA return without parked copy, clinic wake-up
+ * after death, landing pad or hangar lift, or jump arrival). Re-arms only
+ * behind an explicit cover from App (character roster / switch or loading cover). */
+export function shouldRearmEntryGate(input: RearmEntryGateInput): boolean {
+  if (input.firstFrame) return false;
+  if (!input.coverShown) return false;
+  if (input.sameVesselRebuild || input.fromAhead || input.cachedEvaReturn) {
+    return false;
+  }
+  return true;
+}
+
 export interface EntryGateConfig {
   scene: Pick<Scene, "isReady">;
   patienceMs?: number;
