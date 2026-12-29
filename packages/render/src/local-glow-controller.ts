@@ -15,8 +15,8 @@ export function createLocalGlowController(
 
   function include(mesh: AbstractMesh) {
     if (disposed || mesh.isDisposed()) return;
-    glow.addIncludedOnlyMesh(mesh as Mesh);
     if (localGlowEmitters.has(mesh)) return;
+    glow.addIncludedOnlyMesh(mesh as Mesh);
     const observer = mesh.onDisposeObservable.addOnce(() => {
       localGlowEmitters.delete(mesh);
       glow.removeIncludedOnlyMesh(mesh as Mesh);
@@ -25,7 +25,7 @@ export function createLocalGlowController(
   }
 
   function hasActiveEmitter() {
-    for (const mesh of [...localGlowEmitters.keys()]) {
+    for (const mesh of localGlowEmitters.keys()) {
       if (mesh.isDisposed()) {
         localGlowEmitters.delete(mesh);
         glow.removeIncludedOnlyMesh(mesh as Mesh);

@@ -43,17 +43,59 @@ const PARTS: Readonly<Record<SkillPart, Part>> = {
   },
   "drone-bay": { name: "a drone bay", kinds: [["drone-bay"]] },
 };
-const kindOf = (component: string) => component.split(".")[0]!;
+const kindOf = (component: string) => {
+  const dot = component.indexOf(".");
+  return dot < 0 ? component : component.slice(0, dot);
+};
 const has = ({ kinds }: Part, components: Iterable<string>) => {
-  const fitted = new Set([...components].map(kindOf));
+  const fitted = new Set<string>();
+  for (const component of components) fitted.add(kindOf(component));
   return kinds.every((group) => group.some((kind) => fitted.has(kind)));
 };
 
+const KIND_BITS = new Map<string, number>();
+const COMPILED_PARTS: readonly {
+  readonly id: SkillPart;
+  readonly groups: readonly number[];
+}[] = (Object.keys(PARTS) as SkillPart[]).map((id) => ({
+  id,
+  groups: PARTS[id].kinds.map((group) => {
+    let mask = 0;
+    for (const kind of group) {
+      let bit = KIND_BITS.get(kind);
+      if (bit === undefined) {
+        if (KIND_BITS.size >= 31)
+          throw new Error("PARTS exceeds 31 distinct component kinds");
+        bit = 1 << KIND_BITS.size;
+        KIND_BITS.set(kind, bit);
+      }
+      mask |= bit;
+    }
+    return mask;
+  }),
+}));
+
 /** What of all this a ship with these components has. */
-export const skillPartsOf = (components: readonly string[]) =>
-  (Object.keys(PARTS) as SkillPart[]).filter((id) =>
-    has(PARTS[id], components),
-  );
+export function skillPartsOf(components: readonly string[]): SkillPart[] {
+  let fitted = 0;
+  for (let i = 0; i < components.length; i++) {
+    const bit = KIND_BITS.get(kindOf(components[i]));
+    if (bit !== undefined) fitted |= bit;
+  }
+  const out: SkillPart[] = [];
+  for (let i = 0; i < COMPILED_PARTS.length; i++) {
+    const part = COMPILED_PARTS[i];
+    let ok = true;
+    for (let j = 0; j < part.groups.length; j++) {
+      if ((fitted & part.groups[j]) === 0) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) out.push(part.id);
+  }
+  return out;
+}
 
 /** Where a player gets one, or undefined while nobody can. */
 function placeOf({ kinds }: Part): string | undefined {

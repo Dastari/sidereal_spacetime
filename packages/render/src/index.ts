@@ -4173,14 +4173,14 @@ async function buildWorld(
         kickBack = undefined;
         camera.target.subtractInPlace(viewKick);
         camera.radius = usualRadius;
-        camera.getViewMatrix(true);
+        camera.getViewMatrix();
       };
     }
     camera.minZ = Math.max(0.1, camera.radius * 0.02, clearM);
     camera.maxZ = freePose
       ? Math.max(20_000, camera.radius * 6)
       : Math.max(1600, camera.radius + 1600);
-    if (options.onFrameCamera) camera.getViewMatrix(true);
+    camera.getViewMatrix();
     updateConstructionView?.(camera.position, state.interior);
     step?.("updateCameraMs");
     if (
@@ -4221,7 +4221,6 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       antialiasing.resetHistory();
     }
-    prefabView?.setInterior(state.interior);
     updateInteriorScope();
     step?.("updateInteriorSightMs");
     // Place bodies and names against this picture’s room list. A guest can
@@ -4472,7 +4471,6 @@ async function buildWorld(
       fields: state.shipLogic?.fields,
     });
     prefabView?.updatePanels(state.shipLogic?.panels, Date.now());
-    camera.getViewMatrix(true);
     step?.("updateShipSystemsMs");
     docksNow = state.practice ? undefined : options.sharedWorld?.docks?.();
     if (docksNow) {
@@ -7416,6 +7414,7 @@ async function buildWorld(
       debugFeatures.dispose();
       disposeConstruction?.();
       prefabView?.dispose();
+      deckLight.dispose();
       disposeConstruction = undefined;
       scene.dispose();
       engine.dispose();

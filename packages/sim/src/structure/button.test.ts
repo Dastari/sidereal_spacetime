@@ -56,8 +56,11 @@ it("reads the edited deck again after placing the buttons of the previous design
   const door = before.doors.find(({ id }) =>
     doc.edges.some((edge) => edge.id === id),
   )!;
-  doc.edges = doc.edges.filter(({ id }) => id !== door.id);
-  const edited = structureOfShip(doc, catalog);
+  const editedDoc = {
+    ...doc,
+    edges: doc.edges.filter(({ id }) => id !== door.id),
+  };
+  const edited = structureOfShip(editedDoc, catalog);
   expect(edited.doors.some(({ id }) => id === door.id)).toBe(false);
   expect(before.doors).toContain(door);
 });

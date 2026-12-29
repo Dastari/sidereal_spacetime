@@ -150,6 +150,45 @@ function cellHash(x: number, y: number, salt: number) {
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
 }
+export interface DustCell {
+  x: number;
+  y: number;
+  height: number;
+  size: number;
+  opacity: number;
+  lengthVariation: number;
+}
+/** Stable seeded world cells at each distance LOD into a caller-owned scratch object. */
+export function dustCellToRef(
+  index: number,
+  originX: number,
+  originY: number,
+  spacing: number,
+  columns: number,
+  rows: number,
+  volume: number,
+  out: DustCell,
+): DustCell {
+  const offsetX = (index % columns) - Math.floor(columns / 2);
+  const offsetY = Math.floor(index / columns) - Math.floor(rows / 2);
+  const centerX = dustAnchor(originX, spacing, columns),
+    centerY = dustAnchor(originY, spacing, rows);
+  const cellX = centerX + offsetX,
+    cellY = centerY + offsetY;
+  const saltBase = volume * 7;
+  out.x =
+    (offsetX + cellHash(cellX, cellY, 1 + saltBase)) * spacing -
+    (originX - centerX * spacing);
+  out.y =
+    (offsetY + cellHash(cellX, cellY, 2 + saltBase)) * spacing -
+    (originY - centerY * spacing);
+  out.height = -12 - cellHash(cellX, cellY, 3 + saltBase) * 42;
+  out.size =
+    ((0.07 + cellHash(cellX, cellY, 4 + saltBase) * 0.08) * spacing * 2.4) / 8;
+  out.opacity = 0.52 + cellHash(cellX, cellY, 6 + saltBase) * 0.48;
+  out.lengthVariation = 0.75 + cellHash(cellX, cellY, 5 + saltBase) * 0.4;
+  return out;
+}
 /** Stable seeded world cells at each distance LOD. Only origin subtraction is camera-related. */
 export function dustCell(
   index: number,
@@ -159,27 +198,24 @@ export function dustCell(
   columns = DUST_SIDE,
   rows = DUST_SIDE,
   volume = 0,
-) {
-  const offsetX = (index % columns) - Math.floor(columns / 2);
-  const offsetY = Math.floor(index / columns) - Math.floor(rows / 2);
-  const centerX = dustAnchor(originX, spacing, columns),
-    centerY = dustAnchor(originY, spacing, rows);
-  const cellX = centerX + offsetX,
-    cellY = centerY + offsetY;
-  return {
-    x:
-      (offsetX + cellHash(cellX, cellY, 1 + volume * 7)) * spacing -
-      (originX - centerX * spacing),
-    y:
-      (offsetY + cellHash(cellX, cellY, 2 + volume * 7)) * spacing -
-      (originY - centerY * spacing),
-    height: -12 - cellHash(cellX, cellY, 3 + volume * 7) * 42,
-    size:
-      ((0.07 + cellHash(cellX, cellY, 4 + volume * 7) * 0.08) * spacing * 2.4) /
-      8,
-    opacity: 0.52 + cellHash(cellX, cellY, 6 + volume * 7) * 0.48,
-    lengthVariation: 0.75 + cellHash(cellX, cellY, 5 + volume * 7) * 0.4,
-  };
+): DustCell {
+  return dustCellToRef(
+    index,
+    originX,
+    originY,
+    spacing,
+    columns,
+    rows,
+    volume,
+    {
+      x: 0,
+      y: 0,
+      height: 0,
+      size: 0,
+      opacity: 0,
+      lengthVariation: 0,
+    },
+  );
 }
 
 /** A field translation is kilometres per packet. Keep grain travel continuous at
