@@ -37,6 +37,8 @@ export interface InstrumentPage {
   readonly body?: (r: Rect) => void;
   readonly note?: string;
   readonly headerActions?: readonly ManagedWindowHeaderAction[];
+  /** Taken from the top of the screen for something else. */
+  readonly top?: number;
   /** Shown at the end of the row under the cards. */
   readonly reading?: { readonly text: string; readonly color: string };
 }
@@ -200,55 +202,61 @@ export function createInstrumentWindow(
       manager.close(id);
     },
     draw(p: InstrumentPage) {
-      const { w, h } = size();
-      manager.draw([
-        {
-          id,
-          look: options.look,
-          title: p.title,
-          headerActions: p.headerActions,
-          icon: iconPainter(p.icon),
-          rect: { x: (ui.width - w) / 2, y: (ui.height - h) / 2, w, h },
-          minimumWidth: 320,
-          minimumHeight: 280,
-          minimizable: false,
-          onClose: options.onClose,
-          draw: ({ viewport: v }) => {
-            drawTabs(
-              ui,
-              options.tabId,
-              { x: v.x, y: v.y, w: v.w, h: 38 },
-              { items: p.tabs, value: p.tab, change: p.change },
-            );
-            if (shown !== p.tab) page.scrollTo({ y: 0 });
-            shown = p.tab;
-            const note = p.note && v.h > 300 ? 26 : 0;
-            const area = {
-              x: v.x,
-              y: v.y + 48,
-              w: v.w,
-              h: v.h - 48 - note,
-            };
-            if (p.body) p.body(area);
-            else readings(area, p.columns);
-            if (!note) return;
-            const y = v.y + v.h - 16;
-            const end = p.reading
-              ? drawText(ui, p.reading.text, v.x + v.w, y, {
-                  size: 13,
-                  align: "right",
-                  color: p.reading.color,
-                  width: v.w * 0.45,
-                }) + 16
-              : 0;
-            drawText(ui, p.note!, v.x, y, {
-              size: 13,
-              color: palette.muted,
-              width: v.w - end,
-            });
+      const { top = 0 } = p,
+        bounds = { x: 0, y: top, w: ui.width, h: ui.height - top },
+        { w, h: most } = size(),
+        h = Math.min(most, bounds.h - 16);
+      manager.draw(
+        [
+          {
+            id,
+            look: options.look,
+            title: p.title,
+            headerActions: p.headerActions,
+            icon: iconPainter(p.icon),
+            rect: { x: (ui.width - w) / 2, y: top + (bounds.h - h) / 2, w, h },
+            minimumWidth: 320,
+            minimumHeight: 280,
+            minimizable: false,
+            onClose: options.onClose,
+            draw: ({ viewport: v }) => {
+              drawTabs(
+                ui,
+                options.tabId,
+                { x: v.x, y: v.y, w: v.w, h: 38 },
+                { items: p.tabs, value: p.tab, change: p.change },
+              );
+              if (shown !== p.tab) page.scrollTo({ y: 0 });
+              shown = p.tab;
+              const note = p.note && v.h > 300 ? 26 : 0;
+              const area = {
+                x: v.x,
+                y: v.y + 48,
+                w: v.w,
+                h: v.h - 48 - note,
+              };
+              if (p.body) p.body(area);
+              else readings(area, p.columns);
+              if (!note) return;
+              const y = v.y + v.h - 16;
+              const end = p.reading
+                ? drawText(ui, p.reading.text, v.x + v.w, y, {
+                    size: 13,
+                    align: "right",
+                    color: p.reading.color,
+                    width: v.w * 0.45,
+                  }) + 16
+                : 0;
+              drawText(ui, p.note!, v.x, y, {
+                size: 13,
+                color: palette.muted,
+                width: v.w - end,
+              });
+            },
           },
-        },
-      ]);
+        ],
+        top ? { bounds } : {},
+      );
     },
   };
 }

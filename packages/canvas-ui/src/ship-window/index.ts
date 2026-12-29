@@ -7,6 +7,9 @@ import {
 import type { GameUIState } from "../index";
 import { createInstrumentWindow } from "../instruments";
 import type { Rect } from "../layout";
+import { uiTheme } from "@sidereal/ui/theme";
+import { alpha } from "../kit/display/text";
+import { frame, room } from "../kit/phone/frame";
 import { palette, type CanvasUI } from "../toolkit";
 import { forgetShip } from "./map";
 import {
@@ -62,7 +65,7 @@ export function createShipWindow(
     onClose: () => close(),
   });
   /** Where the page of the desk finds no room, the layout of the phone does. */
-  const small = () => ui.phone || ui.height < 600 || ui.width < 1100;
+  const small = () => !!ui.phone || ui.height < 600 || ui.width < 1100;
   const refresh = () => {
     drawn = undefined;
     if (open) ui.invalidate();
@@ -192,7 +195,8 @@ export function createShipWindow(
       sample(s);
       return open ? "ship:" + history.samples.at(-1)?.time : "";
     },
-    draw(s: GameUIState) {
+    /** `alerts` draws what may not wait at the top of a place, and says where the window may begin. */
+    draw(s: GameUIState, alerts?: (at: Pick<Rect, "x" | "y" | "w">) => number) {
       if (!open || !history.current) return false;
       ui.modal = true;
       ui.setWorldCursor("default");
@@ -211,9 +215,31 @@ export function createShipWindow(
             align: "center",
           },
         );
+      const headerActions = services && [
+        {
+          id: "ship-services",
+          label: s.ownsShip ? "Cargo, name and services" : "Services",
+          compactLabel: "Services",
+          onActivate() {
+            close();
+            services();
+          },
+        },
+      ];
       if (small()) {
-        if (p) drawPhone(ui, title, p, close, (r) => drawDetails(s, r));
-        else waiting({ x: 0, y: 0, w: ui.width, h: ui.height });
+        if (alerts) {
+          ui.ctx.fillStyle = alpha(uiTheme.colors.background, 0.96);
+          ui.ctx.fillRect(0, 0, ui.width, ui.height);
+        }
+        const y = alerts?.(room(ui)) ?? 0,
+          bounds = { x: 0, y, w: ui.width, h: ui.height - y };
+        if (p)
+          drawPhone(ui, title, p, close, (r) => drawDetails(s, r), {
+            bounds,
+            // On a phone they are in its own menu.
+            headerActions: ui.phone ? undefined : headerActions,
+          });
+        else waiting(frame(ui, { id: "ship", title }, close, bounds));
         return true;
       }
       panel.draw({
@@ -228,17 +254,8 @@ export function createShipWindow(
               ? ("error" as const)
               : undefined,
         })),
-        headerActions: services && [
-          {
-            id: "ship-services",
-            label: s.ownsShip ? "Cargo, name and services" : "Services",
-            compactLabel: "Services",
-            onActivate() {
-              close();
-              services();
-            },
-          },
-        ],
+        headerActions,
+        top: alerts?.({ x: 16, y: 12, w: ui.width - 32 }),
         tab: view.tab,
         change: (tab) => go({ tab: tab as ShipTab, details: false }),
         body: (r) => {

@@ -89,6 +89,10 @@ export function drawPhone(
   p: ShipPageInput,
   close: () => void,
   details: (r: Rect) => void,
+  {
+    bounds,
+    headerActions,
+  }: { bounds: Rect } & Pick<Parameters<typeof frame>[1], "headerActions">,
 ) {
   const back = phoneBack(p),
     { view, ship } = p,
@@ -97,8 +101,10 @@ export function drawPhone(
       {
         id: "ship",
         title: view.details ? `${view.tab}, details` : title,
+        headerActions,
       },
       back ?? close,
+      bounds,
     );
   const nav = { x: r.x, y: r.y + r.h - BAR, w: r.w, h: BAR };
   drawBottomTabBar(ui, "ship-nav", nav, {

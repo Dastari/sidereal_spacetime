@@ -403,7 +403,11 @@ export function readShip(db: Db): ShipWindowReading | undefined {
     hp = sectors.reduce((n, s) => n + s.chargeHp, 0),
     fullHp = sectors.reduce((n, s) => n + s.capacityHp, 0),
     filling = sectors.some(
-      (s) => s.powered && s.rechargePerS > 0 && s.chargeHp < s.capacityHp - 1,
+      (s) =>
+        s.powered &&
+        // Only the owner is told how fast.
+        (s.rechargePerS > 0 || access !== "owner") &&
+        s.chargeHp < s.capacityHp - 1,
     );
   // What works of each kind.
   const kinds = [...new Set(parts.map((p) => p.kind))].flatMap((kind) => {

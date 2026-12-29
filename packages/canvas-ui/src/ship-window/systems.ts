@@ -482,8 +482,8 @@ function mapWithCards(ui: CanvasUI, p: ShipPageInput, r: Rect) {
       box: placed.box(part),
     }));
   });
-  const others = cards
-    .flatMap(({ all }) => all)
+  // Also those whose card is on another page are lit.
+  const others = shown
     .filter((part) => !wires.some((wire) => wire.part === part))
     .map((part) => placed.box(part));
   const kept = local(ui, "ship-wires", () => ({

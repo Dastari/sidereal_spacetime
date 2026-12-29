@@ -9,6 +9,7 @@ import { createBindings } from "./input/bindings";
 import { createPlayerControls } from "./input/controls";
 import { kitFixture } from "./kit/test-fixture";
 import { overlaps } from "./layout";
+import type { WarningView } from "./talk/warning";
 import { CanvasUI } from "./toolkit";
 
 vi.mock("./scene-surface", () => ({ sceneSurface: () => undefined }));
@@ -60,6 +61,7 @@ function play(
     progress: states.foot!.progress,
     ...aboard,
   };
+  let shout: WarningView | undefined;
   const opened: string[] = [],
     controls = createPlayerControls(createBindings()),
     actions = {
@@ -75,6 +77,8 @@ function play(
         open() {},
       },
       readService: () => undefined,
+      warning: () => shout,
+      chartHull: () => undefined,
       controls,
       shipWindow: () => ({
         read: () => undefined,
@@ -108,6 +112,24 @@ function play(
   settle();
   return {
     ...{ game, opened, at, settle },
+    set(warning: (typeof WARNINGS)[string]) {
+      state = { ...state, ...warning.state?.(state) };
+      shout = warning.shout ?? shout;
+      settle();
+    },
+    /** What stands on the screen after a paint. */
+    words() {
+      const said: { text: string; x: number; y: number }[] = [],
+        { ctx } = ui,
+        write = ctx.fillText;
+      ctx.fillText = (text: string, x: number, y: number) =>
+        void said.push({ text, x, y });
+      f.advance(60);
+      game.invalidate();
+      ui.paint();
+      ctx.fillText = write;
+      return said;
+    },
     get ui() {
       return ui;
     },
@@ -232,4 +254,130 @@ it("covers neither the place nor the strip of the helm, and folds where it must"
       g.press("window-list-window-quests", "mouse");
       expect(g.opened).toEqual(["quests"]);
     }
+});
+
+/** Every warning of the game, what is written, and its button with what that opens. */
+const WARNINGS: Record<
+  string,
+  {
+    state?: (s: GameUIState) => Partial<GameUIState>;
+    shout?: WarningView;
+    words: RegExp;
+    button?: readonly [id: string, done: (g: Game) => boolean];
+  }
+> = {
+  health: {
+    state: (s) => ({ vitals: { ...s.vitals!, health: 18 } }),
+    words: /^(Health )?18$/,
+  },
+  "a wound that is not deep": {
+    state: (s) => ({
+      vitals: { ...s.vitals!, health: s.vitals!.health - 7 },
+    }),
+    words: /^(Health )?\d+$/,
+  },
+  air: {
+    state: () => ({
+      suitWarning: { reason: "No air here", danger: true, due: 0n },
+    }),
+    words: /No air here/,
+    button: ["suit-warning", (g) => g.opened.includes("eva-suit")],
+  },
+  fire: {
+    state: () => ({ error: "Fire in Engineering. Spray or vent" }),
+    words: /Fire in Engineering/,
+  },
+  missile: {
+    state: () => ({
+      shipHud: { ...states.helm!.shipHud!, incomingMissiles: 2 },
+    }),
+    words: /2 missiles incoming/,
+  },
+  attack: {
+    state: () => ({
+      tactical: states.helm!.tactical,
+      stationAttackReport: {
+        ...{ id: "a", name: "Station", startedMs: 0 },
+        place: { x: 1, y: 2, gate: false },
+      },
+    }),
+    words: /Station attacked/,
+    button: ["station-attack-map", (g) => !g.at("ship-window-close")],
+  },
+  "a guard who counts": {
+    shout: {
+      ...{ who: "Guard", text: "Put it away", tone: "danger" },
+      ...{ leftMs: 8000, ofMs: 10_000 },
+    },
+    words: /Put it away/,
+  },
+  evacuation: {
+    shout: { who: "Station", text: "Leave the reactor hall", tone: "warning" },
+    words: /Leave the reactor hall/,
+  },
+};
+it("never hides a warning behind the ship window, nor its button", async () => {
+  const reading = { id: "ship" } as never;
+  for (const [w, h] of [
+    [1280, 720],
+    [1920, 1080],
+    [1024, 576],
+    [390, 844],
+    [844, 390],
+  ] as const) {
+    const start = async () => {
+      vi.stubGlobal("matchMedia", () => ({
+        matches: Math.min(w, h) === 390,
+        addEventListener() {},
+      }));
+      const g = play(w, h, "foot", {
+        flightTelemetry: { id: "ship", read: () => reading },
+      });
+      if (Math.min(w, h) === 390) {
+        await import("./phone");
+        await vi.waitFor(() => expect(g.ui.phone).toBeTruthy());
+        g.settle();
+      }
+      g.key("KeyY");
+      return g;
+    };
+    /** Seen: written on the screen, and no window begins over it. */
+    const check = (g: Game, name: string, warnings: typeof WARNINGS) => {
+      const said = g.words(),
+        panel = g.ui.panels.at(-1)!;
+      for (const [id, { words, button }] of Object.entries(warnings)) {
+        const at = said.filter(({ text }) => words.test(text));
+        expect(at.length, `${id}, ${name} at ${w}x${h}`).toBeGreaterThan(0);
+        for (const { x, y, text } of at) {
+          expect(y > 0 && y < h && x >= 0 && x < w, text).toBe(true);
+          const hidden =
+            x > panel.x &&
+            x < panel.x + panel.w &&
+            y > panel.y &&
+            y < panel.y + panel.h;
+          expect(hidden, `${id} under the window at ${w}x${h}`).toBe(false);
+        }
+        if (!button) continue;
+        const r = g.at(button[0])!;
+        expect(r, `button of ${id} at ${w}x${h}`).toBeTruthy();
+        expect(r.x + r.w <= w && r.y + r.h <= h).toBe(true);
+        expect(overlaps(r, panel), `${id} at ${w}x${h}`).toBe(false);
+      }
+    };
+    for (const [name, warning] of Object.entries(WARNINGS)) {
+      const g = await start();
+      g.set(warning);
+      check(g, "alone", { [name]: warning });
+      if (!warning.button) continue;
+      g.press(warning.button[0], w < 1000 ? "touch" : "mouse");
+      expect(warning.button[1](g), `${name} pressed at ${w}x${h}`).toBe(true);
+    }
+    // All at once.
+    const { "a wound that is not deep": _, evacuation: __, ...all } = WARNINGS;
+    const g = await start();
+    for (const warning of Object.values(all)) g.set(warning);
+    check(g, "together", all);
+    // The window keeps its head, and with it the way out.
+    expect(g.ui.panels.at(-1)!.h).toBeGreaterThan(150);
+  }
 });

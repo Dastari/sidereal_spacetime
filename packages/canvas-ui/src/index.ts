@@ -429,6 +429,12 @@ import {
 import { createDiagnosticsUI } from "./diagnostics";
 import { followPageNotice, holdPageNotice, pageNotice } from "./notice";
 import { setWorkArea } from "./work-area";
+import {
+  createHealthWatch,
+  drawAlertStrip,
+  presses,
+  type AlertCell,
+} from "./alert-strip";
 import { createRest, drawBarTitle } from "./bar";
 import { drawYou, showsBeside, showsYou, youRect } from "./you";
 import type { RenderDiagnostics } from "@sidereal/render/diagnostics";
@@ -2235,10 +2241,40 @@ export function createGameUI(
     return alarmPlaces[alarmAt] && alarmRect(ui, alarm, alarmPlaces[alarmAt]!);
   };
 
+  const healthWatch = createHealthWatch(),
+    healthNow = () =>
+      healthWatch(
+        state.hasActor && state.vitals?.state !== "dead"
+          ? state.vitals
+          : undefined,
+        performance.now(),
+      );
+  /** The slow beat of the missile sign goes on over a window. */
+  const beatAlarm = () => {
+    const alarm = incoming();
+    if (alarm && (alarmBeat() !== lastBeat || alarmPlace(alarm) !== alarmAt))
+      ui.repaint(ALARM, 50);
+    lastBeat = alarmBeat();
+    return alarm;
+  };
+  /** The ship window is painted twice a second. A warning does not wait for that. */
+  const alertsRevision = () => {
+    const shout = warned(),
+      { suitWarning: suit, contextNotice: cue } = state;
+    return [
+      beatAlarm()?.text,
+      healthNow()?.message.title,
+      shout && shout.tone + shout.text + Math.ceil((shout.leftMs ?? 0) / 1000),
+      suit && suit.reason + suit.danger,
+      ...[state.error, state.stationAttackReport?.id, securitySays()],
+      ...[cue?.title, cue?.short, wayRevision(ui, state.stationNotice)],
+    ].join(";");
+  };
   ui.frameRevision = () => {
     if (ui.phone) ui.phonePage = !!(windowOpen() || talking());
     ui.worldMoved();
     actions.eachFrame?.();
+    healthNow();
     helmAim = undefined;
     overlay = undefined;
     tracked = undefined;
@@ -2253,7 +2289,7 @@ export function createGameUI(
     const revision = flightInfo.revision(state);
     const networkRevision = networkInfo.revision(state);
     if (networkRevision) return networkRevision;
-    if (revision) return revision;
+    if (revision) return revision + alertsRevision();
     if (factions.open || skills.open) return "";
     if (tactical.open)
       return tactical.revision() + targetRevision(targetView());
@@ -2288,10 +2324,7 @@ export function createGameUI(
       level = noticeMeterLevel(noticed);
     // Its words change the picture, its time only the ring around the eye.
     if (level !== lastLevel) ui.repaint(WATCHED, 50);
-    const alarm = incoming();
-    if (alarm && (alarmBeat() !== lastBeat || alarmPlace(alarm) !== alarmAt))
-      ui.repaint(ALARM, 50);
-    lastBeat = alarmBeat();
+    beatAlarm();
     lastLevel = level;
     const cue =
       (chat?.update() ?? "") +
@@ -2963,7 +2996,10 @@ export function createGameUI(
           : state.connected
             ? state.status.charAt(0).toUpperCase() + state.status.slice(1)
             : "No connection",
-      error: messagesCover() && !columnSays() ? undefined : state.error,
+      error:
+        messagesCover() && !columnSays() && !flightInfo.open
+          ? undefined
+          : state.error,
       dismissError: actions.dismiss,
       page: columnSays() ? pageWords() : undefined,
       suit: connected && suitWarning ? suitMessage(suitWarning) : undefined,
@@ -2989,6 +3025,7 @@ export function createGameUI(
                 id: "station-attack-map",
                 label: attack.place.gate ? "Map to gate" : "Map",
                 run() {
+                  if (flightInfo.open) flightInfo.close();
                   tactical.show(state, { ...attack.place!, across: 1000 });
                   if (tactical.open)
                     currentActions.readStationAttack?.(attack.id);
@@ -3259,6 +3296,62 @@ export function createGameUI(
       over: (left: number) => rects.some((r) => r.x + r.w + 8 > left),
     };
   };
+  /** Over a window that has the screen: what presses, each with its button. Returns where the window
+   * may begin. */
+  const drawAlerts = (at: Pick<Rect, "x" | "y" | "w">): number => {
+    const health = healthNow(),
+      shout = warned(),
+      notice = state.stationNotice,
+      way = wayShown(ui, notice),
+      said = messagesNow().filter(presses),
+      { lines, signs } = messagesShown(ui, said, false, said.length),
+      line =
+        (m: Message, options?: Parameters<typeof drawMessageLine>[3]) =>
+        (cell: Parameters<AlertCell>[0]) =>
+          (options ? drawMessageLine : drawMessage)(ui, cell, m, options);
+    if (health?.leftMs) ui.wake(health.leftMs);
+    // What was folded away keeps its sign, beside the first row.
+    let x = at.x;
+    for (const m of signs) {
+      const h = ui.pointerType === "touch" ? 44 : 34;
+      drawMessageSign(ui, { x, y: at.y, w: 40, h }, m);
+      x += 46;
+    }
+    const cells: AlertCell[] = [
+      ...(incoming()
+        ? [
+            ({ x, y, w }: Parameters<AlertCell>[0]) =>
+              showAlarm({ x: x + w / 2, y, most: w })!,
+          ]
+        : []),
+      ...(shout
+        ? [
+            ({ x, y, w: free }: Parameters<AlertCell>[0]) => {
+              const w = Math.min(470, free),
+                r = { x: x + (free - w) / 2, y, w, h: WARNING_H };
+              drawWarning(ui, r, shout);
+              return r;
+            },
+          ]
+        : []),
+      ...(health ? [line(health.message, {})] : []),
+      ...lines.map((m) => line(m)),
+      ...(way?.danger && notice
+        ? [
+            line(wayMessage(way), {
+              ...{ id: WAY_LINE, press: "fold" },
+              hide: () => dismissWay(ui, notice),
+            }),
+          ]
+        : []),
+    ];
+    const end = drawAlertStrip(
+      { ...at, x, w: at.x + at.w - x },
+      cells,
+      ui.height,
+    );
+    return signs.length ? Math.max(end, at.y + 52) : end;
+  };
   /** A window or a conversation has its errors itself, or in a banner over it. */
   const messagesCover = () =>
     ui.modal ||
@@ -3351,9 +3444,18 @@ export function createGameUI(
     if (networkInfo.draw()) return;
     if (flightInfo.open) {
       // The ship needs the height, so the window lies over the job.
-      if (flightInfo.covers) setWorkArea(ui, undefined);
-      else drawBeside(true);
-      if (flightInfo.draw(state)) return;
+      const alone =
+        flightInfo.covers ||
+        !columnSays() ||
+        // Beside a window the column has room for two.
+        messagesNow().filter(presses).length + (warned() ? 1 : 0) > 2;
+      if (alone) setWorkArea(ui, undefined);
+      else {
+        drawBeside(true);
+        // Over the window, where the row of windows was.
+        showAlarm({ x: ui.width / 2, y: 18 });
+      }
+      if (flightInfo.draw(state, alone ? drawAlerts : undefined)) return;
     }
     if (own(() => tactical.draw(state))) {
       if (!ui.phone && targetShown())
@@ -5662,6 +5764,7 @@ export function createGameUI(
       disconnectControls();
       inventory?.dispose();
       objectDetails?.dispose();
+      flightInfo.close();
       networkInfo.close();
       clearTimeout(graphicsTimer);
       stopIdleInput?.();
