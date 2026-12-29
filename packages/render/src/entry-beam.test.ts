@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
@@ -48,6 +48,7 @@ it("compiles the entry column through Babylon's WebGPU translation path", async 
   const harness = await createWebGPUShaderHarness();
   const scene = new Scene(harness.engine);
   try {
+    vi.stubGlobal("location", { search: "?wgsl=0" });
     new ArcRotateCamera("camera", 0.4, 1, 6, Vector3.Zero(), scene);
     const beam = createEntryBeam(new TransformNode("actor", scene), true);
     const column = scene.meshes[0];
@@ -56,6 +57,7 @@ it("compiles the entry column through Babylon's WebGPU translation path", async 
     expect(harness.glslStages.count).toBeGreaterThanOrEqual(2);
     beam.dispose();
   } finally {
+    vi.unstubAllGlobals();
     scene.dispose();
     harness.dispose();
   }

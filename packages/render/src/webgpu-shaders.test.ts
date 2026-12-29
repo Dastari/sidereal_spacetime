@@ -206,7 +206,7 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
     );
     harness = await createWebGPUShaderHarness();
     if (native) vi.spyOn(harness.engine, "prepareGlslangAndTintAsync");
-    vi.stubGlobal("location", { search: native ? "?wgsl=1" : "?wgsl=0" });
+    vi.stubGlobal("location", { search: native ? "" : "?wgsl=0" });
   }, 60_000);
   afterAll(() => {
     harness?.dispose();
