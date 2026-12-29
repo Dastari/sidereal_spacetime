@@ -145,48 +145,79 @@ export function joined(
   return mesh;
 }
 
+/** Maximum wait while other items of the same rack are still loading. */
+const RACK_COALESCE_MS = 250;
+
 /** The models of single things, each read when it is first asked for. */
 export function rackThings(
   scene: Scene,
   finishes: Finishes,
-  /** Another one is there. */
+  /** Notified once a batch of requested items settles (or after a short pause if one stalls). */
   changed: () => void,
 ) {
   const models = new Map<string, RackModel | undefined>();
   let work: Promise<unknown> = Promise.resolve(),
+    inFlight = 0,
+    dirty = false,
+    timer: ReturnType<typeof setTimeout> | undefined,
     gone = false;
+  const flush = () => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    if (gone || !dirty) return;
+    dirty = false;
+    changed();
+  };
   return {
     known: (definitionId: string) => models.get(definitionId),
+    pending: () => inFlight,
     model(definitionId: string): RackModel | undefined {
       if (models.has(definitionId)) return models.get(definitionId);
       models.set(definitionId, undefined);
       const d = inventoryDefinition(definitionId);
-      if (d)
+      if (d) {
+        inFlight++;
         work = Promise.all([
           work,
-          loadGood(scene, d, finishes, () => gone).then((good) => {
-            if (!good) return;
-            models.set(
-              definitionId,
-              Object.fromEntries(
-                good.parts.map((part) => [
-                  part.name.endsWith(":glow") ? "glow" : "lit",
-                  pointsOf(part),
-                ]),
-              ),
-            );
-            for (const part of good.parts) part.dispose();
-            if (!gone) changed();
-          }),
+          loadGood(scene, d, finishes, () => gone)
+            .then((good) => {
+              if (!good) return;
+              models.set(
+                definitionId,
+                Object.fromEntries(
+                  good.parts.map((part) => [
+                    part.name.endsWith(":glow") ? "glow" : "lit",
+                    pointsOf(part),
+                  ]),
+                ),
+              );
+              for (const part of good.parts) part.dispose();
+              dirty = true;
+            })
+            .finally(() => {
+              inFlight = Math.max(0, inFlight - 1);
+              if (gone) return;
+              if (inFlight === 0) flush();
+              else if (dirty && timer === undefined)
+                timer = setTimeout(flush, RACK_COALESCE_MS);
+            }),
         ]);
+      }
       return undefined;
     },
     /** Waits also for what the waiting brought up. */
     async ready() {
       for (let last; last !== work;) await (last = work);
+      flush();
     },
     dispose() {
       gone = true;
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
     },
   };
 }

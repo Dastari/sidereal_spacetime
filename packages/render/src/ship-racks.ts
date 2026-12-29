@@ -198,25 +198,73 @@ export function createShipRacks(
     rows: readonly RackSlotLook[] = [],
     shown = "",
     disposed = false,
+    plainInFlight = 0,
+    needsDraw = false,
+    drawTimer: ReturnType<typeof setTimeout> | undefined,
     work: Promise<unknown> = Promise.resolve();
   const plain = new Map<string, VertexData | undefined>();
+  const clearDrawTimer = () => {
+    if (drawTimer !== undefined) {
+      clearTimeout(drawTimer);
+      drawTimer = undefined;
+    }
+  };
 
   /** With fewer triangles, once that is worked out. */
   function plainOf(id: string, model: RackModel) {
     if (plain.has(id) || !model.lit) return plain.get(id);
     plain.set(id, undefined);
+    plainInFlight++;
     work = Promise.all([
       work,
-      plainerVersion(model.lit, FAR_TRIANGLES).then((far) => {
-        if (!far || disposed) return;
-        plain.set(id, far);
-        draw();
-      }),
+      plainerVersion(model.lit, FAR_TRIANGLES)
+        .then((far) => {
+          if (!far || disposed) return;
+          plain.set(id, far);
+          needsDraw = true;
+        })
+        .finally(() => {
+          plainInFlight = Math.max(0, plainInFlight - 1);
+          if (!disposed) scheduleDraw();
+        }),
     ]);
     return undefined;
   }
+  /** Ask for all models and far versions of the current rack rows without rebuilding yet. */
+  function requestAll() {
+    let anyModel = false;
+    for (const { rackId, definitionId } of rows) {
+      const locker = lockers.get(rackId.slice(prefix.length));
+      if (!locker) continue;
+      const model = things!.model(definitionId);
+      if (model) {
+        anyModel = true;
+        plainOf(definitionId, model);
+      }
+    }
+    return anyModel;
+  }
+  /** Wait until all items and their far versions have arrived (or a short pause) before rebuilding once. */
+  function scheduleDraw() {
+    if (disposed || !needsDraw) return;
+    const anyModel = requestAll();
+    const pending = (things?.pending() ?? 0) + plainInFlight;
+    if (pending === 0 || (!rows.length && meshes.length > 0)) {
+      clearDrawTimer();
+      draw();
+      return;
+    }
+    if (anyModel && drawTimer === undefined) {
+      drawTimer = setTimeout(() => {
+        drawTimer = undefined;
+        if (!disposed && needsDraw) draw();
+      }, 250);
+    }
+  }
   function draw() {
     if (disposed) return;
+    clearDrawTimer();
+    needsDraw = false;
     for (const mesh of meshes) mesh.dispose();
     meshes = [];
     const parts: Record<Kind, { data: VertexData; object: string }[]> = {
@@ -311,16 +359,22 @@ export function createShipRacks(
       shown = key;
       rows = mine;
       finishes ??= rackFinishes(scene, "ship-racks");
-      things ??= rackThings(scene, finishes, draw);
-      draw();
+      things ??= rackThings(scene, finishes, () => {
+        needsDraw = true;
+        scheduleDraw();
+      });
+      needsDraw = true;
+      scheduleDraw();
     },
     async ready() {
       await things?.ready();
       for (let last; last !== work;) await (last = work);
+      if (needsDraw && !disposed) draw();
     },
     dispose() {
       if (disposed) return;
       disposed = true;
+      clearDrawTimer();
       scene.onBeforeActiveMeshesEvaluationObservable.remove(watch);
       things?.dispose();
       for (const mesh of meshes) mesh.dispose();

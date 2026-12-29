@@ -10,7 +10,10 @@ import { cabinLighting } from "./cabin-lighting";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import {
   buildShadersAhead,
+  framePassed,
+  notifyFramePassed,
   renderRootReady,
+  restoreMeshEffect,
   waitForRenderRoot,
 } from "./mesh-readiness";
 import { shaderFrameBusy, shaderBudget } from "./shader-budget";
@@ -277,4 +280,100 @@ test("what is only for later waits after a change of view, and goes on at once w
   expect(built.size).toBe(2);
   // One in a picture, also then.
   expect(pictures).toBe(41);
+});
+
+test("framePassed reuses one persistent after-render observer across frames and cleans up on dispose", async () => {
+  const { scene } = fixture();
+  const addSpy = vi.spyOn(scene.onAfterRenderObservable, "add");
+  const addOnceSpy = vi.spyOn(scene.onAfterRenderObservable, "addOnce");
+  const removeSpy = vi.spyOn(scene.onAfterRenderObservable, "remove");
+
+  const resolved: string[] = [];
+  const p1 = framePassed(scene).then(() => resolved.push("a1"));
+  const p2 = framePassed(scene).then(() => resolved.push("a2"));
+  scene.onAfterRenderObservable.notifyObservers(scene);
+  await Promise.all([p1, p2]);
+
+  const p3 = framePassed(scene).then(() => resolved.push("b1"));
+  scene.onAfterRenderObservable.notifyObservers(scene);
+  await p3;
+
+  expect(resolved).toEqual(["a1", "a2", "b1"]);
+  expect(addSpy).toHaveBeenCalledTimes(1);
+  expect(addOnceSpy).not.toHaveBeenCalled();
+
+  scene.dispose();
+  expect(removeSpy).toHaveBeenCalledTimes(1);
+});
+
+test("notifyFramePassed resolves framePassed waiters without firing onAfterRenderObservable or advancing _frameId", async () => {
+  const { scene } = fixture();
+  const afterRenderOnce = vi.fn();
+  scene.onAfterRenderObservable.addOnce(afterRenderOnce);
+  const frameBefore = scene.getFrameId();
+
+  let resolved = false;
+  const waiter = framePassed(scene).then(() => {
+    resolved = true;
+  });
+  notifyFramePassed(scene);
+  await waiter;
+
+  expect(resolved).toBe(true);
+  expect(afterRenderOnce).not.toHaveBeenCalled();
+  expect(scene.getFrameId()).toBe(frameBefore);
+
+  // One-shot onAfterRender subscriber still fires once on the real render.
+  scene.onAfterRenderObservable.notifyObservers(scene);
+  expect(afterRenderOnce).toHaveBeenCalledTimes(1);
+});
+
+test("restoreMeshEffect rebinds the cabin PBR effect on the same render id after prepareOutside (ready and async-not-ready)", async () => {
+  const { scene } = fixture();
+  const sun = new DirectionalLight("sun", new Vector3(0, -1, 0), scene);
+  const deckLight = cabinLighting(scene, [sun]);
+  const mesh = CreateBox("crew-torso", {}, scene);
+  const mat = new PBRMaterial("crew-suit", scene);
+  expect(mat.checkReadyOnEveryCall).toBe(false);
+  mesh.material = mat;
+  deckLight.actors([mesh]);
+  deckLight.update(true);
+
+  await vi.waitFor(() => {
+    scene.incrementRenderId();
+    expect(mesh.isReady(true)).toBe(true);
+  });
+  const cabinEffect = mesh.subMeshes[0]!.effect;
+  expect(cabinEffect).toBeTruthy();
+
+  // Case 1: outside effect is ready immediately. prepareOutside leaves subMesh.effect on
+  // the outside effect with defines._renderId === scene.getRenderId(); plain mesh.isReady(true)
+  // short-circuits via PushMaterial without restoring cabinEffect.
+  expect(deckLight.prepareOutside(mesh)).toBe(true);
+  const outsideEffect = mesh.subMeshes[0]!.effect;
+  expect(outsideEffect).toBeTruthy();
+  expect(outsideEffect).not.toBe(cabinEffect);
+  expect(mesh.isReady(true)).toBe(true);
+  expect(mesh.subMeshes[0]!.effect).toBe(outsideEffect);
+
+  // restoreMeshEffect forces re-evaluation on the same renderId and restores checkReadyOnEveryCall.
+  expect(restoreMeshEffect(mesh)).toBe(true);
+  expect(mesh.subMeshes[0]!.effect).toBe(cabinEffect);
+  expect(mat.checkReadyOnEveryCall).toBe(false);
+
+  // Case 2: outside effect is not ready yet (async shader compilation in flight).
+  // Even with hot-swapping disabled so prepareOutside attaches the unready outside effect,
+  // restoreMeshEffect still restores the ready cabin effect on the same renderId.
+  mat.allowShaderHotSwapping = false;
+  const readySpy = vi.spyOn(outsideEffect!, "isReady").mockReturnValue(false);
+  try {
+    expect(deckLight.prepareOutside(mesh)).toBe(true);
+    expect(mesh.subMeshes[0]!.effect).toBe(outsideEffect);
+    expect(outsideEffect!.isReady()).toBe(false);
+    expect(restoreMeshEffect(mesh)).toBe(true);
+    expect(mesh.subMeshes[0]!.effect).toBe(cabinEffect);
+    expect(mat.checkReadyOnEveryCall).toBe(false);
+  } finally {
+    readySpy.mockRestore();
+  }
 });
