@@ -3351,7 +3351,8 @@ export function createGameUI(
     if (networkInfo.draw()) return;
     if (flightInfo.open) {
       // The ship needs the height, so the window lies over the job.
-      if (ui.phone || !flightInfo.covers) drawBeside(true);
+      if (flightInfo.covers) setWorkArea(ui, undefined);
+      else drawBeside(true);
       if (flightInfo.draw(state)) return;
     }
     if (own(() => tactical.draw(state))) {

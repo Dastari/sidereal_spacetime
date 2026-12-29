@@ -18,7 +18,12 @@ afterEach(() => {
 });
 const { invalidate } = CanvasUI.prototype;
 type Listener = (e: object) => void;
-function play(w: number, h: number, name: "foot" | "helm" = "foot") {
+function play(
+  w: number,
+  h: number,
+  name: "foot" | "helm" = "foot",
+  aboard?: Pick<GameUIState, "flightTelemetry">,
+) {
   vi.stubGlobal("innerWidth", w);
   vi.stubGlobal("innerHeight", h);
   vi.stubGlobal(
@@ -53,6 +58,7 @@ function play(w: number, h: number, name: "foot" | "helm" = "foot") {
   let state: GameUIState = {
     ...states[name]!,
     progress: states.foot!.progress,
+    ...aboard,
   };
   const opened: string[] = [],
     controls = createPlayerControls(createBindings()),
@@ -70,6 +76,11 @@ function play(w: number, h: number, name: "foot" | "helm" = "foot") {
       },
       readService: () => undefined,
       controls,
+      shipWindow: () => ({
+        read: () => undefined,
+        picture: () => undefined,
+        ...{ flip() {}, repair() {}, aimDrones() {}, dispose() {} },
+      }),
     };
   const game = createGameUI(canvas, undefined as never, state, actions);
   const settle = () => {
@@ -155,6 +166,21 @@ it("opens each of them with its key", () => {
     const g = play(1920, 1080);
     g.key(code);
     expect(shown(g), code).toBe(nameOf(WINDOWS[i + 1]!));
+  }
+});
+it("closes the ship window with the key that opened it, also after the Tab key", () => {
+  const reading = { id: "ship" } as never,
+    g = play(1920, 1080, "foot", {
+      flightTelemetry: { id: "ship", read: () => reading },
+    }),
+    open = () => !!g.at("ship-window-close");
+  for (const code of ["KeyY", "F2"]) {
+    g.key(code);
+    expect(open(), code).toBe(true);
+    g.key("Tab");
+    expect(g.ui.keyboard).toBe(true);
+    g.key(code);
+    expect(open(), `${code} after Tab`).toBe(false);
   }
 });
 it("walks along the row with a controller, and leaves it again", () => {

@@ -370,8 +370,8 @@ export function layWires(
       meets = (left: number, right: number, high: number, deep: number) =>
         foreign.filter(
           (b) =>
-            right > b.x - 3 &&
-            left < b.x + b.w + 3 &&
+            right > b.x - 7 &&
+            left < b.x + b.w + 7 &&
             b.y < deep &&
             b.y + b.h > high,
         ).length;

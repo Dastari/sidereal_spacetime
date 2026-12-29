@@ -116,6 +116,8 @@ function page(
     zoom?: number;
     over?: (ship: Rect, placed: Placed, lit: readonly LitPart[]) => void;
     details?: string;
+    /** What the column says before anything else. */
+    lead?: (r: Rect) => number;
     /** Said where there is no figure. */
     none?: string;
   } = {},
@@ -178,7 +180,8 @@ function page(
     { ...panel, h: panel.h - foot },
     p.view.scroll.about,
     (s) => {
-      const used = more.length ? figures(ui, more, s.x, s.y + 4, s.w) + 14 : 0;
+      let used = options.lead?.(s) ?? 0;
+      if (more.length) used += figures(ui, more, s.x, s.y + used + 4, s.w) + 14;
       return used + side({ ...s, y: s.y + used });
     },
   );
@@ -622,10 +625,7 @@ function overview(ui: CanvasUI, r: Rect, p: ShipPageInput) {
         : { side: "roof" },
     overviewFigures(p),
     (s) => {
-      const v = verdict(p);
-      let y = s.y + 4;
-      y += para(ui, v.title, s.x, y, s.w, 32, v.ink, 2) + 4;
-      y += para(ui, v.words, s.x, y, s.w, 18, palette.text, 5) + 22;
+      let y = s.y;
       if (bad.length) {
         y += heading(ui, "Needs attention", s.x, y, s.w);
         for (const part of bad.slice(0, 3)) {
@@ -696,8 +696,12 @@ function overview(ui: CanvasUI, r: Rect, p: ShipPageInput) {
           `${figure(flight.plan.length)} × ${figure(flight.plan.beam)} m`,
         ],
         f && ["Weight now", `${figure(f.mass / 1000, 1)} t`],
-        ["Weight empty", `${figure(flight.plan.dry / 1000, 1)} t`],
-        ship.beds > 0 && ["Beds", String(ship.beds)],
+        // A pilot is shown only a part of the plan.
+        ship.access !== "pilot" && [
+          "Weight empty",
+          `${figure(flight.plan.dry / 1000, 1)} t`,
+        ],
+        ship.access !== "pilot" && ship.beds > 0 && ["Beds", String(ship.beds)],
       ].filter((row): row is string[] => !!row)) {
         say(ui, label!, s.x, y, 17, palette.muted);
         say(ui, value!, s.x + s.w, y, 17, palette.text, { align: "right" });
@@ -705,7 +709,18 @@ function overview(ui: CanvasUI, r: Rect, p: ShipPageInput) {
       }
       return y - s.y;
     },
-    { details: "The last minute, every reading" },
+    {
+      details: "The last minute, every reading",
+      lead(s) {
+        const v = verdict(p),
+          title = 8 + para(ui, v.title, s.x, s.y + 4, s.w, 32, v.ink, 2);
+        return (
+          title +
+          para(ui, v.words, s.x, s.y + title, s.w, 18, palette.text, 5) +
+          22
+        );
+      },
+    },
   );
 }
 /** "4.1 m behind the middle of the ship, almost on the centre line" */
@@ -888,11 +903,17 @@ function tags(
     });
   const middle = ship.y + ship.h / 2,
     c = ui.ctx,
-    rows = [
-      groups.filter((g) => g.y <= middle),
-      groups.filter((g) => g.y > middle),
-    ] as const,
+    rows: [typeof groups, typeof groups] = [[], []],
     wide = (row: typeof groups) => row.reduce((s, g) => s + g.w + gap, -gap);
+  // What lies in the middle goes where there is room.
+  for (const g of [...groups].sort(
+    (a, b) => Math.abs(b.y - middle) - Math.abs(a.y - middle),
+  ))
+    rows[
+      Math.abs(g.y - middle) < ship.h * 0.06
+        ? +(rows[0].length > rows[1].length)
+        : +(g.y > middle)
+    ]!.push(g);
   // A row that is too long gives the name nearest to the middle to the other one.
   for (const from of [0, 1] as const)
     while (wide(rows[from]) > ship.w && rows[from].length > 1) {

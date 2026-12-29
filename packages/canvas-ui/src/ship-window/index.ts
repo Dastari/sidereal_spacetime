@@ -160,9 +160,9 @@ export function createShipWindow(
     get open() {
       return open;
     },
-    /** Nothing else is seen beside it. */
+    /** On a small screen the ship needs all of it, and nothing else is seen beside the window. */
     get covers() {
-      return open && small();
+      return open && (small() || ui.width < 1500 || ui.height < 860);
     },
     toggle(s: GameUIState) {
       if (open) {
