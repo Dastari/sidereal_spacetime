@@ -12,6 +12,7 @@
     "./mapped-fields": "./src/mapped-fields.ts",
     "./material-grades": "./src/material-grades.ts",
     "./material-stock": "./src/material-stock.ts",
+    "./surface-materials": "./src/surface-materials.ts",
     "./test-every": "./src/test-every.ts",
     "./test-measured": "./src/test-measured.ts",
     "./silencers": "./src/silencers.ts",
