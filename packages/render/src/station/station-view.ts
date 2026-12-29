@@ -316,7 +316,11 @@ export function createStationView(
           break;
         }
       }
-      if (outside) culledRoomNodes.add(view.node);
+      if (outside) {
+        culledRoomNodes.add(view.node);
+        const kids = view.node.getChildTransformNodes(true);
+        for (let k = 0; k < kids.length; k++) culledRoomNodes.add(kids[k]!);
+      }
     }
   };
   const roomCullObserver = scene.onBeforeActiveMeshesEvaluationObservable.add(
@@ -331,17 +335,28 @@ export function createStationView(
     const dst = roomCullCandidates.data;
     for (let i = 0; i < upstream.length; i++) {
       const mesh = src[i]!;
-      if (!mesh.alwaysSelectAsActiveMesh && !mesh.hasInstances) {
-        let skipped = false;
-        for (let p = mesh.parent; p && p !== parent; p = p.parent) {
-          if (culledRoomNodes.has(p as TransformNode)) {
-            skipped = true;
-            break;
+      let skipped = false;
+      const directParent = mesh.parent;
+      if (directParent && directParent !== parent) {
+        if (culledRoomNodes.has(directParent as TransformNode)) {
+          skipped = true;
+        } else {
+          for (let p = directParent.parent; p && p !== parent; p = p.parent) {
+            if (culledRoomNodes.has(p as TransformNode)) {
+              skipped = true;
+              break;
+            }
           }
         }
-        if (skipped) continue;
+        if (
+          skipped &&
+          (mesh.alwaysSelectAsActiveMesh ||
+            ((mesh as Mesh).instances?.length ?? 0) > 0)
+        ) {
+          skipped = false;
+        }
       }
-      dst[outLen++] = mesh;
+      if (!skipped) dst[outLen++] = mesh;
     }
     roomCullCandidates.length = outLen;
     dst.length = outLen;
@@ -1171,7 +1186,9 @@ export function createStationView(
         visible = fade.visible;
         changed = true;
         for (const [id, view] of rooms) {
-          if (visible.has(id)) unparkRoom(id, view);
+          const wantOpen = visible.has(id);
+          if (view.node.isEnabled(false) === wantOpen) continue;
+          if (wantOpen) unparkRoom(id, view);
           else parkRoom(id, view);
         }
       }
