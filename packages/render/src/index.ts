@@ -2113,10 +2113,7 @@ async function buildWorld(
       function* () {
         yield* lampSources.hulls(ships);
         yield* environment.lampRocks(rocks);
-        yield* stationShadows(
-          state.stations ?? [],
-          stationExteriors.shadowRoot,
-        );
+        yield* stationShadows(state.stations ?? [], stationExteriors.root);
         yield* salvagePiles.shadows();
         yield* mining.shadows();
       },

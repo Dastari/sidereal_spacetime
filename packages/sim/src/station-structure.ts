@@ -60,6 +60,7 @@ export {
   rectsWithout,
   stationDeckElevation,
   stationDockDeck,
+  stationRectCorners,
   stationToWing,
   wingToStation,
   type CompiledStation,

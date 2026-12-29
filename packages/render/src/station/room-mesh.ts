@@ -457,6 +457,13 @@ export function* stationRoomSteps(
     lampsOf = (geometry: StationGeometry) => {
       for (const { at, watts, slot, row } of geometry.lamps)
         addLight({ at, watts, color: materials.lampColor(slot, row) });
+    },
+    lampsOfSteps = function* (geometry: StationGeometry) {
+      let n = 0;
+      for (const { at, watts, slot, row } of geometry.lamps) {
+        addLight({ at, watts, color: materials.lampColor(slot, row) });
+        if (++n % 4 === 0) yield;
+      }
     };
   const finish = function* (
     geometry: ReturnType<typeof createStationGeometry>,
@@ -684,6 +691,7 @@ export function* stationRoomSteps(
     }
     for (const area of deck.links) {
       if (area.room !== roomId) continue;
+      yield;
       const spec = plan.links.find(({ id }) => id === area.id)!,
         floors = spec.stops.map((stop) =>
           stationDeckElevation(plan, stop.deck),
@@ -783,7 +791,11 @@ export function* stationRoomSteps(
   }
   // From space everything is far, and one mesh with the floor.
   const glass = createStationGeometry(row);
-  if (fromSpace) for (const { draw } of items) draw(base, glass, true);
+  if (fromSpace)
+    for (let i = 0; i < items.length; i++) {
+      items[i]!.draw(base, glass, true);
+      yield node;
+    }
   yield node;
   const furniture = yield* createStationFurniture(
     node,
@@ -880,6 +892,7 @@ export function* stationRoomSteps(
         ...spec,
         clear: true,
       });
+      yield;
     }
     for (const { at, width, opening } of side.openings) {
       const sink = solid.at(at[0] + dx, at[1] + dy, 0, side.turn),
@@ -924,7 +937,7 @@ export function* stationRoomSteps(
         draw(solid, clear, far);
         yield;
       }
-      if (collectLights) lampsOf(solid);
+      if (collectLights) yield* lampsOfSteps(solid);
     }
     const name = `${low ? "low" : "full"}:${Math.round((side.turn * 180) / Math.PI)}:${side.at.map((v) => v.toFixed(1)).join()}`;
     return function* () {
@@ -1007,7 +1020,7 @@ export function* stationRoomSteps(
             ),
     });
   }
-  lampsOf(base);
+  yield* pausing(node, lampsOfSteps(base));
   const initialFloorMeshes = yield* pausing(
     node,
     finish(base, "floor", "floor", materials.solid, initialSlotNode),

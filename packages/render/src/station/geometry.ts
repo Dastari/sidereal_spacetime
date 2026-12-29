@@ -11,9 +11,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Geometry } from "@babylonjs/core/Meshes/geometry";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { SubMesh } from "@babylonjs/core/Meshes/subMesh";
-import { createCompactMesh } from "../compact-geometry";
 import { finishSteps } from "../steps";
 import {
   createStationGeometryCore,
@@ -26,7 +24,6 @@ import {
   STATION_SLOTS,
   STATION_TABLE_BLOCKS,
   STATION_TABLE_ROWS,
-  type PackedRawPart,
   type PackedStationMesh,
   type Point3,
   type StationGeometryBase,
@@ -175,21 +172,10 @@ export interface StationGeometry extends StationGeometryBase {
 function meshOfRaw(
   name: string,
   scene: Scene,
-  raw: PackedRawPart,
+  raw: PackedStationMesh,
   held: boolean,
 ) {
-  const data = new VertexData();
-  data.positions = raw.positions;
-  data.normals = raw.normals;
-  data.uvs2 = raw.uvs2;
-  data.indices = raw.indices;
-  const mesh = createCompactMesh(name, scene, data, {
-    packedLight: raw.packedLight,
-    held,
-  });
-  mesh.isPickable = false;
-  mesh.cullingStrategy = AbstractMesh.CULLINGSTRATEGY_STANDARD;
-  return mesh;
+  return createPrepackedStationMesh(name, scene, raw, held);
 }
 
 /** `palette` is the row of the paint table: one row for each district. Other

@@ -130,7 +130,7 @@ const FAR_PX = 150,
  * version of others. */
 const BUILD_SLICE_MS = 3;
 /** Per-frame upload cap on the main thread when installing pre-packed worker meshes after entry. */
-const UPLOAD_SLICE_MS = 2;
+const UPLOAD_SLICE_MS = 1.5;
 /** A station so far away is built like that too, when the player comes into its star system. */
 const FAR_AWAY_M = 10_000;
 /** What a jump left behind waits so long for its twin at the other end. */
@@ -1004,6 +1004,11 @@ export function createStationExteriors(
     cargoQueue?: string[];
     cargoWork?: ReturnType<typeof stationRoomSteps>;
     cargoTilt?: Generator<void, void>;
+    glow?: ReturnType<typeof createStationGlow>;
+    light?: (open?: ReadonlySet<string>, alone?: StationRoomView) => void;
+    bays?: Map<string, StationRoomView>;
+    rooms?: Map<string, StationRoomView>;
+    hangars?: Map<string, StationRoomView>;
     index: number;
     data: ExteriorNearResult;
   }
@@ -1016,8 +1021,6 @@ export function createStationExteriors(
     work?: ReturnType<typeof buildExterior>;
     fade?: ReturnType<typeof createFadeIn>;
     shown?: boolean;
-    /** True once the station's plan is cached on the main thread so `stationShadows` will not stall. */
-    shadowPlanReady?: boolean;
     /** Built off-thread via `exterior-worker.ts`. */
     fromWorker?: boolean;
     /** Cancel callback for an in-flight worker request. */
@@ -1036,6 +1039,7 @@ export function createStationExteriors(
     quickRadius?: number;
     quickFade?: ReturnType<typeof createFadeIn>;
     quickRock?: StationRockView;
+    quickRockStarted?: boolean;
     quickDrift?: StationDrift;
     quickNear?: TransformNode;
     quickTilt?: StationTilt;
@@ -1240,27 +1244,17 @@ export function createStationExteriors(
     root.setEnabled(false);
     opensForShip(root);
     answersPing(root, "station");
-    const materials = createStationMaterials(
-      scene,
-      plan,
-      options.paintSets,
-      pose.factionId,
-    );
-    fadeableMaterial(materials.solid);
     const near = new TransformNode("station-near", scene);
     near.parent = root;
     near.setEnabled(false);
     const tilt = createStationTilt();
-    const drift = createStationDrift(scene, near, doc.furnish);
     const own: Entry = {
       key,
       root,
-      materials,
       fromWorker: true,
       workerPending: true,
       quickNear: near,
       quickTilt: tilt,
-      quickDrift: drift,
       quickPlan: plan,
       quickFurnish: doc.furnish,
       glass: createGlassFade(options.glassFadeMs ?? GLASS_FADE_MS),
@@ -1271,22 +1265,16 @@ export function createStationExteriors(
         this.cancelWorker = undefined;
         this.crew?.dispose();
         this.built?.glow.dispose();
+        if (!this.built) this.upload?.glow?.dispose();
         this.built?.print.dispose();
         this.built?.rock?.dispose();
         if (!this.built) this.quickRock?.dispose();
         this.quickFar?.dispose();
         this.quickFar = undefined;
         root.dispose();
-        materials.dispose();
+        this.materials?.dispose();
       },
     };
-    own.failing = createStationFailingLights(plan, {
-      sag(shares, main, shown) {
-        materials.sag(shares, main, shown, main);
-        (own.built?.rock ?? own.quickRock)?.lamps(main);
-        own.built?.glow.power(main);
-      },
-    });
     const exteriorFurnish = doc.furnish
       ? { outside: doc.furnish.outside, roofs: doc.furnish.roofs }
       : undefined;
@@ -1323,7 +1311,7 @@ export function createStationExteriors(
         },
         onFar(data) {
           if (entries.get(pose.id) !== own || disposed) return;
-          own.pendingFar = data;
+          own.pendingFar = { ...data };
         },
         onError(message) {
           if (entries.get(pose.id) !== own || disposed) return;
@@ -1343,8 +1331,6 @@ export function createStationExteriors(
       return undefined;
     }
     own.cancelWorker = cancel;
-    // Start the rock worker only after the exterior worker accepted the job so SecurityError never leaks nodes.
-    own.quickRock = createStationRock(scene, root, plan, drift);
     return own;
   }
   /** Lazily prepares `structure` and `dockRooms` for a worker-built exterior when a ship approaches glass or a bay. */
@@ -1379,7 +1365,7 @@ export function createStationExteriors(
     own.dock = dock;
     return dock;
   }
-  /** Uploads Stage 1 (quick far), Stage 2 (pre-packed near), and Stage 3 (exact far + joined) in small steps. */
+  /** Uploads Stage 0 (materials/rock), Stage 1 (quick far), Stage 2 (pre-packed near), and Stage 3 (exact far + joined) in small steps. */
   function stepWorkerUpload(
     pose: StationPose,
     own: Entry,
@@ -1388,7 +1374,6 @@ export function createStationExteriors(
     frameBudget?: { uploads: number },
   ): boolean {
     let changed = false;
-    const materials = own.materials!;
     if (
       !cover &&
       until !== Infinity &&
@@ -1396,6 +1381,65 @@ export function createStationExteriors(
       (frameBudget.uploads >= 3 || performance.now() >= until)
     )
       return false;
+    // Stage 0a: defer material/texture creation off Frame 0 onto its own budgeted step.
+    if (!own.materials && (own.pendingQuickFar || own.pendingNear || cover)) {
+      if (
+        !cover &&
+        until !== Infinity &&
+        frameBudget &&
+        frameBudget.uploads > 0
+      )
+        return false;
+      const plan = own.quickPlan!;
+      const mats = createStationMaterials(
+        scene,
+        plan,
+        options.paintSets,
+        pose.factionId,
+      );
+      fadeableMaterial(mats.solid);
+      own.materials = mats;
+      own.failing = createStationFailingLights(plan, {
+        sag(shares, main, shown) {
+          mats.sag(shares, main, shown, main);
+          (own.built?.rock ?? own.quickRock)?.lamps(main);
+          own.built?.glow.power(main);
+        },
+      });
+      if (frameBudget) frameBudget.uploads = 3;
+      if (!cover && until !== Infinity) return changed;
+    }
+    const materials = own.materials;
+    if (!materials) return false;
+    // Stage 0b: defer drift + rock worker startup off Frame 0 onto its own budgeted step.
+    if (
+      !own.quickRockStarted &&
+      (own.pendingQuickFar || own.pendingNear || cover)
+    ) {
+      if (
+        !cover &&
+        until !== Infinity &&
+        frameBudget &&
+        frameBudget.uploads > 0
+      )
+        return false;
+      own.quickRockStarted = true;
+      own.quickDrift = createStationDrift(
+        scene,
+        own.quickNear!,
+        own.quickFurnish,
+      );
+      own.quickRock = createStationRock(
+        scene,
+        own.root,
+        own.quickPlan!,
+        own.quickDrift,
+      );
+      if (own.quickRock) {
+        if (frameBudget) frameBudget.uploads = 3;
+        if (!cover && until !== Infinity) return changed;
+      }
+    }
     // Stage 1: lightweight far silhouette so post-entry arrivals show something immediately.
     if (own.pendingQuickFar && !own.built) {
       const data = own.pendingQuickFar;
@@ -1481,11 +1525,13 @@ export function createStationExteriors(
           u.apart.push(mesh);
         }
         uploaded++;
-        if (frameBudget) frameBudget.uploads++;
+        const weight = desc.packed.indices.length > 30_000 ? 3 : 1;
+        if (frameBudget) frameBudget.uploads += weight;
         if (
           !cover &&
           until !== Infinity &&
-          ((frameBudget ? frameBudget.uploads : uploaded) >= 3 ||
+          ((frameBudget ? frameBudget.uploads : uploaded) >= 2 ||
+            weight >= 3 ||
             performance.now() >= until)
         )
           return changed;
@@ -1535,32 +1581,65 @@ export function createStationExteriors(
             return changed;
         }
       }
-      // Finalize BuiltExterior from uploaded meshes.
-      const glow = createStationGlow(scene, own.root, options.glow);
-      const roomCards = (room: StationRoomView) => [
-        room.glow,
-        ...room.sides.map(({ fullGlow }) => fullGlow),
-      ];
-      const shellCards = [...u.data.shellCards, ...u.halls.flatMap(roomCards)];
-      const roofCards = u.data.roofCards;
-      const bays = new Map<string, StationRoomView>();
-      const rooms = new Map<string, StationRoomView>();
-      const hangars = new Map<string, StationRoomView>();
-      const light = (open?: ReadonlySet<string>, alone?: StationRoomView) =>
-        glow.set(
-          alone
-            ? roomCards(alone)
-            : [
-                ...shellCards,
-                ...roofCards
-                  .filter(([id]) => !open?.has(id))
-                  .map(([, roof]) => roof),
-                ...[...bays].flatMap(([id, bay]) =>
-                  open?.has(id) ? roomCards(bay) : [],
-                ),
-              ],
-        );
-      light();
+      // Finalize step A: create glow cards on their own frame post-entry so glow + roof print never share one frame.
+      if (!u.glow) {
+        if (
+          !cover &&
+          until !== Infinity &&
+          frameBudget &&
+          frameBudget.uploads > 0
+        )
+          return changed;
+        const glow = createStationGlow(scene, own.root, options.glow);
+        const roomCards = (room: StationRoomView) => [
+          room.glow,
+          ...room.sides.map(({ fullGlow }) => fullGlow),
+        ];
+        const shellCards = [
+          ...u.data.shellCards,
+          ...u.halls.flatMap(roomCards),
+        ];
+        const roofCards = u.data.roofCards;
+        const bays = new Map<string, StationRoomView>();
+        const rooms = new Map<string, StationRoomView>();
+        const hangars = new Map<string, StationRoomView>();
+        const light = (open?: ReadonlySet<string>, alone?: StationRoomView) =>
+          glow.set(
+            alone
+              ? roomCards(alone)
+              : [
+                  ...shellCards,
+                  ...roofCards
+                    .filter(([id]) => !open?.has(id))
+                    .map(([, roof]) => roof),
+                  ...[...bays].flatMap(([id, bay]) =>
+                    open?.has(id) ? roomCards(bay) : [],
+                  ),
+                ],
+          );
+        light();
+        u.glow = glow;
+        u.light = light;
+        u.bays = bays;
+        u.rooms = rooms;
+        u.hangars = hangars;
+        if (frameBudget) frameBudget.uploads = 3;
+        changed = true;
+        if (!cover && until !== Infinity) return changed;
+      }
+      const glow = u.glow;
+      const light = u.light!;
+      const bays = u.bays!;
+      const rooms = u.rooms!;
+      const hangars = u.hangars!;
+      // Finalize step B: create roof print and assemble BuiltExterior.
+      if (
+        !cover &&
+        until !== Infinity &&
+        frameBudget &&
+        frameBudget.uploads > 0
+      )
+        return changed;
       const print = createStationRoofPrint(
         scene,
         u.near,
@@ -1619,10 +1698,11 @@ export function createStationExteriors(
             })),
             paint: materials.paint,
           },
-          (sink) => {
+          function* (sink) {
             drawScenery(sink, pieces!, structure.furnish, true);
+            yield;
             if (sink.lamps.length || u.data.worn)
-              sink.light(
+              yield* sink.lightSteps(
                 sink.lamps.map(({ at, watts, slot, row }) => ({
                   at,
                   watts,
@@ -1751,6 +1831,7 @@ export function createStationExteriors(
         );
       }
       warmEntry(pose.id, own, cover);
+      if (frameBudget) frameBudget.uploads = 3;
       changed = true;
       if (!cover && until !== Infinity) return changed;
     }
@@ -1771,7 +1852,7 @@ export function createStationExteriors(
         own.built.tilt.addPrecomputed(mesh, packed.tiltEnds);
         own.built.far = mesh;
         own.built.print.showFar(mesh);
-        if (frameBudget) frameBudget.uploads++;
+        if (frameBudget) frameBudget.uploads = 3;
         changed = true;
         if (!cover && until !== Infinity) return changed;
       }
@@ -1789,7 +1870,7 @@ export function createStationExteriors(
         setMeshRole(mesh, "remote");
         own.built.tilt.addPrecomputed(mesh, packed.tiltEnds);
         own.built.setJoined(mesh);
-        if (frameBudget) frameBudget.uploads++;
+        if (frameBudget) frameBudget.uploads = 3;
         changed = true;
       }
       if (!own.pendingFar.far && !own.pendingFar.joined)
@@ -2385,19 +2466,9 @@ export function createStationExteriors(
             changed = true;
           }
           if (!fading && !travelling && !arriving.size && !own.pendingFar) {
-            if (built.far) built.join(BUILD_SLICE_MS);
-            else built.measureFar(BUILD_SLICE_MS);
-          }
-          // Incrementally warm the main-thread compiled plan for `stationShadows` in 1 ms slices once settled.
-          if (
-            !fading &&
-            own.fromWorker &&
-            !own.shadowPlanReady &&
-            !activePostEntryBuilds &&
-            !own.pendingFar
-          ) {
-            if (own.structure || planReady(pose, performance.now() + 1))
-              own.shadowPlanReady = true;
+            const slice = own.fromWorker ? UPLOAD_SLICE_MS : BUILD_SLICE_MS;
+            if (built.far) built.join(slice);
+            else built.measureFar(slice);
           }
         }
       }
@@ -2456,14 +2527,6 @@ export function createStationExteriors(
     },
     /** For parts on the outside: station frame, metres. */
     root: (stationId: string) => entries.get(stationId)?.root,
-    /** Root exposed to `stationShadows` only once the main-thread compiled plan is cached (no cold compile stall). */
-    shadowRoot: (stationId: string) => {
-      const own = entries.get(stationId);
-      if (!own?.built) return undefined;
-      if (own.fromWorker && !own.shadowPlanReady && !own.structure)
-        return undefined;
-      return own.root;
-    },
     /** Pieces that were missing are here: asks for all of them again. */
     askAgain() {
       workerFallbacks.clear();

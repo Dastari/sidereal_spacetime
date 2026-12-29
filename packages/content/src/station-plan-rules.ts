@@ -479,8 +479,10 @@ function stationOpeningClear(
   return true;
 }
 
-/** Everything wrong with a plan, in words. Empty means it can be built. */
-export function stationPlanErrors(plan: StationPlan): string[] {
+/** Incremental version of `stationPlanErrors` so `prepareStationPlan` never holds a frame for > 1 ms. */
+export function* stationPlanErrorsSteps(
+  plan: StationPlan,
+): Generator<void, string[]> {
   const errors: string[] = [];
   const rooms = new Map(plan.rooms.map((room) => [room.id, room]));
   for (const [name, list] of Object.entries({
@@ -497,6 +499,7 @@ export function stationPlanErrors(plan: StationPlan): string[] {
   }))
     if (new Set(list.map(({ id }) => id)).size !== list.length)
       errors.push(`duplicate ${name} id`);
+  yield;
   const within = ([x0, y0, x1, y1]: StationRect, roomId: string) => {
     const r = rooms.get(roomId)?.rect;
     return !!r && x0 >= r[0] && y0 >= r[1] && x1 <= r[2] && y1 <= r[3];
@@ -523,10 +526,13 @@ export function stationPlanErrors(plan: StationPlan): string[] {
     else if (!within(box, room)) errors.push(`${id} leaves its room`);
   }
   const solid = plan.rooms.filter(({ kind }) => kind !== "void");
-  solid.forEach((a, i) => {
+  for (let i = 0; i < solid.length; i++) {
+    if (i && i % 16 === 0) yield;
+    const a = solid[i]!;
     if (a.rect.some((v) => !Number.isInteger(v)))
       errors.push(`${a.id} is off the 1 m grid`);
-    for (const b of solid.slice(i + 1))
+    for (let j = i + 1; j < solid.length; j++) {
+      const b = solid[j]!;
       if (
         a.wing === b.wing &&
         a.deck === b.deck &&
@@ -534,8 +540,12 @@ export function stationPlanErrors(plan: StationPlan): string[] {
         Math.min(a.rect[3], b.rect[3]) > Math.max(a.rect[1], b.rect[1])
       )
         errors.push(`${a.id} overlaps ${b.id}`);
-  });
-  for (const room of plan.rooms) {
+    }
+  }
+  yield;
+  for (let ri = 0; ri < plan.rooms.length; ri++) {
+    if (ri && ri % 16 === 0) yield;
+    const room = plan.rooms[ri]!;
     const [x0, y0, x1, y1] = room.rect;
     if (
       room.roof === "glass" &&
@@ -605,7 +615,9 @@ export function stationPlanErrors(plan: StationPlan): string[] {
       join(joint.a.room, joint.b.room);
     else errors.push(`${joint.id} joins a missing room`);
   }
+  yield;
   for (const link of plan.links) {
+    yield;
     link.stops.forEach((stop, i) => {
       if (rooms.get(stop.room)?.deck !== stop.deck)
         errors.push(
@@ -741,6 +753,15 @@ export function stationPlanErrors(plan: StationPlan): string[] {
   for (const { id } of plan.berths.length ? solid : [])
     if (!seen.has(id)) errors.push(`${id} cannot be reached from a berth`);
   return errors;
+}
+
+/** Everything wrong with a plan, in words. Empty means it can be built. */
+export function stationPlanErrors(plan: StationPlan): string[] {
+  const work = stationPlanErrorsSteps(plan);
+  for (;;) {
+    const step = work.next();
+    if (step.done) return step.value;
+  }
 }
 
 /** The inside of a door, and whether it is shut to visitors. Whoever is inside may always come out.

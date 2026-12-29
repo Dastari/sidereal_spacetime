@@ -186,7 +186,7 @@ function measure({ station, meshes, paint }: FarViewSource) {
       py[v] = -(x * m[2]! + y * m[6]! + z * m[10]! + m[14]!);
     }
     for (let k = 0; k < indices.length; k += 3) {
-      if (k % 6000 === 5997) yield;
+      if (k % 1500 === 1497) yield;
       const a = indices[k]!,
         // The front of a face is on the other side in this order.
         b = indices[k + 2]!,
@@ -463,7 +463,7 @@ export function* stationFarView<
 >(
   source: FarViewSource,
   /** Simple stand-ins for what stands on the outside as a mesh of its own. */
-  standIns?: (sink: T, plan: StationPlan) => void,
+  standIns?: (sink: T, plan: StationPlan) => void | Generator<unknown, void>,
   makeGeometry: (
     palette: number,
   ) => T = createStationGeometryCore as unknown as (palette: number) => T,
@@ -494,7 +494,7 @@ export function* stationFarView<
       edge: true,
     }),
   );
-  const fieldOf = (roof: FarRoof): Field => {
+  function* fieldOf(roof: FarRoof): Generator<undefined, Field> {
     const { rect, origin, angle, z, edge } = roof,
       [w, d] = [rect[2] - rect[0], rect[3] - rect[1]],
       columns = Math.max(1, Math.round(w / CELL_M)),
@@ -503,7 +503,10 @@ export function* stationFarView<
       [cw, cd] = [w / columns, d / rows],
       nx = Math.max(1, Math.round(cw / SAMPLE_M)),
       ny = Math.max(1, Math.round(cd / SAMPLE_M));
-    const cells = Array.from({ length: columns * rows }, (_, k) => {
+    const totalCells = columns * rows;
+    const cells: (Cell | undefined)[] = new Array(totalCells);
+    for (let k = 0; k < totalCells; k++) {
+      if (k && k % 64 === 0) yield;
       const color: Rgb = [0, 0, 0],
         // Light of each lamp, and its middle.
         shine = new Map<number, Rgb>();
@@ -542,7 +545,10 @@ export function* stationFarView<
       const [lamp, [sum, u, v]] = [...shine].sort(
         (a, b) => b[1][0] - a[1][0],
       )[0] ?? [0, [0, 0, 0]];
-      if (edge ? hit < (nx * ny) / 2 : !hit && !sum) return undefined;
+      if (edge ? hit < (nx * ny) / 2 : !hit && !sum) {
+        cells[k] = undefined;
+        continue;
+      }
       const mean = color.map((v) => v / Math.max(1, hit)) as Rgb,
         size = Math.hypot(...normal);
       let slot: StationSlot = "primary";
@@ -550,7 +556,7 @@ export function* stationFarView<
         if (n > most) [most, slot] = [n, STATION_SLOTS[own]!];
       // A strong tint would show how coarse the paint table is.
       if (tintOf(slot, mean).some((v) => v > MOST_TINT)) slot = "primary";
-      return {
+      cells[k] = {
         color: mean,
         slot,
         normal: size ? (normal.map((v) => v / size) as Rgb) : [0, 0, 1],
@@ -558,23 +564,26 @@ export function* stationFarView<
         lamp,
         middle: sum ? [u / sum, v / sum] : [cw / 2, cd / 2],
       } satisfies Cell;
-    });
+    }
     return { ...roof, columns, rows, cells };
-  };
+  }
   const fields: Field[] = [];
   for (const roof of [...roofs, ...edges]) {
-    fields.push(fieldOf(roof));
+    fields.push(yield* fieldOf(roof));
     yield;
   }
   let unlike = 0.02,
     plates: Plate[][];
   for (;;) {
-    plates = fields.map((field) => joined(field, unlike));
-    if (
-      unlike > 1 ||
-      plates.reduce((n, own) => n + own.length, 0) <= FAR_ROOF_PLATES
-    )
-      break;
+    plates = [];
+    let count = 0;
+    for (const field of fields) {
+      const own = joined(field, unlike);
+      plates.push(own);
+      count += own.length;
+      yield;
+    }
+    if (unlike > 1 || count <= FAR_ROOF_PLATES) break;
     unlike *= 1.15;
     yield;
   }
@@ -582,7 +591,9 @@ export function* stationFarView<
 
   const far = makeGeometry(STATION_OUTSIDE_ROW);
   // They come first and get their light alone: the colours of the plates are measured with the light on them.
-  standIns?.(far, station.plan);
+  const standWork = standIns?.(far, station.plan);
+  if (standWork) yield* standWork;
+  yield;
   const quad = (
     sink: StationSink,
     slot: StationSlot,
@@ -628,7 +639,8 @@ export function* stationFarView<
   /** The faintest lamp that is strong enough, so that its strip is wide. */
   const shining = (light: number) =>
     LEVELS.find(([, level]) => light <= level * LAMP_FILL) ?? LEVELS[2];
-  fields.forEach((field, f) => {
+  for (let f = 0; f < fields.length; f++) {
+    const field = fields[f]!;
     const { rect, origin, angle, z, columns, rows } = field,
       cw = (rect[2] - rect[0]) / columns,
       cd = (rect[3] - rect[1]) / rows,
@@ -671,7 +683,8 @@ export function* stationFarView<
         { row: cells[0]!.lamp >> 1 },
       );
     }
-  });
+    yield;
+  }
   yield;
   // Outer walls: bands in the mean colour of all of them, and one lit strip.
   const total = walls.reduce((sum, { area }) => sum + area, 0),

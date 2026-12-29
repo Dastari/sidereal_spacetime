@@ -68,22 +68,36 @@ export const stationRoofMounts = (plan: StationPlan): StationRoofField[] => [
   ),
 ];
 
+const printsCache = new WeakMap<
+  StationPlan,
+  ReturnType<typeof stationRoofPrints>
+>();
+const fieldsCache = new WeakMap<StationPlan, StationRoofField[]>();
+
 /** The huge print, clear of the codes and of the mounts. */
-export const stationPrintsBesideCodes = (plan: StationPlan) =>
-  stationRoofPrints(
-    plan,
-    [...codeFields(plan), ...stationRoofMounts(plan)].map(
-      ({ room, at: [x, y], width, depth }) => ({
-        room,
-        rect: [x - width / 2, y - depth / 2, x + width / 2, y + depth / 2],
-      }),
-    ),
-  );
+export const stationPrintsBesideCodes = (plan: StationPlan) => {
+  let cached = printsCache.get(plan);
+  if (!cached) {
+    cached = stationRoofPrints(
+      plan,
+      [...codeFields(plan), ...stationRoofMounts(plan)].map(
+        ({ room, at: [x, y], width, depth }) => ({
+          room,
+          rect: [x - width / 2, y - depth / 2, x + width / 2, y + depth / 2],
+        }),
+      ),
+    );
+    printsCache.set(plan, cached);
+  }
+  return cached;
+};
 
 export function stationRoofFields(plan: StationPlan): StationRoofField[] {
+  const cached = fieldsCache.get(plan);
+  if (cached) return cached;
   // A jump gate brings its own machines (jump-gate/index.ts).
   const gate = gateLookOfPlan(plan.id);
-  return [
+  const out = [
     ...(gate?.roofs ?? []).map(({ room, at, size: [width, depth] }) => ({
       room,
       at,
@@ -106,4 +120,6 @@ export function stationRoofFields(plan: StationPlan): StationRoofField[] {
       };
     }),
   ];
+  fieldsCache.set(plan, out);
+  return out;
 }

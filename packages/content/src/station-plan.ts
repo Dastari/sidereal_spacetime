@@ -27,6 +27,7 @@ export {
   stationHangars,
   stationLinkOpening,
   stationPlanErrors,
+  stationPlanErrorsSteps,
   stationRoomAt,
   stationStairRun,
   type MoodLamp,

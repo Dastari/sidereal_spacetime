@@ -1044,15 +1044,24 @@ function createStation(
         shape: glow.shape(quad),
       })),
     dispose() {
-      berths?.dispose();
-      making = undefined;
-      kit?.dispose();
-      numbers?.dispose();
-      cargo.dispose();
-      guns?.dispose();
-      glow.dispose();
-      outside.dispose();
-      root.dispose();
+      const wasBlocked = scene.blockfreeActiveMeshesAndRenderingGroups;
+      const wasMatBlocked = scene.blockMaterialDirtyMechanism;
+      scene.blockfreeActiveMeshesAndRenderingGroups = true;
+      scene.blockMaterialDirtyMechanism = true;
+      try {
+        berths?.dispose();
+        making = undefined;
+        kit?.dispose();
+        numbers?.dispose();
+        cargo.dispose();
+        guns?.dispose();
+        glow.dispose();
+        outside.dispose();
+        root.dispose();
+      } finally {
+        scene.blockMaterialDirtyMechanism = wasMatBlocked;
+        scene.blockfreeActiveMeshesAndRenderingGroups = wasBlocked;
+      }
     },
   };
 }

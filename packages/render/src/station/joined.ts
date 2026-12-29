@@ -30,17 +30,20 @@ export const sourceOf = (mesh: AbstractMesh) =>
   mesh instanceof InstancedMesh ? mesh.sourceMesh : (mesh as Mesh);
 
 /** Puts some of the points in place, as the graphics card would. */
-function move(
+function* moveSteps(
   positions: Float32Array,
   normals: Float32Array,
   first: number,
   count: number,
   place: Matrix,
-) {
+): Generator<undefined, void> {
+  if (place.isIdentity()) return;
   // What is pressed flat keeps its light only with the inverse on its normals.
   const turn = Matrix.Transpose(Matrix.Invert(place)),
     at = new Vector3();
-  for (let i = first * 3; i < (first + count) * 3; i += 3) {
+  const end = (first + count) * 3;
+  for (let i = first * 3, done = 0; i < end; i += 3, done++) {
+    if (done && done % 4096 === 0) yield;
     Vector3.TransformCoordinatesFromFloatsToRef(
       positions[i]!,
       positions[i + 1]!,
@@ -106,7 +109,10 @@ export function* joinedMesh(
   for (const mesh of meshes) {
     const source = sourceOf(mesh);
     let part = read.get(source);
-    if (!part) read.set(source, (part = pointsOf(source)));
+    if (!part) {
+      read.set(source, (part = pointsOf(source)));
+      if ((part.positions?.length ?? 0) > 15_000) yield;
+    }
     for (const [kind, size] of KINDS) {
       const from = part[kind];
       if (!from) continue;
@@ -114,7 +120,7 @@ export function* joinedMesh(
       (to as Float32Array).set(from, point * size);
     }
     const place = placeIn(mesh, owner);
-    move(
+    yield* moveSteps(
       data.positions as Float32Array,
       data.normals as Float32Array,
       point,
@@ -131,6 +137,7 @@ export function* joinedMesh(
     point += part.positions!.length / 3;
     yield;
   }
+  yield;
   const scene = owner.getScene();
   let mesh: Mesh;
   // Light packed into bytes is read by the materials of a station only: the guns keep plain colours.

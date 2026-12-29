@@ -91,6 +91,102 @@ const byte = (linear: number) => {
   );
 };
 
+const ALL_PAINTS = { ...file.fixed, ...file.factions } as unknown as Record<
+  StationKitFaction | StationKitFixedPaint,
+  StationKitPaint
+>;
+type SingleRowTable = {
+  albedo: Uint8Array;
+  emissive: Uint8Array;
+  finish: Uint8Array;
+};
+const rowCacheByName = new Map<string, SingleRowTable>();
+const rowCacheByObj = new WeakMap<
+  StationKitPaint,
+  Map<StationLampState, SingleRowTable>
+>();
+
+function singleRowTable(
+  name: StationKitRow | StationKitPaint | undefined,
+  lit: StationLampState,
+): SingleRowTable {
+  if (typeof name === "string") {
+    const cacheKey = `${name}|${lit}`;
+    const hit = rowCacheByName.get(cacheKey);
+    if (hit) return hit;
+    const made = buildSingleRow(name, lit);
+    rowCacheByName.set(cacheKey, made);
+    return made;
+  }
+  if (name && typeof name === "object") {
+    let byState = rowCacheByObj.get(name);
+    let hit = byState?.get(lit);
+    if (hit) return hit;
+    hit = buildSingleRow(name, lit);
+    if (!byState) rowCacheByObj.set(name, (byState = new Map()));
+    byState.set(lit, hit);
+    return hit;
+  }
+  const cacheKey = `|${lit}`;
+  const hit = rowCacheByName.get(cacheKey);
+  if (hit) return hit;
+  const made = buildSingleRow(undefined, lit);
+  rowCacheByName.set(cacheKey, made);
+  return made;
+}
+
+function buildSingleRow(
+  name: StationKitRow | StationKitPaint | undefined,
+  lit: StationLampState,
+): SingleRowTable {
+  const size = COLUMNS * 4,
+    albedo = new Uint8Array(size).fill(255),
+    emissive = new Uint8Array(size).fill(255),
+    finish = new Uint8Array(size).fill(255);
+  const [plain, room] = (typeof name === "string" ? name : "safety")
+      .split(":")
+      .reverse() as [string, ("public" | "works")?],
+    works = room === "works",
+    light: { [slot in StationSlot]?: number } = {
+      ...(works &&
+        (file.lift as Record<string, { [slot in StationSlot]?: number }>)[
+          plain
+        ]),
+      primary: room
+        ? (file.plate[room] as Record<string, number>)[plain]
+        : undefined,
+    },
+    paint =
+      typeof name === "object"
+        ? name
+        : ALL_PAINTS[plain as StationKitFaction | StationKitFixedPaint],
+    amber = (file.fixed.safety as unknown as StationKitPaint).lamps[lit],
+    lamps = paint.lamps[lit];
+  STATION_SLOTS.forEach((slot, column) => {
+    const at = column * 4,
+      { color, roughness, metallic } =
+        paint.surface[slot === "emit_c" ? "emit_a" : slot],
+      lamp = (slot === "emit_c"
+        ? lit !== "off" && PLASMA
+        : (works && slot.startsWith("emit_b") ? amber : lamps)[slot]) || [
+        0, 0, 0,
+      ],
+      share = ROOM_GLOW[slot],
+      peak = Math.max(...lamp),
+      glow =
+        (share ? LAMP_PEAK * share : Math.min(LAMP_PEAK, peak)) /
+        Math.max(peak, 1e-6) /
+        STATION_LAMP_GAIN;
+    for (let k = 0; k < 3; k++) {
+      albedo[at + k] = byte(color[k]! * (light[slot] ?? 1));
+      emissive[at + k] = byte(lamp[k]! * glow);
+    }
+    finish[at + 1] = Math.round(roughness * 255);
+    finish[at + 2] = Math.round(metallic * METAL_SHARE * 255);
+  });
+  return { albedo, emissive, finish };
+}
+
 /**
  * Three textures of one texel for each paint: `albedo` and `emissive` in sRGB,
  * `finish` with roughness in green and metal in blue. Rows are factions or
@@ -100,56 +196,22 @@ export function stationKitTables(
   rows: readonly (StationKitRow | StationKitPaint | undefined)[],
   state: StationLampState | ((row: number) => StationLampState) = "normal",
 ) {
-  const size = COLUMNS * rows.length * 4,
+  if (rows.length === 1) {
+    const lit = typeof state === "string" ? state : state(0);
+    return singleRowTable(rows[0], lit);
+  }
+  const stride = COLUMNS * 4,
+    size = stride * rows.length,
     albedo = new Uint8Array(size).fill(255),
     emissive = new Uint8Array(size).fill(255),
     finish = new Uint8Array(size).fill(255);
   rows.forEach((name, row) => {
-    const [plain, room] = (typeof name === "string" ? name : "safety")
-        .split(":")
-        .reverse() as [string, ("public" | "works")?],
-      works = room === "works",
-      // How much lighter or darker the paint is in rooms of this kind.
-      light: { [slot in StationSlot]?: number } = {
-        ...(works &&
-          (file.lift as Record<string, { [slot in StationSlot]?: number }>)[
-            plain
-          ]),
-        primary: room
-          ? (file.plate[room] as Record<string, number>)[plain]
-          : undefined,
-      },
-      paint =
-        typeof name === "object"
-          ? name
-          : ({ ...file.fixed, ...file.factions }[
-              plain as StationKitFaction | StationKitFixedPaint
-            ] as unknown as StationKitPaint),
-      lit = typeof state === "string" ? state : state(row),
-      amber = (file.fixed.safety as unknown as StationKitPaint).lamps[lit],
-      lamps = paint.lamps[lit];
-    STATION_SLOTS.forEach((slot, column) => {
-      const at = (row * COLUMNS + column) * 4,
-        { color, roughness, metallic } =
-          paint.surface[slot === "emit_c" ? "emit_a" : slot],
-        lamp = (slot === "emit_c"
-          ? lit !== "off" && PLASMA
-          : (works && slot.startsWith("emit_b") ? amber : lamps)[slot]) || [
-          0, 0, 0,
-        ],
-        share = ROOM_GLOW[slot],
-        peak = Math.max(...lamp),
-        glow =
-          (share ? LAMP_PEAK * share : Math.min(LAMP_PEAK, peak)) /
-          Math.max(peak, 1e-6) /
-          STATION_LAMP_GAIN;
-      for (let k = 0; k < 3; k++) {
-        albedo[at + k] = byte(color[k]! * (light[slot] ?? 1));
-        emissive[at + k] = byte(lamp[k]! * glow);
-      }
-      finish[at + 1] = Math.round(roughness * 255);
-      finish[at + 2] = Math.round(metallic * METAL_SHARE * 255);
-    });
+    const lit = typeof state === "string" ? state : state(row);
+    const single = singleRowTable(name, lit);
+    const at = row * stride;
+    albedo.set(single.albedo, at);
+    emissive.set(single.emissive, at);
+    finish.set(single.finish, at);
   });
   return { albedo, emissive, finish };
 }

@@ -12,11 +12,15 @@ import {
   KEYSTONE_PLAN,
   NELCYNDA_PLAN,
   TUMBE_PLAN,
+  stationPlanErrors,
+  stationPlanErrorsSteps,
 } from "@sidereal/content/station-plan";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import {
   compileStation,
   pinnedStationPlan,
+  prepareStationPlan,
+  registerStationPlanDocument,
 } from "@sidereal/sim/station-structure";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PLANET_PREP_MAX_WAIT_MS } from "../environment/planet-shadow-preparation";
@@ -24,6 +28,7 @@ import { createPlanetShadows } from "../environment/planet-shadows";
 import { moldedLightRig } from "../molded-plastic";
 import { paintAhead } from "../prefab-ship/paint-ahead";
 import { createShipWoundLayer } from "../prefab-ship/ship-wounds";
+import { stationShadows } from "../ship-lamps/shadow-outlines";
 import {
   backgroundPrepRemainingMs,
   chargeBackgroundPrep,
@@ -765,4 +770,150 @@ it("handles SecurityError on Worker construction without leaks, published baseRe
   const shifted = measureCargoFarVerts(680, 200, 0.2);
   expect(atOrigin).toBeGreaterThan(0);
   expect(shifted).toBe(atOrigin);
+});
+
+it("computes station shadows without compiling the plan, caps simultaneous uploads, and slices plan validation", () => {
+  // 1. stationShadows computes shadow outlines from the raw StationPlan without triggering main-thread compileStation.
+  const baseRockDoc = pinnedStationPlan(
+    NELCYNDA_PLAN.id,
+    NELCYNDA_PLAN.revision,
+  )!;
+  const freshRev = 1_000_099;
+  registerStationPlanDocument({
+    plan: {
+      ...baseRockDoc.plan,
+      revision: freshRev,
+      baseRevision: baseRockDoc.plan.revision,
+    },
+    furnish: baseRockDoc.furnish,
+  });
+  const rockPose = {
+    id: "rock-shadow-check",
+    planId: NELCYNDA_PLAN.id,
+    planRevision: freshRev,
+    x: 680,
+    y: 200,
+    heading: 0.2,
+  };
+  const root = new TransformNode("station-exterior:rock-shadow-check", scene);
+  const ref = { ...rockPose, stationId: rockPose.id };
+  expect(prepareStationPlan(ref).next().done).toBe(false);
+  const rockShadows = [...stationShadows([rockPose], () => root)];
+  expect(rockShadows).toHaveLength(1);
+  expect(rockShadows[0]!.outline.edges.length).toBeGreaterThan(100);
+  // Still uncached on main thread: stationShadows did not call hostedStation/compileStation.
+  expect(prepareStationPlan(ref).next().done).toBe(false);
+  root.dispose();
+
+  // 2. stationPlanErrorsSteps yields incrementally and matches stationPlanErrors exactly.
+  const gen = stationPlanErrorsSteps(NELCYNDA_PLAN);
+  let steps = 0;
+  let res = gen.next();
+  while (!res.done) {
+    steps++;
+    res = gen.next();
+  }
+  expect(steps).toBeGreaterThan(5);
+  expect(res.value).toEqual(stationPlanErrors(NELCYNDA_PLAN));
+
+  // 3. Two simultaneous arriving stations share a per-frame upload cap (<= 3 meshes/frame) and defer heavy init off Frame 0.
+  const doc = pinnedStationPlan(NELCYNDA_PLAN.id, NELCYNDA_PLAN.revision)!;
+  const compiled = compileStation(doc.plan, doc.furnish);
+  const pieces = createStationPieces();
+  const quick = buildExteriorQuickFar(compiled);
+  const { near, far } = buildExteriorPacked(compiled, pieces);
+  const camera = new FreeCamera("cam", new Vector3(0, 200, 0), scene);
+  const reqIds: number[] = [];
+  let onMsg: ((ev: MessageEvent) => void) | null = null;
+  const worker = {
+    set onmessage(fn: ((ev: MessageEvent) => void) | null) {
+      onMsg = fn;
+    },
+    get onmessage() {
+      return onMsg;
+    },
+    onerror: null,
+    onmessageerror: null,
+    postMessage(msg: { kind: string; request?: { id: number } }) {
+      if (msg.kind === "build" && msg.request) reqIds.push(msg.request.id);
+    },
+    terminate: vi.fn(),
+  };
+  const origWorker = globalThis.Worker;
+  (globalThis as { Worker?: unknown }).Worker = class {
+    onmessage = null;
+    onerror = null;
+    postMessage() {}
+    terminate() {}
+  };
+  const ext = createStationExteriors(scene, {
+    worker: true,
+    workerClient: createExteriorWorkerClient({
+      createWorker: () => worker as unknown as Worker,
+    }),
+    pieces,
+    fadeInMs: 600,
+  });
+  try {
+    const rows = [
+      {
+        id: "st-cap-0",
+        planId: NELCYNDA_PLAN.id,
+        planRevision: NELCYNDA_PLAN.revision,
+        x: 680,
+        y: 200,
+        heading: 0.2,
+      },
+      {
+        id: "st-cap-1",
+        planId: NELCYNDA_PLAN.id,
+        planRevision: NELCYNDA_PLAN.revision,
+        x: 1180,
+        y: 200,
+        heading: 0.2,
+      },
+    ];
+    const matsBefore = scene.materials.length;
+    ext.update(
+      rows,
+      { x: 0, y: 0 },
+      undefined,
+      camera,
+      720,
+      { x: 0, y: 0 },
+      true,
+    );
+    // Materials & rock are deferred off Frame 0.
+    expect(scene.materials.length).toBe(matsBefore);
+    expect(reqIds).toHaveLength(2);
+    const deliver = (data: unknown) =>
+      worker.onmessage?.({ data } as MessageEvent);
+    for (const id of reqIds) {
+      deliver({ kind: "quickFar", id, data: quick });
+      deliver({ kind: "near", id, data: near });
+      deliver({ kind: "far", id, data: { ...far } });
+    }
+    let maxMeshesAdded = 0;
+    for (let i = 0; i < 80; i++) {
+      const before = scene.meshes.length;
+      ext.update(
+        rows,
+        { x: 0, y: 0 },
+        undefined,
+        camera,
+        720,
+        { x: 0, y: 0 },
+        true,
+      );
+      maxMeshesAdded = Math.max(maxMeshesAdded, scene.meshes.length - before);
+    }
+    expect(maxMeshesAdded).toBeGreaterThan(0);
+    expect(maxMeshesAdded).toBeLessThanOrEqual(3);
+    expect(
+      scene.meshes.filter((m) => m.name === "station-exterior:far").length,
+    ).toBe(2);
+  } finally {
+    ext.dispose();
+    (globalThis as { Worker?: unknown }).Worker = origWorker;
+  }
 });

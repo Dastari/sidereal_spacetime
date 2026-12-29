@@ -8,7 +8,7 @@ import {
   stationDoorGlazed,
   stationDoorPassable,
   stationLinkOpening,
-  stationPlanErrors,
+  stationPlanErrorsSteps,
   type StationBerth,
   type StationDoorKind,
   type StationLinkKind,
@@ -371,8 +371,7 @@ export function* compileStationShellSteps(
   validate = true,
 ): Generator<void, CompiledStationShellResult> {
   if (validate) {
-    yield;
-    const errors = stationPlanErrors(plan);
+    const errors = yield* stationPlanErrorsSteps(plan);
     if (errors.length) throw new Error(`Station plan: ${errors[0]}`);
   }
   const wings = new Map(plan.wings.map((wing) => [wing.id, wing]));

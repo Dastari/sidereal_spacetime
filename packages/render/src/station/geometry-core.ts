@@ -185,14 +185,6 @@ export interface StationGeometryOptions {
   wallBackCull?: readonly StationWallCullPlane[];
 }
 
-export interface PackedRawPart {
-  positions: Float32Array;
-  normals: Float32Array;
-  uvs2: Float32Array;
-  indices: Uint16Array | Uint32Array;
-  packedLight: Uint8Array;
-}
-
 export interface StationGeometryBase extends StationSink {
   readonly triangles: number;
   readonly lamps: readonly StationLamp[];
@@ -222,12 +214,12 @@ export interface StationGeometryBase extends StationSink {
 }
 
 export interface StationGeometryCore extends StationGeometryBase {
-  /** Internal helpers used by `geometry.ts` to produce Babylon `VertexData` / `Mesh` without duplicating logic. */
-  _packAllRaw(): Generator<void, PackedRawPart | undefined>;
+  /** Internal helpers used by `geometry.ts` to produce Babylon `Mesh` without duplicating logic. */
+  _packAllRaw(): Generator<void, PackedStationMesh | undefined>;
   _partsRaw(
     turn: number,
     partM: number,
-  ): Generator<void, { index: number; part: PackedRawPart }[]>;
+  ): Generator<void, { index: number; part: PackedStationMesh }[]>;
 }
 
 /** Pure Babylon-free station geometry accumulator and packer. */
@@ -267,7 +259,9 @@ export function createStationGeometryCore(
   }
   let body = Infinity;
 
-  function* packedRaw(part: readonly number[]): Generator<void, PackedRawPart> {
+  function* packedRaw(
+    part: readonly number[],
+  ): Generator<void, PackedStationMesh> {
     const at = new Uint32Array(vertices),
       corners: number[] = [],
       index = new Uint32Array(part.length);
@@ -276,21 +270,44 @@ export function createStationGeometryCore(
       const corner = part[i]!;
       index[i] = (at[corner] ||= corners.push(corner)) - 1;
     }
-    const points = new Float32Array(corners.length * 3),
-      directions = new Float32Array(corners.length * 3),
-      paint = new Float32Array(corners.length * 2),
-      packedLight = new Uint8Array(corners.length * 4);
-    for (let own = 0; own < corners.length; own++) {
+    const count = corners.length;
+    const points = new Float32Array(count * 3),
+      normals = new Int16Array(count * 4),
+      uvs2 = new Uint16Array(count * 2),
+      packedLight = new Uint8Array(count * 4);
+    let minX = Infinity,
+      minY = Infinity,
+      minZ = Infinity,
+      maxX = -Infinity,
+      maxY = -Infinity,
+      maxZ = -Infinity;
+    for (let own = 0; own < count; own++) {
       const corner = corners[own]!,
         page = pageOf(corner),
         start = offset(corner);
       if (own && own % 1024 === 0) yield;
+      const px = Math.fround(page[start + 6]!),
+        py = Math.fround(page[start + 7]!),
+        pz = Math.fround(page[start + 8]!);
+      points[own * 3] = px;
+      points[own * 3 + 1] = py;
+      points[own * 3 + 2] = pz;
+      if (px < minX) minX = px;
+      if (py < minY) minY = py;
+      if (pz < minZ) minZ = pz;
+      if (px > maxX) maxX = px;
+      if (py > maxY) maxY = py;
+      if (pz > maxZ) maxZ = pz;
       for (let k = 0; k < 3; k++) {
-        points[own * 3 + k] = page[start + 6 + k]!;
-        directions[own * 3 + k] = page[start + k]!;
+        const n = Math.fround(page[start + k]!);
+        normals[own * 4 + k] = Math.round(Math.max(-1, Math.min(1, n)) * 32767);
       }
-      paint[own * 2] = (paintOf(corner, 0) + 0.5) / STATION_PALETTE_COLUMNS;
-      paint[own * 2 + 1] = (paintOf(corner, 1) + 0.5) / STATION_TABLE_ROWS;
+      const u = Math.fround(
+          (paintOf(corner, 0) + 0.5) / STATION_PALETTE_COLUMNS,
+        ),
+        v = Math.fround((paintOf(corner, 1) + 0.5) / STATION_TABLE_ROWS);
+      uvs2[own * 2] = Math.round(u * 65535);
+      uvs2[own * 2 + 1] = Math.round(v * 65535);
       const atColor = start + 3;
       packLightAt(
         packedLight,
@@ -302,7 +319,7 @@ export function createStationGeometryCore(
     }
     let outIndices: Uint16Array | Uint32Array;
     if (options.floorBackingLast) {
-      const Indices = corners.length < 65_536 ? Uint16Array : Uint32Array;
+      const Indices = count < 65_536 ? Uint16Array : Uint32Array;
       const ordered = new Indices(index.length);
       let next = 0,
         behind = 0;
@@ -327,14 +344,16 @@ export function createStationGeometryCore(
       ordered.set(index.subarray(0, behind), next);
       outIndices = ordered;
     } else {
-      outIndices = corners.length < 65_536 ? new Uint16Array(index) : index;
+      outIndices = count < 65_536 ? new Uint16Array(index) : index;
     }
     return {
       positions: points,
-      normals: directions,
-      uvs2: paint,
+      normals,
+      uvs2,
       indices: outIndices,
       packedLight,
+      min: [minX, minY, minZ],
+      max: [maxX, maxY, maxZ],
     };
   }
 
@@ -832,7 +851,9 @@ export function createStationGeometryCore(
     *lightSteps(lights, ambient, inside = false, dirty = false) {
       const grid = new Map<string, StationLight[]>(),
         cell = (v: number) => Math.floor(v / LAMP_REACH_M);
-      for (const light of lights)
+      for (let li = 0; li < lights.length; li++) {
+        if (li && li % 128 === 0) yield;
+        const light = lights[li]!;
         for (let i = -1; i <= 1; i++)
           for (let j = -1; j <= 1; j++) {
             const key = `${cell(light.at[0]) + i},${cell(light.at[2]) + j}`,
@@ -840,13 +861,14 @@ export function createStationGeometryCore(
             if (list) list.push(light);
             else grid.set(key, [light]);
           }
+      }
       const sum = [ambient, ambient, ambient];
       let key = "",
         near: StationLight[] = [],
         cx = NaN,
         cz = NaN;
       for (let v = 0; v < vertices; v++) {
-        if (v && v % 256 === 0) yield;
+        if (v && v % 192 === 0) yield;
         const page = pageOf(v),
           start = offset(v);
         const x = page[start + 6]!,
@@ -903,7 +925,7 @@ export function createStationGeometryCore(
       return yield* packedRaw(indices);
     },
     *_partsRaw(turn: number, partM: number) {
-      const out: { index: number; part: PackedRawPart }[] = [];
+      const out: { index: number; part: PackedStationMesh }[] = [];
       for (const [index, part] of (yield* partsOf(turn, partM)).entries()) {
         out.push({ index, part: yield* packedRaw(part) });
         yield;

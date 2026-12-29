@@ -80,21 +80,37 @@ export function roofHeight(plan: StationPlan, at: StationPoint) {
 
 /** The highest room under a point of the station, and the point on its wing. */
 export function roofUnder(plan: StationPlan, at: StationPoint) {
-  return plan.rooms
-    .flatMap((room) => {
-      const wing = plan.wings.find(({ id }) => id === room.wing)!,
-        [x, y] = stationToWing(wing, at),
-        [x0, y0, x1, y1] = room.rect;
-      return room.kind !== "void" && x > x0 && x < x1 && y > y0 && y < y1
-        ? [{ room, wing, at: [x, y] as StationPoint }]
-        : [];
-    })
-    .sort(
-      // Over a hall of two storeys may lie a room of the upper deck.
-      (a, b) =>
-        b.room.deck + b.room.storeys - a.room.deck - a.room.storeys ||
-        b.room.deck - a.room.deck,
-    )[0];
+  let best:
+    | {
+        room: StationPlan["rooms"][number];
+        wing: StationPlan["wings"][number];
+        at: StationPoint;
+      }
+    | undefined;
+  let bestTop = -Infinity;
+  let bestDeck = -Infinity;
+  for (const wing of plan.wings) {
+    const [x, y] = stationToWing(wing, at);
+    if (
+      x <= wing.bounds[0] ||
+      x >= wing.bounds[2] ||
+      y <= wing.bounds[1] ||
+      y >= wing.bounds[3]
+    )
+      continue;
+    for (const room of plan.rooms) {
+      if (room.wing !== wing.id || room.kind === "void") continue;
+      const [x0, y0, x1, y1] = room.rect;
+      if (x <= x0 || x >= x1 || y <= y0 || y >= y1) continue;
+      const top = room.deck + room.storeys;
+      if (top > bestTop || (top === bestTop && room.deck > bestDeck)) {
+        bestTop = top;
+        bestDeck = room.deck;
+        best = { room, wing, at: [x, y] };
+      }
+    }
+  }
+  return best;
 }
 
 const codeSize = (text: string, height: number) => {
