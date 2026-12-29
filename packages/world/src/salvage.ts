@@ -83,7 +83,7 @@ import {
 } from "./lifecycle";
 import { createRoll, forgetRoll } from "./item-rolls";
 import { bindPickedUp, holdsBoundItem, requireBoundMove } from "./item-binding";
-import { spaceObserver } from "./shared-world-views";
+import { spaceObserver, visibleShipIds } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 import { stationDeckOf, stationPlace, stationSight } from "./station-visit";
@@ -366,8 +366,22 @@ function projectSalvage(
   ctx: Pick<ReadContext, "db">,
   row: SalvageRow,
   looseKg: number,
+  actor: CharacterRow,
+  seesShip: (shipId: string) => boolean,
 ) {
-  const beam = ctx.db.shipSalvageBeam?.salvageId.find(row.id);
+  const route = ctx.db.salvageIntake?.salvageId.find(row.id);
+  const seen = route && seesShip(route.shipId);
+  const beam =
+    !route || seen ? ctx.db.shipSalvageBeam?.salvageId.find(row.id) : undefined;
+  let pullPath = seen ? route.path : "";
+  if (seen && !ctx.db.ship.id.find(route.shipId)?.owner.isEqual(actor.owner)) {
+    // Exterior observers see the handover, never the grid position of the receiving crate.
+    const path = JSON.parse(pullPath);
+    if (path.phase === "inside") {
+      path.points = path.points.slice(0, route.doorId ? 3 : 1);
+      pullPath = JSON.stringify(path);
+    }
+  }
   return {
     id: row.id,
     kind: row.kind === "hatch_freight" ? "loot_crate" : row.kind,
@@ -382,6 +396,9 @@ function projectSalvage(
     revision: row.revision,
     theme: row.theme,
     debris: row.debris,
+    pullPath,
+    pullStartMicros: seen ? route.startMicros : 0n,
+    pullNotice: seen && actor.id === route.characterId ? route.notice : "",
     pulledBy: beam?.shipId ?? "",
     pulledMount: beam?.mountId ?? "",
     pullSeconds: beam ? Number(beam.endMicros - beam.startMicros) / 1e6 : 0,
@@ -1416,6 +1433,29 @@ function fillStacks(
   return rest;
 }
 
+/** Mirror collectPile's stack-first order to aim at the first receiving crate.
+ * Arrival still rechecks placement, capacity and the pile inside collectPile. */
+export function receivingCrate(
+  ctx: Context,
+  shipId: string,
+  salvageId: string,
+) {
+  const pile = ctx.db.salvageContainer.id.find(salvageId);
+  if (!pile) return;
+  const holds = shipHolds(ctx, shipId);
+  for (const item of itemsInContainer(ctx, pile.containerId)) {
+    if (item.characterId || holdsBoundItem(ctx, item.id)) continue;
+    const dest =
+      holds.find((d) => openStacks(ctx, item, d).length) ??
+      holds.find(
+        (d) =>
+          roomFor(ctx, item, { dest: d, ownerId: "", carried: false })
+            .placement,
+      );
+    if (dest) return ctx.db.shipCargoContainer.id.find(dest.id);
+  }
+}
+
 /** Accept even a partial stack. An ammunition rack can still take rounds from a wreck. */
 export function holdRefusal(ctx: Context, pile: SalvageRow, shipId: string) {
   const holds = shipHolds(ctx, shipId);
@@ -2092,6 +2132,9 @@ export function visibleSalvageContainers(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return [];
   const space = salvageInSpace(ctx);
+  let ships: Set<string> | undefined;
+  const seesShip = (id: string) =>
+    (ships ??= new Set(visibleShipIds(ctx))).has(id);
   const weigh =
     space.some((row) => row.kind === "ore_chunk") && oreReach(ctx, actor);
   const found = new Map(
@@ -2101,6 +2144,8 @@ export function visibleSalvageContainers(ctx: ReadContext) {
         ctx,
         row,
         weigh && row.kind === "ore_chunk" && !row.shipId ? weigh(row) : 0,
+        actor,
+        seesShip,
       ),
     ]),
   );

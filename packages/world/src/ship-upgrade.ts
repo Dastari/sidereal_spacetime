@@ -210,6 +210,8 @@ export const UPGRADE_REBUILT_SHIP_TABLES = [
   ["shipPieceShed", "shipId"],
   ["scrapPending", "shipId"],
   ["shipSalvageBeam", "shipId"],
+  ["salvageIntake", "shipId"],
+  ["salvageDoor", "shipId"],
   ["shipSalvageDrone", "shipId"],
   ["shipSystemsState", "shipId"],
   ["shipSystemsDirty", "shipId"],
@@ -862,7 +864,19 @@ export function planPrefabUpgrade(
   if (berth && berth.phase !== "docked")
     refuse("the ship is on its way into or out of a berth");
   for (const table of WAIT_FOR)
-    if (rowsWhere(ctx.db, table, (r) => r.shipId === S).length)
+    if (
+      rowsWhere(
+        ctx.db,
+        table,
+        (r) =>
+          r.shipId === S &&
+          // A routed load is still an intact space pile. Rebuilding drops the claim and cycle.
+          !(
+            table === "shipSalvageBeam" &&
+            ctx.db.salvageIntake.salvageId.find(String(r.salvageId))
+          ),
+      ).length
+    )
       refuse("scrap is on its way out of or into the ship; try again shortly");
   for (const slot of ctx.db.shipMountSlot.by_ship.filter(S))
     if (
