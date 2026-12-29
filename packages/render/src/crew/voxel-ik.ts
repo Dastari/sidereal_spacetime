@@ -19,42 +19,105 @@ export type TwoBoneChain = {
   effector: TransformNode;
 };
 
-const rel = (node: TransformNode, rootInv: Matrix) =>
-  rigWorld(node).multiply(rootInv);
+const _ikRootInv = new Matrix();
+const _ikTarget = new Matrix();
+const _ikEndRel = new Matrix();
+const _ikEffRel = new Matrix();
+const _ikEndInv = new Matrix();
+const _ikEndToEff = new Matrix();
+const _ikEndToEffInv = new Matrix();
+const _ikDesiredEnd = new Matrix();
+const _ikUpperRel = new Matrix();
+const _ikLowerRel = new Matrix();
+const _ikAboveUpper = new Matrix();
+const _ikAboveLower = new Matrix();
+const _ikAboveEnd = new Matrix();
+const _ikFirst = new Matrix();
+const _ikSecond = new Matrix();
+const _ikLower2 = new Matrix();
+const _ikEnd2 = new Matrix();
+const _ikTmpMat = new Matrix();
+const _ikTmpMat2 = new Matrix();
+const _ikTmpMat3 = new Matrix();
+const _ikReachedMat = new Matrix();
+const _ikS = new Vector3();
+const _ikE = new Vector3();
+const _ikW = new Vector3();
+const _ikWt = new Vector3();
+const _ikToT = new Vector3();
+const _ikDir = new Vector3();
+const _ikPole = new Vector3();
+const _ikEt = new Vector3();
+const _ikE2 = new Vector3();
+const _ikEnd2Pos = new Vector3();
+const _ikV1 = new Vector3();
+const _ikV2 = new Vector3();
+const _ikU = new Vector3();
+const _ikV = new Vector3();
+const _ikAxis = new Vector3();
+const _ikScale = new Vector3();
+const _ikPos = new Vector3();
+const _ikReachedPos = new Vector3();
+const _ikTargetPos = new Vector3();
+const _ikQ = new Quaternion();
+const _ikQ2 = new Quaternion();
+const _ikSpineInv = new Matrix();
+const _ikSpineRel = new Matrix();
+const _ikSpineTurn = new Matrix();
+const _ikSpineDesired = new Matrix();
+const _ikSpineParent = new Matrix();
+const _ikSpinePos = new Vector3();
+const _ikSpineQ = new Quaternion();
+
+function writeQuaternion(node: TransformNode, q: Quaternion) {
+  node.rotationQuaternion = node.rotationQuaternion
+    ? node.rotationQuaternion.copyFrom(q)
+    : q.clone();
+}
+
+function relToRef(node: TransformNode, rootInv: Matrix, out: Matrix) {
+  return rigWorld(node).multiplyToRef(rootInv, out);
+}
 
 function setRel(node: TransformNode, desiredRel: Matrix, rootInv: Matrix) {
   const parent = node.parent as TransformNode | null;
-  const parentRel = parent ? rel(parent, rootInv) : Matrix.Identity();
-  const local = desiredRel.multiply(parentRel.invert());
-  const s = new Vector3();
-  const q = new Quaternion();
-  const t = new Vector3();
-  local.decompose(s, q, t);
-  node.rotationQuaternion = q;
+  if (parent) relToRef(parent, rootInv, _ikSpineParent);
+  else Matrix.IdentityToRef(_ikSpineParent);
+  _ikSpineParent.invertToRef(_ikTmpMat);
+  desiredRel.multiplyToRef(_ikTmpMat, _ikTmpMat2);
+  _ikTmpMat2.decompose(_ikScale, _ikQ, _ikPos);
+  writeQuaternion(node, _ikQ);
   rigWorld(node);
 }
 
-function rotationBetween(a: Vector3, b: Vector3) {
-  const u = a.normalizeToNew();
-  const v = b.normalizeToNew();
-  const d = Vector3.Dot(u, v);
-  if (d > 0.999999) return Quaternion.Identity();
+function rotationBetweenToRef(a: Vector3, b: Vector3, out: Quaternion) {
+  a.normalizeToRef(_ikU);
+  b.normalizeToRef(_ikV);
+  const d = Vector3.Dot(_ikU, _ikV);
+  if (d > 0.999999) return out.set(0, 0, 0, 1);
   if (d < -0.999999) {
-    let axis = Vector3.Cross(Vector3.Right(), u);
-    if (axis.lengthSquared() < 1e-6) axis = Vector3.Cross(Vector3.Up(), u);
-    return Quaternion.RotationAxis(axis.normalize(), Math.PI);
+    Vector3.CrossToRef(Vector3.RightReadOnly, _ikU, _ikAxis);
+    if (_ikAxis.lengthSquared() < 1e-6)
+      Vector3.CrossToRef(Vector3.UpReadOnly, _ikU, _ikAxis);
+    return Quaternion.RotationAxisToRef(_ikAxis.normalize(), Math.PI, out);
   }
-  const axis = Vector3.Cross(u, v).normalize();
-  return Quaternion.RotationAxis(axis, Math.acos(d));
+  Vector3.CrossToRef(_ikU, _ikV, _ikAxis).normalize();
+  return Quaternion.RotationAxisToRef(_ikAxis, Math.acos(d), out);
 }
 
 /** Turns by `q` about the point `at`, in root space. */
-function turnAbout(at: Vector3, q: Quaternion) {
-  const rot = Matrix.Identity();
-  q.toRotationMatrix(rot);
-  return Matrix.Translation(-at.x, -at.y, -at.z)
-    .multiply(rot)
-    .multiply(Matrix.Translation(at.x, at.y, at.z));
+function turnAboutToRef(at: Vector3, q: Quaternion, out: Matrix) {
+  q.toRotationMatrix(out);
+  const m = out.m;
+  const x = at.x,
+    y = at.y,
+    z = at.z;
+  out.setTranslationFromFloats(
+    x - (x * m[0]! + y * m[4]! + z * m[8]!),
+    y - (x * m[1]! + y * m[5]! + z * m[9]!),
+    z - (x * m[2]! + y * m[6]! + z * m[10]!),
+  );
+  return out;
 }
 /** Writes only the rotation of `node`, whose parent is at `parentRel`. */
 function setRotation(
@@ -62,22 +125,19 @@ function setRotation(
   desiredRel: Matrix,
   parentRel: Matrix,
 ) {
-  const q = new Quaternion();
-  desiredRel
-    .multiply(parentRel.clone().invert())
-    .decompose(new Vector3(), q, new Vector3());
-  node.rotationQuaternion = q;
+  parentRel.invertToRef(_ikTmpMat);
+  desiredRel.multiplyToRef(_ikTmpMat, _ikTmpMat2);
+  _ikTmpMat2.decompose(_ikScale, _ikQ, _ikPos);
+  writeQuaternion(node, _ikQ);
 }
 
 /** Rotate `node` (in root space) by quaternion `q` about its own origin. */
 function rotateRel(node: TransformNode, q: Quaternion, rootInv: Matrix) {
-  const m = rel(node, rootInv);
-  const pos = m.getTranslation();
-  const rot = Matrix.Identity();
-  q.toRotationMatrix(rot);
-  const toOrigin = Matrix.Translation(-pos.x, -pos.y, -pos.z);
-  const back = Matrix.Translation(pos.x, pos.y, pos.z);
-  setRel(node, m.multiply(toOrigin).multiply(rot).multiply(back), rootInv);
+  relToRef(node, rootInv, _ikSpineRel);
+  _ikSpineRel.getTranslationToRef(_ikSpinePos);
+  turnAboutToRef(_ikSpinePos, q, _ikSpineTurn);
+  _ikSpineRel.multiplyToRef(_ikSpineTurn, _ikSpineDesired);
+  setRel(node, _ikSpineDesired, rootInv);
 }
 
 /** Presentation-only joint adjustment in the visible model frame, after clip evaluation. */
@@ -86,96 +146,125 @@ export function leanSeatSpine(
   spine: TransformNode,
   radians: number,
 ) {
-  rotateRel(
-    spine,
-    Quaternion.RotationAxis(Vector3.Right(), radians),
-    rigWorld(model).clone().invert(),
-  );
+  rigWorld(model).invertToRef(_ikSpineInv);
+  Quaternion.RotationAxisToRef(Vector3.RightReadOnly, radians, _ikSpineQ);
+  rotateRel(spine, _ikSpineQ, _ikSpineInv);
 }
 
 /**
  * Move the chain so `effector` reaches `targetWorld` (position and orientation). The elbow keeps
  * its current bend plane by default. A verified operator hand may supply its measured root-space
  * pole direction; ordinary support hands and feet never supply that override.
- * Returns the remaining effector error in metres (0 when reachable).
+ * Returns the remaining effector error in metres (0 when reachable or when `computeError` is false).
  */
 export function solveTwoBone(
   chain: TwoBoneChain,
   targetWorld: Matrix,
   matchRotation = true,
   poleDirectionRoot?: Vector3,
+  computeError = true,
 ): number {
-  if (
-    poleDirectionRoot &&
-    (!poleDirectionRoot.asArray().every(Number.isFinite) ||
-      poleDirectionRoot.lengthSquared() < 1e-8 ||
-      !Array.from(targetWorld.m).every(Number.isFinite) ||
-      Math.abs(targetWorld.determinant()) < 1e-8)
-  )
-    throw new Error("Operator hand contact unavailable");
-  const rootInv = rigWorld(chain.root).clone().invert();
-  const target = targetWorld.multiply(rootInv);
+  if (poleDirectionRoot) {
+    let finite =
+      Number.isFinite(poleDirectionRoot.x) &&
+      Number.isFinite(poleDirectionRoot.y) &&
+      Number.isFinite(poleDirectionRoot.z) &&
+      poleDirectionRoot.lengthSquared() >= 1e-8 &&
+      Math.abs(targetWorld.determinant()) >= 1e-8;
+    if (finite) {
+      const tm = targetWorld.m;
+      for (let i = 0; i < 16; i++) {
+        if (!Number.isFinite(tm[i])) {
+          finite = false;
+          break;
+        }
+      }
+    }
+    if (!finite) throw new Error("Operator hand contact unavailable");
+  }
+  rigWorld(chain.root).invertToRef(_ikRootInv);
+  targetWorld.multiplyToRef(_ikRootInv, _ikTarget);
   // Refresh the arm before reading its joints. Between this and the final
   // read the joints below a turn are carried along by the same turn (#877).
   rigWorld(chain.effector);
-  const fresh = (node: TransformNode) =>
-    node.getWorldMatrix().multiply(rootInv);
-  const above = (node: TransformNode) =>
-    node.parent ? fresh(node.parent as TransformNode) : Matrix.Identity();
+  const freshToRef = (node: TransformNode, out: Matrix) =>
+    node.getWorldMatrix().multiplyToRef(_ikRootInv, out);
+  const aboveToRef = (node: TransformNode, out: Matrix) =>
+    node.parent
+      ? freshToRef(node.parent as TransformNode, out)
+      : Matrix.IdentityToRef(out);
   // desired end transform = target * inverse(end->effector)
-  const endRel = fresh(chain.end);
-  const effRel = fresh(chain.effector);
-  const endToEff = effRel.multiply(endRel.clone().invert());
-  const desiredEnd = endToEff.clone().invert().multiply(target);
-  const upperRel = fresh(chain.upper);
-  const lowerRel = fresh(chain.lower);
-  const S = upperRel.getTranslation();
-  const E = lowerRel.getTranslation();
-  const W = endRel.getTranslation();
-  const Wt = desiredEnd.getTranslation();
-  const l1 = Vector3.Distance(S, E);
-  const l2 = Vector3.Distance(E, W);
-  const toT = Wt.subtract(S);
-  const dist = Math.max(1e-4, Math.min(toT.length(), (l1 + l2) * 0.9995));
-  const dir = toT.normalizeToNew();
+  freshToRef(chain.end, _ikEndRel);
+  freshToRef(chain.effector, _ikEffRel);
+  _ikEndRel.invertToRef(_ikEndInv);
+  _ikEffRel.multiplyToRef(_ikEndInv, _ikEndToEff);
+  _ikEndToEff.invertToRef(_ikEndToEffInv);
+  _ikEndToEffInv.multiplyToRef(_ikTarget, _ikDesiredEnd);
+  freshToRef(chain.upper, _ikUpperRel);
+  freshToRef(chain.lower, _ikLowerRel);
+  _ikUpperRel.getTranslationToRef(_ikS);
+  _ikLowerRel.getTranslationToRef(_ikE);
+  _ikEndRel.getTranslationToRef(_ikW);
+  _ikDesiredEnd.getTranslationToRef(_ikWt);
+  const l1 = Vector3.Distance(_ikS, _ikE);
+  const l2 = Vector3.Distance(_ikE, _ikW);
+  _ikWt.subtractToRef(_ikS, _ikToT);
+  const toTLen = _ikToT.length();
+  const dist = Math.max(1e-4, Math.min(toTLen, (l1 + l2) * 0.9995));
+  if (toTLen > 0) _ikToT.scaleToRef(1 / toTLen, _ikDir);
+  else _ikDir.set(0, 0, 0);
   const a = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist);
   const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
-  let pole = poleDirectionRoot?.clone() ?? E.subtract(S);
-  pole = pole.subtract(dir.scale(Vector3.Dot(pole, dir)));
-  if (poleDirectionRoot && pole.lengthSquared() < 1e-8)
+  if (poleDirectionRoot) _ikPole.copyFrom(poleDirectionRoot);
+  else _ikE.subtractToRef(_ikS, _ikPole);
+  const poleDot = Vector3.Dot(_ikPole, _ikDir);
+  _ikPole.x -= _ikDir.x * poleDot;
+  _ikPole.y -= _ikDir.y * poleDot;
+  _ikPole.z -= _ikDir.z * poleDot;
+  if (poleDirectionRoot && _ikPole.lengthSquared() < 1e-8)
     throw new Error("Operator hand contact degenerate");
-  if (pole.lengthSquared() < 1e-8)
-    pole = new Vector3(0, 0, 1).subtract(dir.scale(dir.z));
-  pole.normalize();
-  const Et = S.add(dir.scale(a)).add(pole.scale(h));
-  // All of these before anything turns.
-  const aboveUpper = above(chain.upper),
-    aboveLower = above(chain.lower),
-    aboveEnd = above(chain.end);
-  const first = turnAbout(S, rotationBetween(E.subtract(S), Et.subtract(S)));
-  setRotation(chain.upper, upperRel.multiply(first), aboveUpper);
-  const lower2 = lowerRel.multiply(first);
-  const end2 = endRel.multiply(first);
-  const E2 = lower2.getTranslation();
-  const second = turnAbout(
-    E2,
-    rotationBetween(end2.getTranslation().subtract(E2), Wt.subtract(E2)),
-  );
-  setRotation(chain.lower, lower2.multiply(second), aboveLower.multiply(first));
-  if (matchRotation) {
-    const q = new Quaternion();
-    desiredEnd.decompose(new Vector3(), q, new Vector3());
-    const m = Matrix.Identity();
-    Matrix.ComposeToRef(
-      Vector3.One(),
-      q,
-      end2.multiply(second).getTranslation(),
-      m,
-    );
-    setRotation(chain.end, m, aboveEnd.multiply(first).multiply(second));
+  if (_ikPole.lengthSquared() < 1e-8) {
+    _ikPole.set(-_ikDir.x * _ikDir.z, -_ikDir.y * _ikDir.z, 1 - _ikDir.z * _ikDir.z);
   }
-  const reached = rel(chain.effector, rootInv).getTranslation();
-  return Vector3.Distance(reached, target.getTranslation());
+  _ikPole.normalize();
+  _ikEt.set(
+    _ikS.x + _ikDir.x * a + _ikPole.x * h,
+    _ikS.y + _ikDir.y * a + _ikPole.y * h,
+    _ikS.z + _ikDir.z * a + _ikPole.z * h,
+  );
+  // All of these before anything turns.
+  aboveToRef(chain.upper, _ikAboveUpper);
+  aboveToRef(chain.lower, _ikAboveLower);
+  aboveToRef(chain.end, _ikAboveEnd);
+  _ikE.subtractToRef(_ikS, _ikV1);
+  _ikEt.subtractToRef(_ikS, _ikV2);
+  turnAboutToRef(_ikS, rotationBetweenToRef(_ikV1, _ikV2, _ikQ2), _ikFirst);
+  _ikUpperRel.multiplyToRef(_ikFirst, _ikTmpMat3);
+  setRotation(chain.upper, _ikTmpMat3, _ikAboveUpper);
+  _ikLowerRel.multiplyToRef(_ikFirst, _ikLower2);
+  _ikEndRel.multiplyToRef(_ikFirst, _ikEnd2);
+  _ikLower2.getTranslationToRef(_ikE2);
+  _ikEnd2.getTranslationToRef(_ikEnd2Pos);
+  _ikEnd2Pos.subtractToRef(_ikE2, _ikV1);
+  _ikWt.subtractToRef(_ikE2, _ikV2);
+  turnAboutToRef(_ikE2, rotationBetweenToRef(_ikV1, _ikV2, _ikQ2), _ikSecond);
+  _ikLower2.multiplyToRef(_ikSecond, _ikTmpMat3);
+  _ikAboveLower.multiplyToRef(_ikFirst, _ikEndInv);
+  setRotation(chain.lower, _ikTmpMat3, _ikEndInv);
+  if (matchRotation) {
+    _ikDesiredEnd.decompose(_ikScale, _ikQ2, _ikPos);
+    _ikEnd2.multiplyToRef(_ikSecond, _ikEndInv);
+    _ikEndInv.getTranslationToRef(_ikEnd2Pos);
+    Matrix.ComposeToRef(Vector3.OneReadOnly, _ikQ2, _ikEnd2Pos, _ikTmpMat3);
+    _ikAboveEnd.multiplyToRef(_ikFirst, _ikEndInv);
+    _ikEndInv.multiplyToRef(_ikSecond, _ikEffRel);
+    setRotation(chain.end, _ikTmpMat3, _ikEffRel);
+  }
+  if (!computeError) return 0;
+  relToRef(chain.effector, _ikRootInv, _ikReachedMat);
+  _ikReachedMat.getTranslationToRef(_ikReachedPos);
+  _ikTarget.getTranslationToRef(_ikTargetPos);
+  return Vector3.Distance(_ikReachedPos, _ikTargetPos);
 }
 
 /**
