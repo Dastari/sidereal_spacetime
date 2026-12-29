@@ -69,6 +69,7 @@ import { operation, receipt, requireGrant } from "./construction";
 import { logicOpeningStates } from "./ship-logic";
 import { touchShipAtmosphere } from "./airlock-field";
 import { wakeShipAir } from "./ship-rest";
+import { remembers } from "./ship-place";
 import { recordDoorChange } from "./lifecycle";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -80,6 +81,8 @@ const REVIEW_DURATION_SECONDS = 1,
 // decoded origin with the static collision mesh, never the live door or cargo state.
 const baseCache = deckGeometryCache<{
   source: string;
+  blueprintId?: string;
+  blueprintSha256?: string;
   base: CompiledDeckCollision;
   origin?: readonly [number, number];
   prefab?: {
@@ -291,7 +294,13 @@ export function constructionProtectedOpenings(
  * All of them are read each time, so a view still runs again when one changes. */
 export function constructionCollision(
   ctx: Pick<ReadContext, "db">,
-  instance: { id: string; revision: bigint; documentJson: string },
+  instance: {
+    id: string;
+    revision: bigint;
+    documentJson: string;
+    blueprintId?: string;
+    blueprintSha256?: string;
+  },
   deckId: string,
   previewFurnishings?: { revision: bigint; overrides: FurnishingOverrides },
 ) {
@@ -305,7 +314,13 @@ export function constructionCollision(
     ":" +
     furnishing.revision;
   let cached = previewFurnishings ? undefined : baseCache.get(key);
-  if (cached?.source !== instance.documentJson) {
+  const headMatched =
+    !!cached &&
+    remembers(ctx.db) &&
+    !!instance.blueprintSha256 &&
+    cached.blueprintId === instance.blueprintId &&
+    cached.blueprintSha256 === instance.blueprintSha256;
+  if (!headMatched && cached?.source !== instance.documentJson) {
     const document = JSON.parse(instance.documentJson) as ConstructionDocument;
     if (document.airlockRoom)
       return acceptedNativeAirlockCollision(
@@ -335,6 +350,8 @@ export function constructionCollision(
     });
     cached = {
       source: instance.documentJson,
+      blueprintId: instance.blueprintId,
+      blueprintSha256: instance.blueprintSha256,
       base,
       origin: safePrefabOrigin(document as { prefab?: { document?: unknown } }),
       prefab: safePrefabJumpBinding(
@@ -347,7 +364,8 @@ export function constructionCollision(
     };
     if (!previewFurnishings) baseCache.set(key, cached);
   }
-  const { base, origin, prefab } = cached;
+  const entry = cached!;
+  const { base, origin, prefab } = entry;
   const drive = prefab && ctx.db.shipJumpDrive?.shipId.find(instance.id),
     tank = drive?.installed ? drive.tankSize : undefined,
     crates = shipCratesOn(ctx, instance.id, deckId),
@@ -380,7 +398,7 @@ export function constructionCollision(
         tank,
         lines.map((l) => [l.id, l.vertices, l.topM, l.runs]),
       ]);
-  if (now && cached.solid?.now === now) return cached.solid.frame;
+  if (now && entry.solid?.now === now) return entry.solid.frame;
   const frame = resolveDeckCollision(base, [
     ...doors.map((d) => ({ openingId: d.id, passable: d.fraction === 1 })),
     ...logic,
@@ -423,7 +441,7 @@ export function constructionCollision(
     cargoContainerCollision(withCarriers, crates, origin),
     driveObstacles.length ? [...lines, ...driveObstacles] : lines,
   );
-  if (now) cached.solid = { now, frame: solid };
+  if (now) entry.solid = { now, frame: solid };
   return solid;
 }
 export function requestDoor(

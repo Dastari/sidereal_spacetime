@@ -6,10 +6,14 @@ import * as worldModule from "./index";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PIN } from "./prefab-ship-pins";
 import {
+  AGE_PRUNED_RECEIPT_TABLES,
   makeRoomForReceipt,
   makeRoomNowAndThen,
+  pruneExpiredReceipts,
+  RECEIPT_MAX_AGE_MICROS,
   RECEIPTS_BETWEEN,
   RECEIPTS_KEPT,
+  resetReceiptSweep,
 } from "./receipt-limits";
 import { shipPrefabBinding } from "./ship-logic";
 
@@ -143,4 +147,58 @@ test("moving crates never fills the list of permanent receipts", () => {
   expect(kept).toHaveLength(RECEIPTS_KEPT + 1);
   expect(kept).toContain("published");
   expect(kept).toContain("crate-149");
+});
+
+test("age pruning drops expired retry receipts while keeping recent rows and financial tables", () => {
+  const now = 20n * 24n * 3_600_000_000n;
+  const expired = now - RECEIPT_MAX_AGE_MICROS - 1n;
+  const fresh = now - 60_000_000n;
+  const rows = new Map<string, { id: string; createdMicros: bigint }>([
+    ["old-1", { id: "old-1", createdMicros: expired }],
+    ["old-2", { id: "old-2", createdMicros: expired - 1_000_000n }],
+    ["legacy-zero", { id: "legacy-zero", createdMicros: 0n }],
+    ["recent", { id: "recent", createdMicros: fresh }],
+  ]);
+  makeRoomForReceipt(rows.values(), (r) => rows.delete(r.id), 128, now);
+  expect([...rows.keys()].sort()).toEqual(["legacy-zero", "recent"]);
+
+  // Background sweep visits each safe retry table once per minute and respects the 64-row cap.
+  resetReceiptSweep();
+  const editRows = new Map<string, { id: string; createdMicros: bigint }>();
+  for (let i = 0; i < 80; i++)
+    editRows.set(`e-${i}`, { id: `e-${i}`, createdMicros: expired });
+  editRows.set("e-fresh", { id: "e-fresh", createdMicros: fresh });
+  editRows.set("e-zero", { id: "e-zero", createdMicros: 0n });
+  const fakeDb = {
+    editReceipt: {
+      iter: () => editRows.values(),
+      id: { delete: (k: string) => editRows.delete(k) },
+    },
+  };
+  expect(pruneExpiredReceipts(fakeDb, now)).toBe(64);
+  expect(editRows.size).toBe(18);
+  expect(editRows.has("e-fresh")).toBe(true);
+  expect(editRows.has("e-zero")).toBe(true);
+  // Throttled within the same minute.
+  expect(pruneExpiredReceipts(fakeDb, now + 10_000_000n)).toBe(0);
+
+  // Money, item-transfer, migration and operator-audit tables must never be age-pruned.
+  const prunedNames = new Set<string>(
+    AGE_PRUNED_RECEIPT_TABLES.map(([t]) => t),
+  );
+  for (const protectedTable of [
+    "stationCommerceReceipt",
+    "currencyChange",
+    "inventoryReceipt",
+    "scopedInventoryReceipt",
+    "shipCargoReceipt",
+    "salvageReceipt",
+    "shipMountReceipt",
+    "hullPlanReceipt",
+    "progressReceipt",
+    "constructionFlightReceipt",
+    "shipOperatorOperation",
+    "shipWipeArchive",
+  ])
+    expect(prunedNames.has(protectedTable)).toBe(false);
 });

@@ -940,7 +940,7 @@ import {
 import { arrivalReady } from "./arrival-ready";
 import { ownArrivalScenery as arrivalScenery } from "./arrival-scenery";
 import * as jumpDrive from "./jump-drive";
-import { makeRoomForReceipt } from "./receipt-limits";
+import { makeRoomForReceipt, pruneExpiredReceipts } from "./receipt-limits";
 import { isShipInTheLight } from "./gate-hold";
 import * as transitGate from "./transit-gate";
 import {
@@ -2596,6 +2596,7 @@ export const renameShip = db.reducer(
       ),
       (r) => edits.id.delete(r.id),
       16,
+      ctx.timestamp.microsSinceUnixEpoch,
     );
     edits.insert({
       id: receiptId,
@@ -3610,6 +3611,11 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       shipMountActivations.syncScannerSight(ctx, placesResult.motionsById);
     if (secondChanged) {
       stationWays.checkStationSights(ctx.db);
+      systemMap.checkSystemScapes(ctx.db);
+      pruneExpiredReceipts(
+        ctx.db as unknown as Record<string, unknown>,
+        ctx.timestamp.microsSinceUnixEpoch,
+      );
       findPlaces(ctx);
       if (hasOwnStations) ownedStations.findOwnStations(ctx);
       knowledge.stepLeads(ctx, connected);
