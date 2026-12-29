@@ -39,7 +39,11 @@ import { activeCharacterFor } from "./active-character";
 import { touchShipAtmosphere } from "./airlock-field";
 import { deckVisibilityGraphFor, visitedDeck } from "./interior-visibility";
 import { visibleShipIds } from "./shared-world-views";
-import { logicDeviceState, shipPrefabBinding } from "./ship-logic";
+import {
+  logicDeviceState,
+  shipPrefabBinding,
+  type ShipPrefabBinding,
+} from "./ship-logic";
 import { renewStationSights } from "./station-sight-changes";
 import { stationPlace, stationSight, type StationPlace } from "./station-visit";
 import { lockKey } from "./station-lock-rights";
@@ -194,14 +198,29 @@ function shipPane(
     return;
   const binding = shipPrefabBinding(ctx.db, shipId);
   if (!binding) return;
-  const { doc, catalog } = binding;
-  const interior = deriveInterior(doc, 0, catalog);
+  return paneFor(
+    ctx.db,
+    shipId,
+    binding,
+    deriveInterior(binding.doc, 0, binding.catalog),
+    targetId,
+  );
+}
+
+function paneFor(
+  db: ReadContext["db"],
+  shipId: string,
+  binding: ShipPrefabBinding,
+  interior: ReturnType<typeof deriveInterior>,
+  targetId: string,
+): PaneGap | undefined {
+  const { doc } = binding;
   const pane = interior.partitions[Number(targetId.slice(5))];
   if (!pane || (pane.type !== "window" && pane.type !== "wall.glazed")) return;
   const [roomA, roomB] = pane.rooms;
   if (!roomA || !roomB || roomA === roomB) return;
   const restricted = (kind: string, id: string) => {
-    const lock = ctx.db.propertyLock?.id.find(lockKey(shipId, kind, id));
+    const lock = db.propertyLock?.id.find(lockKey(shipId, kind, id));
     return !!lock && lock.mode !== "Open";
   };
   for (const id of pane.rooms) {
@@ -217,8 +236,7 @@ function shipPane(
       if (door.exterior) return;
       const device = binding.logic?.doors.find((d) => d.doorId === door.id);
       if (device && restricted("door", device.deviceId)) return;
-      const state =
-        device && logicDeviceState(ctx.db, binding, device.deviceId);
+      const state = device && logicDeviceState(db, binding, device.deviceId);
       if (state?.kind === "door" && state.locked) return;
     }
   }
@@ -252,6 +270,96 @@ function shipPane(
     by,
     full: pane.type === "wall.glazed",
   };
+}
+
+function paneRoom(
+  gap: PaneGap,
+  roomAt: (x: number, y: number) => string | undefined,
+) {
+  const width = Math.hypot(gap.bx - gap.ax, gap.by - gap.ay);
+  return roomAt(
+    (gap.ax + gap.bx) / 2 + (0.2 * (gap.by - gap.ay)) / width,
+    (gap.ay + gap.by) / 2 - (0.2 * (gap.bx - gap.ax)) / width,
+  );
+}
+
+/** Partition numbers and room UUIDs are local to a build. Match the unit segments
+ * in plan coordinates, then resolve the new visibility, glass and pressure data.
+ * An old hit must never turn a newly protected boundary into a shortcut. */
+export function rebindSurfaces(
+  ctx: Context,
+  shipId: string,
+  before: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  keepMarks: boolean,
+  archive?: (row: SurfaceRow, action: "deleted" | "updated") => void,
+) {
+  const { db } = ctx;
+  const rows = [...(db.surfaceDamage?.by_ship.filter(shipId) ?? [])].filter(
+    (r) => !r.side,
+  );
+  if (!rows.length) return;
+  const instance = db.constructionInstance.id.find(shipId)!;
+  const binding = shipPrefabBinding(db, shipId);
+  if (!binding) throw Error("Missing replacement ship plan");
+  const old = deriveInterior(before, 0, catalog);
+  const next = deriveInterior(binding.doc, 0, binding.catalog);
+  // deriveInterior orders endpoints along the positive plan axis.
+  const key = (p: (typeof next.partitions)[number]) =>
+    JSON.stringify([p.a, p.b]);
+  const byPlace = new Map(next.partitions.map((p, i) => [key(p), "wall-" + i]));
+  const [ox, oy] = prefabOrigin(before),
+    [nx, ny] = prefabOrigin(binding.doc);
+  const batch: Batch = new Map();
+  for (const row of rows)
+    batch.set(row.id, { ...row, marks: [], panes: [], gaps: [] });
+  for (const row of rows) {
+    const deck = db.constructionDeck.id.find(row.deckId);
+    if (!deck || deck.instanceId !== shipId) continue;
+    const graph = deckVisibilityGraphFor(instance, deck);
+    if (!graph) throw Error("Missing replacement deck");
+    const roomAt = (x: number, y: number) => roomIdsAtPoint(graph, x, y)[0];
+    const transfer = (hit: SurfaceImpact, pane: boolean) => {
+      let targetId = hit.targetId;
+      if (targetId.startsWith("wall-")) {
+        const wall = old.partitions[Number(targetId.slice(5))];
+        const id = wall && byPlace.get(key(wall));
+        if (!id) return;
+        targetId = id;
+      }
+      const gap = pane
+        ? paneFor(db, shipId, binding, next, targetId)
+        : undefined;
+      if (pane && !gap) return;
+      const x = hit.x + (ny - oy),
+        y = hit.y + (ox - nx);
+      const room =
+        (gap
+          ? paneRoom(gap, roomAt)
+          : roomAt(x + 0.03 * hit.nx, y + 0.03 * hit.ny)) || roomAt(x, y);
+      if (!room) return;
+      const dest = patch(ctx, batch, shipId, row.deckId, room);
+      (gap ? dest.panes : dest.marks).push({ ...hit, targetId, x, y });
+      if (gap && hit.hits === 3) dest.gaps.push(gap);
+    };
+    for (const p of row.panes) transfer(p, true);
+    if (keepMarks) for (const m of row.marks) transfer(m, false);
+  }
+  for (const row of batch.values()) {
+    const prior = db.surfaceDamage.id.find(row.id);
+    if (
+      prior &&
+      JSON.stringify([prior.marks, prior.panes, prior.gaps]) ===
+        JSON.stringify([row.marks, row.panes, row.gaps])
+    )
+      continue;
+    if (prior)
+      archive?.(
+        prior,
+        row.marks.length || row.panes.length ? "updated" : "deleted",
+      );
+    save(db, row);
+  }
 }
 
 /** A pull of the trigger is one atomic step, including all pellets. No DB write per viewer. */
@@ -326,14 +434,9 @@ export function deckHits(
     const inPane =
       gap && (gap.full || (z >= WINDOW_SILL_M && z < WINDOW_TOP_M));
     // Both sides address the same pane, even in a turned wing.
-    const width = gap && Math.hypot(gap.bx - gap.ax, gap.by - gap.ay);
-    const roomId =
-      inPane && width
-        ? roomAt(
-            (gap.ax + gap.bx) / 2 + (0.2 * (gap.by - gap.ay)) / width,
-            (gap.ay + gap.by) / 2 - (0.2 * (gap.bx - gap.ax)) / width,
-          )
-        : roomAt(x + 0.03 * nx, y + 0.03 * ny);
+    const roomId = inPane
+      ? paneRoom(gap, roomAt)
+      : roomAt(x + 0.03 * nx, y + 0.03 * ny);
     const room = roomId || roomAt(x, y);
     if (!room) continue;
     const row = patch(ctx, batch, shipId, deckId, room);
@@ -491,8 +594,11 @@ function obstructed(db: ReadContext["db"], row: SurfaceRow, gap: PaneGap) {
   const instance = db.constructionInstance.id.find(shipId);
   return (
     !instance ||
-    constructionCollision({ db }, instance, deckId).obstacles.some((o) =>
-      crosses(o.vertices, o.topM),
+    constructionCollision({ db }, instance, deckId).obstacles.some(
+      (o) =>
+        // Built-in furniture was already here when the intact ship was installed.
+        /^(ship-cargo|cargo-carrier|factory|prefab-furnishing):/.test(o.id) &&
+        crosses(o.vertices, o.topM),
     )
   );
 }
@@ -635,8 +741,8 @@ export function surfaceWork(db: ReadContext["db"], shipId: string, id: string) {
   );
   if (!hit) return;
   const gap = pane && row.gaps.find((g) => g.targetId === hit.targetId);
-  if (gap && obstructed(db, row, gap)) return;
   return {
+    blocked: () => !!gap && obstructed(db, row, gap),
     row,
     hit,
     pane,
@@ -687,7 +793,7 @@ export function surfaceSteps(
 }
 export function finishSurface(ctx: Context, shipId: string, id: string) {
   const work = surfaceWork(ctx.db, shipId, id);
-  if (!work) return false;
+  if (!work || work.blocked()) return false;
   if (work.pane) work.finish(ctx);
   else
     save(ctx.db, {

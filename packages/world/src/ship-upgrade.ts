@@ -1,3 +1,4 @@
+import { rebindSurfaces } from "./surface-damage";
 import { fitFirstCrate } from "./first-cargo";
 import { ammoStore, ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
 import {
@@ -1618,12 +1619,6 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
   settleShip(ctx.db, S);
   dropCompactShown(ctx.db, S);
   settleShipMotion(ctx.db, S);
-  // Keep exterior wear on this ship. Interior target numbers belong to the old plan.
-  for (const row of [...(ctx.db.surfaceDamage?.by_ship.filter(S) ?? [])]) {
-    if (row.side) continue;
-    archiveRow(ctx.db, op, sequence, "surfaceDamage", "deleted", row);
-    ctx.db.surfaceDamage.id.delete(row.id);
-  }
   // 1. Archive and delete the rebuilt ship rows (containers, items and bindings stay).
   for (const [table, column] of [
     ...UPGRADE_REBUILT_SHIP_TABLES.filter(([t]) => !DAMAGE_TABLES.has(t)),
@@ -1750,6 +1745,15 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
     binding.lifecycle !== "active"
   )
     fail("Reinstalled ship drifted from the target pin");
+  rebindSurfaces(
+    ctx,
+    S,
+    plan.sourcePrefab,
+    prefabComponentCatalogFor(plan.summary.source.catalogRevision),
+    false,
+    (row, action) =>
+      archiveRow(ctx.db, op, sequence, "surfaceDamage", action, row),
+  );
   if (plan.edits && actor) {
     publishExterior(ctx, S, plan.edits.design);
     ctx.db.shipBuild.insert({

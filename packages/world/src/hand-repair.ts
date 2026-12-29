@@ -15,6 +15,7 @@ import {
 } from "spacetimedb/server";
 import { REPAIRS } from "@sidereal/content/industry-core";
 import {
+  HAND_REPAIR_ENDS,
   HAND_REPAIR_REACH_M,
   HAND_REPAIR_SLACK_M,
   boxDistanceM,
@@ -99,6 +100,7 @@ function targetOf(ctx: Context, targetId: string, shipId: string) {
   if (work) {
     const { x, y } = work.hit;
     return {
+      blocked: work.blocked,
       // The order identifies one hit. The permanent repair history belongs to the surface.
       row: {
         id: work.pane
@@ -199,6 +201,7 @@ export function startHandRepair(
   if (!target) fail("There is nothing to repair here");
   if (target.distanceM([stand.x, stand.y]) > HAND_REPAIR_REACH_M)
     fail(`Move within ${HAND_REPAIR_REACH_M} m of the damage`);
+  if (target.blocked?.()) fail(HAND_REPAIR_ENDS.blocked);
   const plan = target.plan(withKits);
   if (typeof plan === "string") fail(plan);
   const now = ctx.timestamp.microsSinceUnixEpoch,
@@ -361,6 +364,10 @@ export function stepHandRepairs(ctx: Context) {
       plan = target?.plan(work.kits > 0);
     if (!target || typeof plan !== "object") {
       end(ctx, work, "gone");
+      continue;
+    }
+    if (target.blocked?.()) {
+      end(ctx, work, "blocked");
       continue;
     }
     // Hit again in the meantime: the work costs what the damage is now.

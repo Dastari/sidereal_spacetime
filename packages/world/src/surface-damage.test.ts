@@ -1,5 +1,12 @@
+import {
+  editVessel,
+  PLAYER_PROFILE,
+  type VesselCommand,
+} from "@sidereal/sim/vessel-edit";
+import { shipInBerth, rebuild } from "./ship-build";
+import { stepHandRepairs } from "./hand-repair";
 import { BinaryWriter } from "spacetimedb";
-import { prefabOrigin } from "@sidereal/content/ship-prefab";
+import { deriveInterior, prefabOrigin } from "@sidereal/content/ship-prefab";
 import { STRUCTURE_MATERIALS } from "@sidereal/content/ship-materials";
 import { RECOVERY } from "@sidereal/content/recycling";
 import { afterEach, expect, test } from "vitest";
@@ -113,8 +120,19 @@ test("a ship window needs real glass and joins two rooms, never vacuum", () => {
     revision: 1n,
     updatedMicros: 0n,
   };
+  const standAt = (localX: number, localY: number) =>
+    run((ctx) =>
+      saveCharacter(ctx, {
+        ...ctx.db.character.id.find(characterId)!,
+        localX,
+        localY,
+      }),
+    );
+  standAt((gap.ax + gap.bx) / 2, (gap.ay + gap.by) / 2);
+  expect(mend).toThrow(/in the way/);
+  standAt(localX, localY);
   run((ctx) => ctx.db.shipCargoContainer.insert(crate));
-  expect(mend).toThrow(/nothing to repair/);
+  expect(mend).toThrow(/in the way/);
   run((ctx) => expect(finishSurface(ctx, shipId, targetId)).toBe(false));
   run((ctx) => ctx.db.shipCargoContainer.id.delete(crate.id));
   const glass = STRUCTURE_MATERIALS.window(1).glass;
@@ -143,6 +161,9 @@ test("a ship window needs real glass and joins two rooms, never vacuum", () => {
   world.advanceMicros(60000000n);
   world.stepWorldTicks();
   expect(openGaps(db, shipId)).toHaveLength(1);
+  expect(db.handRepairEnd.characterId.find(characterId)?.outcome).toBe(
+    "blocked",
+  );
   expect(
     [...db.inventoryItem.by_character.filter(characterId)].some(
       (i) => i.definitionId === "glass",
@@ -443,4 +464,192 @@ test("one more hit on a full hull side sends only the groups that changed", () =
   );
   // BSATN payload, before transport compression and subscription framing.
   expect([bytes(first), wire]).toEqual([9431, 1383]);
+});
+
+function glassShip(pin: typeof FED_WREN_PLAN_PIN) {
+  const world = createWorldTestContext();
+  world.configureStarterPrefab(pin);
+  const session = world.connectDevPlayer("glazier");
+  const { characterId, shipId } = world.enterPlayer(session, "Engineer");
+  const { harness } = world,
+    { db } = harness;
+  const deck = db.constructionLocation.characterId.find(characterId)!.deckId;
+  const run = (fn: Parameters<typeof harness.withReducerTx>[1]) =>
+    harness.withReducerTx(session.auth, fn);
+  const binding = () => shipPrefabBinding(db, shipId)!;
+  const shoot = () =>
+    run((ctx) => {
+      const { doc, catalog } = shipPrefabBinding(ctx.db, shipId)!;
+      const toShip = prefabToShipMetres(doc);
+      const actor = ctx.db.character.id.find(characterId)!;
+      const hits = deriveInterior(doc, 0, catalog).partitions.flatMap(
+        ({ type, a, b }, i) => {
+          if (type !== "window" && type !== "wall.glazed") return [];
+          const hit: import("./combat-impact").ShotHit = {
+            kind: "glass",
+            targetId: "wall-" + i,
+            point: toShip([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]),
+            normal: [1, 0, 0],
+            distanceM: 1,
+          };
+          return [hit, hit, hit];
+        },
+      );
+      enable();
+      deckHits(ctx, actor, deck, "compact-pistol", hits, 0, false);
+    });
+  return { world, shipId, characterId, db, run, shoot, binding };
+}
+
+test.each([
+  ["fed.m.wayfarer-plan", 6, -7],
+  ["fed.m.crest-plan", 0, -6],
+  ["fed.m.heron-plan", 7, 8],
+  ["cw.m.cutter-plan", 0, -6],
+] as const)(
+  "adding hull to %s keeps broken glass on the same plan segment",
+  (id, x, y) => {
+    const { shipId, characterId, db, run, shoot, binding } = glassShip(
+      CURRENT_SHIP_PINS.find((p) => p.prefabId === id)!,
+    );
+    shoot();
+    const gaps = () => openGaps(db, shipId);
+    const before = gaps();
+    const change = (command: VesselCommand) =>
+      run((ctx) => {
+        const actor = ctx.db.character.id.find(characterId)!;
+        const ship = shipInBerth(ctx, actor, "", shipId, {
+          requireStation: false,
+          allowDamage: true,
+        });
+        const edit = editVessel(ship.design, [command], {
+          catalog: ship.catalog,
+          profile: PLAYER_PROFILE,
+        });
+        if (!edit.ok) throw Error(JSON.stringify(edit.problems));
+        rebuild(ctx, actor, ship, edit.document, ship.instance.revision + 1n);
+      });
+    change({ do: "hull-add", cell: [x, y] });
+    const { doc, catalog } = binding(),
+      parts = deriveInterior(doc, 0, catalog).partitions;
+    const after = gaps();
+    expect(after).toHaveLength(before.length);
+    expect(
+      after.some(
+        (g) =>
+          before.find((p) => p.edgeId === g.edgeId)?.targetId !== g.targetId,
+      ),
+    ).toBe(true);
+    for (const g of after) {
+      const p = parts[Number(g.targetId.slice(5))];
+      expect(prefabToShipMetres(doc)(p.a)).toEqual([g.ax, g.ay]);
+      expect(prefabToShipMetres(doc)(p.b)).toEqual([g.bx, g.by]);
+      expect(before.some((o) => o.edgeId === g.edgeId)).toBe(true);
+    }
+    shoot();
+    expect(gaps()).toEqual(after);
+    if (id === "fed.m.wayfarer-plan") {
+      // A room edit replaces just one broken pane with solid wall.
+      const { a, b } = parts[Number(after[0].targetId.slice(5))];
+      change({ do: "wall", a: [...a], b: [...b], to: "wall" });
+      expect(gaps().map((g) => g.targetId)).toEqual(
+        after.slice(1).map((g) => g.targetId),
+      );
+    }
+  },
+  60000,
+);
+
+test("every breakable pane on every current ship takes both hand and drone repairs", () => {
+  let count = 0;
+  for (const pin of CURRENT_SHIP_PINS) {
+    const { world, shipId, characterId, db, run, shoot } = glassShip(pin);
+    shoot();
+    const panes = () =>
+      [...db.surfaceDamage.by_ship.filter(shipId)].flatMap((r) =>
+        r.panes.map((p) => ({ p, id: surfaceRepairId(r.id, p, true) })),
+      );
+    const broken = panes();
+    count += broken.length;
+    for (const { p, id } of broken) {
+      const why = pin.prefabId + "/" + p.targetId;
+      expect(p.hits, why).toBe(3);
+      run((ctx) => {
+        saveCharacter(ctx, {
+          ...ctx.db.character.id.find(characterId)!,
+          localX: p.x + 1,
+          localY: p.y + 1,
+        });
+        giveItems(ctx, characterId, [{ item: "glass", count: 1 }]);
+        api.startHandRepair(ctx, { targetId: id, withKits: true });
+      });
+      world.advanceMicros(60000000n);
+      run(stepHandRepairs);
+      expect(db.handRepairEnd.characterId.find(characterId)?.outcome, why).toBe(
+        "done",
+      );
+    }
+    expect(panes(), pin.prefabId).toHaveLength(0);
+    shoot();
+    expect(panes()).toHaveLength(broken.length);
+    run((ctx) => {
+      for (const { repair } of surfaceSteps(ctx.db, shipId, [0, 0])) {
+        if (repair?.kind === "surface" && repair.damageId.startsWith("pane:"))
+          expect(
+            finishSurface(ctx, shipId, repair.damageId),
+            pin.prefabId,
+          ).toBe(true);
+      }
+    });
+    expect(openGaps(db, shipId)).toHaveLength(0);
+    expect(panes()).toHaveLength(0);
+  }
+  expect(count).toBeGreaterThanOrEqual(31);
+}, 120000);
+
+test("one second of ten gunners on a full hull side counts both halves of each subscription change", () => {
+  function measure(together: boolean) {
+    const { ctx, db } = testStation(),
+      ship = "00000000-0000-4000-8000-000000000001";
+    const fire = (n: number) =>
+      hullHit(ctx, ship, [4, n / 10], "kinetic", [1, 0]);
+    for (let n = 0; n < 100; n++) fire(n);
+    const start = db.surfaceDamage.writes;
+    const snapshot = () =>
+      new Map(projectSurface(db.surfaceDamage.iter()[0]).map((r) => [r.id, r]));
+    let old = snapshot(),
+      added = 0,
+      removed = 0;
+    const bytes = (
+      a: ReturnType<typeof snapshot>,
+      b: ReturnType<typeof snapshot>,
+    ) => {
+      const writer = new BinaryWriter(16384);
+      for (const [id, row] of a)
+        if (JSON.stringify(row) !== JSON.stringify(b.get(id)))
+          surfaceDamageProjection.serialize(writer, row);
+      return writer.offset;
+    };
+    // Each burst spreads across eight distinct places. Cycle through 200 positions.
+    for (let tick = 0; tick < 10; tick++) {
+      ctx.timestamp.microsSinceUnixEpoch += 100000n;
+      const width = together ? 10 : 1;
+      for (let first = 0; first < 10; first += width) {
+        batchHullHits(ctx, () => {
+          for (let gun = first; gun < first + width; gun++)
+            for (let pellet = 0; pellet < 8; pellet++)
+              fire((100 + tick * 80 + gun * 8 + pellet) % 200);
+        });
+        const next = snapshot();
+        added += bytes(next, old);
+        removed += bytes(old, next);
+        old = next;
+      }
+    }
+    return { writes: db.surfaceDamage.writes - start, added, removed };
+  }
+  expect([measure(true), measure(false)]).toEqual([
+    { writes: 10, added: 114340, removed: 114340 },
+    { writes: 100, added: 867160, removed: 867160 },
+  ]);
 });

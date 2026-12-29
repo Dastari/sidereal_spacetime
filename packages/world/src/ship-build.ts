@@ -1,4 +1,4 @@
-import { deductBrokenGlass } from "./surface-damage";
+import { deductBrokenGlass, rebindSurfaces } from "./surface-damage";
 import { removeItem } from "./ship-ammo-stores";
 import { fittedExtinguisher } from "@sidereal/sim/ship-fire";
 import { noteShot } from "./ship-shots-told";
@@ -716,9 +716,6 @@ export function rebuild(
   const helm = db.station.shipId.find(S);
   if (helm) identities.set("station", helm.id);
   forgetMoments(ctx, S);
-  const keepInterior =
-    sameRooms(design, after) &&
-    prefabOrigin(design).every((v, i) => v === prefabOrigin(after)[i]);
   for (const [table, column] of [
     ...UPGRADE_REBUILT_SHIP_TABLES,
     ...(isOwnStation(db, S)
@@ -729,7 +726,7 @@ export function rebuild(
         ] as const)),
   ] as const)
     for (const row of rowsOf(db, table, column, S)) {
-      if (table === "surfaceDamage" && (row.side || keepInterior)) continue;
+      if (table === "surfaceDamage") continue;
       (db[table] as unknown as { delete(row: Row): boolean }).delete(row);
     }
   const built = installPrefabShip(
@@ -768,6 +765,7 @@ export function rebuild(
     db.constructionFlightBinding.shipId.find(S)?.lifecycle !== "active"
   )
     throw Error("The changed ship is not the same ship");
+  rebindSurfaces(ctx, S, design, catalog, sameRooms(design, after));
   if (isOwnStation(db, S)) followRevision(ctx, next);
   settleBuiltJumpDrive(ctx, S, design, after);
   if (row.revision <= ship.revision)
