@@ -81,6 +81,8 @@ export type TipCommand =
   | { kind: "mine-find"; rockId: string };
 export interface TipOffer extends OfferedAction {
   run: TipCommand;
+  /** The ship wiring connects this button to a door or airlock. */
+  passage?: boolean;
 }
 /** x, y as on the deck, heights from its floor: from, to. */
 export type TipBox = readonly [
@@ -134,6 +136,7 @@ export interface TipInput {
   selected?: string;
   pointer?: string;
   previous?: string;
+  mode?: "pointer" | "nearest" | "aim";
 }
 export interface ObjectTip {
   object: TipObject;
@@ -177,17 +180,37 @@ const rowOf = ({
   ...(why && { why }),
 });
 
+/** A shot must never open a shop, operate a lock or call a shuttle. */
+const passageOffer = ({ run, passage }: TipOffer) =>
+  run.kind === "door" ||
+  run.kind === "lift" ||
+  run.kind === "airlock" ||
+  !!passage;
+
 export function readObjectTip(input: TipInput): ObjectTip | undefined {
-  const { near, actor, at, selected, pointer } = input;
+  const { near, actor, at, pointer, mode = "nearest" } = input,
+    aiming = mode === "aim",
+    selected = aiming ? undefined : input.selected;
   if (actor.dead) return undefined;
-  const known = new Map(near.map((object) => [object.id, object]));
+  const known = new Map<string, TipObject>();
+  for (const thing of near)
+    if (
+      mode === "nearest" ||
+      thing.id === pointer ||
+      thing.id === selected ||
+      (!aiming && (thing.own || thing.held || thing.carried))
+    )
+      known.set(thing.id, thing);
   for (const id of [selected, pointer]) {
     const object = id && !known.has(id) ? input.object(id) : undefined;
     if (object) known.set(object.id, object);
   }
   const lists = new Map<string, ObjectAction[]>();
   const targets = [...known.values()].flatMap((object): ActionTarget[] => {
-    const actions = objectActions(object.offers, actor);
+    const actions = objectActions(
+      aiming ? object.offers.filter(passageOffer) : object.offers,
+      actor,
+    );
     // A chair behind glass offers nothing, and neither does a flower pot.
     if (!actions.length) return [];
     lists.set(object.id, actions);
@@ -201,7 +224,7 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
         bearing: Math.atan2(x - at.x, y - at.y),
         usable: !object.quiet && answers(object, actions),
         own: object.own,
-        held: object.held,
+        held: object.held || (mode === "pointer" && object.carried),
         priority: object.priority,
         byFacing: object.byFacing,
       },
@@ -213,13 +236,14 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
       selected,
       pointer,
       previous: input.previous,
+      nearest: mode === "nearest",
     }),
     object = choice && known.get(choice.id);
   if (!choice || !object) return undefined;
   const actions = lists.get(object.id)!,
     rows = actions.map(rowOf),
     seat =
-      object.own || object.carried
+      aiming || object.own || object.carried
         ? undefined
         : (near.find(({ own }) => own) ?? near.find(({ carried }) => carried)),
     [way] = seat ? objectActions(seat.offers, actor) : [],
@@ -251,8 +275,15 @@ export function pointerOffers(
   here: Pick<TipInput, "near" | "object" | "actor" | "at">,
   id: string,
   selected?: string,
+  mode: TipInput["mode"] = "pointer",
 ): boolean {
-  const tip = readObjectTip({ ...here, facing: 0, pointer: id, selected });
+  const tip = readObjectTip({
+    ...here,
+    facing: 0,
+    pointer: id,
+    selected,
+    mode,
+  });
   return (
     tip?.by === "pointer" &&
     tip.object.id === id &&
@@ -291,3 +322,20 @@ export const ownSeatObject = (
         },
   ],
 });
+
+/** Recheck the current offer against the last frame. An invisible row or a
+ * different object that moved under a still pointer cannot take the press. */
+export function shownAction(
+  tip: ObjectTip,
+  painted:
+    | { id?: string; rows: readonly ActionTipRow[]; leave?: ActionTipRow }
+    | undefined,
+  id: string,
+) {
+  return (
+    painted?.id === tip.object.id &&
+    [...painted.rows, painted.leave].some(
+      (row) => row?.key === "E" && row.allowed && row.id === id,
+    )
+  );
+}

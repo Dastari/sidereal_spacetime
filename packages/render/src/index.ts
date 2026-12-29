@@ -2498,7 +2498,11 @@ async function buildWorld(
       pickStore: factoryScene.pickStore,
       model: factoryScene.beltOrCrateModel,
     },
-    blocked: selectionBlocked,
+    // Aiming blocks clicks, but a door under the crosshair can still offer E.
+    blocked: () =>
+      state.combat?.active
+        ? !!options.blocksCameraInput?.()
+        : selectionBlocked(),
     aiming: () =>
       !!state.combat?.active && !(options.blocksCameraInput?.() ?? false),
     ...objectAsks,
@@ -6657,12 +6661,13 @@ async function buildWorld(
         return [{ x: p.x, y: p.y, dx, dy, status, distance }];
       });
     },
-    /** Which of these things is under the pointer. In space, where the own ship is drawn as one
-     * of many and its parts cannot be picked. */
+    /** Small controls and loose objects without a pickable mesh of their own. */
     pointedAt<T extends { id: string; box: SceneBox; part?: boolean }>(
       things: readonly T[],
+      previous?: string,
     ): T | undefined {
-      if (!pointerClient || focusedBodyId) return;
+      if (!pointerClient || focusedBodyId || drag?.turns || !things.length)
+        return;
       const rect = canvas.getBoundingClientRect(),
         x = pointerClient.x - rect.left,
         y = pointerClient.y - rect.top;
@@ -6670,15 +6675,16 @@ async function buildWorld(
         least = Infinity;
       for (const thing of things) {
         const box = this.objectOnScreen(thing).object;
+        if (!box) continue;
+        const dx = x - box.x - box.w / 2,
+          dy = y - box.y - box.h / 2,
+          stay = thing.id === previous ? 5 : 0;
         if (
-          !box ||
-          x < box.x ||
-          y < box.y ||
-          x > box.x + box.w ||
-          y > box.y + box.h
+          Math.abs(dx) > Math.max(17, box.w / 2) + stay ||
+          Math.abs(dy) > Math.max(17, box.h / 2) + stay
         )
           continue;
-        const off = Math.hypot(x - box.x - box.w / 2, y - box.y - box.h / 2);
+        const off = Math.hypot(dx, dy) - stay;
         if (off < least) [best, least] = [thing, off];
       }
       return best;

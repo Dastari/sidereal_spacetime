@@ -57,10 +57,10 @@ it("uses the current controls for a first flight when there is no nearby work", 
     ...at,
     stations: [],
     laser: false,
-    flight: () => ({ seated, key: seated ? "N" : "F" }),
+    flight: () => ({ seated, key: seated ? "N" : "F", mouse: true }),
   };
   const hint = ideaInSpace(alone);
-  expect(hint?.text).toMatch(/helm .*F/);
+  expect(hint?.text).toBe("Point at the helm and press F.");
   seated = true;
   expect(hint?.text).toBe("Choose a route on the map (N).");
   seated = false;

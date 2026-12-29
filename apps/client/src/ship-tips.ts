@@ -44,7 +44,7 @@ import {
   prefabStorageSocketKey,
   type PrefabShipBinding,
 } from "./container-selection";
-import type { EvaAction } from "./eva";
+import { doorPanelAction, type EvaAction } from "./eva";
 import {
   boxAt,
   boxGapM,
@@ -439,6 +439,12 @@ export function shipTips(input: ShipTipsInput): {
       { door } = button;
     const id = `panel:${button.deviceId}`;
     const offers = [buttonOffer(button)];
+    if (
+      button.airlock ||
+      button.door ||
+      logic?.doors.some((d) => doorPanelAction(logic, button, d.doorId))
+    )
+      offers[0]!.passage = true;
     if (input.owner) {
       const nearest = logic?.doors
         .filter((d) => away(...d.center) <= DOOR_BUTTON_REACH_M)
@@ -610,6 +616,7 @@ export function shipTips(input: ShipTipsInput): {
             front = logic?.panels.find((p) => p.deviceId === deviceId)?.front;
           offers.push({
             id: row.id,
+            passage: true,
             verb: "button",
             label: row.label,
             ...granted(
@@ -697,7 +704,7 @@ const buttonOffer = (
   label: step ?? label,
   distanceM: 0,
   reachM: LOGIC_PANEL_REACH_M,
-  ...(outside && { outside }),
+  ...(outside && { outside, passage: true }),
   run: { kind: "button", shipId, deviceId },
 });
 
