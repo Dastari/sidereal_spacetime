@@ -52,7 +52,10 @@ import { queueRepairBays } from "./ship-builder/queue-bays";
 import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
 import { flightReading } from "./flight-diagnostics";
-import { gameAudio } from "./game-audio";
+import { defaults, gameAudio } from "./game-audio";
+import type { LiveGraphics } from "./entry-settings";
+import { onSettingsChanged } from "./settings-news";
+import { lessMotion, saveLessMotion } from "@sidereal/canvas-ui/settings";
 import { HELM_REACH_M } from "@sidereal/sim/construction-pilot";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import { shipAmmoItemId } from "@sidereal/content/ship-ammunition";
@@ -702,6 +705,8 @@ export type GamePresentation = {
   outage?: "reconnecting" | "stopped";
   account: () => void;
   service: () => CanvasServiceView | undefined;
+  /** The picture of the world that is loaded, for the settings before the game. */
+  graphics: () => LiveGraphics | undefined;
   /** Flying, fighting, outside the ship or in a window: no moment for a message. */
   busy: () => boolean;
 };
@@ -900,9 +905,7 @@ export default function App({
     [interior, setInterior] = useState(true),
     [outsideViewHint, setOutsideViewHint] = useState(false);
   const [vistaId, setVistaId] = useState(() => DEFAULT_SPACE_VISTA);
-  const [reducedMotion, setReducedMotion] = useState(
-    () => matchMedia("(prefers-reduced-motion: reduce)").matches,
-  );
+  const [reducedMotion, setReducedMotion] = useState(lessMotion);
   const [flashChoice, setFlashChoice] = useState(readReducedFlash);
   const reducedFlash = flashChoice ?? reducedMotion;
   const [effectAmount, setEffectAmount] = useState(readEffectAmount);
@@ -917,6 +920,21 @@ export default function App({
   const [windowColours, setWindowColours] = useState(readWindowColours);
   const [chatter, setChatter] = useState(readStationChatter);
   const [ideas, setIdeas] = useState(readIdeas);
+  // The pages before the game have the same settings.
+  useEffect(
+    () =>
+      onSettingsChanged(() => {
+        setReducedMotion(lessMotion());
+        setFlashChoice(readReducedFlash());
+        setEffectAmount(readEffectAmount());
+        setWindowColours(readWindowColours());
+        setChatter(readStationChatter());
+        setIdeas(readIdeas());
+        gui.current?.settingsChanged();
+        refresh((v) => v + 1);
+      }),
+    [],
+  );
   const spaceIdea = useRef<Idea | undefined>(undefined);
   const goal = useRef<string | undefined>(undefined);
   /** On a station the server does not send the inside of the own ship: what it was there still counts. */
@@ -1612,6 +1630,10 @@ export default function App({
           return openShipSystemsService(connection, {
             ...options,
             rights: () => openServicePanel("ship-rights"),
+            services() {
+              closeServicePanel();
+              gui.current?.openMenu("Ship");
+            },
             openRepairStock: (deviceId) => {
               closeServicePanel();
               gui.current?.openRepairStock(deviceId);
@@ -2149,6 +2171,33 @@ export default function App({
     showStore: showToolStore,
     tryScene: (scene, onDone) =>
       scenePlayer.playLocal(scene, onDone, { showTitle: true }),
+    tools: () => [
+      {
+        ...{ id: "kit", label: "Interface kit" },
+        detail: "Every control of the interface, to try out",
+        run: () => gui.current?.openTool("kit"),
+      },
+      {
+        ...{ id: "inventory-operations", label: "Inventory operations" },
+        detail: "Give, move and remove items",
+        run: () => openServicePanel("inventory-operations"),
+      },
+      {
+        ...{ id: "training", label: "Training station" },
+        detail: "Opens in a tab of its own",
+        run: () => openServicePanel("training"),
+      },
+      ...(
+        [
+          ["flight", "Flight readings", "Engines, mass and forces", "F2"],
+          ["renderer", "Renderer readings", "Frame times and finishes", "F3"],
+          ["network", "Network readings", "What the server sends", "F4"],
+        ] as const
+      ).map(([id, label, detail, shortcut]) => ({
+        ...{ id, label, detail, shortcut },
+        run: () => gui.current?.openTool(id),
+      })),
+    ],
     refresh: () => refresh((v) => v + 1),
     notice: setError,
   });
@@ -3576,9 +3625,6 @@ export default function App({
         ...(ownsCurrentShip && !stationVisit
           ? [{ id: "build-line", label: "Build a production line" }]
           : []),
-        ...(isAdmin && actor
-          ? [{ id: "inventory-operations", label: "Inventory operations" }]
-          : []),
         ...(acceptedInterior &&
         c &&
         (ownsCurrentShip ||
@@ -4203,9 +4249,7 @@ export default function App({
             icon: "users",
             seconds: 8,
             short: "Invitation · Rights aboard",
-            lines: [
-              roleOf(invitation.rights) + " · Open Vessel → Rights aboard",
-            ],
+            lines: [roleOf(invitation.rights) + " · Open Ship → Rights aboard"],
           }
         : undefined) ??
       (seated && c && ready ? radioNotice(c.db) : undefined) ??
@@ -4277,10 +4321,7 @@ export default function App({
       name: accountName,
       ...accountSummary(c, actor?.id, !!auth),
     },
-    vesselServices: [
-      ...vesselServices,
-      { id: "training", label: "Training station ↗" },
-    ],
+    vesselServices: [...vesselServices],
     isAdmin,
     sharedEntry: sharedEnabled && !awaitingShip ? sharedEntry.state : undefined,
     characterAppearance: cosmetics,
@@ -4302,6 +4343,7 @@ export default function App({
       };
     },
     audio: gameAudio.mix(),
+    audioUsual: defaults,
     graphics: view.current?.getGraphicsSettings(),
     antialiasing: view.current?.getAntialiasing(),
     localLightLimit: view.current?.getLocalLightBudget().limit,
@@ -4739,12 +4781,9 @@ export default function App({
         ? ((((ship.heading * 180) / Math.PI) % 360) + 360) % 360
         : undefined,
     mass: compiledPhysics?.massKg || undefined,
-    thrust: availableForwardThrust,
     x: ship?.x,
     y: ship?.y,
     floating: evaBody && { x: evaBody.x, y: evaBody.y },
-    revision: ship && "revision" in ship ? ship.revision.toString() : undefined,
-    receipts: c ? Number(c.db.ownEditReceipts.count()) : 0,
     pending,
     reducedMotion,
     reducedFlash,
@@ -7610,7 +7649,10 @@ export default function App({
                         }),
                       );
                   },
-                  motion: setReducedMotion,
+                  motion(reduced) {
+                    setReducedMotion(reduced);
+                    saveLessMotion(reduced);
+                  },
                   flash(reduced) {
                     setFlashChoice(reduced);
                     writeReducedFlash(reduced);
@@ -7689,10 +7731,6 @@ export default function App({
                   },
                   antialiasing: (patch) => {
                     view.current?.setAntialiasing(patch);
-                    refresh((v) => v + 1);
-                  },
-                  graphicsReset: () => {
-                    view.current?.resetGraphicsSettings();
                     refresh((v) => v + 1);
                   },
                   localLightLimit: (limit) => {
@@ -10391,6 +10429,26 @@ export default function App({
       outage,
       account: () => setServicePanel("account"),
       service: () => serviceDisplay.current,
+      graphics: () => {
+        const world = view.current ?? undefined;
+        return (
+          world && {
+            picture: {
+              value: world.getGraphicsSettings(),
+              set: (patch) => world.setGraphicsSettings(patch),
+            },
+            graphics: {
+              quality: () => world.qualityControls(),
+              lights: world.getLocalLightBudget().limit,
+              setLights: (limit) => world.setLocalLightLimit(limit),
+              smoothing: {
+                state: world.getAntialiasing(),
+                set: (patch) => world.setAntialiasing(patch),
+              },
+            },
+          }
+        );
+      },
       busy: () =>
         !!live.current.uiState.seated ||
         !!live.current.combatEnabled ||

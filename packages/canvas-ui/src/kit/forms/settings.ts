@@ -48,10 +48,11 @@ export function drawSettingRow(
   const textWidth = beside ? r.w - wanted - 20 - resetSpace : r.w - slot;
   const font = phone ? 14 : 13;
   const lines = note ? ui.wrap(note, textWidth, font, "body") : [];
-  const text = Math.max(phone ? slot : 0, 18 + lines.length * 17);
+  const words = 18 + lines.length * 17;
+  const text = Math.max(phone ? slot : 0, words);
   const body = beside ? Math.max(h, text) : text + 8 + h;
   const top = r.y + 9;
-  let y = beside ? top + (body - text) / 2 : top;
+  let y = beside ? top + (body - words) / 2 : top;
   ui.text(label, r.x, y, 15, blocked ? palette.muted : palette.text, textWidth);
   y += 20;
   for (const line of lines) {

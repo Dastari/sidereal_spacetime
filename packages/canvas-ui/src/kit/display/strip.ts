@@ -31,6 +31,8 @@ export interface StripCell {
   readonly progress?: number;
   /** A page or a switch: darker than the others, and on it is only lit from below. */
   readonly quiet?: boolean;
+  /** A bigger sign, for what stands alone at the edge of the picture. */
+  readonly large?: boolean;
   /** Written beside the icon, where it earns its room. */
   readonly text?: string;
   /** What it does, or why it cannot be used now. */
@@ -51,7 +53,7 @@ export const stripCellLabel = (ui: CanvasUI, cell: StripCell) =>
   ]
     .filter(Boolean)
     .join(" · ");
-const ICON = 20,
+const signOf = (cell: StripCell) => (cell.large ? 24 : 20),
   /** Clear of the icon: its lines go to its very edge. */
   KEY_GAP = 2;
 /** What a cell needs with its key, and its text if it has one. */
@@ -60,7 +62,9 @@ export function stripCellWidth(ui: CanvasUI, cell: StripCell, least = 34) {
     text = cell.text ? textWidth(ui, cell.text, 14) + (cell.icon ? 5 : 0) : 0;
   return Math.max(
     least,
-    Math.ceil((cell.icon ? ICON : 0) + text + (key && key + KEY_GAP) + 8),
+    Math.ceil(
+      (cell.icon ? signOf(cell) : 0) + text + (key && key + KEY_GAP) + 8,
+    ),
   );
 }
 /** A command of a strip. On: a solid block with dark signs, so it stands out without its colour
@@ -119,7 +123,7 @@ export function drawStripCell(ui: CanvasUI, r: Rect, cell: StripCell) {
           : cell.quiet
             ? palette.muted
             : palette.blue,
-    size = cell.icon ? ICON - (cell.quiet ? 2 : 0) : 0,
+    size = cell.icon ? signOf(cell) - (cell.quiet && !cell.large ? 2 : 0) : 0,
     key = hint ? hintWidth(ui, hint, 16, true) + KEY_GAP : 0,
     text = cell.text ? textWidth(ui, cell.text, 14) + (cell.icon ? 5 : 0) : 0;
   let x = r.x + (r.w - size - text - key) / 2;

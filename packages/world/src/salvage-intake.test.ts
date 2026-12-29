@@ -17,9 +17,16 @@ import { createWorldTestContext } from "./module-test-harness";
 import { saveCharacter } from "./character-place";
 import { saveShipMotion } from "./ship-place";
 import { shipMotionOf } from "./ship-motion";
-import { SHIP_PLAN_PINS } from "./prefab-ship-pins";
+import { floatFree } from "./eva";
+import { floorPlace } from "./salvage-staging";
+import { FED_WREN_PLAN_PIN, SHIP_PLAN_PINS } from "./prefab-ship-pins";
 import { addCargoCrate, addGridCrate } from "./grid-storage-test-fixture";
-import { spawnShipWreckSalvage, layScrap, pileMassKg } from "./salvage";
+import {
+  stageParcel,
+  spawnShipWreckSalvage,
+  layScrap,
+  pileMassKg,
+} from "./salvage";
 import {
   logicDeviceState,
   logicDoorOpen,
@@ -116,6 +123,7 @@ test.each([
   "hold",
   "control",
   "interrupted batch",
+  "drive",
   "helm",
   "jump",
   "docked",
@@ -128,7 +136,10 @@ test.each([
   "Collection protects the crew and accounts for a load (%s)",
   { timeout: 60000 },
   (delivery) => {
-    const remote = delivery === "control" || delivery === "interrupted batch";
+    const remote =
+      delivery === "control" ||
+      delivery === "interrupted batch" ||
+      delivery === "drive";
     const w = createWorldTestContext(),
       { harness } = w,
       { db } = harness;
@@ -216,6 +227,12 @@ test.each([
         y: remote ? -2 : -9,
         baseZM: remote ? 1 : 0,
       });
+    if (delivery === "drive") {
+      harness.withReducerTx(w.operatorAuth, (ctx) =>
+        applyShipJumpDriveConfig(ctx, { shipId, installed: true }),
+      );
+      w.stepWorldTicks(2);
+    }
     const binding = shipPrefabBinding(db, shipId)!;
     const door = () => logicDoorOpen(db, binding, "hold-outer");
     const lock = () => logicDeviceState(db, binding, "hold-controller");
@@ -561,6 +578,21 @@ test.each([
           });
         expect(db.salvageContainer.id.find(salvageId)).toBeTruthy();
         step(2);
+        if (delivery === "drive") {
+          // The drive occupies every staging tile. Pass directly through
+          // after refill instead of waiting for the crew to clear the hold.
+          expect(lock()).toMatchObject({ phase: "pressurising" });
+          expect([...db.salvageContainer.by_ship.filter(shipId)]).toHaveLength(
+            0,
+          );
+          step(4);
+          step(5);
+          expect(route()).toBeNull();
+          expect([
+            ...db.inventoryItem.by_container.filter("tractor-crate"),
+          ]).toMatchObject([{ quantity: 2 }]);
+          return;
+        }
         if (remote) {
           const landed = "floor:" + salvageId;
           const floor = () =>
@@ -674,16 +706,44 @@ test.each([
             y: -7.5,
             h: 2,
           });
+          const lifts = () =>
+            [landed, "floor:" + second].map((id) => {
+              const r = db.salvageIntake.salvageId.find(id)!;
+              const [, start, raised, door] = JSON.parse(r.path).points;
+              expect(
+                Math.hypot(door.x - raised.x, door.y - raised.y) /
+                  (door.s - raised.s),
+              ).toBeCloseTo(5);
+              return r.startMicros + BigInt(Math.round(start.s * 1e6));
+            });
+          const [a, b] = lifts();
+          expect(b - a).toBe(350_000n);
+          step(0.15);
+          expect(lifts()).toEqual([a, b]);
           // The crate fills before arrival. Keep both jobs and replan.
           db.inventoryContainer.id.update({
             ...db.inventoryContainer.id.find("tractor-crate")!,
             maxMassKg: 0,
           });
-          step(2);
+          step(5);
           expect(floor()).toHaveLength(2);
           expect(db.salvageIntake.salvageId.find(landed)?.notice).toContain(
             "Make room",
           );
+          // A full crate and two waiting parcels must not reverse a manual cycle.
+          const request = (port: string) =>
+            harness.withReducerTx(w.operatorAuth, (ctx) =>
+              signalShipLogic(ctx, shipId, "hold-controller", port),
+            );
+          request("open_outer");
+          step(4);
+          step(5);
+          expect(door()).toBe(true);
+          expect(lock()).toMatchObject({ phase: "vacuum" });
+          request("open_inner");
+          step(4);
+          expect(door()).toBe(false);
+          expect(floor()).toHaveLength(2);
           const spare = addGridCrate(db, shipId, "spare");
           db.shipCargoContainer.id.update({
             ...db.shipCargoContainer.id.find(spare)!,
@@ -691,7 +751,18 @@ test.each([
             y: -2,
           });
           step(0.1);
-          step(2);
+          const [again, next] = lifts();
+          expect(next - again).toBe(350_000n);
+          expect(again).toBeGreaterThan(b);
+          // Interrupt after the first lift but before the second.
+          step(0.15);
+          db.shipPowerState.shipId.delete(shipId);
+          harness.withReducerTx(w.operatorAuth, stepShipSalvageBeams);
+          expect(floor()).toHaveLength(2);
+          step(0.1);
+          const [restored, later] = lifts();
+          expect(later - restored).toBe(350_000n);
+          step(5);
           expect(floor()).toHaveLength(0);
         }
         expect(route()).toBeNull();
@@ -717,6 +788,155 @@ test.each([
         step(4);
         expect(lock()).toMatchObject({ phase: "pressurised" });
         expect([...db.salvageDoor.iter()]).toHaveLength(0);
+      },
+    );
+  },
+);
+
+test(
+  "a suited owner can call the Wren's only airlock while a parcel waits for storage",
+  { timeout: 30000 },
+  () => {
+    const w = createWorldTestContext(),
+      { harness } = w,
+      { db } = harness;
+    w.configureStarterPrefab(FED_WREN_PLAN_PIN);
+    const player = w.connectDevPlayer("outside");
+    const { shipId, characterId } = w.enterPlayer(player, "Outside");
+    w.stepWorldTicks(2);
+    const binding = shipPrefabBinding(db, shipId)!,
+      logic = binding.logic!;
+    expect(logic.chambers).toHaveLength(1);
+    const [chamber] = logic.chambers;
+    const entry = binding.eva.entries.find((e) => e.room === chamber.room)!;
+    const panel = logic.panels.find(
+      (p) =>
+        p.side === "exterior" &&
+        logic.graph.wires
+          .get(p.deviceId + ".pressed")
+          ?.some((link) => link.device === chamber.controllerId),
+    )!;
+    const pose = shipMotionOf(db, shipId)!;
+    const [x, y] = shipToWorld(pose, panel.front);
+    withEconomyFactors(
+      { "setting:salvage-route:enabled": { price: 2 } },
+      () => {
+        const id = harness.withReducerTx(w.operatorAuth, (ctx) => {
+          const floor = floorPlace(ctx, binding, chamber)!;
+          for (const crate of ctx.db.shipCargoContainer.by_ship.filter(
+            shipId,
+          )) {
+            ctx.db.inventoryContainer.id.update({
+              ...ctx.db.inventoryContainer.id.find(crate.id)!,
+              maxMassKg: 0,
+            });
+          }
+          layScrap(
+            ctx,
+            {
+              sourceId: "waiting",
+              systemId: pose.systemId,
+              x,
+              y,
+              sourceName: "Scrap",
+              theme: "",
+              debris: "hull:400",
+            },
+            { "iron-ingot": 1 },
+            24,
+          );
+          const pile = [...ctx.db.salvageContainer.iter()].find(
+            (p) => p.sourceId === "waiting",
+          )!;
+          const salvageId = stageParcel(
+            ctx,
+            pile.id,
+            shipId,
+            floor.deckId,
+            floor.at,
+          );
+          const now = ctx.timestamp.microsSinceUnixEpoch;
+          const doorId = entry.id;
+          ctx.db.salvageIntake.insert({
+            shipId,
+            salvageId,
+            characterId,
+            doorId,
+            revision: binding.revision,
+            startMicros: now,
+            endMicros: now,
+            notice: "",
+            path: JSON.stringify({
+              shipId,
+              doorId,
+              phase: "inside",
+              kind: "beam",
+              mountId: "test",
+              points: [{ x: floor.at[0], y: floor.at[1], h: 0, s: 0 }],
+            }),
+            transfer: JSON.stringify({
+              controllerId: chamber.controllerId,
+              floor,
+              way: [],
+            }),
+          });
+          floatFree(ctx, ctx.db.character.id.find(characterId)!, {
+            shipId,
+            deckId: floor.deckId,
+            systemId: pose.systemId,
+            x,
+            y,
+            vx: 0,
+            vy: 0,
+            heading: 0,
+          });
+          ctx.db.evaBody.characterId.update({
+            ...ctx.db.evaBody.characterId.find(characterId)!,
+            phase: "local",
+            anchorShipId: shipId,
+            localX: panel.front[0],
+            localY: panel.front[1],
+          });
+          return salvageId;
+        });
+        const step = () => {
+          w.stepShipPowerTicks(1, 4_000_000n);
+          harness.withReducerTx(w.operatorAuth, (ctx) => {
+            stepSalvageDoors(ctx);
+            stepShipLogic(ctx);
+            stepShipSalvageBeams(ctx);
+          });
+        };
+        step();
+        expect(db.salvageIntake.salvageId.find(id)?.notice).toContain(
+          "Make room",
+        );
+        // The last automatic cycle still has a close timer. A real
+        // request to enter supersedes it, even if the crate is full.
+        db.salvageDoor.insert({
+          key: shipId + "/" + entry.id,
+          shipId,
+          doorId: entry.id,
+          controllerId: chamber.controllerId,
+          revision: binding.revision,
+          closeMicros: harness.clock.now().microsSinceUnixEpoch,
+        });
+        harness.withReducerTx(player.auth, (ctx) =>
+          world.pressShipButton(ctx, { shipId, deviceId: panel.deviceId }),
+        );
+        expect([...db.salvageDoor.by_ship.filter(shipId)]).toHaveLength(0);
+        step();
+        step();
+        expect(logicDoorOpen(db, binding, entry.id)).toBe(true);
+        expect(db.salvageContainer.id.find(id)?.shipId).toBe(shipId);
+        harness.withReducerTx(player.auth, (ctx) =>
+          signalShipLogic(ctx, shipId, chamber.controllerId, "open_inner"),
+        );
+        step();
+        expect(logicDoorOpen(db, binding, entry.id)).toBe(false);
+        expect(
+          logicDeviceState(db, binding, chamber.controllerId),
+        ).toMatchObject({ phase: "pressurised" });
       },
     );
   },

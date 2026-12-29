@@ -32,6 +32,8 @@ export interface ScrollAreaOptions {
   readonly anchor?: "start" | "end";
   /** Shade the edges that have more content behind them. */
   readonly shade?: boolean;
+  /** The colour under the content, where it is not that of a window. */
+  readonly ground?: () => string;
   /** Pixels per arrow key. */
   readonly step?: number;
   readonly reducedMotion?: () => boolean;
@@ -328,7 +330,11 @@ export function createScrollArea(
       const g = c.createLinearGradient(x0, y0, x1, y1);
       // On a screen in the world the ground may be bright.
       const skin = wornSkin(),
-        ground = skin?.panel?.window ?? skin?.surface?.panelBottom ?? "#020b1f";
+        ground =
+          options.ground?.() ??
+          skin?.panel?.window ??
+          skin?.surface?.panelBottom ??
+          "#020b1f";
       g.addColorStop(0, rgba(ground, 0.85));
       g.addColorStop(1, rgba(ground, 0));
       c.fillStyle = g;

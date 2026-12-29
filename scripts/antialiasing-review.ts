@@ -9,7 +9,7 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { createAntialiasing } from "../packages/render/src/antialiasing-pipeline";
 import { sceneSurface } from "../packages/canvas-ui/src/scene-surface";
 import { CanvasUI } from "../packages/canvas-ui/src/toolkit";
-import { drawAntialiasingMenu } from "../packages/canvas-ui/src/antialiasing-menu";
+import { drawSegmented } from "../packages/canvas-ui/src/kit/choices/toggles";
 export function createAntialiasingReview(canvas: HTMLCanvasElement) {
   const engine = new Engine(canvas, true, { preserveDrawingBuffer: true });
   const scene = new Scene(engine);
@@ -50,13 +50,17 @@ export function createAntialiasingReview(canvas: HTMLCanvasElement) {
   });
   const ui = new CanvasUI(canvas, sceneSurface(scene));
   ui.draw = () => {
-    drawAntialiasingMenu(
+    const modes = ["off", "fxaa", "msaa", "msaa-fxaa", "taa", "ssaa"] as const;
+    drawSegmented(
       ui,
-      { x: 20, y: 20, w: 280 },
+      "graphics-aa",
+      { x: 20, y: 20, w: 420, h: 38 },
       {
-        state: aa.snapshot(),
-        set(patch) {
-          aa.set(patch);
+        label: "Antialiasing",
+        options: modes.map((value) => ({ value, label: value })),
+        value: aa.snapshot().requested.mode,
+        change(mode) {
+          aa.set({ mode });
           ui.invalidate();
         },
       },

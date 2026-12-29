@@ -10,6 +10,8 @@ import {
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { receivingDoor } from "@sidereal/sim/salvage-route";
 import { floorPlace } from "./salvage-staging";
+import { applyShipJumpDriveConfig } from "./jump-drive";
+import { jumpDriveFootprints } from "@sidereal/sim/jump-drive-place";
 import { firstCrate } from "@sidereal/sim/first-crate";
 import {
   PREFAB_DECK_ID,
@@ -67,7 +69,9 @@ it("a new ship comes with one empty crate, the biggest that its cargo grid takes
       const holds = prefabCargoGrids(binding.doc).filter((grid) =>
         binding.eva.entries.some((e) => !e.airlock && e.room === grid.room),
       );
-      if (holds.length)
+      if (id === "fed.l.bastion-plan")
+        expect(crates[0]).toMatchObject({ x: 12, y: -2 });
+      else if (holds.length)
         expect(
           holds.some(
             ({ rect: [a, b, c, d] }) =>
@@ -93,7 +97,7 @@ it("a new ship comes with one empty crate, the biggest that its cargo grid takes
               floorPlace(ctx, binding, target.chamber),
             ),
             id,
-          ).toBeDefined();
+          ).toBeTruthy();
       }
       for (const chamber of binding.logic?.chambers ?? []) {
         for (const enabled of [false, true])
@@ -116,6 +120,25 @@ it("a new ship comes with one empty crate, the biggest that its cargo grid takes
               }
             },
           );
+      }
+      for (const tankSize of ["medium", "large"] as const) {
+        const fit = jumpDriveFootprints(binding.doc, binding.catalog, tankSize);
+        if (!fit?.tank || fit.hasNativeDrive) continue;
+        world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+          const { after } = applyShipJumpDriveConfig(ctx, {
+            shipId,
+            installed: true,
+            tankSize,
+          });
+          expect(after?.installed, id + " " + tankSize).toBe(true);
+          if (id === "fed.l.bastion-plan") {
+            const hold = binding.logic!.chambers.find(
+              (c) => c.controllerId === "hold-controller",
+            )!;
+            expect(floorPlace(ctx, binding, hold), tankSize).toBeNull();
+          }
+          applyShipJumpDriveConfig(ctx, { shipId, installed: false });
+        });
       }
       for (const { id } of crates)
         expect([...db.inventoryItem.by_container.filter(id)]).toEqual([]);
