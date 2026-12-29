@@ -506,12 +506,55 @@ export function createConstructionLighting(
   // A new render id for the main pass used to fit all the corners again
   // just after the shadow draw. Keep that exact fit only for its own camera
   // and frame. A new shadow draw, even in the same frame, always fits first.
+  let shadowPaused = false;
+  let savedShadowRefreshRate: number | undefined;
   let fittedFrame = -1,
     fittedCamera: typeof scene.activeCamera = null;
   initialShadowMap?.onAfterUnbindObservable.add(() => {
+    shadowDirty = false;
     fittedFrame = scene.getFrameId();
     fittedCamera = scene.activeCamera;
   });
+  sun.metadata = {
+    ...(sun.metadata ?? {}),
+    sunShadowControl: {
+      setPaused(paused: boolean) {
+        const map = shadow.getShadowMap();
+        if (!map) {
+          shadowPaused = false;
+          savedShadowRefreshRate = undefined;
+          return;
+        }
+        if (paused) {
+          if (!shadowPaused) {
+            savedShadowRefreshRate = map.refreshRate;
+            shadowPaused = true;
+          }
+          if (map.refreshRate !== RenderTargetTexture.REFRESHRATE_RENDER_ONCE)
+            map.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
+          const objRenderer = (
+            map as unknown as {
+              _objectRenderer?: { _currentRefreshId: number };
+            }
+          )._objectRenderer;
+          if (objRenderer) objRenderer._currentRefreshId = 1;
+          return;
+        }
+        if (!shadowPaused) return;
+        shadowPaused = false;
+        if (savedShadowRefreshRate !== undefined) {
+          map.refreshRate = savedShadowRefreshRate;
+          savedShadowRefreshRate = undefined;
+        }
+        if (shadowDirty) {
+          casterTransforms.refreshHidden();
+          fit = true;
+          fittedFrame = -1;
+          map.resetRefreshCounter();
+        }
+      },
+    },
+  };
   sun.needProjectionMatrixCompute = () => {
     if (!fit) return false;
     if (
@@ -565,14 +608,20 @@ export function createConstructionLighting(
     // current too, so a view switch or ship rotation cannot change precision.
     const map = shadow.getShadowMap();
     const { dirty } = casterTransforms.update(map?.renderList ?? []);
+    if (dirty) shadowDirty = true;
+    if (shadowPaused) {
+      fit = false;
+      return;
+    }
     fit = dirty || shadowDirty;
     if (fit) {
       casterTransforms.refreshHidden();
-      shadowDirty = false;
       if (map) {
         if (map.refreshRate !== RenderTargetTexture.REFRESHRATE_RENDER_ONCE)
           map.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
         map.resetRefreshCounter();
+      } else {
+        shadowDirty = false;
       }
     }
   });

@@ -7,15 +7,26 @@ import { workVisibility } from "./rules/work-visibility";
 
 type Read = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 
+/** Plans whose names actually appear in `json`. Computed once per system-map revision. */
+export function mentionedStationPlans(
+  json: string,
+): readonly (typeof STATION_PLANS)[number][] {
+  const lower = json.toLowerCase();
+  return STATION_PLANS.filter((p) => lower.includes(p.name.toLowerCase()));
+}
+
 /** A field is public. Its chart label, zone id and membership history can
  * also name a station the pilot does not know. Only alias presentation ids.
  * The simulation, saved memberships and rock generation use the originals. */
-export function chartLabels(ctx: Read, json: string) {
-  const lower = json.toLowerCase();
+export function chartLabels(
+  ctx: Read,
+  json: string,
+  mentioned?: readonly (typeof STATION_PLANS)[number][],
+) {
+  const candidates = mentioned ?? mentionedStationPlans(json);
+  if (!candidates.length) return;
   const access = workVisibility(ctx, ctx.sender);
-  const hidden = STATION_PLANS.filter(
-    (p) => lower.includes(p.name.toLowerCase()) && !access.text(p.name),
-  );
+  const hidden = candidates.filter((p) => !access.text(p.name));
   if (!hidden.length) return;
   const id = (value: string) =>
     hidden.some((p) => value.toLowerCase().includes(p.name.toLowerCase()))

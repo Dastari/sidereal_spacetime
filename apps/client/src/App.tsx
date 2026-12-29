@@ -4,6 +4,13 @@ import { HOME_SYSTEM, STAR_SYSTEMS } from "@sidereal/content/star-systems";
 import { chatInbox } from "./player-chat";
 import { createFrameReport } from "./frame-report";
 import { usePolledState } from "./polled-state";
+import {
+  bindMovementSyncFlush,
+  createMovementSync,
+  isMovementKeyEvent,
+  shipPromptKey,
+  stationPromptKey,
+} from "./movement-sync";
 import { constructionInstances } from "@sidereal/net/visited-ship";
 import { contactVitals, observeIntel, targetIntel } from "./space-selection";
 import {
@@ -905,6 +912,25 @@ export default function App({
   const [revision, refresh] = useState(0),
     [interior, setInterior] = useState(true),
     [outsideViewHint, setOutsideViewHint] = useState(false);
+  const [movementSync] = useState(() =>
+    createMovementSync(() => refresh((v) => v + 1), {
+      onFlush: () => flushSync(() => refresh((v) => v + 1)),
+    }),
+  );
+  const syncToken = movementSync.beginRender();
+  const movementSyncCaptured = useRef(false);
+  // Registered before createGameUI and listenForPlayer so capture-phase input
+  // flushes run before any UI or game handler reads state.
+  useEffect(
+    () =>
+      bindMovementSyncFlush(movementSync, {
+        isMovementKey: (event) =>
+          isMovementKeyEvent(event, (code) =>
+            playerControls.bindings.forKey(code, playerControls.situation()),
+          ),
+      }),
+    [movementSync],
+  );
   const [vistaId, setVistaId] = useState(() => DEFAULT_SPACE_VISTA);
   const [reducedMotion, setReducedMotion] = useState(lessMotion);
   const [flashChoice, setFlashChoice] = useState(readReducedFlash);
@@ -1304,23 +1330,35 @@ export default function App({
   const acceptedSceneKey = useRef<string | undefined>(undefined);
   useEffect(() => {
     const active = createConnectionSession(
-      (change, onStatus, sessionAuth) =>
-        connect(
-          (domains) => {
+      (change, onStatus, sessionAuth) => {
+        let created: ReturnType<typeof connect> | undefined;
+        created = connect(
+          (domains, tables) => {
             // Remote exhaust and asteroid field rows are read only by the renderer
             // via domain-versioned caches, so skip React/CanvasUI refreshes for them.
             if (
               !domains ||
               UI_REACTIVE_DOMAINS.some((domain) => domains.has(domain))
             ) {
+              if (!created || created !== connection.current) {
+                change();
+                return;
+              }
+              if (tables && movementSync.tryHandle(tables)) return;
+              movementSync.disarm();
               change();
             }
           },
           onStatus,
           sessionAuth,
-        ),
+        );
+        return created;
+      },
       (c) => {
-        if (connection.current !== c) clearControlsRef.current();
+        if (connection.current !== c) {
+          movementSync.disarm();
+          clearControlsRef.current();
+        }
         connection.current = c;
         sharedPresentation.select(
           sharedEnabled ? getSharedWorldBinding(c)?.store : undefined,
@@ -1341,7 +1379,10 @@ export default function App({
               }
             : undefined,
         );
-        if (s !== "ready") clearControlsRef.current();
+        if (s !== "ready") {
+          movementSync.disarm();
+          clearControlsRef.current();
+        }
         setStatus(s);
         if (e) {
           connectionError.current = e;
@@ -1363,6 +1404,7 @@ export default function App({
     session.current = active;
     return () => {
       session.current = null;
+      movementSync.dispose();
       active.dispose();
       // Detach the old socket. Fast Refresh can re-run this effect while keeping
       // its state object; permanently disposing that object would hide all contacts.
@@ -2798,9 +2840,10 @@ export default function App({
   const [carry] = useState(createCarry);
   /** The own body, and where its crate would stand now. */
   const carryNow = () => {
+    const liveActor = live.current.actor ?? actor;
     const body = {
-      x: evaView?.localX ?? actor?.localX ?? 0,
-      y: evaView?.localY ?? actor?.localY ?? 0,
+      x: evaView?.localX ?? liveActor?.localX ?? 0,
+      y: evaView?.localY ?? liveActor?.localY ?? 0,
       facing: view.current?.playerFacing() ?? 0,
     };
     return {
@@ -3950,8 +3993,12 @@ export default function App({
   };
   systemIdRef.current = sharedAdmission?.systemId;
   questInSpaceRef.current = (target) =>
-    questLead({ ...inSpace, target, gates: c?.db.visibleTransitGates.iter() })
-      .space;
+    questLead({
+      ...inSpace,
+      ship: live.current.ship ?? inSpace.ship,
+      target,
+      gates: c?.db.visibleTransitGates.iter(),
+    }).space;
   const questWay = questLead({
     ...inSpace,
     target: c && ready ? quests.target() : undefined,
@@ -4095,7 +4142,7 @@ export default function App({
             read: () =>
               flightReading(
                 prefabShip,
-                ship,
+                live.current.ship ?? ship,
                 compiledPhysics,
                 envelope,
                 shipPower,
@@ -4921,7 +4968,9 @@ export default function App({
         at: { x: evaView.localX, y: evaView.localY },
       };
     }
-    const at = { x: actor.localX, y: actor.localY },
+    const tipActor = live.current.actor ?? actor,
+      tipPose = live.current.evaShipPose ?? evaShipPose,
+      at = { x: tipActor.localX, y: tipActor.localY },
       sits = !!couch || !!constructionSeat,
       ground = [...c.db.visibleGroundItems.iter()].filter(
         (row) => row.deckId === deckHere,
@@ -5161,25 +5210,23 @@ export default function App({
       // In a fight nothing may stand in front of the target.
       if (
         seated &&
-        evaShipPose &&
+        tipPose &&
         !enemyNear(c.db, {
-          ...evaShipPose,
+          ...tipPose,
           systemId: sharedAdmission?.systemId ?? "",
         })
       )
         near = [
           ...near,
           ...shipSalvageTips({
-            ship: evaShipPose,
+            ship: tipPose,
             collecting: ore.active(),
             veins: c.db.nearbyFieldRockVeins?.iter(),
             projectors: salvageBeams,
             droneBays: salvageBays,
             drones: [...c.db.visibleShipSalvageDrones.iter()],
             piles: pilesInSpace(c.db),
-            hold: ownsCurrentShip
-              ? salvageHold(c.db, evaShipPose.id)
-              : undefined,
+            hold: ownsCurrentShip ? salvageHold(c.db, tipPose.id) : undefined,
             enemyNear: (() => {
               const hostileIds = new Set(
                 [...c.db.ownScannerContacts.iter()]
@@ -5189,15 +5236,13 @@ export default function App({
               return contacts.some(
                 (contact) =>
                   hostileIds.has(contact.shipId) &&
-                  Math.hypot(
-                    contact.x - evaShipPose.x,
-                    contact.y - evaShipPose.y,
-                  ) <= SALVAGE_DRONE_ENEMY_RADIUS_M,
+                  Math.hypot(contact.x - tipPose.x, contact.y - tipPose.y) <=
+                    SALVAGE_DRONE_ENEMY_RADIUS_M,
               );
             })(),
           }),
           ...shipMiningTips({
-            ship: evaShipPose,
+            ship: tipPose,
             lasers: shipMiningLasers,
             rocks: [...c.db.nearbyFieldAsteroids.iter()],
             veins: [...(c.db.nearbyFieldRockVeins?.iter() ?? [])],
@@ -5219,9 +5264,18 @@ export default function App({
           station: spot ? stationNow?.plan : undefined,
         }),
       ];
+    const tipTraders =
+      live.current.tipsHere !== tipsHere && c && ready && !seated && !trade
+        ? tradeTargets(
+            c,
+            tipActor,
+            deckHere,
+            stationHere ? undefined : prefabShip,
+          )
+        : traders;
     return {
-      near: [...near, ...traders.filter((t) => t.offers[0]!.distanceM <= 4)],
-      object: (id) => traders.find((t) => t.id === id) ?? object(id),
+      near: [...near, ...tipTraders.filter((t) => t.offers[0]!.distanceM <= 4)],
+      object: (id) => tipTraders.find((t) => t.id === id) ?? object(id),
       actor: {
         pose,
         dead,
@@ -7050,6 +7104,7 @@ export default function App({
                 live.current.uiState,
                 {
                   controls: playerControls,
+                  beforePadButton: () => movementSync.flush(),
                   sharedEntry: {
                     join: () => sharedEntryActions.current.join(),
                     review: () => sharedEntryActions.current.review(),
@@ -8428,858 +8483,1007 @@ export default function App({
     constructionInstance?.furnishingsJson,
     constructionInstance?.furnishingRevision,
   ]);
+  const inPractice = builder.practice();
   useLayoutEffect(() => {
-    if (paused) return;
-    const gap = frames.gap;
-    const sceneStart = gap ? performance.now() : 0;
-    const salvagePiles =
-      ready && c && actor?.connected
-        ? pilesForScene(
-            c.db,
-            evaShipPose,
-            salvageBeams,
-            (mount) =>
-              evaModelOfDocument(
-                constructionInstance?.documentJson,
-              )?.entries.find(({ id }) => "line:" + id === mount)?.hatch,
-          )
-        : [];
-    const salvageDrones =
-      ready && c && actor?.connected
-        ? salvageDronesForScene(c.db, evaShipPose, salvageBays)
-        : [];
-    const deliverInterior =
-      acceptedInterior && installedSceneKey.current === sceneKey;
-    const walkSpeeds = braced
-      ? undefined
-      : deliverInterior && stationHere
-        ? deckWalkSpeeds(true, false)
-        : deliverInterior && c && (ownedVesselId || passengerVisit)
-          ? deckWalkSpeeds(
-              [...c.db.ownShipGravity.iter()].find(
-                (row) => row.shipId === actor?.shipId,
-              )?.effective,
-              evaSuitRow?.maglockActive,
+    movementSync.enterEffect();
+    try {
+      if (paused) {
+        movementSyncCaptured.current = true;
+        movementSync.suspend();
+        return;
+      }
+      const gap = frames.gap;
+      const sceneStart = gap ? performance.now() : 0;
+      const salvagePiles =
+        ready && c && actor?.connected
+          ? pilesForScene(
+              c.db,
+              evaShipPose,
+              salvageBeams,
+              (mount) =>
+                evaModelOfDocument(
+                  constructionInstance?.documentJson,
+                )?.entries.find(({ id }) => "line:" + id === mount)?.hatch,
             )
-          : undefined;
-    paceNow.current = walkSpeeds?.walk;
-    // Bodies in view that are using a medkit, own included.
-    const medkitUses =
-      ready && c && actor?.connected
-        ? [...c.db.visibleMedkitUse.iter()].map(
-            ({ characterId, definitionId, startedMicros, finishMicros }) => ({
-              characterId,
-              definitionId,
-              startedMicros,
-              finishMicros,
-            }),
-          )
-        : [];
-    const medkitUsers = new Map(
-      medkitUses.map((use) => [use.characterId, use.definitionId]),
-    );
-    sceneState.current = {
-      scriptedScene: () => {
-        const r = scenePlayer.renderState();
-        if (r) gui.current?.invalidate();
-        return r;
-      },
-      weaponAudio: worldSound.weaponEvent,
-      surfaceDamage: damageRows.current,
-      paneAudio: worldSound.paneMoment,
-      stationAudio: (moment) => {
-        keepStationTime(moment.now);
-        worldSound.stationMoment(moment);
-      },
-      areaAudio: worldSound.areaMoment,
-      factoryAudio: worldSound.factoryMoment,
-      bayAudio: worldSound.bayMoment,
-      starAudio: worldSound.starMoment,
-      shipSystems:
-        deliverInterior &&
-        c &&
-        ready &&
-        ship &&
-        constructionInstance?.id === ship.id &&
-        constructionInstance.revision !== undefined
-          ? {
-              shipId: ship.id,
-              revision: constructionInstance.revision,
-              dark: !!c.db.ownShipRunningDark.shipId.find(ship.id)?.dark,
-              losingAir: troubles.some((t) => t.losingAir),
-              pressureWarnings: [
-                ...fireScene
-                  .filter((f) => f.kind === "fire" && f.shipId === ship.id)
-                  .map((f) => f.roomId),
-                ...pressureWarnings(
-                  ship.id,
-                  c.db.ownShipAtmosphere.iter(),
-                  evaModelOfDocument(constructionInstance.documentJson)
-                    ?.entries ?? [],
-                  {
-                    ...logicDoors,
-                    intoStation: hatchesIntoStation(c.db, ship.id),
-                  },
+          : [];
+      const salvageDrones =
+        ready && c && actor?.connected
+          ? salvageDronesForScene(c.db, evaShipPose, salvageBays)
+          : [];
+      const deliverInterior =
+        acceptedInterior && installedSceneKey.current === sceneKey;
+      const walkSpeeds = braced
+        ? undefined
+        : deliverInterior && stationHere
+          ? deckWalkSpeeds(true, false)
+          : deliverInterior && c && (ownedVesselId || passengerVisit)
+            ? deckWalkSpeeds(
+                [...c.db.ownShipGravity.iter()].find(
+                  (row) => row.shipId === actor?.shipId,
+                )?.effective,
+                evaSuitRow?.maglockActive,
+              )
+            : undefined;
+      paceNow.current = walkSpeeds?.walk;
+      // Bodies in view that are using a medkit, own included.
+      const medkitUses =
+        ready && c && actor?.connected
+          ? [...c.db.visibleMedkitUse.iter()].map(
+              ({ characterId, definitionId, startedMicros, finishMicros }) => ({
+                characterId,
+                definitionId,
+                startedMicros,
+                finishMicros,
+              }),
+            )
+          : [];
+      const medkitUsers = new Map(
+        medkitUses.map((use) => [use.characterId, use.definitionId]),
+      );
+      sceneState.current = {
+        scriptedScene: () => {
+          const r = scenePlayer.renderState();
+          if (r) gui.current?.invalidate();
+          return r;
+        },
+        weaponAudio: worldSound.weaponEvent,
+        surfaceDamage: damageRows.current,
+        paneAudio: worldSound.paneMoment,
+        stationAudio: (moment) => {
+          keepStationTime(moment.now);
+          worldSound.stationMoment(moment);
+        },
+        areaAudio: worldSound.areaMoment,
+        factoryAudio: worldSound.factoryMoment,
+        bayAudio: worldSound.bayMoment,
+        starAudio: worldSound.starMoment,
+        shipSystems:
+          deliverInterior &&
+          c &&
+          ready &&
+          ship &&
+          constructionInstance?.id === ship.id &&
+          constructionInstance.revision !== undefined
+            ? {
+                shipId: ship.id,
+                revision: constructionInstance.revision,
+                dark: !!c.db.ownShipRunningDark.shipId.find(ship.id)?.dark,
+                losingAir: troubles.some((t) => t.losingAir),
+                pressureWarnings: [
+                  ...fireScene
+                    .filter((f) => f.kind === "fire" && f.shipId === ship.id)
+                    .map((f) => f.roomId),
+                  ...pressureWarnings(
+                    ship.id,
+                    c.db.ownShipAtmosphere.iter(),
+                    evaModelOfDocument(constructionInstance.documentJson)
+                      ?.entries ?? [],
+                    {
+                      ...logicDoors,
+                      intoStation: hatchesIntoStation(c.db, ship.id),
+                    },
+                  ),
+                ],
+                power: shipPower && {
+                  corePowered: shipPower.corePowered,
+                  brownout: shipPower.brownout,
+                  generationW: shipPower.generationW,
+                  energyJ: shipPower.energyJ,
+                },
+                lights,
+                reactors: shipStores?.reactors,
+                stores: shipFuelGauges(
+                  shipStores?.stores,
+                  shipStores?.instruments,
                 ),
-              ],
-              power: shipPower && {
-                corePowered: shipPower.corePowered,
-                brownout: shipPower.brownout,
-                generationW: shipPower.generationW,
-                energyJ: shipPower.energyJ,
-              },
-              lights,
-              reactors: shipStores?.reactors,
-              stores: shipFuelGauges(
-                shipStores?.stores,
-                shipStores?.instruments,
-              ),
-              instruments: shipStores?.instruments,
-              shields: actor?.shipId === ship.id ? shieldRows : undefined,
-              resting: restingParts(
-                ship.id,
-                c.db.ownShipSwitches.iter(),
-                shipPower,
-              ),
-              weapons: weaponRows,
-              damage: currentShipDamage?.map(
-                ({ id, objectId, hp, maxHp, revision }) => ({
-                  id,
-                  objectId,
-                  hp,
-                  maxHp,
-                  revision,
-                }),
-              ),
-            }
+                instruments: shipStores?.instruments,
+                shields: actor?.shipId === ship.id ? shieldRows : undefined,
+                resting: restingParts(
+                  ship.id,
+                  c.db.ownShipSwitches.iter(),
+                  shipPower,
+                ),
+                weapons: weaponRows,
+                damage: currentShipDamage?.map(
+                  ({ id, objectId, hp, maxHp, revision }) => ({
+                    id,
+                    objectId,
+                    hp,
+                    maxHp,
+                    revision,
+                  }),
+                ),
+              }
+            : undefined,
+        interiorScope:
+          deliverInterior && c
+            ? interiorScopeFor({
+                rows: c.db.ownInteriorVisibility.iter(),
+                characterId: actor?.id,
+                visit: constructionVisit,
+                ownedVesselId,
+                guest: !!passengerVisit,
+              })
+            : undefined,
+        furnishings:
+          deliverInterior && constructionInstance
+            ? {
+                instanceId: constructionInstance.id,
+                revision: constructionInstance.furnishingRevision ?? 0n,
+                json: constructionInstance.furnishingsJson ?? "{}",
+              }
+            : undefined,
+        selectedObject: deliverInterior ? selectedObject : undefined,
+        shipCargoContainers:
+          deliverInterior && ready && c && constructionVisit
+            ? shipCargoRows(
+                c,
+                constructionVisit.instanceId,
+                constructionVisit.deckId,
+              ).filter((crate) => !cratesInBeams(c.db).has(crate.id))
+            : [],
+        groundItems:
+          deliverInterior && ready && c && stationVisit
+            ? [...c.db.visibleGroundItems.iter()].filter(
+                (item) => item.instanceId === stationVisit.stationId,
+              )
+            : deliverInterior && ready && c
+              ? groundItemsForScene(
+                  [...c.db.visibleGroundItems.iter()],
+                  constructionScene,
+                )
+              : [],
+        heldCharge:
+          combat?.weaponDefinitionId === EXTINGUISHER
+            ? { amount: combat.energy }
+            : undefined,
+        combat: {
+          drawn: combatEnabled,
+          active: combatEnabled && localStanceActive,
+          aiming: !!combat?.aimActive,
+          presentation: "scoped",
+          angle:
+            evaView && evaShipPose
+              ? localAimAngle(combat?.aimAngle ?? 0, evaShipPose.heading)
+              : (combat?.aimAngle ?? 0),
+          range: combat?.rangeMeters ?? 60,
+          itemId: combat?.weaponItemId,
+          shotSequence:
+            combat?.weaponDefinitionId === EXTINGUISHER
+              ? 0n
+              : combat?.shotSequence,
+          empty: !!combat?.weaponItemId && combat.energy < combat.shotCost,
+          impact: combatImpact
+            ? {
+                shotSequence: combatImpact.shotSequence,
+                x: combatImpact.x,
+                y: combatImpact.y,
+                kind: combatImpact.kind,
+              }
+            : undefined,
+        },
+        constructionDeckId: deliverInterior
+          ? stationVisit
+            ? visitDeckId(stationVisit)
+            : constructionVisit?.deckId
           : undefined,
-      interiorScope:
-        deliverInterior && c
-          ? interiorScopeFor({
-              rows: c.db.ownInteriorVisibility.iter(),
-              characterId: actor?.id,
-              visit: constructionVisit,
-              ownedVesselId,
-              guest: !!passengerVisit,
-            })
-          : undefined,
-      furnishings:
-        deliverInterior && constructionInstance
-          ? {
-              instanceId: constructionInstance.id,
-              revision: constructionInstance.furnishingRevision ?? 0n,
-              json: constructionInstance.furnishingsJson ?? "{}",
-            }
-          : undefined,
-      selectedObject: deliverInterior ? selectedObject : undefined,
-      shipCargoContainers:
-        deliverInterior && ready && c && constructionVisit
-          ? shipCargoRows(
-              c,
-              constructionVisit.instanceId,
-              constructionVisit.deckId,
-            ).filter((crate) => !cratesInBeams(c.db).has(crate.id))
-          : [],
-      groundItems:
-        deliverInterior && ready && c && stationVisit
-          ? [...c.db.visibleGroundItems.iter()].filter(
-              (item) => item.instanceId === stationVisit.stationId,
-            )
-          : deliverInterior && ready && c
-            ? groundItemsForScene(
-                [...c.db.visibleGroundItems.iter()],
-                constructionScene,
+        constructionSupportElevation: !deliverInterior
+          ? undefined
+          : (stationVisit?.z ??
+            (constructionInstance
+              ? constructionVisit?.standingElevationM
+              : undefined)),
+        stations: stationRows.map((row) => ({
+          ...row,
+          id: row.stationId,
+          factionId: row.paint ?? row.factionId,
+        })),
+        captains:
+          c && stationVisit ? [...c.db.visibleCaptains.iter()] : undefined,
+        shopStock: c && stationVisit ? shopStock(c) : undefined,
+        shopPurchase: shopPurchase.current,
+        rackSlots:
+          c && deliverInterior ? [...c.db.visibleRackSlots.iter()] : undefined,
+        stationGuide: stationWayLit,
+        stationBerths: deliverInterior ? berthsHere : undefined,
+        stationSupplies:
+          c && deliverInterior && stationHere
+            ? stationSuppliesNow(
+                c.db.visibleStationDeliveries.iter(),
+                Date.now(),
+              )
+            : undefined,
+        berthHeading:
+          heldBerth &&
+          c?.db.visibleStations.stationId.find(heldBerth.stationId)?.heading,
+        stationWays: deliverInterior ? stationWays?.scene : undefined,
+        constructionDoors:
+          deliverInterior && c && constructionVisit
+            ? buildConstructionDoors(
+                c.db.ownConstructionDoors.iter(),
+                c.db.ownConstructionNativePressure.iter(),
+                c.db.ownNativeAirlocks.iter(),
+                constructionVisit.instanceId,
+                constructionVisit.deckId,
               )
             : [],
-      heldCharge:
-        combat?.weaponDefinitionId === EXTINGUISHER
-          ? { amount: combat.energy }
-          : undefined,
-      combat: {
-        drawn: combatEnabled,
-        active: combatEnabled && localStanceActive,
-        aiming: !!combat?.aimActive,
-        presentation: "scoped",
-        angle:
-          evaView && evaShipPose
-            ? localAimAngle(combat?.aimAngle ?? 0, evaShipPose.heading)
-            : (combat?.aimAngle ?? 0),
-        range: combat?.rangeMeters ?? 60,
-        itemId: combat?.weaponItemId,
-        shotSequence:
-          combat?.weaponDefinitionId === EXTINGUISHER
-            ? 0n
-            : combat?.shotSequence,
-        empty: !!combat?.weaponItemId && combat.energy < combat.shotCost,
-        impact: combatImpact
-          ? {
-              shotSequence: combatImpact.shotSequence,
-              x: combatImpact.x,
-              y: combatImpact.y,
-              kind: combatImpact.kind,
-            }
-          : undefined,
-      },
-      constructionDeckId: deliverInterior
-        ? stationVisit
-          ? visitDeckId(stationVisit)
-          : constructionVisit?.deckId
-        : undefined,
-      constructionSupportElevation: !deliverInterior
-        ? undefined
-        : (stationVisit?.z ??
-          (constructionInstance
-            ? constructionVisit?.standingElevationM
-            : undefined)),
-      stations: stationRows.map((row) => ({
-        ...row,
-        id: row.stationId,
-        factionId: row.paint ?? row.factionId,
-      })),
-      captains:
-        c && stationVisit ? [...c.db.visibleCaptains.iter()] : undefined,
-      shopStock: c && stationVisit ? shopStock(c) : undefined,
-      shopPurchase: shopPurchase.current,
-      rackSlots:
-        c && deliverInterior ? [...c.db.visibleRackSlots.iter()] : undefined,
-      stationGuide: stationWayLit,
-      stationBerths: deliverInterior ? berthsHere : undefined,
-      stationSupplies:
-        c && deliverInterior && stationHere
-          ? stationSuppliesNow(c.db.visibleStationDeliveries.iter(), Date.now())
-          : undefined,
-      berthHeading:
-        heldBerth &&
-        c?.db.visibleStations.stationId.find(heldBerth.stationId)?.heading,
-      stationWays: deliverInterior ? stationWays?.scene : undefined,
-      constructionDoors:
-        deliverInterior && c && constructionVisit
-          ? buildConstructionDoors(
-              c.db.ownConstructionDoors.iter(),
-              c.db.ownConstructionNativePressure.iter(),
-              c.db.ownNativeAirlocks.iter(),
-              constructionVisit.instanceId,
-              constructionVisit.deckId,
-            )
-          : [],
-      objectLights: !deliverInterior
-        ? []
-        : constructionScene.active
-          ? interactions
-              .filter((row) => row.kind === "light")
-              .map((row) => ({
-                placementId: row.placementId,
-                enabled: row.enabled,
-              }))
-          : LAB_INTERACTIONS.filter((row) => row.kind === "light").map(
-              ({ placementId }) => ({
-                placementId,
-                enabled:
-                  interactions.find((row) => row.placementId === placementId)
-                    ?.enabled ?? false,
-              }),
-            ),
-      ...medkitInHand(
-        rescued
-          ? equipmentAppearance(rescueLook(inventory.items), {
-              ...wornLook,
-              visorOpen: false,
-            })
-          : inventoryAppearance(inventory, wornLook),
-        actor && medkitUsers.get(actor.id),
-      ),
-      // Keep the same world clock while walking on a moving deck. The
-      // passenger projection names the identical motion bucket serverTick.
-      flightStamp:
-        !staticConstruction && ship && routeScope && !evaBody && !stationHere
-          ? {
-              scope: routeScope,
-              tick: "tick" in ship ? ship.tick : ship.serverTick,
-            }
-          : undefined,
-      omega: staticConstruction ? 0 : ship?.omega,
-      vx: staticConstruction ? 0 : (ship?.vx ?? 0),
-      vy: staticConstruction ? 0 : (ship?.vy ?? 0),
-      mountShipId: ship?.id,
-      shipName: ship?.name,
-      pilotMounts:
-        seated && !weapons.active.blocked ? weapons.active.enabled : undefined,
-      missiles: ready && c ? [...c.db.visibleMissiles.iter()] : [],
-      ordnanceImpacts:
-        ready && c ? [...c.db.visibleOrdnanceImpacts.iter()] : [],
-      loadedTubes: ready && c ? [...c.db.visibleShipTubes.iter()] : [],
-      shieldImpacts: ready && c ? [...c.db.visibleShieldImpacts.iter()] : [],
-      shipLightning:
-        ready && c ? shipLightning(c.db.visibleShipLightning.iter()) : [],
-      sensorPings: pingView.read(
-        ready && c ? c.db.visibleSensorPings.iter() : [],
-        sharedAdmission?.systemId,
-      ),
-      hostileShips:
-        ready && c ? hostileContacts(c.db.ownScannerContacts) : undefined,
-      repairBays:
-        ready && c
-          ? [
-              ...c.db.ownRepairBays.iter(),
-              ...queueRepairBays(
-                [...c.db.ownShipBuildQueue.iter()],
-                performance.now(),
-                BigInt(Date.now()) * 1000n,
+        objectLights: !deliverInterior
+          ? []
+          : constructionScene.active
+            ? interactions
+                .filter((row) => row.kind === "light")
+                .map((row) => ({
+                  placementId: row.placementId,
+                  enabled: row.enabled,
+                }))
+            : LAB_INTERACTIONS.filter((row) => row.kind === "light").map(
+                ({ placementId }) => ({
+                  placementId,
+                  enabled:
+                    interactions.find((row) => row.placementId === placementId)
+                      ?.enabled ?? false,
+                }),
               ),
-            ]
-          : [],
-      mountAudio: worldSound.mountAudio,
-      mountCharges: ready && c ? [...c.db.visibleShipRailCharges.iter()] : [],
-      mountEvents:
-        ready && c
-          ? mountShots(c.db).map((event) =>
-              event.componentId || event.shipId !== ship?.id
-                ? event
-                : {
-                    ...event,
-                    componentId: helmMounts.find(
-                      (m) => m.mount === event.mountId,
-                    )?.component,
-                  },
-            )
-          : [],
-      engineRedline:
-        !!uiState.shipHud?.afterburner?.active ||
-        (!!cruiseRelation &&
-          (!!transit || cruise.active || autopilot.stage === "Cruising")),
-      flightActuators:
-        ready && c && ship && authoredFlight.admitted
-          ? [...c.db.ownAuthoredFlightActuators.iter()].filter(
-              (a) => a.shipId === ship.id,
-            )
-          : [],
-      heading: staticConstruction ? 0 : (ship?.heading ?? 0),
-      x: staticConstruction ? 0 : (ship?.x ?? 0),
-      y: staticConstruction ? 0 : (ship?.y ?? 0),
-      localX: evaView?.localX ?? actor?.localX ?? 0,
-      localY: evaView?.localY ?? actor?.localY ?? PILOT_LAYOUT.station.y,
-      interior: (interior || !!stationHere) && deliverInterior,
-      // Occupancy views may arrive after ownEvaBody is removed. Preserve actor
-      // framing through that gap without delivering any private deck geometry.
-      awaitingInterior,
-      hatchAnchors:
-        c &&
-        ready &&
-        actor?.connected &&
-        evaShipPose &&
-        !awaitingInterior &&
-        evaBody
-          ? [
-              ...exteriorHatches({
-                reference: evaShipPose,
-                body: evaBody,
-                rows: logicRows,
-                motions: c.db.visibleShipMotion.iter(),
-                descriptions: [...c.db.visibleShipDescriptions.iter()].filter(
-                  ({ shipId }) => !inHangar(c.db, shipId),
-                ),
-              }),
-              ...stationHatchCues(stationRows, evaBody, evaShipPose, hatches!),
-            ]
-          : [],
-      eva:
-        evaView && evaBody && evaShipPose
-          ? { ...evaView, hull: hullBeside(evaBody, evaShipPose, hullInSight) }
-          : null,
-      airlockCycle: hatches
-        ? airlockCycleNow({
-            stations: stationRows,
-            hatches,
-            here: evaBody ? undefined : spotHere,
-            body: evaBody,
-          })
-        : null,
-      shipLogic: deliverInterior
-        ? {
-            ...logicDoors,
-            panels: logicPanelLights(logicRows, logicShipId),
-          }
-        : undefined,
-      evaDocking:
-        ready && c && actor?.connected && evaShipPose && sharedAdmission
-          ? evaDockingForScene(
-              evaShipPose,
-              sharedAdmission.systemId,
-              c.db.visibleShipDockingLinks.iter(),
-              c.db.ownShipDockingLinks.iter(),
-              c.db.visibleShipMotion.iter(),
-              c.db.visibleShipDescriptions.iter(),
-            )
-          : undefined,
-      evaTethers:
-        ready && c && actor?.connected
-          ? [
-              ...(evaShipPose
-                ? evaTethersForScene(
-                    evaShipPose,
-                    sharedAdmission?.systemId ?? evaBody?.systemId,
-                    c.db.visibleEvaTetherLinks.iter(),
-                    c.db.ownEvaTetherLinks.iter(),
-                    c.db.visibleShipMotion.iter(),
-                  )
-                : []),
-              ...(evaBody ? beamForScene(c.db) : []),
-              ...tractorBeamsForScene(evaShipPose, c.db, Boolean(evaBody)),
-              ...shipSalvageBeams(salvagePiles),
-            ]
-          : [],
-      giants: ready && c ? [...c.db.nearbyGiantAsteroids.iter()] : [],
-      mining:
-        ready && c && actor?.connected
-          ? miningForScene({
-              ownShip: evaShipPose,
-              ownLasers: shipMiningLasers,
-              beams: [...(c.db.visibleMiningBeams?.iter() ?? [])],
-              ships: [...c.db.visibleShipMotion.iter()],
-              veins: [...(c.db.nearbyFieldRockVeins?.iter() ?? [])],
-              shapes: [...(c.db.nearbyRockShapes?.iter() ?? [])],
-            })
-          : undefined,
-      salvagePiles: [
-        ...salvagePiles,
-        ...(ready && c && actor?.connected && !evaBody && actor.shipId
-          ? salvageOnDeck(c.db, actor.shipId, deckHere).map((p) => ({
-              id: p.id,
-              x: p.x,
-              y: p.y,
-              theme: p.theme || "federation",
-              debris: p.debris || "",
-              local: true,
-            }))
-          : []),
-      ],
-      salvageDrones,
-      salvageReachM: evaBody
-        ? TRACTOR_BEAM_LIMITS.maxRangeM
-        : seated
-          ? Math.max(
-              0,
-              ...salvageBeams.map(({ rangeM }) => rangeM),
-              ...salvageBays.map(({ rangeM }) => rangeM),
-              ...shipMiningLasers.map(({ rangeM }) => rangeM),
-            )
-          : 0,
-      evaBodies:
-        ready && c && actor?.connected && evaShipPose
-          ? evaBodiesForScene(
-              c.db.visibleEvaBodies.iter(),
-              actor.id,
-              evaShipPose,
-              presentationLook,
-              hullInSight,
-            ).map((mate) => ({
-              ...crewWithMedkit(mate, medkitUsers),
-              load: loads.get(mate.id),
-              work: works.get(mate.id),
-            }))
-          : [],
-      inspect: false,
-      grid: false,
-      seated: deliverInterior && (seated || !!couch || !!constructionSeat),
-      nextView: seated
-        ? "helm"
-        : airlock || nearbyButton?.airlock || evaBody
-          ? "eva"
-          : helmHere &&
-              actor &&
-              station &&
-              Math.hypot(
-                actor.localX - station.localX,
-                actor.localY - station.localY,
-              ) <= HELM_REACH_M
-            ? "helm"
+        ...medkitInHand(
+          rescued
+            ? equipmentAppearance(rescueLook(inventory.items), {
+                ...wornLook,
+                visorOpen: false,
+              })
+            : inventoryAppearance(inventory, wornLook),
+          actor && medkitUsers.get(actor.id),
+        ),
+        // Keep the same world clock while walking on a moving deck. The
+        // passenger projection names the identical motion bucket serverTick.
+        flightStamp:
+          !staticConstruction && ship && routeScope && !evaBody && !stationHere
+            ? {
+                scope: routeScope,
+                tick: "tick" in ship ? ship.tick : ship.serverTick,
+              }
             : undefined,
-      ...(() => {
-        const seat =
-          deliverInterior && (seated || couch || constructionSeat)
-            ? stationHere
-              ? seatOnStation(
-                  stationHere,
-                  stationVisit!.z,
-                  actor?.localX ?? 0,
-                  actor?.localY ?? 0,
-                )
-              : prefabSeatPresentation(
-                  placementBinding ?? prefabShip,
-                  actor?.localX ?? 0,
-                  actor?.localY ?? 0,
-                )
-            : undefined;
-        return {
-          seatFacing:
-            deliverInterior && (seated || couch || constructionSeat)
-              ? (seat?.facing ??
-                (Math.sign((couch ?? constructionSeat)?.localX ?? 0) *
-                  Math.PI) /
-                  2)
-              : 0,
-          seatContact: seat,
-        };
-      })(),
-      sprinting: actor?.sprinting ?? false,
-      crouched,
-      vault: stances.get(actor?.id ?? "")?.vault,
-      work: ownWork,
-      load: loads.get(actor?.id ?? ""),
-      dead: ownVitals?.state === "dead",
-      // Station visitors can meet private room rules that no view discloses.
-      // Only an owned ship or an admitted passenger visit is predicted.
-      walkSpeeds,
-      // Other characters on this deck: two server views, never their inventory or health.
-      // From space: people behind the open glass of a station near by.
-      stationPeople:
-        ready && c && actor?.connected && !stationHere && stationRows.length
-          ? crewmatesFromViews(
-              [...c.db.currentInteriorCrew.iter()].filter(
-                (row) => row.shipId !== actor.shipId,
-              ),
-              c.db.visibleCrewPresentation.iter(),
-              actor.id,
-            ).map(({ shipId, ...mate }) => {
-              const seat = mate.seated
-                ? seatOnStation(
-                    stationRows.find((row) => row.stationId === shipId),
-                    mate.elevation,
-                    mate.localX,
-                    mate.localY,
-                  )
-                : undefined;
-              return {
-                ...mate,
-                ...stances.get(mate.id),
-                work: works.get(mate.id),
-                load: loads.get(mate.id),
-                kneeling: kneeling.has(mate.id),
-                stationId: shipId,
-                seatFacing: seat?.facing,
-                seatContact: seat,
-              };
+        omega: staticConstruction ? 0 : ship?.omega,
+        vx: staticConstruction ? 0 : (ship?.vx ?? 0),
+        vy: staticConstruction ? 0 : (ship?.vy ?? 0),
+        mountShipId: ship?.id,
+        shipName: ship?.name,
+        pilotMounts:
+          seated && !weapons.active.blocked
+            ? weapons.active.enabled
+            : undefined,
+        missiles: ready && c ? [...c.db.visibleMissiles.iter()] : [],
+        ordnanceImpacts:
+          ready && c ? [...c.db.visibleOrdnanceImpacts.iter()] : [],
+        loadedTubes: ready && c ? [...c.db.visibleShipTubes.iter()] : [],
+        shieldImpacts: ready && c ? [...c.db.visibleShieldImpacts.iter()] : [],
+        shipLightning:
+          ready && c ? shipLightning(c.db.visibleShipLightning.iter()) : [],
+        sensorPings: pingView.read(
+          ready && c ? c.db.visibleSensorPings.iter() : [],
+          sharedAdmission?.systemId,
+        ),
+        hostileShips:
+          ready && c ? hostileContacts(c.db.ownScannerContacts) : undefined,
+        repairBays:
+          ready && c
+            ? [
+                ...c.db.ownRepairBays.iter(),
+                ...queueRepairBays(
+                  [...c.db.ownShipBuildQueue.iter()],
+                  performance.now(),
+                  BigInt(Date.now()) * 1000n,
+                ),
+              ]
+            : [],
+        mountAudio: worldSound.mountAudio,
+        mountCharges: ready && c ? [...c.db.visibleShipRailCharges.iter()] : [],
+        mountEvents:
+          ready && c
+            ? mountShots(c.db).map((event) =>
+                event.componentId || event.shipId !== ship?.id
+                  ? event
+                  : {
+                      ...event,
+                      componentId: helmMounts.find(
+                        (m) => m.mount === event.mountId,
+                      )?.component,
+                    },
+              )
+            : [],
+        engineRedline:
+          !!uiState.shipHud?.afterburner?.active ||
+          (!!cruiseRelation &&
+            (!!transit || cruise.active || autopilot.stage === "Cruising")),
+        flightActuators:
+          ready && c && ship && authoredFlight.admitted
+            ? [...c.db.ownAuthoredFlightActuators.iter()].filter(
+                (a) => a.shipId === ship.id,
+              )
+            : [],
+        heading: staticConstruction ? 0 : (ship?.heading ?? 0),
+        x: staticConstruction ? 0 : (ship?.x ?? 0),
+        y: staticConstruction ? 0 : (ship?.y ?? 0),
+        localX: evaView?.localX ?? actor?.localX ?? 0,
+        localY: evaView?.localY ?? actor?.localY ?? PILOT_LAYOUT.station.y,
+        interior: (interior || !!stationHere) && deliverInterior,
+        // Occupancy views may arrive after ownEvaBody is removed. Preserve actor
+        // framing through that gap without delivering any private deck geometry.
+        awaitingInterior,
+        hatchAnchors:
+          c &&
+          ready &&
+          actor?.connected &&
+          evaShipPose &&
+          !awaitingInterior &&
+          evaBody
+            ? [
+                ...exteriorHatches({
+                  reference: evaShipPose,
+                  body: evaBody,
+                  rows: logicRows,
+                  motions: c.db.visibleShipMotion.iter(),
+                  descriptions: [...c.db.visibleShipDescriptions.iter()].filter(
+                    ({ shipId }) => !inHangar(c.db, shipId),
+                  ),
+                }),
+                ...stationHatchCues(
+                  stationRows,
+                  evaBody,
+                  evaShipPose,
+                  hatches!,
+                ),
+              ]
+            : [],
+        eva:
+          evaView && evaBody && evaShipPose
+            ? {
+                ...evaView,
+                hull: hullBeside(evaBody, evaShipPose, hullInSight),
+              }
+            : null,
+        airlockCycle: hatches
+          ? airlockCycleNow({
+              stations: stationRows,
+              hatches,
+              here: evaBody ? undefined : spotHere,
+              body: evaBody,
             })
-          : [],
-      crewmates:
-        deliverInterior && ready && c && actor?.connected
-          ? crewmatesFromViews(
-              [...c.db.currentInteriorCrew.iter()].filter(
-                (row) => row.shipId === actor.shipId,
-              ),
-              c.db.visibleCrewPresentation.iter(),
-              actor.id,
-            ).map((mate) => {
-              const mateSeat = mate.seated
-                ? stationHere
+          : null,
+        shipLogic: deliverInterior
+          ? {
+              ...logicDoors,
+              panels: logicPanelLights(logicRows, logicShipId),
+            }
+          : undefined,
+        evaDocking:
+          ready && c && actor?.connected && evaShipPose && sharedAdmission
+            ? evaDockingForScene(
+                evaShipPose,
+                sharedAdmission.systemId,
+                c.db.visibleShipDockingLinks.iter(),
+                c.db.ownShipDockingLinks.iter(),
+                c.db.visibleShipMotion.iter(),
+                c.db.visibleShipDescriptions.iter(),
+              )
+            : undefined,
+        evaTethers:
+          ready && c && actor?.connected
+            ? [
+                ...(evaShipPose
+                  ? evaTethersForScene(
+                      evaShipPose,
+                      sharedAdmission?.systemId ?? evaBody?.systemId,
+                      c.db.visibleEvaTetherLinks.iter(),
+                      c.db.ownEvaTetherLinks.iter(),
+                      c.db.visibleShipMotion.iter(),
+                    )
+                  : []),
+                ...(evaBody ? beamForScene(c.db) : []),
+                ...tractorBeamsForScene(evaShipPose, c.db, Boolean(evaBody)),
+                ...shipSalvageBeams(salvagePiles),
+              ]
+            : [],
+        giants: ready && c ? [...c.db.nearbyGiantAsteroids.iter()] : [],
+        mining:
+          ready && c && actor?.connected
+            ? miningForScene({
+                ownShip: evaShipPose,
+                ownLasers: shipMiningLasers,
+                beams: [...(c.db.visibleMiningBeams?.iter() ?? [])],
+                ships: [...c.db.visibleShipMotion.iter()],
+                veins: [...(c.db.nearbyFieldRockVeins?.iter() ?? [])],
+                shapes: [...(c.db.nearbyRockShapes?.iter() ?? [])],
+              })
+            : undefined,
+        salvagePiles: [
+          ...salvagePiles,
+          ...(ready && c && actor?.connected && !evaBody && actor.shipId
+            ? salvageOnDeck(c.db, actor.shipId, deckHere).map((p) => ({
+                id: p.id,
+                x: p.x,
+                y: p.y,
+                theme: p.theme || "federation",
+                debris: p.debris || "",
+                local: true,
+              }))
+            : []),
+        ],
+        salvageDrones,
+        salvageReachM: evaBody
+          ? TRACTOR_BEAM_LIMITS.maxRangeM
+          : seated
+            ? Math.max(
+                0,
+                ...salvageBeams.map(({ rangeM }) => rangeM),
+                ...salvageBays.map(({ rangeM }) => rangeM),
+                ...shipMiningLasers.map(({ rangeM }) => rangeM),
+              )
+            : 0,
+        evaBodies:
+          ready && c && actor?.connected && evaShipPose
+            ? evaBodiesForScene(
+                c.db.visibleEvaBodies.iter(),
+                actor.id,
+                evaShipPose,
+                presentationLook,
+                hullInSight,
+              ).map((mate) => ({
+                ...crewWithMedkit(mate, medkitUsers),
+                load: loads.get(mate.id),
+                work: works.get(mate.id),
+              }))
+            : [],
+        inspect: false,
+        grid: false,
+        seated: deliverInterior && (seated || !!couch || !!constructionSeat),
+        nextView: seated
+          ? "helm"
+          : airlock || nearbyButton?.airlock || evaBody
+            ? "eva"
+            : helmHere &&
+                actor &&
+                station &&
+                Math.hypot(
+                  actor.localX - station.localX,
+                  actor.localY - station.localY,
+                ) <= HELM_REACH_M
+              ? "helm"
+              : undefined,
+        ...(() => {
+          const seat =
+            deliverInterior && (seated || couch || constructionSeat)
+              ? stationHere
+                ? seatOnStation(
+                    stationHere,
+                    stationVisit!.z,
+                    actor?.localX ?? 0,
+                    actor?.localY ?? 0,
+                  )
+                : prefabSeatPresentation(
+                    placementBinding ?? prefabShip,
+                    actor?.localX ?? 0,
+                    actor?.localY ?? 0,
+                  )
+              : undefined;
+          return {
+            seatFacing:
+              deliverInterior && (seated || couch || constructionSeat)
+                ? (seat?.facing ??
+                  (Math.sign((couch ?? constructionSeat)?.localX ?? 0) *
+                    Math.PI) /
+                    2)
+                : 0,
+            seatContact: seat,
+          };
+        })(),
+        sprinting: actor?.sprinting ?? false,
+        crouched,
+        vault: stances.get(actor?.id ?? "")?.vault,
+        work: ownWork,
+        load: loads.get(actor?.id ?? ""),
+        dead: ownVitals?.state === "dead",
+        // Station visitors can meet private room rules that no view discloses.
+        // Only an owned ship or an admitted passenger visit is predicted.
+        walkSpeeds,
+        // Other characters on this deck: two server views, never their inventory or health.
+        // From space: people behind the open glass of a station near by.
+        stationPeople:
+          ready && c && actor?.connected && !stationHere && stationRows.length
+            ? crewmatesFromViews(
+                [...c.db.currentInteriorCrew.iter()].filter(
+                  (row) => row.shipId !== actor.shipId,
+                ),
+                c.db.visibleCrewPresentation.iter(),
+                actor.id,
+              ).map(({ shipId, ...mate }) => {
+                const seat = mate.seated
                   ? seatOnStation(
-                      stationHere,
+                      stationRows.find((row) => row.stationId === shipId),
                       mate.elevation,
                       mate.localX,
                       mate.localY,
                     )
-                  : prefabSeatPresentation(
-                      placementBinding ?? prefabShip,
-                      mate.localX,
-                      mate.localY,
-                    )
-                : undefined;
-              return {
-                ...crewWithMedkit(mate, medkitUsers),
-                ...stances.get(mate.id),
-                work: works.get(mate.id),
-                load: loads.get(mate.id),
-                kneeling: kneeling.has(mate.id),
-                seatFacing: mateSeat?.facing,
-                seatContact: mateSeat,
-              };
-            })
-          : [],
-      // Accepted combat actions on this deck (own included) drive the r001 weapon effects.
-      selfCharacterId: actor?.id,
-      combatActions:
-        deliverInterior && ready && c && actor?.connected
-          ? combatActionsFromView(actionsInSight(c.db))
-          : [],
-      drones:
-        deliverInterior && ready && c && stationVisit
-          ? [...c.db.visibleDrones.iter()]
-          : undefined,
-      factoryLines: deliverInterior && ready ? factoryLines : undefined,
-      ...(deliverInterior &&
-        ready &&
-        c &&
-        stationVisit &&
-        stationScreensView(c.db)),
-      pageScreens: pageScreens.state,
-      shipScreens:
-        deliverInterior && ready && constructionInstance && !stationVisit
-          ? shipScreensView({
-              owned: constructionInstance.id === ownedVesselId,
-              crew: !!c && isCrewHere(c.db),
-              powered: !!shipPower?.corePowered,
-              screens: c ? [...c.db.ownShipScreens.iter()][0] : undefined,
-            })
-          : undefined,
-      watch:
-        deliverInterior && ready && c && stationVisit && actor
-          ? stationWatchView(c.db, {
-              sprinting: actor.sprinting,
-              armed: combatEnabled,
-              crouched,
-            })
-          : undefined,
-      arenaBoard:
-        c && stationVisit ? [...c.db.arenaBoard.iter()][0] : undefined,
-      medkitUses,
-      abilityCues,
-      placedGear,
-      airCaches,
-      shipWakes,
-      shipCues,
-      shipPacts,
-      kneeling: !!actor && kneeling.has(actor.id),
-      faults: [
-        ...(c && ready && actor?.connected && learned("fault-finder")
-          ? [...c.db.ownShipComponentDamage.iter()]
-              .filter((d) => d.shipId === actor.shipId && d.performance < 1)
-              .map((d) => ({
-                id: PREFAB_OBJECT_PREFIX + d.objectId,
-                performance: d.performance,
-              }))
-          : []),
-        ...pushedParts(abilityCues).map((id) => ({
-          id: PREFAB_OBJECT_PREFIX + id,
-          performance: 1,
-          pushed: true as const,
-        })),
-      ],
-      itemEffects,
-      arrivals:
-        enteredWorld && c && ready && actor?.connected
-          ? [...c.db.visibleActiveEffects.iter()]
-              .filter(
-                (row) => row.effect === "arrival" && row.targetId !== actor.id,
-              )
-              .map((row) => ({
-                id: row.id,
-                targetId: row.targetId,
-                ageMs: Math.max(
-                  0,
-                  serverSeconds([row.startedMicros]) * 1000 -
-                    Number(row.startedMicros) / 1000,
+                  : undefined;
+                return {
+                  ...mate,
+                  ...stances.get(mate.id),
+                  work: works.get(mate.id),
+                  load: loads.get(mate.id),
+                  kneeling: kneeling.has(mate.id),
+                  stationId: shipId,
+                  seatFacing: seat?.facing,
+                  seatContact: seat,
+                };
+              })
+            : [],
+        crewmates:
+          deliverInterior && ready && c && actor?.connected
+            ? crewmatesFromViews(
+                [...c.db.currentInteriorCrew.iter()].filter(
+                  (row) => row.shipId === actor.shipId,
                 ),
-              }))
-          : undefined,
-      vistaId: systemScape ? DEFAULT_SPACE_VISTA : vistaId,
-      spaceRegion: activeSpaceRegion,
-      transitSpeed: transit?.speed,
-      transitFall: !!fieldFall,
-      transitArrival:
-        transit?.guided && autopilot.waypoint?.scope === routeScope
-          ? autopilot.waypoint
-          : undefined,
-      reducedMotion,
-      reducedFlash,
-      screenEffects: bodyEffects,
-      lampAudio: worldSound.lampMoment,
-      equipmentAudio: (effects) => {
-        const body = bodyReading.current;
-        worldSound.equipmentMoment(
-          body ? effects : undefined,
-          !!body && (body.seated || !!(body.visor && body.suit?.helmetSealed)),
-          !!body && nightVisionReady(body).ready,
-        );
-      },
-      screenEffectAmount: effectAmount,
-      stationAlarm:
-        c && stationVisit ? [...c.db.ownStationAlarm.iter()][0] : undefined,
-      stationState: c ? [...c.db.ownStationState.iter()][0] : undefined,
-      stationTalk: {
-        // Both are read in every frame: they change between two updates.
-        // While a guard warns the player nobody makes small talk.
-        get quiet() {
-          return (
-            !chatter ||
-            !!(connection.current && reactionWarning(connection.current.db))
+                c.db.visibleCrewPresentation.iter(),
+                actor.id,
+              ).map((mate) => {
+                const mateSeat = mate.seated
+                  ? stationHere
+                    ? seatOnStation(
+                        stationHere,
+                        mate.elevation,
+                        mate.localX,
+                        mate.localY,
+                      )
+                    : prefabSeatPresentation(
+                        placementBinding ?? prefabShip,
+                        mate.localX,
+                        mate.localY,
+                      )
+                  : undefined;
+                return {
+                  ...crewWithMedkit(mate, medkitUsers),
+                  ...stances.get(mate.id),
+                  work: works.get(mate.id),
+                  load: loads.get(mate.id),
+                  kneeling: kneeling.has(mate.id),
+                  seatFacing: mateSeat?.facing,
+                  seatContact: mateSeat,
+                };
+              })
+            : [],
+        // Accepted combat actions on this deck (own included) drive the r001 weapon effects.
+        selfCharacterId: actor?.id,
+        combatActions:
+          deliverInterior && ready && c && actor?.connected
+            ? combatActionsFromView(actionsInSight(c.db))
+            : [],
+        drones:
+          deliverInterior && ready && c && stationVisit
+            ? [...c.db.visibleDrones.iter()]
+            : undefined,
+        factoryLines: deliverInterior && ready ? factoryLines : undefined,
+        ...(deliverInterior &&
+          ready &&
+          c &&
+          stationVisit &&
+          stationScreensView(c.db)),
+        pageScreens: pageScreens.state,
+        shipScreens:
+          deliverInterior && ready && constructionInstance && !stationVisit
+            ? shipScreensView({
+                owned: constructionInstance.id === ownedVesselId,
+                crew: !!c && isCrewHere(c.db),
+                powered: !!shipPower?.corePowered,
+                screens: c ? [...c.db.ownShipScreens.iter()][0] : undefined,
+              })
+            : undefined,
+        watch:
+          deliverInterior && ready && c && stationVisit && actor
+            ? stationWatchView(c.db, {
+                sprinting: actor.sprinting,
+                armed: combatEnabled,
+                crouched,
+              })
+            : undefined,
+        arenaBoard:
+          c && stationVisit ? [...c.db.arenaBoard.iter()][0] : undefined,
+        medkitUses,
+        abilityCues,
+        placedGear,
+        airCaches,
+        shipWakes,
+        shipCues,
+        shipPacts,
+        kneeling: !!actor && kneeling.has(actor.id),
+        faults: [
+          ...(c && ready && actor?.connected && learned("fault-finder")
+            ? [...c.db.ownShipComponentDamage.iter()]
+                .filter((d) => d.shipId === actor.shipId && d.performance < 1)
+                .map((d) => ({
+                  id: PREFAB_OBJECT_PREFIX + d.objectId,
+                  performance: d.performance,
+                }))
+            : []),
+          ...pushedParts(abilityCues).map((id) => ({
+            id: PREFAB_OBJECT_PREFIX + id,
+            performance: 1,
+            pushed: true as const,
+          })),
+        ],
+        itemEffects,
+        arrivals:
+          enteredWorld && c && ready && actor?.connected
+            ? [...c.db.visibleActiveEffects.iter()]
+                .filter(
+                  (row) =>
+                    row.effect === "arrival" && row.targetId !== actor.id,
+                )
+                .map((row) => ({
+                  id: row.id,
+                  targetId: row.targetId,
+                  ageMs: Math.max(
+                    0,
+                    serverSeconds([row.startedMicros]) * 1000 -
+                      Number(row.startedMicros) / 1000,
+                  ),
+                }))
+            : undefined,
+        vistaId: systemScape ? DEFAULT_SPACE_VISTA : vistaId,
+        spaceRegion: activeSpaceRegion,
+        transitSpeed: transit?.speed,
+        transitFall: !!fieldFall,
+        transitArrival:
+          transit?.guided && autopilot.waypoint?.scope === routeScope
+            ? autopilot.waypoint
+            : undefined,
+        reducedMotion,
+        reducedFlash,
+        screenEffects: bodyEffects,
+        lampAudio: worldSound.lampMoment,
+        equipmentAudio: (effects) => {
+          const body = bodyReading.current;
+          worldSound.equipmentMoment(
+            body ? effects : undefined,
+            !!body &&
+              (body.seated || !!(body.visor && body.suit?.helmetSealed)),
+            !!body && nightVisionReady(body).ready,
           );
         },
-        get busy() {
-          return !!serviceDisplay.current || !!talk.read();
+        screenEffectAmount: effectAmount,
+        stationAlarm:
+          c && stationVisit ? [...c.db.ownStationAlarm.iter()][0] : undefined,
+        stationState: c ? [...c.db.ownStationState.iter()][0] : undefined,
+        stationTalk: {
+          // Both are read in every frame: they change between two updates.
+          // While a guard warns the player nobody makes small talk.
+          get quiet() {
+            return (
+              !chatter ||
+              !!(connection.current && reactionWarning(connection.current.db))
+            );
+          },
+          get busy() {
+            return !!serviceDisplay.current || !!talk.read();
+          },
         },
-      },
-      bodies: !staticConstruction ? navigationBodies : [],
-    };
-    view.current?.update(builder.scene(developer.scene(sceneState.current)));
-    // Two people say in the room what the server lets this character hear (#1783).
-    view.current?.tellPerson(knowledge.hearing());
-    const reserve = uiState.suit?.reserves?.oxygenLitres;
-    const sectors =
-      !stationHere && !evaBody ? uiState.shipHud?.shields : undefined;
-    const capacity = sectors?.reduce((sum, b) => sum + b.capacityHp, 0);
-    const claim =
-      ready && c && ship && !stationHere && !evaBody
-        ? c.db.ownStationBerth.shipId.find(ship.id)
-        : undefined;
-    const host = claim && c?.db.visibleStations.stationId.find(claim.stationId);
-    const berth =
-      host && planOf(host)?.berths.find((b) => b.id === claim?.berthId);
-    const rounds =
-      combat && combat.shotCost > 0
-        ? Math.floor(combat.energy / combat.shotCost)
-        : undefined;
-    const jumpDrive = ship && c?.db.visibleShipJumpDrives?.shipId.find(ship.id);
-    const driveSize = prefabShip?.doc.sizeClass;
-    const driveHit = jumpDrive?.installed
-      ? currentShipDamage?.find((d) => d.componentId.startsWith("warp-drive"))
-      : undefined;
-    if (builder.practice()) {
-      gap?.({ gapSceneMs: performance.now() - sceneStart });
-      gui.current?.update(uiState);
-      return;
-    }
-    const soundStart = gap ? performance.now() : 0;
-    gap?.({ gapSceneMs: soundStart - sceneStart });
-    worldSound(sceneState.current, {
-      get ships() {
-        return ready && c && ship && sharedAdmission && !stationHere
-          ? musicContacts(c.db, ship.id, sharedAdmission.systemId)
+        bodies: !staticConstruction ? navigationBodies : [],
+      };
+      view.current?.update(builder.scene(developer.scene(sceneState.current)));
+      // Two people say in the room what the server lets this character hear (#1783).
+      view.current?.tellPerson(knowledge.hearing());
+      const reserve = uiState.suit?.reserves?.oxygenLitres;
+      const sectors =
+        !stationHere && !evaBody ? uiState.shipHud?.shields : undefined;
+      const capacity = sectors?.reduce((sum, b) => sum + b.capacityHp, 0);
+      const claim =
+        ready && c && ship && !stationHere && !evaBody
+          ? c.db.ownStationBerth.shipId.find(ship.id)
           : undefined;
-      },
-      radius: shipRadiusM,
-      damage: shipDefense?.lastDamage,
-      struck: ownStruck?.hitMicros,
-      pursued: shipOrder?.struckUntilMicros,
-      fireRoom,
-      spraying,
-      repair: handRepairRow,
-      dialogue: !!scenePlayer.talkView() || !!talk.read(),
-      entered: enteredWorld,
-      work:
-        ready && c && actor?.connected
-          ? workReadings(c.db, actor.shipId, stationHere?.stationId)
-          : undefined,
-      systemId: sharedAdmission?.systemId,
-      radiation: evaBody || stationHere ? undefined : radiation,
-      chargingDrive: jumpDrive?.own && jumpDrive.phase === "charging",
-      // Visibility of another drive is for the picture only. The owner may
-      // have several ships in view, but can hear just the one they're on.
-      jumpDrive:
-        ready &&
-        jumpDrive?.installed &&
-        jumpDrive.own &&
-        actor?.shipId === jumpDrive.shipId &&
-        (driveSize === "L" || driveSize === "XL")
-          ? {
-              shipId: jumpDrive.shipId,
-              size: driveSize,
-              phase: jumpDrive.phase,
-              charge:
-                jumpDrive.energyRequiredMj > 0
-                  ? Math.max(
-                      0,
-                      Math.min(
-                        1,
-                        jumpDrive.energyChargedMj / jumpDrive.energyRequiredMj,
-                      ),
-                    )
-                  : 0,
-              powerKw: jumpDrive.powerAvailableKw,
-              fuelL: jumpDrive.fuelL,
-              damaged: !!driveHit && driveHit.hp < driveHit.maxHp / 2,
-              destroyed: !!driveHit && driveHit.hp <= 0,
-              dark:
-                !!shipPower &&
-                shipPower.generationW === 0 &&
-                shipPower.energyJ === 0,
-            }
-          : undefined,
-      station: !!stationHere,
-      field:
-        !!sharedAdmission &&
-        !stationHere &&
-        !deliverInterior &&
-        (readFieldBodies().length > 0 ||
-          salvagePiles.some((pile) => !!pile.debris)),
-      helmetSealed: evaSuitRow?.helmetSealed,
-      lowAir:
-        reserve && reserve.max > 0
-          ? reserve.current <= reserve.max * 0.2
-          : undefined,
-      lowMagazine:
-        combat && rounds !== undefined
-          ? rounds > 0 &&
-            rounds <=
-              Math.min(3, Math.ceil((0.2 * combat.capacity) / combat.shotCost))
-          : undefined,
-      detected:
-        uiState.stationNotice?.kind === "watch" ||
-        !!sceneState.current.watch?.notices.some(
-          (n) => n.group !== "arena" && n.alerted,
-        ),
-      shield:
-        sectors && capacity
-          ? sectors.reduce((sum, b) => sum + (b.powered ? b.chargeHp : 0), 0) /
-            capacity
-          : undefined,
-      crouched: !!stances.get(actor?.id ?? "")?.crouched,
-      tractor: ready && c ? ownTractorLink(c.db)?.targetId : undefined,
-      berth:
-        claim && claim.shipId === actor?.shipId
-          ? {
-              shipId: claim.shipId,
-              stationId: claim.stationId,
-              berthId: claim.berthId,
-              phase: claim.phase,
-              collar: !!berth && !berthOpensToSpace(berth.kind),
-              pad:
-                berth?.kind === "pad"
-                  ? {
-                      elapsed:
-                        serverSeconds([claim.phaseMicros]) -
-                        Number(claim.phaseMicros) / 1e6,
-                      approach: claim.moveSeconds,
-                    }
-                  : undefined,
-            }
-          : undefined,
-      weaponDefinitionId: combat?.weaponDefinitionId,
-      cabin:
-        !stationHere && constructionInstance && constructionVisit
-          ? {
-              documentJson: constructionInstance.documentJson,
-              deckId: constructionVisit.deckId,
-              prefab: prefabShip,
-            }
-          : undefined,
-      cruise: !!transit || cruise.active || autopilot.stage === "Cruising",
-      locked: lock?.ready,
-      incoming:
-        ready && c && actor && !evaBody && !stationHere
-          ? (c.db.ownIncomingMissiles.shipId.find(actor.shipId)?.count ?? 0) > 0
-          : false,
-      contacts: sharedEntry.state.contactCount,
-      health: ownVitals?.health,
-      error,
-      mass: uiState.inventory?.carriedMassKg,
-      engineMounts: prefabShip?.doc.mounts,
-      engineCatalog: prefabShip?.catalog.revision,
-      engineSlots:
-        c && ship && ready && prefabShip
-          ? [...c.db.ownShipMountSlots.iter()].filter(
-              (m) => m.shipId === ship.id,
-            )
-          : undefined,
-      powered: shipPower?.corePowered,
-    });
-    const guiStart = gap ? performance.now() : 0;
-    gap?.({ gapSoundMs: guiStart - soundStart });
-    gui.current?.update(uiState);
-    gap?.({ gapGuiMs: performance.now() - guiStart });
+      const host =
+        claim && c?.db.visibleStations.stationId.find(claim.stationId);
+      const berth =
+        host && planOf(host)?.berths.find((b) => b.id === claim?.berthId);
+      const rounds =
+        combat && combat.shotCost > 0
+          ? Math.floor(combat.energy / combat.shotCost)
+          : undefined;
+      const jumpDrive =
+        ship && c?.db.visibleShipJumpDrives?.shipId.find(ship.id);
+      const driveSize = prefabShip?.doc.sizeClass;
+      const driveHit = jumpDrive?.installed
+        ? currentShipDamage?.find((d) => d.componentId.startsWith("warp-drive"))
+        : undefined;
+      if (inPractice) {
+        movementSyncCaptured.current = true;
+        movementSync.suspend();
+        gap?.({ gapSceneMs: performance.now() - sceneStart });
+        gui.current?.update(uiState);
+        return;
+      }
+      const soundStart = gap ? performance.now() : 0;
+      gap?.({ gapSceneMs: soundStart - sceneStart });
+      const soundOptions = {
+        get ships() {
+          return ready && c && ship && sharedAdmission && !stationHere
+            ? musicContacts(c.db, ship.id, sharedAdmission.systemId)
+            : undefined;
+        },
+        radius: shipRadiusM,
+        damage: shipDefense?.lastDamage,
+        struck: ownStruck?.hitMicros,
+        pursued: shipOrder?.struckUntilMicros,
+        fireRoom,
+        spraying,
+        repair: handRepairRow,
+        dialogue: !!scenePlayer.talkView() || !!talk.read(),
+        entered: enteredWorld,
+        work:
+          ready && c && actor?.connected
+            ? workReadings(c.db, actor.shipId, stationHere?.stationId)
+            : undefined,
+        systemId: sharedAdmission?.systemId,
+        radiation: evaBody || stationHere ? undefined : radiation,
+        chargingDrive: jumpDrive?.own && jumpDrive.phase === "charging",
+        // Visibility of another drive is for the picture only. The owner may
+        // have several ships in view, but can hear just the one they're on.
+        jumpDrive:
+          ready &&
+          jumpDrive?.installed &&
+          jumpDrive.own &&
+          actor?.shipId === jumpDrive.shipId &&
+          (driveSize === "L" || driveSize === "XL")
+            ? {
+                shipId: jumpDrive.shipId,
+                size: driveSize,
+                phase: jumpDrive.phase,
+                charge:
+                  jumpDrive.energyRequiredMj > 0
+                    ? Math.max(
+                        0,
+                        Math.min(
+                          1,
+                          jumpDrive.energyChargedMj /
+                            jumpDrive.energyRequiredMj,
+                        ),
+                      )
+                    : 0,
+                powerKw: jumpDrive.powerAvailableKw,
+                fuelL: jumpDrive.fuelL,
+                damaged: !!driveHit && driveHit.hp < driveHit.maxHp / 2,
+                destroyed: !!driveHit && driveHit.hp <= 0,
+                dark:
+                  !!shipPower &&
+                  shipPower.generationW === 0 &&
+                  shipPower.energyJ === 0,
+              }
+            : undefined,
+        station: !!stationHere,
+        field:
+          !!sharedAdmission &&
+          !stationHere &&
+          !deliverInterior &&
+          (readFieldBodies().length > 0 ||
+            salvagePiles.some((pile) => !!pile.debris)),
+        helmetSealed: evaSuitRow?.helmetSealed,
+        lowAir:
+          reserve && reserve.max > 0
+            ? reserve.current <= reserve.max * 0.2
+            : undefined,
+        lowMagazine:
+          combat && rounds !== undefined
+            ? rounds > 0 &&
+              rounds <=
+                Math.min(
+                  3,
+                  Math.ceil((0.2 * combat.capacity) / combat.shotCost),
+                )
+            : undefined,
+        detected:
+          uiState.stationNotice?.kind === "watch" ||
+          !!sceneState.current.watch?.notices.some(
+            (n) => n.group !== "arena" && n.alerted,
+          ),
+        shield:
+          sectors && capacity
+            ? sectors.reduce(
+                (sum, b) => sum + (b.powered ? b.chargeHp : 0),
+                0,
+              ) / capacity
+            : undefined,
+        crouched: !!stances.get(actor?.id ?? "")?.crouched,
+        tractor: ready && c ? ownTractorLink(c.db)?.targetId : undefined,
+        berth:
+          claim && claim.shipId === actor?.shipId
+            ? {
+                shipId: claim.shipId,
+                stationId: claim.stationId,
+                berthId: claim.berthId,
+                phase: claim.phase,
+                collar: !!berth && !berthOpensToSpace(berth.kind),
+                pad:
+                  berth?.kind === "pad"
+                    ? {
+                        elapsed:
+                          serverSeconds([claim.phaseMicros]) -
+                          Number(claim.phaseMicros) / 1e6,
+                        approach: claim.moveSeconds,
+                      }
+                    : undefined,
+              }
+            : undefined,
+        weaponDefinitionId: combat?.weaponDefinitionId,
+        cabin:
+          !stationHere && constructionInstance && constructionVisit
+            ? {
+                documentJson: constructionInstance.documentJson,
+                deckId: constructionVisit.deckId,
+                prefab: prefabShip,
+              }
+            : undefined,
+        cruise: !!transit || cruise.active || autopilot.stage === "Cruising",
+        locked: lock?.ready,
+        incoming:
+          ready && c && actor && !evaBody && !stationHere
+            ? (c.db.ownIncomingMissiles.shipId.find(actor.shipId)?.count ?? 0) >
+              0
+            : false,
+        contacts: sharedEntry.state.contactCount,
+        health: ownVitals?.health,
+        error,
+        mass: uiState.inventory?.carriedMassKg,
+        engineMounts: prefabShip?.doc.mounts,
+        engineCatalog: prefabShip?.catalog.revision,
+        engineSlots:
+          c && ship && ready && prefabShip
+            ? [...c.db.ownShipMountSlots.iter()].filter(
+                (m) => m.shipId === ship.id,
+              )
+            : undefined,
+        powered: shipPower?.corePowered,
+      };
+      worldSound(sceneState.current, soundOptions);
+      const guiStart = gap ? performance.now() : 0;
+      gap?.({ gapSoundMs: guiStart - soundStart });
+      gui.current?.update(uiState);
+      gap?.({ gapGuiMs: performance.now() - guiStart });
+      movementSyncCaptured.current = true;
+      movementSync.capture(
+        {
+          eligible:
+            enteredWorld &&
+            ready &&
+            !paused &&
+            !developer.active &&
+            !builder.active &&
+            !evaBody &&
+            !awaitingShip &&
+            !awaitingInterior &&
+            !changingDeck &&
+            !showingDeckLoad &&
+            furnishingEdit?.mode !== "move" &&
+            !!actor?.connected &&
+            !!c?.isActive,
+          connection: c,
+          actor,
+          ownedShipId: ownedShip?.id,
+          ship,
+          staticConstruction,
+          deliverInterior,
+          seated,
+          sitting: !!couch || !!constructionSeat,
+          crouched,
+          combatEnabled,
+          selectedObject,
+          routeScope,
+          shipOrder,
+          envelope,
+          transit,
+          stationRows,
+          sharedSystemId: sharedAdmission?.systemId,
+          stationHere,
+          stationVisit,
+          stationRoom,
+          stationWayLit,
+          onStationWays: !!onStationWays,
+          servicePanel,
+          suitedForAirlock: evaSuitCheck(wornGear).ready,
+          hatches,
+          stationPromptKey: stationPromptKey(stationWays, stationAirlock),
+          constructionVisit,
+          constructionDocumentJson:
+            constructionInstance?.id === actor?.shipId
+              ? constructionInstance?.documentJson
+              : undefined,
+          logicModel,
+          logicShipId,
+          logicRows,
+          helmStation: station,
+          helmHere,
+          authoredFlightAdmitted: authoredFlight.admitted,
+          hasFires: fireScene.length > 0,
+          hasTroubles: troubles.length > 0,
+          hasAbilityCues: abilityCues.length > 0,
+          hasBerthWay: !!berthWay,
+          boardingKey: boarding?.key ?? "",
+          lastInside: lastInside.current,
+          seenInside,
+          job,
+          systemPlaces,
+          knownSpaceHazards: knownHazards(
+            bodyDestinations(navigationBodies),
+            activeSpaceRegion?.zones,
+          ),
+          radiationNoticeKey: radiation?.notice
+            ? JSON.stringify(radiation.notice)
+            : "",
+          shipPromptKey: shipPromptKey(
+            airlockNotice(logicRows, logicShipId, logicModel, aboardPoint),
+            nearbyButton,
+            airlock,
+            sceneState.current.nextView,
+          ),
+          lastingWork,
+          deckHere,
+          prefabSeatSource: placementBinding ?? prefabShip,
+          stances,
+          works,
+          loads,
+          kneeling,
+          medkitUsers,
+          autopilot,
+          routeOf,
+          handsBusy,
+          worldSound,
+          worldSoundOptions: soundOptions,
+          live,
+          stationSpot,
+          spotNow,
+          sceneState,
+          updateView: (nextScene) =>
+            view.current?.update(builder.scene(developer.scene(nextScene))),
+          updateGui: (nextUi) => gui.current?.update(nextUi),
+          baseTipsHere: tipsHere,
+          isGuiBlocked: () => !!gui.current?.blocked(),
+        },
+        syncToken,
+      );
+    } finally {
+      movementSync.leaveEffect();
+    }
   }, [
     revision,
     c,
     sharedAdmission,
+    paused,
+    inPractice,
+    shipStores,
+    batteryNews,
+    visorNote,
+    servicePanel,
+    takenMap,
+    ideas,
+    objectMenuAt,
+    shownDeck,
+    visibleUntil,
     crouched,
     vaultHere,
     sceneKey,
@@ -9330,6 +9534,15 @@ export default function App({
     warhead,
     enteredWorld,
   ]);
+  // Disarm after any committed render that skipped the scene/UI layout effect
+  // above (for example while paused or on an untracked state change) so the
+  // fast path can never run against a stale captured context. Doing this in a
+  // layout effect rather than the render body avoids disarming on bailed-out
+  // React renders that never commit.
+  useLayoutEffect(() => {
+    if (!movementSyncCaptured.current) movementSync.disarm();
+    movementSyncCaptured.current = false;
+  });
   const hasActiveBuildQueue =
     ready && !!c && [...c.db.ownShipBuildQueue.iter()].length > 0;
   useEffect(() => {
@@ -10687,6 +10900,7 @@ export default function App({
     cargoDeckId,
     placementBinding,
   ]);
+  movementSync.endRender();
   if (appStarted !== undefined) frames.app(performance.now() - appStarted);
   return furnishingEdit?.mode === "move" &&
     constructionInstance &&

@@ -485,6 +485,7 @@ export function createShipStructure(
       for (const { mesh } of made) mesh.dispose();
       hinge?.dispose();
       for (const m of materials) m.dispose();
+      if (plates) options.surfaces!.freeMaterial(plates);
     },
   };
 }

@@ -14,6 +14,7 @@ export function markSteady(material: PBRMaterial) {
 }
 
 export function setGlowStrength(material: PBRMaterial, strength: number) {
+  if (material.emissiveIntensity === strength) return;
   // A frozen material is drawn with its old values until it is marked.
   if (material.isFrozen) {
     material.emissiveIntensity = strength;

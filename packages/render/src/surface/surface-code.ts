@@ -9,6 +9,8 @@
 import { FAR_BORDER } from "./piece-faces";
 import { layerOf } from "./relief-layers";
 
+/** So many burnt places of one ship are drawn; the strongest when there are more. A room has one at most. */
+export const SURFACE_FIRES = 16;
 const n = (x: number) => (Number.isInteger(x) ? x + ".0" : String(x));
 const layer = (name: Parameters<typeof layerOf>[0]) => n(layerOf(name));
 
@@ -42,6 +44,8 @@ export const SURFACE_COLOURS = ["surfSheen", "surfGlow"];
 export const LAMP_ROW = 255;
 /** Lamps of one ship with a colour of their own. Each has two places in the palette, behind the colours. */
 export const SURFACE_LAMPS = 512;
+/** Behind the lamps a row keeps the burnt places, two points each. */
+export const FIRE_COLUMN = 256 + 2 * SURFACE_LAMPS;
 
 export const FUNCTIONS = `
 FN V4 surfRow(I column, I row) { return FETCH(surfaceTable, column, row); }
@@ -51,6 +55,12 @@ FN V4 surfMap(V2 at, F layerNumber, V2 dx, V2 dy) { return SAMPLE(surfaceRelief,
 /** Without fine relief the picture holds only the marks of use. */
 FN V4 surfMap(V2 at, F layerNumber, V2 dx, V2 dy) { F own=layerNumber-FIRST_MARK; return SAMPLE(surfaceRelief, at, own, dx, dy); }
 #endif
+/** The same noise as the flames and the marks of a room fire (room-fire/shaders.ts). */
+FN F surfHash(V2 at) { V3 q=fract(V3(at.x,at.y,at.x)*0.1031); q=q+dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+FN F surfNoise(V2 at) {
+  V2 i=floor(at); V2 f=at-i; f=f*f*(3.0-2.0*f);
+  return mix(mix(surfHash(i),surfHash(i+V2(1.0,0.0)),f.x),mix(surfHash(i+V2(0.0,1.0)),surfHash(i+V2(1.0,1.0)),f.x),f.y);
+}
 FN V2 surfSlope(V4 texel) { return texel.rg*2.0-V2(1.0,1.0); }
 /** The two directions of the plane that a face looks out of. */
 FN V2 surfPlane(V3 p, F axis) {
@@ -219,6 +229,39 @@ export const BEFORE_LIGHTS = `
   }
 #endif
   F aged=max(max(max(state.x,state.y),max(state.z,state.w)),max(max(state2.x,state2.y),state2.z));
+  // Where a room burnt: black in the middle of the floor and torn outwards; on walls and machines soot climbs from there.
+  F charred=0.0; F sooty=0.0; F ashes=0.0;
+  I fires=INT(home2.y+0.5);
+  if (fires>0) {
+    // On the deck the rims of its plates are floor too.
+    F low=1.0-surfStep(0.06,0.3,tall); F flat2=max(surfStep(0.5,0.85,upward),1.0-surfStep(0.03,0.07,tall));
+    LOOP(BURNT_PLACES) {
+      if (i<fires) {
+        V4 fire=FETCH(surfacePalette,BURNT_A+i*2,paint); V4 room=FETCH(surfacePalette,BURNT_A+i*2+1,paint);
+        V2 off=p.xz-fire.xy; F far=length(off); F reach=0.34+1.36*fire.z;
+        F beyond=max(max(room.x-p.x,p.x-room.y),max(room.z-p.z,p.z-room.w));
+        if (far<reach*2.0 && beyond<mix(0.25,0.04,flat2)) {
+          V2 way=off/max(far,0.01); F deep=clamp((fire.z-0.12)/0.55,0.0,1.0);
+          F ray=surfNoise(way*1.7+V2(20.0+fire.w*61.0,50.0))*0.6+surfNoise(way*4.2+V2(50.0,20.0+fire.w*23.0))*0.4-0.5;
+          V2 at=m/reach; F grain=surfNoise(at*7.0+V2(fire.w*19.0,40.0))*0.6+surfNoise(at*17.0+V2(40.0,fire.w*5.0))*0.4-0.5;
+          F high=tall/(0.95+1.15*fire.z);
+          // The floor, and what lies higher: there only soot comes down.
+          F d=far/reach*(1.05-0.75*ray)+0.22*grain;
+          F core=(1.0-surfStep(0.4,0.56,d+0.34*grain))*low*flat2;
+          // Walls and sides: less on what looks away from the fire. Black below, thinner and wider above.
+          F towards=mix(0.45,1.0,surfStep(-0.7,0.2,0.0-dot(nObj.xz,way)))*(1.0-flat2);
+          F e=far/(reach*(0.8+0.35*high))+0.35*ray+0.25*grain;
+          // A ledge gets as black as the wall that it belongs to.
+          F dust=mix((1.0-surfStep(0.45,1.35,e))*(1.0-surfStep(0.7,1.1,high)),1.0-surfStep(0.35,1.25,d),low)*0.85*flat2;
+          F climb=(1.0-surfStep(0.45,1.35,e))*(1.0-surfStep(0.4,1.2,high+0.5*ray+0.25*grain))*towards*0.9;
+          core=max(core,(1.0-surfStep(0.5,0.85,e+0.2*grain))*(1.0-surfStep(0.15,0.6,high+0.5*ray+0.3*grain))*towards);
+          charred=max(charred,core*mix(0.6,1.0,deep)); sooty=max(sooty,max(dust,climb)*mix(0.65,1.0,deep));
+          ashes=max(ashes,surfStep(0.08,0.28,grain)*core*low);
+        }
+      }
+    }
+    aged=max(aged,max(charred,sooty));
+  }
   F relieved=0.0; F water=0.0;
   V3 weather=V3(0.0,0.0,0.0);
   if (aged>0.001) {
@@ -302,6 +345,16 @@ export const BEFORE_LIGHTS = `
     // Soot of shots and fire.
     F soot=surfStep(1.0-0.8*state2.x*takes.y,1.55-0.8*state2.x*takes.y,wide*0.72+masks.r*0.16+masks.g*0.12);
     base=mix(base,V3(0.014,0.013,0.013),soot*0.9); rough=mix(rough,0.88,soot); metal=metal*(1.0-0.8*soot);
+    if (sooty+charred>0.001) {
+      // Paint near a fire lifts in blisters; what burnt longest is black.
+      F blister=surfStep(0.45,0.75,chips.a)*charred;
+      base=mix(base,base*V3(0.12,0.11,0.105)+V3(0.007,0.007,0.0075),sooty);
+      base=mix(base,V3(0.0045,0.004,0.004),charred*0.98); base=mix(base,V3(0.05,0.048,0.048),ashes*0.2);
+      rough=mix(rough,0.86,max(sooty*0.8,charred)); metal=metal*(1.0-0.9*max(sooty,charred));
+      // Soot swallows light, also the shine of a lamp above it.
+      F dull=1.0-0.85*max(sooty,charred); f0=f0*dull; glint=glint*dull; studio=studio*dull; shadeDeep=shadeDeep*(1.0-0.45*charred);
+      relieved=relieved+0.0009*blister;
+    }
 
     // Rust starts where the skin is gone and runs down the walls from the upper edge.
     F damp=state.y*ages.y;
@@ -432,7 +485,7 @@ export function surfaceCode(source: string, gpu: boolean) {
         },
       )
       .replace(
-        /LOOP\((\d+)\)/g,
+        /LOOP\((\w+)\)/g,
         gpu ? "for (var i=0; i<$1; i++)" : "for (int i=0; i<$1; i++)",
       )
       .replace(/FETCH\((\w+), ?/g, "surf_$1(")
@@ -453,6 +506,8 @@ export function surfaceCode(source: string, gpu: boolean) {
       .replace(/LAMP_ROW/g, n(LAMP_ROW))
       .replace(/FIRST_MARK/g, layer("masks"))
       .replace(/STATE_ROW/g, String(STATE_ROW))
+      .replace(/BURNT_PLACES/g, String(SURFACE_FIRES))
+      .replace(/BURNT_A/g, String(FIRE_COLUMN))
       .replace(/PLACE_A/g, "254")
       .replace(/PLACE_B/g, "255")
       .replace(/INT\(/g, gpu ? "i32(" : "int(")

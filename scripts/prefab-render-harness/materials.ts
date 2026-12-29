@@ -1,8 +1,8 @@
 /**
- * Review page of the one material system (#2969): a ship in the real game renderer. With `&surfaces=1` its solid parts
- * wear the one material, without it the page shows the materials of today, so two pages make a pair.
+ * Review page of the one material system (#2969): a ship in the real game renderer. Its solid parts
+ * wear the one material, with `&surfaces=0` the page shows the materials of before, so two pages make a pair.
  *
- *   materials.html?prefab=fed.m.wayfarer&interior=1&surfaces=1      then `await __materials.show("damaged")`
+ *   materials.html?prefab=fed.m.wayfarer&interior=1      then `await __materials.show("damaged")`
  */
 import "./game";
 import type { Scene } from "@babylonjs/core/scene";
