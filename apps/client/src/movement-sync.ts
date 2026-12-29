@@ -1,4 +1,4 @@
-import type { GameUIState } from "@sidereal/canvas-ui";
+import { isEditableTarget, type GameUIState } from "@sidereal/canvas-ui";
 import { shipTankNeedL } from "@sidereal/canvas-ui/ship-refuel";
 import { spareFuelL } from "@sidereal/content/ship-fuel";
 import type { CharacterRow, DbConnection, StationRow } from "@sidereal/net";
@@ -87,6 +87,7 @@ type WorldSoundArgs = Parameters<ReturnType<typeof createWorldSound>>[1];
 
 export interface MovementSyncOptions {
   boundMs?: number;
+  now?: () => number;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
   onFlush?: () => void;
@@ -566,6 +567,7 @@ export function createMovementSync(
   options?: MovementSyncOptions,
 ) {
   const boundMs = options?.boundMs ?? FULL_SYNC_BOUND_MS;
+  const now = options?.now ?? (() => Date.now());
   const setTimer =
     options?.setTimer ?? ((fn, ms) => globalThis.setTimeout(fn, ms));
   const clearTimer =
@@ -575,8 +577,14 @@ export function createMovementSync(
   const onFlush = options?.onFlush;
 
   let armed = false;
+  let changed = 0;
+  let captured = 0;
+  let oldestPendingAt: number | undefined;
   let boundTimer: unknown = undefined;
-  let pendingBound = false;
+  let rendering = false;
+  let renderResetQueued = false;
+  let effectDepth = 0;
+  let microtaskQueued = false;
   let ctx: MovementSyncContext | undefined;
   let shipsSnap = new Map<string, ShipStructure>();
   let charsSnap = new Map<string, CharacterStructure>();
@@ -590,14 +598,20 @@ export function createMovementSync(
     }
   }
 
-  function scheduleBound() {
-    pendingBound = true;
+  function armBound() {
+    if (changed <= captured) {
+      cancelBound();
+      oldestPendingAt = undefined;
+      return;
+    }
+    if (oldestPendingAt === undefined) oldestPendingAt = now();
     if (boundTimer !== undefined || !onBoundDue) return;
+    const remaining = Math.max(0, boundMs - (now() - oldestPendingAt));
     boundTimer = setTimer(() => {
       boundTimer = undefined;
       armed = false;
       onBoundDue();
-    }, boundMs);
+    }, remaining);
   }
 
   function clearSnapshots() {
@@ -607,37 +621,99 @@ export function createMovementSync(
     dronesSnap = new Map();
   }
 
-  /** Stops future fast-path ticks without clearing any pending 250 ms bound;
-   * only capture() (a completed full effect) or dispose() clears the bound. */
+  /** Called at the start of App render to read the swallowed-change counter
+   * alongside the data App renders from and mark the render lifecycle active. */
+  function beginRender(): number {
+    rendering = true;
+    if (!renderResetQueued) {
+      renderResetQueued = true;
+      queueMicrotask(() => {
+        renderResetQueued = false;
+        rendering = false;
+      });
+    }
+    return changed;
+  }
+
+  function endRender() {
+    rendering = false;
+  }
+
+  function enterEffect() {
+    effectDepth++;
+  }
+
+  function leaveEffect() {
+    if (effectDepth > 0) effectDepth--;
+  }
+
+  function inLifecycle() {
+    return rendering || effectDepth > 0;
+  }
+
+  /** Stops future fast-path ticks without clearing any pending bound. */
   function disarm() {
     armed = false;
   }
 
-  /** Pulls a waiting swallowed change forward immediately (e.g. before player
-   * input or when a hidden tab becomes visible). If the flush throws or skips
-   * capture (such as while paused), the bound timer stays armed. */
-  function flush(): boolean {
-    if (!pendingBound && boundTimer === undefined) return false;
+  /** Early-return states (paused, practice): fast path is off so nothing is
+   * swallowed and nothing stays pending; leaving runs a full update. */
+  function suspend() {
     armed = false;
+    captured = changed;
+    oldestPendingAt = undefined;
+    cancelBound();
+    clearSnapshots();
+  }
+
+  /** Pulls waiting swallowed changes forward immediately (e.g. before player
+   * input or when a hidden tab becomes visible). Never calls flushSync inside a
+   * React render or effect: schedules a microtask update instead. */
+  function flush(): boolean {
+    if (changed <= captured) return false;
+    armed = false;
+    if (inLifecycle()) {
+      armBound();
+      if (!microtaskQueued && onBoundDue) {
+        microtaskQueued = true;
+        queueMicrotask(() => {
+          microtaskQueued = false;
+          if (changed > captured) onBoundDue();
+        });
+      }
+      return true;
+    }
     cancelBound();
     try {
       (onFlush ?? onBoundDue)?.();
     } finally {
-      if (pendingBound) scheduleBound();
+      if (changed > captured) armBound();
     }
     return true;
   }
 
   function dispose() {
     armed = false;
-    pendingBound = false;
+    captured = changed;
+    oldestPendingAt = undefined;
     cancelBound();
     ctx = undefined;
     clearSnapshots();
   }
 
-  function capture(next: MovementSyncContext) {
-    pendingBound = false;
+  /** Records that the main layout effect took in all changes up to `token`
+   * (read at render start). Clears the bound only when `token === changed`;
+   * an older render committing after a newer swallowed change keeps the timer
+   * armed and immediately requests a full update. */
+  function capture(next: MovementSyncContext, token = changed) {
+    captured = Math.max(captured, Math.min(token, changed));
+    if (captured < changed) {
+      armed = false;
+      armBound();
+      onBoundDue?.();
+      return;
+    }
+    oldestPendingAt = undefined;
     cancelBound();
     ctx = next;
     if (!next.eligible || !next.connection?.isActive) {
@@ -947,20 +1023,24 @@ export function createMovementSync(
       }
     }
 
-    // 3. Ship propellant (helm fuel bar; empty, full<->non-full and spare-fuel
-    // edges run full App immediately so refuel shortcuts stay current)
+    // 3. Ship propellant (helm fuel bar; deletion, empty, full<->non-full and
+    // spare-fuel edges run full App immediately so refuel shortcuts stay current)
     if (propChanged && nextActor.shipId) {
       const nextProp =
         db.ownShipPropellant.shipId.find(nextActor.shipId) ?? undefined;
       const prevHudProp = nextUi.shipHud?.propellant;
       const prevFuel = nextUi.inventory?.shipFuel;
       const prevProp = prevHudProp ?? prevFuel;
-      if (nextUi.shipHud && Boolean(nextProp) !== Boolean(prevHudProp))
+      if (
+        !nextProp ||
+        (nextUi.shipHud && !prevHudProp) ||
+        (!nextUi.shipHud && !prevFuel?.hasTank)
+      )
         return false;
-      if ((nextProp?.remainingL ?? 1) <= 0 !== (prevProp?.remainingL ?? 1) <= 0)
+      if ((nextProp.remainingL ?? 1) <= 0 !== (prevProp?.remainingL ?? 1) <= 0)
         return false;
       const refuelCanShow = !ctx.seated || Boolean(prevFuel);
-      if (refuelCanShow && prevProp && nextProp) {
+      if (refuelCanShow && prevProp) {
         const tankSpec = {
           hasTank: prevFuel?.hasTank ?? true,
           tankDestroyed: prevFuel?.tankDestroyed ?? false,
@@ -1300,10 +1380,10 @@ export function createMovementSync(
       soundDirty = true;
     }
 
-    // All checks passed — arm the hard 250 ms bound BEFORE mutating anything or
-    // invoking any callback that can throw, so a swallowed change can never be
-    // dropped without a full App run.
-    scheduleBound();
+    // All checks passed — increment the swallowed-change counter and arm the
+    // 250 ms bound BEFORE mutating anything or invoking callbacks that can throw.
+    changed++;
+    armBound();
     if (nextSpot && nextSpotWithFoot) {
       ctx.spotNow.current.here = nextSpot;
       ctx.stationSpot.current = nextSpotWithFoot;
@@ -1345,27 +1425,106 @@ export function createMovementSync(
       return tryHandleInner(tables);
     } catch (error) {
       armed = false;
-      scheduleBound();
+      if (changed <= captured) changed++;
+      armBound();
       throw error;
     }
   }
 
-  return { capture, disarm, dispose, flush, tryHandle };
+  return {
+    beginRender,
+    endRender,
+    enterEffect,
+    leaveEffect,
+    capture,
+    disarm,
+    suspend,
+    dispose,
+    flush,
+    tryHandle,
+  };
+}
+
+const HELD_MOVEMENT_ACTIONS: ReadonlySet<string> = new Set([
+  "forward",
+  "back",
+  "left",
+  "right",
+  "up",
+  "down",
+  "sprint",
+  "afterburner",
+  "spin",
+]);
+
+const DEFAULT_MOVEMENT_CODES: ReadonlySet<string> = new Set([
+  "KeyW",
+  "KeyA",
+  "KeyS",
+  "KeyD",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "ShiftLeft",
+  "ShiftRight",
+]);
+
+const DEFAULT_MOVEMENT_KEYS: ReadonlySet<string> = new Set([
+  "w",
+  "a",
+  "s",
+  "d",
+  "arrowup",
+  "arrowdown",
+  "arrowleft",
+  "arrowright",
+  "shift",
+]);
+
+/** Returns true when a keyboard event maps exclusively to held movement keys. */
+export function isMovementKeyEvent(
+  event: { code?: string; key?: string },
+  forKey?: (code: string) => readonly string[],
+): boolean {
+  if (forKey && event.code) {
+    const ids = forKey(event.code);
+    if (ids.length > 0) return ids.every((id) => HELD_MOVEMENT_ACTIONS.has(id));
+  }
+  if (event.code && DEFAULT_MOVEMENT_CODES.has(event.code)) return true;
+  if (event.key && DEFAULT_MOVEMENT_KEYS.has(event.key.toLowerCase()))
+    return true;
+  return false;
+}
+
+export interface BindMovementSyncFlushOptions {
+  win?: Pick<Window, "addEventListener" | "removeEventListener">;
+  doc?: Pick<
+    Document,
+    "addEventListener" | "removeEventListener" | "hidden" | "activeElement"
+  >;
+  isMovementKey?: (event: KeyboardEvent) => boolean;
 }
 
 /** Flushes any waiting swallowed fast-path change synchronously at the entrance
- * of discrete player input (keys, clicks, context actions) and when a hidden
- * tab returns to visible. */
+ * of discrete player input (non-repeat non-movement keys outside text fields,
+ * clicks, context actions) and when a hidden tab returns to visible. */
 export function bindMovementSyncFlush(
   sync: Pick<ReturnType<typeof createMovementSync>, "flush">,
-  win: Pick<Window, "addEventListener" | "removeEventListener"> = window,
-  doc: Pick<
-    Document,
-    "addEventListener" | "removeEventListener" | "hidden"
-  > = document,
+  options: BindMovementSyncFlushOptions = {},
 ): () => void {
+  const win = options.win ?? window;
+  const doc = options.doc ?? document;
+  const isMove = options.isMovementKey ?? ((e) => isMovementKeyEvent(e));
   const onKeyDown = (event: Event) => {
-    if ((event as KeyboardEvent).repeat) return;
+    const keyEvent = event as KeyboardEvent;
+    if (keyEvent.repeat) return;
+    if (
+      isEditableTarget(keyEvent.target) ||
+      isEditableTarget(doc.activeElement)
+    )
+      return;
+    if (isMove(keyEvent)) return;
     sync.flush();
   };
   const onPointer = () => {

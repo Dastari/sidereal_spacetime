@@ -680,11 +680,12 @@ describe("createMovementSync", () => {
           "useLayoutEffect includes shipStores/warnings/servicePanel/paused deps and ownShipPower is not on fast path",
         verify: () => {
           expect(MOVEMENT_FAST_TABLES.has("ownShipPower")).toBe(false);
-          const idx = appSrc.indexOf("movementSync.capture({");
+          const idx = appSrc.indexOf("movementSync.capture(");
           expect(idx).toBeGreaterThan(0);
           const depBlock = appSrc.slice(idx, idx + 4500);
           for (const dep of [
             "paused",
+            "inPractice",
             "shipStores",
             "batteryNews",
             "visorNote",
@@ -744,7 +745,7 @@ describe("createMovementSync", () => {
             "if (!movementSyncCaptured.current) movementSync.disarm();",
           );
           expect(appSrc).toContain(
-            "if (paused) {\n      movementSync.disarm();\n      return;\n    }",
+            "if (paused) {\n        movementSyncCaptured.current = true;\n        movementSync.suspend();\n        return;\n      }",
           );
           expect(appSrc).toContain(
             'if (s !== "ready") {\n          movementSync.disarm();',
@@ -944,6 +945,7 @@ describe("createMovementSync", () => {
       const docListeners = new Map<string, Set<EventListener>>();
       const fakeDoc = {
         hidden: true,
+        activeElement: null,
         addEventListener: (type: string, fn: EventListener) => {
           if (!docListeners.has(type)) docListeners.set(type, new Set());
           docListeners.get(type)!.add(fn);
@@ -956,11 +958,10 @@ describe("createMovementSync", () => {
         addEventListener: () => {},
         removeEventListener: () => {},
       };
-      const unbind = bindMovementSyncFlush(
-        sync,
-        fakeWin as unknown as Window,
-        fakeDoc as unknown as Document,
-      );
+      const unbind = bindMovementSyncFlush(sync, {
+        win: fakeWin as unknown as Window,
+        doc: fakeDoc as unknown as Document,
+      });
       // Still hidden -> does not flush.
       for (const fn of docListeners.get("visibilitychange") ?? [])
         fn({} as Event);
@@ -1145,6 +1146,7 @@ describe("createMovementSync", () => {
       };
       const fakeDoc = {
         hidden: false,
+        activeElement: null,
         addEventListener: () => {},
         removeEventListener: () => {},
       };
@@ -1155,11 +1157,10 @@ describe("createMovementSync", () => {
           fn(event as unknown as Event);
       };
 
-      const unbind = bindMovementSyncFlush(
-        sync,
-        fakeWin as unknown as Window,
-        fakeDoc as unknown as Document,
-      );
+      const unbind = bindMovementSyncFlush(sync, {
+        win: fakeWin as unknown as Window,
+        doc: fakeDoc as unknown as Document,
+      });
       // Register game input handlers AFTER bindMovementSyncFlush, as App.tsx does.
       fakeWin.addEventListener("keydown", () => order.push("handle-key"));
       fakeWin.addEventListener("pointerdown", () => order.push("handle-click"));
@@ -1199,6 +1200,185 @@ describe("createMovementSync", () => {
       dispatch("pointerdown");
       expect(order).toEqual(["handle-click"]);
       unbind();
+    });
+  });
+
+  // Reviewer's round-3 proofs (R3-1, R3-2, R3-3) and unseated propellant deletion.
+  describe("PR #3098 round-3 proofs (R3-1..R3-3) and monotonic counter design", () => {
+    it("R3-1: stale-render capture(oldToken) never clears a newer swallowed change and immediately requests a full update", () => {
+      let clock = 1000;
+      const timers = makeFakeTimers();
+      const onBoundDue = vi.fn();
+      const f = makeFixture();
+      const sync = createMovementSync(onBoundDue, {
+        now: () => clock,
+        setTimer: timers.setTimer,
+        clearTimer: timers.clearTimer,
+      });
+      const t0 = sync.beginRender();
+      sync.endRender();
+      sync.capture(f.ctx, t0);
+
+      // Render #2 begins reading 180 L (token = 0).
+      const staleToken = sync.beginRender();
+      sync.endRender();
+
+      // Before Render #2 commits, a newer propellant drop (140 L) is swallowed (changed = 1).
+      clock = 1050;
+      f.propellant[0] = { ...f.propellant[0]!, remainingL: 140 };
+      expect(sync.tryHandle(new Set(["ownShipPropellant"]))).toBe(true);
+      expect(timers.tasks.size).toBe(1);
+
+      // Stale Render #2 commits with oldToken (0 < 1): MUST keep bound timer armed,
+      // stay pending, disarm fast path, and trigger onBoundDue immediately.
+      clock = 1120;
+      sync.capture(f.ctx, staleToken);
+      expect(timers.tasks.size).toBe(1);
+      expect(onBoundDue).toHaveBeenCalledTimes(1);
+      expect(sync.tryHandle(new Set(["ownShipPropellant"]))).toBe(false);
+
+      // Follow-up fresh render starts (token = 1) and commits -> NOW timer clears.
+      const freshToken = sync.beginRender();
+      sync.endRender();
+      expect(freshToken).toBe(1);
+      sync.capture(f.ctx, freshToken);
+      expect(timers.tasks.size).toBe(0);
+      expect(sync.flush()).toBe(false);
+    });
+
+    it("R3-2: entering paused/practice via suspend() clears pending state so inputs do not flushSync or re-arm timers", () => {
+      const timers = makeFakeTimers();
+      const onBoundDue = vi.fn();
+      const onFlush = vi.fn();
+      const f = makeFixture();
+      const sync = createMovementSync(onBoundDue, {
+        setTimer: timers.setTimer,
+        clearTimer: timers.clearTimer,
+        onFlush,
+      });
+      sync.capture(f.ctx);
+
+      f.propellant[0] = { ...f.propellant[0]!, remainingL: 140 };
+      expect(sync.tryHandle(new Set(["ownShipPropellant"]))).toBe(true);
+      expect(timers.tasks.size).toBe(1);
+
+      // Enter paused or builder.practice(): counts as taken in, fast path off.
+      sync.suspend();
+      expect(timers.tasks.size).toBe(0);
+      expect(sync.tryHandle(new Set(["ownShipPropellant"]))).toBe(false);
+      // Subsequent clicks/keys while paused/practicing do NOT flushSync or re-arm timers.
+      expect(sync.flush()).toBe(false);
+      expect(onFlush).not.toHaveBeenCalled();
+      expect(timers.tasks.size).toBe(0);
+    });
+
+    it("R3-3: input flush runs before GameUI, skips text fields & movement keys, flushes gamepad poll before guards, and avoids flushSync inside render/effect", async () => {
+      const appPath = path.resolve(import.meta.dirname, "App.tsx");
+      const appSrc = readFileSync(appPath, "utf8");
+      // bindMovementSyncFlush MUST be registered BEFORE createGameUI and listenForPlayer.
+      const flushIdx = appSrc.indexOf("bindMovementSyncFlush(movementSync");
+      const guiIdx = appSrc.indexOf("createGameUI(");
+      const listenIdx = appSrc.indexOf("useEffect(listenForPlayer");
+      expect(flushIdx).toBeGreaterThan(0);
+      expect(flushIdx).toBeLessThan(guiIdx);
+      expect(flushIdx).toBeLessThan(listenIdx);
+
+      // Skips editable targets and movement keys (WASD / Shift / Arrows), flushes E.
+      const flushed: string[] = [];
+      const captureListeners: EventListener[] = [];
+      const fakeWin = {
+        addEventListener: (
+          type: string,
+          fn: EventListener,
+          capture?: boolean,
+        ) => {
+          if (type === "keydown" && capture) captureListeners.push(fn);
+        },
+        removeEventListener: () => {},
+      };
+      const fakeDoc = {
+        hidden: false,
+        activeElement: null as unknown,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      };
+      bindMovementSyncFlush(
+        {
+          flush: () => {
+            flushed.push("flush");
+            return true;
+          },
+        },
+        {
+          win: fakeWin as unknown as Window,
+          doc: fakeDoc as unknown as Document,
+        },
+      );
+      // GameUI capture listener added AFTER bindMovementSyncFlush.
+      fakeWin.addEventListener("keydown", () => flushed.push("GameUI"), true);
+      const fireKey = (event: Record<string, unknown>) => {
+        for (const fn of captureListeners) fn(event as unknown as Event);
+      };
+      // Typing in a text field does NOT flush.
+      fireKey({
+        repeat: false,
+        key: "e",
+        code: "KeyE",
+        target: { tagName: "INPUT" },
+      });
+      expect(flushed).toEqual(["GameUI"]);
+
+      // Non-repeat WASD / Shift movement taps do NOT flush.
+      flushed.length = 0;
+      fireKey({ repeat: false, key: "w", code: "KeyW", target: {} });
+      fireKey({ repeat: false, key: "a", code: "KeyA", target: {} });
+      fireKey({ repeat: false, key: "Shift", code: "ShiftLeft", target: {} });
+      expect(flushed).toEqual(["GameUI", "GameUI", "GameUI"]);
+
+      // Pressing E outside text fields flushes BEFORE GameUI sees the key.
+      flushed.length = 0;
+      fireKey({ repeat: false, key: "e", code: "KeyE", target: {} });
+      expect(flushed).toEqual(["flush", "GameUI"]);
+
+      // App wires controller poll-start flush via createGameUI's beforePadButton hook.
+      expect(appSrc).toContain("beforePadButton: () => movementSync.flush(),");
+
+      // flush() inside render or effect NEVER calls flushSync; schedules microtask instead.
+      const timers = makeFakeTimers();
+      const onBoundDue = vi.fn();
+      const onFlush = vi.fn();
+      const f = makeFixture();
+      const sync = createMovementSync(onBoundDue, {
+        setTimer: timers.setTimer,
+        clearTimer: timers.clearTimer,
+        onFlush,
+      });
+      sync.capture(f.ctx);
+      f.propellant[0] = { ...f.propellant[0]!, remainingL: 140 };
+      expect(sync.tryHandle(new Set(["ownShipPropellant"]))).toBe(true);
+
+      sync.enterEffect();
+      expect(sync.flush()).toBe(true);
+      expect(onFlush).not.toHaveBeenCalled();
+      expect(onBoundDue).not.toHaveBeenCalled();
+      sync.leaveEffect();
+      await Promise.resolve();
+      expect(onBoundDue).toHaveBeenCalledTimes(1);
+      expect(onFlush).not.toHaveBeenCalled();
+    });
+
+    it("unseated ownShipPropellant row deletion falls back to full App immediately", () => {
+      const f = makeFixture({ seated: false });
+      f.live.current.uiState = {
+        ...f.live.current.uiState,
+        shipHud: undefined,
+      };
+      const sync = createMovementSync();
+      sync.capture(f.ctx);
+
+      // Delete the ownShipPropellant row while unseated -> MUST NOT be swallowed.
+      f.propellant.length = 0;
+      expect(sync.tryHandle(new Set(["ownShipPropellant"]))).toBe(false);
     });
   });
 });

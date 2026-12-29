@@ -711,6 +711,8 @@ export class CanvasUI {
   actionHints?: (id: ActionId) => readonly InputHint[];
   /** Who has the controller while no window is open. */
   padWorld?: PadWorld;
+  /** Runs at the start of a controller poll in which a button changed. */
+  beforePadButton?: () => void;
   private textInput?: TextInput;
   private get typing() {
     return (this.textInput ??= new TextInput(this));
@@ -1727,6 +1729,7 @@ export class CanvasUI {
         world: () => this.padWorld,
         enabled: () => !canvas.closest("[inert]"),
         scroll: (dy) => this.padScroll(dy),
+        onButtonChange: () => this.beforePadButton?.(),
         pointer: () =>
           !this.dialog &&
           !this.picker &&
