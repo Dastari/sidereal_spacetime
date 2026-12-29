@@ -1661,3 +1661,74 @@ it("orders jump tag above eva and below first-view with per-tag counts, and allo
     engine.dispose();
   }
 });
+
+it("re-enqueues a glowing own-material mesh in enqueueFirstView when its compiled effect changes", async () => {
+  const { engine, scene, calls } = createMockWebGPUScene();
+  try {
+    const prewarm = createWebGPUPipelinePrewarm(scene);
+    const bars = CreateBox("signal-light-bars", {}, scene);
+    bars.material = new StandardMaterial("signal-light-bars-mat", scene);
+    attachReadyEffect(bars, 710);
+
+    const glowPassId = 56;
+    const fakeLayer = {
+      isEnabled: true,
+      hasMesh: (m: unknown) => m === bars,
+      mainTexture: {
+        renderPassId: glowPassId,
+        renderTarget: {
+          isMulti: false,
+          samples: 1,
+          _disableEngineYFlip: false,
+          texture: { _hardwareTexture: { format: "rgba8unorm" } },
+          depthStencilTexture: {
+            format: Constants.TEXTUREFORMAT_DEPTH32_FLOAT,
+            _hardwareTexture: { format: "depth32float" },
+          },
+        },
+      },
+      _thinEffectLayer: {
+        _useMeshMaterial: () => true,
+        _isSubMeshReady: (subMesh: {
+          _drawWrappers?: Array<{ effect?: unknown } | undefined>;
+          setEffect: (e: unknown) => void;
+        }) => {
+          const mainEff = subMesh._drawWrappers?.[0]?.effect;
+          if (mainEff) subMesh.setEffect(mainEff);
+          return true;
+        },
+        _effectLayerMapGenerationOptions: {},
+      },
+    };
+    scene.effectLayers.push(fakeLayer as never);
+
+    prewarm.enqueueFirstView("first-view");
+    prewarm.stepLoading({ maxMeshesPerFrame: 8, maxPipelinesPerFrame: 8 });
+    await Promise.resolve();
+    await Promise.resolve();
+    const firstGlowCalls = calls.filter(
+      (c) =>
+        c[0]?.effect.uniqueId === 710 &&
+        c[0]?.depthStencilFormat === "depth32float",
+    );
+    expect(firstGlowCalls).toHaveLength(1);
+
+    // Lighting changes under cover -> mesh compiles a new main-pass effect (711).
+    attachReadyEffect(bars, 711);
+    prewarm.enqueueFirstView("first-view");
+    prewarm.stepLoading({ maxMeshesPerFrame: 8, maxPipelinesPerFrame: 8 });
+    await Promise.resolve();
+    await Promise.resolve();
+    const updatedGlowCalls = calls.filter(
+      (c) =>
+        c[0]?.effect.uniqueId === 711 &&
+        c[0]?.depthStencilFormat === "depth32float",
+    );
+    expect(updatedGlowCalls).toHaveLength(1);
+    prewarm.dispose();
+  } finally {
+    scene.effectLayers.length = 0;
+    scene.dispose();
+    engine.dispose();
+  }
+});

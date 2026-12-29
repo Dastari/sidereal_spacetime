@@ -1737,6 +1737,45 @@ export function createWebGPUPipelinePrewarm(
     return true;
   };
 
+  const matchesGlowWarmedEffects = (
+    mesh: AbstractMesh,
+    layer: GlowLayer,
+    prevKey: string | undefined,
+  ): boolean => {
+    if (!prevKey || !layer.mainTexture) return false;
+    const target = resolveCopyTarget(layer.mainTexture);
+    if (!target || !prevKey.startsWith(target.signature + "|")) return false;
+    const effectPart = prevKey.slice(target.signature.length + 1);
+    const thin = (layer as GlowLayerInternals)._thinEffectLayer;
+    const useOwnMaterial = !!thin?._useMeshMaterial?.(mesh as MeshInternals);
+    const subs = mesh.subMeshes;
+    if (!subs?.length) return true;
+    if (useOwnMaterial) {
+      for (let i = 0; i < subs.length; i++) {
+        const sub = subs[i]!;
+        const eff = sub.effect ?? sub.getMaterial()?.getEffect();
+        if (eff && !effectPart.includes(`${i}:${eff.uniqueId}:`)) {
+          return false;
+        }
+      }
+      return true;
+    }
+    const prevPassId = engine.currentRenderPassId;
+    engine.currentRenderPassId = layer.mainTexture.renderPassId;
+    try {
+      for (let i = 0; i < subs.length; i++) {
+        const sub = subs[i]!;
+        const eff = sub._getDrawWrapper()?.effect;
+        if (eff && !effectPart.includes(`${i}:${eff.uniqueId}:`)) {
+          return false;
+        }
+      }
+    } finally {
+      engine.currentRenderPassId = prevPassId;
+    }
+    return true;
+  };
+
   const promoteInFlight = (
     mesh: AbstractMesh,
     tag: WebGPUPipelinePrewarmTag,
@@ -2294,9 +2333,14 @@ export function createWebGPUPipelinePrewarm(
             !layer.hasMesh(mesh)
           )
             continue;
-          if (pass.warmed.has(mesh)) {
+          if (matchesGlowWarmedEffects(mesh, layer, pass.warmed.get(mesh))) {
             promoteInFlight(mesh, tag, pass);
             continue;
+          }
+          if (pass.warmed.has(mesh)) {
+            // Re-warm when a glowing mesh's compiled effect changed (e.g. signal-light-bars
+            // recompiling after lighting updates under the loading cover).
+            pass.settled.delete(mesh);
           }
           if (enqueueOne(mesh, tag, pass)) added++;
         }

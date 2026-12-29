@@ -48,7 +48,10 @@ import { stationHasBand } from "../station-kit/paints";
 import { createSignAtlas, createWearTexture } from "./atlas";
 import { furnishTag } from "./furniture";
 import { floorBand, floorPrint, floorRuns, ribbon } from "./floor";
-import { prepareDrawsAhead } from "../webgpu-pipeline-prewarm";
+import {
+  enqueueWebGPUPipelinePrewarm,
+  prepareDrawsAhead,
+} from "../webgpu-pipeline-prewarm";
 import {
   createNeonGlow,
   createNeonMaterials,
@@ -699,10 +702,11 @@ export function createStationSigns(
   lamp.backFaceCulling = false;
   lamp.disableDepthWrite = true;
   displays.push(new SignDisplay(lamp, LINE_ROUND_S, 0.45));
-  // The route arrives with the player. While the station is still hidden,
-  // prepare its unlit, animated strip without requesting a destination.
+  // The route arrives with the player. Prepare its unlit, animated strip
+  // before the first draw (even when the station interior parent is enabled
+  // under the loading cover) and while a staged station exterior is hidden.
   const wing = wings.values().next().value?.node;
-  if (wing && parent && !parent.isEnabled()) {
+  if (wing && (!parent || !parent.isEnabled() || scene.getFrameId() === 0)) {
     const out = new SignQuads(atlas);
     ribbon(
       out,
@@ -717,35 +721,42 @@ export function createStationSigns(
     const strip = meshOf(out, "guide-preparation", lamp, wing, -900)!;
     strip.receiveShadows = false;
     strip.layerMask &= ~COVERED;
-    // Floors use the second UV set for wear. The painted panels omit
-    // it and, unlike the floor, open around the player.
-    const floor = meshOf(out, "floor-preparation", paint, wing, -900)!;
-    const panel = meshOf(
-      out,
-      "panel-preparation",
-      (panels.mains ??= panelIn("mains")),
-      wing,
-      0,
-    )!;
-    if (signKit) panel.removeVerticesData("uv2");
-    alwaysOpens(panel);
-    const samples = [strip, floor, panel];
-    for (const sample of samples) {
-      sample.setEnabled(false);
-      sample.isVisible = false;
-      sample._resyncLightSources();
-    }
+    strip.setEnabled(false);
+    strip.isVisible = false;
+    strip._resyncLightSources();
     const current = () => !strip.isDisposed() && !scene.isDisposed;
+    if (scene.getFrameId() === 0) {
+      enqueueWebGPUPipelinePrewarm(scene, [strip], "first-view");
+    }
     void prepareDrawsAhead(scene, [strip], current, "first-view");
-    // The route is needed on arrival. Leave the other paints for a
-    // quiet stretch of the approach, even if the door opens first.
-    void prepareDrawsAhead(
-      scene,
-      [floor, panel],
-      current,
-      "scene",
-      "background",
-    );
+    if (parent && !parent.isEnabled()) {
+      // Floors use the second UV set for wear. The painted panels omit
+      // it and, unlike the floor, open around the player.
+      const floor = meshOf(out, "floor-preparation", paint, wing, -900)!;
+      const panel = meshOf(
+        out,
+        "panel-preparation",
+        (panels.mains ??= panelIn("mains")),
+        wing,
+        0,
+      )!;
+      if (signKit) panel.removeVerticesData("uv2");
+      alwaysOpens(panel);
+      for (const sample of [floor, panel]) {
+        sample.setEnabled(false);
+        sample.isVisible = false;
+        sample._resyncLightSources();
+      }
+      // The route is needed on arrival. Leave the other paints for a
+      // quiet stretch of the approach, even if the door opens first.
+      void prepareDrawsAhead(
+        scene,
+        [floor, panel],
+        current,
+        "scene",
+        "background",
+      );
+    }
   }
   // In an own hangar it runs over the plate of the landing pad, which lies on the floor.
   const lineZ = (deck: number, room: string) =>
