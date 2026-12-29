@@ -28,12 +28,13 @@ import {
 } from "@sidereal/sim/cargo-containers";
 import freightFarHashes from "./freight-far-hashes.json";
 import freightHashes from "./freight-hashes.json";
-import { freightPaintKey } from "@sidereal/content/freight-paint";
-import { finishFreight } from "./freight-paint";
+import { dressFreight, dressPiece, finishFreight } from "./freight-paint";
 import { addFarVersion } from "./screen-detail";
 import type { DockTarget } from "@sidereal/sim/station-cargo";
 import { cargoOutlines, createCargoPreview } from "./cargo-preview";
 import { assetSha256 } from "./asset-digest";
+import { litLike } from "./lit-like";
+import { prepareDrawsAhead } from "./webgpu-pipeline-prewarm";
 import { loadHandover } from "./load-handover";
 import { openedCrate, type OpenedCrateView } from "./open-crate";
 import { openings } from "./openings";
@@ -79,7 +80,6 @@ type Design = {
 // One digest per authored model. The simulation owns all stacking dimensions.
 // Leave a narrow panel gap on each side, never between vertical stack planes.
 function designFor(kind: CargoContainerSizeClass): Design {
-  if (kind === "ship-part-box") return designFor("cargo-crate-large");
   if (kind === "suit-propellant-tank")
     return {
       source: "/assets/ship-objects/airlock-r001/eva-propellant.glb",
@@ -97,7 +97,7 @@ function designFor(kind: CargoContainerSizeClass): Design {
     };
   const spec = cargoContainerSpec(kind)!;
   return {
-    source: `/assets/ship-objects/freight-r001/${kind}.glb`,
+    source: `/assets/ship-objects/freight-r003/${kind}.glb`,
     sha256: freightHashes[kind],
     size: [
       spec.footprintCellsX - 0.02,
@@ -107,18 +107,16 @@ function designFor(kind: CargoContainerSizeClass): Design {
   };
 }
 
-/** The plainer case for the usual height of the camera (#778), painted like the
- * near one. Without it the near one stays. */
+/** The plainer case for the usual height of the camera (#778). Without it the
+ * near one stays. */
 async function farFreight(
   scene: Scene,
   kind: CargoContainerSizeClass,
-  paint: ReturnType<typeof freightPaintKey>,
   signal: AbortSignal,
 ) {
-  if (kind === "ship-part-box") kind = "cargo-crate-large";
   const sha256 = (freightFarHashes as Record<string, string>)[kind];
   if (!sha256) return;
-  const source = `/assets/ship-objects/freight-far-r002/${kind}.glb`;
+  const source = `/assets/ship-objects/freight-far-r003/${kind}.glb`;
   let asset: AssetContainer | undefined;
   try {
     const response = await fetch(source, { signal });
@@ -133,7 +131,6 @@ async function farFreight(
       (m): m is Mesh => m instanceof Mesh && m.getTotalVertices() > 0,
     );
     if (!mesh) return;
-    finishFreight(mesh, paint);
     return VertexData.ExtractFromMesh(mesh, true, true);
   } catch (error) {
     if (!signal.aborted && !scene.isDisposed)
@@ -148,7 +145,6 @@ async function farFreight(
 export async function loadFreight(
   scene: Scene,
   kind: CargoContainerSizeClass,
-  paint: ReturnType<typeof freightPaintKey>,
   signal: AbortSignal,
 ): Promise<{ asset: AssetContainer; meshes: Mesh[]; fit: Matrix } | undefined> {
   const design = designFor(kind);
@@ -160,7 +156,7 @@ export async function loadFreight(
     if ((await assetSha256(bytes)) !== design.sha256)
       throw Error("Changed cargo prop " + design.source);
     if (signal.aborted || scene.isDisposed) return;
-    const plainer = farFreight(scene, kind, paint, signal);
+    const plainer = farFreight(scene, kind, signal);
     asset = await LoadAssetContainerAsync(bytes, scene, {
       pluginExtension: ".glb",
     });
@@ -174,7 +170,7 @@ export async function loadFreight(
     const min = new Vector3(Infinity, Infinity, Infinity),
       max = new Vector3(-Infinity, -Infinity, -Infinity);
     for (const mesh of meshes) {
-      finishFreight(mesh, paint);
+      finishFreight(mesh);
       const box = mesh.getBoundingInfo().boundingBox;
       min.minimizeInPlace(box.minimum);
       max.maximizeInPlace(box.maximum);
@@ -308,10 +304,10 @@ export function createShipCargo(
   root.setEnabled(false);
   const fit = fitting(deck);
   const outlines = cargoOutlines(root);
-  const paint = freightPaintKey(deck.doc?.theme);
   const batches = new Map<CargoContainerSizeClass, Batch>();
   const entries = new Map<string, Entry>();
   let disposed = false;
+  let opened: Mesh | undefined;
   let previous: readonly ShipCargoPlacement[] | undefined;
   const remaining = new Set<string>();
   const origin = deck.doc && prefabOrigin(deck.doc);
@@ -323,6 +319,7 @@ export function createShipCargo(
   const load = (entry: Entry) => ({
     kind: "crate" as const,
     look: entry.kind,
+    id: entry.row.id,
     at: entry.pose.multiply(root.computeWorldMatrix(true)),
   });
   function handOver() {
@@ -387,7 +384,7 @@ export function createShipCargo(
     const eye = scene.activeCamera?.globalPosition;
     const view = openedCrate(
       {
-        ...{ mesh, pose, fit: batch.fit, parent: root },
+        ...{ mesh, pose, fit: batch.fit, parent: root, id: row.id },
         size: [size[0], size[2], size[1]],
         from: Vector3.TransformCoordinates(from, inCrate),
         eye: eye && Vector3.TransformCoordinates(eye, inCrate),
@@ -507,11 +504,12 @@ export function createShipCargo(
     );
     for (const mesh of batch.meshes) {
       mesh.thinInstanceSetBuffer("matrix", transforms, 16, true);
+      dressFreight(mesh, ids);
     }
   }
 
   async function loadBatch(kind: CargoContainerSizeClass, batch: Batch) {
-    const model = await loadFreight(scene, kind, paint, batch.abort.signal);
+    const model = await loadFreight(scene, kind, batch.abort.signal);
     if (!model) return;
     Object.assign(batch, model);
     rebuild(kind);
@@ -519,6 +517,24 @@ export function createShipCargo(
     for (const node of model.asset.rootNodes) node.parent = root;
     hooks.loaded?.(model.meshes);
     hooks.changed?.();
+    // The pieces of an open crate need shaders of their own. All kinds share them.
+    const [source] = model.meshes;
+    if (opened || disposed || !source || !kind.startsWith("cargo-crate"))
+      return;
+    opened = freightSample(source, "open crate shader", true);
+    const unlit = litLike(opened, source, true);
+    opened.onDisposeObservable.addOnce(unlit);
+    // Its material goes with the last crate of this kind.
+    source.onDisposeObservable.addOnce(() => {
+      opened?.dispose();
+      opened = undefined;
+    });
+    void prepareDrawsAhead(
+      scene,
+      [opened],
+      () => !!opened && !disposed,
+      "ship-bank",
+    );
   }
 
   function clearPreview() {
@@ -722,4 +738,48 @@ export function createShipCargo(
       root.dispose();
     },
   };
+}
+
+/** A hidden case like `source`, for its shaders: a copy among copies, or the pieces of an open one. */
+function freightSample(source: Mesh, name: string, open = false) {
+  const sample = new Mesh(name, source.getScene());
+  sample.setEnabled(false);
+  sample.isVisible = false;
+  source.geometry!.applyToMesh(sample);
+  sample.material = source.material;
+  if (open) {
+    sample.makeGeometryUnique();
+    dressPiece(sample, name);
+  } else {
+    sample.thinInstanceSetBuffer(
+      "matrix",
+      new Float32Array(Matrix.IdentityReadOnly.asArray()),
+      16,
+      true,
+    );
+    dressFreight(sample, [name]);
+  }
+  return setMeshRole(sample, "cargo");
+}
+/** Hidden cases that need the shaders of all others: aboard, in space and on a quay. So none is built in
+ * the middle of the game when the first of them comes into view. */
+export async function freightShaderSamples(scene: Scene) {
+  const abort = new AbortController(),
+    off = scene.onDisposeObservable.addOnce(() => abort.abort()),
+    model = await loadFreight(scene, "cargo-crate-quarter", abort.signal);
+  scene.onDisposeObservable.remove(off);
+  const source = model?.meshes[0];
+  if (!model || !source) return [];
+  model.asset.addAllToScene();
+  source.setEnabled(false);
+  return ["ship", "outside", "station"].map((kind) => {
+    const sample = freightSample(source, "freight shader " + kind);
+    // Like the people there, without the lights of space.
+    litLike(sample, source);
+    if (kind === "station") {
+      sample.layerMask |= 0x10000000;
+      sample._resyncLightSources();
+    }
+    return sample;
+  });
 }

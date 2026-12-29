@@ -168,8 +168,8 @@ for (const path of [
   "ship-objects/r001",
   "crew",
   "equipment/icons",
-  "ship-objects/freight-r001/cargo-crate-half.png",
-  "ship-objects/freight-r001/cargo-crate-half.mask.png",
+  "ship-objects/freight-r003/cargo-crate-half.png",
+  "ship-objects/freight-r003/cargo-crate-half.mask.png",
 ])
   cpSync(
     join(path === "crew" ? published : "assets/runtime", path),

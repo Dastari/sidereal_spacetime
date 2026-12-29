@@ -1871,7 +1871,8 @@ export function spawnFieldLootCrate(
     x: input.x,
     y: input.y,
     ttlMicros: SALVAGE_LIMITS.shipWreckTtlMicros,
-    theme: "industrial",
+    // As with ore, the look: a better find lies in a crystal chest, another one in a strongbox.
+    theme: input.rarity === "common" ? "industrial" : "crystal",
     debris: "machine:6",
   });
   const serverSeed = lootSeed(

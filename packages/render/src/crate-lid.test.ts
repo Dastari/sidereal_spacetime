@@ -111,6 +111,38 @@ it.each([
   },
 );
 
+it("lifts the lids of a crate with ribs between them, and the ribs stay", () => {
+  const crate = new Solid(),
+    size = [2, 1, 1] as const,
+    lids = [
+      [-0.94, -0.06],
+      [0.06, 0.94],
+    ] as const;
+  crate.box([-1, 0, -0.5, 1, 0.09, 0.5], [0.1, 0.1, 0.1]);
+  crate.box([-0.94, 0.02, -0.44, 0.94, 0.95, 0.44], [0, 0, 0]);
+  for (const x of [-0.97, 0, 0.97])
+    crate.box([x - 0.03, 0.05, -0.5, x + 0.03, 1, 0.5], [0.7, 0.2, 0.1]);
+  for (const [x0, x1] of lids)
+    crate.box([x0, 0.92, -0.46, x1, 0.99, 0.46], [0.7, 0.2, 0.1]);
+  const { positions, normals, colors, indices } = crate.data(),
+    open = openCrate(
+      {
+        positions: positions!,
+        normals: normals!,
+        colors: colors!,
+        indices: indices!,
+      },
+      size,
+      "lid",
+    )!,
+    all = open.leaves[0]!.data.positions!;
+  expect(open.leaves).toHaveLength(1);
+  for (let i = 0; i < all.length; i += 3)
+    expect(
+      lids.some(([a, b]) => all[i]! > a - 1e-6 && all[i]! < b + 1e-6),
+    ).toBe(true);
+});
+
 it("nothing opens where there is no room inside", () => {
   const tank = new Solid();
   tank.box([-0.5, 0, -0.5, 0.5, 0.3, 0.5], [1, 1, 1]);

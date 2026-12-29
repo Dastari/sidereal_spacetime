@@ -10,6 +10,8 @@ export interface DeckLoad {
   kind: "crate" | "item";
   /** The size of the crate, or the definition of the goods. */
   look: string;
+  /** Which one it is: crates have their own colours. */
+  id?: string;
   /** The middle of its underside in render space, as it stands. */
   at: Matrix;
 }
@@ -76,7 +78,7 @@ function createHandover(now = () => performance.now()) {
       const from = best;
       from.claimed = true;
       return {
-        at: from.at,
+        ...{ at: from.at, id: from.id },
         drawn: () => {
           from.drawn = true;
         },

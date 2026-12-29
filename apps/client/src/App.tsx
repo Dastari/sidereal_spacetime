@@ -2832,10 +2832,7 @@ export default function App({
   const stances = stancesOf(c?.db.visibleCrewStance.iter() ?? []);
   const works = worksOf(c?.db.visibleCrewWork.iter() ?? []);
   addBenchWork(works, c?.db.visibleAbilityCues.iter() ?? []);
-  const loads = loadsOf(
-      c?.db.visibleCrewCarry.iter() ?? [],
-      c && actor ? shipPlan(c.db, actor.shipId)?.paintKey : undefined,
-    ),
+  const loads = loadsOf(c?.db.visibleCrewCarry.iter() ?? []),
     ownArms = c && ready ? ownLoad(c.db, actor?.id) : undefined;
   const [carry] = useState(createCarry);
   /** The own body, and where its crate would stand now. */

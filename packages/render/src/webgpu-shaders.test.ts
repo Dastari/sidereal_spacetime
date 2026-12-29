@@ -4,6 +4,7 @@ import { dissolveMaterials } from "./character-stage-dissolve";
 import { createGlowMesh, GlowShape } from "./station-docking/glow";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { dressFreight, finishFreight, freightMaterial } from "./freight-paint";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
@@ -645,6 +646,42 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
     expectClean(failures, "Orbital display batch");
     expect(native ? modules : glsl).toBeGreaterThanOrEqual(2);
     scene.dispose();
+  });
+  it("compiles the colours and prints of freight, for many cases in one draw", async () => {
+    // Nothing is drawn on the sheet here; only its shape counts.
+    const pen = new Proxy(
+      { measureText: () => ({ width: 1 }) },
+      { get: (own, key) => Reflect.get(own, key) ?? (() => {}) },
+    );
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        getContext = () => pen;
+      },
+    );
+    const scene = sceneWithCamera(),
+      crate = CreateBox("crate", {}, scene);
+    crate.material = new PBRMaterial(freightMaterial, scene);
+    crate.setVerticesData(
+      "color",
+      new Float32Array(crate.getTotalVertices() * 4).fill(1),
+    );
+    finishFreight(crate);
+    crate.thinInstanceSetBuffer(
+      "matrix",
+      new Float32Array([...Matrix.Identity().m, ...Matrix.Identity().m]),
+      16,
+      false,
+    );
+    dressFreight(crate, ["one", "two"]);
+    expect(
+      crate.material.pluginManager?.getPlugin("FreightPaint"),
+    ).toBeTruthy();
+    const { failures, modules } = await compileScene(scene);
+    expectClean(failures, "freight");
+    expect(modules).toBeGreaterThanOrEqual(2);
+    scene.dispose();
+    vi.unstubAllGlobals();
   });
   it("compiles the panels of a station, whose arrows run in the shader", async () => {
     const scene = sceneWithCamera(),

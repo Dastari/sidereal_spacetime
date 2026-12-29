@@ -34,7 +34,10 @@ import { loadFlightlinePart } from "../../packages/render/src/crew/crew-flightli
 import { createEmptyTubes } from "../../packages/render/src/loaded-tubes";
 import { studyMaterials } from "../../packages/render/src/crew/crew-study-materials";
 import { loadWornItem } from "../../packages/render/src/crew/worn-item-view";
-import { finishFreight } from "../../packages/render/src/freight-paint";
+import {
+  dressPiece,
+  finishFreight,
+} from "../../packages/render/src/freight-paint";
 import { placeItemModel } from "../../packages/render/src/item-model-view";
 import {
   fleetBytes,
@@ -277,7 +280,10 @@ async function place(entry: Entry): Promise<TransformNode> {
         mesh.setEnabled(false);
   } else if (entry.from === "freight") {
     for (const mesh of adopt(await load()).meshes)
-      if (mesh instanceof Mesh) finishFreight(mesh, "");
+      if (mesh instanceof Mesh && mesh.getTotalVertices()) {
+        finishFreight(mesh);
+        dressPiece(mesh, entry.id);
+      }
   } else if (entry.from === "belt") {
     const shapes = await loadPieceShapes(
       scene,

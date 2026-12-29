@@ -18,7 +18,7 @@ import {
   bindsWhenWorn,
   itemDefinitionOf,
 } from "@sidereal/content/item-presentation";
-import { freightPaintWeights } from "@sidereal/content/freight-paint";
+import { freightIconPaint } from "@sidereal/content/freight-look";
 import type { DbConnection } from "@sidereal/net";
 import {
   type CargoContainerSpec,
@@ -71,15 +71,17 @@ export function shipCargoRows(
     }));
 }
 
-function freightImage(spec: CargoContainerSpec, key: string) {
+/** The icon of a size, in the colours of the case with this id. */
+function freightImage(spec: CargoContainerSpec, id?: string) {
   if (spec.mountKind !== "floor" || !isPlayerCargoSizeClass(spec.sizeClass))
     return {};
-  const asset = "/assets/ship-objects/freight-r001/" + spec.sizeClass;
+  const asset = "/assets/ship-objects/freight-r003/" + spec.sizeClass;
   return {
     thumbnail: asset + ".png",
-    thumbnailPaint: key
-      ? { mask: asset + ".mask.png", key, weights: freightPaintWeights }
-      : undefined,
+    thumbnailPaint:
+      id === undefined
+        ? undefined
+        : { mask: asset + ".mask.png", key: freightIconPaint(id) },
   };
 }
 
@@ -644,7 +646,6 @@ export function openCargoService(
         button("build-line", "Build a production line", host.buildLine);
       if (host?.openStorage) {
         const placements = new Map(here.map((h) => [h.id, h]));
-        const paintKey = placements.size ? currentLayout().paintKey : "";
         for (const root of reachable) {
           if (root.parentItemId) continue;
           const open = () => {
@@ -673,7 +674,7 @@ export function openCargoService(
             detail: ["Open", roomOf(hold), spec.slotCount + " slots"]
               .filter(Boolean)
               .join("  ·  "),
-            ...freightImage(spec, paintKey),
+            ...freightImage(spec, hold.id),
             run: open,
             disabled: pending,
           });
@@ -761,7 +762,7 @@ export function openCargoService(
                   ? "1 tile"
                   : `${spec.footprintCellsX * spec.footprintCellsY} tiles`,
             detail: `${spec.footprintCellsX} × ${spec.footprintCellsY} × ${spec.heightM} m  ·  ${spec.slotCount} slots  ·  ${spec.maxMassKg} kg`,
-            ...freightImage(spec, plan.paintKey),
+            ...freightImage(spec),
             disabled: pending || !ship,
             run: () => {
               if (!active() || !ship) return;
