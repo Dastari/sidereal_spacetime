@@ -1,3 +1,4 @@
+import type { Scene } from "@babylonjs/core/scene";
 import type { IndicesArray } from "@babylonjs/core/types";
 import {
   width,
@@ -196,9 +197,48 @@ type Picture =
   | ReturnType<typeof selectionPose>
   | { positions: Float32Array; colors: Float32Array; revision: number };
 
-/** Start only when the window asks for a picture. One job at a time, so a
- * slow worker skips intermediate poses instead of showing a growing backlog. */
-export function createComponentPreview(pose: Picture, turns = 0) {
+// Worker construction returns quickly, but the browser can spend a long
+// main-thread task starting its host later. Keep one for the scene. If two
+// previews ever overlap they must not share a raster or transferred buffers.
+const prepared = new WeakMap<Scene, Worker>();
+let sequence = 0;
+function newWorker() {
+  return new Worker(new URL("./component-preview.worker.ts", import.meta.url), {
+    type: "module",
+  });
+}
+function rest(scene: Scene, worker: Worker) {
+  worker.onmessage = null;
+  worker.onerror = worker.onmessageerror = () => {
+    prepared.delete(scene);
+    worker.terminate();
+  };
+}
+
+/** Nothing to await on entry. Touch layouts with no picture start no worker. */
+export function prepareComponentPreview(scene: Scene) {
+  if (
+    prepared.has(scene) ||
+    typeof Worker === "undefined" ||
+    globalThis.matchMedia?.("(pointer: coarse)").matches
+  )
+    return;
+  try {
+    const worker = newWorker();
+    prepared.set(scene, worker);
+    rest(scene, worker);
+    scene.onDisposeObservable.addOnce(() => {
+      prepared.delete(scene);
+      worker.terminate();
+    });
+  } catch {
+    // The window can still try on demand, or use its ordinary fallback.
+  }
+}
+
+/** One job at a time, so a slow worker skips intermediate poses. */
+export function createComponentPreview(scene: Scene, pose: Picture, turns = 0) {
+  const selection = ++sequence;
   let surface: HTMLCanvasElement | undefined,
     context: CanvasRenderingContext2D | null;
   let worker: Worker | undefined,
@@ -215,7 +255,10 @@ export function createComponentPreview(pose: Picture, turns = 0) {
   function dispose() {
     disposed = true;
     if (collecting !== undefined) cancelAnimationFrame(collecting);
-    worker?.terminate();
+    if (worker && worker === prepared.get(scene)) {
+      worker.postMessage(null); // Release the last model and its scratch space.
+      rest(scene, worker);
+    } else worker?.terminate();
     worker = undefined;
     refresh = undefined;
     pixels = undefined;
@@ -257,7 +300,7 @@ export function createComponentPreview(pose: Picture, turns = 0) {
     sent = pose.revision;
     // At 60 Hz the next pose is due two frames later, with room for jitter.
     next = performance.now() + 25;
-    worker.postMessage(request, transfer);
+    worker.postMessage({ ...request, selection }, transfer);
     pixels = undefined;
   }
   return {
@@ -272,10 +315,8 @@ export function createComponentPreview(pose: Picture, turns = 0) {
         context = surface.getContext("2d", { willReadFrequently: true });
         if (!context) return;
         try {
-          worker = new Worker(
-            new URL("./component-preview.worker.ts", import.meta.url),
-            { type: "module" },
-          );
+          const spare = prepared.get(scene);
+          worker = spare && !spare.onmessage ? spare : newWorker();
         } catch {
           dispose();
           return;
@@ -301,14 +342,18 @@ export function createComponentPreview(pose: Picture, turns = 0) {
           collecting = requestAnimationFrame(collect);
         }
         worker.onerror = worker.onmessageerror = () => {
+          if (worker === prepared.get(scene)) prepared.delete(scene);
           const wake = refresh;
           dispose();
           wake?.();
         };
         worker.onmessage = ({
-          data,
-        }: MessageEvent<Uint8ClampedArray<ArrayBuffer>>) => {
-          if (!context) return;
+          data: { selection: reply, pixels: data },
+        }: MessageEvent<{
+          selection: number;
+          pixels: Uint8ClampedArray<ArrayBuffer>;
+        }>) => {
+          if (!context || reply !== selection) return;
           pixels = data;
           context.putImageData(new ImageData(data, width, height), 0, 0);
           busy = false;

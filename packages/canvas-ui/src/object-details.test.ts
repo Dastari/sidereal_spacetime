@@ -59,6 +59,6 @@ test("a tall equipment window can scroll on its first paint", () => {
     });
   ui.paint();
   expect(
-    ui.hits.find((h) => h.id === "object-details-scroll")?.wheel?.(18),
+    ui.hits.find((h) => h.id === "object-details-scroll")?.wheel?.(18, 0),
   ).toBe(true);
 });
