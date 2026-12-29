@@ -943,53 +943,82 @@ export function createPrefabObjectPicker(
   };
   const clock = asks.now ?? (() => performance.now());
   let lastHoverPickMs = -Infinity;
-  let lastView: Float32Array | undefined;
+  let lastPickView: Float32Array | undefined;
   let lastCamera: unknown;
-  let pointer: { x: number; y: number } | undefined;
+  let lastPointer: { x: number; y: number } | undefined;
+  let pointerDirty = false;
+  let rmbTurning = false;
+  let wasTurning = false;
   const move = (event: PointerEvent) => {
     if (event.pointerType === "touch") return;
-    // Skip hover picking while dragging the right mouse button to turn the camera.
+    lastPointer = { x: event.clientX, y: event.clientY };
+    // Pause hover picking and clear hover while turning with the right mouse button.
     if ((event.buttons & 2) !== 0) {
-      pointer = undefined;
+      rmbTurning = true;
+      pointerDirty = false;
+      hover(undefined);
       return;
     }
-    pointer = { x: event.clientX, y: event.clientY };
+    rmbTurning = false;
+    pointerDirty = true;
+  };
+  const up = (event: PointerEvent) => {
+    if (event.button === 2 || (event.buttons & 2) === 0) rmbTurning = false;
   };
   const leave = () => {
-    pointer = undefined;
+    rmbTurning = false;
+    lastPointer = undefined;
+    pointerDirty = false;
     hover(undefined);
   };
-  /** Hover picks run at most ~20 Hz and pause while the camera turns; clicks always pick immediately. */
+  const viewChanged = (camera: {
+    getViewMatrix(): { m: { readonly [index: number]: number } };
+  }) => {
+    const m = camera.getViewMatrix().m;
+    if (lastCamera !== camera || !lastPickView) return true;
+    for (let i = 0; i < 16; i++) {
+      if (Math.abs(lastPickView[i] - m[i]) > 1e-5) return true;
+    }
+    return false;
+  };
+  const snapshotView = (camera: {
+    getViewMatrix(): { m: { readonly [index: number]: number } };
+  }) => {
+    const m = camera.getViewMatrix().m;
+    lastCamera = camera;
+    if (!lastPickView) lastPickView = new Float32Array(16);
+    for (let i = 0; i < 16; i++) lastPickView[i] = m[i];
+  };
+  /** Hover picks run at most ~20 Hz (including when the camera moves under a
+   * resting cursor) and pause while turning the camera with the mouse button;
+   * clicks always pick immediately. */
   const frame = scene.onBeforeRenderObservable.add(() => {
     silhouette.update();
-    const camera = scene.activeCamera;
-    let cameraMoved = false;
-    if (camera) {
-      const m = camera.getViewMatrix().m;
-      if (lastCamera !== camera || !lastView) {
-        lastCamera = camera;
-        lastView = new Float32Array(16);
-        for (let i = 0; i < 16; i++) lastView[i] = m[i];
-      } else {
-        for (let i = 0; i < 16; i++) {
-          if (Math.abs(lastView[i] - m[i]) > 1e-5) {
-            cameraMoved = true;
-            break;
-          }
-        }
-        if (cameraMoved) for (let i = 0; i < 16; i++) lastView[i] = m[i];
-      }
+    const turning = rmbTurning || !!asks.isCameraTurning?.();
+    if (turning) {
+      hover(undefined);
+      pointerDirty = false;
+      wasTurning = true;
+      return;
     }
-    if (!pointer) return;
-    if (cameraMoved || asks.isCameraTurning?.()) return;
+    if (wasTurning) {
+      wasTurning = false;
+      if (lastPointer) pointerDirty = true;
+    }
+    if (!lastPointer) return;
+    const camera = scene.activeCamera;
+    if (!camera) return;
+    if (!pointerDirty && !viewChanged(camera)) return;
     const nowMs = clock();
     if (nowMs - lastHoverPickMs < HOVER_PICK_INTERVAL_MS) return;
     lastHoverPickMs = nowMs;
-    const id = pickAt(pointer.x, pointer.y);
-    pointer = undefined;
+    pointerDirty = false;
+    snapshotView(camera);
+    const id = pickAt(lastPointer.x, lastPointer.y);
     hover(id && (asks.offers?.(id) ?? true) ? id : undefined);
   });
   canvas.addEventListener("pointermove", move);
+  canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointerleave", leave);
   canvas.addEventListener("pointercancel", leave);
   return {
@@ -1029,6 +1058,7 @@ export function createPrefabObjectPicker(
     objectIds: () => objects.map((o) => o.prefixedId),
     dispose() {
       canvas.removeEventListener("pointermove", move);
+      canvas.removeEventListener("pointerup", up);
       canvas.removeEventListener("pointerleave", leave);
       canvas.removeEventListener("pointercancel", leave);
       resizeObserver?.disconnect();

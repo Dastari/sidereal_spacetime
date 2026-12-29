@@ -296,7 +296,7 @@ describe("prefab ship interaction presentation", () => {
     expect(listeners.size).toBe(0);
   });
 
-  it("throttles hover picking to 20 Hz, skips while turning, keeps clicks immediate, and caches canvas rect", () => {
+  it("throttles hover picking to 20 Hz, updates while walking with a still mouse, clears and pauses while turning, keeps clicks immediate, and caches canvas rect", () => {
     const { scene, camera, ship, screen, draw } = fixture();
     draw(binding, true);
     let nowMs = 100;
@@ -360,25 +360,70 @@ describe("prefab ship interaction presentation", () => {
     scene.render();
     expect(canvas.dataset.prefabObject).toBe("");
     expect(rayCalls).toHaveBeenCalledTimes(3);
-    // Turning the camera (either via callback or view-matrix change) pauses hover picks.
-    turning = true;
-    nowMs += 100;
+
+    // Walking camera + still mouse: place the resting cursor at reactorPt while
+    // the camera is shifted away so nothing is under it, then walk the camera
+    // back into place without moving the mouse -> new hover arrives within 50 ms.
+    const origCamX = camera.position.x;
+    camera.position.x = origCamX + 20;
+    nowMs += 50;
     listeners.get("pointermove")!({ ...reactorPt, buttons: 0 } as PointerEvent);
     scene.render();
     expect(canvas.dataset.prefabObject).toBe("");
-    // Clicks still work immediately while turning.
-    expect(picker.pick(reactorPt)).toBe(PREFAB_OBJECT_PREFIX + "mount:reactor");
-    turning = false;
-    camera.position.x += 0.5;
+    expect(rayCalls).toHaveBeenCalledTimes(4);
+    camera.position.x = origCamX;
+    nowMs += 16;
+    scene.render();
+    expect(canvas.dataset.prefabObject).toBe("");
+    expect(rayCalls).toHaveBeenCalledTimes(4);
+    nowMs += 34;
+    scene.render();
+    expect(canvas.dataset.prefabObject).toBe(
+      PREFAB_OBJECT_PREFIX + "mount:reactor",
+    );
+    expect(rayCalls).toHaveBeenCalledTimes(5);
+    // Once the camera stops walking and mouse stays still, no extra picks run.
+    nowMs += 100;
+    scene.render();
+    expect(rayCalls).toHaveBeenCalledTimes(5);
+
+    // Turning with the mouse button clears hover immediately and pauses picks.
+    turning = true;
     nowMs += 100;
     scene.render();
     expect(canvas.dataset.prefabObject).toBe("");
-    // Next calm frame applies the pending hover pick.
+    expect(rayCalls).toHaveBeenCalledTimes(5);
+    listeners.get("pointermove")!({ ...reactorPt, buttons: 0 } as PointerEvent);
+    nowMs += 100;
+    scene.render();
+    expect(canvas.dataset.prefabObject).toBe("");
+    expect(rayCalls).toHaveBeenCalledTimes(5);
+    // Clicks still work immediately while turning.
+    expect(picker.pick(reactorPt)).toBe(PREFAB_OBJECT_PREFIX + "mount:reactor");
+    expect(rayCalls).toHaveBeenCalledTimes(6);
+    // Releasing the turn restores hover at the resting cursor.
+    turning = false;
     nowMs += 100;
     scene.render();
     expect(canvas.dataset.prefabObject).toBe(
       PREFAB_OBJECT_PREFIX + "mount:reactor",
     );
+    expect(rayCalls).toHaveBeenCalledTimes(7);
+
+    // Right-button drag also clears hover immediately and pauses picks until release.
+    listeners.get("pointermove")!({ ...reactorPt, buttons: 2 } as PointerEvent);
+    expect(canvas.dataset.prefabObject).toBe("");
+    nowMs += 100;
+    scene.render();
+    expect(canvas.dataset.prefabObject).toBe("");
+    expect(rayCalls).toHaveBeenCalledTimes(7);
+    listeners.get("pointerup")!({ button: 2, buttons: 0 } as PointerEvent);
+    nowMs += 100;
+    scene.render();
+    expect(canvas.dataset.prefabObject).toBe(
+      PREFAB_OBJECT_PREFIX + "mount:reactor",
+    );
+    expect(rayCalls).toHaveBeenCalledTimes(8);
     expect(getRect).toHaveBeenCalledTimes(1);
   });
 
