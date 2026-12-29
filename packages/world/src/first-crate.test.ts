@@ -8,6 +8,8 @@ import {
   prefabWakePoint,
 } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { receivingDoor } from "@sidereal/sim/salvage-route";
+import { floorPlace } from "./salvage-staging";
 import { firstCrate } from "@sidereal/sim/first-crate";
 import {
   PREFAB_DECK_ID,
@@ -70,6 +72,23 @@ it("a new ship comes with one empty crate, the biggest that its cargo grid takes
           ),
           id,
         ).toBe(true);
+      if (crates.length) {
+        const { x, y } = crates[0];
+        const target = receivingDoor(
+          binding.doc,
+          binding.eva,
+          binding.logic,
+          [x, y],
+          binding.catalog,
+        )!;
+        if (target.way.length)
+          expect(
+            world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+              floorPlace(ctx, binding, target.chamber),
+            ),
+            id,
+          ).toBeDefined();
+      }
       for (const { id } of crates)
         expect([...db.inventoryItem.by_container.filter(id)]).toEqual([]);
     },

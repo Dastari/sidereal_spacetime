@@ -18,8 +18,8 @@ import { saveCharacter } from "./character-place";
 import { saveShipMotion } from "./ship-place";
 import { shipMotionOf } from "./ship-motion";
 import { SHIP_PLAN_PINS } from "./prefab-ship-pins";
-import { addCargoCrate } from "./grid-storage-test-fixture";
-import { layScrap } from "./salvage";
+import { addCargoCrate, addGridCrate } from "./grid-storage-test-fixture";
+import { spawnShipWreckSalvage, layScrap } from "./salvage";
 import {
   logicDeviceState,
   logicDoorOpen,
@@ -113,6 +113,7 @@ test(
 test.each([
   "hold",
   "control",
+  "interrupted batch",
   "helm",
   "jump",
   "docked",
@@ -125,6 +126,7 @@ test.each([
   "Collection protects the crew and accounts for a load (%s)",
   { timeout: 60000 },
   (delivery) => {
+    const remote = delivery === "control" || delivery === "interrupted batch";
     const w = createWorldTestContext(),
       { harness } = w,
       { db } = harness;
@@ -204,13 +206,13 @@ test.each([
       db.inventoryContainerScope.containerId.delete(id);
       db.inventoryContainer.id.delete(id);
     }
-    addCargoCrate(db, shipId, "tractor-crate");
+    (remote ? addGridCrate : addCargoCrate)(db, shipId, "tractor-crate");
     if (delivery !== "two beams")
       db.shipCargoContainer.id.update({
         ...db.shipCargoContainer.id.find("tractor-crate")!,
-        x: delivery === "control" ? 12 : 10,
-        y: delivery === "control" ? -2 : -9,
-        baseZM: delivery === "control" ? 1 : 0,
+        x: remote ? 12 : 10,
+        y: remote ? -2 : -9,
+        baseZM: remote ? 1 : 0,
       });
     const binding = shipPrefabBinding(db, shipId)!;
     const door = () => logicDoorOpen(db, binding, "hold-outer");
@@ -340,7 +342,7 @@ test.each([
             ...world.visibleSalvageContainers(harness.viewContext(alice.auth)),
           ].find((r) => r.id === salvageId);
         expect(peek()?.pullPath).toBe(route()?.path);
-        if (delivery !== "hold" && delivery !== "control") {
+        if (delivery !== "hold" && !remote) {
           const st = db.station.shipId.find(shipId)!;
           switch (delivery) {
             case "helm":
@@ -472,6 +474,31 @@ test.each([
         expect(door()).toBe(false);
         expect(route()?.notice).toContain("Seal suits");
         guestAt(0);
+        if (delivery === "control") {
+          // Fill every metre of the receiving grid. Keep the air and
+          // the load outside until a real place becomes available.
+          const boxes = Array.from({ length: 12 }, (_, i) => {
+            const id = addGridCrate(db, shipId, "occupied-" + i);
+            db.inventoryContainer.id.update({
+              ...db.inventoryContainer.id.find(id)!,
+              maxMassKg: 0,
+            });
+            db.shipCargoContainer.id.update({
+              ...db.shipCargoContainer.id.find(id)!,
+              x: 9.5 + (i % 3),
+              y: -9 + Math.floor(i / 3),
+            });
+            return id;
+          });
+          step(0.1);
+          expect(route()?.notice).toContain("floor");
+          expect(lock()).toMatchObject({ phase: "pressurised" });
+          for (const id of boxes) {
+            db.shipCargoContainer.id.delete(id);
+            db.inventoryContainerScope.containerId.delete(id);
+            db.inventoryContainer.id.delete(id);
+          }
+        }
         step(0.1);
         expect(lock()).toMatchObject({ phase: "depressurising" });
         guestAt(6);
@@ -532,16 +559,97 @@ test.each([
           });
         expect(db.salvageContainer.id.find(salvageId)).toBeTruthy();
         step(2);
-        if (delivery === "control") {
+        if (remote) {
+          const landed = "floor:" + salvageId;
+          const floor = () =>
+            [...db.salvageContainer.by_ship.filter(shipId)].filter((r) =>
+              r.id.startsWith("floor:"),
+            );
+          expect(route()).toBeNull();
+          expect(door()).toBe(true);
+          expect(floor()).toHaveLength(1);
+          const first = floor()[0]!;
+          const item = [
+            ...db.inventoryItem.by_container.filter(first.containerId),
+          ][0]!;
+          expect(db.inventoryContainer.id.find(item.containerId)?.shipId).toBe(
+            shipId,
+          );
+          expect(
+            [
+              ...world.visibleSalvageContainers(
+                harness.viewContext(alice.auth),
+              ),
+            ].find((r) => r.id === landed)?.pullPath,
+          ).toBeTruthy();
+          expect(
+            [
+              ...world.visibleSalvageContainers(harness.viewContext(bob.auth)),
+            ].some((r) => r.id === landed),
+          ).toBe(false);
+          if (delivery === "interrupted batch") {
+            db.shipPowerState.shipId.delete(shipId);
+            harness.withReducerTx(w.operatorAuth, stepShipSalvageBeams);
+            expect(db.salvageIntake.salvageId.find(landed)).toBeNull();
+            expect(floor()[0]).toEqual(first);
+            harness.withReducerTx(w.operatorAuth, (ctx) =>
+              spawnShipWreckSalvage(ctx, shipId, pose.systemId, pose.x, pose.y),
+            );
+            expect(floor()).toHaveLength(0);
+            expect(db.salvageContainer.id.find(salvageId)).toMatchObject({
+              shipId: "",
+              containerId: item.containerId,
+            });
+            expect(db.inventoryItem.id.find(item.id)).toEqual(item);
+            return;
+          }
+          // A second pickup shares the open door, even on a single projector.
+          w.stepWorldTicks(1);
+          const [px, py] = shipToWorld(moving, [-60, 0]);
+          harness.withReducerTx(alice.auth, (ctx) => {
+            layScrap(
+              ctx,
+              {
+                sourceId: "second",
+                systemId: pose.systemId,
+                x: px,
+                y: py,
+                sourceName: "Scrap",
+                theme: "",
+                debris: "hull:400",
+              },
+              { "iron-ingot": 1 },
+              24,
+            );
+            const other = [...ctx.db.salvageContainer.iter()].find(
+              (p) => p.sourceId === "second",
+            )!;
+            world.collectSalvage(ctx, { shipId, salvageId: other.id });
+          });
+          step(5);
+          expect(door()).toBe(true);
+          step(2);
+          expect(floor()).toHaveLength(2);
+          expect(floor()[1].x !== first.x || floor()[1].y !== first.y).toBe(
+            true,
+          );
+          expect(door()).toBe(true);
+          step(0.05);
+          step(0.6);
           expect(door()).toBe(false);
           expect(lock()).toMatchObject({ phase: "pressurising" });
           step(4);
-          expect(JSON.parse(route()!.path).points.at(-1)).toMatchObject({
-            x: 1.75,
-            y: -7.75,
-            h: 1.5,
+          expect(
+            JSON.parse(db.salvageIntake.salvageId.find(landed)!.path).points.at(
+              -1,
+            ),
+          ).toMatchObject({
+            x: 1.5,
+            y: -7.5,
+            h: 2,
           });
           step(2);
+          expect(floor()).toHaveLength(0);
         }
         expect(route()).toBeNull();
         expect(peek()).toBeUndefined();
@@ -550,7 +658,7 @@ test.each([
             (n, row) => n + row.quantity,
             0,
           ),
-        ).toBe(2);
+        ).toBe(remote ? 3 : 2);
         if (delivery === "hold") {
           const crate = db.shipCargoContainer.id.find("tractor-crate")!;
           db.shipCargoContainer.id.update({ ...crate, y: -10 });

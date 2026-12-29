@@ -332,6 +332,7 @@ export function stepShipSalvageDrones(ctx: Context) {
     const route = ctx.db.salvageIntake?.salvageId.find(salvageId);
     if (route) {
       const result = advanceIntake(ctx, route, binding!, pose);
+      if (result === "landed") end();
       if (result === "drop") {
         noteShipMining(
           ctx,

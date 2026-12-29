@@ -1,5 +1,6 @@
 import {
   advanceIntake,
+  deliverFreight,
   dropIntake,
   startIntake,
   useIntake,
@@ -179,7 +180,7 @@ export function collectSalvage(
 export function stepShipSalvageBeams(ctx: Context) {
   const now = ctx.timestamp.microsSinceUnixEpoch,
     beams = ctx.db.shipSalvageBeam;
-  let left = ITEMS_PER_STEP;
+  let left = ITEMS_PER_STEP - deliverFreight(ctx, ITEMS_PER_STEP);
   for (const beam of [...beams.iter()]) {
     const { salvageId, shipId, mountId } = beam,
       end = () => {
@@ -221,7 +222,7 @@ export function stepShipSalvageBeams(ctx: Context) {
     const route = ctx.db.salvageIntake?.salvageId.find(salvageId);
     if (route) {
       const result = advanceIntake(ctx, route, binding, pose);
-      if (result === "drop") end();
+      if (result === "drop" || result === "landed") end();
       if (result !== "ready") continue;
     }
     if (beam.endMicros > now || left <= 0) continue;
