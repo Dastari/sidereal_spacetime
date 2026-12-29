@@ -29,18 +29,13 @@ export function hostedLibrary(manifest: VisualManifest) {
     ]);
     return { bytes, maps: texture };
   }
-  async function assembly(
-    signal: AbortSignal,
-    kind: "ship" | "station",
-  ): Promise<LocalTemplate> {
+  async function assembly(signal: AbortSignal): Promise<LocalTemplate> {
     const pieces = new Map<
       string,
       LocalTemplate["pieces"] extends ReadonlyMap<string, infer T> ? T : never
     >();
-    const list = pins.pieces.filter((p) =>
-      kind === "station"
-        ? /^(station|dorsal|prop)\./.test(p.id)
-        : !/^(station|munition|battery)\./.test(p.id),
+    const list = pins.pieces.filter(
+      (p) => !/^(station|munition|battery)\./.test(p.id),
     );
     async function worker() {
       while (!signal.aborted) {

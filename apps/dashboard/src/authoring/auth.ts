@@ -49,11 +49,11 @@ export async function loadAuthoringAccount() {
     if (
       next?.origin === location.origin &&
       [
+        "/",
         "/atlas",
-        "/map",
-        "/planets",
+        "/components",
+        "/old-notes",
         "/shipyard/prefabs",
-        "/definitions",
       ].includes(next.pathname)
     )
       location.replace(next.pathname + next.search);

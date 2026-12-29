@@ -7,13 +7,11 @@ import {
   DEFAULT_FIELD_RESPAWN_SECONDS,
   newAsteroidField,
   newSystemMap,
-  MAP_WORKSPACE,
   type AsteroidField,
 } from "@sidereal/content/system-map";
 import { KEYSTONE_DEEP_FIELD } from "@sidereal/content/mapped-fields";
 import { rockSightM } from "@sidereal/sim/rock-horizon";
 import { isMassive } from "@sidereal/sim/rock-carving";
-import { constructionHash } from "@sidereal/sim/construction-transactions";
 import { fieldRocksInCell } from "@sidereal/sim/asteroid-fields";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import {
@@ -31,7 +29,7 @@ import {
   stepFieldRespawns,
   touchFieldRock,
 } from "./asteroid-fields";
-import { applySystemMap, nearbyFieldAsteroids } from "./system-map";
+import { putSystemMap, nearbyFieldAsteroids } from "./system-map";
 import {
   clearPhysicsStepCursor,
   stepSharedWorld,
@@ -118,8 +116,6 @@ function makeDb() {
       },
       true,
     ),
-    constructionGrant: table("id", { by_principal: "principal" }),
-    constructionReceipt: table("id", { by_principal: "principal" }),
     worldAdmission: table("characterId", {
       by_owner: "owner",
       by_system: "systemId",
@@ -137,16 +133,6 @@ function makeDb() {
     shipCharge: table("shipId"),
     shipRunningOrder: table("shipId"),
   };
-  for (const capability of ["draft.read", "draft.write"]) {
-    db.constructionGrant.insert({
-      id: capability,
-      workspaceId: MAP_WORKSPACE,
-      principal: owner,
-      capability,
-      revoked: false,
-      expiresMicros: 10_000_000n,
-    });
-  }
   const ctx: any = {
     db,
     sender: owner,
@@ -186,12 +172,7 @@ test("procedural field creates zero static rows, zero idle writes, and only send
   };
   doc.fields = [field];
 
-  applySystemMap(ctx, {
-    documentJson: JSON.stringify(doc),
-    expectedRevision: 0n,
-    sourceFingerprint: constructionHash("[]"),
-    operationId: "apply-ring",
-  });
+  putSystemMap(ctx, doc, "apply-ring");
 
   // Thousands of virtual rocks exist, yet ZERO DB rows were inserted.
   expect([...db.fieldAsteroid.iter()]).toHaveLength(0);
@@ -410,12 +391,7 @@ test("60 ships inside a procedural ring are all stopped by their own nearest roc
   };
   doc.fields = [field];
 
-  applySystemMap(ctx, {
-    documentJson: JSON.stringify(doc),
-    expectedRevision: 0n,
-    sourceFingerprint: constructionHash("[]"),
-    operationId: "apply-ring-60",
-  });
+  putSystemMap(ctx, doc, "apply-ring-60");
   const sysRow = db.worldSystem.id.find("sys-ring-60");
   if (sysRow) {
     db.worldSystem.id.update({ ...sysRow, lastSimulationTick: 0n });
@@ -588,12 +564,7 @@ test("supercruise finds every massive rock on its way, and never looks in a fiel
         finds: [],
       },
     ];
-    applySystemMap(ctx, {
-      documentJson: JSON.stringify(doc),
-      expectedRevision: 0n,
-      sourceFingerprint: constructionHash("[]"),
-      operationId: "apply-big",
-    });
+    putSystemMap(ctx, doc, "apply-big");
     const from = { x: -5000, y: -5000 },
       to = { x: 2000, y: 2200 };
     return {

@@ -69,8 +69,6 @@ const PASSES: Readonly<Record<string, string>> = {
   "conveyor/stage.ts ShadowGenerator": "Review page.",
   "environment/reviewed-native-preview.ts GlowLayer": "Dashboard.",
   "prefab-ship/orbital-lighting.ts DefaultRenderingPipeline": "Dashboard.",
-  "station-preview.ts GlowLayer": "Dashboard.",
-  "station-preview.ts MirrorTexture": "Dashboard.",
 };
 /** Switches of a paint or of the scene that draw something twice or start such a pass. */
 const SWITCHES: Readonly<Record<string, string>> = {

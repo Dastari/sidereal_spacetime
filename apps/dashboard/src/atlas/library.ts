@@ -65,25 +65,26 @@ const matched = new Set(models.map((i) => i.kitId));
 const local: Entry[] = pins.pieces
   .filter((p) => !matched.has(p.id))
   .map((p) => {
-    const [type, kind] = p.id.split(".");
-    const category = {
-      medical: "Medical equipment",
-      station: "Station bays",
-      marking: "Floor markings",
-      bow: "Bow tiles",
-      upper: "Superstructure",
-      dorsal: "Roof fittings",
-      belt: "Side plating",
-      access: "Stairs",
-      utility: "Pipes and wiring",
-      drive: "Propulsion",
-      module: "Other components",
-      battery: "Heavy mounts",
-      thermal: "Heat exchangers",
-      reactor: "Power",
-      munition: kind === "missile" ? "Missiles" : "Torpedoes",
-      prop: kind.slice(6),
-    }[type]!;
+    const [type, kind = ""] = p.id.split(".");
+    const category =
+      {
+        medical: "Medical equipment",
+        station: "Station bays",
+        marking: "Floor markings",
+        bow: "Bow tiles",
+        upper: "Superstructure",
+        dorsal: "Roof fittings",
+        belt: "Side plating",
+        access: "Stairs",
+        utility: "Pipes and wiring",
+        drive: "Propulsion",
+        module: "Other components",
+        battery: "Heavy mounts",
+        thermal: "Heat exchangers",
+        reactor: "Power",
+        munition: kind === "missile" ? "Missiles" : "Torpedoes",
+        prop: kind.slice(6),
+      }[type] || type;
     const label = (type === "prop" ? p.id.split(".").at(-1)! : p.id).replace(
       /[._]/g,
       " ",
