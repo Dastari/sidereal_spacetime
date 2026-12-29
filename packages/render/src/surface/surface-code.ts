@@ -248,10 +248,11 @@ export const BEFORE_LIGHTS = `
           // The floor, and what lies higher: there only soot comes down.
           F d=far/reach*(1.05-0.75*ray)+0.22*grain;
           F core=(1.0-surfStep(0.4,0.56,d+0.34*grain))*low*flat2;
-          F dust=(1.0-surfStep(0.35,1.25,d))*mix(0.7*(1.0-surfStep(0.7,1.1,high)),0.85,low)*flat2;
-          // Walls and sides: not what looks away from the fire. Black below, thinner and wider above.
-          F towards=surfStep(-0.7,0.2,0.0-dot(nObj.xz,way))*(1.0-flat2);
+          // Walls and sides: less on what looks away from the fire. Black below, thinner and wider above.
+          F towards=mix(0.45,1.0,surfStep(-0.7,0.2,0.0-dot(nObj.xz,way)))*(1.0-flat2);
           F e=far/(reach*(0.8+0.35*high))+0.35*ray+0.25*grain;
+          // A ledge gets as black as the wall that it belongs to.
+          F dust=mix((1.0-surfStep(0.45,1.35,e))*(1.0-surfStep(0.7,1.1,high)),1.0-surfStep(0.35,1.25,d),low)*0.85*flat2;
           F climb=(1.0-surfStep(0.45,1.35,e))*(1.0-surfStep(0.4,1.2,high+0.5*ray+0.25*grain))*towards*0.9;
           core=max(core,(1.0-surfStep(0.5,0.85,e+0.2*grain))*(1.0-surfStep(0.15,0.6,high+0.5*ray+0.3*grain))*towards);
           charred=max(charred,core*mix(0.6,1.0,deep)); sooty=max(sooty,max(dust,climb)*mix(0.65,1.0,deep));
