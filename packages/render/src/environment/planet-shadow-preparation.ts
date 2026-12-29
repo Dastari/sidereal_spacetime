@@ -3,6 +3,11 @@ import type { Effect } from "@babylonjs/core/Materials/effect";
 import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { createOpaquePlanetPreparationMaterial } from "./planet-shadow-preparation-material";
 import { appears } from "../appear-fade";
+import {
+  backgroundPrepRemainingMs,
+  chargeBackgroundPrep,
+  isStationBuilding,
+} from "../station/build-budget";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Light } from "@babylonjs/core/Lights/light";
@@ -76,11 +81,20 @@ export function createPlanetShadowPreparation(
       let proxy: PreparationMesh | undefined;
       let opaque:
         ReturnType<typeof createOpaquePlanetPreparationMaterial> | undefined;
+      const yieldWhenReady = async () => {
+        do {
+          await options.yield();
+          check();
+        } while (
+          isStationBuilding(scene) ||
+          backgroundPrepRemainingMs(scene) <= 0
+        );
+      };
       try {
         // The isolated shadow generator allocates a full-size render target.
         // Respect the handover before allocating it as well as between links.
-        await options.yield();
-        check();
+        await yieldWhenReady();
+        const setupStart = performance.now();
         key = new PreparationKey(
           "planet-preparation-key",
           options.hero.direction.clone(),
@@ -132,9 +146,9 @@ export function createPlanetShadowPreparation(
         key.includedOnlyMeshes = [proxy];
         if (request.opaqueRefraction)
           opaque = createOpaquePlanetPreparationMaterial(material);
+        chargeBackgroundPrep(scene, setupStart);
         for (const [index, variant] of request.variants.entries()) {
-          if (index) await options.yield();
-          check();
+          if (index) await yieldWhenReady();
           proxy.snapshot = variant.lights.map((light) =>
             light === options.hero ? key! : light,
           );
@@ -155,21 +169,25 @@ export function createPlanetShadowPreparation(
                   copyEffect = effect;
                 },
               );
+            const opaqueStart = performance.now();
             await opaque.material.forceCompilationAsync(proxy);
+            chargeBackgroundPrep(scene, opaqueStart);
             check();
             if (copyEffect && !copyEffect.isDisposed)
               queue?.enqueue(source, "planet-arrival", target, copyEffect);
-            await options.yield();
-            check();
+            await yieldWhenReady();
           }
           proxy.material = material;
+          const matStart = performance.now();
           await material.forceCompilationAsync(proxy);
+          chargeBackgroundPrep(scene, matStart);
           check();
         }
         if (request.cast) {
-          await options.yield();
-          check();
+          await yieldWhenReady();
+          const castStart = performance.now();
           await shadows.forceCompilationAsync();
+          chargeBackgroundPrep(scene, castStart);
           check();
         }
       } finally {

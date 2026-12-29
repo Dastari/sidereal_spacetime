@@ -12,6 +12,12 @@ import type { Scene } from "@babylonjs/core/scene";
 import { canAppear } from "../appear-fade";
 import { moldedLightRig } from "../molded-plastic";
 import { shaderBudget } from "../shader-budget";
+import {
+  backgroundPrepRemainingMs,
+  chargeBackgroundPrep,
+  isFirstMinute,
+  isStationBuilding,
+} from "../station/build-budget";
 
 /** What decides which shader a mesh gets, besides its paint and its corners. */
 export interface Wears {
@@ -77,15 +83,24 @@ export function paintAhead(scene: Scene) {
     },
     /** Call in each picture. */
     step() {
+      if (!now && !waiting.length) return;
+      if (isStationBuilding(scene)) return;
+      const remain = backgroundPrepRemainingMs(scene);
+      if (remain <= 0) return;
+      const firstMinute = isFirstMinute(scene);
+      const priority = firstMinute ? "background" : "combat";
+      const limit = firstMinute ? 1 : MOST_AT_ONCE;
+      const share = Math.min(SHARE_MS, remain);
       const begun = performance.now();
-      for (let i = 0; i < MOST_AT_ONCE; i++) {
+      for (let i = 0; i < limit; i++) {
         // One new shader in a picture for everything that prepares some.
-        if ((!now && !waiting.length) || budget.due("combat")) return;
+        if ((!now && !waiting.length) || budget.due(priority)) return;
         const started = performance.now();
         look();
         budget.charge(started);
+        chargeBackgroundPrep(scene, started);
         // Still waiting for the graphics card, or it took its time over this one.
-        if (now || performance.now() - begun > SHARE_MS) return;
+        if (now || performance.now() - begun > share) return;
       }
     },
     dispose() {

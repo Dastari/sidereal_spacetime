@@ -36,6 +36,12 @@ import { shipFx, type PartKind, type Spot } from "../ship-breaks";
 import { HULL_SKIN_M, hullPaint, type Struck } from "../struck-surface";
 import { workOn } from "../frame-share";
 import { buildWhenQuiet } from "../shader-keeping";
+import {
+  backgroundPrepRemainingMs,
+  chargeBackgroundPrep,
+  isFirstMinute,
+  isStationBuilding,
+} from "../station/build-budget";
 import { openRooms, type OpenRooms } from "./design-rooms";
 import { paintAhead } from "./paint-ahead";
 import {
@@ -1275,8 +1281,25 @@ export function createShipWoundLayer(
         changed = true;
       } else if (enabled) stepRooms();
       if (pieces.step(now)) changed = true;
-      if (enabled && !ready) ready = workOn(scene, ahead);
-      else if (enabled && !wounds.ended) readyShaders(now);
+      if (enabled && !ready) {
+        if (!isStationBuilding(scene)) {
+          const share = backgroundPrepRemainingMs(scene);
+          if (share > 0) {
+            const started = performance.now();
+            ready = workOn(scene, ahead, share);
+            chargeBackgroundPrep(scene, started);
+          }
+        }
+      } else if (
+        enabled &&
+        !wounds.ended &&
+        !isStationBuilding(scene) &&
+        (!isFirstMinute(scene) ||
+          wounds.holes.length > 0 ||
+          wounds.lost.length > 0)
+      ) {
+        readyShaders(now);
+      }
       if (enabled) breakUp(now);
       const result = changed;
       changed = false;

@@ -52,6 +52,12 @@ import type { BerthPassages } from "@sidereal/sim/station-berth-floor";
 import { stationToWing } from "@sidereal/sim/station-structure";
 import { appearFades, canAppear } from "../appear-fade";
 import { shaderBudget } from "../shader-budget";
+import {
+  backgroundPrepRemainingMs,
+  chargeBackgroundPrep,
+  isFirstMinute,
+  isStationBuilding,
+} from "../station/build-budget";
 import { prepareDrawsAhead } from "../webgpu-pipeline-prewarm";
 import { framePassed, renderRootReady } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
@@ -1079,10 +1085,13 @@ export function createStationDockingView(
     { root }: NonNullable<typeof station>,
     at: StationPose,
     origin: { x: number; y: number },
+    liftM = root.position.y,
   ) => {
-    root.position.x = at.x - origin.x;
-    root.position.z = origin.y - at.y;
-    root.rotation.y = at.heading;
+    const x = at.x - origin.x,
+      z = origin.y - at.y;
+    if (!root.position.equalsToFloats(x, liftM, z))
+      root.position.set(x, liftM, z);
+    if (root.rotation.y !== at.heading) root.rotation.y = at.heading;
   };
   /** The docks of the station that is no longer told of. True when they are gone at once. */
   function leave(made: NonNullable<typeof station>) {
@@ -1139,7 +1148,13 @@ export function createStationDockingView(
       async function next() {
         do {
           await framePassed(scene);
-        } while (current() && !shown && budget.due("background"));
+        } while (
+          current() &&
+          !shown &&
+          (budget.due("background") ||
+            isStationBuilding(scene) ||
+            backgroundPrepRemainingMs(scene) <= 0)
+        );
         return current();
       }
       if (!shown) {
@@ -1147,18 +1162,36 @@ export function createStationDockingView(
         await framePassed(scene);
         if (!current() || !(await next())) return;
       }
+      const gunStart = performance.now();
       await made.guns.loaded;
-      if (current() && !shown && (await next())) made.roofNumbers();
+      chargeBackgroundPrep(scene, gunStart);
+      if (current() && !shown && (await next())) {
+        const numStart = performance.now();
+        made.roofNumbers();
+        chargeBackgroundPrep(scene, numStart);
+      }
     }
     async function berths() {
       const pieces = await fetchKit();
       // A few milliseconds in a picture: they are thousands of plates (#1904).
-      while (
-        current() &&
-        pieces &&
-        !made.makeBerths(pieces, state, assembling ? 2 : MAKE_MS)
-      )
+      while (current() && pieces) {
+        while (
+          current() &&
+          !shown &&
+          (isStationBuilding(scene) || backgroundPrepRemainingMs(scene) <= 0)
+        )
+          await framePassed(scene);
+        if (!current()) return;
+        const limit = Math.min(
+          assembling ? 2 : MAKE_MS,
+          backgroundPrepRemainingMs(scene),
+        );
+        const started = performance.now();
+        const done = made.makeBerths(pieces, state, limit);
+        chargeBackgroundPrep(scene, started);
+        if (done) break;
         await framePassed(scene);
+      }
     }
     // The destination's pads can keep assembling during the camera hold.
     await Promise.all([berths(), fittings()]);
@@ -1231,12 +1264,26 @@ export function createStationDockingView(
           station.root.setEnabled(false);
           shown = false;
           changed = true;
-        } else if (!station && state && quiet) {
+        } else if (
+          !station &&
+          state &&
+          quiet &&
+          !isStationBuilding(scene) &&
+          backgroundPrepRemainingMs(scene) > 0
+        ) {
+          const started = performance.now();
           station = createStation(scene, state);
           station.root.setEnabled(false);
+          chargeBackgroundPrep(scene, started);
         }
       }
-      if (quiet && state && station && prepared !== station) {
+      if (
+        quiet &&
+        state &&
+        station &&
+        prepared !== station &&
+        !isStationBuilding(scene)
+      ) {
         prepared = station;
         void prepare(station, state, seconds, assembling);
       }
@@ -1253,19 +1300,27 @@ export function createStationDockingView(
         shown = changed = true;
       }
       ({ pose } = state);
-      station.root.position.y = liftM;
-      place(station, pose, origin);
-      return (
-        station.update(
-          state,
-          seconds,
-          reducedMotion,
-          sight,
-          kit,
-          // While the game loads nobody sees how long it takes.
-          quiet ? MAKE_MS : Infinity,
-        ) || changed
+      place(station, pose, origin, liftM);
+      const berthSlice = isStationBuilding(scene)
+        ? 0
+        : isFirstMinute(scene)
+          ? backgroundPrepRemainingMs(scene)
+          : quiet
+            ? MAKE_MS
+            : Infinity;
+      const updStart = performance.now();
+      const updated = station.update(
+        state,
+        seconds,
+        reducedMotion,
+        sight,
+        berthSlice > 0 ? kit : undefined,
+        // While the game loads nobody sees how long it takes.
+        berthSlice,
       );
+      if (berthSlice > 0 && isFinite(berthSlice) && !station.berthed)
+        chargeBackgroundPrep(scene, updStart);
+      return updated || changed;
     },
     levels: () => drawn()?.levels() ?? [],
     /** For shield impacts: `station:<id>/<wing>`, while the station is drawn. */
@@ -1299,7 +1354,9 @@ export function createStationDockingView(
     }[] {
       const station = drawn();
       if (!station || lastSight !== "all" || !stationId) return [];
-      const world = station.root.computeWorldMatrix(true);
+      const world = station.root.computeWorldMatrix(
+        !station.root.isSynchronized(),
+      );
       const out: {
         id: string;
         x: number;

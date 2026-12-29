@@ -59,6 +59,11 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { renderRootMeshes, waitForRenderRoot } from "../mesh-readiness";
 import { shaderBudget } from "../shader-budget";
 import {
+  backgroundPrepRemainingMs,
+  chargeBackgroundPrep,
+  isStationBuilding,
+} from "../station/build-budget";
+import {
   enqueueWebGPUPipelinePrewarm,
   prepareDrawsAhead,
 } from "../webgpu-pipeline-prewarm";
@@ -1063,8 +1068,12 @@ export function createRemoteShipExteriors(
     entry.wholeAt ??= nowMs;
     if (!entry.wounds) {
       if (nowMs - entry.wholeAt <= SETTLED_MS) return;
+      if (isStationBuilding(scene) || backgroundPrepRemainingMs(scene) <= 0)
+        return;
       if (shaderBudget(scene).due("background")) return;
+      const started = performance.now();
       entry.wounds = woundLayerOf(entry, design);
+      chargeBackgroundPrep(scene, started);
     }
     entry.wounds.setEnabled(true);
     entry.wounds.setHull("full");
