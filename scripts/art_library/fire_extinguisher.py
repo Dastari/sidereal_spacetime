@@ -332,8 +332,8 @@ def main():
     write("fire_board.glb", *pack(p, "fire_board", 1, plain=True, shade=lambda v: .84 + .16 * min(1, max(0, (v.z - .4) / .5))))
     for name, old in (("fire_board_bottle", False), ("fire_board_bottle_old", True)):
         p = kit.Fitting(name, (1, 1, 1), "", "locks", 1)
-        # Foot on the shelf.
-        with p.at(0, -1.52, 5.15 - FOOT + .02):
+        # Foot on the shelf, the gauge and the sign on the label towards the room, the horn at the side.
+        with p.at(0, -1.5, 5.15 - FOOT + .02, -.95):
             extinguisher(p, old)
         for i in [i for i, part in reversed(list(enumerate(p.parts))) if part in ("damage", "needle")]:
             for rows in (p.faces, p.normals, p.slots, p.shades, p.parts, p.pins, p.paints):

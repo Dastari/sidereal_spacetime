@@ -506,7 +506,6 @@ export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] =
       twoHanded: true,
       maxStack: 1,
       crewItemId: "fire-extinguisher",
-      iconUrl: handheldGridIconUrl("fire-extinguisher"),
     },
     QUANTUM_CANISTER_DEFINITION,
     ...PROVISION_DEFINITIONS,

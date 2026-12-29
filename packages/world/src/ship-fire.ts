@@ -204,7 +204,12 @@ function advance(ctx: Context, row: Fire, now: bigint) {
     return;
   }
   // Never replay elapsed wall time as unattended damage after a restart.
-  if (now / SECOND <= row.updatedMicros / SECOND) return;
+  // The first injury belongs to burning for a second, never to the hit itself.
+  if (
+    now / SECOND <= row.updatedMicros / SECOND ||
+    (!row.age && now - row.updatedMicros < SECOND)
+  )
+    return;
   const binding = shipPrefabBinding(db, shipId);
   if (
     !binding ||
