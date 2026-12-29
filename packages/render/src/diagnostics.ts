@@ -329,7 +329,7 @@ export function createRenderDiagnostics(
       renderMs?: number,
       flight?: FlightMetrics,
     ) {
-      if (capture.active && start !== undefined && renderMs !== undefined)
+      if (start !== undefined && renderMs !== undefined)
         capture.record(start, totalMs, updateMs, renderMs, flight);
       if (instrument && !open && !capture.active && !frameWork.has(scene))
         stop();
