@@ -112,6 +112,76 @@ def build():
     return (dev.ROOT / "packages/world/dist/bundle.js").read_text()
 
 
+def diagnostics(bundle):
+    def edit(a,b):
+     nonlocal bundle
+     assert bundle.count(a)==1,a
+     bundle=bundle.replace(a,b)
+    edit('function stepShipPower(ctx, sharedCaches) {','''
+    const previousLoad = new Map();
+    let many83Power;
+    function stepShipPower(ctx, sharedCaches) {
+     many83Power = { rest:0, active:0, selected:0, occupied:0, same:0, sameNetwork:0, unchanged:0, still:0, figures:0, steady:0 };
+    ''')
+    edit('const awakeCandidates = awakeMotions.flatMap','''many83Power.rest=admitted.length-awakeMotions.length;
+    many83Power.active=awakeMotions.length;
+    const awakeCandidates = awakeMotions.flatMap''')
+    edit('const result = stepPower(loads, powerNetworks, [...installed.map','''const powerInputs = [...installed.map''')
+    edit('}] : []]);\n\t\tlet devicesSteady = true;', '''}] : []];
+    many83Power.selected++;
+    let oldLoad=previousLoad.get(shipId);
+    many83Power.occupied += !!station?.occupantId;
+    const payload = JSON.stringify([loads,powerInputs]);
+    if (oldLoad?.powerNetworks===powerNetworks) {
+     many83Power.sameNetwork++;
+     if(oldLoad.payload===payload)many83Power.same++;
+    }
+    previousLoad.set(shipId,{payload,powerNetworks});
+    const result=stepPower(loads,powerNetworks,powerInputs);
+    let devicesSteady = true;''')
+    edit('const solveChanged = !previous || !sameSolve(previous, next);','''const solveChanged = !previous || !sameSolve(previous, next);
+    many83Power.unchanged+=!solveChanged;
+    many83Power.still+=!solveChanged&&!figuresChanged&&!chargeChanged;
+    many83Power.figures+=!!figuresChanged;
+    many83Power.steady+=devicesSteady;''')
+    edit('const shipCountBeforeEconomy =','''console.info("many83_power "+JSON.stringify(many83Power));
+    const shipCountBeforeEconomy =''')
+    names='stepPower applyPropulsionLoad prepareShipPowerDevices compile savePowerMeter walkFor sweepStation stationDeckFrame withoutPenetratedObstacles walkDeckCircle settleOnWays syncStationSight syncSight'.split()
+    for n in names:
+     pattern='\nfunction '+n+'('
+     assert bundle.count(pattern)==1,n
+     wrapper=f'''\nlet calls_{n}=0;
+    function {n}(...args) {{
+     if(++calls_{n}%17)return actual_{n}(...args);
+     console.time("many83_{n}");
+     try{{ return actual_{n}(...args); }}
+     finally{{console.timeEnd("many83_{n}");}}
+    }}
+    function actual_{n}('''
+     bundle=bundle.replace(pattern,wrapper)
+    return bundle
+
+def summarize(logs, window):
+    import collections, re, crowd_phases as c
+    timer = re.compile(c.TIMER.pattern.replace("crowd_","many83_"))
+    counts, times, hits=collections.Counter(),collections.Counter(),collections.Counter()
+    for l in logs.splitlines():
+        if "many83_" not in l: continue
+        try: row=json.loads(l)
+        except ValueError:continue
+        if not window["start"]<=row["ts"]<window["end"]:continue
+        message=row["message"]
+        if message.startswith("many83_power "):
+            counts.update(json.loads(message.split(" ",1)[1]))
+            counts["steps"]+=1
+        elif found:=timer.search(message):
+            name, value, unit=found.groups()
+            hits[name]+=1
+            times[name]+=float(value)*c.SCALE_MS[unit]
+    print("COUNTS",json.dumps(counts))
+    print("SAMPLES",json.dumps(hits))
+    print("COST",json.dumps({name:round(t*17/counts["steps"],4) for name,t in times.items()}))
+
 def play(bundle, title):
     """One minute with a new server and a new world."""
     profile = os.environ.get("CROWD_PHASES") == "true"
@@ -137,6 +207,7 @@ def play(bundle, title):
         if profile or paths:
             logs = dev.run(dev.CLI + ["logs", "--server", url, "--format", "json", "--no-config", database],
                            stdout=subprocess.PIPE, text=True)
+            summarize(logs.stdout, windows[0])
             report(logs.stdout, windows)
         return windows
 
@@ -171,6 +242,9 @@ def pair(base):
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
         out.write(f"\n### {headline(told)}\n\n" + "".join("| " + " | ".join(line) + " |\n" for line in lines))
 
+
+    os.environ["CROWD_PHASES"]="true"
+    play(diagnostics(bundles[old]), "diagnostics")
 
 def headline(told):
     mean = {side: sum(row["hz"] for row in told if row["side"] == side) / 2 for side in ("old", "new")}

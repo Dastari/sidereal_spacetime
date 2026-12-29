@@ -409,7 +409,7 @@ async function run(players: Player[], waiting = 0) {
     if (sent) oldestPending = Math.max(oldestPending, end - sent);
     return moved;
   });
-  await sleep(180000);
+  await sleep(process.env.CROWD_SIDE==="diagnostics"?40000:180000);
   const end = performance.now();
   done = true;
   const shots = fight?.stop();
