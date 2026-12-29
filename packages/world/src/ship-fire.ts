@@ -1,4 +1,4 @@
-import { canCharacterAccessShipCargo } from "./cargo-containers";
+import { mayAboard } from "./ship-crew-access";
 import { shipRoomLabel } from "./visitor-ship";
 import { justStood } from "./last-stand";
 import { visibleStationHolders } from "./station-extinguishers";
@@ -208,11 +208,11 @@ export function fireCrew(
   shipId: string,
   actor: Pick<Person, "id" | "owner">,
 ) {
-  return canCharacterAccessShipCargo(
-    ctx,
-    shipId,
-    actor,
-    ctx.timestamp.microsSinceUnixEpoch,
+  const as = { db: ctx.db, sender: actor.owner },
+    now = ctx.timestamp.microsSinceUnixEpoch;
+  // Whoever may do anything beyond coming aboard belongs to the ship (#3001).
+  return (["machines", "cargo", "guns", "fly", "mine", "sell"] as const).some(
+    (right) => mayAboard(as, actor.id, shipId, right, now),
   );
 }
 

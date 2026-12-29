@@ -7,6 +7,7 @@ import {
 } from "@sidereal/sim/passenger-admission";
 import { mayAboard } from "./ship-crew-access";
 import { pilot } from "./ship-mount-activation";
+import { fireCrew } from "./ship-fire";
 /** Crew of somebody else's ship on the real module (#337): a passenger who may also use the cargo. */
 import { expect, test } from "vitest";
 import * as worldModule from "./index";
@@ -758,6 +759,13 @@ test("only the owner delegates, each right stands alone, and a revoked pilot sto
       expect(check(key), right + " allows " + key).toBe(
         key === "board" || key === right,
       );
+    // A guest let aboard is no crew at a fire; anybody with a duty is (#3000).
+    expect(
+      w.harness.withReducerTx(guest.auth, (ctx) =>
+        fireCrew(ctx, shipId, ctx.db.character.id.find(id)!),
+      ),
+      right,
+    ).toBe(right !== "board");
   }
   expect(edit(SHIP_ROLES.Pilot)).toBe("");
   const seat = db.station.shipId.find(shipId);
