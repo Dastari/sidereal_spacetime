@@ -50,14 +50,16 @@ export function guardFlightReturn(flying: () => boolean) {
 }
 
 /** The keys of a suit in space, in the words of the device in use. */
-export const evaHelp = () => {
+export const evaHelp = (walking = false) => {
   const { word } = playerControls;
   const walk =
     playerControls.device === "gamepad"
       ? "Left stick move"
       : playerControls.device === "touch"
         ? "Left thumb move"
-        : `${word("forward")} ${word("left")} ${word("back")} ${word("right")} move`;
+        : walking
+          ? `${word("forward")} ${word("left")} ${word("back")} ${word("right")} move`
+          : `${word("forward")} toward pointer · ${word("back")} away · ${word("left")}/${word("right")} strafe`;
   return [
     walk,
     `${word("spin")} turn on the spot`,

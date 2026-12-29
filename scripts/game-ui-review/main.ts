@@ -6,7 +6,7 @@
  * `window.review` drives the page through the real canvas listeners. */
 import { createGameUI, type GameUIState } from "../../packages/canvas-ui/src";
 import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
-import { fixtureActions, states, vistas } from "./fixtures";
+import { fixtureActions, states } from "./fixtures";
 import { createTalkReview } from "./talk";
 import { createMenuSheets } from "./menu88";
 import { windowLooks } from "../../packages/canvas-ui/src/screens/window-looks";
@@ -48,7 +48,7 @@ Object.assign(actions, talks.actions, {
       : objectTip?.(),
 });
 // No scene: the interface paints straight onto this canvas.
-const game = createGameUI(canvas, undefined as never, state, actions, vistas);
+const game = createGameUI(canvas, undefined as never, state, actions);
 const apply = (patch: Partial<GameUIState>) =>
   game.update((state = { ...state, ...patch }));
 const settle = (ms = 90) => new Promise((done) => setTimeout(done, ms));

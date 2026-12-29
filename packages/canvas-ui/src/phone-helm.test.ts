@@ -108,7 +108,7 @@ function helm(
       ...target,
       whole: { read: () => whole, save: (on) => (whole = on) },
     };
-  const game = createGameUI(canvas, undefined as never, state, actions, []);
+  const game = createGameUI(canvas, undefined as never, state, actions);
   const settle = () => {
     for (let i = 0; i < 3; i++) {
       f.advance(60);

@@ -176,6 +176,20 @@ test("themed cursors: interact, grab while dragging or holding, not-allowed and 
       /^url\("data:image\/svg\+xml,.+"\) \d+ \d+, [a-z-]+$/,
     );
 });
+test("a map shows its own pointer, and the hand only while it is dragged", () => {
+  const f = setup(),
+    { precise, pan } = gameCursors();
+  Object.assign(f.ui.hits[0]!, { cursor: precise, dragCursor: pan });
+  const { style } = f.ui.canvas;
+  f.pointer("pointermove", 30);
+  expect(style.cursor).toBe(precise);
+  f.pointer("pointerdown", 30);
+  expect(style.cursor).toBe(precise);
+  f.pointer("pointermove", 60);
+  expect(style.cursor).toBe(pan);
+  f.pointer("pointerup", 60);
+  expect(style.cursor).toBe(precise);
+});
 test("hi-DPI cursors prefer image-set with a 2x image when the browser supports it", () => {
   const value = cursorValue("grab", (v) => v.startsWith("image-set("));
   expect(value.startsWith("image-set(")).toBe(true);

@@ -276,7 +276,9 @@ export function createCombatFeedback(
         ui,
         `-${Math.max(1, Math.round(hurt))} health`,
         28,
-        readings - 28,
+        // Over the row of the chat, and over the radiation line when it is there.
+        readings -
+          (vitals?.radiationExposed || vitals?.radiationDose ? 108 : 64),
         {
           size: 20,
           color: palette.red,

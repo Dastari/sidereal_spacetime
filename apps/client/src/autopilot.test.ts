@@ -64,6 +64,30 @@ it("moves the mark to where the server really flies, so that it is gone after th
   helm.follow("s", { ...moved, active: false, reason: "Arrived" });
   expect(helm.waypoint).toBeUndefined();
 });
+it("takes the mark away when the ship gets there by hand, in passing or by a jump", () => {
+  const helm = createAutopilot(() => 0),
+    fly = (...places: [number, number][]) => {
+      for (const [x, y] of places) helm.follow("s", undefined, { x, y });
+      return !!helm.waypoint;
+    },
+    mark = (y: number) => helm.set("s", { x: 0, y });
+  fly([0, 0]);
+  mark(10_000);
+  expect(fly([0, 100], [0, 5000], [0, 9700])).toBe(true);
+  expect(fly([0, 9800])).toBe(false);
+  // Between two readings, and not when the way leads by at a distance.
+  mark(12_000);
+  expect(fly([0, 11_000], [900, 12_000], [0, 13_000])).toBe(true);
+  expect(fly([0, 11_000])).toBe(false);
+  // Set close by: it waits until the ship really goes there.
+  mark(11_100);
+  expect(fly([0, 11_000], [0, 11_010])).toBe(true);
+  expect(fly([0, 11_060])).toBe(false);
+  // A jump lands beside its goal; one that leads past it reaches nothing.
+  mark(900_000);
+  expect(fly([0, 11_060], [0, 2_000_000])).toBe(true);
+  expect(fly([3000, 903_000])).toBe(false);
+});
 it("says for a while in the flight panel why it gave up, and nothing when the pilot stopped it", () => {
   let now = 0;
   const helm = createAutopilot(() => now),
