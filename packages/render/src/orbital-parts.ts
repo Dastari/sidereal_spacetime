@@ -334,8 +334,8 @@ function jointDrive(
       (!off || aims) &&
       (!active || heading !== undefined)
     ) {
-      // Without power a projector stays as it stands.
-      if (!off) held = heading ?? Math.sin(time * 0.92) * 0.22;
+      // Without power a projector stays as it stands, and with nothing to aim at it does not look about.
+      if (!off) held = heading ?? (aims ? held : Math.sin(time * 0.92) * 0.22);
       // Rotate the displacement as well as the sub-pivot. Keep the last
       // accepted angle between pulses. Atlas previews retain their idle sweep.
       Quaternion.RotationAxisToRef(yaw, held, bearing);
