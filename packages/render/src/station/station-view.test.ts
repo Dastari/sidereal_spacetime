@@ -94,10 +94,10 @@ it("winds every shape the way Babylon's own box does", () => {
 
 it("gives every wall and opening of a room one side facing in", () => {
   const station = stationStructure("keystone", 3)!;
-  const { sides, room } = stationRoomLayout(station, "atrium")!;
+  const { sides, corners, room } = stationRoomLayout(station, "atrium")!;
   expect(room.polygon).toHaveLength(4);
   expect(sides).toHaveLength(4);
-  expect(sides.flatMap(({ posts }) => posts)).toHaveLength(4);
+  expect(corners.map((corner) => corner.sides.length)).toEqual([2, 2, 2, 2]);
   for (const { normal, at } of sides)
     expect(
       normal[0] * (134 - at[0]) + normal[1] * (80 - at[1]),

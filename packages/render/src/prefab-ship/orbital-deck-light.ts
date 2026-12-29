@@ -50,6 +50,9 @@ export function berthDye(name: string, signal: readonly number[]) {
   return signal.map((v) => (binding ? 0.125 : 0.012) + 0.48 * v * v);
 }
 
+/** Meshes of the one surface material (#2969) hold many paints and say themselves how light falls on them. */
+const paintName = (mesh: Mesh): string =>
+  mesh.metadata?.surface?.light ?? mesh.material?.name ?? "";
 const linen = new Set([
   "solid-linen",
   "fabric_blue",
@@ -220,7 +223,7 @@ export function bakeOrbitalDeckLighting(
     const lit = wall ? ranges : ranges.filter((r) => isRoomFitting(r.piece));
     if (!deck && !lit.length) continue;
     const mixed = !deck && lit.length < ranges.length;
-    const name = mesh.material?.name ?? "";
+    const name = paintName(mesh);
     const channel = name.startsWith("emit_a")
       ? "emit_a"
       : name.startsWith("emit_b")
@@ -403,7 +406,7 @@ export function bakeOrbitalDeckLighting(
       );
     const pos = mesh.getVerticesData("position")!;
     const colours = new Float32Array(mesh.getTotalVertices() * 4);
-    const cloth = linen.has(mesh.material?.name ?? "");
+    const cloth = linen.has(paintName(mesh));
     const mask = sheltered.get(mesh);
     const normals = mesh.getVerticesData("normal");
     const scale = cloth ? 0.28 : wall || deck ? 1 : 0.63;

@@ -90,6 +90,7 @@ const SAFE_STATIC_PLUGINS = new Set([
   "ShipLamps",
   "ShipFinishes",
   "ShipSkin",
+  "Surface",
 ]);
 
 /** URL switch (?frozenBinds=0) to compare WebGPU frozen-bind fast path off vs on. */

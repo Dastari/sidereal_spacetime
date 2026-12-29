@@ -56,6 +56,8 @@ export interface StationLookSpec {
 }
 export interface StationWallSpec extends StationLookSpec {
   length: number;
+  /** So many metres of plates fill it, when they give more than usual. */
+  metres?: number;
   height: number;
   /** The near side of the camera: only the lowest 1.1 m stands. */
   low: boolean;
@@ -64,6 +66,8 @@ export interface StationWallSpec extends StationLookSpec {
   plain?: readonly (readonly [number, number])[];
   /** Spans with furniture that stands or hangs right before the wall. */
   behind?: readonly (readonly [number, number])[];
+  /** The wall of the plan, before posts and frames took something away. */
+  planned?: Pick<StationWallSpec, "length" | "plain" | "behind">;
   /** Seen only from another room or far away: use lighter kit LOD. */
   far?: boolean;
 }
@@ -74,6 +78,8 @@ export interface StationOpeningSpec {
   wallHeight: number;
   kind: StationDoorKind | "joint" | "berth";
   low: boolean;
+  /** Its frame runs into a wider one and goes under it. */
+  under?: boolean;
   /** Seen only from another room or far away: use lighter kit LOD. */
   far?: boolean;
 }
@@ -184,15 +190,18 @@ const wall: StationPiece<StationWallSpec> = (
     });
   } else sink.box("metal", [0, 0, 1], [length, FACE, top], { skip: "d" });
 };
-/** Closes the corner of a room and carries its lamp bar. */
-const wallPost: StationPiece<{
+export interface StationPostSpec {
   height: number;
   low: boolean;
+  /** Between the two walls that it joins, radians; a right angle when not given. */
+  angle?: number;
   far?: boolean;
-}> = (sink, { height, low }) => {
+}
+/** Closes the corner of a room and carries its lamp bar. */
+const wallPost: StationPiece<StationPostSpec> = (sink, { height, low }) => {
   const top = low ? STATION_CUT_M + 0.02 : height;
-  sink.box("secondary", [-0.05, -0.05, 0], [0.28, 0.28, top], { skip: "d" });
-  if (!low) sink.box("emit_b", [0.28, 0.1, 1.2], [0.3, 0.16, height - 0.7]);
+  sink.box("secondary", [-0.05, -0.05, 0], [0.3, 0.3, top], { skip: "d" });
+  if (!low) sink.box("emit_b", [0.3, 0.1, 1.2], [0.32, 0.16, height - 0.7]);
 };
 /** Inside of an outer wall of glass: sill, ribs and header. `pane` fills it. */
 const windowWall: StationPiece<StationWallSpec> = (
@@ -226,6 +235,7 @@ const windowRib: StationPiece<{
       skip: "d",
     },
   );
+const FRAME_LAP_M = 0.25;
 /** Frame, jamb lamps and the wall above an opening; windows also get a sill. */
 const opening: StationPiece<StationOpeningSpec> = (
   sink,
@@ -233,6 +243,7 @@ const opening: StationPiece<StationOpeningSpec> = (
 ) => {
   const half = width / 2,
     top = low ? STATION_CUT_M + 0.02 : height;
+  const framed = kind !== "window" && kind !== "joint";
   if (kind === "window") {
     sink.box("secondary", [-half, 0, 0], [half, FACE, 1], { skip: "d" });
     sink.box("trim", [-half, -0.02, 1], [half, FACE + 0.1, 1.05]);
@@ -243,7 +254,8 @@ const opening: StationPiece<StationOpeningSpec> = (
     sink.box("secondary", [half, -0.4, 0], [half + 0.5, 0.4, top]);
   }
   for (const side of [-1, 1]) {
-    const inner = side * half,
+    // Its frame laps over the wall beside it, which stops there.
+    const inner = side * (half + (framed ? FRAME_LAP_M : 0)),
       outer = side * (half - 0.14);
     sink.box(
       "secondary",
@@ -302,10 +314,12 @@ const counter: StationPiece<{
   }
 };
 /** Glass in a window, drawn with the clear material. */
-const pane: StationPiece<{ width: number; from: number; to: number }> = (
-  sink,
-  { width, from, to },
-) =>
+const pane: StationPiece<{
+  width: number;
+  from: number;
+  to: number;
+  metres?: number;
+}> = (sink, { width, from, to }) =>
   sink.box("glass", [-width / 2, 0, from], [width / 2, 0.03, to], {
     skip: "ud",
   });
@@ -781,6 +795,7 @@ export type StationPieceSet = typeof plain & {
     ready: () => boolean;
     wall: StationPiece<{
       length: number;
+      metres?: number;
       low: boolean;
       rock: boolean;
       /** Where the plan stands its ribs, metres from the start; without it they are spaced evenly. */

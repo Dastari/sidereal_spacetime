@@ -85,7 +85,11 @@ import { createGlassFade, GLASS_FADE_MS } from "./glass-fade";
 import { createStationGlow, stationGlowCards } from "./glow-cards";
 import { stationRoofBatteries, stationRoofFields } from "./roof-fields";
 import { createStationRoofPrint } from "./roof-print";
-import { stationRoomSteps, type StationRoomView } from "./room-mesh";
+import {
+  stationRoomSteps,
+  stationWallGlows,
+  type StationRoomView,
+} from "./room-mesh";
 import {
   createStationTilt,
   roofCover,
@@ -707,7 +711,7 @@ function* buildExterior(
       stationGlowCards(geometry.glows, materials.lampColor),
     roomCards = (room: StationRoomView) => [
       room.glow,
-      ...room.sides.map(({ fullGlow }) => fullGlow),
+      ...stationWallGlows(room),
     ],
     shellCards = [
       ...shells.values(),
@@ -1727,7 +1731,7 @@ export function createStationExteriors(
         const glow = createStationGlow(scene, own.root, options.glow);
         const roomCards = (room: StationRoomView) => [
           room.glow,
-          ...room.sides.map(({ fullGlow }) => fullGlow),
+          ...stationWallGlows(room),
         ];
         const shellCards = [
           ...u.data.shellCards,

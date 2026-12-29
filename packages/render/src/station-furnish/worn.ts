@@ -22,11 +22,22 @@ export function stationWornPieces(
     from[Math.floor(random() * from.length)]!;
   return {
     ready: () => kit.has("worn.rib") && kit.has("worn.floor.grate.1"),
-    wall(sink, { length, low, rock, ribs, seed, far }) {
+    wall(
+      sink,
+      {
+        length,
+        metres = Math.max(1, Math.round(length)),
+        low,
+        rock,
+        ribs,
+        seed,
+        far,
+      },
+    ) {
       const random = kitRandom(seed),
         name = rock ? "worn.rock" : "worn.plate",
         lod = far ? 1 : 0,
-        whole = Math.max(1, Math.round(length)),
+        whole = metres,
         stretch = length / whole;
       for (let at = 0; at < whole;) {
         const left = whole - at,

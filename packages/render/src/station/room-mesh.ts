@@ -51,6 +51,7 @@ import {
   type StationLight,
   type StationWallCullPlane,
 } from "./geometry";
+import { beyondFrame } from "@sidereal/sim/station-walls";
 import { lampShadow, type LampWall } from "../lamp-walls";
 import { stationFloorShade, type StationFloorShade } from "./floor-shade";
 import { stationGlowCards } from "./glow-cards";
@@ -60,6 +61,11 @@ import {
   stationHallFloor,
   stationRoomStyle,
   stationSeed,
+  LOW_FRAME_M,
+  stationFrameM,
+  stationSideParts,
+  type StationCorner,
+  type StationFrameCorner,
   type StationRoomStyle,
   type StationSide,
 } from "./layout";
@@ -109,11 +115,6 @@ const BEHIND_GLASS = {
 
 /** Height of the lamps that are not drawn. */
 const CEILING_M = 3.5;
-/** Walls stand this much further along their line than the plan says, and those
- * that run north and south also higher where they are cut low: where two walls
- * meet in a corner, the ends of one would lie in the planes of the other. Not 1 to 3 mm: there are the
- * jambs of the doors. */
-const CORNER_M = { along: 0.0035, up: 0.0015 };
 /** Half the foot of a rib. */
 const RIB_HALF_M = 0.22;
 /** Pieces of the furnishing that one walks below. */
@@ -129,6 +130,15 @@ export interface StationRoomView {
     full: Mesh[];
     low: Mesh[];
     /** Cards for the lamps of each state of the wall, station frame. */
+    fullGlow: Float32Array;
+    lowGlow: Float32Array;
+  }[];
+  /** Their posts: low only where both sides that meet there are low. */
+  corners: {
+    /** Places in the list of the sides. */
+    sides: number[];
+    full: Mesh[];
+    low: Mesh[];
     fullGlow: Float32Array;
     lowGlow: Float32Array;
   }[];
@@ -153,6 +163,34 @@ export interface StationRoomView {
     own: boolean,
   ): Generator<void, void> | undefined;
 }
+
+type Shell = Pick<StationRoomView, "sides" | "corners">;
+const cornerIsLow = (
+  { sides }: StationRoomView["corners"][number],
+  low: (side: number) => boolean | undefined,
+) => sides.every((side) => low(side));
+/** Shows each wall of a room cut low or whole, and the posts between them. */
+export function showStationWalls(
+  { sides, corners }: Shell,
+  low: (side: number) => boolean | undefined,
+) {
+  const show = ({ full, low }: { full: Mesh[]; low: Mesh[] }, cut: boolean) => {
+    for (const mesh of full) mesh.setEnabled(!cut);
+    for (const mesh of low) mesh.setEnabled(cut);
+  };
+  sides.forEach((side, i) => show(side, !!low(i)));
+  for (const corner of corners) show(corner, cornerIsLow(corner, low));
+}
+/** The cards for the lamps of the walls and posts that `showStationWalls` shows. */
+export const stationWallGlows = (
+  { sides, corners }: Shell,
+  low: (side: number) => boolean | undefined = () => false,
+) => [
+  ...sides.map(({ fullGlow, lowGlow }, i) => (low(i) ? lowGlow : fullGlow)),
+  ...corners.map((corner) =>
+    cornerIsLow(corner, low) ? corner.lowGlow : corner.fullGlow,
+  ),
+];
 
 const wingOf = (plan: StationPlan, id: string) =>
   plan.wings.find((wing) => wing.id === id)!;
@@ -842,7 +880,42 @@ export function* stationRoomSteps(
           ? [along]
           : [];
       });
-  type Drawn = () => Generator<void, { meshes: Mesh[]; glow: Float32Array }>;
+  type WallPart = { meshes: Mesh[]; glow: Float32Array };
+  type Drawn = () => Generator<void, WallPart>;
+  /** From space and for a camera on a wall nothing is cut low: the posts are part of the
+   * walls, or each would be a draw of its own. */
+  const wholeOnly = fromSpace || !!lenses;
+  const drawPost = (
+    sink: StationGeometry,
+    { at, turn, angle }: StationCorner,
+    low: boolean,
+    far: boolean,
+  ) =>
+    pieces.wallPost(sink.at(at[0], at[1], 0, turn), {
+      ...{ height, low, angle, far },
+    });
+  /** Closes the end of a wall behind the front of a door frame. Cut low the frame may be
+   * thinner while the wall is as it was, so there the strip is wider. */
+  const drawFrameEnd = (
+    sink: StationGeometry,
+    { at, angle, kind, starts }: StationFrameCorner,
+    turn: number,
+    low: boolean,
+  ) => {
+    const [near, far] = beyondFrame(angle, stationFrameM(kind)),
+      span = [
+        low ? beyondFrame(angle, LOW_FRAME_M)[0] - 0.03 : near - 0.03,
+        far + 0.05,
+      ] as const,
+      [from, to] = starts ? span : ([-span[1], -span[0]] as const),
+      top = (low ? STATION_CUT_M : height) + 0.017;
+    const own = sink.at(at[0], at[1], 0, turn);
+    own.box("secondary", [from, 0.004, 0], [to, 0.196, top], { skip: "d" });
+    // Up to the corner only its back is left: the frame stands before it.
+    const [a, b] = starts ? [0, from] : [to, 0];
+    if (b - a > 0.01)
+      own.box("secondary", [a, 0.004, 0], [b, 0.008, top], { skip: "tdblr" });
+  };
   const drawSide = function* (
     side: StationSide,
     low: boolean,
@@ -851,48 +924,62 @@ export function* stationRoomSteps(
     collectLights: boolean,
   ): Generator<void, Drawn> {
     const solid = createStationGeometry(row, interiorSolidOpts),
-      clear = createStationGeometry(row),
-      across = Math.abs(Math.sin(side.turn)) > 0.5,
-      dx = across ? 0 : CORNER_M.along,
-      dy = across ? CORNER_M.along : 0,
-      up = across && low ? CORNER_M.up : 0;
-    for (const { from, length, wall } of side.walls) {
+      clear = createStationGeometry(row);
+    for (const part of stationSideParts(layout, side)) {
+      const { from, length, metres } = part,
+        { from: planned, wall, length: plannedM } = side.walls[part.wall]!,
+        /** What a wall that starts here has before it, metres along it. */
+        before = (from: StationPoint, length: number) => ({
+          length,
+          plain: flatOnWall(station, room, prints, side, from, length),
+          behind: behindFurniture(station, room, side, from, length),
+        });
       yield;
       if (wall.glass) {
-        pieces.windowWall(solid.at(from[0] + dx, from[1] + dy, up, side.turn), {
+        pieces.windowWall(solid.at(from[0], from[1], 0, side.turn), {
           length,
+          metres,
+          planned: { length: plannedM },
           height,
           low,
           outer: true,
           far,
-          ...look(from),
+          ...look(planned),
         });
         if (!low && !fromSpace)
           pieces.pane(
             clear.at(from[0], from[1], 0, side.turn).at(length / 2, 0),
-            { width: length, from: 0.95, to: height - 0.5 },
+            { width: length, from: 0.95, to: height - 0.5, metres },
           );
       } else if (worn && (wall.kind === "wall" || wall.kind === "hull"))
-        pieces.worn!.wall(solid.at(from[0] + dx, from[1] + dy, up, side.turn), {
+        pieces.worn!.wall(solid.at(from[0], from[1], 0, side.turn), {
           length,
+          metres,
           low,
           rock: room.mood!.wall === "rock",
           ribs: ribsOn(side, from, length),
-          seed: look(from).seed,
+          seed: look(planned).seed,
           far,
         });
       else if (wall.kind === "wall" || wall.kind === "hull")
-        pieces.wall(solid.at(from[0] + dx, from[1] + dy, up, side.turn), {
-          length,
+        pieces.wall(solid.at(from[0], from[1], 0, side.turn), {
+          ...before(from, length),
+          planned: before(planned, plannedM),
+          metres,
           height,
           low,
           outer: wall.kind === "hull",
-          plain: flatOnWall(station, room, prints, side, from, length),
-          behind: behindFurniture(station, room, side, from, length),
           far,
-          ...look(from),
+          ...look(planned),
         });
     }
+    if (wholeOnly)
+      for (const corner of layout.corners)
+        if (layout.sides[corner.sides.at(-1)!] === side)
+          drawPost(solid, corner, low, far);
+    for (const corner of layout.frameCorners)
+      if (layout.sides[corner.side] === side)
+        drawFrameEnd(solid, corner, side.turn, low);
     for (const { from, length, wall } of side.walls) {
       const cargo =
         !low &&
@@ -907,8 +994,8 @@ export function* stationRoomSteps(
       });
       yield;
     }
-    for (const { at, width, opening } of side.openings) {
-      const sink = solid.at(at[0] + dx, at[1] + dy, 0, side.turn),
+    for (const { at, width, opening, under } of side.openings) {
+      const sink = solid.at(at[0], at[1], 0, side.turn),
         top = STATION_OPENING_HEIGHT_M[opening.kind];
       pieces.opening(sink, {
         width,
@@ -917,6 +1004,7 @@ export function* stationRoomSteps(
         kind: opening.kind,
         low,
         far,
+        under,
       });
       // Both rooms draw the whole counter, as each may be seen without the
       // other; that of the second lies a little inside the first.
@@ -939,12 +1027,6 @@ export function* stationRoomSteps(
           to: top,
         });
     }
-    for (const corner of side.posts)
-      pieces.wallPost(solid.at(corner[0], corner[1], 0, side.turn), {
-        height,
-        low,
-        far,
-      });
     if (!low) {
       for (const { draw } of hung.get(side) ?? []) {
         draw(solid, clear, far);
@@ -977,6 +1059,40 @@ export function* stationRoomSteps(
       };
     };
   };
+  /** The post in a corner. It is as high as the higher one of its two walls, so it is no part
+   * of either. Both of its versions are small: all of it is one step, and so is finishing it. */
+  const drawCorner = (
+    { corner, sides }: { corner: StationCorner; sides: number[] },
+    far: boolean,
+    target: TransformNode,
+    collectLights: boolean,
+  ): (() => StationRoomView["corners"][number]) => {
+    const [full, low] = [false, true].map((low) => {
+      const solid = createStationGeometry(row, interiorSolidOpts);
+      drawPost(solid, corner, low, far);
+      if (!low && collectLights) lampsOf(solid);
+      return () => ({
+        meshes: finishSteps(
+          finish(
+            solid,
+            `${low ? "low" : "full"}:post:${corner.at.map((v) => v.toFixed(1)).join()}`,
+            "wall",
+            materials.solid,
+            target,
+            !low,
+          ),
+        ),
+        glow: glowOf(solid),
+      });
+    }) as [() => WallPart, () => WallPart];
+    return () => {
+      const [whole, cut] = [full(), low()];
+      return {
+        ...{ sides, full: whole.meshes, low: cut.meshes },
+        ...{ fullGlow: whole.glow, lowGlow: cut.glow },
+      };
+    };
+  };
   const activeSides = layout.sides.filter(
     (side) =>
       side.openings.length > 0 ||
@@ -988,6 +1104,13 @@ export function* stationRoomSteps(
             stationCargoBay(station, roomId, side, from)),
       ),
   );
+  const activeCorners = (wholeOnly ? [] : layout.corners).flatMap((corner) => {
+    const sides = corner.sides.flatMap((i) => {
+      const place = activeSides.indexOf(layout.sides[i]!);
+      return place < 0 ? [] : [place];
+    });
+    return sides.length ? [{ corner, sides }] : [];
+  });
   const batchOpts = {
     allowUnidentified: true,
     namePrefix: `station-room-batch:${roomId}`,
@@ -1000,6 +1123,7 @@ export function* stationRoomSteps(
     node: TransformNode;
     floorMeshes: Mesh[];
     sides: StationRoomView["sides"];
+    corners: StationRoomView["corners"];
     wallBatch?: InsetNativeBatches;
   };
   const makeSlotNode = (far: boolean) => {
@@ -1024,15 +1148,18 @@ export function* stationRoomSteps(
         node,
         drawSide(side, false, initialFar, initialSlotNode, true),
       ),
-      low:
-        fromSpace || lenses
-          ? undefined
-          : yield* pausing(
-              node,
-              drawSide(side, true, initialFar, initialSlotNode, true),
-            ),
+      low: wholeOnly
+        ? undefined
+        : yield* pausing(
+            node,
+            drawSide(side, true, initialFar, initialSlotNode, true),
+          ),
     });
   }
+  // A post is a hundred triangles: those of a room are one step.
+  const drawnCorners = activeCorners.map((corner) =>
+    drawCorner(corner, initialFar, initialSlotNode, true),
+  );
   yield* pausing(node, lampsOfSteps(base));
   const initialFloorMeshes = yield* pausing(
     node,
@@ -1044,7 +1171,8 @@ export function* stationRoomSteps(
     finish(glass, "furniture:glass", "effect", materials.clear),
   );
   const furnished = yield* furniture(),
-    initialSides: StationRoomView["sides"] = [];
+    initialSides: StationRoomView["sides"] = [],
+    initialCorners: StationRoomView["corners"] = [];
   const shade = fromSpace
     ? undefined
     : {
@@ -1062,23 +1190,35 @@ export function* stationRoomSteps(
       lowGlow: cut?.glow ?? new Float32Array(),
     });
   }
+  for (const finishCorner of drawnCorners) {
+    initialCorners.push(finishCorner());
+    if (initialCorners.length % 2 === 0) yield node;
+  }
   const makeWallBatch = (
     slotNode: TransformNode,
     slotSides: StationRoomView["sides"],
+    slotCorners: StationRoomView["corners"],
   ) =>
     insetNativeBatchSteps(
       scene,
       slotNode,
-      slotSides.flatMap(({ full, low }) => [...full, ...low]),
+      [...slotSides, ...slotCorners].flatMap(({ full, low }) => [
+        ...full,
+        ...low,
+      ]),
       batchOpts,
     );
   const initialSlot: StructureSlot = {
     node: initialSlotNode,
     floorMeshes: initialFloorMeshes,
     sides: initialSides,
+    corners: initialCorners,
     wallBatch: fromSpace
       ? undefined
-      : yield* pausing(node, makeWallBatch(initialSlotNode, initialSides)),
+      : yield* pausing(
+          node,
+          makeWallBatch(initialSlotNode, initialSides, initialCorners),
+        ),
   };
   let activeSlot: StructureSlot = initialSlot;
   let structureNear = !initialFar;
@@ -1113,11 +1253,17 @@ export function* stationRoomSteps(
         lowGlow: cut.glow,
       });
     }
+    const slotCorners: StationRoomView["corners"] = [];
+    for (const corner of activeCorners) {
+      slotCorners.push(drawCorner(corner, far, slotNode, false)());
+      if (slotCorners.length % 2 === 0) yield;
+    }
     return {
       node: slotNode,
       floorMeshes: slotFloorMeshes,
       sides: slotSides,
-      wallBatch: yield* makeWallBatch(slotNode, slotSides),
+      corners: slotCorners,
+      wallBatch: yield* makeWallBatch(slotNode, slotSides, slotCorners),
     };
   };
   const makeFloorBatch = (
@@ -1145,6 +1291,7 @@ export function* stationRoomSteps(
     node,
     furniture: furnished,
     sides: activeSlot.sides,
+    corners: activeSlot.corners,
     glow: glowOf(base),
     triangles,
     shade,
@@ -1168,16 +1315,13 @@ export function* stationRoomSteps(
         extra?.add();
         if (target !== prev) {
           // Mirror current wall-cut state onto the newly active structure slot.
-          prev.sides.forEach(({ low }, i) => {
-            const isLow = low.some((m) => m.isEnabled(false));
-            const nextSide = target.sides[i];
-            if (!nextSide) return;
-            for (const m of nextSide.full) m.setEnabled(!isLow);
-            for (const m of nextSide.low) m.setEnabled(isLow);
-          });
+          showStationWalls(target, (i) =>
+            prev.sides[i]?.low.some((m) => m.isEnabled(false)),
+          );
           activeSlot = target;
           structureNear = near;
           roomView.sides = target.sides;
+          roomView.corners = target.corners;
           target.node.setEnabled(true);
           prev.wallBatch?.dispose();
           prev.node.setEnabled(false);
