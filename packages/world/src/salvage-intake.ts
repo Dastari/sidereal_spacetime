@@ -797,6 +797,13 @@ export function advanceIntake(
           salvageId: id,
           endMicros: now,
         });
+        // Start refilling on the last free spot. Otherwise the next parcel
+        // has to reach the door before the hoist notices the full chamber.
+        if (
+          ctx.db.salvageDoor.key.find(keyOf(shipId, doorId)) &&
+          !floorPlace(ctx, b, chamber)
+        )
+          signalShipLogic(ctx, shipId, transfer.controllerId, "return_air");
         return "landed";
       }
       if (now - route.endMicros > micros(timeout())) return "drop";

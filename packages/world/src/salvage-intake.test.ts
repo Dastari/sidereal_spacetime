@@ -675,34 +675,36 @@ test.each([
           // A second pickup shares the open door, even on a single projector.
           w.stepWorldTicks(1);
           const [px, py] = shipToWorld(moving, [-60, 0]);
-          const second = harness.withReducerTx(alice.auth, (ctx) => {
-            layScrap(
-              ctx,
-              {
-                sourceId: "second",
-                systemId: pose.systemId,
-                x: px,
-                y: py,
-                sourceName: "Scrap",
-                theme: "",
-                debris: "hull:400",
-              },
-              { "iron-ingot": 1 },
-              24,
-            );
-            const other = [...ctx.db.salvageContainer.iter()].find(
-              (p) => p.sourceId === "second",
-            )!;
-            return other.id;
-          });
+          const scrap = (sourceId: string) =>
+            harness.withReducerTx(alice.auth, (ctx) => {
+              layScrap(
+                ctx,
+                {
+                  sourceId,
+                  systemId: pose.systemId,
+                  x: px,
+                  y: py,
+                  sourceName: "Scrap",
+                  theme: "",
+                  debris: "hull:400",
+                },
+                { "iron-ingot": 1 },
+                24,
+              );
+              const other = [...ctx.db.salvageContainer.iter()].find(
+                (p) => p.sourceId === sourceId,
+              )!;
+              return other.id;
+            });
+          const second = scrap("second");
           const hold = db.inventoryContainer.id.find("tractor-crate")!;
           const maxMassKg = harness.withReducerTx(alice.auth, (ctx) =>
             pileMassKg(ctx, first),
           );
           db.inventoryContainer.id.update({ ...hold, maxMassKg });
-          const take = () =>
+          const take = (id = second) =>
             harness.withReducerTx(alice.auth, (ctx) =>
-              world.collectSalvage(ctx, { shipId, salvageId: second }),
+              world.collectSalvage(ctx, { shipId, salvageId: id }),
             );
           expect(take).toThrow("Make room");
           expect(db.salvageContainer.id.find(second)?.shipId).toBe("");
@@ -716,6 +718,26 @@ test.each([
             true,
           );
           expect(door()).toBe(true);
+          if (delivery === "drive") {
+            for (const name of ["third", "fourth"]) {
+              w.stepWorldTicks(1);
+              take(scrap(name));
+              step(5);
+              expect(door()).toBe(true);
+              step(2);
+            }
+            expect(floor().map((r) => [r.x, r.y])).toEqual(
+              [5.5, 6.5, 7.5, 8.5].map((x) => [x, -10.4375]),
+            );
+            expect(lock()).toMatchObject({ phase: "pressurising" });
+            step(4);
+            step(6);
+            expect(floor()).toHaveLength(0);
+            expect([
+              ...db.inventoryItem.by_container.filter("tractor-crate"),
+            ]).toMatchObject([{ quantity: 5 }]);
+            return;
+          }
           // The pilot leaves. The hoist still has two loads to deliver.
           db.station.id.update({
             ...db.station.shipId.find(shipId)!,
