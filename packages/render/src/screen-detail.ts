@@ -5,7 +5,6 @@ import { qualityOf } from "./quality-presets";
  * it is equally small until the player zooms in.
  */
 import type { Scene } from "@babylonjs/core/scene";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { pointsOf, replacePoints } from "./compact-geometry";
@@ -32,6 +31,90 @@ export function dotsPerMetre(scene: Scene, distanceM: number) {
   );
 }
 
+type DetailWatch = {
+  mesh: Mesh;
+  change: (near: boolean) => void;
+  shown: () => boolean;
+  near: boolean | undefined;
+  active: boolean;
+};
+type SceneDetailHub = {
+  entries: DetailWatch[];
+  iterating: boolean;
+  needsCompact: boolean;
+  observer: ReturnType<
+    Scene["onBeforeActiveMeshesEvaluationObservable"]["add"]
+  >;
+};
+const detailHubs = new WeakMap<Scene, SceneDetailHub>();
+
+function sceneDetailHub(scene: Scene): SceneDetailHub {
+  let hub = detailHubs.get(scene);
+  if (hub) return hub;
+  const entries: DetailWatch[] = [];
+  const state: SceneDetailHub = {
+    entries,
+    iterating: false,
+    needsCompact: false,
+    observer: null as never,
+  };
+  state.observer = scene.onBeforeActiveMeshesEvaluationObservable.add(() => {
+    const camera = scene.activeCamera;
+    if (!camera || !entries.length) return;
+    const eye = camera.globalPosition;
+    const ex = eye.x,
+      ey = eye.y,
+      ez = eye.z;
+    const scale =
+      (qualityOf(scene).models * scene.getEngine().getRenderHeight()) /
+      (2 * Math.tan(camera.fov / 2));
+    state.iterating = true;
+    try {
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i]!;
+        if (!e.active || !e.shown()) continue;
+        const { centerWorld, extendSizeWorld } =
+          e.mesh.getBoundingInfo().boundingBox;
+        const dx = Math.max(
+          0,
+          Math.abs(ex - centerWorld.x) - extendSizeWorld.x,
+        );
+        const dy = Math.max(
+          0,
+          Math.abs(ey - centerWorld.y) - extendSizeWorld.y,
+        );
+        const dz = Math.max(
+          0,
+          Math.abs(ez - centerWorld.z) - extendSizeWorld.z,
+        );
+        const away = Math.max(0.1, Math.hypot(dx, dy, dz));
+        const now = showsNear(scale / away, e.near);
+        if (now === e.near) continue;
+        e.near = now;
+        e.change(now);
+      }
+    } finally {
+      state.iterating = false;
+      if (state.needsCompact) {
+        state.needsCompact = false;
+        let w = 0;
+        for (let i = 0; i < entries.length; i++) {
+          const e = entries[i]!;
+          if (e.active) entries[w++] = e;
+        }
+        entries.length = w;
+      }
+    }
+  });
+  hub = state;
+  detailHubs.set(scene, hub);
+  scene.onDisposeObservable.addOnce(() => {
+    entries.length = 0;
+    detailHubs.delete(scene);
+  });
+  return hub;
+}
+
 /** Asks before each picture; tells when the answer for the mesh changes. */
 export function watchDetail(
   scene: Scene,
@@ -39,26 +122,26 @@ export function watchDetail(
   change: (near: boolean) => void,
   shown = () => mesh.isEnabled(),
 ) {
-  let near: boolean | undefined;
-  const middle = new Vector3();
-  const watch = scene.onBeforeActiveMeshesEvaluationObservable.add(() => {
-    if (!shown() || !scene.activeCamera) return;
-    const { centerWorld, extendSizeWorld } = mesh.getBoundingInfo().boundingBox,
-      eye = scene.activeCamera.globalPosition;
-    // To the nearest place of its box, for one mesh can be a whole room.
-    middle.copyFrom(eye).subtractInPlace(centerWorld);
-    const away = Math.hypot(
-      ...(["x", "y", "z"] as const).map((k) =>
-        Math.max(0, Math.abs(middle[k]) - extendSizeWorld[k]),
-      ),
-    );
-    const now = showsNear(dotsPerMetre(scene, away), near);
-    if (now === near) return;
-    near = now;
-    change(now);
-  });
+  const hub = sceneDetailHub(scene);
+  const entry: DetailWatch = {
+    mesh,
+    change,
+    shown,
+    near: undefined,
+    active: true,
+  };
+  hub.entries.push(entry);
   mesh.onDisposeObservable.addOnce(() => {
-    scene.onBeforeActiveMeshesEvaluationObservable.remove(watch);
+    entry.active = false;
+    if (hub.iterating) {
+      hub.needsCompact = true;
+      return;
+    }
+    const idx = hub.entries.indexOf(entry);
+    if (idx >= 0) {
+      const last = hub.entries.pop()!;
+      if (idx < hub.entries.length) hub.entries[idx] = last;
+    }
   });
 }
 

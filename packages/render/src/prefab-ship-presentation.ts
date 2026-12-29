@@ -7,6 +7,7 @@ import { shipBatchesEnabled } from "./prefab-ship/ship-palette";
 import { playback } from "./orbital-motion";
 import { sessionTemplate } from "./orbital-session";
 import { shipSystems } from "./prefab-ship/orbital-systems";
+import type { SootPlace } from "./room-fire/soot";
 import { engineLight, usesShipStructure } from "./structure/switch";
 import { isWayfarerHullAccessProfile } from "@sidereal/content/hull-access-profile";
 import { readFurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
@@ -84,6 +85,8 @@ export interface PrefabShipViewHandle {
   /** Progressively compile shaders on inactive view banks without blocking startup or switches. */
   warmInactiveBank?(budget?: number): boolean;
   updateSystems(...state: Parameters<ReturnType<typeof shipSystems>>): boolean;
+  /** Surfaces that show a burnt room themselves (#2969). False when this ship has none. */
+  blacken?(places: readonly SootPlace[] | undefined): boolean;
   /** The same ship with other rooms known (#493), made out of view. `show` puts it in place within
    * one frame. `cabin` gives the new meshes the light of the rooms. Undefined: this ship has to
    * be built anew. */
@@ -706,19 +709,22 @@ export async function loadPrefabShipPresentation(
       for (const mesh of emissive) includeGlowMesh(mesh);
     };
     adapt();
-    // (#2969) The one material of the solid parts has few shaders. The one of a torn hull is made with them behind the
-    // loading screen, and when the ship is built again in play it waits for quiet.
+    // (#2969) The shaders of a torn hull in the one material of the solid parts. The loading screen does not wait for
+    // them: they are made in quiet pictures after it.
     const solid = view.root.getChildMeshes().filter(surfaceOf);
     if (solid.length) {
-      const torn = paintAhead(scene);
-      void torn.askEarly(
+      const torn = paintAhead(scene),
+        budget = shaderBudget(scene);
+      torn.ask(
         solid.map((mesh) => ({
           mesh,
           role: mesh.metadata.role,
           coloured: true,
         })),
       );
-      const turns = scene.onBeforeRenderObservable.add(() => torn.step());
+      const turns = scene.onBeforeRenderObservable.add(() => {
+        if (!budget.covered) torn.step();
+      });
       cleanups.push(() => {
         scene.onBeforeRenderObservable.remove(turns);
         torn.dispose();
@@ -812,6 +818,7 @@ export async function loadPrefabShipPresentation(
         if (!interior) shutters.update(controls.dark ?? 0);
         return changed;
       },
+      blacken: (places) => interior && systems.blacken(places, shipRoot),
       setCovers: (kinds) => covers.set(kinds),
       setWounds(text) {
         const whole = woundText === "";

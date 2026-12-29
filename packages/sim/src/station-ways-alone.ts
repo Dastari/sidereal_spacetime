@@ -14,13 +14,19 @@ export class StationWaysAlone {
   lifts = new Map<string, StationLiftState>();
   gates = new Map<string, StationGateState>();
   readonly ways;
-  readonly live: StationLive = {
-    door: (id) => this.doors.get(id),
-    lift: (id) => this.lifts.get(id),
-    gate: (id) => this.gates.get(id),
-  };
+  private liveRevision = 0;
+  readonly live: StationLive;
   constructor(readonly station: CompiledStation) {
     this.ways = stationWaysOf(station);
+    const self = this;
+    this.live = {
+      get revision() {
+        return self.liveRevision;
+      },
+      door: (id) => this.doors.get(id),
+      lift: (id) => this.lifts.get(id),
+      gate: (id) => this.gates.get(id),
+    };
   }
   /** What the server would send: a row for everything that is not at rest. */
   rows() {
@@ -76,6 +82,8 @@ export class StationWaysAlone {
       if (state) this.gates.set(id, state);
       else this.gates.delete(id);
     for (const [id, state] of changes.lifts) this.lifts.set(id, state);
+    if (changes.doors.size || changes.gates.size || changes.lifts.size)
+      this.liveRevision++;
     return changes;
   }
 }

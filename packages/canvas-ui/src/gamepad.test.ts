@@ -82,3 +82,49 @@ it("keeps grid directions spatial, bumpers sequential and alternate isolated", (
   expect(padKey("alternate", "popup", true)).toEqual({ code: "" });
   expect(padKey("alternate", "button", true)).toEqual({ code: "" });
 });
+
+it("runs onButtonChange at the start of a poll in which a button changed, before world guards", () => {
+  vi.stubGlobal("window", {
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  });
+  vi.stubGlobal("document", { hidden: false, hasFocus: () => true });
+  let pressed = false;
+  const pad = () => ({
+    connected: true,
+    mapping: "standard",
+    axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 16 }, (_, i) => ({
+      pressed: i === 0 && pressed,
+      value: i === 0 && pressed ? 1 : 0,
+    })),
+  });
+  vi.stubGlobal("navigator", { getGamepads: () => [pad()] });
+  const order: string[] = [];
+  const input = createPadInput(() => order.push("ui-cmd"), {
+    onButtonChange: () => order.push("pad-flush"),
+    world: () => ({
+      owns: () => {
+        order.push("world-owns-guard");
+        return true;
+      },
+      read: () => order.push("world-read"),
+      leave: () => {},
+    }),
+  });
+  // First idle poll sets baseline without firing onButtonChange.
+  input.poll();
+  expect(order).toEqual(["world-owns-guard", "world-read"]);
+
+  // Steady idle poll does not fire onButtonChange.
+  order.length = 0;
+  input.poll();
+  expect(order).toEqual(["world-owns-guard", "world-read"]);
+
+  // Button press fires onButtonChange BEFORE world.owns guard and world.read.
+  order.length = 0;
+  pressed = true;
+  input.poll();
+  expect(order).toEqual(["pad-flush", "world-owns-guard", "world-read"]);
+  input.dispose();
+});

@@ -548,6 +548,10 @@ export function* stationRoomSteps(
       if (!fromSpace) mesh.layerMask |= COVERED;
       mesh.receiveShadows = false;
       setMeshRole(mesh, role);
+      if (!fromSpace) {
+        mesh.computeWorldMatrix(true);
+        mesh.freezeWorldMatrix();
+      }
       yield;
     }
     return meshes;
@@ -1208,6 +1212,13 @@ export function* stationRoomSteps(
       ]),
       batchOpts,
     );
+  const freezeBatch = (batch: InsetNativeBatches | undefined) => {
+    if (fromSpace || !batch) return;
+    for (const mesh of batch.meshes) {
+      mesh.computeWorldMatrix(true);
+      mesh.freezeWorldMatrix();
+    }
+  };
   const initialSlot: StructureSlot = {
     node: initialSlotNode,
     floorMeshes: initialFloorMeshes,
@@ -1220,6 +1231,7 @@ export function* stationRoomSteps(
           makeWallBatch(initialSlotNode, initialSides, initialCorners),
         ),
   };
+  freezeBatch(initialSlot.wallBatch);
   let activeSlot: StructureSlot = initialSlot;
   let structureNear = !initialFar;
   const buildStructureSlot = function* (
@@ -1258,12 +1270,14 @@ export function* stationRoomSteps(
       slotCorners.push(drawCorner(corner, far, slotNode, false)());
       if (slotCorners.length % 2 === 0) yield;
     }
+    const wallBatch = yield* makeWallBatch(slotNode, slotSides, slotCorners);
+    freezeBatch(wallBatch);
     return {
       node: slotNode,
       floorMeshes: slotFloorMeshes,
       sides: slotSides,
       corners: slotCorners,
-      wallBatch: yield* makeWallBatch(slotNode, slotSides, slotCorners),
+      wallBatch,
     };
   };
   const makeFloorBatch = (
@@ -1282,6 +1296,7 @@ export function* stationRoomSteps(
   let floorBatch = fromSpace
     ? undefined
     : yield* pausing(node, makeFloorBatch(activeSlot, furnished.meshes()));
+  freezeBatch(floorBatch);
   node.onDisposeObservable.addOnce(() => {
     activeSlot.wallBatch?.dispose();
     floorBatch?.dispose();
@@ -1312,6 +1327,7 @@ export function* stationRoomSteps(
           floorBatch,
           extra && ((mesh) => extra.shown(mesh as Mesh)),
         );
+        freezeBatch(floorBatch);
         extra?.add();
         if (target !== prev) {
           // Mirror current wall-cut state onto the newly active structure slot.

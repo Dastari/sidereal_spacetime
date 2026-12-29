@@ -50,6 +50,8 @@ import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { dotsPerMetre } from "../screen-detail";
+import { registerSceneWatcher, sceneWatchDistance } from "../scene-watchers";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import "@babylonjs/loaders/glTF";
 import {
@@ -182,6 +184,45 @@ export function voxelCrewVariant(appearance: CrewAppearance): VoxelCrewVariant {
 
 /** Length of the bundle's `melee.shoot`. */
 const MELEE_CLIP_S = 25 / 24;
+
+/** Extra visibility checks (e.g. live remote security cameras) so off-screen people seen on a screen keep posing. */
+export type CrewCameraWatch = (
+  root: TransformNode,
+  worldPos: Vector3,
+) => boolean;
+export function registerCrewCameraWatch(
+  scene: Scene,
+  watch: CrewCameraWatch,
+): () => void {
+  return registerSceneWatcher(scene, {
+    active: () => true,
+    watchesAllShadows: false,
+    watchesPoint: (worldPos, _radiusM, root) => !!root && watch(root, worldPos),
+  });
+}
+
+/** Generous wake sphere around a person's centre (m) so arms, held items and cast shadows never pop at the viewport edge. */
+const CREW_WAKE_RADIUS_M = 3.5;
+/** Below this screen density (px/m) a still, non-combat person steps idle poses on alternating frames. */
+const CREW_FAR_DOTS_PER_M = 32;
+
+const crewWorldPosScratch = new Vector3();
+
+/**
+ * Returns `Infinity` when no active camera or registered watcher can see `root`;
+ * otherwise returns the nearest active camera distance in metres (or `0` when watched externally).
+ */
+function crewVisibleDistance(scene: Scene, root: TransformNode): number {
+  const world = root.computeWorldMatrix(true);
+  world.getTranslationToRef(crewWorldPosScratch);
+  crewWorldPosScratch.y += 0.9;
+  return sceneWatchDistance(
+    scene,
+    crewWorldPosScratch,
+    CREW_WAKE_RADIUS_M,
+    root,
+  );
+}
 
 /**
  * Presentation only: pinned crew-study v2 body, with source animations retargeted onto the
@@ -401,6 +442,12 @@ export async function createVoxelCrewVisual(
   let gripGuide: HandGuide | undefined, freeHandGuide: HandGuide | undefined;
   let jobGuide: ((side: "R" | "L") => ReturnType<HandGuide>) | undefined;
   const using = !options.mannequin ? createCrewUse(root, visual) : undefined;
+  const spineJoint = joints.get("spine");
+  const pelvisJoint = joints.get("pelvis");
+  const propR = joints.get("prop.R");
+  const propL = joints.get("prop.L");
+  const thighJoints = { L: joints.get("thigh.L"), R: joints.get("thigh.R") };
+  const shinJoints = { L: joints.get("shin.L"), R: joints.get("shin.R") };
   const armChain = (side: "L" | "R") => ({
     root: rigRoot,
     upper: joints.get("upper_arm." + side)!,
@@ -408,6 +455,40 @@ export async function createVoxelCrewVisual(
     end: joints.get("hand." + side)!,
     effector: joints.get("prop." + side)!,
   });
+  const cachedArmChains = {
+    L:
+      joints.get("upper_arm.L") &&
+      joints.get("forearm.L") &&
+      joints.get("hand.L") &&
+      joints.get("prop.L")
+        ? armChain("L")
+        : undefined,
+    R:
+      joints.get("upper_arm.R") &&
+      joints.get("forearm.R") &&
+      joints.get("hand.R") &&
+      joints.get("prop.R")
+        ? armChain("R")
+        : undefined,
+  };
+  const supportChain =
+    joints.get("upper_arm.L") && joints.get("forearm.L") && joints.get("hand.L")
+      ? {
+          root: rigRoot,
+          upper: joints.get("upper_arm.L")!,
+          lower: joints.get("forearm.L")!,
+          end: joints.get("hand.L")!,
+          effector: propL ?? joints.get("hand.L")!,
+        }
+      : undefined;
+  const lapInv = new Matrix();
+  const lapWorld = new Vector3();
+  const lapHip = new Vector3();
+  const lapKnee = new Vector3();
+  const seatInv = new Matrix();
+  const seatGoal = new Matrix();
+  const seatAt = new Vector3();
+  const seatWorld = new Vector3();
   const vaulting =
     !options.mannequin && legs.length === 2 && joints.has("prop.L")
       ? createCrewVault(
@@ -492,7 +573,7 @@ export async function createVoxelCrewVisual(
         ensureClip(clip)
           ?.targetedAnimations.find(
             (t) =>
-              t.target === joints.get("pelvis") &&
+              t.target === pelvisJoint &&
               t.animation.targetProperty === "rotationQuaternion",
           )
           ?.animation.getKeys()[0]?.value as Quaternion | undefined,
@@ -565,16 +646,9 @@ export async function createVoxelCrewVisual(
     if (!gripping) gripWeight = 0;
     gripping = false;
     supportError = 0;
-    if (!supportTarget || !joints.get("upper_arm.L")) return;
-    const chain = {
-      root: rigRoot,
-      upper: joints.get("upper_arm.L")!,
-      lower: joints.get("forearm.L")!,
-      end: joints.get("hand.L")!,
-      effector: joints.get("prop.L") ?? joints.get("hand.L")!,
-    };
-    const item = joints.get("prop.R");
-    const hand = joints.get("prop.L");
+    if (!supportTarget || !supportChain) return;
+    const item = propR;
+    const hand = propL;
     if (
       !item ||
       !hand ||
@@ -604,7 +678,7 @@ export async function createVoxelCrewVisual(
       item.getWorldMatrix(),
       gripBack,
     );
-    slideWithinReach(chain, gripGoal, gripBack.normalize(), GRIP_SLIDE);
+    slideWithinReach(supportChain, gripGoal, gripBack.normalize(), GRIP_SLIDE);
     // Keep authored motion as the starting point of a blend. Once settled,
     // skip the expensive solve when the baked grip is already on target.
     const current = rigWorld(hand);
@@ -617,42 +691,56 @@ export async function createVoxelCrewVisual(
       Matrix.DecomposeLerpToRef(current, gripGoal, gripWeight, gripScratch);
       gripGoal.copyFrom(gripScratch);
     }
-    supportError = solveTwoBone(chain, gripGoal) * modelScale;
+    supportError = solveTwoBone(supportChain, gripGoal) * modelScale;
   }
-  /** Lead a hand towards something that moves by itself. */
-  function leadHand(side: "R" | "L", guide: HandGuide | undefined) {
-    const led = guide?.();
-    const upper = joints.get("upper_arm." + side),
-      lower = joints.get("forearm." + side),
-      end = joints.get("hand." + side),
-      effector = joints.get("prop." + side);
-    if (!led || led.weight <= 0 || !upper || !lower || !end || !effector)
-      return;
+  /** Lead a hand towards a resolved world target without allocating closures or chains. */
+  function leadHandTo(
+    side: "R" | "L",
+    led: { goal: Matrix; weight: number } | undefined,
+  ) {
+    const chain = cachedArmChains[side];
+    if (!led || led.weight <= 0 || !chain) return;
     if (led.weight < 1)
       Matrix.DecomposeLerpToRef(
-        rigWorld(effector),
+        rigWorld(chain.effector),
         led.goal,
         led.weight,
         gripScratch,
       );
     else gripScratch.copyFrom(led.goal);
-    solveTwoBone({ root: rigRoot, upper, lower, end, effector }, gripScratch);
+    solveTwoBone(chain, gripScratch, true, undefined, false);
+  }
+  /** Lead a hand towards something that moves by itself. */
+  function leadHand(side: "R" | "L", guide: HandGuide | undefined) {
+    if (!guide) return;
+    leadHandTo(side, guide());
   }
   /** A hand on its own thigh while sitting. */
   function onLap(side: "R" | "L") {
-    const hip = joints.get("thigh." + side),
-      knee = joints.get("shin." + side);
+    const hip = thighJoints[side],
+      knee = shinJoints[side];
     if (!using?.sitting || !hip || !knee) return;
-    const inverse = rigWorld(root).clone().invert();
-    const at = (joint: TransformNode) =>
-      Vector3.TransformCoordinates(rigWorld(joint).getTranslation(), inverse);
-    return using.lap(side, at(hip), at(knee));
+    rigWorld(root).invertToRef(lapInv);
+    rigWorld(hip).getTranslationToRef(lapWorld);
+    Vector3.TransformCoordinatesToRef(lapWorld, lapInv, lapHip);
+    rigWorld(knee).getTranslationToRef(lapWorld);
+    Vector3.TransformCoordinatesToRef(lapWorld, lapInv, lapKnee);
+    return using.lap(side, lapHip, lapKnee);
   }
   // A display has no frame callbacks, including procedural sway, IK and blinking.
   const animationScene = options.mannequin ? undefined : scene;
   // Pause owned clip tracks and skip frame observers while hidden (e.g. flight view),
-  // waking synchronously before the first visible animation pass (#766).
+  // outside all cameras/screens (when cullable), or on distant alternating hold frames (#766).
   let sleeping = false;
+  let cullable = false;
+  let culled = false;
+  let heldFrame = false;
+  let heldDt = 0;
+  let heldFaceDt = 0;
+  let culledDt = 0;
+  let oneShotCulledS = 0;
+  let posedOnce = false;
+  let activeClipsCache: string[] | undefined;
   const sleepTracks = () => {
     if (sleeping) return;
     sleeping = true;
@@ -668,12 +756,54 @@ export async function createVoxelCrewVisual(
       if (t.group.isStarted && !t.group.isPlaying) t.group.restart();
     }
   };
+  const advanceTracksBy = (deltaS: number) => {
+    if (deltaS <= 0 || lastMotion.reducedMotion) return;
+    const scale = scene.animationTimeScale ?? 1;
+    for (const t of tracks.values()) {
+      const g = t.group;
+      const span = g.to - g.from;
+      if (span <= 0) continue;
+      const fps = g.targetedAnimations[0]?.animation.framePerSecond ?? 60;
+      const cur = g.animatables[0]?.masterFrame ?? g.from;
+      const step = deltaS * fps * g.speedRatio * scale;
+      const next = g.loopAnimation
+        ? g.from + ((((cur - g.from + step) % span) + span) % span)
+        : Math.min(g.to, cur + step);
+      g.goToFrame(next);
+    }
+  };
+  const advanceCulledOneShot = (rawS: number) => {
+    if (!oneShot) {
+      oneShotCulledS = 0;
+      return;
+    }
+    const g = oneShot.group;
+    const fps = g.targetedAnimations[0]?.animation.framePerSecond ?? 60;
+    const cur = g.animatables[0]?.masterFrame ?? g.from;
+    const remS = Math.max(
+      0,
+      (g.to - cur) / Math.max(1e-3, fps * oneShot.speed),
+    );
+    oneShotCulledS += rawS;
+    if (oneShotCulledS >= remS) {
+      oneShot = undefined;
+      oneShotCulledS = 0;
+      apply(lastMotion);
+    }
+  };
   const enabledObserver = animationScene
     ? root.onEnabledStateChangedObservable.add((enabled) => {
         if (!disposed) loaded?.show(enabled && root.isEnabled());
         if (disposed || operatorPose?.frozen) return;
-        if (!enabled) sleepTracks();
-        else if (root.isEnabled()) wakeTracks();
+        if (!enabled) {
+          culled = false;
+          heldFrame = false;
+          heldDt = 0;
+          heldFaceDt = 0;
+          culledDt = 0;
+          oneShotCulledS = 0;
+          sleepTracks();
+        } else if (root.isEnabled() && !culled && !heldFrame) wakeTracks();
       })
     : undefined;
   const onFoot = (m: VoxelCrewMotion) =>
@@ -693,90 +823,229 @@ export async function createVoxelCrewVisual(
   const trimGait =
     stride &&
     skipCoveredGaitTracks(new URLSearchParams(globalThis.location?.search));
+  type ConstantChannel = {
+    index: number;
+    target: TransformNode;
+    prop: "position" | "rotationQuaternion";
+    value: Vector3 | Quaternion;
+  };
+  const constantChannelCache = new WeakMap<AnimationGroup, ConstantChannel[]>();
+  const constantChannelsOf = (group: AnimationGroup): ConstantChannel[] => {
+    let cached = constantChannelCache.get(group);
+    if (cached) return cached;
+    cached = [];
+    const tas = group.targetedAnimations;
+    for (let i = 1; i < tas.length; i++) {
+      const { target, animation } = tas[i]!;
+      const prop = animation.targetProperty;
+      if (prop !== "rotationQuaternion" && prop !== "position") continue;
+      if (!(target instanceof TransformNode)) continue;
+      const keys = animation.getKeys();
+      if (keys.length === 0) continue;
+      const first = keys[0]!.value;
+      if (!first) continue;
+      let constant = true;
+      if (prop === "rotationQuaternion") {
+        const fq = first as Quaternion;
+        for (let k = 1; k < keys.length; k++) {
+          const q = keys[k]!.value as Quaternion;
+          if (q.x !== fq.x || q.y !== fq.y || q.z !== fq.z || q.w !== fq.w) {
+            constant = false;
+            break;
+          }
+        }
+        if (constant)
+          cached.push({ index: i, target, prop, value: fq.clone() });
+      } else {
+        const fv = first as Vector3;
+        for (let k = 1; k < keys.length; k++) {
+          const v = keys[k]!.value as Vector3;
+          if (v.x !== fv.x || v.y !== fv.y || v.z !== fv.z) {
+            constant = false;
+            break;
+          }
+        }
+        if (constant)
+          cached.push({ index: i, target, prop, value: fv.clone() });
+      }
+    }
+    constantChannelCache.set(group, cached);
+    return cached;
+  };
   let covered: Track | undefined;
+  let coveredGait = false;
+  let coveredConstants: ConstantChannel[] | undefined;
+  const restoreCoveredConstants = () => {
+    if (!coveredConstants) return;
+    for (let i = 0; i < coveredConstants.length; i++) {
+      const ch = coveredConstants[i]!;
+      if (ch.prop === "rotationQuaternion") {
+        const v = ch.value as Quaternion;
+        const cur = ch.target.rotationQuaternion;
+        if (!cur) ch.target.rotationQuaternion = v.clone();
+        else if (
+          cur.x !== v.x ||
+          cur.y !== v.y ||
+          cur.z !== v.z ||
+          cur.w !== v.w
+        )
+          ch.target.rotationQuaternion = cur.copyFrom(v);
+      } else {
+        const v = ch.value as Vector3;
+        const cur = ch.target.position;
+        if (cur.x !== v.x || cur.y !== v.y || cur.z !== v.z) cur.copyFrom(v);
+      }
+    }
+  };
   const sampleGait = (m: VoxelCrewMotion) => {
-    if (!gaitSet) return;
-    const settled =
+    const singleSettled =
       tracks.size === 1 &&
       blendElapsed >= blendDuration &&
-      layers &&
-      "full" in layers &&
       !oneShot &&
-      (layers.full === "idle" ||
-        layers.full === "walk" ||
-        layers.full === "run");
-    const alone =
-      settled &&
-      onFoot(m) &&
       !operatorPose &&
-      !inUse(m) &&
-      !using?.sitting &&
-      !using?.rising &&
       !m.reducedMotion &&
       m.asideS === undefined
         ? tracks.get(lastKey)
         : undefined;
     const next =
-      alone?.weight === 1 && alone.group.isPlaying ? alone : undefined;
-    if (covered === next) return;
+      singleSettled?.weight === 1 &&
+      singleSettled.group.isPlaying &&
+      singleSettled.group.loopAnimation
+        ? singleSettled
+        : undefined;
+    const wantGait =
+      !!trimGait &&
+      !!gaitSet &&
+      !!next &&
+      !!layers &&
+      "full" in layers &&
+      !oneShot &&
+      (layers.full === "idle" ||
+        layers.full === "walk" ||
+        layers.full === "run") &&
+      onFoot(m) &&
+      !inUse(m) &&
+      !using?.sitting &&
+      !using?.rising;
+    if (covered === next && coveredGait === wantGait) return;
     if (covered) covered.group.setWeightForAllAnimatables(covered.weight);
     covered = next;
+    coveredGait = wantGait;
+    coveredConstants = undefined;
     if (!next) return;
     const { animatables, targetedAnimations } = next.group;
+    if (animatables.length <= 1) return;
+    const master = animatables[0]!;
     // Babylon skips evaluation after two zero-weight samples. Synchronise
     // with the first channel so speed changes still land on the same frame
     // when the next blend brings back the full clip.
-    for (let i = 1; i < animatables.length; i++) {
-      const { target, animation } = targetedAnimations[i];
-      if (
-        animation.targetProperty !== "rotationQuaternion" ||
-        target === joints.get("pelvis") ||
-        !gaitSet.joints.includes(target.name) ||
-        joints.get(target.name) !== target
-      )
-        continue;
-      const channel = animatables[i];
-      if (channel.syncRoot !== animatables[0]) channel.syncWith(animatables[0]);
-      channel.weight = 0;
+    if (wantGait && gaitSet) {
+      for (let i = 1; i < animatables.length; i++) {
+        const { target, animation } = targetedAnimations[i]!;
+        if (
+          animation.targetProperty !== "rotationQuaternion" ||
+          target === pelvisJoint ||
+          !gaitSet.joints.includes(target.name) ||
+          joints.get(target.name) !== target
+        )
+          continue;
+        const channel = animatables[i]!;
+        if (channel.syncRoot !== master) channel.syncWith(master);
+        channel.weight = 0;
+      }
     }
+    const constants = constantChannelsOf(next.group);
+    if (constants.length > 0) {
+      coveredConstants = constants;
+      for (let i = 0; i < constants.length; i++) {
+        const channel = animatables[constants[i]!.index];
+        if (!channel || channel.weight === 0) continue;
+        if (channel.syncRoot !== master) channel.syncWith(master);
+        channel.weight = 0;
+      }
+    }
+  };
+  const restoreBeforeAnimate = () => {
+    heldMotion?.restore();
+    slingArms?.restore();
+    flinch?.restore();
+    afloat?.restore();
+    if (spineJoint && seatSpineOriginal)
+      spineJoint.rotationQuaternion = seatSpineOriginal;
+    seatSpineOriginal = undefined;
+    hairMotion?.restore();
+    gaze?.restore();
+    flightNeck?.restore();
+    followThrough?.restore();
+    stride?.restore();
+    if (trimGait) sampleGait(lastMotion);
   };
   const seatResetObserver = animationScene?.onBeforeAnimationsObservable.add(
     () => {
       if (operatorPose?.frozen) return;
       if (!root.isEnabled()) {
+        culled = false;
+        heldFrame = false;
+        heldDt = 0;
+        heldFaceDt = 0;
+        culledDt = 0;
+        oneShotCulledS = 0;
         sleepTracks();
         return;
       }
+      if (cullable) {
+        const dist = crewVisibleDistance(scene, root);
+        if (dist === Infinity) {
+          const rawS = scene.getEngine().getDeltaTime() / 1000;
+          culled = true;
+          heldFrame = false;
+          heldDt = 0;
+          culledDt += rawS;
+          heldFaceDt += rawS;
+          advanceCulledOneShot(rawS);
+          sleepTracks();
+          return;
+        }
+        culled = false;
+        const canHold =
+          posedOnce &&
+          dist > 0 &&
+          culledDt === 0 &&
+          dotsPerMetre(scene, dist) < CREW_FAR_DOTS_PER_M &&
+          !lastMotion.moving &&
+          !lastMotion.combat &&
+          !lastMotion.reducedMotion &&
+          !lastMotion.vault &&
+          !lastMotion.climbing &&
+          !lastMotion.eva &&
+          !oneShot &&
+          blendElapsed >= blendDuration;
+        if (canHold && ((scene.getFrameId() + root.uniqueId) & 1) === 1) {
+          const rawS = scene.getEngine().getDeltaTime() / 1000;
+          heldFrame = true;
+          heldDt += rawS;
+          heldFaceDt += rawS;
+          sleepTracks();
+          return;
+        }
+        heldFrame = false;
+      }
       if (sleeping) wakeTracks();
-      heldMotion?.restore();
-      slingArms?.restore();
-      flinch?.restore();
-      afloat?.restore();
-      const spine = joints.get("spine");
-      if (spine && seatSpineOriginal)
-        spine.rotationQuaternion = seatSpineOriginal;
-      seatSpineOriginal = undefined;
-      hairMotion?.restore();
-      gaze?.restore();
-      flightNeck?.restore();
-      followThrough?.restore();
-      stride?.restore();
-      if (trimGait) sampleGait(lastMotion);
+      if (culledDt > 0) {
+        advanceTracksBy(culledDt);
+        culledDt = 0;
+        oneShotCulledS = 0;
+      } else if (heldDt > 0) {
+        // Carry skipped alternating-frame time forward so idle clips play at 100% speed.
+        advanceTracksBy(heldDt);
+      }
+      restoreBeforeAnimate();
     },
   );
-  const ikObserver = animationScene?.onAfterAnimationsObservable.add(() => {
-    if (operatorPose?.frozen) {
-      for (const [node, saved] of operatorPose.frozen) {
-        node.position.copyFrom(saved.position);
-        node.scaling.copyFrom(saved.scaling);
-        node.rotation.copyFrom(saved.rotation);
-        node.rotationQuaternion = saved.quaternion?.clone() ?? null;
-      }
-      return;
-    }
-    if (sleeping || !root.isEnabled()) return;
+  const runPostAnimatePass = (frameS: number) => {
+    if (trimGait) restoreCoveredConstants();
+    posedOnce = true;
     const m = lastMotion;
-    const frameS = scene.getEngine().getDeltaTime() / 1000;
     using?.set(inUse(m), !!m.moving);
     using?.step(frameS, !!m.reducedMotion);
     const onDeck = onFoot(m);
@@ -786,10 +1055,10 @@ export async function createVoxelCrewVisual(
       stride.pose(readStride(m, frameS, onDeck || underVault(m.vault)));
       strideInput.onDeck &&= onDeck;
     }
-    hairMotion?.update(m, scene.getEngine().getDeltaTime() / 1000);
+    hairMotion?.update(m, frameS);
     followThrough?.update(
       m,
-      scene.getEngine().getDeltaTime() / 1000,
+      frameS,
       !gaze && !!layers && "full" in layers && layers.full === "idle",
       oneShot?.layer === "full",
       stride?.ownsUpper ? 0 : tracks.get("run|full")?.weight,
@@ -824,65 +1093,87 @@ export async function createVoxelCrewVisual(
             : 0,
       });
     if (m.seated && seatContact && !m.dead) {
-      const spine = joints.get("spine");
-      if (spine && seatContact.lean) {
+      if (spineJoint && seatContact.lean) {
         seatSpineOriginal =
-          spine.rotationQuaternion?.clone() ??
-          Quaternion.FromEulerVector(spine.rotation);
-        leanSeatSpine(visual, spine, seatContact.lean);
+          spineJoint.rotationQuaternion?.clone() ??
+          Quaternion.FromEulerVector(spineJoint.rotation);
+        leanSeatSpine(visual, spineJoint, seatContact.lean);
       }
-      const inverse = rigWorld(root).clone().invert();
+      rigWorld(root).invertToRef(seatInv);
+      const rootWorld = root.getWorldMatrix();
       for (const leg of legs) {
-        const goal = rigWorld(leg.end).clone();
-        const at = Vector3.TransformCoordinates(goal.getTranslation(), inverse);
-        at.y =
+        seatGoal.copyFrom(rigWorld(leg.end));
+        seatGoal.getTranslationToRef(seatWorld);
+        Vector3.TransformCoordinatesToRef(seatWorld, seatInv, seatAt);
+        seatAt.y =
           VOXEL_CREW_ANKLE_HEIGHT_M * modelScale +
           seatContact.footSupport -
           seatContact.lift;
         if (seatContact.footForward !== undefined)
-          at.z = -seatContact.footForward;
-        goal.setTranslation(
-          Vector3.TransformCoordinates(at, root.getWorldMatrix()),
-        );
-        solveTwoBone(leg, goal);
+          seatAt.z = -seatContact.footForward;
+        Vector3.TransformCoordinatesToRef(seatAt, rootWorld, seatWorld);
+        seatGoal.setTranslation(seatWorld);
+        solveTwoBone(leg, seatGoal, true, undefined, false);
       }
     }
     if (using?.bend) {
-      const spine = joints.get("spine");
-      if (spine) {
+      if (spineJoint) {
         seatSpineOriginal =
-          spine.rotationQuaternion?.clone() ??
-          Quaternion.FromEulerVector(spine.rotation);
-        leanSeatSpine(visual, spine, -using.bend);
+          spineJoint.rotationQuaternion?.clone() ??
+          Quaternion.FromEulerVector(spineJoint.rotation);
+        leanSeatSpine(visual, spineJoint, -using.bend);
       }
     }
     if (using?.sitting && !m.moving) {
-      const inverse = rigWorld(root).clone().invert();
+      rigWorld(root).invertToRef(seatInv);
+      const rootWorld = root.getWorldMatrix();
       for (const leg of legs) {
-        const goal = rigWorld(leg.end).clone();
-        const at = Vector3.TransformCoordinates(goal.getTranslation(), inverse);
-        const to = using.foot(at.x, at.z);
+        seatGoal.copyFrom(rigWorld(leg.end));
+        seatGoal.getTranslationToRef(seatWorld);
+        Vector3.TransformCoordinatesToRef(seatWorld, seatInv, seatAt);
+        const to = using.foot(seatAt.x, seatAt.z);
         if (!to) continue;
         const sole = VOXEL_CREW_ANKLE_HEIGHT_M * modelScale;
-        const bones = [leg.upper, leg.lower, leg.end],
-          own = bones.map((b) => b.rotationQuaternion?.clone());
+        const blend = to.hold < 1;
+        const ownUpper = blend
+          ? leg.upper.rotationQuaternion?.clone()
+          : undefined;
+        const ownLower = blend
+          ? leg.lower.rotationQuaternion?.clone()
+          : undefined;
+        const ownEnd = blend ? leg.end.rotationQuaternion?.clone() : undefined;
         // The step the clip takes on the way down stays; the seat's own height does not lift it.
-        at.y = Math.max(sole, at.y - using.lift);
-        at.y += (sole + to.y - at.y) * to.weight;
-        at.x += (to.x - at.x) * to.weight;
-        at.z += (to.z - at.z) * to.weight;
-        goal.setTranslation(
-          Vector3.TransformCoordinates(at, root.getWorldMatrix()),
-        );
-        solveTwoBone(leg, goal);
+        seatAt.y = Math.max(sole, seatAt.y - using.lift);
+        seatAt.y += (sole + to.y - seatAt.y) * to.weight;
+        seatAt.x += (to.x - seatAt.x) * to.weight;
+        seatAt.z += (to.z - seatAt.z) * to.weight;
+        Vector3.TransformCoordinatesToRef(seatAt, rootWorld, seatWorld);
+        seatGoal.setTranslation(seatWorld);
+        solveTwoBone(leg, seatGoal, true, undefined, false);
         // Mixed as turns of the bones: a knee would flip on the way to a leg that lies flat.
-        if (to.hold < 1)
-          bones.forEach((bone, i) => {
-            const from = own[i],
-              solved = bone.rotationQuaternion;
-            if (from && solved)
-              Quaternion.SlerpToRef(from, solved, to.hold, solved);
-          });
+        if (blend) {
+          if (ownUpper && leg.upper.rotationQuaternion)
+            Quaternion.SlerpToRef(
+              ownUpper,
+              leg.upper.rotationQuaternion,
+              to.hold,
+              leg.upper.rotationQuaternion,
+            );
+          if (ownLower && leg.lower.rotationQuaternion)
+            Quaternion.SlerpToRef(
+              ownLower,
+              leg.lower.rotationQuaternion,
+              to.hold,
+              leg.lower.rotationQuaternion,
+            );
+          if (ownEnd && leg.end.rotationQuaternion)
+            Quaternion.SlerpToRef(
+              ownEnd,
+              leg.end.rotationQuaternion,
+              to.hold,
+              leg.end.rotationQuaternion,
+            );
+        }
       }
     }
     if (stride && !m.reducedMotion) {
@@ -901,14 +1192,11 @@ export async function createVoxelCrewVisual(
     }
     const work = atWork(m) ?? selfWork(m);
     const leans = Math.max(working?.lean ?? 0, loaded?.lean ?? 0);
-    if (leans && !seatSpineOriginal) {
-      const spine = joints.get("spine");
-      if (spine) {
-        seatSpineOriginal =
-          spine.rotationQuaternion?.clone() ??
-          Quaternion.FromEulerVector(spine.rotation);
-        leanSeatSpine(visual, spine, -leans);
-      }
+    if (leans && !seatSpineOriginal && spineJoint) {
+      seatSpineOriginal =
+        spineJoint.rotationQuaternion?.clone() ??
+        Quaternion.FromEulerVector(spineJoint.rotation);
+      leanSeatSpine(visual, spineJoint, -leans);
     }
     afloat?.step(
       frameS,
@@ -923,13 +1211,7 @@ export async function createVoxelCrewVisual(
       onDeck && !m.reducedMotion ? slungRoom : undefined,
       frameS,
     );
-    heldMotion?.update(
-      m,
-      poseClass(m),
-      gripClip,
-      scene.getEngine().getDeltaTime() / 1000,
-      gripDriver?.group,
-    );
+    heldMotion?.update(m, poseClass(m), gripClip, frameS, gripDriver?.group);
     placeSupportHand();
     leadHand("R", gripGuide);
     leadHand("L", freeHandGuide);
@@ -943,8 +1225,8 @@ export async function createVoxelCrewVisual(
     }
     if (using) {
       const busy = !!poseClass(m);
-      leadHand("R", () => using.guide("R", busy) ?? onLap("R"));
-      leadHand("L", () => using.guide("L", busy) ?? onLap("L"));
+      leadHandTo("R", using.guide("R", busy) ?? onLap("R"));
+      leadHandTo("L", using.guide("L", busy) ?? onLap("L"));
     }
     if (working && (work || working.busy)) {
       const holds = !!poseClass(m),
@@ -962,8 +1244,8 @@ export async function createVoxelCrewVisual(
         !!m.reducedMotion,
         !!m.eva,
       );
-      leadHand("R", () => working.guide("R"));
-      leadHand("L", () => working.guide("L"));
+      leadHandTo("R", working.guide("R"));
+      leadHandTo("L", working.guide("L"));
     }
     const hold = work || oneShot ? undefined : holdsOn(m);
     if (spaceHands && (hold || spaceHands.busy)) {
@@ -973,12 +1255,13 @@ export async function createVoxelCrewVisual(
         m.secondaryHandOccupied ? "R" : poseClass(m) ? "L" : undefined,
         !!m.reducedMotion,
       );
-      leadHand("R", () => spaceHands.guide("R"));
-      leadHand("L", () => spaceHands.guide("L"));
+      leadHandTo("R", spaceHands.guide("R"));
+      leadHandTo("L", spaceHands.guide("L"));
     }
-    if (jobGuide)
-      for (const side of ["R", "L"] as const)
-        leadHand(side, () => jobGuide!(side));
+    if (jobGuide) {
+      leadHandTo("R", jobGuide("R"));
+      leadHandTo("L", jobGuide("L"));
+    }
     loaded?.step(frameS, m.load, {
       outside: !!m.eva,
       falls:
@@ -989,8 +1272,8 @@ export async function createVoxelCrewVisual(
       oneHand: !!poseClass(m),
     });
     if (loaded?.busy) {
-      leadHand("R", () => loaded.guide("R"));
-      leadHand("L", () => loaded.guide("L"));
+      leadHandTo("R", loaded.guide("R"));
+      leadHandTo("L", loaded.guide("L"));
     }
     limpArms?.step(
       frameS,
@@ -999,6 +1282,22 @@ export async function createVoxelCrewVisual(
     );
     heldMotion?.finish(frameS);
     working?.follow();
+  };
+  const ikObserver = animationScene?.onAfterAnimationsObservable.add(() => {
+    if (operatorPose?.frozen) {
+      for (const [node, saved] of operatorPose.frozen) {
+        node.position.copyFrom(saved.position);
+        node.scaling.copyFrom(saved.scaling);
+        node.rotation.copyFrom(saved.rotation);
+        node.rotationQuaternion = saved.quaternion?.clone() ?? null;
+      }
+      return;
+    }
+    if (sleeping || culled || heldFrame || !root.isEnabled()) return;
+    const rawS = scene.getEngine().getDeltaTime() / 1000;
+    const frameS = heldDt > 0 ? Math.min(0.1, rawS + heldDt) : rawS;
+    heldDt = 0;
+    runPostAnimatePass(frameS);
   });
   /**
    * Attach a part container exported with a copy of crew_rig (rigid per-bone skin): its skeleton
@@ -1146,7 +1445,7 @@ export async function createVoxelCrewVisual(
       }
       // Babylon ignores start() on a paused group. Resume the same track
       // when leaving reduced motion, even if the pose signature is unchanged.
-      const visible = root.isEnabled();
+      const visible = root.isEnabled() && !culled && !heldFrame;
       if (!still && visible && g.isStarted && !g.isPlaying) g.restart();
       // Non-looping base clips (death) play once and hold; loops restart if something stopped them.
       if (
@@ -1194,7 +1493,7 @@ export async function createVoxelCrewVisual(
       } else if (reducedMotion) {
         g.goToFrame(g.from);
         g.pause();
-      } else if (!root.isEnabled()) {
+      } else if (!visible) {
         sleeping = true;
         g.pause();
       }
@@ -1206,6 +1505,7 @@ export async function createVoxelCrewVisual(
       }
       return;
     }
+    activeClipsCache = undefined;
     const next = wanted.map((w) => w.clip).join("+");
     blendDuration =
       still || !lastKey ? 0 : voxelCrewBlendDuration(lastKey, next);
@@ -1261,22 +1561,41 @@ export async function createVoxelCrewVisual(
       if (t.weight <= 0.0001 && t.target === 0) {
         t.group.stop();
         tracks.delete(key);
+        activeClipsCache = undefined;
       }
     }
   };
   const blendObserver = animationScene?.onBeforeRenderObservable.add(() => {
-    if (operatorPose?.frozen) return;
-    if (blendElapsed >= blendDuration) return;
-    if (!root.isEnabled()) return;
-    // Keep pace with the clips, which advance by wall time: with the old 0.1 s cap, a slow frame
-    // let a short hold clip (death) finish while still fading in and freeze the body in a partial
-    // blend instead of the held final pose.
-    const frameMs = Math.max(
-      scene.getEngine().getDeltaTime(),
-      (scene.deltaTime ?? 0) * (scene.animationTimeScale ?? 1),
-    );
-    blendElapsed += Math.min(Scene.MaxDeltaTime, frameMs) / 1000;
-    applyBlend(blendProgress(blendElapsed, blendDuration));
+    if (operatorPose?.frozen || !root.isEnabled()) return;
+    if (blendElapsed < blendDuration) {
+      // Keep pace with wall time even while culled off-camera so completed
+      // blends settle cleanly and never replay when turned toward.
+      const frameMs = Math.max(
+        scene.getEngine().getDeltaTime(),
+        (scene.deltaTime ?? 0) * (scene.animationTimeScale ?? 1),
+      );
+      blendElapsed += Math.min(Scene.MaxDeltaTime, frameMs) / 1000;
+      applyBlend(blendProgress(blendElapsed, blendDuration));
+    }
+    // Re-check after camera.update() so a quick turn (ArcRotateCamera inertia,
+    // FreeCamera cameraRotation, mouse-guided flight) wakes and poses the body
+    // synchronously on THIS frame before anything is drawn.
+    if (cullable && culled) {
+      const dist = crewVisibleDistance(scene, root);
+      if (dist < Infinity) {
+        const rawS = scene.getEngine().getDeltaTime() / 1000;
+        const skipS = culledDt + heldDt;
+        culled = false;
+        heldFrame = false;
+        culledDt = 0;
+        heldDt = 0;
+        oneShotCulledS = 0;
+        wakeTracks();
+        restoreBeforeAnimate();
+        advanceTracksBy(rawS + skipS);
+        runPostAnimatePass(Math.min(0.1, rawS + skipS));
+      }
+    }
   });
 
   // ------------------------------------------------------------------ state
@@ -1375,8 +1694,17 @@ export async function createVoxelCrewVisual(
   };
   // face: the driving clip's expression track each frame, plus the blink timer
   const faceObserver = animationScene?.onBeforeRenderObservable.add(() => {
-    if (operatorPose?.frozen || !root.isEnabled()) return;
-    const dt = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
+    if (
+      operatorPose?.frozen ||
+      sleeping ||
+      culled ||
+      heldFrame ||
+      !root.isEnabled()
+    )
+      return;
+    const rawDt = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
+    const dt = Math.min(0.25, rawDt + heldFaceDt);
+    heldFaceDt = 0;
     const driver =
       oneShot?.clip ??
       (layers ? ("full" in layers ? layers.full : layers.upper) : undefined);
@@ -1386,9 +1714,22 @@ export async function createVoxelCrewVisual(
       const authoredFrame =
         ((frame - (g?.from ?? 0)) * 24) /
         (g?.targetedAnimations[0]?.animation.framePerSecond ?? 60);
-      const expression = CREW_STUDY.clips[driver]?.expressionTrack
-        ?.filter(([at, id]) => at <= authoredFrame && id !== "blink")
-        .at(-1)?.[1];
+      const track = CREW_STUDY.clips[driver]?.expressionTrack;
+      let expression:
+        | (typeof track extends
+            readonly (readonly [number, infer E])[] | undefined
+            ? E
+            : never)
+        | undefined;
+      if (track) {
+        for (let i = track.length - 1; i >= 0; i--) {
+          const [at, id] = track[i]!;
+          if (at <= authoredFrame && id !== "blink") {
+            expression = id;
+            break;
+          }
+        }
+      }
       face.setTrackExpression(expression);
     }
     face.tick(dt);
@@ -1610,6 +1951,7 @@ export async function createVoxelCrewVisual(
     // Babylon does not start a group again that is still fading out from being broken off.
     if (group.isStarted && isMedkitClip(clip)) group.goToFrame(group.from);
     oneShot = { clip, layer, group, speed };
+    oneShotCulledS = 0;
     group.onAnimationGroupEndObservable.addOnce(() => {
       if (oneShot?.group === group) {
         oneShot = undefined;
@@ -1955,10 +2297,28 @@ export async function createVoxelCrewVisual(
     },
     /** Masked clip keys currently blending toward full weight. */
     get activeClips() {
-      return [...tracks]
-        .filter(([, t]) => t.target === 1)
-        .map(([k]) => k.replace("|full", "").replace("|", ":"))
-        .sort();
+      if (!activeClipsCache) {
+        activeClipsCache = [...tracks]
+          .filter(([, t]) => t.target === 1)
+          .map(([k]) => k.replace("|full", "").replace("|", ":"))
+          .sort();
+      }
+      return activeClipsCache;
+    },
+    /** Whether this crew's pose updates are paused (hidden, off-camera, or distant hold frame). */
+    get posePaused() {
+      return sleeping || culled || heldFrame;
+    },
+    /** Allow pausing pose/animation updates when outside every active camera and remote screen. */
+    setCullable(enabled: boolean) {
+      cullable = enabled;
+      if (!enabled) {
+        culled = false;
+        heldFrame = false;
+        heldDt = 0;
+        if (!disposed && !operatorPose?.frozen && root.isEnabled())
+          wakeTracks();
+      }
     },
     /** Play a one-shot action (emote, reload, interact ...) over the current state. */
     /**

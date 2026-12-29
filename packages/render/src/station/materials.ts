@@ -148,7 +148,9 @@ export function createStationMaterials(
   shade.disableDepthWrite = true;
   shade.backFaceCulling = false;
   shade.transparencyMode = StandardMaterial.MATERIAL_ALPHABLEND;
-  for (const made of [clear, shade])
+  // All three keep fixed material properties; power, alarm and sag update the
+  // raw lookup textures in place without mutating material uniforms or defines.
+  for (const made of [solid, clear, shade])
     made.metadata = { ...made.metadata, rests: true };
   /** One block, lit in one way; made when it is first asked for. */
   const blocks = new Map<

@@ -29,9 +29,17 @@ type Instance = { id: string; definitionId: string };
 export type PinnedItemDefinitions = ReturnType<typeof itemDefinitions>;
 
 export function registryReader(db: Db): DefinitionRegistryReader {
+  const revisions = new Map<
+    string,
+    ReturnType<Db["contentDefinition"]["definitionRef"]["find"]> | undefined
+  >();
   return {
-    revision: (ref) =>
-      db.contentDefinition.definitionRef.find(ref) ?? undefined,
+    revision: (ref) => {
+      if (revisions.has(ref)) return revisions.get(ref) ?? undefined;
+      const found = db.contentDefinition.definitionRef.find(ref) ?? undefined;
+      revisions.set(ref, found);
+      return found;
+    },
     currentRevision: (kind, definitionId) => {
       const head = db.contentDefinitionHead.definitionKey.find(
         `${kind}:${definitionId}`,
@@ -48,24 +56,30 @@ export function registryReader(db: Db): DefinitionRegistryReader {
 export function itemDefinitions(ctx: { db: Db }) {
   const reader = registryReader(ctx.db);
   const staged = new Map<string, ItemPin & { definitionId: string }>();
-  const cache = new Map<string, ItemPin>();
-  const pinOf = (instance: Instance): ItemPin => {
+  const cache = new Map<string, { pin: ItemPin; source?: string }>();
+  const pinEntry = (instance: Instance): { pin: ItemPin; source?: string } => {
     const s = staged.get(instance.id);
-    if (s) return s;
-    let pin = cache.get(instance.id);
-    if (!pin) {
+    if (s) return { pin: s };
+    let entry = cache.get(instance.id);
+    if (!entry) {
       const row = ctx.db.inventoryItemPin.itemId.find(instance.id);
-      pin =
-        row && row.definitionId === instance.definitionId
-          ? {
-              itemRevision: row.itemRevision,
-              weaponRevision: row.weaponRevision,
-            }
-          : implicitPin(instance.definitionId);
-      cache.set(instance.id, pin);
+      entry = {
+        pin:
+          row && row.definitionId === instance.definitionId
+            ? {
+                itemRevision: row.itemRevision,
+                weaponRevision: row.weaponRevision,
+              }
+            : implicitPin(instance.definitionId),
+        source: row?.source,
+      };
+      cache.set(instance.id, entry);
     }
-    return pin;
+    return entry;
   };
+  const pinOf = (instance: Instance): ItemPin => pinEntry(instance).pin;
+  const pinSource = (instance: Instance): string | undefined =>
+    pinEntry(instance).source;
   const item = (instance: Instance): InventoryDefinition => {
     const pin = pinOf(instance),
       d = resolveItemDefinition(
@@ -97,6 +111,7 @@ export function itemDefinitions(ctx: { db: Db }) {
   return {
     reader,
     pin: pinOf,
+    pinSource,
     item,
     find,
     weapon,

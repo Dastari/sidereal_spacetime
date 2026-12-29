@@ -4448,6 +4448,7 @@ async function buildWorld(
             ? undefined
             : { x: displayed.localX, y: displayed.localY },
           muzzle: hornOf,
+          blacken: (places) => prefabView?.blacken?.(places) ?? false,
           still: !!state.reducedMotion,
         },
         dt,
@@ -4703,6 +4704,7 @@ async function buildWorld(
           renderQuality.shadows === "all" ? undefined : renderQuality.shadows,
       },
     );
+    shaderBudget(scene).light(true);
     if (pbrLights.update(camera.target)) {
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
@@ -4768,6 +4770,7 @@ async function buildWorld(
     );
     throughLock &&= lastPicture.active;
     throughBay &&= throughLock;
+    shaderBudget(scene).light(viewReadyForEntry());
     if (!vesselPresented) vesselRoot.setEnabled(false);
     else if (stationVessel) {
       // Seen from space it has its roofs on.

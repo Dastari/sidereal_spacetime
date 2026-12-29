@@ -653,7 +653,14 @@ export function createVoxelHeldItem(
   }
   const observer = scene.onBeforeRenderObservable.add(updateLod);
   function updateLod() {
-    if (!held || lodPending || disposed) return;
+    if (
+      !held ||
+      lodPending ||
+      disposed ||
+      !crew.root.isEnabled() ||
+      crew.posePaused
+    )
+      return;
     const lod = studyItemLod(distance(), held.lod);
     if (lod === held.lod) return;
     const current = held;
@@ -701,6 +708,7 @@ export function createVoxelHeldItem(
   }
   // The solver runs onAfterAnimations: select/release its target before that frame animates.
   const supportObserver = scene.onBeforeAnimationsObservable.add(() => {
+    if (!crew.root.isEnabled() || crew.posePaused) return;
     if (held && travel.active) {
       putInPlace(held);
       if (crew.upright || crew.down)

@@ -19,7 +19,8 @@ function createBudget(scene: Scene) {
     waiting = 0,
     held = false,
     fighting = false,
-    covered: boolean | undefined;
+    covered: boolean | undefined,
+    lit = false;
   const currentTick = () => scene.getFrameId() + coverTicks;
   const rankOf = (priority: ShaderPriority) =>
     fighting && priority === "combat" ? rank.next + 1 : rank[priority];
@@ -57,13 +58,22 @@ function createBudget(scene: Scene) {
       first = 0;
       return false;
     },
-    /** Whether a loading screen stands before the scene. Then what is only for later can be built at once, and in
-     * play it waits for quiet. Nothing: this page has no loading screen. */
+    /** Whether a loading screen stands before the scene. What is only for later waits until it is gone. Nothing: this
+     * page has no loading screen. */
     get covered() {
       return covered;
     },
     cover(on: boolean) {
       covered = on;
+      lit = false;
+    },
+    /** Behind the loading screen a ship is dark until it can be shown: only while its place is looked over does each of
+     * its meshes have the lamps that it will be drawn with. A shader asked for at another moment is for nothing. */
+    get dark() {
+      return covered === true && !lit;
+    },
+    light(on: boolean) {
+      lit = on;
     },
     /** `on`: the view just changed, and only what shows next is built. In a fight its own shaders
      * go before all others (view-calm.ts). */
