@@ -1,3 +1,4 @@
+import { clearSurfaceDamage } from "./surface-damage";
 import { fitStationHolders } from "./station-extinguishers";
 /**
  * Placing plan stations, arriving, leaving and walking on them (#490).
@@ -326,6 +327,8 @@ export function writeStation(ctx: Context, args: Placed) {
           next!,
         );
   if (old) {
+    if (old.planId !== row.planId || old.planRevision !== row.planRevision)
+      clearSurfaceDamage(db, row.stationId);
     db.stationPlanHost.stationId.update(row);
     // Rows for another revision of the plan are nobody's answer.
     if (old.planRevision !== row.planRevision)

@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Bone } from "@babylonjs/core/Bones/bone";
@@ -83,4 +83,29 @@ it("makes clothes dirty and patched, and takes one sleeve off the arm in it", ()
     ),
   ).toBe(true);
   scene.getEngine().dispose();
+});
+
+it("edits a shared shirt without asking Babylon for another full copy or changing its donor", () => {
+  const scene = new Scene(new NullEngine());
+  try {
+    const root = new TransformNode("wearer", scene),
+      shirt = boxes(scene, "GEO-shirt", "suit_primary", root),
+      donor = shirt.clone("donor", null, true),
+      before = donor.getVerticesData("color", true, true),
+      reads = vi.spyOn(shirt, "getVerticesData");
+    donor.parent = null;
+    wearClothes(
+      { root: root as never, setStudyCoverage() {} },
+      [],
+      { dirt: 1, patches: 2, cloth: ["#ff0000"] },
+      {},
+    );
+    expect(reads.mock.calls.some(([, shared, force]) => shared || force)).toBe(
+      false,
+    );
+    expect(donor.getVerticesData("color")).toEqual(before);
+    expect(shirt.getTotalVertices()).toBeGreaterThan(donor.getTotalVertices());
+  } finally {
+    scene.getEngine().dispose();
+  }
 });

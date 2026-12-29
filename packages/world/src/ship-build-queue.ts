@@ -1,3 +1,10 @@
+import { HAND_REPAIR_ENDS } from "@sidereal/sim/hand-repair";
+import {
+  surfaceWork,
+  surfaceSteps,
+  finishSurface,
+  deductBrokenGlass,
+} from "./surface-damage";
 import { atStationBuilder } from "./station-builder";
 import { isOwnStation } from "./own-station";
 import { REPAIRS } from "@sidereal/content/industry-core";
@@ -942,12 +949,14 @@ function applyDamagedScrapRule(
   ctx: Context,
   shipId: string,
   design: ShipPrefabDocumentV1,
+  after: ShipPrefabDocumentV1,
   order: ShipOrder,
   step: BuildQueueStep,
   catalog: PrefabComponentCatalog,
   back: Bill,
 ) {
   const { db } = ctx;
+  deductBrokenGlass(db, shipId, design, after, catalog, back);
   for (const piece of order.comesOut) {
     if (piece.kind === "furniture") continue;
     const pieceKey = `mount:${piece.id}`;
@@ -1884,17 +1893,23 @@ function repairWork(
     { fleet, availableOf: (id) => available.get(id) ?? 0 },
     REPAIRS,
   );
+  const extra = surfaceSteps(db, shipId, prefabOrigin(design));
+  const work = extra.length
+    ? timeRepairSteps([...steps, ...extra], catalog, drone, count, fleet)
+    : steps;
   const broken = new Set([
     ...voxels.filter((v) => isVoxelBreached(v.integrity)).map((v) => v.id),
     ...components.filter((c) => c.hp <= 0).map((c) => c.id),
   ]);
   return {
-    steps,
+    steps: work,
     /** Open to space, or a part that does nothing any more. */
     broken: ({ repair }: BuildQueueStep) =>
-      repair?.kind === "hull"
-        ? repair.voxelIds.some((id) => broken.has(id))
-        : !!repair && broken.has(repair.damageId),
+      repair?.kind === "surface"
+        ? repair.broken
+        : repair?.kind === "hull"
+          ? repair.voxelIds.some((id) => broken.has(id))
+          : !!repair && broken.has(repair.damageId),
     /** How long only this part of the work takes, with the goods chosen for it. */
     timed: (chosen: readonly BuildQueueStep[]) =>
       timeRepairSteps(chosen, catalog, drone, count, fleet),
@@ -2249,7 +2264,8 @@ function repairOfferFor(
   )
     return [];
   if (
-    [...db.shipVoxelDamage.by_ship.filter(shipId)].length +
+    [...(db.surfaceDamage?.by_ship.filter(shipId) ?? [])].length +
+      [...db.shipVoxelDamage.by_ship.filter(shipId)].length +
       [...db.shipComponentDamage.by_ship.filter(shipId)].length ===
     0
   )
@@ -2539,6 +2555,15 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     return;
   }
 
+  if (
+    step.repair?.kind === "surface" &&
+    step.repair.damageId.startsWith("pane:") &&
+    surfaceWork(db, shipId, step.repair.damageId)?.blocked()
+  ) {
+    pauseQueue(ctx, queue, "paused_occupied", HAND_REPAIR_ENDS.blocked, now);
+    return;
+  }
+
   // 2. Everything for the steps that are left has to be set aside.
   const claimNow = berthClaimOf(db, shipId);
   if (
@@ -2585,7 +2610,9 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
 
   if (step.repair) {
     let used = true;
-    if (step.repair.kind === "hull") {
+    if (step.repair.kind === "surface")
+      used = finishSurface(ctx, shipId, step.repair.damageId);
+    else if (step.repair.kind === "hull") {
       let firstDeleted:
         | NonNullable<ReturnType<Db["shipVoxelDamage"]["id"]["find"]>>
         | undefined;
@@ -2729,7 +2756,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   addBill(back, rounds);
   addBill(back, step.keepBill ?? {});
   // Apply #981 scrap rule to any damaged components or hull tiles removed in this step.
-  applyDamagedScrapRule(ctx, shipId, design, order, step, catalog, back);
+  applyDamagedScrapRule(ctx, shipId, design, after, order, step, catalog, back);
   // The rest stays with the drones for a later step. A damaged machine does not come back whole.
   const kept: Bill = {};
   for (const [id, n] of Object.entries(step.keepBill ?? {})) {
@@ -2965,7 +2992,8 @@ export function ownShipBuildQueue(ctx: ReadContext): QueueViewRow[] {
             droneLevel: stepWithOrigin.droneLevel ?? 1,
             durationMicros: stepWithOrigin.durationMicros,
             commands: stepWithOrigin.commands,
-            ...(stepWithOrigin.repair
+            ...(stepWithOrigin.repair &&
+            stepWithOrigin.repair.kind !== "surface"
               ? {
                   repair:
                     stepWithOrigin.repair.kind === "hull"
