@@ -60,8 +60,9 @@ export const crewReader = table(
   { characterId: t.string().primaryKey(), groupId: t.string() },
 );
 
-/** Readers in one group: people who stay, and people who have just left another room. */
-const SETTLED = 12,
+/** Each group materializes the same list of bodies on every move. Share it more widely
+ * among readers who stay. Keep the smaller groups for those who often invalidate a pass. */
+const SETTLED = 24,
   RESTLESS = 4;
 /** Groups of restless people have numbers from here on. */
 const RESTLESS_FROM = 1000;

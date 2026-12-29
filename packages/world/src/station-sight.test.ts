@@ -827,7 +827,7 @@ test("whoever keeps coming and going makes only the passes of a few void (#1858)
     { harness, operatorAuth } = w;
   const people = [
     { auth: w.alice.auth, id: w.characterId },
-    ...Array.from({ length: 11 }, (_, i) => {
+    ...Array.from({ length: 23 }, (_, i) => {
       const session = w.connectDevPlayer("crowd-" + i);
       return {
         auth: session.auth,
@@ -859,7 +859,8 @@ test("whoever keeps coming and going makes only the passes of a few void (#1858)
     seenBy = (...a: Parameters<typeof roomRows>) =>
       roomRows(...a).map((row) => row.characterId);
   const before = people.map(passOf);
-  for (const person of people) expect(seenBy(person)).toHaveLength(12);
+  for (const person of people)
+    expect(seenBy(person)).toHaveLength(people.length);
   expect(new Set(before).size).toBe(1);
   put(people[0]!.id, "factory");
   // Their own old pass is dead at once, and nobody else's list shows them.
@@ -871,7 +872,7 @@ test("whoever keeps coming and going makes only the passes of a few void (#1858)
   expect(second).not.toContain(before[0]);
   // The next time it is somebody who comes and goes, and those who stay keep their pass.
   put(people[0]!.id, "atrium");
-  expect(seenBy(people[0]!)).toHaveLength(12);
+  expect(seenBy(people[0]!)).toHaveLength(people.length);
   put(people[0]!.id, "factory");
   expect(stay.map(passOf)).toEqual(second);
   // Ready for the shared list, somebody is told apart only of who is not in it.
