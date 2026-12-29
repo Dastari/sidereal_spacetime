@@ -78,10 +78,15 @@ export function createRenderEngine(
         return undefined;
       const { createWebGPUEngine } = await import("./webgpu-backend");
       const engine = await createWebGPUEngine(canvas, onWebGPUFailure);
-      if (engine)
-        engine.maxFramesInFlight = webgpuFrameLimit(
-          globalThis.location?.search ?? "",
-        );
+      if (engine) {
+        const search = globalThis.location?.search ?? "";
+        engine.maxFramesInFlight = webgpuFrameLimit(search);
+        // Reuse individual WebGPU commands. Babylon still selects and binds
+        // each visible draw, updating its uniforms and checking its pipeline,
+        // buffers and draw range before replay. No scene snapshot is needed.
+        engine.compatibilityMode =
+          new URLSearchParams(search).get("bundles") === "0";
+      }
       return engine;
     },
   });

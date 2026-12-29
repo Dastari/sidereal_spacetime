@@ -12,7 +12,11 @@ import {
   type SessionResourceSnapshot,
 } from "./session-resources";
 import type { FrameErrors } from "./frame-guard";
-import { interfaceWork, type InterfaceWork } from "./interface-work";
+import {
+  interfaceWork,
+  materialScanWork,
+  type InterfaceWork,
+} from "./interface-work";
 import {
   readVisibleWork,
   watchRenderPasses,
@@ -34,6 +38,50 @@ const heapMB = () => {
   return memory && memory.usedJSHeapSize / 1e6;
 };
 const round = (v: number) => Math.round(v * 100) / 100;
+// Keep a short sample before installing the timers around engine methods.
+// The normal frame loop already has all three values. No polling or scene reads.
+const HISTORY = 120;
+function frameHistory() {
+  const starts = new Float64Array(HISTORY),
+    cpu = new Float64Array(HISTORY),
+    update = new Float64Array(HISTORY);
+  let count = 0;
+  return {
+    add(start: number, cpuMs: number, updateMs: number) {
+      const at = count++ % HISTORY;
+      starts[at] = start;
+      cpu[at] = cpuMs;
+      update[at] = updateMs;
+    },
+    take(now: number) {
+      const times: number[] = [],
+        costs: number[] = [],
+        updates: number[] = [];
+      for (let i = Math.max(0, count - HISTORY); i < count; i++) {
+        const at = i % HISTORY;
+        if (now - starts[at] > 2000) continue;
+        times.push(starts[at]);
+        costs.push(cpu[at]);
+        updates.push(update[at]);
+      }
+      count = 0;
+      if (times.length < 2) return null;
+      const span = times[times.length - 1] - times[0];
+      if (span <= 0) return null;
+      const intervals = times.slice(1).map((t, i) => t - times[i]);
+      return {
+        frames: times.length,
+        fps: round((1000 * (times.length - 1)) / span),
+        intervalMs: stats(intervals),
+        betweenFramesMs: stats(
+          intervals.map((dt, i) => Math.max(0, dt - costs[i])),
+        ),
+        cpuMs: stats(costs),
+        updateMs: stats(updates),
+      };
+    },
+  };
+}
 type Frame = Record<string, number | undefined> & { atMs: number };
 function stats(values: number[]) {
   const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
@@ -155,6 +203,8 @@ export function createFrameCapture(
   extras?: FrameCaptureExtras,
 ) {
   const engine = scene.getEngine();
+  const history = frameHistory();
+  let beforeCapture: ReturnType<typeof history.take> = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let report: string | undefined;
   let begin = 0;
@@ -227,6 +277,7 @@ export function createFrameCapture(
     clearTimeout(timer);
     timer = undefined;
     engine.onBeforeShaderCompilationObservable.removeCallback(shader);
+    materialScanWork.delete(scene);
     scene.onNewTextureAddedObservable.removeCallback(texture);
     parts?.stop();
     passes?.stop();
@@ -281,8 +332,10 @@ export function createFrameCapture(
           : "unavailable",
         devicePixelRatio: globalThis.devicePixelRatio ?? 1,
         ...summarizeFrames(frames),
+        beforeCapture,
         passes: seen,
         frameParts: named,
+        materialScans: materialScanWork.get(scene),
         interfaceCauses: interfaceCauses(),
         // The same sum before and after: a busy computer shows here, not in the counts.
         computer: { before: computer, after: measureComputer() },
@@ -309,6 +362,7 @@ export function createFrameCapture(
       snapshot: () => RenderDiagnostics | undefined,
     ) {
       if (timer !== undefined || scene.isDisposed) return;
+      beforeCapture = history.take(performance.now());
       report = undefined;
       previous = previousEnd = undefined;
       shaders = textures = 0;
@@ -321,6 +375,7 @@ export function createFrameCapture(
       work = readVisibleWork(scene);
       computer = measureComputer();
       passes = watchRenderPasses(scene);
+      materialScanWork.set(scene, { steady: 0, rescans: 0, hiddenAudits: 0 });
       parts = watchFrameParts(scene);
       hidden = false;
       if (typeof document !== "undefined") {
@@ -357,7 +412,11 @@ export function createFrameCapture(
       flight?: FlightMetrics,
     ) {
       const i = instrument;
-      if (!i || start < begin || start - begin >= CAPTURE_MS) return;
+      if (!i) {
+        history.add(start, cpuMs, updateMs);
+        return;
+      }
+      if (start < begin || start - begin >= CAPTURE_MS) return;
       const counter = gpu.getGPUFrameTimeCounter?.();
       const gpuMs =
         counter && counter.count > gpuCount && counter.current > 0

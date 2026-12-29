@@ -44,10 +44,7 @@ export async function visitorRoomsSmoke(options: {
       { shipId } = host.actor(),
       ownShipId = guest.actor().shipId;
 
-    const bottles = [
-      await equipBottle(host.c, options),
-      await equipBottle(guest.c, options),
-    ];
+    const hostBottle = await equipBottle(host.c, options);
     const moved = new Map<string, { source: string; dx: number }>();
     for (const { sourceId, room } of prefabShipObjects(
       STARTER_PREFAB,
@@ -232,7 +229,7 @@ export async function visitorRoomsSmoke(options: {
     );
     const hidden = design.rooms.filter((room) => !ofShip().includes(room));
     assert.deepEqual(hidden.flatMap(found), [], "nothing of the hidden rooms");
-    const fire = await fightFire(host.c, guest.c, spy, bottles, options);
+    const fire = await fightFire(host.c, guest.c, spy, hostBottle, options);
     // A fire beyond the guest's room knowledge must never appear on the wire.
     host.c.subscriptionBuilder().subscribe(tables.visibleFireScene);
     const unseen = hidden[0]!;

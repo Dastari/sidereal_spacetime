@@ -71,7 +71,12 @@ import {
   type StationPieceSet,
 } from "./pieces";
 import type { Point3 } from "./geometry";
-import { stationRoomSteps, type StationRoomView } from "./room-mesh";
+import {
+  stationRoomSteps,
+  showStationWalls,
+  stationWallGlows,
+  type StationRoomView,
+} from "./room-mesh";
 import { stepUntil } from "../steps";
 
 const COVERED = 0x10000000;
@@ -583,9 +588,7 @@ export function createStationView(
           cards = [
             view.glow,
             ...view.furniture.glows(),
-            ...view.sides.map(({ fullGlow, lowGlow }, i) =>
-              low[i] ? lowGlow : fullGlow,
-            ),
+            ...stationWallGlows(view, (i) => low[i]),
           ];
         return alarmed.has(id) ? cards.map(alarmGlowCards) : cards;
       }),
@@ -644,15 +647,14 @@ export function createStationView(
   function makeWhole(id: string, view: StationRoomView) {
     const state = shown.get(id)!;
     let changed = !whole.has(view);
-    view.sides.forEach(({ side, full, low }, i) => {
+    view.sides.forEach(({ side }, i) => {
       if (!state[i]) return;
       state[i] = false;
       changed = true;
-      for (const mesh of full) mesh.setEnabled(true);
-      for (const mesh of low) mesh.setEnabled(false);
       for (const listener of cut) listener(id, side.normal, false);
     });
     if (!changed) return;
+    showStationWalls(view, (i) => state[i]);
     whole.add(view);
     view.syncBatches();
   }
@@ -1042,15 +1044,15 @@ export function createStationView(
           if (view.furniture.update(frame.player, id === own))
             changed = roomChanged = true;
         }
-        view?.sides.forEach(({ side, full, low }, i) => {
+        let recut = false;
+        view?.sides.forEach(({ side }, i) => {
           const isLow = stationWallIsLow(side, cutFrom, frame.toCamera);
           if (state[i] === isLow) return;
           state[i] = isLow;
-          changed = roomChanged = true;
-          for (const mesh of full) mesh.setEnabled(!isLow);
-          for (const mesh of low) mesh.setEnabled(isLow);
+          changed = roomChanged = recut = true;
           for (const listener of cut) listener(id, side.normal, isLow);
         });
+        if (view && recut) showStationWalls(view, (i) => state[i]);
         if (roomChanged) view?.syncBatches();
       }
       stillS =

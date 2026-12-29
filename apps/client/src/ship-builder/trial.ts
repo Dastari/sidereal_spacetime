@@ -114,7 +114,6 @@ export function trialHelm(
       interior: false,
       receipts: 0,
       pending: false,
-      vistaId: "",
       destinations: [],
       reducedMotion: bench.ui.reducedMotion(),
       reducedFlash: bench.ui.reducedMotion(),
@@ -172,61 +171,54 @@ export function trialHelm(
         : undefined,
     };
   };
-  const hud = createGameUI(
-    canvas,
-    undefined,
-    state(),
-    {
-      controls,
-      practice: {
-        seconds: () => frame?.seconds ?? 0,
-        leave: () => stop(),
-        release,
-      },
-      markerBasis: () => view.markerBasis(),
-      targetFrames: (tracks) => view.targetFrames(tracks),
-      readHelmAim: () => {
-        if (!aiming) return "Tracking";
-        const lines = mounts.map((m) => view.helmBearing(shipId, m.mount));
-        return lines.some((v) => typeof v === "number")
-          ? "In arc"
-          : lines.includes("turning")
-            ? "Tracking"
-            : "Out of arc";
-      },
-      target: {
-        step: choose,
-        select: () => false,
-        read: () => undefined,
-        readings: () => [],
-        choose: nothing,
-        docking: {
-          requestBerth: nothing,
-          cancelBerth: nothing,
-          leaveBerth: nothing,
-          dockByItself: nothing,
-          undockByItself: nothing,
-          moveCargo: nothing,
-          stopCargo: nothing,
-          useGate: nothing,
-        },
-      },
-      readOverlay: () => view.fireOverlay(mounts, false, []),
-      cruise: toggleCruise,
-      view: nothing,
-      enter: nothing,
-      rename: nothing,
-      vista: nothing,
-      motion: nothing,
-      flash: nothing,
-      camera: () => view.straightenView(),
-      focusDestination: nothing,
-      crew: nothing,
-      dismiss: nothing,
-      retry: nothing,
+  const hud = createGameUI(canvas, undefined, state(), {
+    controls,
+    practice: {
+      seconds: () => frame?.seconds ?? 0,
+      leave: () => stop(),
+      release,
     },
-    [],
-  );
+    markerBasis: () => view.markerBasis(),
+    targetFrames: (tracks) => view.targetFrames(tracks),
+    readHelmAim: () => {
+      if (!aiming) return "Tracking";
+      const lines = mounts.map((m) => view.helmBearing(shipId, m.mount));
+      return lines.some((v) => typeof v === "number")
+        ? "In arc"
+        : lines.includes("turning")
+          ? "Tracking"
+          : "Out of arc";
+    },
+    target: {
+      step: choose,
+      select: () => false,
+      read: () => undefined,
+      readings: () => [],
+      choose: nothing,
+      docking: {
+        requestBerth: nothing,
+        cancelBerth: nothing,
+        leaveBerth: nothing,
+        dockByItself: nothing,
+        undockByItself: nothing,
+        moveCargo: nothing,
+        stopCargo: nothing,
+        useGate: nothing,
+      },
+    },
+    readOverlay: () => view.fireOverlay(mounts, false, []),
+    cruise: toggleCruise,
+    view: nothing,
+    enter: nothing,
+    rename: nothing,
+    motion: nothing,
+    flash: nothing,
+    camera: () => view.straightenView(),
+    focusDestination: nothing,
+    crew: nothing,
+    dismiss: nothing,
+    retry: nothing,
+  });
   controls.aiming = () => !!mounts.length;
   controls.subscribe({
     press: ({ id, down, repeat }) => {

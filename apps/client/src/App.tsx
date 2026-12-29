@@ -368,7 +368,7 @@ const UI_REACTIVE_DOMAINS: readonly RevisionDomain[] = [
   "combat",
   "eva",
 ];
-import { SPACE_VISTAS, DEFAULT_SPACE_VISTA } from "@sidereal/content";
+import { DEFAULT_SPACE_VISTA } from "@sidereal/content";
 import { LAB_BODIES } from "@sidereal/content/space";
 import { arrivalReader } from "./arrival-scenery";
 import { rockLook } from "@sidereal/content/star-systems";
@@ -610,7 +610,7 @@ import {
   plainError,
 } from "./character-roster";
 import { carriedStacks } from "./carried-goods";
-import { EXTINGUISHER } from "@sidereal/sim/ship-fire";
+import { EXTINGUISHER, FIRE } from "@sidereal/sim/ship-fire";
 import { combatNote, createReloadClock } from "./combat-status";
 import { resolveWorldStart } from "./world-start";
 import {
@@ -2830,9 +2830,6 @@ export default function App({
     sharedAdmission?.shipId,
   ]);
   useEffect(() => {
-    localStorage.setItem("sidereal.vista", vistaId);
-  }, [vistaId]);
-  useEffect(() => {
     if (!actor || !ready || actor.connected || !c?.isActive) return;
     const connectionId = c.connectionId?.toHexString() ?? "";
     const inFlight = rejoinInFlight.current;
@@ -3333,9 +3330,35 @@ export default function App({
           .join(", ")
       : "";
   const spraying = fireScene.some((f) => f.kind === "spray");
+  const nearFire =
+    actor &&
+    fireScene.some(
+      (f) =>
+        f.kind === "fire" &&
+        Math.hypot(f.x - actor.localX, f.y - actor.localY) <= FIRE.reach,
+    );
+  const lowFireAir =
+    !!fireRoom &&
+    !!actor &&
+    !!c &&
+    [...c.db.ownShipAtmosphere.iter()].some(
+      (r) =>
+        r.shipId === actor.shipId &&
+        r.pressureKpa <= FIRE.airWarning &&
+        fireScene.some(
+          (f) => f.kind === "fire" && f.roomId === r.compartmentId,
+        ),
+    );
   useEffect(() => {
-    if (fireRoom) setError("Fire in " + fireRoom + " · Spray or vent");
-  }, [fireRoom, setError]);
+    if (fireRoom) {
+      const warning = lowFireAir
+        ? "Low air · Leave or seal suit"
+        : nearFire
+          ? "Heat · Step back to spray"
+          : "Spray or vent";
+      setError("Fire in " + fireRoom + " · " + warning);
+    }
+  }, [fireRoom, nearFire, lowFireAir, setError]);
   const ownCombatAction =
     c && ready && actor?.connected
       ? (c.db.ownCombatAction.characterId.find(actor.id) ?? undefined)
@@ -3593,7 +3616,12 @@ export default function App({
     c && ship
       ? (c.db.ownShipAutopilot.shipId.find(ship.id) ?? undefined)
       : undefined;
-  autopilot.follow(routeScope ?? "", shipOrder);
+  autopilot.follow(
+    routeScope ?? "",
+    shipOrder,
+    // The place of a station that holds the ship is no place of the ship.
+    stationHere ? undefined : evaShipPose,
+  );
   const job =
     c && ready ? jobObjective(c, sharedAdmission?.systemId) : undefined;
   const shipRoute =
@@ -4711,7 +4739,6 @@ export default function App({
     revision: ship && "revision" in ship ? ship.revision.toString() : undefined,
     receipts: c ? Number(c.db.ownEditReceipts.count()) : 0,
     pending,
-    vistaId,
     reducedMotion,
     reducedFlash,
     effectAmount,
@@ -7506,7 +7533,6 @@ export default function App({
                         }),
                       );
                   },
-                  vista: setVistaId,
                   motion: setReducedMotion,
                   flash(reduced) {
                     setFlashChoice(reduced);
@@ -8078,7 +8104,6 @@ export default function App({
                   dismiss: () => setError(""),
                   retry: () => location.reload(),
                 },
-                SPACE_VISTAS,
               );
               if (lifecycle.attachGui(nextGui)) gui.current = nextGui;
             },

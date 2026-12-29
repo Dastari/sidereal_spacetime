@@ -1,3 +1,4 @@
+import { gameCursors } from "../../cursors";
 import { drawGlassFocusRing } from "../../glass-focus";
 import { fitMediaRect } from "../../glass-media";
 import { onDark } from "../../later-builds";
@@ -524,6 +525,7 @@ export function createMapView(
       },
       action: () => props?.onSelect?.(area.id),
       drag: pan,
+      dragCursor: gameCursors().pan,
       drop: () => {},
       key,
       wheel,
@@ -966,7 +968,8 @@ export function createMapView(
         drop: () => {},
         key,
         wheel,
-        cursor: "grab",
+        cursor: gameCursors().precise,
+        dragCursor: gameCursors().pan,
         action: (e) => e && p.onPlace?.(frame.place(e.x, e.y), e.x, e.y),
         actionsOnActivate: !!p.onMenu,
         context: (e) => {
@@ -1015,6 +1018,7 @@ export function createMapView(
           a11y: { role: "button", label: mark.label, selected: on },
           action: () => p.onSelect?.(mark.id),
           drag: pan,
+          dragCursor: gameCursors().pan,
           drop: () => {},
           key,
           wheel,

@@ -217,6 +217,10 @@ export function createDebugCollisionSource(
     });
     const doors = nativeDoorFrames(d, deckId);
     const openings = new Set(base.openings.map((o) => o.id));
+    // A built ship has its own names for the openings; ship logic keeps those of the plan.
+    const names =
+      (d as { prefab?: { identities?: Record<string, string> } }).prefab
+        ?.identities ?? {};
     const prefabBinding = prefab
       ? (() => {
           const b = (
@@ -238,7 +242,10 @@ export function createDebugCollisionSource(
     return (state: DebugCollisionAcceptedState): DebugCollisionSourceResult => {
       const states = state.doors ?? [];
       const logic = [...(state.logicDoors ?? [])]
-        .map(([id, open]) => ({ openingId: `opening-${id}`, passable: open }))
+        .map(([id, open]) => ({
+          openingId: names[`opening-${id}`] ?? `opening-${id}`,
+          passable: open,
+        }))
         .filter(
           ({ openingId }) =>
             openings.has(openingId) &&

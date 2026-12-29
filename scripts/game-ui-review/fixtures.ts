@@ -91,7 +91,6 @@ const foot: GameUIState = {
   revision: "17",
   receipts: 23,
   pending: false,
-  vistaId: "blue",
   reducedMotion: false,
   reducedFlash: false,
   effectAmount: 1,
@@ -795,7 +794,6 @@ export function fixtureActions(
     objectAction: call("object-action"),
     enter: call("enter"),
     rename: call("rename"),
-    vista: (vistaId) => set({ vistaId }),
     motion: (reducedMotion) => set({ reducedMotion }),
     flash: (reducedFlash) => set({ reducedFlash }),
     effectAmount: (effectAmount) => set({ effectAmount }),
@@ -886,8 +884,3 @@ export function fixtureActions(
     },
   };
 }
-export const vistas = [
-  { id: "blue", name: "Blue nebula" },
-  { id: "amber", name: "Amber dust" },
-  { id: "deep", name: "Deep field" },
-];

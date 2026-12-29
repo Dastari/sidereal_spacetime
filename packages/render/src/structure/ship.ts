@@ -52,6 +52,7 @@ import {
   type ShipBuffers,
   type ShipPart,
 } from "./ship-buffers";
+import type { ShipSurfaces } from "../surface/ship-surfaces";
 import { deckLampWalls } from "../lamp-walls";
 import { prepareStructure } from "./work";
 export { cabinWeight } from "./ship-buffers";
@@ -190,7 +191,11 @@ export function planShipStructure(
     buildAhead: async () =>
       (await prepareStructure(scene, { kind: "plan", input }))?.built ??
       buildStructure(input),
-    prepare: async (batch?: ReturnType<typeof buildStructure>, decals = true) =>
+    prepare: async (
+      batch?: ReturnType<typeof buildStructure>,
+      decals = true,
+      surfaces = false,
+    ) =>
       (
         await prepareStructure(scene, {
           kind: "ship",
@@ -200,6 +205,7 @@ export function planShipStructure(
             inside: view === "deck",
             origin: prefabOrigin(doc),
             decals,
+            surfaces,
           },
         })
       )?.ship,
@@ -227,6 +233,10 @@ export function createShipStructure(
     /** Its layers, when they were drawn before (`drawAhead`). */
     drawn?: DrawnLayers;
     prepared?: ShipBuffers;
+    /** Floors and walls in the one surface material (#2969). */
+    surfaces?: ShipSurfaces;
+    /** Name of the group of lamps that shines on this batch. */
+    lampGroup?: string;
   },
 ): ShipStructureView {
   const origin = prefabOrigin(doc),
@@ -246,6 +256,7 @@ export function createShipStructure(
           origin,
           inside,
           decals: !!options.decals,
+          surfaces: !!options.surfaces,
         },
         holes,
         options.drawn,
@@ -267,6 +278,13 @@ export function createShipStructure(
   paint.albedoColor.set(1, 1, 1);
   new ShipFinishes(paint);
   const skin = shipSkinOptions(scene).off ? undefined : new ShipSkin(paint);
+  /** For the floors and walls inside, when the one surface material is on. */
+  const plates = options.surfaces?.material(
+      `structure:${options.lampGroup ?? ""}`,
+      paint,
+      (m) => !shipSkinOptions(scene).off && new ShipSkin(m),
+    ),
+    worn = plates && (plates.pluginManager?.getPlugin("ShipSkin") as ShipSkin);
   const lampOf = (slot: "emit_a" | "emit_b") => {
       const m = structureLamp(scene, slot);
       materials.push(m);
@@ -323,10 +341,18 @@ export function createShipStructure(
       glass.backFaceCulling = !inside;
       mesh.material = glass;
     } else {
-      mesh.material = paint;
+      const own =
+        plates && part.borders && part.edges
+          ? (options.surfaces!.layered(mesh, {
+              ...{ spans: part.spans, borders: part.borders },
+              edges: part.edges,
+            }),
+            plates)
+          : paint;
+      mesh.material = own;
       if (skin) mesh.setVerticesData("shipSkin", part.uvs, false, 2);
       if (register && kind !== "hull") {
-        bindCabinBounce(mesh, paint, controls, [], []);
+        bindCabinBounce(mesh, own, controls, [], []);
         mesh.setVerticesData("cabinWeights", part.weights!, true, 4);
         register(mesh);
       }
@@ -345,9 +371,12 @@ export function createShipStructure(
         parts: other,
       } = shipStructurePaint(theme),
       { emit_a, emit_b } = SHIP_THEMES[theme].slots;
-    skin?.dark.splice(0, 3, ...hull.dark.map((v) => v + 0.008));
-    skin?.second.splice(0, 3, ...hull.accent);
-    tintCabinBounce(paint, emit_b.colour, emit_a.colour);
+    for (const on of [skin, worn]) {
+      on?.dark.splice(0, 3, ...hull.dark.map((v) => v + 0.008));
+      on?.second.splice(0, 3, ...hull.accent);
+    }
+    for (const m of [paint, plates])
+      if (m) tintCabinBounce(m, emit_b.colour, emit_a.colour);
     for (const { mesh, kind, part } of made) {
       if (kind === "emit_a" || kind === "emit_b") {
         const m = mesh.material as PBRMaterial;

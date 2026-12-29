@@ -703,7 +703,7 @@ function preparePassengerReturn(ctx: Context, v: Visit) {
     ctx.db.worldAdmission.characterId.update(admission);
     commitFlightCharacter(ctx, candidate, (row) => saveCharacter(ctx, row));
     clearControls(ctx, a.id);
-    finishPassengerVisit(ctx.db, v);
+    finishPassengerVisit(ctx, v);
   };
 }
 export function returnShipPassenger(
@@ -769,7 +769,7 @@ export function settlePassengerAshore(ctx: Context, characterId: string) {
     shipId: v.sourceShipId,
     revision: admission.revision + 1n,
   });
-  finishPassengerVisit(db, v, true);
+  finishPassengerVisit(ctx, v, true);
   return true;
 }
 

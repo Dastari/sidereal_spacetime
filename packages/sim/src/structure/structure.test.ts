@@ -570,6 +570,11 @@ describe("walls and hull blocks", () => {
       const walls = wallLengths(n);
       expect(walls.reduce((a, b) => a + b, 0)).toBe(n);
       expect(Math.min(...walls)).toBeGreaterThanOrEqual(10);
+      // Where people work the lamps stand between the plates.
+      const works = wallLengths(n, true);
+      expect(works.reduce((a, b) => a + b, 0)).toBe(n);
+      if (n % 16) expect(Math.min(...works)).toBeGreaterThanOrEqual(10);
+      if (n > 25 && n % 16) expect(works.length).toBeGreaterThan(1);
       const blocks = hullBlocks(n, `side:${n}`);
       expect(blocks.reduce((sum, { w }) => sum + w, 0)).toBe(n);
       if (n >= 24)

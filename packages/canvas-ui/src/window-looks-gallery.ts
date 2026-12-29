@@ -61,7 +61,7 @@ function create(ui: CanvasUI) {
       controls,
       display: {
         ...{ reducedMotion: false, motion: nothing, reducedFlash: false },
-        ...{ flash: nothing, vistas: [], vista: "", setVista: nothing },
+        flash: nothing,
         ...{ scale: ui.scale, setScale: nothing, chatter: true },
         setChatter: nothing,
         looks: look === "Colours",
