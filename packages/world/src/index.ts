@@ -665,10 +665,12 @@ import { pilotLayoutReceipt } from "./pilot-layout-tables";
 import { constrainLabDeck } from "@sidereal/content/pilot-layout";
 import {
   interactionObject,
+  clinicTimer,
   couchSeat,
   interactionReceipt,
 } from "./interaction-tables";
 import * as interactions from "./interactions";
+import * as clinic from "./clinic";
 import {
   characterUniformIssue,
   inventoryState,
@@ -1340,6 +1342,7 @@ const db = schema(
     pilotLayoutReceipt,
     interactionObject,
     couchSeat,
+    clinicTimer,
     interactionReceipt,
     characterUniformIssue,
     inventoryState,
@@ -3865,6 +3868,16 @@ export const interactObject = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(interactions.interact)),
+);
+
+export const requestTreatment = db.reducer(
+  { objectId: t.string(), expectedPrice: t.u32() },
+  auth.gameAction(alive(clinic.requestTreatment)),
+);
+export const treatPatient = db.reducer(
+  { onSchedule: clinicTimer },
+  { timer: clinicTimer.rowType },
+  clinic.treatPatient,
 );
 
 export const ownCombat = db.view(

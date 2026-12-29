@@ -937,6 +937,15 @@ export const ChatWriter = __t.object("ChatWriter", {
 });
 export type ChatWriter = __Infer<typeof ChatWriter>;
 
+export const ClinicTimer = __t.object("ClinicTimer", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  characterId: __t.string(),
+  objectId: __t.string(),
+  price: __t.u32(),
+});
+export type ClinicTimer = __Infer<typeof ClinicTimer>;
+
 export const CombatAction = __t.object("CombatAction", {
   characterId: __t.string(),
   shipId: __t.string(),

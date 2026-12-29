@@ -4758,6 +4758,12 @@ export default function App({
           captains: [...c.db.visibleCaptains.iter()],
           spot,
           sitting: sits,
+          patientCredits:
+            stationNow.plan.id === "nelcynda" &&
+            ownVitals?.state === "active" &&
+            ownVitals.health < ownVitals.maxHealth
+              ? c.db.ownCharacterWallet.characterId.find(actor.id)?.credits
+              : undefined,
           people: [...c.db.currentInteriorCrew.iter()].filter(
             (row) =>
               row.characterId !== actor.id && row.shipId === actor.shipId,
@@ -6129,6 +6135,13 @@ export default function App({
         return objectCommand(command.action, target);
       case "seat":
         return useSeat(command.objectId, "sit");
+      case "treatment":
+        return void perform(() =>
+          current.reducers.requestTreatment({
+            objectId: command.objectId,
+            expectedPrice: command.expectedPrice,
+          }),
+        );
       case "place":
         return useSeat(command.objectId, command.action, command.revision);
       case "button":

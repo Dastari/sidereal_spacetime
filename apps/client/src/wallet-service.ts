@@ -44,6 +44,7 @@ export function atWarWith({ db }: Rows, faction: ChitFaction) {
 const REASONS: Readonly<Record<string, string>> = {
   patrol: "Patrol flown",
   "player-trade": "Trade with a player",
+  clinic: "Clinic treatment",
   "shop-buy": "Bought in a shop",
   "shop-sell": "Sold in a shop",
   order: "Goods brought to a station",
