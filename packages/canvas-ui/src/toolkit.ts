@@ -346,6 +346,8 @@ export interface CanvasUIPaintMetrics {
   readonly repaints: number;
   readonly skippedUnchanged: number;
   readonly textureUploads: number;
+  /** Full-panel uploads (`CanvasUI.send` without a partial clip rect). */
+  readonly fullTextureUploads?: number;
   /** Paints of the marks under the panels, which are not counted above. */
   readonly markPaints?: number;
   /** Parts painted alone: `repaint`. */
@@ -1581,6 +1583,7 @@ export class CanvasUI {
   private repaintCount = 0;
   private skippedUnchangedCount = 0;
   private textureUploadCount = 0;
+  private fullUploadCount = 0;
   /** A changing world projection paints in the same camera frame. Static chrome
    * still uses invalidation and the ordinary HUD cadence. */
   frameRevision: () => string = () => "";
@@ -1798,6 +1801,7 @@ export class CanvasUI {
       repaints: this.repaintCount ?? 0,
       skippedUnchanged: this.skippedUnchangedCount ?? 0,
       textureUploads: this.textureUploadCount ?? 0,
+      fullTextureUploads: this.fullUploadCount ?? 0,
       markPaints: this.markPaintCount ?? 0,
       pieces: this.pieceCount ?? 0,
       uploadedBytes: this.uploadedBytes ?? 0,
@@ -3026,6 +3030,7 @@ export class CanvasUI {
     for (const area of changed) this.send(this.texture, area);
     if (!changed.length) return;
     this.textureUploadCount = (this.textureUploadCount ?? 0) + 1;
+    if (!part) this.fullUploadCount = (this.fullUploadCount ?? 0) + 1;
   }
   private partPixels(pixelRatio: number) {
     if (!this.part) return;

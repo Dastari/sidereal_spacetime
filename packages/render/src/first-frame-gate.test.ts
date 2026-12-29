@@ -1,8 +1,10 @@
 import { expect, it, vi } from "vitest";
 import {
   createEntryGate,
+  createFirstFrameDrain,
   createFirstFrameGate,
   createFirstViewPipelineLatch,
+  FIRST_FRAME_PATIENCE_MS,
   pausePartialDraws,
   shouldRearmEntryGate,
   stepPrepareEva,
@@ -699,4 +701,151 @@ it("clears prepareEva on suit/space entry and after cover open so roof lamps str
       suitUp,
     }),
   ).toBe(false);
+});
+
+it("keeps the cover until frame-1 GPU work drains and the first full CanvasUI upload completes (order)", async () => {
+  // WebGPU: onSubmittedWorkDone must finish AND first full interface upload must complete
+  // before ready() releases the cover (and flushInterface runs only after GPU drain).
+  const events: string[] = [];
+  let resolveGpu!: () => void;
+  let fullUploaded = false;
+  const webgpuDrain = createFirstFrameDrain({
+    engine: {
+      isWebGPU: true,
+      _device: {
+        queue: {
+          onSubmittedWorkDone: () =>
+            new Promise<void>((resolve) => {
+              resolveGpu = () => {
+                events.push("gpu-done");
+                resolve();
+              };
+            }),
+        },
+      },
+    },
+    interfaceReady: () => fullUploaded,
+    flushInterface: () => {
+      events.push("canvas-ui-send");
+      fullUploaded = true;
+    },
+  });
+
+  webgpuDrain.begin(1000, 1000);
+  expect(webgpuDrain.active).toBe(true);
+  expect(webgpuDrain.ready(1016)).toBe(false);
+  expect(events).toEqual([]);
+
+  resolveGpu();
+  await Promise.resolve();
+  await Promise.resolve();
+
+  expect(webgpuDrain.ready(1032)).toBe(true);
+  events.push("onReady");
+  expect(events).toEqual(["gpu-done", "canvas-ui-send", "onReady"]);
+  expect(webgpuDrain.active).toBe(false);
+  webgpuDrain.dispose();
+
+  // WebGL2: fenceSync + flush + non-blocking clientWaitSync holds until signaled
+  // even if the interface already uploaded during frame 1, and deletes the sync object.
+  const syncToken = {} as WebGLSync;
+  let glStatus = 0x911d; // TIMEOUT_EXPIRED
+  const gl = {
+    SYNC_GPU_COMMANDS_COMPLETE: 0x9117,
+    ALREADY_SIGNALED: 0x911a,
+    CONDITION_SATISFIED: 0x911c,
+    WAIT_FAILED: 0x911d + 1,
+    fenceSync: vi.fn(() => syncToken),
+    clientWaitSync: vi.fn(() => glStatus),
+    deleteSync: vi.fn(),
+    flush: vi.fn(),
+    isContextLost: () => false,
+  };
+  let glUiUploaded = true;
+  const webglDrain = createFirstFrameDrain({
+    engine: { isWebGPU: false, _gl: gl },
+    interfaceReady: () => glUiUploaded,
+  });
+
+  webglDrain.begin(2000, 2000);
+  expect(gl.fenceSync).toHaveBeenCalledWith(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  expect(gl.flush).toHaveBeenCalledTimes(1);
+  expect(webglDrain.ready(2016)).toBe(false);
+  expect(gl.deleteSync).not.toHaveBeenCalled();
+
+  glUiUploaded = false;
+  glStatus = gl.CONDITION_SATISFIED;
+  // GPU is now drained, but interface still not uploaded -> cover stays up.
+  expect(webglDrain.ready(2032)).toBe(false);
+  expect(gl.deleteSync).toHaveBeenCalledWith(syncToken);
+
+  glUiUploaded = true;
+  expect(webglDrain.ready(2048)).toBe(true);
+  webglDrain.dispose();
+});
+
+it("enforces the shared 20 s opening limit and never blocks on lost device or hidden tab", async () => {
+  // 1. Existing 20 s limit from enteredAt still wins when GPU work never resolves.
+  const syncToken = {} as WebGLSync;
+  const gl = {
+    SYNC_GPU_COMMANDS_COMPLETE: 0x9117,
+    ALREADY_SIGNALED: 0x911a,
+    CONDITION_SATISFIED: 0x911c,
+    WAIT_FAILED: 0x911e,
+    fenceSync: vi.fn(() => syncToken),
+    clientWaitSync: vi.fn(() => 0x911d),
+    deleteSync: vi.fn(),
+    flush: vi.fn(),
+    isContextLost: () => false,
+  };
+  const bounded = createFirstFrameDrain({
+    engine: { isWebGPU: false, _gl: gl },
+    interfaceReady: () => false,
+  });
+  // Suppose entryGate already spent 18 s before frame 1 was submitted.
+  const enteredAt = 5000;
+  bounded.begin(enteredAt + 18_000, enteredAt);
+  expect(bounded.ready(enteredAt + FIRST_FRAME_PATIENCE_MS - 1)).toBe(false);
+  expect(bounded.ready(enteredAt + FIRST_FRAME_PATIENCE_MS)).toBe(true);
+  expect(gl.deleteSync).toHaveBeenCalledWith(syncToken);
+  bounded.dispose();
+
+  // 2. Lost WebGPU device releases immediately without hanging.
+  let loseDevice!: () => void;
+  const lostDrain = createFirstFrameDrain({
+    engine: {
+      isWebGPU: true,
+      _device: {
+        queue: { onSubmittedWorkDone: () => new Promise<void>(() => {}) },
+        lost: new Promise<void>((resolve) => {
+          loseDevice = resolve;
+        }),
+      },
+    },
+    interfaceReady: () => false,
+  });
+  lostDrain.begin(1000, 1000);
+  expect(lostDrain.ready(1016)).toBe(false);
+  loseDevice();
+  await Promise.resolve();
+  expect(lostDrain.ready(1032)).toBe(true);
+  lostDrain.dispose();
+
+  // 3. Hidden tab never blocks on throttled background frames.
+  let hidden = false;
+  const hiddenDrain = createFirstFrameDrain({
+    engine: {
+      isWebGPU: true,
+      _device: {
+        queue: { onSubmittedWorkDone: () => new Promise<void>(() => {}) },
+      },
+    },
+    interfaceReady: () => false,
+    isHidden: () => hidden,
+  });
+  hiddenDrain.begin(1000, 1000);
+  expect(hiddenDrain.ready(1016)).toBe(false);
+  hidden = true;
+  expect(hiddenDrain.ready(1032)).toBe(true);
+  hiddenDrain.dispose();
 });

@@ -3,6 +3,8 @@ import type { Scene } from "@babylonjs/core/scene";
 /** Counters of the interface over a scene, growing since its start. */
 export interface InterfaceWork {
   readonly repaints: number;
+  readonly textureUploads?: number;
+  readonly fullTextureUploads?: number;
   readonly markPaints?: number;
   /** Parts painted alone, without the rest of the interface. */
   readonly pieces?: number;

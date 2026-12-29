@@ -340,7 +340,12 @@ import {
   type JoinedBody,
 } from "./crew/joined-body";
 import { updateWork } from "./update-work";
-import { frameWork, jumpWork } from "./interface-work";
+import {
+  drawInterface,
+  frameWork,
+  interfaceWork,
+  jumpWork,
+} from "./interface-work";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Camera } from "@babylonjs/core/Cameras/camera";
@@ -483,11 +488,13 @@ export type { ShipLampState } from "./ship-lamps/ships";
 import { paceSlowLinks } from "./webgl-frame-pace";
 import {
   createEntryGate,
+  createFirstFrameDrain,
   createFirstFrameGate,
   pausePartialDraws,
   shouldRearmEntryGate,
   stepPrepareEva,
   unreadyParts,
+  type FirstFrameDrainEngine,
 } from "./first-frame-gate";
 import { droneActions } from "./station-drones/actions";
 import {
@@ -3497,9 +3504,21 @@ async function buildWorld(
       });
     },
   });
+  const firstFrameDrain = createFirstFrameDrain({
+    engine: engine as unknown as FirstFrameDrainEngine,
+    interfaceReady: () => {
+      const read = interfaceWork.get(scene);
+      if (!read) return true;
+      const metrics = read();
+      return (metrics.fullTextureUploads ?? metrics.textureUploads ?? 0) > 0;
+    },
+    flushInterface: () => drawInterface.get(scene)?.(),
+    isHidden: () => typeof document !== "undefined" && document.hidden,
+  });
   shaderBudget(scene).cover(true);
   const rearmFirstViewGate = () => {
     firstFrame = true;
+    firstFrameDrain.reset();
     shaderBudget(scene).cover(true);
     shownDeck = undefined;
     stationsEntryReady = false;
@@ -5356,17 +5375,21 @@ async function buildWorld(
     };
     const holdFirstWebGPUDraw =
       firstFrame &&
+      !firstFrameDrain.active &&
       worldPipelinePrewarm.supported &&
       worldPipelinePrewarm.snapshot().prewarmEnabled;
     const drawStart = meter ? performance.now() : 0;
-    if (firstFrame && initialStateApplied) {
+    if (firstFrame && !firstFrameDrain.active && initialStateApplied) {
       entryGate.begin(frameStarted);
       stationsEntryReady = stationsReadyForEntry(
         entryGate.enteredAt(),
         frameStarted,
       );
     }
-    if (holdFirstWebGPUDraw) {
+    if (firstFrameDrain.active) {
+      // Frame 1 is already submitted; hold the cover while its GPU work drains
+      // and the first full CanvasUI upload completes without queueing more draws.
+    } else if (holdFirstWebGPUDraw) {
       // Under the loading cover on WebGPU, prepare real targets and compile first-view
       // (and bounded next-view) pipelines asynchronously before issuing the first draw.
       // Keep loading work separate from scene render observers and _frameId so no
@@ -5451,12 +5474,12 @@ async function buildWorld(
       frameCpuMs,
       updateCpuMs,
     });
-    if (firstFrame) {
+    if (firstFrame && !firstFrameDrain.active) {
       const waiting = entryGate.waiting(frameStarted);
       loadProgress.begin("finish");
       loadProgress.advance("finish", waiting.part, undefined, waiting.parts);
     }
-    if (firstFrame) {
+    if (firstFrame && !firstFrameDrain.active) {
       // The uniform can arrive after the initial readiness pass, already
       // under cabin lights. Give it the real exterior lights in small steps
       // indoors, and clear the flag immediately on outside/suit entry.
@@ -5472,16 +5495,7 @@ async function buildWorld(
         suitUp: () => suitUp(LOAD_SLICE_MS),
       });
     }
-    if (
-      firstFrame &&
-      initialStateApplied &&
-      !assetFailure &&
-      entryGate.open(performance.now())
-    ) {
-      if (holdFirstWebGPUDraw) {
-        drawScene();
-        kickBack?.();
-      }
+    const completeFirstFrame = () => {
       firstFrame = false;
       shaderBudget(scene).cover(false);
       prepareEva = false;
@@ -5510,6 +5524,22 @@ async function buildWorld(
       lateFiles.play();
       onReady("Vessel ready");
       presentationFrames.ready();
+    };
+    if (firstFrameDrain.active) {
+      if (firstFrameDrain.ready(performance.now())) completeFirstFrame();
+    } else if (
+      firstFrame &&
+      initialStateApplied &&
+      !assetFailure &&
+      entryGate.open(performance.now())
+    ) {
+      if (holdFirstWebGPUDraw) {
+        drawScene();
+        kickBack?.();
+      }
+      const drainNow = performance.now();
+      firstFrameDrain.begin(drainNow, entryGate.enteredAt() ?? drainNow);
+      if (firstFrameDrain.ready(drainNow)) completeFirstFrame();
     } else if (holdFirstWebGPUDraw) {
       notifyFramePassed(scene);
       kickBack?.();
@@ -6391,7 +6421,14 @@ async function buildWorld(
       options.station = input.station;
       const coverShown = !!options.isCoverShown?.();
       if (firstFrame) {
-        if (nextKey !== prevKey || coverShown) entryGate.invalidateView();
+        if (nextKey !== prevKey || coverShown) {
+          if (firstFrameDrain.active) {
+            firstFrameDrain.reset();
+            entryGate.rearm();
+          } else {
+            entryGate.invalidateView();
+          }
+        }
       } else if (
         shouldRearmEntryGate({
           firstFrame,
@@ -7426,6 +7463,7 @@ async function buildWorld(
       interiorScope = undefined;
       parkedEvaRoot = undefined;
       worldPipelinePrewarm.dispose();
+      firstFrameDrain.dispose();
       evaReturn.clear();
       vesselAhead.dispose();
       arrivals.dispose();

@@ -334,3 +334,201 @@ export function createEntryGate(config: EntryGateConfig) {
     },
   };
 }
+
+export interface FirstFrameDrainEngine {
+  readonly isWebGPU?: boolean;
+  readonly isDisposed?: boolean;
+  readonly _device?: {
+    readonly queue?: {
+      onSubmittedWorkDone?: () => Promise<void>;
+    };
+    readonly lost?: Promise<unknown>;
+  };
+  readonly _gl?: {
+    readonly SYNC_GPU_COMMANDS_COMPLETE: number;
+    readonly ALREADY_SIGNALED: number;
+    readonly CONDITION_SATISFIED: number;
+    readonly WAIT_FAILED: number;
+    fenceSync?: (condition: number, flags: number) => WebGLSync | null;
+    clientWaitSync?: (
+      sync: WebGLSync,
+      flags: number,
+      timeout: number,
+    ) => number;
+    deleteSync?: (sync: WebGLSync | null) => void;
+    flush?: () => void;
+    isContextLost?: () => boolean;
+  };
+  readonly onContextLostObservable?: {
+    add(callback: () => void): unknown;
+    remove?(observer: unknown): boolean;
+  };
+}
+
+export interface FirstFrameDrainConfig {
+  engine: FirstFrameDrainEngine;
+  /** True once the first full interface upload (`CanvasUI.send`) has gone through
+   * (or when no interface surface is attached to the scene). */
+  interfaceReady: () => boolean;
+  /** Optional trigger to run one interface paint/upload after frame-1 GPU work drains
+   * if no full interface upload happened during frame 1. */
+  flushInterface?: () => void;
+  /** True when the tab is hidden so the cover never blocks on throttled background frames. */
+  isHidden?: () => boolean;
+  /** Shared upper bound from `enteredAt` so the 20 s opening rule still wins. */
+  maxWaitMs?: number;
+}
+
+/** Keeps the loading cover up after frame 1 is submitted until (a) the GPU has
+ * finished frame 1's work (`queue.onSubmittedWorkDone` on WebGPU, fence sync on WebGL2)
+ * and (b) the first full `CanvasUI.send` upload has gone through, so a subsequent
+ * HUD upload does not stall the main thread right after the cover lifts.
+ * Always yields to the shared 20 s opening limit, device/context loss, or a hidden tab. */
+export function createFirstFrameDrain(config: FirstFrameDrainConfig) {
+  let active = false;
+  let gpuDone = false;
+  let lost = false;
+  let deadlineMs = 0;
+  let generation = 0;
+  let sync: WebGLSync | null = null;
+  let flushedInterface = false;
+
+  const releaseSync = () => {
+    if (!sync) return;
+    const gl = config.engine._gl;
+    try {
+      if (!gl?.isContextLost?.()) gl?.deleteSync?.(sync);
+    } finally {
+      sync = null;
+    }
+  };
+
+  const markLost = () => {
+    lost = true;
+    releaseSync();
+  };
+
+  let contextLostObserver =
+    config.engine.onContextLostObservable?.add(markLost);
+  void config.engine._device?.lost?.then(markLost, markLost);
+
+  const pollGpu = (): boolean => {
+    if (gpuDone) return true;
+    if (lost || config.engine.isDisposed) {
+      releaseSync();
+      gpuDone = true;
+      return true;
+    }
+    if (!config.engine.isWebGPU && sync) {
+      const gl = config.engine._gl;
+      if (!gl || gl.isContextLost?.()) {
+        lost = true;
+        sync = null;
+        gpuDone = true;
+        return true;
+      }
+      const status = gl.clientWaitSync!(sync, 0, 0);
+      if (
+        status === gl.ALREADY_SIGNALED ||
+        status === gl.CONDITION_SATISFIED ||
+        status === gl.WAIT_FAILED
+      ) {
+        releaseSync();
+        gpuDone = true;
+        return true;
+      }
+    }
+    return gpuDone;
+  };
+
+  return {
+    get active() {
+      return active;
+    },
+    /** Start draining frame 1 right after it has been submitted. */
+    begin(nowMs: number, enteredAtMs = nowMs) {
+      releaseSync();
+      generation++;
+      const token = generation;
+      active = true;
+      flushedInterface = false;
+      deadlineMs = enteredAtMs + (config.maxWaitMs ?? FIRST_FRAME_PATIENCE_MS);
+      if (lost || config.engine.isDisposed) {
+        gpuDone = true;
+        return;
+      }
+      if (config.engine.isWebGPU) {
+        const queue = config.engine._device?.queue;
+        const onDone = queue?.onSubmittedWorkDone;
+        if (typeof onDone === "function") {
+          gpuDone = false;
+          void Promise.resolve(onDone.call(queue)).then(
+            () => {
+              if (generation === token) gpuDone = true;
+            },
+            () => {
+              if (generation === token) gpuDone = true;
+            },
+          );
+          return;
+        }
+        gpuDone = true;
+        return;
+      }
+      const gl = config.engine._gl;
+      if (gl?.fenceSync && gl.clientWaitSync && !gl.isContextLost?.()) {
+        sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        if (sync) {
+          gl.flush?.();
+          gpuDone = false;
+          return;
+        }
+      }
+      gpuDone = true;
+    },
+    /** True once frame 1's GPU work and the first full interface upload have completed,
+     * or an escape condition (20 s opening limit, lost device/context, hidden tab) fired. */
+    ready(nowMs: number): boolean {
+      if (!active) return false;
+      if (
+        lost ||
+        config.engine.isDisposed ||
+        config.isHidden?.() ||
+        nowMs >= deadlineMs
+      ) {
+        releaseSync();
+        active = false;
+        return true;
+      }
+      if (!pollGpu()) return false;
+      if (!config.interfaceReady()) {
+        if (!flushedInterface && config.flushInterface) {
+          flushedInterface = true;
+          config.flushInterface();
+        }
+        if (!config.interfaceReady()) return false;
+      }
+      releaseSync();
+      active = false;
+      return true;
+    },
+    reset() {
+      generation++;
+      active = false;
+      gpuDone = false;
+      flushedInterface = false;
+      releaseSync();
+    },
+    dispose() {
+      generation++;
+      active = false;
+      gpuDone = false;
+      flushedInterface = false;
+      releaseSync();
+      if (contextLostObserver !== undefined) {
+        config.engine.onContextLostObservable?.remove?.(contextLostObserver);
+        contextLostObserver = undefined;
+      }
+    },
+  };
+}
