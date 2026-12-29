@@ -34,6 +34,10 @@ interface Body {
   rests?: boolean;
   moving?: boolean;
   work?: unknown;
+  /** Another body, face or people: parts of the appearance. */
+  who?: object;
+  /** In plain clothes, not in a suit. */
+  plain?: boolean;
 }
 interface Take extends Body {
   /** `out` is a ship without power. */
@@ -105,11 +109,12 @@ async function main() {
   );
   const held = (hand = "") =>
     INVENTORY_DEFINITIONS.find((d) => d.id === hand.split("~")[0]);
-  const dressed = ({ lamps = [], hand }: Body) => ({
+  const dressed = ({ lamps = [], hand, who, plain }: Body) => ({
     crewAppearance: {
       bodyType: "male",
       weapon: held(hand)?.pose ?? "none",
-      equippedComponents: worn,
+      ...(!plain && { equippedComponents: worn }),
+      ...who,
       ...(lamps.length && { lamps }),
     } as never,
     heldItem: hand ?? null,

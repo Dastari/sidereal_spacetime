@@ -66,7 +66,7 @@ export function fireSize(strength: number) {
   const s = Math.min(1, Math.max(0, strength));
   return {
     /** Metres round the middle that burn, and how high the highest tongue is. */
-    wide: 0.13 + 0.72 * s,
+    wide: 0.17 + 0.7 * s,
     tall: 0.72 + 1.3 * s,
     tongues: Math.round(3 + 12 * s),
     embers: Math.round(3 + 13 * s),

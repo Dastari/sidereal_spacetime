@@ -38711,6 +38711,45 @@
           "bytes": 90464
         }
       ]
+    },
+    {
+      "path": "assets/ci/fire-extinguisher-r001-lfs.tar.xz",
+      "bytes": 81324,
+      "sha256": "026cdcc5cb2601560e7ba0030b49b366889237a83cab1a86e602898d2b8ec3ac",
+      "objects": [
+        {
+          "sha256": "51af6eff1b20d68ef58c8b9c5164c5ea3f80322a7d0fe00bd2394652b44dfd32",
+          "bytes": 24924
+        },
+        {
+          "sha256": "84cf408ddd375c3dcc9f6fffbfa18ff446de8303cad8018c085355c59240478d",
+          "bytes": 51976
+        },
+        {
+          "sha256": "c0ae40183ac6400c08a907332f5d0b5fb50da2e7defd618fd2b1764cf6213426",
+          "bytes": 59552
+        },
+        {
+          "sha256": "48c828b9d2f5caf80c3ea1d39879de83dcfd54ae646911f7bd74a5d82fd55ed8",
+          "bytes": 122032
+        },
+        {
+          "sha256": "8d60fdbea6ae1a01fdfcaed6c6346ab9eacec93535b5cc8152496bf3ed3d77ec",
+          "bytes": 69808
+        },
+        {
+          "sha256": "f73742798ea300e636f6fe70455f3663dae1a3a8b1b92dfb81bce4638618f2c1",
+          "bytes": 132024
+        },
+        {
+          "sha256": "cd713122451f30431b0bc282bc081b4a62d5d1fc9de0b4cb523603fb24edb318",
+          "bytes": 77228
+        },
+        {
+          "sha256": "edab1caf837dd99e43b8f6341dff4279fbe9feae62127b48da506f4095e4a9b6",
+          "bytes": 25461
+        }
+      ]
     }
   ]
 }

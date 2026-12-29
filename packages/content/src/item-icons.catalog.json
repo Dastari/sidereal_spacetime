@@ -86,6 +86,11 @@
       "cells": [3, 4],
       "suit": "#C96D22"
     },
+    "item.fire_extinguisher": {
+      "sha256": "edab1caf837dd99e43b8f6341dff4279fbe9feae62127b48da506f4095e4a9b6",
+      "model": "48c828b9d2f5caf80c3ea1d39879de83dcfd54ae646911f7bd74a5d82fd55ed8",
+      "cells": [2, 3]
+    },
     "item.flashlight": {
       "sha256": "3e82332e2492b68ae20923364bab6e67ef9a71fa9c49fc0c7f557fb5a8412d8b",
       "model": "ffd2bcc4d6bfa5e2007ddf06fb492c7e5ef8eb34a06f84d0b9a8f9528f733a31",

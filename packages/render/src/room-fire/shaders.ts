@@ -165,7 +165,7 @@ void main(){
     float ray=noise(vec2(a*2.6+20.0,seed*61.0))*0.6+noise(vec2(a*6.4+50.0,seed*23.0))*0.4;
     float grain=noise(p*7.0+seed*19.0)*0.6+noise(p*17.0+seed*5.0)*0.4;
     float d=r*(1.42-0.75*ray)+0.22*(grain-0.5);
-    float burnt=inside(d,0.42,0.2);
+    float burnt=inside(d+0.34*(grain-0.5),0.42,0.09);
     float soot=inside(d,0.68,0.3)*0.62;
     float cover=max(burnt*0.93,soot)*power;
     vec3 col=mix(vec3(0.075,0.042,0.026),vec3(0.013,0.011,0.013),burnt);
@@ -333,7 +333,7 @@ fn look(p: vec2f, shape: f32, beside: f32, tint: vec3f, power: f32, age: f32, se
     let ray = noise(vec2f(a*2.6+20.0,seed*61.0))*0.6+noise(vec2f(a*6.4+50.0,seed*23.0))*0.4;
     let grain = noise(p*7.0+seed*19.0)*0.6+noise(p*17.0+seed*5.0)*0.4;
     let d = r*(1.42-0.75*ray)+0.22*(grain-0.5);
-    let burnt = inside(d,0.42,0.2);
+    let burnt = inside(d+0.34*(grain-0.5),0.42,0.09);
     let cover = max(burnt*0.93,inside(d,0.68,0.3)*0.62)*power;
     var col: vec3f = mix(vec3f(0.075,0.042,0.026),vec3f(0.013,0.011,0.013),burnt);
     col=mix(col,vec3f(0.2,0.19,0.19),smoothstep(0.66,0.8,grain)*burnt*0.5);

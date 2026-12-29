@@ -47,14 +47,30 @@ def heart(s, x=0, z=0):
     return [(x + a * s, z + b * s) for a, b in [(0, .06), (.14, .1), (.17, .24), (.05, .5), (-.08, .32), (-.16, .22), (-.12, .1)]]
 
 
-def around(p, slot, outline, z, r, turn, steps=1, shade=1.0):
-    """A flat sign wrapped on the bottle: `outline` is (along the skin, up) round the angle `turn` from the front."""
+def around(p, slot, outline, z, r, turn, strip=.24):
+    """A flat sign wrapped on the bottle: `outline` is (along the skin, up) round the angle `turn` from the front.
+    Every triangle is cut into upright strips: a wide one would sink under the round skin."""
     at = lambda a, b: (r * sin(turn + a / r), -r * cos(turn + a / r), z + b)
+
+    def beside(shape, x, side):
+        out = []
+        for a, b in zip(shape, shape[1:] + shape[:1]):
+            if side * (a[0] - x) >= 0:
+                out.append(a)
+            if (a[0] - x) * (b[0] - x) < 0:
+                out.append((x, a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])))
+        return out
+
+    strip = strip * 2 if p.lod else strip
     for tri in kit.tessellate_polygon([[(a, b, 0) for a, b in outline]]):
-        pts = [outline[i] for i in tri]
-        area = sum(pts[i - 1][0] * pts[i][1] - pts[i][0] * pts[i - 1][1] for i in range(3))
-        pts = pts if area > 0 else pts[::-1]
-        p.face(slot, [at(*q) for q in pts], [p.matrix.to_3x3() @ kit.forms.Vector((sin(turn + a / r), -cos(turn + a / r), 0)) for a, _ in pts], shade)
+        whole = [outline[i] for i in tri]
+        area = sum(whole[i - 1][0] * whole[i][1] - whole[i][0] * whole[i - 1][1] for i in range(3))
+        whole = whole if area > 0 else whole[::-1]
+        first, last = (int(f(a for a, _ in whole) // strip) for f in (min, max))
+        for k in range(first, last + 1):
+            pts = beside(beside(whole, k * strip, 1), (k + 1) * strip, -1)
+            if len({(round(a, 4), round(b, 4)) for a, b in pts}) > 2:
+                p.face(slot, [at(*q) for q in pts], [p.matrix.to_3x3() @ kit.forms.Vector((sin(turn + a / r), -cos(turn + a / r), 0)) for a, _ in pts])
 
 
 def bottle(p, old):
@@ -99,6 +115,10 @@ def head(p, old):
         for k in range(5):
             y = -.5 + k * .25
             p.slab("rubber", (-.265, .265), (y - .06, y + .06), (-.22, .265), .11, .01, axis="y")
+    # Two cheeks on the back post hold the pin of the lever.
+    for x in ((-.36, -.24), (.24, .36)):
+        p.prism(metal, [(.86, .05), (1.22, .05), (1.22, .5), (1.12, .6), (.96, .6), (.86, .5)], *x, "x", .02)
+    p.tube(trim, [(-.42, 1.04, .42), (.42, 1.04, .42)], .1, 8)
     with p.moving("lever", (0, 1.04, .42)):
         # Squeezed against the bar while it sprays. Its nose stands out before the hand.
         p.prism("deep" if old else "red", [(1.1, .3), (1.24, .46), (1.02, .64), (-1.0, .84), (-1.66, .72), (-1.66, .5), (-1.0, .6), (.86, .38)], -.24, .24, "x", .04)

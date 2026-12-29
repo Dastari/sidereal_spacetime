@@ -3492,15 +3492,15 @@
       "files": {
         "lod0": {
           "file": "field/fire_extinguisher.glb",
-          "sha256": "8d5b69ca8ac1b0aa0a08bf2f20c57b7644c99a53c02476b95a99ce54710caf6e",
-          "bytes": 105804,
-          "tris": 2905
+          "sha256": "48c828b9d2f5caf80c3ea1d39879de83dcfd54ae646911f7bd74a5d82fd55ed8",
+          "bytes": 122032,
+          "tris": 3534
         },
         "lod1": {
           "file": "field/fire_extinguisher.lod1.glb",
-          "sha256": "d8d32df92bc18853ab499fc2178e6defce88dafc6a4568dd6e6eb18b2ef9a3cf",
-          "bytes": 57084,
-          "tris": 924
+          "sha256": "8d60fdbea6ae1a01fdfcaed6c6346ab9eacec93535b5cc8152496bf3ed3d77ec",
+          "bytes": 69808,
+          "tris": 1297
         }
       },
       "palette": {},
@@ -3514,15 +3514,15 @@
       "files": {
         "lod0": {
           "file": "field/fire_extinguisher_old.glb",
-          "sha256": "22674db3ea6620671e45a0eec4da27614e5607db00e8c2f308c67dae5db2c9a9",
-          "bytes": 111612,
-          "tris": 3048
+          "sha256": "f73742798ea300e636f6fe70455f3663dae1a3a8b1b92dfb81bce4638618f2c1",
+          "bytes": 132024,
+          "tris": 3781
         },
         "lod1": {
           "file": "field/fire_extinguisher_old.lod1.glb",
-          "sha256": "c5edcfd9f598a25064cda4d23416cf82fe3323ba79955978c6f36c6c2debfe43",
-          "bytes": 62008,
-          "tris": 1005
+          "sha256": "cd713122451f30431b0bc282bc081b4a62d5d1fc9de0b4cb523603fb24edb318",
+          "bytes": 77228,
+          "tris": 1452
         }
       },
       "palette": {},

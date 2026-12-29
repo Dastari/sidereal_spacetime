@@ -93,6 +93,7 @@ import { applyNativeGeology } from "./environment/reviewed-native/native-geology
 import { createCombatBatch } from "./ship-activation-batch";
 import { createFeelBatch } from "./weapon-feel/batch";
 import { createFeelPlayer } from "./weapon-feel/player";
+import { createFireBatch } from "./room-fire/batch";
 import { createMining } from "./mining";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { createAreaFog } from "./environment/area-fog";
@@ -1224,9 +1225,14 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
           soft: 1,
           solid: 1,
         });
-        for (const mesh of [combat.mesh, ...feel.meshes])
+        const fires = createFireBatch(
+          scene,
+          new TransformNode("fires", scene),
+          8,
+        );
+        for (const mesh of [combat.mesh, ...feel.meshes, fires.mesh])
           await mesh.material!.forceCompilationAsync(mesh);
-        expect(native.modules.length - beforeWeapons).toBe(6);
+        expect(native.modules.length - beforeWeapons).toBe(8);
         const beforeWorld = native.modules.length;
         openRoomSample(scene).isVisible = true;
         const face = screenFace(scene, "native-glass", {
