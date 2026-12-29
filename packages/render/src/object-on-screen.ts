@@ -69,3 +69,140 @@ export function createScreenBounds(scene: Scene, shipRoot: TransformNode) {
       : { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   };
 }
+
+export interface ObjectScreenCacheInput {
+  readonly viewProjection: ArrayLike<number>;
+  readonly shipWorld: ArrayLike<number>;
+  readonly width: number;
+  readonly height: number;
+  readonly objectBounds: ObjectBounds;
+  readonly isAsteroid: boolean;
+  readonly playerX: number;
+  readonly playerY: number;
+  readonly playerZ: number;
+  readonly eva: boolean;
+}
+
+/**
+ * Caches the projected screen rectangles of one object and the player so repeated
+ * per-frame queries with identical camera, ship transform, canvas size, player pose,
+ * and resolved 3D bounds skip re-projecting 16 box corners. Because the resolved
+ * 3D bounds (`min`, `max`, `at`, `turn`) are compared directly, any moving object
+ * (crates/goods on belts, stores on lifts/cranes, salvage, asteroids) invalidates
+ * automatically even when camera and player are completely still.
+ */
+export function createObjectOnScreenCache(
+  project: (bounds: ObjectBounds) => ScreenRect | undefined,
+  adjustAsteroid: (rect: ScreenRect) => ScreenRect = (rect) => rect,
+) {
+  const lastViewProj = new Float64Array(16);
+  const lastShipWorld = new Float64Array(16);
+  const lastBox = new Float64Array(10);
+  let lastWidth = -1,
+    lastHeight = -1,
+    lastPlayerX = NaN,
+    lastPlayerY = NaN,
+    lastPlayerZ = NaN,
+    lastEva = false,
+    lastAsteroid = false,
+    valid = false;
+  let lastResult: { object?: ScreenRect; player?: ScreenRect } = {};
+
+  return {
+    read(input: ObjectScreenCacheInput): {
+      object?: ScreenRect;
+      player?: ScreenRect;
+    } {
+      const {
+        viewProjection,
+        shipWorld,
+        width,
+        height,
+        objectBounds,
+        isAsteroid,
+        playerX,
+        playerY,
+        playerZ,
+        eva,
+      } = input;
+      const { min, max, at, turn } = objectBounds;
+      const at0 = at ? at[0] : 0,
+        at1 = at ? at[1] : 0,
+        at2 = at ? at[2] : 0,
+        t = at ? (turn ?? 0) : 0;
+      let same =
+        valid &&
+        width === lastWidth &&
+        height === lastHeight &&
+        playerX === lastPlayerX &&
+        playerY === lastPlayerY &&
+        playerZ === lastPlayerZ &&
+        eva === lastEva &&
+        isAsteroid === lastAsteroid &&
+        min[0] === lastBox[0] &&
+        min[1] === lastBox[1] &&
+        min[2] === lastBox[2] &&
+        max[0] === lastBox[3] &&
+        max[1] === lastBox[4] &&
+        max[2] === lastBox[5] &&
+        at0 === lastBox[6] &&
+        at1 === lastBox[7] &&
+        at2 === lastBox[8] &&
+        t === lastBox[9];
+      if (same) {
+        for (let i = 0; i < 16; i++) {
+          if (
+            viewProjection[i] !== lastViewProj[i] ||
+            shipWorld[i] !== lastShipWorld[i]
+          ) {
+            same = false;
+            break;
+          }
+        }
+      }
+      if (same) return lastResult;
+      for (let i = 0; i < 16; i++) {
+        lastViewProj[i] = viewProjection[i]!;
+        lastShipWorld[i] = shipWorld[i]!;
+      }
+      lastBox[0] = min[0];
+      lastBox[1] = min[1];
+      lastBox[2] = min[2];
+      lastBox[3] = max[0];
+      lastBox[4] = max[1];
+      lastBox[5] = max[2];
+      lastBox[6] = at0;
+      lastBox[7] = at1;
+      lastBox[8] = at2;
+      lastBox[9] = t;
+      lastWidth = width;
+      lastHeight = height;
+      lastPlayerX = playerX;
+      lastPlayerY = playerY;
+      lastPlayerZ = playerZ;
+      lastEva = eva;
+      lastAsteroid = isAsteroid;
+      valid = true;
+      const seen = project(objectBounds);
+      lastResult = {
+        object: seen && isAsteroid ? adjustAsteroid(seen) : seen,
+        // In space the body lies flat, whichever way it is turned.
+        player: project(
+          eva
+            ? {
+                min: [playerX - 0.7, playerY, playerZ - 0.7],
+                max: [playerX + 0.7, playerY + 1, playerZ + 0.7],
+              }
+            : {
+                min: [playerX - 0.3, playerY, playerZ - 0.3],
+                max: [playerX + 0.3, playerY + 1.8, playerZ + 0.3],
+              },
+        ),
+      };
+      return lastResult;
+    },
+    clear() {
+      valid = false;
+    },
+  };
+}

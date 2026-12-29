@@ -144,10 +144,10 @@ export function placeActionTip(
           arrow: sideways
             ? {
                 x: side === "left" ? rect.x + rect.w : rect.x,
-                y: along(cy, rect.y, rect.h),
+                y: Math.round(along(cy, rect.y, rect.h)),
               }
             : {
-                x: along(cx, rect.x, rect.w),
+                x: Math.round(along(cx, rect.x, rect.w)),
                 y: side === "top" ? rect.y + rect.h : rect.y,
               },
         },
@@ -183,7 +183,7 @@ export function placeActionTip(
       rect,
       side: "top",
       arrow: {
-        x: clamp(cx, rect.x + 14, rect.x + rect.w - 14),
+        x: Math.round(clamp(cx, rect.x + 14, rect.x + rect.w - 14)),
         y: rect.y + rect.h,
       },
     };
@@ -346,8 +346,8 @@ export function drawActionTip(
   if (!placed && !dock) return undefined;
   state.side = placed?.side;
   const rect = placed?.rect ?? {
-      x: dock!.x + dock!.w - w,
-      y: dock!.y + dock!.h - h,
+      x: Math.round(dock!.x + dock!.w - w),
+      y: Math.round(dock!.y + dock!.h - h),
       w,
       h,
     },
