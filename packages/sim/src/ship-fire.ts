@@ -2,6 +2,19 @@
 export const EXTINGUISHER = "fire-extinguisher";
 export const FIRE_HOLDER = "extinguisher-holder";
 
+/** Only cylinders in the two dedicated sockets travel with a hull as standard equipment. */
+export function fittedExtinguisher(
+  placedObjectId: string | undefined,
+  definitionId: string,
+) {
+  return (
+    definitionId === EXTINGUISHER &&
+    !!placedObjectId &&
+    (placedObjectId.endsWith(":helm/" + FIRE_HOLDER) ||
+      placedObjectId.endsWith(":engine/" + FIRE_HOLDER))
+  );
+}
+
 /** The visibleFireScene view, passed to the renderer as fireScene().
  * Rows appear on ignition / first spray and disappear on extinction / release
  * or loss of sight. Do not keep effects after a row leaves the view. */
@@ -42,12 +55,13 @@ export const FIRE = tunedRow(
     air: 3,
     minimum: 35,
     unattended: 12,
+    entryGrace: 5,
     spreadOpen: 22,
     spreadClosed: 80,
     reach: 2,
     injury: 3,
     wear: 0.0015,
-    hit: 0.08,
+    hit: 0.06,
     short: 0.12,
     hot: 0.15,
     redline: 0.98,
@@ -64,6 +78,7 @@ export const FIRE = tunedRow(
     growth: ["Growth per second", "share", 0, 0.2, 3],
     air: ["Air used at full strength", "kPa/s", 0.1, 30, 1],
     minimum: ["Minimum air pressure", "kPa", 5, 95],
+    entryGrace: ["Protection after entering", "s", 5, 60],
     unattended: ["Burnout without crew", "s", 1, 60],
     spreadOpen: ["Spread through an opening", "s", 2, 180],
     spreadClosed: ["Spread through a shut door", "s", 5, 600],

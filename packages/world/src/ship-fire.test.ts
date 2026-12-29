@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { LAST_STAND, showCue } from "./ability-state";
 import { FIRE } from "@sidereal/sim/ship-fire";
 import { STATION_PLANS } from "@sidereal/content/station-plan";
 import { compileStation } from "@sidereal/sim/station-structure";
@@ -6,7 +7,7 @@ import { createWorldTestContext } from "./module-test-harness";
 import { giveItems } from "./rules/quests";
 import { saveCharacter } from "./character-place";
 import { forgetShipPrefabs } from "./ship-logic";
-import { igniteAt, stepFires, visibleFireScene } from "./ship-fire";
+import { fireCrew, igniteAt, stepFires, visibleFireScene } from "./ship-fire";
 import { stationHolders } from "@sidereal/sim/station-holders";
 import { issueMissingStorage } from "./ship-cargo-operator";
 import * as api from "./index";
@@ -204,4 +205,56 @@ test("a shut bridge door buys time and an open one carries the fire", () => {
     expect(fires()).toHaveLength(2);
     expect(db.constructionDoor.id.find("d-bridge")!.targetOpen).toBe(open);
   }
+}, 120000);
+
+test("an invited passenger alone cannot sustain a fire after the owner's grant expires", () => {
+  const { world, harness, db, shipId, session, fire, step } = aboard();
+  const guest = world.enterPlayer(world.connectDevPlayer("passenger"), "Guest");
+  const original = fire();
+  world.disconnectPlayer(session);
+  harness.withReducerTx(world.operatorAuth, (ctx) => {
+    const actor = {
+      ...ctx.db.character.id.find(guest.characterId)!,
+      shipId,
+      localX: original.x,
+      localY: original.y,
+    };
+    saveCharacter(ctx, actor);
+    expect(fireCrew(ctx, shipId, actor)).toBe(false);
+    ctx.db.shipInventoryGrant.insert({
+      id: "temporary",
+      shipId,
+      owner: ctx.db.ship.id.find(shipId)!.owner,
+      granteeId: actor.id,
+      granteeOwner: actor.owner,
+      capability: "inventory.transfer",
+      expiresMicros: ctx.timestamp.microsSinceUnixEpoch + 500000n,
+      revoked: false,
+      revision: 1n,
+    });
+    expect(fireCrew(ctx, shipId, actor)).toBe(true);
+    ctx.db.roomFire.id.update({ ...original, age: FIRE.spreadClosed });
+  });
+  const damage = [...db.shipComponentDamage.by_ship.filter(shipId)];
+  for (let i = 0; i < FIRE.unattended; i++) step();
+  expect(fire().strength).toBe(0);
+  expect([...db.roomFire.by_ship.filter(shipId)]).toHaveLength(1);
+  expect([...db.shipComponentDamage.by_ship.filter(shipId)]).toEqual(damage);
+}, 120000);
+
+test("entering and standing up again both protect someone in a burning room", () => {
+  const { world, harness, db, characterId, step } = aboard();
+  const health = () =>
+    db.characterVitals.characterId.find(characterId)?.health ?? 100;
+  for (let i = 1; i < FIRE.entryGrace; i++) step();
+  expect(health()).toBe(100);
+  world.advanceMicros(950000n);
+  harness.withReducerTx(world.operatorAuth, (ctx) =>
+    showCue(ctx, characterId, LAST_STAND, 1000),
+  );
+  world.advanceMicros(50000n);
+  harness.withReducerTx(world.operatorAuth, (ctx) => stepFires(ctx));
+  expect(health()).toBe(100);
+  step();
+  expect(health()).toBeLessThan(100);
 }, 120000);

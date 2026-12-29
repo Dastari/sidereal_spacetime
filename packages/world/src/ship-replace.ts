@@ -3,6 +3,7 @@
  * The ship is either the one its owner uses, or a parked one such as the ships of
  * `operator_install_faction_fleet` (#926). Then its owner may be anywhere else, and stays there.
  */
+import { fittedExtinguisher } from "@sidereal/sim/ship-fire";
 import { furnitureName } from "@sidereal/content/furniture-names";
 import {
   SenderError,
@@ -146,13 +147,16 @@ const REF_FIELDS = [
 ] as const;
 
 /** Every container of the ship with the goods in it, for people to read. */
-function storedGoods(inventory: ReadonlyMap<keyof Db, Row[]>) {
+function storedGoods(
+  inventory: ReadonlyMap<keyof Db, Row[]>,
+  fitted: Set<unknown>,
+) {
   return inventory
     .get("inventoryContainer")!
     .map((container) => {
       const goods = new Map<string, number>();
       for (const item of inventory.get("inventoryItem")!)
-        if (item.containerId === container.id) {
+        if (item.containerId === container.id && !fitted.has(item.id)) {
           const kind = String(item.definitionId);
           goods.set(kind, (goods.get(kind) ?? 0) + Number(item.quantity ?? 1));
         }
@@ -441,6 +445,20 @@ export function planPrefabReplacement(
       !fleetFootprintsSeparated(larger, other)
     )
       fail("another ship is too near for the new one");
+  // Archive every row including the cylinder and its charge. Only loose cargo belongs
+  // on the operator's loss list and in the comparison with the previous dry run.
+  const fitted = new Set(
+    inventoryRows
+      .get("inventoryItem")!
+      .filter((i) =>
+        fittedExtinguisher(
+          ctx.db.inventoryContainerScope.containerId.find(String(i.containerId))
+            ?.placedObjectId,
+          String(i.definitionId),
+        ),
+      )
+      .map((i) => i.id),
+  );
   return {
     parked,
     actor,
@@ -466,9 +484,9 @@ export function planPrefabReplacement(
       targetInstanceRevision: instance.revision + 1n,
       parked,
       /** What is lost: shown by the dry run, and checked again before the replacement. */
-      stored: storedGoods(inventoryRows),
+      stored: storedGoods(inventoryRows, fitted),
       discardedContainers: containers.size,
-      discardedItems: items.size,
+      discardedItems: items.size - fitted.size,
       deletedRows: Object.fromEntries(
         [...shipRows, ...inventoryRows].map(([t, rs]) => [t, rs.length]),
       ),

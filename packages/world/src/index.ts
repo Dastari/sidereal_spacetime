@@ -4249,6 +4249,11 @@ export const cycleShipVent = db.reducer(
   },
   auth.gameAction(alive(compartmentPressure.cycleShipVent)),
 );
+export const ownFireAlarms = db.view(
+  { name: "own_fire_alarms", public: true },
+  t.array(t.row("FireAlarm", { name: t.string().primaryKey() })),
+  auth.gameView(fires.ownFireAlarms),
+);
 export const visibleFireScene = db.view(
   { name: "visible_fire_scene", public: true },
   t.array(fireSceneProjection),

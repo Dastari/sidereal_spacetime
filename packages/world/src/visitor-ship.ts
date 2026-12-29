@@ -81,6 +81,11 @@ function visitorShip(instance: Instance): VisitorShip | null {
   if (ship) ships.set(key, ship);
   return ship;
 }
+/** Public address uses the same current room labels as the guest deck. */
+export function shipRoomLabel(instance: Instance, roomId: string) {
+  return visitorShip(instance)?.doc.rooms.find((r) => r.id === roomId)?.label;
+}
+
 function furnitureOf(ship: VisitorShip, json: string) {
   if (ship.furniture?.json !== json) {
     const overrides = readFurnishingOverrides(json),

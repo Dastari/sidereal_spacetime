@@ -257,7 +257,20 @@ export async function visitorRoomsSmoke(options: {
       ),
       "the guest cannot see the fire through a shut room",
     );
+    await wait(
+      () => spy.db.ownFireAlarms.count() === 1n,
+      "alarm beyond a closed door",
+    );
+    assert.deepEqual(
+      [...spy.db.ownFireAlarms.iter()].map((row) => ({ ...row })),
+      [{ name: unseen.label.toUpperCase() }],
+      "only the real room name",
+    );
     await visitorRepairSmoke(host.c, spy, shipId, write, wait);
+    await wait(
+      () => !spy.db.ownFireAlarms.count(),
+      "leaving ends alarms without resubscribing",
+    );
     return {
       fire,
       changedRooms: all.length,

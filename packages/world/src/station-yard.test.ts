@@ -1,4 +1,3 @@
-import { removeItem } from "./ship-ammo-stores";
 import { beforeAll, expect, it } from "vitest";
 import * as worldModule from "./index";
 import { REPAIR_RECIPES } from "@sidereal/content/industry-core";
@@ -211,18 +210,21 @@ it("buys an empty ship back: the money is the station's, and all of the ship is 
     });
     ctx.db.inventoryItem.insert({ ...item, ...thing, equipmentSlot: "" });
   });
-  // The safety gear is real cargo too. The owner must empty the holders before selling.
-  expect(offer(small).refusal).toMatch(/extinguisher/i);
-  operator((ctx) => {
-    for (const box of [...ctx.db.inventoryContainer.by_ship.filter(small)]) {
-      const key = ctx.db.inventoryContainerScope.containerId.find(
-        box.id,
-      )?.placedObjectId;
-      if (!key?.endsWith("/extinguisher-holder")) continue;
-      for (const item of [...ctx.db.inventoryItem.by_container.filter(box.id)])
-        removeItem(ctx, item.id);
-    }
-  });
+  // The bottles stay fitted during the sale. A spare in an ordinary locker is still cargo.
+  const fitted = [...db().inventoryContainer.by_ship.filter(small)].flatMap(
+    (box: any) =>
+      [...db().inventoryItem.by_container.filter(box.id)].filter(
+        (item: any) =>
+          item.definitionId === "fire-extinguisher" && item.id !== thing.id,
+      ),
+  );
+  expect(fitted).toHaveLength(2);
+  operator((ctx) =>
+    ctx.db.inventoryItem.id.update({
+      ...ctx.db.inventoryItem.id.find(thing.id),
+      definitionId: "fire-extinguisher",
+    }),
+  );
   expect(offer(small).refusal).toMatch(/Still aboard: 3 things in Suit locker/);
   expect(() => sell(small, "full")).toThrow(/Suit locker/);
   operator((ctx) => {

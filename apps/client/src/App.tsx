@@ -3292,13 +3292,16 @@ export default function App({
   useEffect(() => {
     if (combat?.weaponDefinitionId === EXTINGUISHER) setCombatEnabled(true);
   }, [combat?.weaponDefinitionId]);
-  const fireRoom = fireScene.find((f) => f.kind === "fire")?.roomId;
+  const fireRoom =
+    ready && c && actor?.connected
+      ? [...c.db.ownFireAlarms.iter()]
+          .map((r) => r.name)
+          .sort()
+          .join(", ")
+      : "";
   const spraying = fireScene.some((f) => f.kind === "spray");
   useEffect(() => {
-    if (fireRoom)
-      setError(
-        "Fire in " + fireRoom.replace(/[-_]/g, " ") + " · Spray or vent",
-      );
+    if (fireRoom) setError("Fire in " + fireRoom + " · Spray or vent");
   }, [fireRoom, setError]);
   const ownCombatAction =
     c && ready && actor?.connected
