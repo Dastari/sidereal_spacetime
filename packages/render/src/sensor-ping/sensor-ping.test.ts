@@ -497,7 +497,7 @@ it("does not re-walk already-warmed answer roots on quiet prepare(false) frames"
   }
 });
 
-it("warms reparented, re-enabled, and root-restored meshes under a warmed station without quiet walks", () => {
+it("warms re-enabled and root-restored meshes under a warmed station without quiet walks", () => {
   const { scene, engine, thing, pings, frame } = world();
   const prewarm = createWebGPUPipelinePrewarm(scene);
   Object.defineProperty(prewarm, "supported", { value: true });
@@ -519,26 +519,21 @@ it("warms reparented, re-enabled, and root-restored meshes under a warmed statio
     const disabledPart = thing("disabledPart");
     disabledPart.root.parent = host.root;
     disabledPart.root.setEnabled(false);
-    // Created before warmup finishes, parked elsewhere until later reparent.
-    const parked = thing("parked");
 
     for (let i = 0; i < 200 && !pings.prepare(false); i++) frame(9_000);
     expect(pings.state.warmed).toBe(true);
     expect(warmedNames.has("host-hull")).toBe(true);
     expect(warmedNames.has("hidden-hull")).toBe(false);
     expect(warmedNames.has("disabledPart-hull")).toBe(false);
-    expect(warmedNames.has("parked-hull")).toBe(false);
 
-    // 1. Reparent existing mesh, 2. switch on direct child and disabled subtree.
-    parked.mesh.parent = host.root;
+    // Switch on direct child and disabled subtree.
     hidden.mesh.setEnabled(true);
     disabledPart.root.setEnabled(true);
     for (let i = 0; i < 10; i++) pings.prepare(false);
-    expect(warmedNames.has("parked-hull")).toBe(true);
     expect(warmedNames.has("hidden-hull")).toBe(true);
     expect(warmedNames.has("disabledPart-hull")).toBe(true);
 
-    // 3. Switch root off, add a child while root is off, run quiet frames, then switch root on.
+    // Switch root off, add a child while root is off, run quiet frames, then switch root on.
     host.root.setEnabled(false);
     const joinedHidden = thing("joined-hidden");
     joinedHidden.mesh.parent = host.root;
@@ -558,9 +553,9 @@ it("warms reparented, re-enabled, and root-restored meshes under a warmed statio
     for (let i = 0; i < 100; i++) pings.prepare(false);
     expect(childWalks).toBe(0);
 
-    // First ping starts immediately on frame 0 with all 5 hulls warm.
+    // First ping starts immediately on frame 0 with all 4 hulls warm.
     expect(frame(10_000)).toBe(true);
-    expect(pings.state.answers).toBe(5);
+    expect(pings.state.answers).toBe(4);
   } finally {
     pings.dispose();
     prewarm.dispose();

@@ -192,7 +192,6 @@ export function createSensorPings(scene: Scene) {
   const scannedRoots = new WeakSet<TransformNode>();
   const disabledRoots = new Set<TransformNode>();
   const dirtyRoots = new Set<TransformNode>();
-  type ChildSnap = { len: number; last: Node | undefined };
   type ChildWatch = {
     enabled: Observer<boolean> | null;
     dispose: Observer<Node> | null;
@@ -200,17 +199,9 @@ export function createSensorPings(scene: Scene) {
   type RootWatch = {
     enabled: Observer<boolean> | null;
     dispose: Observer<Node> | null;
-    containers: Map<Node, ChildSnap>;
     disabledChildren: Map<AbstractMesh, ChildWatch>;
   };
   const watchedRoots = new Map<TransformNode, RootWatch>();
-  const directChildren = (node: Node) =>
-    (node as unknown as { _children?: Node[] | null })._children ?? undefined;
-  const snapChildren = (node: Node): ChildSnap => {
-    const kids = directChildren(node);
-    const len = kids?.length ?? 0;
-    return { len, last: len ? kids![len - 1] : undefined };
-  };
   const invalidateRoot = (root: TransformNode) => {
     scannedRoots.delete(root);
     dirtyRoots.add(root);
@@ -241,7 +232,6 @@ export function createSensorPings(scene: Scene) {
     watch = {
       enabled: null,
       dispose: null,
-      containers: new Map(),
       disabledChildren: new Map(),
     };
     watch.enabled = root.onEffectiveEnabledStateChangedObservable.add(
@@ -260,14 +250,8 @@ export function createSensorPings(scene: Scene) {
   ) => {
     const watch = ensureWatch(root);
     clearDisabledChildren(watch);
-    watch.containers.clear();
-    watch.containers.set(root, snapChildren(root));
-    for (const child of root.getChildTransformNodes(false))
-      if (!child.isDisposed()) watch.containers.set(child, snapChildren(child));
     for (const mesh of meshes) {
       if (mesh.isDisposed()) continue;
-      if (directChildren(mesh)?.length)
-        watch.containers.set(mesh, snapChildren(mesh));
       if (!mesh.isEnabled()) {
         const w: ChildWatch = { enabled: null, dispose: null };
         w.enabled = mesh.onEffectiveEnabledStateChangedObservable.add(
@@ -293,7 +277,6 @@ export function createSensorPings(scene: Scene) {
     disabledRoots.delete(root);
   };
   let scannedRevision = -1;
-  let lastRootNodesLen = scene.rootNodes.length;
   let meshAdded = true;
   const meshAddedObserver = scene.onNewMeshAddedObservable.add(() => {
     meshAdded = true;
@@ -683,7 +666,6 @@ export function createSensorPings(scene: Scene) {
           if (!some.length) {
             scannedRevision = pingAnswersRevision(scene);
             meshAdded = false;
-            lastRootNodesLen = scene.rootNodes.length;
             disabledRoots.clear();
             dirtyRoots.clear();
             for (const [node] of pingAnswers(scene)) {
@@ -797,43 +779,19 @@ export function createSensorPings(scene: Scene) {
               pendingWarmWaited = 0;
             }
           } else {
+            // Existing meshes only reparented under an already-warmed root stay cold until the first ping (avoids per-frame hierarchy walks).
             const rev = pingAnswersRevision(scene);
-            for (const node of [...disabledRoots]) {
-              if (node.isDisposed()) unwatchRoot(node);
-              else if (node.isEnabled()) {
-                disabledRoots.delete(node);
-                invalidateRoot(node);
-              }
-            }
-            for (const [root, watch] of [...watchedRoots]) {
-              if (root.isDisposed()) {
-                unwatchRoot(root);
-                continue;
-              }
-              if (dirtyRoots.has(root) || disabledRoots.has(root)) continue;
-              for (const [container, snap] of watch.containers) {
-                if (container.isDisposed()) {
-                  invalidateRoot(root);
-                  break;
-                }
-                const kids = directChildren(container);
-                const len = kids?.length ?? 0;
-                const last = len ? kids![len - 1] : undefined;
-                if (len !== snap.len || last !== snap.last) {
-                  invalidateRoot(root);
-                  break;
+            if (disabledRoots.size) {
+              for (const node of [...disabledRoots]) {
+                if (node.isDisposed()) unwatchRoot(node);
+                else if (node.isEnabled()) {
+                  disabledRoots.delete(node);
+                  invalidateRoot(node);
                 }
               }
             }
-            const rootNodesChanged =
-              scene.rootNodes.length !== lastRootNodesLen;
-            if (
-              meshAdded ||
-              rev !== scannedRevision ||
-              dirtyRoots.size > 0 ||
-              rootNodesChanged
-            ) {
-              const scanAll = meshAdded || rootNodesChanged;
+            if (meshAdded || rev !== scannedRevision || dirtyRoots.size > 0) {
+              const scanAll = meshAdded;
               const fresh: AbstractMesh[] = [];
               const seen = new Set<Mesh>();
               let hitCap = false;
@@ -875,7 +833,6 @@ export function createSensorPings(scene: Scene) {
               }
               if (!hitCap) {
                 meshAdded = false;
-                lastRootNodesLen = scene.rootNodes.length;
                 if (rev !== scannedRevision) {
                   for (const root of [...watchedRoots.keys()])
                     if (!activeAnswers.has(root)) unwatchRoot(root);
