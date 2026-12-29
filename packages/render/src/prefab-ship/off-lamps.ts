@@ -55,7 +55,7 @@ export function offLamps(meshes: readonly AbstractMesh[]) {
       const { mesh, ranges } = lamp,
         out = ranges.filter(({ mount }) => off.has(mount));
       if (mesh.isDisposed() || (!out.length && !lamp.all)) continue;
-      lamp.dark?.dispose(false, true);
+      lamp.dark?.dispose();
       lamp.dark = undefined;
       const all = (lamp.all ??= Uint32Array.from(mesh.getIndices() ?? []));
       const lit = Uint32Array.from(all);
@@ -105,5 +105,10 @@ function darkLens(lamp: Mesh, all: Uint32Array, out: readonly Range[]) {
   lens.roughness = 0.45;
   mesh.material = lens;
   mesh.metadata = { role: "equipment" };
+  const stop = lamp.onDisposeObservable.addOnce(() => mesh.dispose());
+  mesh.onDisposeObservable.addOnce(() => {
+    lamp.onDisposeObservable.remove(stop);
+    lens.dispose();
+  });
   return mesh;
 }

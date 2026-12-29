@@ -5896,6 +5896,7 @@ async function buildWorld(
     disposeConstruction?.();
     disposeConstruction = undefined;
     shipMap.drop();
+    shipScreens.dispose();
     prefabView?.dispose();
     prefabView = undefined;
     vesselRoot.dispose();
