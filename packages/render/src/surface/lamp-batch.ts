@@ -234,10 +234,11 @@ function join(ship: ShipSurfaces, sources: Mesh[], controls?: Playback) {
     new Uint16Array(corners * 4),
   );
   mesh.parent = first.parent as TransformNode | null;
-  mesh.material = ship.lampMaterial(
+  const material = ship.lampMaterial(
     family(first),
     first.material as PBRMaterial,
   );
+  mesh.material = material;
   mesh.sideOrientation = first.sideOrientation;
   mesh.receiveShadows = first.receiveShadows;
   mesh.renderingGroupId = first.renderingGroupId;
@@ -316,6 +317,7 @@ function join(ship: ShipSurfaces, sources: Mesh[], controls?: Playback) {
     dispose() {
       for (const { at } of slots) ship.freeLamp(at);
       mesh.dispose();
+      ship.freeLampMaterial(material);
     },
   };
 }
