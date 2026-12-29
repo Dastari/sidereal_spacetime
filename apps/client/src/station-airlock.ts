@@ -110,15 +110,15 @@ export function stationAirlockAction(input: {
             hatchId: bay.berth.id,
             at,
           };
-          if (body.phase === "bay")
-            return { ...prompt, label: "Bay", refusal: "Walk out" };
           const busy = hatches.use(row.stationId, bay.berth.id);
           return {
             ...prompt,
             label:
-              busy === "expected" || busy === "ship"
-                ? "Bay busy"
-                : "Bay closed",
+              body.phase === "bay"
+                ? "No way in here"
+                : busy === "expected" || busy === "ship"
+                  ? "Bay busy"
+                  : "Bay closed",
             refusal: wayOut(plan, row.stationId, hatches, point, row.heading),
           };
         }
@@ -225,7 +225,7 @@ function wayOut(
   const direction = ["E", "NE", "N", "NW", "W", "SW", "S", "SE"][
     ((Math.round((lock.angle * 4) / Math.PI) % 8) + 8) % 8
   ];
-  return "EVA " + lock.m + "m " + direction;
+  return "EVA " + lock.m + " m " + direction;
 }
 
 function hatchOutside(stations: Iterable<StationRow>, body: Outside) {
