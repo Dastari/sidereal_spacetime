@@ -1012,3 +1012,19 @@ it("tells the server's closing of the visor from the player's own command", () =
   expect(visorClosedItself(shut, shut)).toBe(false);
   expect(visorClosedItself(undefined, shut)).toBe(false);
 });
+
+it("keeps the fitted exterior separate from the stock ship when reaching for a hull", () => {
+  const doc = prefabById("fed.l.bastion-plan")!;
+  const engine = doc.mounts.find(
+    (m) =>
+      m.attach === "face" &&
+      m.normal === "aft" &&
+      catalog.get(m.component)?.category === "propulsion",
+  )!;
+  const read = (suffix = "") =>
+    publishedExteriorModels(`prefab:${doc.id}${suffix}`, BigInt(doc.revision))!
+      .eva.engines!.length;
+  const base = read();
+  expect(read(`;${engine.id}=-`)).toBe(base - 1);
+  expect(read()).toBe(base);
+});

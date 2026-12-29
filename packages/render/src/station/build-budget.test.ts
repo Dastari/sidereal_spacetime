@@ -24,7 +24,10 @@ import {
 } from "@sidereal/sim/station-structure";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PLANET_PREP_MAX_WAIT_MS } from "../environment/planet-shadow-preparation";
-import { ROCK_WORKER_STALL_TIMEOUT_MS } from "../mining/look/rock-builder";
+import {
+  MAX_ROCK_WORKER_RETRIES,
+  ROCK_WORKER_STALL_TIMEOUT_MS,
+} from "../mining/look/rock-builder";
 import { createPlanetShadows } from "../environment/planet-shadows";
 import { moldedLightRig } from "../molded-plastic";
 import { paintAhead } from "../prefab-ship/paint-ahead";
@@ -966,16 +969,16 @@ it("computes station shadows without compiling the plan, caps simultaneous uploa
 });
 
 it("holds readyForEntry until occupied hangar or open pad floor is built when local kit is delayed", async () => {
-  const doc = pinnedStationPlan(NELCYNDA_PLAN.id, NELCYNDA_PLAN.revision)!;
+  const doc = pinnedStationPlan(TUMBE_PLAN.id, TUMBE_PLAN.revision)!;
   const compiled = compileStation(doc.plan, doc.furnish);
   const basePieces = createStationPieces();
   const quick = buildExteriorQuickFar(compiled);
   const { near, far } = buildExteriorPacked(compiled, basePieces);
-  const berth = NELCYNDA_PLAN.berths.find((b) => b.id === "P1")!;
+  const berth = TUMBE_PLAN.berths.find((b) => b.id === "P1")!;
   const pose = {
     id: "dock-wait",
-    planId: NELCYNDA_PLAN.id,
-    planRevision: NELCYNDA_PLAN.revision,
+    planId: TUMBE_PLAN.id,
+    planRevision: TUMBE_PLAN.revision,
     x: 0,
     y: 0,
     heading: 0,
@@ -1059,7 +1062,7 @@ it("holds readyForEntry until occupied hangar or open pad floor is built when lo
 });
 
 it("fails fast on worker assetError without showing a partial station and rebuilds on askAgain", async () => {
-  const doc = pinnedStationPlan(NELCYNDA_PLAN.id, NELCYNDA_PLAN.revision)!;
+  const doc = pinnedStationPlan(TUMBE_PLAN.id, TUMBE_PLAN.revision)!;
   const compiled = compileStation(doc.plan, doc.furnish);
   const pieces = createStationPieces();
   const quick = buildExteriorQuickFar(compiled);
@@ -1091,8 +1094,8 @@ it("fails fast on worker assetError without showing a partial station and rebuil
   });
   const pose = {
     id: "asset-503",
-    planId: NELCYNDA_PLAN.id,
-    planRevision: NELCYNDA_PLAN.revision,
+    planId: TUMBE_PLAN.id,
+    planRevision: TUMBE_PLAN.revision,
     x: 0,
     y: 0,
     heading: 0,
@@ -1211,7 +1214,108 @@ it("unblocks cargo station entry and background prep when main pieces or furnish
   }
 });
 
-it("falls back synchronously when rock Worker throws SecurityError or stays silent past timeout", () => {
+it("keeps cargo room meshes when ensureDock sets structure before worker near reply (duo)", async () => {
+  const doc = pinnedStationPlan(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!;
+  const compiled = compileStation(doc.plan, doc.furnish);
+  const basePieces = createStationPieces();
+  const quick = buildExteriorQuickFar(compiled);
+  const { near, far } = buildExteriorPacked(compiled, basePieces);
+  const berth = KEYSTONE_PLAN.berths.find((b) => b.id === "P1")!;
+  for (const mode of ["hangar", "bay"] as const) {
+    const s = new Scene(engine);
+    s.useRightHandedSystem = true;
+    const cam = new FreeCamera("cam", new Vector3(0, 200, 0), s);
+    let onMsg: ((ev: MessageEvent) => void) | null = null;
+    const reqs: { id: number; stationId: string }[] = [];
+    const fakeWorker = {
+      set onmessage(fn: ((ev: MessageEvent) => void) | null) {
+        onMsg = fn;
+      },
+      get onmessage() {
+        return onMsg;
+      },
+      onerror: null,
+      onmessageerror: null,
+      postMessage(msg: {
+        kind: string;
+        request?: { id: number; stationId: string };
+      }) {
+        if (msg.kind === "build" && msg.request)
+          reqs.push({ id: msg.request.id, stationId: msg.request.stationId });
+      },
+      terminate: vi.fn(),
+    };
+    const ext = createStationExteriors(s, {
+      worker: true,
+      workerClient: createExteriorWorkerClient({
+        createWorker: () => fakeWorker as unknown as Worker,
+      }),
+      pieces: async () => basePieces,
+      fadeInMs: 600,
+    });
+    const rows = [
+      {
+        id: "one",
+        planId: KEYSTONE_PLAN.id,
+        planRevision: KEYSTONE_PLAN.revision,
+        x: 0,
+        y: 0,
+        heading: 0,
+      },
+      {
+        id: "two",
+        planId: KEYSTONE_PLAN.id,
+        planRevision: KEYSTONE_PLAN.revision,
+        x: 240,
+        y: 0,
+        heading: 0,
+      },
+    ];
+    try {
+      if (mode === "hangar")
+        ext.setHangar("one", {
+          room: berth.hangar!,
+          liftM: 12,
+          alone: true,
+          dark: true,
+        });
+      else ext.setOpenRoofs("one", new Set([berth.room]));
+      ext.prepareEntry(rows, rows[0]!);
+      await new Promise((r) => setTimeout(r, 10));
+      for (const req of reqs)
+        fakeWorker.onmessage?.({
+          data: { kind: "quickFar", id: req.id, data: quick },
+        } as MessageEvent);
+      ext.update(rows, rows[0]!, undefined, cam, 720, rows[0]!, false);
+      for (const req of reqs) {
+        fakeWorker.onmessage?.({
+          data: { kind: "near", id: req.id, data: near },
+        } as MessageEvent);
+        fakeWorker.onmessage?.({
+          data: { kind: "far", id: req.id, data: { ...far } },
+        } as MessageEvent);
+      }
+      for (let i = 0; i < 6; i++)
+        ext.update(rows, rows[0]!, undefined, cam, 720, rows[0]!, false);
+      ext.stopLoading();
+      ext.setHangar("one", undefined);
+      ext.setOpenRoofs("one", new Set());
+      for (let i = 0; i < 80; i++)
+        ext.update(rows, rows[0]!, undefined, cam, 720, rows[0]!, true);
+      const cargoCount = (id: string) =>
+        (ext.root(id)?.getChildMeshes() ?? []).filter((m) =>
+          m.name.startsWith("station:cargo:"),
+        ).length;
+      expect(cargoCount("two")).toBeGreaterThan(0);
+      expect(cargoCount("one")).toBe(cargoCount("two"));
+    } finally {
+      ext.dispose();
+      s.dispose();
+    }
+  }
+});
+
+it("shows station shell without rock when rock Worker throws SecurityError or stays silent after retries", () => {
   const pieces = createStationPieces();
   const pose = {
     id: "rock-fallback",
@@ -1222,7 +1326,7 @@ it("falls back synchronously when rock Worker throws SecurityError or stays sile
     heading: 0,
   };
   const origWorker = globalThis.Worker;
-  // 1. Persistent SecurityError from Worker constructor falls back synchronously through covered slices.
+  // 1. Persistent SecurityError from Worker constructor shows shell without blocking entry or running rock synchronously.
   try {
     (globalThis as { Worker?: unknown }).Worker = class {
       constructor() {
@@ -1247,7 +1351,8 @@ it("falls back synchronously when rock Worker throws SecurityError or stays sile
       expect(errors).toHaveLength(0);
       expect(ext.readyForEntry(0, 2500)).toBe(true);
       expect(ext.root(pose.id)?.isEnabled()).toBe(true);
-      expect(s.getMeshByName("station-exterior:rock")?.isEnabled()).toBe(true);
+      expect(s.getMeshByName("station-exterior:shell")?.isEnabled()).toBe(true);
+      expect(s.getMeshByName("station-exterior:rock")).toBeNull();
     } finally {
       vi.useRealTimers();
       ext.dispose();
@@ -1257,14 +1362,18 @@ it("falls back synchronously when rock Worker throws SecurityError or stays sile
     (globalThis as { Worker?: unknown }).Worker = origWorker;
   }
 
-  // 2. Silent rock worker falls back synchronously after ROCK_WORKER_STALL_TIMEOUT_MS.
+  // 2. Silent rock worker restarts at most MAX_ROCK_WORKER_RETRIES times, then shows shell without blocking or syncing rock.
   let now = 1000;
   const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => now);
+  let rockCreated = 0;
   const rockTerminate = vi.fn();
   try {
     (globalThis as { Worker?: unknown }).Worker = class {
       onmessage: ((ev: MessageEvent) => void) | null = null;
       onerror: ((ev: ErrorEvent) => void) | null = null;
+      constructor() {
+        rockCreated++;
+      }
       postMessage() {}
       terminate = rockTerminate;
     };
@@ -1277,11 +1386,22 @@ it("falls back synchronously when rock Worker throws SecurityError or stays sile
     });
     try {
       ext.update([pose], pose, undefined, cam, 720, pose, true);
-      expect(s.getMeshByName("station-exterior:rock")).toBeNull();
-      now += ROCK_WORKER_STALL_TIMEOUT_MS + 500;
+      expect(rockCreated).toBe(1);
+      // Stall 1 and stall 2 restart a fresh rock worker (MAX_ROCK_WORKER_RETRIES = 2).
+      for (let retry = 1; retry <= MAX_ROCK_WORKER_RETRIES; retry++) {
+        now += ROCK_WORKER_STALL_TIMEOUT_MS + 100;
+        ext.update([pose], pose, undefined, cam, 720, pose, true);
+        expect(rockCreated).toBe(retry + 1);
+        expect(rockTerminate).toHaveBeenCalledTimes(retry);
+      }
+      // Next stall exhausts retries: terminates worker, does not create another, marks rock unavailable without freezing.
+      now += ROCK_WORKER_STALL_TIMEOUT_MS + 100;
       ext.update([pose], pose, undefined, cam, 720, pose, true);
-      expect(rockTerminate).toHaveBeenCalledOnce();
-      expect(s.getMeshByName("station-exterior:rock")?.isEnabled()).toBe(true);
+      expect(rockCreated).toBe(MAX_ROCK_WORKER_RETRIES + 1);
+      expect(rockTerminate).toHaveBeenCalledTimes(MAX_ROCK_WORKER_RETRIES + 1);
+      expect(ext.root(pose.id)?.isEnabled()).toBe(true);
+      expect(s.getMeshByName("station-exterior:rock")).toBeNull();
+      expect(isStationBuilding(s)).toBe(false);
     } finally {
       ext.dispose();
       s.dispose();

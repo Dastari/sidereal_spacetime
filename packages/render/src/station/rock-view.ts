@@ -63,7 +63,7 @@ export function createStationRock(
     () => 0,
     ([body]) => {
       far = take(body, parent);
-      failed ||= !far;
+      if (!builder.unavailable) failed ||= !far;
       if (far) far.name = "station-exterior:rock:far";
       show();
     },
@@ -79,7 +79,7 @@ export function createStationRock(
     () => 1,
     ([body, ...loose]) => {
       near = take(body, parent);
-      failed ||= !near;
+      if (!builder.unavailable) failed ||= !near;
       if (near) near.name = "station-exterior:rock";
       loose.forEach((rock, i) => take(rock, drift!.groups[i]!.node));
       show();
@@ -100,7 +100,7 @@ export function createStationRock(
     lamps: (light: number) => material.setLamps(light),
     get ready() {
       builder.checkStalls();
-      return !!near;
+      return !!near || builder.unavailable;
     },
     get failed() {
       return failed;
