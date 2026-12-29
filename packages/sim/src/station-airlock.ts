@@ -19,6 +19,8 @@ import {
   type StationPose,
 } from "./station-docking";
 import { stationDockDeck } from "./station-structure";
+import { padRect } from "./station-pad";
+import { EVA } from "./eva";
 
 export const STATION_AIRLOCK = {
   /** Inside, to each side of the middle of the hatch and away from the wall: from here on the hatch
@@ -292,3 +294,60 @@ export function hatchBehind(
 }
 /** Stands for the chamber in lists of rooms: people behind the same hatch see each other. */
 export const hatchRoomId = (berthId: string) => `hatch:${berthId}`;
+
+/** The public side of a force curtain. Heights below the dock deck (including
+ * private hangars) are never candidates, even where their plans coincide. */
+export interface SuitBay {
+  berth: StationBerth;
+  frame: BerthFrame;
+  deck: number;
+  halfM: number;
+  /** Clear floor between the curtain and the edge of a lowering platform. */
+  apronM: number;
+  depthM: number;
+}
+const curtains = new WeakMap<StationPlan, SuitBay[]>();
+export function suitBays(plan: StationPlan) {
+  const known = curtains.get(plan);
+  if (known) return known;
+  const bays: SuitBay[] = [];
+  for (const berth of plan.berths) {
+    if (!berthOpensToSpace(berth.kind)) continue;
+    const room = plan.rooms.find((r) => r.id === berth.room);
+    if (!room || room.kind !== "bay" || room.deck !== stationDockDeck(plan))
+      continue;
+    const [x, y, x1, y1] = room.rect,
+      east = Math.abs(berth.normal[0]) > 0.5;
+    const depthM = east ? x1 - x : y1 - y;
+    const pad = berth.kind === "pad" && padRect(plan, berth);
+    const apronM = pad
+      ? (depthM - (east ? pad[2] - pad[0] : pad[3] - pad[1])) / 2
+      : 0;
+    bays.push({
+      berth,
+      frame: berthFrame(plan, berth),
+      deck: room.deck,
+      halfM: (east ? y1 - y : x1 - x) / 2 - BAY_WALL_M - EVA.bodyRadiusM,
+      apronM,
+      depthM,
+    });
+  }
+  curtains.set(plan, bays);
+  return bays;
+}
+export const BAY_WALL_M = 0.5;
+export const bayPoint = (bay: SuitBay, side: number, out: number) =>
+  point(bay.frame, side, out);
+
+/** The E action at an air curtain is on the floor side of a public cargo bay. */
+export function cargoExit(
+  plan: StationPlan,
+  at: { deck: number; x: number; y: number },
+) {
+  for (const bay of suitBays(plan)) {
+    if (bay.berth.kind !== "cargo" || bay.deck !== at.deck) continue;
+    const { side, out } = hatchOffsets(bay.frame, [at.x, at.y]);
+    if (Math.abs(side) <= bay.halfM && out <= 0 && out >= -1.6)
+      return { bay, side };
+  }
+}

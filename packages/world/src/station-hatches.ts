@@ -393,16 +393,29 @@ function floatOut(
   hatch: StationBerth,
   person: Person,
 ) {
-  const { db } = ctx,
-    { body: actor, visit } = person,
-    access = homeOf(ctx, person);
-  if (!access) return;
-  const [x, y] = stationToWorld(host, [actor.localX, actor.localY]),
+  const { body: actor } = person;
+  const at = stationToWorld(host, [actor.localX, actor.localY]),
     [vx, vy] = rotate(
       chamberDrift(plan, hatch, [actor.localX, actor.localY]) ?? [0, 0],
       host.heading,
     ),
     out = rotate(hatchMouth(plan, hatch).out, host.heading);
+  stepIntoSpace(ctx, host, person, at, [vx, vy], out);
+}
+
+/** The same handover at the end of a hatch cycle and through a force curtain. */
+export function stepIntoSpace(
+  ctx: Context,
+  host: Host,
+  person: Pick<Person, "body" | "visit">,
+  [x, y]: StationPoint,
+  [vx, vy]: StationPoint,
+  out: StationPoint,
+) {
+  const { db } = ctx,
+    { body: actor, visit } = person,
+    access = homeOf(ctx, person);
+  if (!access) return;
   closeVisor(ctx, actor.id);
   onStationLeave(ctx, actor.id, host.stationId);
   db.stationVisit.characterId.delete(actor.id);

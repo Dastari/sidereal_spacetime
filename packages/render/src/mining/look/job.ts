@@ -191,24 +191,33 @@ function volumeOf(rock: RockModel, told?: ArrayLike<number>) {
   } satisfies Omit<RockVolume, "left">;
 }
 /** An empty part is undefined. */
-export function runRockJob(job: RockJob): (PackedRock | undefined)[] {
+export function runRockJob(
+  job: RockJob,
+  onProgress?: () => void,
+): (PackedRock | undefined)[] {
   const done = (skin: RockSkin, now = 0) =>
     skin.indices.length ? packRock(skin, now) : undefined;
   if (job.kind === "giant") {
+    onProgress?.();
     const cave = buildCave(
       job.plan,
       job.rough ? { outside: 9, inside: 3.6, ceiling: 7 } : undefined,
     );
-    return GIANT_PARTS.map((name) => done(cave[name]));
+    return GIANT_PARTS.map((name) => {
+      onProgress?.();
+      return done(cave[name]);
+    });
   }
   if (job.kind === "works")
     return [
-      done(buildWorks(job.works, job.step)),
-      ...job.drift.map(({ middle, stones }) =>
-        done(buildWorksDrift(job.works.rock, stones, middle)),
-      ),
+      done(buildWorks(job.works, job.step, onProgress)),
+      ...job.drift.map(({ middle, stones }) => {
+        onProgress?.();
+        return done(buildWorksDrift(job.works.rock, stones, middle));
+      }),
     ];
   if (job.kind === "whole") {
+    onProgress?.();
     const volume = volumeOf(rockModel(job.body, job.step)),
       made = done(rockBuilder(volume)());
     // The worker keeps the original for other rocks of the same form. Only
@@ -218,9 +227,10 @@ export function runRockJob(job: RockJob): (PackedRock | undefined)[] {
   }
   const volume = volumeOf(job.rock, job.told);
   if (job.kind === "pieces")
-    return Array.from({ length: Math.max(0, ...job.of) }, (_, i) =>
-      done(rockBuilder({ ...volume, left: maskOf(job.of, i + 1) })()),
-    );
+    return Array.from({ length: Math.max(0, ...job.of) }, (_, i) => {
+      onProgress?.();
+      return done(rockBuilder({ ...volume, left: maskOf(job.of, i + 1) })());
+    });
   const { left, heat, now, layer, pieceM, cracks } = job,
     build = rockBuilder({
       ...{ ...volume, left, heat, pieceM, cracks },
@@ -228,6 +238,7 @@ export function runRockJob(job: RockJob): (PackedRock | undefined)[] {
       ...(layer === "high" && { above: HIGH_FROM_M }),
     });
   return job.parts.map((part) => {
+    onProgress?.();
     const skin = build(part);
     return done(layer === "high" ? rockLid(skin, HIGH_FROM_M) : skin, now);
   });

@@ -214,6 +214,8 @@ export function attachEvaTether(
   if (checkReceipt(ctx, actor.id, args.operationId, requestJson)) return;
 
   const sourceBody = ctx.db.evaBody.characterId.find(actor.id);
+  if (sourceBody?.phase === "bay")
+    throw new SenderError("Step outside the bay first");
   if (!sourceBody) {
     throw new SenderError("EVA tether can only be attached while in EVA");
   }
@@ -239,6 +241,8 @@ export function attachEvaTether(
       throw new SenderError("Cannot attach an EVA tether to yourself");
     }
     const targetBody = ctx.db.evaBody.characterId.find(args.targetId);
+    if (targetBody?.phase === "bay")
+      throw new SenderError("They are on the bay floor");
     if (!targetBody || targetBody.systemId !== sourceBody.systemId) {
       throw new SenderError("Target spacewalker is not in the same system");
     }

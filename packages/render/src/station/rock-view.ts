@@ -25,8 +25,8 @@ export function createStationRock(
 ) {
   const works = worksPlan(plan);
   if (!works) return;
-  const material = rockMaterial(scene),
-    builder = createRockBuilder();
+  const builder = createRockBuilder(undefined, { allowSync: false });
+  const material = rockMaterial(scene);
   fadeableMaterial(material);
   // Where a sharp edge folds the skin over one would look through it into the dark. Every corner knows
   // where the open side is, so both sides of a face have the same light.
@@ -36,6 +36,7 @@ export function createStationRock(
     away = false,
     hidden = false,
     failed = false,
+    gaveUp = false,
     news = false;
   const show = () => {
     near?.setEnabled(!hidden && !away);
@@ -63,7 +64,7 @@ export function createStationRock(
     () => 0,
     ([body]) => {
       far = take(body, parent);
-      failed ||= !far;
+      if (!builder.unavailable) failed ||= !far;
       if (far) far.name = "station-exterior:rock:far";
       show();
     },
@@ -79,7 +80,7 @@ export function createStationRock(
     () => 1,
     ([body, ...loose]) => {
       near = take(body, parent);
-      failed ||= !near;
+      if (!builder.unavailable) failed ||= !near;
       if (near) near.name = "station-exterior:rock";
       loose.forEach((rock, i) => take(rock, drift!.groups[i]!.node));
       show();
@@ -89,6 +90,7 @@ export function createStationRock(
   return {
     /** True once after some of it has come. */
     show(next: { far: boolean; hidden: boolean }) {
+      builder.checkStalls();
       const changed = news || next.far !== away || next.hidden !== hidden;
       ({ far: away, hidden } = next);
       news = false;
@@ -97,11 +99,26 @@ export function createStationRock(
     },
     /** 0 to 1: its lamps hang on the power of the station. */
     lamps: (light: number) => material.setLamps(light),
+    /** Drops a persistently failing rock without tearing down the station shell. */
+    giveUp() {
+      gaveUp = true;
+      failed = false;
+      builder.dispose();
+      near?.dispose();
+      near = undefined;
+      far?.dispose();
+      far = undefined;
+    },
     get ready() {
-      return !!near;
+      if (gaveUp) return true;
+      builder.checkStalls();
+      return !!near || builder.unavailable;
+    },
+    get visible() {
+      return !!far || !!near;
     },
     get failed() {
-      return failed;
+      return !gaveUp && failed;
     },
   };
 }

@@ -1,4 +1,6 @@
 import { noRoomFor, onShipsOf } from "./player-shares";
+import type { StationPlace } from "./station-near";
+import { crossBay, walkApron } from "./station-bays";
 import { stationBeside, stationContact } from "./station-hull";
 import { fieldRocksForShot } from "./asteroid-fields";
 import { rockInStation } from "./station-rocks";
@@ -233,7 +235,7 @@ function cellOf(x: number, y: number) {
 }
 
 /** Ships with EVA geometry near a world point in one system (3×3 cells, bounded). */
-function nearbyShips(db: Db, systemId: string, x: number, y: number) {
+export function nearbyShips(db: Db, systemId: string, x: number, y: number) {
   const found: { motion: MotionRow; model: EvaShipModel }[] = [];
   let examined = 0;
   for (const cell of neighboringSpatialCells(spatialCell({ x, y })))
@@ -1888,6 +1890,7 @@ function meetStation(
   body: EvaRow,
   state: EvaFreeState,
   ships: ReturnType<typeof nearbyShips>,
+  nearby: StationPlace[],
 ) {
   let openings: Map<string, Set<string>> | undefined;
   return stationContact(
@@ -1911,6 +1914,7 @@ function meetStation(
         }
         return evaBodyBlocked(model, worldToShip(poseOf(motion), [x, y]), open);
       }),
+    nearby,
   );
 }
 
@@ -1921,6 +1925,7 @@ function stepLocal(
   suit: SuitRow,
   input: { dx: number; dy: number; turn: number },
   tick: bigint,
+  nearby: StationPlace[],
 ) {
   const shipId = body.anchorShipId;
   const motion = shipMotionOf(ctx.db, shipId);
@@ -2018,7 +2023,7 @@ function stepLocal(
   const rocks = rocksAround(ctx.db, body.systemId, worldState);
   for (const wall of [
     rockContact(ctx.db, rocks, worldState),
-    meetStation(ctx, actor, body, worldState, ships),
+    meetStation(ctx, actor, body, worldState, ships, nearby),
   ]) {
     if (!wall) continue;
     worldState = { ...worldState, ...wall.body };
@@ -2144,6 +2149,7 @@ function stepFree(
   suit: SuitRow,
   input: { dx: number; dy: number; turn: number },
   tick: bigint,
+  nearby: StationPlace[],
 ) {
   const ships = nearbyShips(ctx.db, body.systemId, body.x, body.y);
   const candidates: EvaReferenceCandidate[] = ships.map(
@@ -2189,7 +2195,7 @@ function stepFree(
   }
   for (const wall of [
     rockContact(ctx.db, rocks, state),
-    meetStation(ctx, actor, body, state, ships),
+    meetStation(ctx, actor, body, state, ships, nearby),
   ]) {
     if (!wall) continue;
     state = wall.body;
@@ -2289,8 +2295,24 @@ function stepBody(ctx: Context, body: EvaRow, tick: bigint) {
     dy: command?.dy ?? 0,
     turn: command?.turn ?? 0,
   };
-  if (inShipFrame(body)) stepLocal(ctx, actor, body, suit, input, tick);
-  else stepFree(ctx, actor, body, suit, input, tick);
+  if (body.phase === "bay") {
+    const moved = walkApron(ctx, body, input, tick);
+    if (moved) writeBody(ctx, moved);
+    return;
+  }
+  const nearby: StationPlace[] = [];
+  if (inShipFrame(body)) stepLocal(ctx, actor, body, suit, input, tick, nearby);
+  else stepFree(ctx, actor, body, suit, input, tick, nearby);
+  if (!nearby.length && body.phase !== "curtain") return;
+  const next = ctx.db.evaBody.characterId.find(actor.id);
+  if (!next) return;
+  const crossing = crossBay(ctx, body, next, nearby);
+  if (crossing) writeBody(ctx, crossing);
+  else if (
+    next.phase === "curtain" &&
+    Math.hypot(next.x - body.x, next.y - body.y) > 0
+  )
+    writeBody(ctx, { ...next, phase: "free" });
 }
 
 /** Scheduled step (20 Hz, after the shared world stepped ships and ship logic ran). */
@@ -2816,7 +2838,7 @@ export function visibleEvaBodies(ctx: ReadContext) {
         characterId: body.characterId,
         name: character.name,
         systemId: body.systemId,
-        phase: anchored ? "local" : "free",
+        phase: anchored ? "local" : body.phase === "bay" ? "bay" : "free",
         x: body.x,
         y: body.y,
         vx: body.vx,

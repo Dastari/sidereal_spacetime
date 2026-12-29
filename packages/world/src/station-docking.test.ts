@@ -91,7 +91,7 @@ import { hangarOf, shipsInHangarsOf } from "./station-hangars";
 import { layHangarFloor } from "./hangar-floor";
 import { settlePassengerAshore } from "./construction-passenger-authority";
 import { turnWalk } from "./walk-floor";
-import { stepEva, tryStepOut } from "./eva";
+import { floatFree, stepEva, tryStepOut } from "./eva";
 import { useStationAirlock } from "./station-airlock";
 import { stepStationHatches, visibleStationHatches } from "./station-hatches";
 import {
@@ -2409,4 +2409,161 @@ it("flies a Wren through a private home pad and launches on the one emergency as
   f.run(PAD_SECONDS + STATION_DOCKING.collarSeconds + 2);
   expect(db.ownStation.shipId.find(core).padReserveSpent).toBe(true);
   expect(f.claim(a).phase).toBe("departing");
+});
+describe("landing on foot at the force curtain", () => {
+  function approach(id: string) {
+    const f = fixture(),
+      { db } = f,
+      who = f.install(1, { x: 150, y: -100, heading: 0 });
+    db.constructionPilotSeat.characterId.delete(who.id);
+    db.constructionLocation.characterId.delete(who.id);
+    for (const { id, slot } of CREW_WARDROBE.filter(
+      (item) => item.set === EVA_SUIT_SET,
+    ))
+      db.inventoryItem.insert({
+        id,
+        characterId: who.id,
+        definitionId: "wardrobe-" + id,
+        equipmentSlot: slot,
+      });
+    const actor = () => db.character.id.find(who.id);
+    const frame = berthFrame(
+      plan,
+      plan.berths.find((b) => b.id === id)!,
+    );
+    const [dx, dy] = rotate(frame.out, HOST.heading),
+      [x, y] = rotate(frame.at, HOST.heading);
+    floatFree(f.context(who.owner), actor(), {
+      systemId: "sol",
+      shipId: who.shipId,
+      deckId: "deck",
+      x: HOST.x + x + dx * 0.4,
+      y: HOST.y + y + dy * 0.4,
+      vx: -dx * 12,
+      vy: -dy * 12,
+      heading: 0,
+    });
+    const body = () => db.evaBody.characterId.find(who.id),
+      suit = () => db.evaSuit.characterId.find(who.id);
+    Object.assign(suit(), { mode: "free", helmetSealed: true });
+    const visit = () => db.stationVisit.characterId.find(who.id);
+    function walk(direction: number) {
+      for (let i = 0; i < 24; i++) {
+        const motion = {
+          characterId: who.id,
+          updatedMicros: f.now(),
+          dx: dx * direction,
+          dy: dy * direction,
+          turn: 0,
+        };
+        if (db.input.characterId.find(who.id))
+          db.input.characterId.update(motion);
+        else db.input.insert(motion);
+        f.run(0.05);
+      }
+    }
+    return { f, who, visit, body, suit, walk, actor };
+  }
+  it("stands only on the apron, then walks out after closure with both tanks empty", () => {
+    const { f, visit, body, walk, suit } = approach("P1");
+    f.run(0.05);
+    expect(body().phase).toBe("bay");
+    expect(visit()).toBeFalsy();
+    walk(-1);
+    const at = rotate([body().x - HOST.x, body().y - HOST.y], -HOST.heading);
+    expect(at[0]).toBeCloseTo(1 + 3 - 0.3);
+    f.close("P1");
+    Object.assign(suit(), { oxygenLitres: 0, propellantKg: 0, powerJ: 0 });
+    walk(1);
+    expect(body().phase).toBe("free");
+    expect(
+      rotate([body().x - HOST.x, body().y - HOST.y], -HOST.heading)[0],
+    ).toBeLessThan(1);
+    expect(suit().oxygenLitres).toBeGreaterThan(0);
+    expect(suit().helmetSealed).toBe(true);
+  });
+  it("turns a cargo arrival into an ordinary public walk and uses the same return ship", () => {
+    const { f, who, body, visit, actor } = approach("C1");
+    f.run(0.05);
+    expect(body()).toBeFalsy();
+    expect(visit()).toMatchObject({
+      deck: 2,
+      returnShipId: who.shipId,
+      hangarId: "",
+    });
+    expect(actor().localY).toBeCloseTo(143.35);
+    useStationAirlock(f.context(who.owner), { stationId: STATION });
+    expect(visit()).toBeFalsy();
+    expect(body()).toMatchObject({ phase: "free", exitShipId: who.shipId });
+  });
+  it("stops a suit before a closed curtain, a moving goods lift or a hostile port", () => {
+    for (const reason of ["closed", "moving", "hostile"]) {
+      const { f, who, body, visit } = approach("C1");
+      if (reason === "closed") f.close("C1");
+      if (reason === "moving")
+        f.db.stationLiftState.insert({
+          id: STATION + "/cargo-lift-1",
+          phase: "moving",
+        });
+      if (reason === "hostile")
+        f.db.stationAttacker.insert({
+          id: STATION + "/" + who.shipId,
+          untilMicros: f.now() + 1000000n,
+        });
+      f.run(0.05);
+      expect(body()?.phase, reason).toBe("curtain");
+      expect(visit()).toBeFalsy();
+      expect(
+        rotate([body().x - HOST.x, body().y - HOST.y], -HOST.heading)[1],
+      ).toBeGreaterThan(144);
+    }
+  });
+  it("treats only the surface claim as occupied and never boards the private ship", () => {
+    for (const hidden of [false, true]) {
+      const { f, who, body, visit } = approach("P2");
+      f.db.stationBerthClaim.insert({
+        shipId: "other",
+        kind: "pad",
+        stationId: STATION,
+        berthId: "P2",
+        berthKey: hidden ? "below/other" : STATION + "/P2",
+        phase: hidden ? "docked" : "rising",
+      });
+      stepEva(f.context(who.owner));
+      expect(body()?.phase).toBe(hidden ? "bay" : "curtain");
+      expect(visit()).toBeFalsy();
+    }
+  });
+
+  it("walks from the cargo curtain to the street through its regular door", () => {
+    const { f, who, actor } = approach("C1");
+    f.run(0.05);
+    const go = (x: number, y: number) => {
+      for (let i = 0; i < 260; i++) {
+        const dx = x - actor().localX,
+          dy = y - actor().localY;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 0.12) return;
+        stepStationActor(
+          f.context(who.owner),
+          actor(),
+          { dx: dx / dist, dy: dy / dist, sprint: false },
+          0.05,
+        );
+        f.run(0.05);
+        stepStationWaysFor(f.context(who.owner), STATION);
+      }
+      throw new Error(
+        "Stopped at " +
+          [actor().localX, actor().localY] +
+          " on the way to " +
+          [x, y],
+      );
+    };
+    go(55, 143.35);
+    go(55, 133);
+    go(59, 133);
+    go(59, 130);
+    expect(actor().localY).toBeLessThan(132);
+  });
 });

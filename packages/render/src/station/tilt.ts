@@ -136,6 +136,73 @@ interface Cut {
 
 const CORNERS_PER_STEP = 3 * 1024;
 
+/** Pure triangle lean sort on raw typed arrays, shared with the exterior worker. */
+export function sortTiltIndices(
+  at: ArrayLike<number>,
+  index: Uint16Array | Uint32Array,
+  cover?: StationCover,
+): { indices: Uint16Array | Uint32Array; ends: Uint32Array } | undefined {
+  if (!index.length) return;
+  const steps = new Uint8Array(index.length / 3),
+    ends = new Uint32Array(STEPS + 1);
+  for (let i = 0; i < index.length; i += 3) {
+    const a = index[i]! * 3,
+      b = index[i + 1]! * 3,
+      c = index[i + 2]! * 3,
+      ax = at[a]!,
+      ay = at[a + 1]!,
+      az = at[a + 2]!,
+      bx = at[b]!,
+      by = at[b + 1]!,
+      bz = at[b + 2]!,
+      cx = at[c]!,
+      cy = at[c + 1]!,
+      cz = at[c + 2]!,
+      nx = (cy - ay) * (bz - az) - (cz - az) * (by - ay),
+      ny = (cz - az) * (bx - ax) - (cx - ax) * (bz - az),
+      nz = (cx - ax) * (by - ay) - (cy - ay) * (bx - ax);
+    const flat = Math.hypot(nx, nz);
+    let lean = ny < 0 ? Math.atan2(-ny, flat) : 0;
+    if (cover && lean < STEPS * STEP) {
+      const mx = (ax + bx + cx) / 3,
+        mz = (az + bz + cz) / 3;
+      lean = Math.max(
+        lean,
+        cover(
+          mx,
+          mz,
+          Math.min(ay, by, cy),
+          Math.max(
+            Math.hypot(ax - mx, az - mz),
+            Math.hypot(bx - mx, bz - mz),
+            Math.hypot(cx - mx, cz - mz),
+          ),
+          flat > 0 && ny <= flat * 1e-3 ? [nx / flat, nz / flat] : undefined,
+        ),
+      );
+    }
+    const step = Math.min(STEPS, Math.floor(lean / STEP));
+    steps[i / 3] = step;
+    ends[step]! += 3;
+  }
+  if (ends[0] === index.length) return;
+  const next = new Uint32Array(STEPS + 1);
+  for (let step = 1; step <= STEPS; step++) {
+    next[step] = ends[step - 1]!;
+    ends[step]! += ends[step - 1]!;
+  }
+  const order =
+    index instanceof Uint16Array
+      ? new Uint16Array(index.length)
+      : new Uint32Array(index.length);
+  for (let i = 0; i < index.length; i += 3) {
+    const to = next[steps[i / 3]!]!;
+    next[steps[i / 3]!] = to + 3;
+    for (let k = 0; k < 3; k++) order[to + k] = index[i + k]!;
+  }
+  return { indices: order, ends };
+}
+
 /** Sorts the triangles of a mesh by the lean at which they first show. */
 function* sorted(
   mesh: Mesh,
@@ -230,6 +297,7 @@ export function createStationTilt() {
   let now = STEPS,
     calmSince = Infinity;
   const apply = ({ mesh, ends }: Cut) => {
+    if (mesh.isDisposed() || !mesh.subMeshes?.length) return false;
     const part = mesh.subMeshes[0]!,
       count = ends[now]!;
     if (part.indexCount === count && mesh.isVisible === count > 0) return false;
@@ -248,6 +316,18 @@ export function createStationTilt() {
     addSteps,
     add(mesh: Mesh, cover?: StationCover) {
       finishSteps(addSteps(mesh, cover));
+    },
+    /** Registers a mesh whose index buffer was already sorted in the exterior worker. */
+    addPrecomputed(mesh: Mesh, ends: Uint32Array | undefined) {
+      if (!ends) return;
+      const cut = { mesh, ends };
+      cuts.push(cut);
+      apply(cut);
+    },
+    /** Drops a mesh (e.g. a temporary Stage 1 far mesh) before disposal. */
+    remove(mesh: Mesh) {
+      for (let i = cuts.length - 1; i >= 0; i--)
+        if (cuts[i]!.mesh === mesh) cuts.splice(i, 1);
     },
     /** True when other triangles are drawn than before. */
     update(lean: number, nowMs: number) {

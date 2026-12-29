@@ -601,3 +601,31 @@ test("a station that is new here is worked out over some pictures and offers the
     stationTips(station, asked).near.map(({ id }) => id),
   );
 });
+
+test("the force curtain offers an immediate way back out while room objects are still loading", () => {
+  const station = compileStation(KEYSTONE_PLAN);
+  const tips = stationTips(station, {
+    spot: {
+      station: {
+        stationId: "s",
+        planId: "keystone",
+        planRevision: KEYSTONE_PLAN.revision,
+      },
+      deck: 2,
+      x: 41,
+      y: 143.35,
+    },
+    people: [],
+    lines: [],
+    withinMs: 0,
+    airlock: {
+      stationId: "s",
+      hatchId: "C1",
+      label: "Go out into space",
+      curtain: [41, 144],
+    },
+  });
+  expect(tips.near.flatMap((thing) => thing.offers)).toContainEqual(
+    expect.objectContaining({ run: { kind: "airlock", stationId: "s" } }),
+  );
+});

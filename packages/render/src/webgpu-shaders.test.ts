@@ -110,6 +110,10 @@ import { createFogStream } from "./environment/fog-stream";
 import { createAreaSky } from "./environment/area-sky";
 import { asteroidMaterial } from "./environment/asteroid-field";
 import { createGiants } from "./mining/look/giants";
+import { setRockBuilderSyncForTests } from "./mining/look/rock-builder";
+
+beforeAll(() => setRockBuilderSyncForTests(true));
+afterAll(() => setRockBuilderSyncForTests(false));
 import { rockLookOf, rockMesh } from "./mining/look/material";
 import { buildRock } from "./mining/look/rock";
 import { rockGrid } from "@sidereal/sim/rock-pieces";

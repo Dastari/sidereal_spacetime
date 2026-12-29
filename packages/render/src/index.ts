@@ -406,6 +406,7 @@ import {
   type StationPersonSeen,
   type StationPose,
 } from "./station/exterior";
+import { markSceneOpened } from "./station/build-budget";
 import { FADE_IN_MS } from "./station/fade";
 import type { StationInput } from "./station/station-view";
 import type { BerthNow } from "@sidereal/content/station-berth-board";
@@ -421,6 +422,7 @@ import {
   type ShipFrame,
   wholeShip,
 } from "./see-ship";
+import { cargoExit } from "@sidereal/sim/station-airlock";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { createStationAhead, type StationDoorstep } from "./station/ahead";
 import { createStationInspector } from "./station/inspect";
@@ -477,6 +479,7 @@ import {
   createFirstFrameGate,
   pausePartialDraws,
   shouldRearmEntryGate,
+  stepPrepareEva,
   unreadyParts,
 } from "./first-frame-gate";
 import { droneActions } from "./station-drones/actions";
@@ -500,6 +503,7 @@ import {
 } from "./jump-gate";
 import { fogHull, type FogHull } from "./environment/fog-stir";
 import type { StarHeard } from "./environment/stellar-sound";
+import { createJumpGlowPreparation } from "./jump-effects";
 import { createJumpPreparation } from "./environment/jump-preparation";
 import { createJumpWaves } from "./environment/jump-wave-pass";
 import { createSensorPings, type SensorPing } from "./sensor-ping";
@@ -1145,6 +1149,7 @@ async function buildWorld(
       if (
         mesh.isDisposed() ||
         mesh.getTotalVertices() <= 0 ||
+        mesh.layerMask === 0 ||
         !mesh.material ||
         !mesh.subMeshes?.length
       ) {
@@ -1178,9 +1183,14 @@ async function buildWorld(
           if (tries >= MAX_SUIT_ATTEMPTS) suited.add(mesh);
           else waiting.push(mesh);
         }
-      } else waiting.push(mesh);
+      } else {
+        const tries = (suitAttempts.get(mesh) ?? 0) + 1;
+        suitAttempts.set(mesh, tries);
+        if (tries >= MAX_SUIT_ATTEMPTS) suited.add(mesh);
+        else waiting.push(mesh);
+      }
     }
-    const all = !suitMeshes.length;
+    const all = !suitMeshes.length && !waiting.length;
     suitMeshes.push(...waiting);
     return all;
   };
@@ -1390,7 +1400,9 @@ async function buildWorld(
         quietBuilt = true;
         screenEffects.prepare();
       }
-      quietBuild(nowMs);
+      quietBuild(nowMs, preparedEarly);
+      if (preparedEarly && glowOn() && "sample" in flightEffects)
+        prepareJumpGlow(flightEffects.sample);
     }
     // On a visit, outdoor clothing shaders can wait for the room behind
     // the door. Keep their normal priority during loading and on EVA.
@@ -1399,8 +1411,9 @@ async function buildWorld(
       suitMeshes.length &&
       (!(state.interior && state.interiorScope) ||
         !shaderBudget(scene).due("background"))
-    )
-      suitUp(SUIT_MS);
+    ) {
+      if (suitUp(SUIT_MS)) prepareEva = false;
+    }
     // Preparing only at charge was too late for the very first frame.
     // A drive at rest can build these variants before it has a destination.
     if (near && nowMs >= quietAt) {
@@ -1544,6 +1557,7 @@ async function buildWorld(
     paintSets: stationFurnishPaintSets(),
     glow: stationGlow,
     fadeInMs: FADE_IN_MS,
+    worker: true,
     onError(error, kit) {
       console.warn("station exterior unavailable", error);
       if (!kit) return;
@@ -1805,6 +1819,7 @@ async function buildWorld(
     blurKernelSize: 24,
   });
   glow.intensity = 0.4;
+  const prepareJumpGlow = createJumpGlowPreparation(scene, glow);
   const localGlow = createLocalGlowController(
     glow,
     () => debugFeatures.snapshot().glow,
@@ -3247,7 +3262,8 @@ async function buildWorld(
     worldPipelinePrewarm.pendingForTag("ship-bank").total +
     worldPipelinePrewarm.pendingForTag("eva").total +
     worldPipelinePrewarm.pendingForTag("planet-arrival").total +
-    worldPipelinePrewarm.pendingForTag("scene").total;
+    worldPipelinePrewarm.pendingForTag("scene").total +
+    (prepareEva && state.interior ? 1 : 0);
   const entryGate = createEntryGate({
     scene,
     unready: () => {
@@ -3262,8 +3278,18 @@ async function buildWorld(
       if (
         !worldPipelinePrewarm.supported ||
         !worldPipelinePrewarm.snapshot().prewarmEnabled
-      )
+      ) {
+        const enteredAt = entryGate.enteredAt();
+        if (
+          prepareEva &&
+          state.interior &&
+          (enteredAt === undefined ||
+            performance.now() - enteredAt < NEXT_VIEW_COVER_MS)
+        ) {
+          parts.push("suit");
+        }
         return [...new Set(parts)];
+      }
       const first = worldPipelinePrewarm.pendingForTag("first-view");
       if (first.total > 0) return [...new Set([...parts, ...first.names])];
       const pendingAA = antialiasing.snapshot().pending;
@@ -3280,20 +3306,30 @@ async function buildWorld(
           nextViewPendingCount(),
           NEXT_VIEW_COVER_MS,
         )
-      )
+      ) {
+        if (prepareEva && state.interior) parts.push("suit");
         return [...new Set([...parts, "next-view pipelines"])];
+      }
       return [...new Set(parts)];
     },
     extraReady: (nowMs) => {
       if (!viewReadyForEntry()) return false;
       if (crewOutfit?.pending) return false;
       if (!stationsEntryReady) return false;
-      if (!(!prepareEva || worldPipelinePrewarm.supported)) return false;
       if (
         !worldPipelinePrewarm.supported ||
         !worldPipelinePrewarm.snapshot().prewarmEnabled
-      )
+      ) {
+        const enteredAt = entryGate.enteredAt();
+        if (
+          prepareEva &&
+          state.interior &&
+          (enteredAt === undefined || nowMs - enteredAt < NEXT_VIEW_COVER_MS)
+        ) {
+          return false;
+        }
         return true;
+      }
       return entryGate.latch.canOpen({
         nowMs,
         pendingAA: antialiasing.snapshot().pending,
@@ -3333,7 +3369,18 @@ async function buildWorld(
     );
   let stationGate = createStationGate();
   /** The picture that fades now was taken at a lock between a station and space. */
-  let throughLock = false;
+  let throughLock = false,
+    throughBay = false;
+  function atCurtain(s: SceneState) {
+    const plan = stationVessel?.station.station.plan,
+      deck =
+        s.constructionDeckId && readStationDeckId(s.constructionDeckId)?.deck;
+    return (
+      !!plan &&
+      typeof deck === "number" &&
+      !!cargoExit(plan, { deck, x: s.localX, y: s.localY })
+    );
+  }
   /** The place the player has just left, until the new one can be drawn. */
   const lastPicture = createLastPicture(scene, {
     onDraw() {
@@ -3928,6 +3975,8 @@ async function buildWorld(
         state.reducedMotion || shutHangar?.found,
       );
     const jumping = jumpNow();
+    // The new deck can arrive several frames after the old one was captured.
+    if (throughLock && !state.eva && atCurtain(state)) throughBay = true;
     const framing = playerCamera.frame({
       view: playerView,
       actor: {
@@ -3964,12 +4013,18 @@ async function buildWorld(
         : state.inspect
           ? 0.6
           : evaCamera
-            ? EVA_CAMERA_BETA
+            ? eva?.phase === "maglocked"
+              ? RPG_BETA
+              : EVA_CAMERA_BETA
             : 0.015,
       dt,
       awaiting: awaitingView,
       // A station and space have their own north: the camera turns behind the fading picture.
-      cut: firstDeck || selectedView.cut || (throughLock && lastPicture.active),
+      // At a curtain the same floor stays underfoot. Keep the camera
+      // spring and the last complete picture until the room is ready.
+      cut:
+        !throughBay &&
+        (firstDeck || selectedView.cut || (throughLock && lastPicture.active)),
       reducedMotion: state.reducedMotion,
     });
     camera.alpha = framing.alpha;
@@ -4145,8 +4200,20 @@ async function buildWorld(
       if (crew && !crew.root.isDisposed()) {
         const bodyMeshes = crew.root.getChildMeshes();
         const worn = bodyMeshes.filter(inPicture);
+        for (const mesh of worn) {
+          if (
+            !mesh.isVisible &&
+            mesh.isEnabled() &&
+            mesh.getTotalVertices() > 0 &&
+            mesh.material?.name.startsWith("crew.face")
+          ) {
+            // Rebind the composed RawTexture (#define GAMMAALBEDO) on the hidden
+            // worn face mesh so its pipeline is warmed before unjoining at helm/EVA.
+            mesh.isReady(true);
+          }
+        }
         worldPipelinePrewarm.enqueue(worn, "ship-bank");
-        worldPipelinePrewarm.enqueueShadowCasters(worn, "ship-bank");
+        worldPipelinePrewarm.enqueueShadowCasters(bodyMeshes, "ship-bank");
         if (
           firstFrame &&
           options.isCoverShown?.() &&
@@ -4570,6 +4637,7 @@ async function buildWorld(
       state.reducedMotion,
     );
     throughLock &&= lastPicture.active;
+    throughBay &&= throughLock;
     if (!vesselPresented) vesselRoot.setEnabled(false);
     else if (stationVessel) {
       // Seen from space it has its roofs on.
@@ -4631,12 +4699,14 @@ async function buildWorld(
       firstFrame && pad?.inside
         ? (state.stations ?? []).filter(({ id }) => id === docksNow?.stationId)
         : (state.stations ?? []);
-    if (firstFrame && initialStateApplied && !options.station)
+    if (firstFrame && initialStateApplied && !options.station) {
       stationExteriors.prepareEntry(
         exteriors,
         viewerPoint(),
         docksNow?.stationId,
       );
+      if (docksNow) void docks.fetchKit();
+    }
     if (
       stationExteriors.update(
         exteriors,
@@ -4832,6 +4902,7 @@ async function buildWorld(
         performance.now() >= quietAt,
         !docksNow ||
           (!insideStation && stationExteriors.assembling(docksNow.stationId)),
+        viewerPoint(),
       )
     ) {
       fastSnapshot?.invalidate();
@@ -4840,7 +4911,7 @@ async function buildWorld(
     if (docksNow)
       stationExteriors.setOpenRoofs(
         docksNow.stationId,
-        openHangars(docksNow, viewerPoint()),
+        openHangars(docksNow, viewerPoint(), eva?.phase),
         docksNow.viewer?.phase === "assigned" ||
           docksNow.viewer?.phase === "clamping"
           ? docksNow.viewer.berthId
@@ -5142,16 +5213,21 @@ async function buildWorld(
       loadProgress.begin("finish");
       loadProgress.advance("finish", waiting.part, undefined, waiting.parts);
     }
-    if (
-      firstFrame &&
-      initialStateApplied &&
-      !crewOutfit?.pending &&
-      viewReadyForEntry() &&
-      (prepareEva || (worldPipelinePrewarm.supported && suitMeshes.length > 0))
-    ) {
+    if (firstFrame) {
       // The uniform can arrive after the initial readiness pass, already
-      // under cabin lights. Give it the real exterior lights in small steps.
-      prepareEva = !suitUp(LOAD_SLICE_MS);
+      // under cabin lights. Give it the real exterior lights in small steps
+      // indoors, and clear the flag immediately on outside/suit entry.
+      prepareEva = stepPrepareEva({
+        prepareEva,
+        firstFrame,
+        interior: state.interior,
+        initialStateApplied,
+        crewPending: !!crewOutfit?.pending,
+        viewReady: viewReadyForEntry(),
+        webgpuPrewarm: worldPipelinePrewarm.supported,
+        hasSuitMeshes: suitMeshes.length > 0,
+        suitUp: () => suitUp(LOAD_SLICE_MS),
+      });
     }
     if (
       firstFrame &&
@@ -5164,6 +5240,8 @@ async function buildWorld(
         kickBack?.();
       }
       firstFrame = false;
+      prepareEva = false;
+      markSceneOpened(scene, frameStarted);
       reportDeckShown();
       stationExteriors.stopLoading();
       quietAt = performance.now() + QUIET_MS;
@@ -5243,6 +5321,7 @@ async function buildWorld(
           debugOverlays: debugFeatures.overlaySnapshot(),
           localLightBudget: localLights.snapshot(),
           planetBuild: environment.planetBuildSnapshot(),
+          stationExteriorsReady: stationsEntryReady,
         }
       : undefined;
   };
@@ -6824,8 +6903,10 @@ async function buildWorld(
           !next.eva &&
           !!next.awaitingInterior &&
           (!!options.station || !!doorstep);
-      if (!firstFrame && (intoSpace || outOfSpace))
+      if (!firstFrame && (intoSpace || outOfSpace)) {
+        throughBay = intoSpace && atCurtain(state);
         throughLock = lastPicture.take();
+      }
       if (next.furnishings) updateFurnishings(next.furnishings);
       // The ship was docked, or left its berth, since the deck was on screen last.
       if (

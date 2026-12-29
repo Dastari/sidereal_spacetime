@@ -1,12 +1,12 @@
 /** What each room draws, worked out from the compiled plan. No GPU here. */
-import type { StationPoint } from "@sidereal/content/station-plan";
-import { stationToWing } from "@sidereal/sim/station-structure";
+import type { StationPoint } from "@sidereal/content/station-plan-rules";
+import { stationToWing } from "@sidereal/sim/station-structure-core";
 import type {
   CompiledStation,
   CompiledStationRoom,
   StationOpening,
   StationWall,
-} from "@sidereal/sim/station-structure";
+} from "@sidereal/sim/station-structure-core";
 
 /** Openings with leaves that slide. */
 export const STATION_LEAF_KINDS = new Set<StationOpening["kind"]>([

@@ -1345,6 +1345,227 @@ describe("immutable provisional crew study", () => {
     scene.dispose();
     engine.dispose();
   });
+
+  it("on WebGPU holds a newly loaded seated hair part disabled while its pipelines prewarm, keeping the previous hair visible", async () => {
+    const { scene, engine, crew } = await load();
+    engine.getDeltaTime = () => 16;
+    scene.useConstantAnimationDeltaTime = true;
+    const { createWebGPUPipelinePrewarm } =
+      await import("../webgpu-pipeline-prewarm");
+    const prewarm = createWebGPUPipelinePrewarm(scene);
+    let pipelinesReady = false;
+    Object.defineProperty(prewarm, "supported", { value: true });
+    const enqueueShadowCasters = vi.fn(() => 1);
+    const ensureMeshReady = vi.fn(() => pipelinesReady);
+    const pendingForTag = vi.fn(() => ({
+      queued: pipelinesReady ? 0 : 1,
+      inFlight: 0,
+      total: pipelinesReady ? 0 : 1,
+      names: pipelinesReady ? [] : ["hair"],
+    }));
+    prewarm.enqueueShadowCasters = enqueueShadowCasters;
+    prewarm.ensureMeshReady = ensureMeshReady;
+    prewarm.pendingForTag = pendingForTag;
+    const outfit = createStudyCrewOutfit(scene, crew, {
+      face: false,
+      load: (url) =>
+        SceneLoader.LoadAssetContainerAsync(
+          "",
+          urlBytes(url),
+          scene,
+          undefined,
+          ".glb",
+        ),
+    });
+    try {
+      crew.customize({
+        bodyType: "female",
+        hairStyle: "ponytail",
+        equippedComponents: {},
+        weapon: "none",
+      });
+      outfit.apply({
+        bodyType: "female",
+        hairStyle: "ponytail",
+        equippedComponents: {},
+      });
+      await settle(outfit);
+      // Enter play (frameId > 0) and sit down so @seated hair loads lazily.
+      crew.update({ moving: false, seated: true });
+      for (let i = 0; i < 30; i++) scene.render();
+      // Let GLB load complete while pipelinesReady is still false.
+      for (let i = 0; i < 8 && ensureMeshReady.mock.calls.length === 0; i++) {
+        await Promise.resolve();
+        await Promise.resolve();
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      expect(enqueueShadowCasters).toHaveBeenCalled();
+      expect(ensureMeshReady).toHaveBeenCalled();
+      const seatedHair = crew.root
+        .getChildMeshes()
+        .find((m) => m.name.includes("@seated"));
+      const standHair = crew.root
+        .getChildMeshes()
+        .find(
+          (m) =>
+            m.material?.name.startsWith("crew.hair") &&
+            !m.name.includes("@seated"),
+        );
+      expect(seatedHair?.isEnabled(false)).toBe(false);
+      expect(standHair?.isEnabled(false)).toBe(true);
+
+      // Once WebGPU pipelines settle, the seated hair enables and standing hair disposes.
+      pipelinesReady = true;
+      scene.render();
+      await settle(outfit);
+      expect(seatedHair?.isEnabled(false)).toBe(true);
+      expect(standHair?.isDisposed()).toBe(true);
+    } finally {
+      prewarm.dispose();
+      outfit.dispose();
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+
+  it("clears WebGPU prewarm wait and pending on rapid double clothes change, hidden tab (no frames), and dispose", async () => {
+    const { scene, engine, crew } = await load();
+    engine.getDeltaTime = () => 16;
+    scene.useConstantAnimationDeltaTime = true;
+    const { createWebGPUPipelinePrewarm } =
+      await import("../webgpu-pipeline-prewarm");
+    const prewarm = createWebGPUPipelinePrewarm(scene);
+    Object.defineProperty(prewarm, "supported", { value: true });
+    prewarm.enqueueShadowCasters = vi.fn(() => 1);
+    prewarm.ensureMeshReady = vi.fn(() => false);
+    prewarm.pendingForTag = vi.fn(() => ({
+      queued: 1,
+      inFlight: 0,
+      total: 1,
+      names: ["part"],
+    }));
+    const outfit = createStudyCrewOutfit(scene, crew, {
+      face: false,
+      load: (url) =>
+        SceneLoader.LoadAssetContainerAsync(
+          "",
+          urlBytes(url),
+          scene,
+          undefined,
+          ".glb",
+        ),
+    });
+    try {
+      outfit.apply({
+        hairStyle: "none",
+        equippedComponents: { helmet: "wardrobe-suit-helmet" },
+      });
+      await settle(outfit);
+      expect(outfit.armour.helmet).toBe("headwear.eva_helmet");
+      // Enter play (frameId > 0), then stop rendering (simulates hidden tab: no framePassed).
+      scene.render();
+
+      // 1. Rapid double clothes change while prewarming never stalls pending or leaves old part forever.
+      outfit.apply({
+        hairStyle: "none",
+        equippedComponents: { helmet: "crew-marine-helmet" },
+      });
+      await new Promise((r) => setTimeout(r, 20));
+      outfit.apply({
+        hairStyle: "none",
+        equippedComponents: { helmet: "crew-engineer-helmet" },
+      });
+      // 2. Hidden tab (no scene.render calls): wall-clock bound completes the swap and clears pending to 0.
+      await vi.waitFor(() => expect(outfit.pending).toBe(0), { timeout: 2500 });
+      expect(outfit.armour.helmet).toBe("headwear.hardhat_lamp");
+
+      // 3. Death / dispose while waiting cancels immediately without hanging pending.
+      outfit.apply({
+        hairStyle: "none",
+        equippedComponents: { helmet: "wardrobe-suit-helmet" },
+      });
+      await new Promise((r) => setTimeout(r, 20));
+      outfit.dispose();
+      await vi.waitFor(() => expect(outfit.pending).toBe(0), { timeout: 500 });
+    } finally {
+      prewarm.dispose();
+      outfit.dispose();
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+
+  it("repaints the latest palette when an attachment colour changes during WebGPU prewarm", async () => {
+    const { scene, engine, crew } = await load();
+    engine.getDeltaTime = () => 16;
+    scene.useConstantAnimationDeltaTime = true;
+    const { createWebGPUPipelinePrewarm } =
+      await import("../webgpu-pipeline-prewarm");
+    const prewarm = createWebGPUPipelinePrewarm(scene);
+    Object.defineProperty(prewarm, "supported", { value: true });
+    let ready = false;
+    const ensureMeshReady = vi.fn(() => ready);
+    prewarm.enqueueShadowCasters = vi.fn(() => 1);
+    prewarm.ensureMeshReady = ensureMeshReady;
+    prewarm.pendingForTag = vi.fn(() => ({
+      queued: ready ? 0 : 1,
+      inFlight: 0,
+      total: ready ? 0 : 1,
+      names: ready ? [] : ["helmet"],
+    }));
+    const outfit = createStudyCrewOutfit(scene, crew, {
+      face: false,
+      load: (url) =>
+        SceneLoader.LoadAssetContainerAsync(
+          "",
+          urlBytes(url),
+          scene,
+          undefined,
+          ".glb",
+        ),
+    });
+    try {
+      scene.render();
+      outfit.apply({
+        hairStyle: "none",
+        suit: "#cc2222",
+        equippedComponents: { helmet: "wardrobe-suit-helmet" },
+      });
+      await vi.waitFor(() =>
+        expect(ensureMeshReady.mock.calls.length).toBeGreaterThan(0),
+      );
+      // Change palette on the same slot while the helmet is still held in prewarm.
+      outfit.apply({
+        hairStyle: "none",
+        suit: "#22cc44",
+        equippedComponents: { helmet: "wardrobe-suit-helmet" },
+      });
+      ready = true;
+      for (let i = 0; i < 6 && outfit.pending > 0; i++) {
+        scene.render();
+        await Promise.resolve();
+        await Promise.resolve();
+      }
+      await vi.waitFor(() => expect(outfit.pending).toBe(0), { timeout: 1000 });
+      const suitPrimary = crew.root
+        .getChildMeshes()
+        .map((m) => m.material)
+        .find(
+          (mat): mat is PBRMaterial =>
+            mat instanceof PBRMaterial &&
+            mat.name.includes("crew.suit_primary"),
+        );
+      expect(suitPrimary).toBeDefined();
+      expect(suitPrimary!.albedoColor.g).toBeGreaterThan(
+        suitPrimary!.albedoColor.r,
+      );
+    } finally {
+      prewarm.dispose();
+      outfit.dispose();
+      scene.dispose();
+      engine.dispose();
+    }
+  });
 });
 
 it("resolves every explicit study hairstyle unchanged for either body, mode and state, while invalid ids fail", () => {

@@ -628,6 +628,7 @@ export type GameUIState = {
     help: string;
     /** M would lock the boots onto the hull under the body. */
     maglock: boolean;
+    walkingOnPad?: boolean;
     /** Far from the own ship: B starts the rescue beacon. */
     stranded: boolean;
     beacon: boolean;
@@ -4071,7 +4072,7 @@ export function createGameUI(
               : newKeys({
                   helm: state.seated,
                   deck: state.interior,
-                  outside: !!state.eva,
+                  outside: !!state.eva && !state.eva.walkingOnPad,
                   fly:
                     flyRow()?.label ?? (flyToTask() ? FLY_TO_TASK : undefined),
                   call: canCall() && !phase,

@@ -423,7 +423,7 @@ export function stationDockingScene(
   db: Db,
   inside: boolean,
 ): StationDockingState | undefined {
-  const near = around(db);
+  const near = around(db, true);
   if (!near) return;
   const { host, plan, shipId, visit } = near;
   const ships = [...db.visibleStationBerths.iter()].filter(

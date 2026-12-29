@@ -1091,7 +1091,7 @@ export function createShipExhaust(
   for (const { key, cold, stage } of profiles.values())
     if (!upgraded.has(key))
       upgraded.set(key, flamesOf(key, cold, driveShells(stage)));
-  const forget = own && buildWhenQuiet(scene, () => sources);
+  const forget = own && buildWhenQuiet(scene, () => sources, "jump");
   let disposed = false;
   const banks = [plain.hot, plain.cold, ...upgraded.values()];
   const entries = new Map<

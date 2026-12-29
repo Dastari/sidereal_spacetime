@@ -905,7 +905,11 @@ export function createMountEffects(scene: Scene) {
   let batch: CombatBatch | undefined;
   // Aiming alone needs no geometry. Warm the same disabled mesh that will
   // draw the first shot, unless combat already created it during entry.
-  buildWhenQuiet(scene, () => [(batch ??= createCombatBatch(scene)).mesh]);
+  buildWhenQuiet(
+    scene,
+    () => [(batch ??= createCombatBatch(scene)).mesh],
+    "jump",
+  );
   function layout(
     target: ShipTarget | StationMounts,
   ): ReadonlyMap<string, MountOrigin> {

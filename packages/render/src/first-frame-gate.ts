@@ -29,8 +29,10 @@ export function createFirstFrameGate(
   patienceMs = FIRST_FRAME_PATIENCE_MS,
   unready: () => readonly string[] = () => unreadyParts(scene as Scene),
   extraReady: () => boolean = () => true,
+  maxWaitMs = Math.max(FIRST_FRAME_PATIENCE_MS, patienceMs),
 ) {
-  let last: number | undefined,
+  let firstAt: number | undefined,
+    last: number | undefined,
     lookedAt = -Infinity,
     waited = 0,
     most = 0,
@@ -53,10 +55,14 @@ export function createFirstFrameGate(
     },
     open(nowMs: number) {
       if (scene.isReady() && extraReady()) return true;
-      waited += Math.min(nowMs - (last ?? nowMs), LONGEST_FRAME_MS);
+      firstAt ??= nowMs;
+      waited += Math.min(
+        Math.max(0, nowMs - (last ?? nowMs)),
+        LONGEST_FRAME_MS,
+      );
       last = nowMs;
       look(nowMs);
-      if (waited < patienceMs) return false;
+      if (waited < patienceMs && nowMs - firstAt < maxWaitMs) return false;
       console.warn(
         `Shown although parts are not ready: ${parts.slice(0, 12).join(", ") || "unknown"}${parts.length > 12 ? ` and ${parts.length - 12} more` : ""}`,
       );
@@ -68,6 +74,7 @@ export function createFirstFrameGate(
     },
     /** Re-arm the gate for a fresh view (ENTER, second character, or new vessel behind cover). */
     reset() {
+      firstAt = undefined;
       last = undefined;
       lookedAt = -Infinity;
       waited = 0;
@@ -199,6 +206,36 @@ export interface RearmEntryGateInput {
   sameVesselRebuild: boolean;
   fromAhead: boolean;
   cachedEvaReturn: boolean;
+}
+
+export interface PrepareEvaStepInput {
+  prepareEva: boolean;
+  firstFrame: boolean;
+  interior: boolean;
+  initialStateApplied: boolean;
+  crewPending: boolean;
+  viewReady: boolean;
+  webgpuPrewarm: boolean;
+  hasSuitMeshes: boolean;
+  suitUp: () => boolean;
+}
+
+/** Advance or clear the loading-cover EVA suit preparation flag.
+ * - Entering outside (`!interior`, e.g. EVA suit or space flight) clears `prepareEva`
+ *   immediately so later deck visits still strip roof lamps.
+ * - Entering inside (`interior`) steps `suitUp` under the cover until complete.
+ * - Once the first frame opens (`!firstFrame`), `prepareEva` is always cleared even
+ *   if the cover opened via the next-view or patience limit. */
+export function stepPrepareEva(input: PrepareEvaStepInput): boolean {
+  if (!input.firstFrame) return false;
+  if (!input.initialStateApplied || input.crewPending || !input.viewReady) {
+    return input.prepareEva;
+  }
+  if (!input.interior) return false;
+  if (input.prepareEva || (input.webgpuPrewarm && input.hasSuitMeshes)) {
+    return !input.suitUp();
+  }
+  return false;
 }
 
 /** Decide whether setVessel should re-arm the first-view entry gate.

@@ -153,6 +153,19 @@ it("keeps the docking gear hidden while an arriving station is assembled", async
   view.dispose();
 });
 
+it("keeps the pad lid under a spacewalker far from the return ship", () => {
+  const view = createStationDockingView(scene, () => Promise.resolve(kit)),
+    now = state();
+  const away = { x: 9000, y: 500 };
+  expect(
+    view.update(now, away, 0, false, "all", 0, false, false, now.pose),
+  ).toBe(true);
+  expect(scene.getTransformNodeByName("station-docking")?.isEnabled()).toBe(
+    true,
+  );
+  view.dispose();
+});
+
 it("places the docks beside the ship and takes them away again", async () => {
   const view = createStationDockingView(scene, () => Promise.resolve(kit)),
     now = state();
@@ -608,6 +621,11 @@ it("takes the roof off a landing bay for its pilot nearby, and for everybody whi
   expect([...openHangars(state({ pose }), near)]).toEqual([]);
   expect([...openHangars(pad(1), near)]).toEqual(["pad-bay-P1"]);
   expect([...openHangars(pad(0), near)]).toEqual([]);
+  const walking = { x: 2, y: -3 };
+  expect([...openHangars(state({ pose }), walking, "maglocked")]).toEqual([
+    "pad-bay-P1",
+  ]);
+  expect([...openHangars(pad(1), walking, "free")]).toEqual([]);
   expect([...openHangars(pad(1), { x: -900, y: 60 })]).toEqual([]);
 });
 

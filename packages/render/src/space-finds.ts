@@ -151,11 +151,15 @@ export function createSpaceFinds(
     return mesh;
   }
   let first: Mesh | undefined;
-  const forget = buildWhenQuiet(scene, () => {
-    first ??= wake("S");
-    first.setEnabled(false);
-    return [first];
-  });
+  const forget = buildWhenQuiet(
+    scene,
+    () => {
+      first ??= wake("S");
+      first.setEnabled(false);
+      return [first];
+    },
+    "jump",
+  );
   function tank(x: number, y: number): Tank {
     const root = answersPing(
       canAppear(new TransformNode("air-cache", scene)),

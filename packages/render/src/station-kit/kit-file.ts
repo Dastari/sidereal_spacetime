@@ -9,7 +9,7 @@ import {
   type Point3,
   type StationSink,
   type StationSlot,
-} from "../station/geometry";
+} from "../station/geometry-core";
 import { stationKitGlows, type StationKitGlow } from "./kit-glows";
 
 /**
