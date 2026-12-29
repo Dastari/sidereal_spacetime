@@ -170,8 +170,22 @@ export const KEYSTONE_SERVICES = withStationArms(
   keystone as unknown as StationServices,
 );
 export const TUMBE_SERVICES = tumbe as unknown as StationServices;
-export const NELCYNDA_SERVICES = nelcynda as unknown as StationServices;
-const ALL = [KEYSTONE_SERVICES, TUMBE_SERVICES, NELCYNDA_SERVICES];
+export const NELCYNDA_SERVICES_V2 = nelcynda as unknown as StationServices;
+export const NELCYNDA_SERVICES: StationServices = {
+  ...NELCYNDA_SERVICES_V2,
+  planRevision: 3,
+  sections: NELCYNDA_SERVICES_V2.sections.map((s) =>
+    s.id === "fuel"
+      ? { ...s, rooms: [...s.rooms, "pier-turn", "pier-way", "pier"] }
+      : s,
+  ),
+};
+const ALL = [
+  KEYSTONE_SERVICES,
+  TUMBE_SERVICES,
+  NELCYNDA_SERVICES,
+  NELCYNDA_SERVICES_V2,
+];
 
 /** What ships with the game for a plan, whatever its revision. */
 export const shippedStationServices = (planId: string) =>
@@ -186,6 +200,7 @@ export const stationServicesOf = (
   );
   if (exact) return exact;
   const fallback = baseRevision ?? stationBaseRevisionFor(planId, planRevision);
+  if (planId === "nelcynda" && fallback === 2) return NELCYNDA_SERVICES_V2;
   // An older plan that no longer ships loads as the one that does, and so do its machines.
   return ALL.find(
     (s) => s.planId === planId && s.planRevision >= (fallback ?? planRevision),

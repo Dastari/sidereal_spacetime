@@ -4,6 +4,7 @@
  * scripts/art_library/station_furnish/dress.py, which also proves that every
  * door and every seat can be reached.
  */
+import { furnishOrePier } from "./station-nelcynda-pier";
 import keystone from "./station-keystone-furnish.v1.json";
 import tumbe from "./station-tumbe-furnish.v1.json";
 import nelcynda from "./station-nelcynda-furnish.v1.json";
@@ -109,7 +110,8 @@ export function stationDrawRows(
 
 export const KEYSTONE_FURNISH = keystone as unknown as StationFurnish;
 export const TUMBE_FURNISH = tumbe as unknown as StationFurnish;
-export const NELCYNDA_FURNISH = nelcynda as unknown as StationFurnish;
+export const NELCYNDA_FURNISH_V2 = nelcynda as unknown as StationFurnish;
+export const NELCYNDA_FURNISH = furnishOrePier(NELCYNDA_FURNISH_V2);
 /** The landing pad that a player builds at the bow of their own station. */
 export const HOME_PAD_FURNISH = homePad as unknown as StationFurnish;
 

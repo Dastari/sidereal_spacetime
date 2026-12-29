@@ -1,5 +1,5 @@
 import "@babylonjs/core/Meshes/thinInstanceMesh";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -72,6 +72,40 @@ it("opens a room door for whoever comes near, in the usual time, into the wall",
   doors.update({ ...still, dt: DOOR_TRAVEL_S });
   expect(state()).toBe(0);
   expect(doors.instances()).toBe(before);
+});
+it("slides the same leaves in place and moves their bounds with the ship", () => {
+  const doors = make(wren, { controls: playback() }),
+    spec = prefabDoorSpecs(wren, catalog).find((d) => !d.exterior)!,
+    [x, y] = spec.center,
+    slab = doors.meshes().find(({ name }) => name.endsWith(":slab"))!,
+    ship = slab.parent as TransformNode,
+    engine = slab.getEngine(),
+    replace = vi.spyOn(slab, "thinInstanceSetBuffer"),
+    send = vi.spyOn(slab, "thinInstancePartialBufferUpdate"),
+    measure = vi.spyOn(slab, "thinInstanceRefreshBoundingInfo"),
+    matrices = () =>
+      slab.thinInstanceGetWorldMatrices().map((m) => Array.from(m.m)),
+    closed = matrices();
+  doors.update({ ...still, actors: [{ x, y }], dt: DOOR_TRAVEL_S / 100 });
+  expect(replace).not.toHaveBeenCalled();
+  expect(send).toHaveBeenCalledOnce();
+  const open = matrices();
+  expect(open).not.toEqual(closed);
+  const before = slab.getBoundingInfo().boundingBox.minimumWorld.x;
+  measure.mockClear();
+  ship.position.x += 7;
+  slab.computeWorldMatrix(true);
+  expect(slab.getBoundingInfo().boundingBox.minimumWorld.x).toBeCloseTo(
+    before + 7,
+  );
+  expect(measure).not.toHaveBeenCalled();
+  engine.onContextRestoredObservable.notifyObservers(engine);
+  expect(replace).toHaveBeenCalled();
+  expect(matrices()).toEqual(open);
+  doors.dispose();
+  replace.mockClear();
+  engine.onContextRestoredObservable.notifyObservers(engine);
+  expect(replace).not.toHaveBeenCalled();
 });
 it("keeps the leaves of a half open door inside its frame", () => {
   const doors = make(wren),

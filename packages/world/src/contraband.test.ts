@@ -369,7 +369,7 @@ describe("the open port", () => {
     const guards = witness
       .eyesOn(f.ctx, STATION, port, trader.deck, [], witness.nowMs(f.ctx))
       .filter(({ kind }) => kind === "guard");
-    expect(guards).toHaveLength(2);
+    expect(guards).toHaveLength(3);
     // Step into each posted guard's view. The second guard can see us too,
     // but a single witnessed shot only triggers one stun.
     for (const guard of guards) {

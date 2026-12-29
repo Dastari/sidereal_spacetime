@@ -220,3 +220,11 @@ test("automatic docking at T1 takes a medium ship through the gate once each way
   expect(away.through.map(({ way }) => way)).toEqual(["out"]);
   expect(away.impacts).toBe(0);
 }, 60_000);
+
+test("Dock for me brings the Bastion to the outer pier and back clear of the rock", () => {
+  for (const start of [[336, 82], undefined] as const) {
+    const trip = fly("fed.l.bastion-plan", "T2", start, NELCYNDA_PLAN);
+    expect(trip.impacts).toBe(0);
+    expect(trip.seconds).toBeLessThan(300);
+  }
+}, 60_000);
