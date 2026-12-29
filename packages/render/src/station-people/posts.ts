@@ -52,7 +52,6 @@ export function attachStationPosts(
   type One = (typeof posts)[number];
   /** Dressing, or in their place. */
   const filled = new Set<One>(),
-    seen = new Set<One>(),
     postNpcIds = new Set(posts.map((p) => p.npc.id)),
     prewarmed = new Set<string>();
   let gone = false;
@@ -61,7 +60,6 @@ export function attachStationPosts(
     const room = rooms.node(one.place.room);
     if (!room || filled.has(one)) return;
     filled.add(one);
-    if (priority < 45) seen.add(one);
     room.onDisposeObservable.addOnce(() => {
       filled.delete(one);
       one.still = undefined;

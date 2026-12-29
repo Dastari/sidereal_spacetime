@@ -661,3 +661,55 @@ export function collectStillOutputTransfers(
   }
   return out;
 }
+
+/** Clones a `StillMergeJobInput` so one copy can be transferred to the worker
+ * while an intact fallback copy remains on the main thread after dropping the rig. */
+export function cloneStillMergeJob(
+  input: StillMergeJobInput,
+): StillMergeJobInput {
+  const cloneIndices = (arr: ArrayLike<number>): IndexArray =>
+    arr instanceof Uint32Array
+      ? arr.slice()
+      : arr instanceof Uint16Array
+        ? arr.slice()
+        : Uint32Array.from(arr);
+  const cloneF32 = (arr: ArrayLike<number>): Float32Array =>
+    arr instanceof Float32Array ? arr.slice() : Float32Array.from(arr);
+  return {
+    parts: input.parts.map((p) => ({
+      kind: p.kind,
+      tint: p.tint,
+      glows: p.glows,
+      positions: cloneF32(p.positions),
+      normals: p.normals ? cloneF32(p.normals) : null,
+      colors: p.colors ? cloneF32(p.colors) : null,
+      indices: cloneIndices(p.indices),
+      ...(p.matricesIndices
+        ? { matricesIndices: p.matricesIndices.slice() }
+        : {}),
+      ...(p.matricesWeights
+        ? { matricesWeights: p.matricesWeights.slice() }
+        : {}),
+      ...(p.matrix ? { matrix: cloneF32(p.matrix) } : {}),
+    })),
+    facePlates: input.facePlates.map((fp) => ({
+      positions: fp.positions.slice(),
+      normals: fp.normals.slice(),
+      uvs: fp.uvs.slice(),
+      indices: cloneIndices(fp.indices),
+      tint: fp.tint,
+      glows: fp.glows,
+      matrix: fp.matrix.slice(),
+    })),
+    ...(input.facePicture
+      ? {
+          facePicture: {
+            size: input.facePicture.size,
+            rgba: input.facePicture.rgba.slice(),
+            lighter: input.facePicture.lighter,
+          },
+        }
+      : {}),
+    farTriangles: input.farTriangles,
+  };
+}

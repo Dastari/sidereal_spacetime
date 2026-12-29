@@ -26,7 +26,11 @@ import {
   type PersonLookKeyInput,
   type SkinnedPartCache,
 } from "./outfit-cache";
-import { chargePeopleBudget } from "./people-budget";
+import {
+  chargePeopleBudget,
+  raceCancel,
+  type PeopleCancelSignal,
+} from "./people-budget";
 import type { RawPartInput } from "./body-merge-core";
 import { peopleWorkerFor } from "./people-worker-client";
 import {
@@ -177,6 +181,8 @@ export async function livingBodyAsync(
     hidden?: boolean;
     look?: PersonLookKeyInput;
     isCancelled?: () => boolean;
+    signal?: PeopleCancelSignal;
+    onBeforeWorker?: () => void;
   },
 ): Promise<LivingBody | undefined> {
   const startPrep = performance.now();
@@ -222,6 +228,15 @@ export async function livingBodyAsync(
     return built;
   }
 
+  const worker = peopleWorkerFor(scene);
+  // On Low quality / phones (no worker), skip packing `rawParts` and run the
+  // direct main-thread merge path once without double extraction.
+  if (!worker?.usesWorker) {
+    const built = livingBody(scene, stage, fitted, finishes, options);
+    chargePeopleBudget(scene, startPrep);
+    return built;
+  }
+
   const rawParts: RawPartInput[] = [];
   for (const { mesh } of mergeable) {
     const data = VertexData.ExtractFromMesh(mesh, false, false);
@@ -246,14 +261,17 @@ export async function livingBodyAsync(
   }
   chargePeopleBudget(scene, startPrep);
 
-  const worker = peopleWorkerFor(scene);
   let merged: LivingBodyCacheEntry | undefined;
   if (rawParts.length) {
-    if (worker?.usesWorker) {
-      merged = await worker.mergeLiving(rawParts);
-      if (scene.isDisposed || stage.isDisposed() || options?.isCancelled?.())
-        return undefined;
-    }
+    options?.onBeforeWorker?.();
+    const cancelled = () =>
+      scene.isDisposed || stage.isDisposed() || !!options?.isCancelled?.();
+    merged = await raceCancel(
+      worker.mergeLiving(rawParts),
+      cancelled,
+      options?.signal,
+    );
+    if (cancelled()) return undefined;
     if (!merged) {
       const startFallback = performance.now();
       const built = livingBody(scene, stage, fitted, finishes, options);
