@@ -29,6 +29,8 @@ const [out, list] = process.argv.slice(2),
     steps,
     page: file = "marks.html",
     ready = "__marksReady",
+    /** What the page finds in the memory of the browser, as the quality. */
+    storage = {},
   } = JSON.parse(readFileSync(list, "utf8"));
 mkdirSync(out, { recursive: true });
 /** Seconds of processor that a program and all that it started have used: a busy computer does not change them. */
@@ -108,6 +110,10 @@ try {
       );
   });
   await page("Runtime.enable");
+  await page("Page.enable");
+  await page("Page.addScriptToEvaluateOnNewDocument", {
+    source: `for(const [k,v] of Object.entries(${JSON.stringify(storage)}))localStorage.setItem(k,v)`,
+  });
   await page("Emulation.setDeviceMetricsOverride", {
     ...{ width, height, deviceScaleFactor: 1, mobile: false },
   });
