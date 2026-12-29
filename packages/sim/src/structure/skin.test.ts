@@ -1,3 +1,4 @@
+import { drawnSizeM } from "@sidereal/content/ship-part-sizes";
 import { SHIP_PLANS } from "@sidereal/content/prefabs";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -23,9 +24,20 @@ it("stops a body before the armour that is drawn, close enough to touch it", () 
     const model = evaBodyModel(doc, catalog),
       [ox, oy] = prefabOrigin(doc),
       layers = outsideLayers(doc, catalog),
-      fittings = prefabShipObjects(doc, catalog).filter(
-        (o) => o.attach === "face",
-      ),
+      fittings = prefabShipObjects(doc, catalog)
+        .filter((o) => o.attach === "face")
+        .map(({ min, max, sourceId }) => {
+          const mount = doc.mounts.find((m) => m.id === sourceId);
+          const size =
+            mount?.normal === "aft" &&
+            catalog.get(mount.component)?.category === "propulsion"
+              ? drawnSizeM(mount.component)
+              : undefined;
+          return {
+            min: size ? ([max[0] - size[0], min[1], min[2]] as const) : min,
+            max,
+          };
+        }),
       /** From the knee to the head. */
       levels = [13, 17, 21, 25, 29, 33].map((z) => ({
         z,
@@ -186,10 +198,23 @@ it("works the same hull out a little at a time, so that no picture waits for it 
 it("stops a suit at the ends of the installed engines, including those beyond the old hull radius", () => {
   for (const doc of SHIP_PLANS) {
     const model = evaBodyModel(doc, catalog);
-    for (const {
-      at: [x, y],
-      lengthM,
-    } of model.engines!) {
+    const drives = doc.mounts.filter(
+      (m) =>
+        m.attach === "face" &&
+        m.normal === "aft" &&
+        catalog.get(m.component)?.category === "propulsion",
+    );
+    expect(model.engines).toHaveLength(drives.length);
+    for (const [i, drive] of drives.entries()) {
+      const {
+        at: [x, y],
+        lengthM: envelope,
+      } = model.engines![i]!;
+      const lengthM = drawnSizeM(drive.component)?.[0] ?? envelope;
+      if (doc.id === "fed.s.shuttle-plan")
+        expect(evaBodyBlocked(model, [x, y - lengthM - 0.45], SHUT)).toBe(
+          false,
+        );
       expect(evaBodyBlocked(model, [x, y - lengthM], SHUT), doc.id).toBe(true);
       expect(model.radiusM).toBeGreaterThanOrEqual(
         Math.hypot(x, y - lengthM) - 0.125,

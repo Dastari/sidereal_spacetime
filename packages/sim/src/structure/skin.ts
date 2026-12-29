@@ -7,6 +7,7 @@ import {
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import { drawnSizeM } from "@sidereal/content/ship-part-sizes";
 import { shipWearsStructure } from "@sidereal/content/ship-structure-paint";
 import {
   hullEdgeDistance,
@@ -208,18 +209,20 @@ function fittings(
   const geometry = doc.volumes.map(volumeGeometry);
   return doc.mounts.flatMap((mount) => {
     if (mount.attach !== "face") return [];
-    const placement = placeMount(
-      mount,
-      catalog.get(mount.component),
-      geometry,
-      doc,
-    );
+    const spec = catalog.get(mount.component);
+    const placement = placeMount(mount, spec, geometry, doc);
     const { min, max } = mountBox(
       placement,
       prefabComponentDefinition(mount.component, catalog.revision),
     );
     if (max[2] * TEXELS <= LOW || min[2] * TEXELS >= LOW + SLICES * CELL)
       return [];
+    // A small engine can be much shorter than its installation envelope.
+    // The nozzle is at the measured end of the model, aft of its socket.
+    if (mount.normal === "aft" && spec?.category === "propulsion") {
+      const size = drawnSizeM(mount.component);
+      if (size) min[0] = placement.anchor[0] - size[0];
+    }
     const outer = planRectToShip(doc, [min[0], min[1], max[0], max[1]]);
     return [{ id: mount.id, outline: { outer, holes: [] }, roofM: max[2] }];
   });
