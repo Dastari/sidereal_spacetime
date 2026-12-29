@@ -3626,6 +3626,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       shipMountActivations.syncScannerSight(ctx, placesResult.motionsById);
     if (secondChanged) {
       stationWays.checkStationSights(ctx.db);
+      systemMap.checkSystemScapes(ctx.db);
       findPlaces(ctx);
       if (hasOwnStations) ownedStations.findOwnStations(ctx);
       knowledge.stepLeads(ctx, connected);

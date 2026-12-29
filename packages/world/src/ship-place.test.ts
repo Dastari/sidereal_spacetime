@@ -595,8 +595,6 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
     // The fuel line shows a tenth of a litre and a plume a sixteenth of full thrust: in these few
     // steps each of them changes at least once.
     const engines = ["ownShipPropellant"],
-      // The far marks of the scanner plot are looked at once a second.
-      scanner = ["ownTargetIntel"],
       // The first one is for pages opened before release 45, the last two for those before release 51.
       // Without area passes (#1787, off here) the near ones show all of it.
       outside = [
@@ -617,7 +615,6 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
     expect(listed("flight")).toEqual({
       pilot: [
         ...engines,
-        ...scanner,
         ...outside,
         "ownActuatorOutputs",
         "ownAuthoredFlightActuators",
@@ -625,7 +622,7 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
         "ownShips",
       ].sort(),
       guest: [...outside].sort(),
-      watcher: [...scanner, ...outside].sort(),
+      watcher: [...outside].sort(),
       visitor: [...outside, ...patrol].sort(),
     });
   });

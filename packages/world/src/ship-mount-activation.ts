@@ -156,7 +156,12 @@ import {
   overcharged,
   pushedParts,
 } from "./ability-state";
-import { rememberedSight, saveSight } from "./scanner-sight";
+import {
+  rememberedIntelSight,
+  rememberedSight,
+  saveSight,
+  type BodySightTarget,
+} from "./scanner-sight";
 import { drivesOf } from "./ship-running";
 import {
   isRunningDark,
@@ -2301,7 +2306,11 @@ export function setShipFireMode(
 
 // Start with the admitted observer's own pose. A map pan, an EVA body or
 // an unoccupied alternate ship can never move the sensor origin.
-function workingScanners(ctx: ReadContext, longRange: boolean) {
+function workingScanners(
+  ctx: ReadContext,
+  longRange: boolean,
+  needDefense = true,
+) {
   const [access] = ownGameShipAccess(ctx);
   if (!access || ctx.db.evaBody.characterId.find(access.characterId)) return;
   const { shipId, characterId } = access;
@@ -2333,7 +2342,9 @@ function workingScanners(ctx: ReadContext, longRange: boolean) {
       !isDisrupted(shipId + "|" + a.mount),
   );
   if (!scan.length) return;
-  const defense = ctx.db.shipDefense.shipId.find(shipId);
+  const defense = needDefense
+    ? ctx.db.shipDefense.shipId.find(shipId)
+    : undefined;
   const identify = (id: string) => {
     if (id === shipId || isShipLockedInTransit(ctx.db, id)) return;
     const attacked = defense?.attacker === id && defense.untilMicros > 0n;
@@ -2345,7 +2356,7 @@ function workingScanners(ctx: ReadContext, longRange: boolean) {
   return { shipId, characterId, rig, scan, now, identify };
 }
 export function workingScannerReach(ctx: ReadContext, shipId: string) {
-  const active = workingScanners(ctx, true);
+  const active = workingScanners(ctx, true, false);
   return active?.shipId === shipId
     ? Math.max(...active.scan.map((a) => a.rangeM))
     : 0;
@@ -2356,7 +2367,9 @@ export function scannerRangeM(
   ctx: ReadContext,
   at: Pick<ShipMotionRow, "shipId" | "systemId" | "x" | "y">,
 ) {
-  const reach = workingScanners(ctx, true)?.scan.map(({ rangeM }) => rangeM);
+  const reach = workingScanners(ctx, true, false)?.scan.map(
+    ({ rangeM }) => rangeM,
+  );
   return reach?.length
     ? Math.max(...reach) * areaRulesReader(ctx.db)(at).sensorShare
     : 0;
@@ -2478,7 +2491,7 @@ function cachedScannersFor(
 }
 
 /** World step, after the contacts were measured: what the scanners of ships with players aboard
- * have in sight. Ships that nobody else is near have none. */
+ * have in sight (both nearby ships and bodies). Only writes `scanner_sight` when an answer changes. */
 export function syncScannerSight(
   ctx: Pick<Context, "db">,
   motionsById?: ReadonlyMap<string, ShipMotionRow>,
@@ -2489,21 +2502,56 @@ export function syncScannerSight(
   const hasMountSlots = (ctx.db.shipMountSlot?.count() ?? 1n) > 0n;
   const motionOf = (id: string): ShipMotionRow | undefined =>
     motionsById ? motionsById.get(id) : shipMotionOf(ctx.db, id);
-  for (const { observerId, shipsJson } of [...spaceContacts.iter()]) {
-    const ids = JSON.parse(shipsJson) as string[];
-    if (ids.length < 2) continue;
+  const chartedBySystem = new Map<string, readonly BodySightTarget[]>();
+  const chartedIn = (systemId: string): readonly BodySightTarget[] => {
+    let list = chartedBySystem.get(systemId);
+    if (!list) {
+      const found: BodySightTarget[] = [];
+      for (const body of ctx.db.systemBody?.by_system.filter(systemId) ?? []) {
+        if (!body.charted || body.systemId !== systemId) continue;
+        const m = ctx.db.bodyWorldMotion?.bodyId.find(body.id);
+        if (m && m.systemId === systemId)
+          found.push({ bodyId: body.id, x: m.x, y: m.y });
+      }
+      found.sort((a, b) =>
+        a.bodyId < b.bodyId ? -1 : a.bodyId > b.bodyId ? 1 : 0,
+      );
+      chartedBySystem.set(systemId, (list = found));
+    }
+    return list;
+  };
+  for (const { observerId, shipsJson, bodiesJson } of [
+    ...spaceContacts.iter(),
+  ]) {
     const source = motionOf(observerId);
     if (!source) continue;
     const entry = cachedScannersFor(ctx, observerId, hasMountSlots);
     if (!entry || !entry.scanners.length) continue;
+    const ids = JSON.parse(shipsJson) as string[];
     const others: ShipMotionRow[] = [];
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i]!;
       if (id === observerId) continue;
       const row = motionOf(id);
-      if (row) others.push(row);
+      if (row && row.systemId === source.systemId) others.push(row);
     }
-    saveSight(ctx.db, source, others, entry.doc, entry.scanners);
+    const unchartedIds = JSON.parse(bodiesJson) as string[];
+    const charted = chartedIn(source.systemId);
+    let bodies: readonly BodySightTarget[] = charted;
+    if (unchartedIds.length) {
+      const byId = new Map<string, BodySightTarget>();
+      for (const b of charted) byId.set(b.bodyId, b);
+      for (const id of unchartedIds) {
+        if (byId.has(id)) continue;
+        const m = ctx.db.bodyWorldMotion?.bodyId.find(id);
+        if (m && m.systemId === source.systemId)
+          byId.set(id, { bodyId: id, x: m.x, y: m.y });
+      }
+      bodies = [...byId.values()].sort((a, b) =>
+        a.bodyId < b.bodyId ? -1 : a.bodyId > b.bodyId ? 1 : 0,
+      );
+    }
+    saveSight(ctx.db, source, others, entry.doc, entry.scanners, bodies);
     left.delete(observerId);
   }
   for (const id of left) scannerSight.observerId.delete(id);
@@ -2770,12 +2818,41 @@ export function ownScannerPlot(ctx: ReadContext) {
   ];
 }
 
+function shipIntelVitals(ctx: ReadContext, id: string) {
+  let damaged = false;
+  for (const d of ctx.db.shipComponentDamage.by_ship.filter(id)) {
+    if (d.hp < d.maxHp) {
+      damaged = true;
+      break;
+    }
+  }
+  const hullPercent = shipHullPercent(ctx, id);
+  const condition =
+    hullPercent === 0 || isShipDestroyed(ctx, id)
+      ? "Disabled"
+      : damaged
+        ? "Damaged"
+        : "Intact";
+  let charge = 0,
+    capacity = 0;
+  for (const s of ctx.db.shieldSector.by_ship.filter(id)) {
+    if (s.powered) charge += s.chargeHp;
+    capacity += s.capacityHp;
+  }
+  const shieldPercent = capacity ? Math.round((100 * charge) / capacity) : 0;
+  return { condition, shieldPercent, hullPercent };
+}
+
 /** Passive disclosure requires an operative receiver covering the actual
  * target. A large unit outside its arc cannot promote a smaller unit's hit. */
 export function ownTargetIntel(ctx: ReadContext) {
-  const rig = scannerRig(ctx, true);
-  if (!rig) return [];
-  const { source, doc, scan } = rig;
+  const working = workingScanners(ctx, true, false);
+  if (!working) return [];
+  const { shipId, rig: armament, scan } = working;
+  const arcTiers = scan.map((arc) => {
+    const size = armament.installed(arc.mount)?.sizeClass;
+    return size === "LG" ? 3 : size === "MD" ? 2 : 1;
+  });
   const result: {
     key: string;
     sourceId: string;
@@ -2785,6 +2862,100 @@ export function ownTargetIntel(ctx: ReadContext) {
     shieldPercent: number;
     hullPercent: number;
   }[] = [];
+  const pushIntel = (
+    kind: string,
+    id: string,
+    systemId: string,
+    tier: number,
+  ) => {
+    let condition = "",
+      shieldPercent = -1,
+      hullPercent = -1;
+    if (kind === "ship" && tier >= 2) {
+      ({ condition, shieldPercent, hullPercent } = shipIntelVitals(ctx, id));
+    }
+    result.push({
+      key: "space:" + kind + ":" + id,
+      sourceId: shipId,
+      systemId,
+      tier,
+      condition,
+      shieldPercent,
+      hullPercent,
+    });
+  };
+  // Fast path: reuse per-arc ship & body hits remembered by the world step in
+  // `scanner_sight`, reading zero ship/body motion rows unless a missile is live.
+  // Visitors looking through station windows use station sight rather than ship sight.
+  const onStation = !!ctx.db.stationVisit?.characterId.find(
+    working.characterId,
+  );
+  const sight = !onStation
+    ? rememberedIntelSight(ctx.db, shipId, armament.doc, scan)
+    : undefined;
+  const contacts = sight && ctx.db.spaceContacts?.observerId.find(shipId);
+  const visible = sight && contacts ? visibleShipIds(ctx) : undefined;
+  const systemId =
+    visible && contacts
+      ? (ctx.db.shipPlace?.shipId.find(shipId)?.systemId ?? contacts.systemId)
+      : undefined;
+  if (
+    sight &&
+    contacts &&
+    visible &&
+    systemId === contacts.systemId &&
+    visible.includes(shipId)
+  ) {
+    const contactSet = new Set(JSON.parse(contacts.shipsJson) as string[]);
+    if (visible.every((id) => contactSet.has(id))) {
+      const shipTier = new Map<string, number>();
+      const bodyTier = new Map<string, number>();
+      for (let i = 0; i < scan.length; i++) {
+        const tier = arcTiers[i]!;
+        for (const id of sight.ships[i]!) {
+          const prev = shipTier.get(id) ?? 0;
+          if (tier > prev) shipTier.set(id, tier);
+        }
+        for (const id of sight.bodies[i]!) {
+          const prev = bodyTier.get(id) ?? 0;
+          if (tier > prev) bodyTier.set(id, tier);
+        }
+      }
+      for (const id of visible) {
+        if (id === shipId || isShipLockedInTransit(ctx.db, id)) continue;
+        const tier = shipTier.get(id);
+        if (tier) pushIntel("ship", id, systemId, tier);
+      }
+      if (bodyTier.size) {
+        const bodyIds = [...bodyTier.keys()].sort((a, b) =>
+          a < b ? -1 : a > b ? 1 : 0,
+        );
+        for (const id of bodyIds)
+          pushIntel("body", id, systemId, bodyTier.get(id)!);
+      }
+      const missiles = visibleMissiles(ctx);
+      if (missiles.length) {
+        const source = shipMotionOf(ctx.db, shipId);
+        if (source) {
+          for (const row of missiles) {
+            if (row.systemId !== source.systemId) continue;
+            let tier = row.shipId === source.shipId ? 3 : 0;
+            for (let i = 0; i < scan.length; i++) {
+              if (
+                scanBearing(source, armament.doc, scan[i]!, row) !== undefined
+              )
+                tier = Math.max(tier, arcTiers[i]!);
+            }
+            if (tier) pushIntel("missile", row.id, source.systemId, tier);
+          }
+        }
+      }
+      return result;
+    }
+  }
+  const rig = scannerRig(ctx, true);
+  if (!rig) return [];
+  const { source, doc } = rig;
   function identify(
     kind: string,
     id: string,
@@ -2793,42 +2964,12 @@ export function ownTargetIntel(ctx: ReadContext) {
   ) {
     if (target.systemId !== source.systemId) return;
     let tier = own ? 3 : 0;
-    for (const arc of scan) {
-      if (scanBearing(source, doc, arc, target) === undefined) continue;
-      const size = rig!.installed(arc.mount)?.sizeClass;
-      tier = Math.max(tier, size === "LG" ? 3 : size === "MD" ? 2 : 1);
+    for (let i = 0; i < scan.length; i++) {
+      if (scanBearing(source, doc, scan[i]!, target) === undefined) continue;
+      tier = Math.max(tier, arcTiers[i]!);
     }
     if (!tier) return;
-    let condition = "",
-      shieldPercent = -1,
-      hullPercent = -1;
-    if (kind === "ship" && tier >= 2) {
-      const damaged = [...ctx.db.shipComponentDamage.by_ship.filter(id)].some(
-        (d) => d.hp < d.maxHp,
-      );
-      condition = isShipDestroyed(ctx, id)
-        ? "Disabled"
-        : damaged
-          ? "Damaged"
-          : "Intact";
-      let charge = 0,
-        capacity = 0;
-      for (const s of ctx.db.shieldSector.by_ship.filter(id)) {
-        if (s.powered) charge += s.chargeHp;
-        capacity += s.capacityHp;
-      }
-      shieldPercent = capacity ? Math.round((100 * charge) / capacity) : 0;
-      hullPercent = shipHullPercent(ctx, id);
-    }
-    result.push({
-      key: "space:" + kind + ":" + id,
-      sourceId: source.shipId,
-      systemId: source.systemId,
-      tier,
-      condition,
-      shieldPercent,
-      hullPercent,
-    });
+    pushIntel(kind, id, source.systemId, tier);
   }
   for (const row of rig.rows) {
     if (

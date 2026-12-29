@@ -1,3 +1,4 @@
+import { SHIP_RIGHT, validShipRights } from "@sidereal/sim/passenger-admission";
 import { mayAboard } from "./ship-crew-access";
 import { SHOP_TERMS } from "@sidereal/content/shop-economy";
 /**
@@ -19,6 +20,7 @@ import { markShipFlightDirty } from "./construction-flight-dirty";
 import {
   gridStorageOf,
   otherStorageOf,
+  shipStorageSplit,
   whereNotOnGrid,
   containerName,
 } from "./grid-storage";
@@ -65,9 +67,42 @@ export function saleShipsHere(
   stationId: string,
   now?: bigint,
 ) {
-  return dockedShips(ctx, stationId).filter((id) =>
-    mayAboard(ctx, actor.id, id, "sell", now),
-  );
+  // Check only the actor's own ships and accepted sell-granted ships by primary
+  // key on `station_berth_claim`, so unrelated ships docking/undocking at the
+  // same station never invalidate `own_cargo_resale_offers`.
+  const byOwner = ctx.db.ship?.by_owner;
+  const grantsByGrantee = ctx.db.constructionPassengerGrant?.by_grantee;
+  if (!byOwner || !ctx.db.stationBerthClaim) {
+    return dockedShips(ctx, stationId).filter((id) =>
+      mayAboard(ctx, actor.id, id, "sell", now),
+    );
+  }
+  const candidates = new Set<string>();
+  for (const ship of byOwner.filter(ctx.sender)) candidates.add(ship.id);
+  if (grantsByGrantee) {
+    for (const g of grantsByGrantee.filter(ctx.sender)) {
+      if (
+        g.granteeId === actor.id &&
+        g.accepted &&
+        validShipRights(g.rights) &&
+        g.rights & SHIP_RIGHT.sell &&
+        (!now || g.expiresMicros > now)
+      )
+        candidates.add(g.shipId);
+    }
+  }
+  if (!candidates.size) return [];
+  const docked: string[] = [];
+  for (const shipId of [...candidates].sort()) {
+    const claim = ctx.db.stationBerthClaim.shipId.find(shipId);
+    if (
+      claim?.stationId === stationId &&
+      claim.phase === "docked" &&
+      mayAboard(ctx, actor.id, shipId, "sell", now)
+    )
+      docked.push(shipId);
+  }
+  return docked;
 }
 
 /** What the shops pay for one of these, or why they never buy it. */
@@ -91,36 +126,45 @@ export function ownCargoResaleOffers(ctx: ReadContext) {
   if (!seen?.shops.length) return [];
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor) return [];
+  const ships = saleShipsHere(ctx, actor, seen.place.stationId);
+  if (!ships.length) return [];
   const defs = itemDefinitions(ctx);
-  return saleShipsHere(ctx, actor, seen.place.stationId).flatMap((shipId) => {
-    const offers = (container: Container, refusal: string) =>
-      [...ctx.db.inventoryItem.by_container.filter(container.id)].flatMap(
-        (item) => {
-          const resale = worthOf(ctx, defs, item);
-          return "worth" in resale
-            ? [
-                {
-                  itemId: item.id,
-                  shipId,
-                  containerName: containerName(ctx.db, container),
-                  definitionId: item.definitionId,
-                  quality: rollOf(ctx.db, item)?.quality ?? "common",
-                  credits: resale.worth,
-                  refusal,
-                },
-              ]
-            : [];
-        },
-      );
-    return [
-      ...gridStorageOf(ctx.db, shipId).flatMap(({ container }) =>
-        offers(container, ""),
-      ),
-      ...otherStorageOf(ctx.db, shipId).flatMap((container) =>
-        offers(container, whereNotOnGrid(ctx.db, shipId, container)),
-      ),
-    ];
-  });
+  const out: {
+    itemId: string;
+    shipId: string;
+    containerName: string;
+    definitionId: string;
+    quality: string;
+    credits: bigint;
+    refusal: string;
+  }[] = [];
+  for (const shipId of ships) {
+    const split = shipStorageSplit(ctx.db, shipId);
+    const collect = (container: Container, offGrid: boolean) => {
+      const items = [...ctx.db.inventoryItem.by_container.filter(container.id)];
+      if (!items.length) return;
+      let label: string | undefined;
+      let refusal: string | undefined;
+      for (const item of items) {
+        const resale = worthOf(ctx, defs, item);
+        if (!("worth" in resale)) continue;
+        label ??= containerName(ctx.db, container);
+        refusal ??= offGrid ? split.whereNotOnGrid(container, label) : "";
+        out.push({
+          itemId: item.id,
+          shipId,
+          containerName: label,
+          definitionId: item.definitionId,
+          quality: resale.quality,
+          credits: resale.worth,
+          refusal,
+        });
+      }
+    };
+    for (const { container } of split.onGrid) collect(container, false);
+    for (const container of split.offGrid) collect(container, true);
+  }
+  return out;
 }
 
 export function sellShipCargo(

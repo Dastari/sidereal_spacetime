@@ -17,6 +17,7 @@ import {
   type PrefabSeatDefinition,
 } from "@sidereal/sim/prefab-seats";
 import { stationSeat, stationSeatExits } from "@sidereal/sim/station-seats";
+import { remembers } from "./ship-place";
 import { furnishingState } from "./ship-furnishings-tables";
 import {
   stationStructureOf,
@@ -57,25 +58,44 @@ export function readSeatObject(objectId: string) {
 // supported approaches and occupancy remain live on every view read.
 const shipSeats = deckGeometryCache<{
   document: string;
+  revision?: bigint;
+  blueprintId?: string;
+  blueprintSha256?: string;
   furnishings: string;
   seats: PrefabSeatDefinition[];
 }>((row) => row.document.length + row.furnishings.length);
 /** Every place to sit or lie on a prefab ship. */
 export function shipSeatsOf(
   ctx: { db: Parameters<typeof furnishingState>[0] },
-  instance: { id: string; documentJson: string },
+  instance: {
+    id: string;
+    documentJson: string;
+    revision?: bigint;
+    blueprintId?: string;
+    blueprintSha256?: string;
+  },
 ) {
   const state = furnishingState(ctx.db, instance.id);
   const prior = shipSeats.get(instance.id);
   if (
     prior &&
-    prior.document === instance.documentJson &&
-    prior.furnishings === state.overridesJson
+    prior.furnishings === state.overridesJson &&
+    ((remembers(ctx.db) &&
+      instance.revision !== undefined &&
+      !!instance.blueprintSha256 &&
+      prior.revision === instance.revision &&
+      prior.blueprintId === instance.blueprintId &&
+      prior.blueprintSha256 === instance.blueprintSha256) ||
+      prior.document === instance.documentJson)
   )
     return prior.seats;
-  const seats = prefabSeatsOfDocument(instance.documentJson, state.overrides);
+  const document = instance.documentJson;
+  const seats = prefabSeatsOfDocument(document, state.overrides);
   shipSeats.set(instance.id, {
-    document: instance.documentJson,
+    document,
+    revision: instance.revision,
+    blueprintId: instance.blueprintId,
+    blueprintSha256: instance.blueprintSha256,
     furnishings: state.overridesJson,
     seats,
   });

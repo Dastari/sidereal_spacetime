@@ -118,22 +118,49 @@ function seatedOn(
 type InstanceRow = NonNullable<
   ReturnType<ReadContext["db"]["constructionInstance"]["id"]["find"]>
 >;
+const QUALIFIED_BEDS = new WeakMap<
+  DeckCollisionFrame,
+  WeakMap<PrefabSeatDefinition, boolean>
+>();
+function bedQualified(
+  frame: DeckCollisionFrame,
+  definition: PrefabSeatDefinition,
+): boolean {
+  let byDef = QUALIFIED_BEDS.get(frame);
+  if (!byDef) {
+    byDef = new WeakMap();
+    QUALIFIED_BEDS.set(frame, byDef);
+  }
+  let ok = byDef.get(definition);
+  if (ok === undefined) {
+    ok = qualifyPrefabBed(frame, definition);
+    byDef.set(definition, ok);
+  }
+  return ok;
+}
 /** `known` is what a view that asks for every place of one deck has read already:
  * the ship with its whole plan, and what is solid on the deck (#616). */
 function qualified(
   ctx: ReadContext,
   binding: ConstructionInteractionBinding,
-  known?: { instance: InstanceRow; frame: () => DeckCollisionFrame },
+  known?: {
+    instance: InstanceRow;
+    frame: () => DeckCollisionFrame;
+    seatsById?: () => ReadonlyMap<string, PrefabSeatDefinition>;
+    idMapObjects?: () => readonly { sourceId: string; instanceId: string }[];
+  },
 ) {
   const instance =
       known?.instance ??
       ctx.db.constructionInstance.id.find(binding.instanceId),
     object = ctx.db.interactionObject.id.find(binding.objectId),
     definition = binding.sourceId.startsWith("prefab:")
-      ? instance &&
-        shipSeatsOf(ctx, instance).find(
-          (d) => d.placementId === binding.sourceId,
-        )
+      ? known?.seatsById
+        ? known.seatsById().get(binding.sourceId)
+        : instance &&
+          shipSeatsOf(ctx, instance).find(
+            (d) => d.placementId === binding.sourceId,
+          )
       : LAB_INTERACTIONS.find((d) => d.placementId === binding.sourceId),
     deck = ctx.db.constructionDeck.id.find(binding.deckId);
   if (
@@ -152,10 +179,14 @@ function qualified(
   if (
     !prefabBed &&
     !(
-      JSON.parse(instance.idMapJson) as {
-        objects: { sourceId: string; instanceId: string }[];
-      }
-    ).objects.some(
+      known?.idMapObjects
+        ? known.idMapObjects()
+        : (
+            JSON.parse(instance.idMapJson) as {
+              objects: { sourceId: string; instanceId: string }[];
+            }
+          ).objects
+    ).some(
       (m) =>
         m.sourceId === binding.sourceId &&
         m.instanceId === binding.placedObjectId,
@@ -170,7 +201,7 @@ function qualified(
     (binding.deckId !== instance.spawnDeckId ||
       binding.placedObjectId !==
         `${instance.id}:${binding.deckId}:${definition.placementId}` ||
-      !qualifyPrefabBed(frame, definition as PrefabSeatDefinition))
+      !bedQualified(frame, definition as PrefabSeatDefinition))
   )
     throw new SenderError("Current supported prefab bed required");
   if (!canOccupyDeck(frame, loc(binding, ...point), 0.3))
@@ -664,19 +695,19 @@ export function constructionInteractionView(ctx: ReadContext) {
     return [];
   const instance = ctx.db.constructionInstance.id.find(visit.instanceId);
   if (!instance) return [];
-  const grants = [
-    ...ctx.db.constructionGrant.by_principal.filter(ctx.sender),
-  ].filter((g) => !g.revoked && g.workspaceId === instance.workspaceId);
   const gameAccess = ownedGameShipAccess(ctx, instance.id, visit.deckId);
   const passenger =
     !instance.owner.isEqual(ctx.sender) &&
     acceptedPassengerAccess(ctx, actor.id).readInterior;
-  if (
-    instance.workspaceId === GAME_OWNED_TEMPLATE_NAMESPACE &&
-    !gameAccess.readInterior &&
-    !passenger
-  )
-    return [];
+  const isGameShip = instance.workspaceId === GAME_OWNED_TEMPLATE_NAMESPACE;
+  if (isGameShip && !gameAccess.readInterior && !passenger) return [];
+  const grants =
+    !isGameShip &&
+    (!gameAccess.readInterior || (!passenger && !gameAccess.useObjects))
+      ? [...ctx.db.constructionGrant.by_principal.filter(ctx.sender)].filter(
+          (g) => !g.revoked && g.workspaceId === instance.workspaceId,
+        )
+      : [];
   if (
     !gameAccess.readInterior &&
     !passenger &&
@@ -696,13 +727,32 @@ export function constructionInteractionView(ctx: ReadContext) {
   let solid: DeckCollisionFrame | undefined;
   const frame = () =>
     (solid ??= constructionCollision(ctx, instance, visit.deckId));
+  let cachedSeats: PrefabSeatDefinition[] | undefined;
+  let cachedSeatsById: Map<string, PrefabSeatDefinition> | undefined;
+  const getSeats = () => (cachedSeats ??= shipSeatsOf(ctx, instance));
+  const seatsById = () =>
+    (cachedSeatsById ??= new Map(getSeats().map((d) => [d.placementId, d])));
+  let cachedIdMap: { sourceId: string; instanceId: string }[] | undefined;
+  const idMapObjects = () =>
+    (cachedIdMap ??= (
+      JSON.parse(instance.idMapJson) as {
+        objects: { sourceId: string; instanceId: string }[];
+      }
+    ).objects);
   const reaches = placeOf(ctx.db, actor, "interactions");
-  const registered = [
+  const allBindings = [
     ...ctx.db.constructionInteractionBinding.by_instance.filter(instance.id),
-  ].flatMap((binding) => {
+  ];
+  const allBindingIds = new Set(allBindings.map((b) => b.objectId));
+  const registered = allBindings.flatMap((binding) => {
     if (binding.deckId !== visit.deckId) return [];
     try {
-      const q = qualified(ctx, binding, { instance, frame }),
+      const q = qualified(ctx, binding, {
+          instance,
+          frame,
+          seatsById,
+          idMapObjects,
+        }),
         seat = seatedOn(ctx, instance.id, binding.objectId, q.definition),
         seatedByYou =
           seat?.characterId === actor.id && seat.objectId === binding.objectId;
@@ -736,17 +786,15 @@ export function constructionInteractionView(ctx: ReadContext) {
     }
   });
   if (visit.deckId !== instance.spawnDeckId) return registered;
-  const known = new Set(registered.map((r) => r.id));
-  const definitions = shipSeatsOf(ctx, instance);
+  const definitions = getSeats();
   if (!definitions.length) return registered;
   const deck = frame();
   const beds = definitions.flatMap((definition) => {
     const id = `${instance.id}:seat:${definition.placementId}`;
     if (
-      known.has(id) ||
+      allBindingIds.has(id) ||
       hidden(definition) ||
-      ctx.db.constructionInteractionBinding.objectId.find(id) ||
-      !qualifyPrefabBed(deck, definition)
+      !bedQualified(deck, definition)
     )
       return [];
     const binding = {

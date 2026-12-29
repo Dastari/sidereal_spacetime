@@ -443,6 +443,18 @@ const criticalMountsCache = new WeakMap<
   readonly PrefabBinding["doc"]["mounts"][number][]
 >();
 
+function resolvePrefabBinding(
+  db: Pick<ReadContext, "db">["db"],
+  shipId: string,
+): PrefabBinding | undefined {
+  const fast = db.constructionInstance
+    ? shipPrefabBinding(db, shipId)
+    : undefined;
+  if (fast) return { doc: fast.doc, catalog: fast.catalog.revision };
+  const instance = db.constructionInstance?.id.find(shipId);
+  return instance ? prefabBindingOf(instance) : undefined;
+}
+
 /**
  * Determine whether a prefab ship has suffered catastrophic destruction:
  * all reactor mounts destroyed (or, for reactorless craft, all damageable mounts destroyed).
@@ -452,12 +464,7 @@ export function isShipDestroyed(
   shipId: string,
   binding?: PrefabBinding,
 ): boolean {
-  const resolved =
-    binding ??
-    (() => {
-      const instance = ctx.db.constructionInstance?.id.find(shipId);
-      return instance ? prefabBindingOf(instance) : undefined;
-    })();
+  const resolved = binding ?? resolvePrefabBinding(ctx.db, shipId);
   if (!resolved) return false;
 
   let criticalMounts = criticalMountsCache.get(resolved.doc);
@@ -489,8 +496,7 @@ export function shipHullPercent(
   ctx: Pick<ReadContext, "db">,
   shipId: string,
 ): number {
-  const instance = ctx.db.constructionInstance?.id.find(shipId);
-  const binding = instance && prefabBindingOf(instance);
+  const binding = resolvePrefabBinding(ctx.db, shipId);
   if (!binding) return -1;
   let hp = 0,
     total = 0;

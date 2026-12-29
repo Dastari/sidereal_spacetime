@@ -72,6 +72,90 @@ export function otherStorageOf(db: Db, shipId: string) {
   });
 }
 
+/** Single-pass partition of a ship's usable cargo storage into on-grid and off-grid containers.
+ * Avoids reading `shipCargoContainer.by_ship` and `planOf` twice when a view needs both lists. */
+export function shipStorageSplit(db: Db, shipId: string) {
+  const plan = planOf(db, shipId);
+  const onGrid: {
+    crate: ReturnType<
+      Db["shipCargoContainer"]["by_ship"]["filter"]
+    > extends Iterable<infer C>
+      ? C
+      : never;
+    container: NonNullable<ReturnType<Db["inventoryContainer"]["id"]["find"]>>;
+  }[] = [];
+  const onGridIds = new Set<string>();
+  const offGridIds = new Set<string>();
+  const crateById = new Map<
+    string,
+    ReturnType<Db["shipCargoContainer"]["by_ship"]["filter"]> extends Iterable<
+      infer C
+    >
+      ? C
+      : never
+  >();
+  for (const crate of db.shipCargoContainer.by_ship.filter(shipId)) {
+    if (crate.sizeClass === "ship-part-box") continue;
+    crateById.set(crate.id, crate);
+    if (plan) {
+      const container = db.inventoryContainer.id.find(crate.id);
+      if (
+        container?.kind === "grid" &&
+        standsOnCargoGrid(plan, deckOf(db, crate.deckId), crate) &&
+        !crateInStationBeam(db, crate.id) &&
+        !crateSealed(db, crate.id)
+      ) {
+        onGrid.push({ crate, container });
+        onGridIds.add(crate.id);
+        continue;
+      }
+    }
+    offGridIds.add(crate.id);
+  }
+  onGrid.sort((a, b) => (a.crate.id < b.crate.id ? -1 : 1));
+  const bindingDeckById = new Map<string, string>();
+  for (const b of db.instanceInventoryBinding?.by_instance.filter(shipId) ??
+    []) {
+    if (b.deckId === OUTSIDE_DECK) continue;
+    bindingDeckById.set(b.containerId, b.deckId);
+    if (!onGridIds.has(b.containerId)) offGridIds.add(b.containerId);
+  }
+  const offGrid: NonNullable<
+    ReturnType<Db["inventoryContainer"]["id"]["find"]>
+  >[] = [];
+  for (const id of [...offGridIds].sort()) {
+    if (onGridIds.has(id)) continue;
+    const container = db.inventoryContainer.id.find(id);
+    if (
+      container?.kind === "grid" &&
+      !crateInStationBeam(db, id) &&
+      !crateSealed(db, id)
+    )
+      offGrid.push(container);
+  }
+  return {
+    plan,
+    onGrid,
+    offGrid,
+    whereNotOnGrid(
+      container: { id: string; name: string; localX: number; localY: number },
+      label: string,
+    ) {
+      const deckId =
+        crateById.get(container.id)?.deckId ??
+        bindingDeckById.get(container.id);
+      const room =
+        plan &&
+        roomNameAt(
+          plan,
+          deckId ? deckOf(db, deckId) : 0,
+          shipToPlanMetres(plan)([container.localX, container.localY]),
+        );
+      return notOnGridText(label, room);
+    },
+  };
+}
+
 /** The name of the room of a ship that a container stands in. */
 export function roomOfContainer(
   db: Db,

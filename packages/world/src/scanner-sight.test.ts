@@ -3,7 +3,11 @@ import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabMountArcs } from "@sidereal/content/ship-prefab";
 import { scanBearing } from "@sidereal/sim/ship-defense";
-import { rememberedSight, saveSight } from "./scanner-sight";
+import {
+  rememberedIntelSight,
+  rememberedSight,
+  saveSight,
+} from "./scanner-sight";
 import { placedShips } from "./ship-place";
 
 type Row = { observerId: string; sightJson: string };
@@ -98,4 +102,30 @@ test("another scanner, another ship or a reducer measures for itself", () => {
   expect(rememberedSight(view, "own", doc, refitted)).toBeUndefined();
   expect(rememberedSight(view, "other", doc, arcs)).toBeUndefined();
   expect(rememberedSight(db, "own", doc, arcs)).toBeUndefined();
+});
+test("rememberedIntelSight preserves exact per-arc ship and body hits", () => {
+  const { db, view } = database();
+  const source = ship("own", 1000, -500, 0.4);
+  const others = [ship("other-0", 1060, -480), ship("other-1", 1900, -500)];
+  const bodies = [
+    { bodyId: "body-near", x: 1050, y: -510 },
+    { bodyId: "body-far", x: 3000, y: 3000 },
+  ];
+  saveSight(db, source, others, doc, arcs, bodies);
+  const intel = rememberedIntelSight(view, "own", doc, arcs);
+  expect(intel).toBeDefined();
+  for (let i = 0; i < arcs.length; i++) {
+    const arc = arcs[i]!;
+    const expectedShips = others
+      .filter((o) => scanBearing(source, doc, arc, o) !== undefined)
+      .map((o) => (o as { shipId: string }).shipId);
+    const expectedBodies = bodies
+      .filter((b) => scanBearing(source, doc, arc, b) !== undefined)
+      .map((b) => b.bodyId);
+    expect(intel!.ships[i]).toEqual(expectedShips);
+    expect(intel!.bodies[i]).toEqual(expectedBodies);
+  }
+  // Legacy rows saved without bodies fall back cleanly to live measurement.
+  saveSight(db, source, others, doc, arcs);
+  expect(rememberedIntelSight(view, "own", doc, arcs)).toBeUndefined();
 });
