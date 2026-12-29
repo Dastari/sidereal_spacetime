@@ -12,13 +12,12 @@ import type { Playback } from "../orbital-motion";
 import { inHelmBatch } from "../prefab-ship/helm-detail-batches";
 import { storeLights } from "../prefab-ship/store-lights";
 import { joinLamps } from "./lamp-batch";
-import { LAYERS } from "./relief-layers";
 import { ShipSurfaces } from "./ship-surfaces";
 import { LAMP_ROW } from "./surface-code";
 import { surfaceSystem } from "./surface-system";
 
 let engine: NullEngine, scene: Scene, room: TransformNode, ship: ShipSurfaces;
-beforeEach(async () => {
+beforeEach(() => {
   engine = new NullEngine();
   Object.assign(engine.getCaps(), {
     textureHalfFloat: true,
@@ -30,12 +29,7 @@ beforeEach(async () => {
   );
   scene = new Scene(engine);
   room = new TransformNode("room", scene);
-  const system = await surfaceSystem(
-    scene,
-    "low",
-    async () => ({ layers: new Uint8Array(LAYERS.length * 4), size: 1 }),
-    true,
-  );
+  const system = surfaceSystem(scene, "low", () => new Promise(() => {}), true);
   ship = ShipSurfaces.open(system, { of: () => undefined })!;
 });
 afterEach(() => engine.dispose());

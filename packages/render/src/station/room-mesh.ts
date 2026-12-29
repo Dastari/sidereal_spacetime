@@ -1,3 +1,4 @@
+import { markFloor } from "./floor-contact";
 /** Builds the meshes of one room from the pieces. */
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -644,7 +645,10 @@ export function* stationRoomSteps(
         };
       if (worn) {
         const { landing } = padOfFloor(plan, roomId, a, b, d);
-        if (landing) pieces.landing?.(sink, { landing, far });
+        if (landing) {
+          landing.mark = markFloor(floor);
+          pieces.landing?.(sink, { landing, far });
+        }
         pieces.worn!.floor(sink, {
           ...size,
           grate: room.mood!.floor === "grate",
@@ -666,6 +670,8 @@ export function* stationRoomSteps(
           far,
           ...look(a),
         };
+        spec.mark = markFloor(floor);
+        if (spec.landing) spec.landing.mark = spec.mark;
         if (pieces.floorSteps) yield* pieces.floorSteps(sink, spec);
         else pieces.floor(sink, spec);
       }

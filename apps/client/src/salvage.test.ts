@@ -29,8 +29,9 @@ const pile = (x: number) => ({
 });
 
 test("a pile is pulled in from afar and opened from near by, on the one key there is in space", () => {
-  const key = (x: number, held?: string) => {
+  const key = (x: number, held?: string, mouse = false) => {
     const tip = readObjectTip({
+      mode: mouse ? "pointer" : "nearest",
       near: salvageTips({ ship, body, piles: [pile(x)], held }),
       object: () => undefined,
       actor: { pose: "space" },
@@ -41,8 +42,30 @@ test("a pile is pulled in from afar and opened from near by, on the one key ther
   };
   expect(key(1013)).toBeUndefined();
   expect(key(1010)).toBe("Pull it in");
-  expect(key(1010, "wreck")).toBe("Let go");
+  expect(key(1010, undefined, true)).toBeUndefined();
+  expect(key(1010, "wreck", true)).toBe("Let go");
   expect(key(1005)).toBe("Open");
+});
+
+test("a pointer reaches the distant pile while the controller picks the nearer one", () => {
+  const input = {
+    near: salvageTips({
+      ship,
+      body,
+      piles: [pile(1010), { ...pile(1004), id: "closer" }],
+    }),
+    object: () => undefined,
+    actor: { pose: "space" as const },
+    at: { x: 0, y: 0 },
+    facing: 0,
+  };
+  expect(readObjectTip({ ...input, mode: "nearest" })?.object.id).toBe(
+    "salvage:closer",
+  );
+  expect(
+    readObjectTip({ ...input, mode: "pointer", pointer: "salvage:wreck" })
+      ?.object.id,
+  ).toBe("salvage:wreck");
 });
 
 test("a wreck and a body near by offer their window and everything at once", () => {

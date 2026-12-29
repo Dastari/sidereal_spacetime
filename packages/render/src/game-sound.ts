@@ -1,7 +1,13 @@
+import type {
+  MaterialContact,
+  MaterialSounds,
+  ContactLayer,
+} from "./material-sound";
+import { sampleBank } from "./sample-bank";
 import type { Surroundings } from "./room-echo";
 export type { RoomShape } from "./room-echo";
 import { createLightning } from "./lightning-sound";
-export type { ThunderFrame, ThunderPart, SoundOutput } from "./lightning-sound";
+export type { ThunderFrame, ThunderPart } from "./lightning-sound";
 import {
   createSceneMix,
   critical,
@@ -52,6 +58,7 @@ export const hasCue = (name: string): name is SoundCue =>
 
 /** Where an event is heard from. */
 export type SoundFrom = {
+  contact?: MaterialContact;
   /** Shut doors and walls on the way, see `muffled`. */
   muffle?: number;
   /** Distance from a disclosed strike on the occupied hull. */
@@ -71,6 +78,7 @@ export type SoundFrom = {
 };
 export type SoundState = ShipTelemetry & {
   scene: "menu" | "deck" | "helm" | "eva" | "training";
+  contactFloor?: string;
   surroundings?: Surroundings;
   pressureKpa?: number;
   helmetSealed?: boolean;
@@ -188,12 +196,38 @@ export function createSoundscape(
   }
   const ship = shipBeds(ctx, mix.cabin, mix.stellar, mix.suit, play);
   const rounds = createRoundAudio(ctx, mix.contact, samples);
+  let contacts: MaterialSounds | undefined;
+  let standing: string | undefined;
+  let wakeContacts: ReturnType<typeof setTimeout> | undefined;
+  async function enableMaterialSounds() {
+    const { materialSounds } = await import("./material-sound");
+    if (!disposed) {
+      contacts ??= materialSounds(ctx);
+      contacts.prepare(standing);
+    }
+  }
+  function prepareContacts(floor?: string) {
+    if (standing === floor) return;
+    standing = floor;
+    if (contacts) return contacts.prepare(floor);
+    if (!floor) {
+      clearTimeout(wakeContacts);
+      wakeContacts = undefined;
+    }
+    // The loading screen and first frames get the whole decode budget.
+    else if (!wakeContacts)
+      wakeContacts = setTimeout(() => {
+        wakeContacts = undefined;
+        void enableMaterialSounds().catch(() => {});
+      }, 1500);
+  }
   const weapons = createWeaponSound(
     ctx,
     mix.weapon,
     undefined,
     undefined,
     mix.blast.hit,
+    () => contacts,
   );
   // Interface clips are a few kilobytes each and must answer at once.
   for (const cue of menuCues) void samples.prepare(cue);
@@ -268,7 +302,10 @@ export function createSoundscape(
       due =
         now +
         (Number.isFinite(delay)
-          ? Math.min(impact ? MOST_AHEAD_S : 0.09, Math.max(0, delay - early))
+          ? Math.min(
+              impact ? MOST_AHEAD_S : cue === "land" ? 1.5 : 0.09,
+              Math.max(0, delay - early),
+            )
           : 0);
     const old = impact && from?.strike ? strikes.get(once) : undefined;
     if (old && old.of === from?.strike) {
@@ -299,10 +336,18 @@ export function createSoundscape(
       });
       return;
     }
+    if (mix.vacuum() && from?.who && from.contact) return;
+    const layers = contacts?.ship(
+      cue,
+      from?.contact,
+      level,
+      mix.vacuum(),
+      Math.min(voiceLimit.scene - playing.size, voiceLimit.same - count),
+    );
     // A previously prepared effect may only have its compressed copy left.
     // Give a local decode one short onset window, preserving scheduled time.
     // A genuinely cold download still only primes the next occurrence.
-    if (!samples.ready(cue) && samples.stored(cue)) {
+    if (!layers && !samples.ready(cue) && samples.stored(cue)) {
       const pending = samples.prepare(cue, "play");
       restoring.set(cue, pending);
       void pending.then(() => {
@@ -323,108 +368,138 @@ export function createSoundscape(
       return;
     }
     if (cue === "jump-enter" || cue === "drive-enter") level *= 0.95;
-    const take = samples.sample(cue);
-    if (!take) return;
+    const original = layers ? undefined : samples.sample(cue);
+    if (!original && !layers) return;
     last.delete(once);
     last.set(once, now);
     if (last.size > 256) last.delete(last.keys().next().value!);
     const over = overWeapons[cue];
     if (over) weapons.duck(...over);
 
-    const voice = ctx.createBufferSource(),
-      volume = ctx.createGain(),
-      position = ctx.createStereoPanner();
-    voice.buffer = take.buffer;
-    if (motion) voice.playbackRate.value = take.duration / motion.duration;
-    else if (
-      cue === "gate-charge" ||
-      cue === "gate-charge-ring" ||
-      cue === "shield" ||
-      cue === "target-pick"
+    if (original) startTake(original);
+    else
+      for (const layer of layers!) {
+        const duration = layer.buffer.duration / layer.count;
+        startTake(
+          {
+            buffer: layer.buffer,
+            offset: layer.index * duration,
+            duration,
+            release: sampleBank(ctx).hold(layer.buffer),
+          },
+          layer,
+        );
+      }
+    function startTake(
+      take: NonNullable<ReturnType<typeof samples.sample>>,
+      layer?: ContactLayer,
     ) {
-      if (Number.isFinite(rate) && rate > 0) voice.playbackRate.value = rate;
-    } else if (!ui && bus !== "comms" && !critical.has(cue)) {
-      voice.playbackRate.value =
-        rate + (Math.random() - 0.5) * (cue === "step" ? 0.21 : 0.088);
-    }
-    // Multiple hardpoints can emit on one frame. Leave room for warning
-    // tones even when all of the simultaneous effects pan to one side.
-    const crowd = ui || critical.has(cue) ? 0 : Math.max(0, playing.size - 1);
-    const overlap = count * 0.74 + crowd * 0.36;
-    volume.gain.value = (Math.min(1, level) * gain) / Math.sqrt(1 + overlap);
-    if (speech !== undefined) volume.gain.value /= 1 + speech / 8;
-    position.pan.value = Number.isFinite(pan)
-      ? Math.max(-1, Math.min(1, pan))
-      : 0;
-    let head: AudioNode = voice,
-      dull: BiquadFilterNode | undefined;
-    const throughHull =
-      mix.touching() &&
-      (cue === "explosion" || cue === "hull-hit" || cue.startsWith("impact-"));
-    if (throughHull || (from?.muffle ?? 0) > CLEAR) {
-      dull = ctx.createBiquadFilter();
-      dull.type = "lowpass";
-      dull.Q.value = -3;
-      dull.frequency.value = throughHull ? Math.min(1250, cutoff) : cutoff;
-      head = voice.connect(dull);
-    }
-    head
-      .connect(volume)
-      .connect(position)
-      .connect(
-        aboard && wave
-          ? wave.output
-          : cue === "air-loss"
-            ? mix.airLoss
-            : mix[bus],
-      );
-    playing.set(voice, cue);
-    held.set(voice, take.release);
-    volumes.set(voice, volume);
-    voice.onended = () => {
-      take.release();
-      held.delete(voice);
-      playing.delete(voice);
-      voice.disconnect();
-      dull?.disconnect();
-      volume.disconnect();
-      position.disconnect();
-      if (strikes.get(once)?.voice === voice) strikes.delete(once);
-    };
-    if (impact && from?.strike)
-      strikes.set(once, { of: from.strike, when: due, voice });
-    const remaining = motion
-      ? take.duration * (1 - motion.elapsed / motion.duration)
-      : leading
-        ? Math.max(0.03, (from?.waveRemaining ?? take.duration) - early)
-        : take.duration;
-    const duration = Math.min(take.duration, remaining);
-    const offset = take.duration - duration;
-    const when = due + Math.max(0, remaining - duration);
-    if (offset > 0) {
-      const level = volume.gain.value;
-      volume.gain.setValueAtTime(0, when);
-      volume.gain.linearRampToValueAtTime(level, when + 0.009);
-    }
-    voice.start(when, take.offset + offset, duration);
-    if (throughHull && cue === "explosion" && from?.hullBlastM !== undefined)
-      mix.blast.hit(when, from.hullBlastM, 0.55);
-    if (aboard && leading && wave && wave.output.gain.value > 0.001) {
-      // Fit the empty space to the end of the lead-in. Schedule recovery even
-      // if the connection drops or the drive is disabled before the crossing.
-      const end = when + duration;
-      const dip = wave.dip;
-      dip.cancelScheduledValues(now);
-      dip.setValueAtTime(dip.value, now);
-      dip.linearRampToValueAtTime(
-        cue === "jump-pull" ? 0.012 : 0.24,
-        Math.max(when + 0.01, end - 0.1),
-      );
-      dip.setTargetAtTime(1, end + 0.065, 0.115);
-    }
-    if (critical.has(cue)) {
-      lightning.duck(when - now + take.duration);
-      if (!impact && !leading) beds.duck(when - now + take.duration);
+      const voice = ctx.createBufferSource(),
+        volume = ctx.createGain(),
+        position = ctx.createStereoPanner();
+      voice.buffer = take.buffer;
+      if (layer) voice.playbackRate.value = layer.rate;
+      else if (motion)
+        voice.playbackRate.value = take.duration / motion.duration;
+      else if (
+        cue === "gate-charge" ||
+        cue === "gate-charge-ring" ||
+        cue === "shield" ||
+        cue === "target-pick"
+      ) {
+        if (Number.isFinite(rate) && rate > 0) voice.playbackRate.value = rate;
+      } else if (!ui && bus !== "comms" && !critical.has(cue)) {
+        voice.playbackRate.value =
+          rate + (Math.random() - 0.5) * (cue === "step" ? 0.21 : 0.088);
+      }
+      // Multiple hardpoints can emit on one frame. Leave room for warning
+      // tones even when all of the simultaneous effects pan to one side.
+      const crowd = ui || critical.has(cue) ? 0 : Math.max(0, playing.size - 1);
+      const overlap = count * 0.74 + crowd * 0.36;
+      volume.gain.value = (Math.min(1, level) * gain) / Math.sqrt(1 + overlap);
+      if (layer) volume.gain.value *= layer.gain;
+      if (speech !== undefined) volume.gain.value /= 1 + speech / 8;
+      position.pan.value = Number.isFinite(pan)
+        ? Math.max(-1, Math.min(1, pan))
+        : 0;
+      let head: AudioNode = voice,
+        dull: BiquadFilterNode | undefined;
+      const throughHull =
+        mix.touching() &&
+        (cue === "explosion" ||
+          cue === "hull-hit" ||
+          cue.startsWith("impact-"));
+      const throughBoot = layer && mix.vacuum();
+      if (throughBoot || throughHull || (from?.muffle ?? 0) > CLEAR) {
+        dull = ctx.createBiquadFilter();
+        dull.type = "lowpass";
+        dull.Q.value = -3;
+        dull.frequency.value = throughBoot
+          ? Math.min(400, cutoff)
+          : throughHull
+            ? Math.min(1250, cutoff)
+            : cutoff;
+        head = voice.connect(dull);
+      }
+      head
+        .connect(volume)
+        .connect(position)
+        .connect(
+          aboard && wave
+            ? wave.output
+            : cue === "air-loss"
+              ? mix.airLoss
+              : mix[bus],
+        );
+      playing.set(voice, cue);
+      held.set(voice, take.release);
+      volumes.set(voice, volume);
+      voice.onended = () => {
+        take.release();
+        held.delete(voice);
+        playing.delete(voice);
+        voice.disconnect();
+        dull?.disconnect();
+        volume.disconnect();
+        position.disconnect();
+        if (strikes.get(once)?.voice === voice) strikes.delete(once);
+      };
+      if (impact && from?.strike)
+        strikes.set(once, { of: from.strike, when: due, voice });
+      const remaining = motion
+        ? take.duration * (1 - motion.elapsed / motion.duration)
+        : leading
+          ? Math.max(0.03, (from?.waveRemaining ?? take.duration) - early)
+          : take.duration;
+      const duration = Math.min(take.duration, remaining);
+      const offset = take.duration - duration;
+      const when =
+        due + (layer?.delay ?? 0) + Math.max(0, remaining - duration);
+      if (offset > 0) {
+        const level = volume.gain.value;
+        volume.gain.setValueAtTime(0, when);
+        volume.gain.linearRampToValueAtTime(level, when + 0.009);
+      }
+      voice.start(when, take.offset + offset, duration);
+      if (throughHull && cue === "explosion" && from?.hullBlastM !== undefined)
+        mix.blast.hit(when, from.hullBlastM, 0.55);
+      if (aboard && leading && wave && wave.output.gain.value > 0.001) {
+        // Fit the empty space to the end of the lead-in. Schedule recovery even
+        // if the connection drops or the drive is disabled before the crossing.
+        const end = when + duration;
+        const dip = wave.dip;
+        dip.cancelScheduledValues(now);
+        dip.setValueAtTime(dip.value, now);
+        dip.linearRampToValueAtTime(
+          cue === "jump-pull" ? 0.012 : 0.24,
+          Math.max(when + 0.01, end - 0.1),
+        );
+        dip.setTargetAtTime(1, end + 0.065, 0.115);
+      }
+      if (critical.has(cue)) {
+        lightning.duck(when - now + take.duration);
+        if (!impact && !leading) beds.duck(when - now + take.duration);
+      }
     }
   }
   /** Takes a voice away that has not begun. */
@@ -483,6 +558,7 @@ export function createSoundscape(
     play("radiation-warning", 0.94);
   }
   return {
+    enableMaterialSounds,
     echoReady: mix.echoReady,
     mountAudio,
     playMusic: beds.playMusic,
@@ -527,6 +603,11 @@ export function createSoundscape(
         if (scene === "training") prepare("step");
         if (scene === "menu" || scene === "training") rounds.clear();
       }
+      prepareContacts(
+        scene === "menu" || scene === "training"
+          ? undefined
+          : state.contactFloor,
+      );
       mix.update(state, weapons.space);
       beds.update(state);
       const away =
@@ -568,6 +649,8 @@ export function createSoundscape(
     dispose() {
       if (disposed) return;
       disposed = true;
+      clearTimeout(wakeContacts);
+      contacts?.prepare();
       restoring.clear();
       rounds.clear();
       lightning.dispose();

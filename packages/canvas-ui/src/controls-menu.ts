@@ -225,7 +225,7 @@ export function createControlsMenu(ui: CanvasUI) {
     );
     y += ui.phone ? 60 : 54;
     const key = (id: ActionId) => hintLabel(bindings.current("keys", id));
-    const flying = `Forward, left, back and right also fly the ship and the suit. ${key("back")} ends cruise. ${key("forward")}, ${key("left")}, ${key("back")} or ${key("right")} ends the autopilot.`;
+    const flying = `In EVA, hold ${key("forward")} to fly toward the pointer, ${key("back")} to back away or ${key("left")}/${key("right")} to strafe. Move the mouse to steer. Release to brake with the stabiliser on or drift with it off. At the helm, ${key("back")} ends cruise. ${key("forward")}, ${key("left")}, ${key("back")} or ${key("right")} ends the autopilot.`;
     const notes = NOTES[device];
     for (const note of device === "keyboard" ? [flying, ...notes] : notes) {
       for (const line of ui.wrap(note, r.w, NOTE, "body")) {

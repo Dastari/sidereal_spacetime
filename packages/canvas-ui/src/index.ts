@@ -366,6 +366,7 @@ export type {
 import { stillOffered, type RearmIntent } from "./ship-rearm";
 import {
   actionTipSize,
+  overActionTip,
   drawActionTip,
   type ActionTipRow,
 } from "./kit/overlays/action-tip";
@@ -1983,6 +1984,7 @@ export function createGameUI(
   let words: readonly Rect[] = [];
   /** The tooltip beside an object. It moves with the world, so not one of them. */
   let tipBox: Rect | undefined;
+  let paintedTip: ObjectTipState | undefined;
   /** The words over the picture, of the object and of the own seat. */
   let tipRects: readonly Rect[] = [];
   const showHatches = () =>
@@ -2822,7 +2824,7 @@ export function createGameUI(
     );
   /** What the first job says about keys, of those that are still new to the player. */
   const newKeys = (at: Parameters<typeof lessonKeys>[0]) =>
-    lessonKeys(at)
+    lessonKeys({ ...at, mouse: controls.device === "keyboard" })
       .filter(([ids]) => !knownKeys.learned(ids))
       // The next ones follow once these are used.
       .slice(0, 3);
@@ -3250,6 +3252,7 @@ export function createGameUI(
   };
   const own = <T>(paint: () => T) => ui.dress("own", paint);
   ui.draw = () => {
+    paintedTip = undefined;
     ui.looks = state.windowLooks;
     if (
       inventory &&
@@ -4102,6 +4105,7 @@ export function createGameUI(
         const tip = frameTipValid ? frameTip : tipNow(),
           before = docked;
         let tipAt: Rect | undefined;
+        paintedTip = undefined;
         tipBox = docked = undefined;
         tipRects = [];
         let vault = interaction;
@@ -4169,9 +4173,15 @@ export function createGameUI(
             dock: tip.brief ? dockFor({ ...tip, rows }) : undefined,
             open,
             // With a weapon up, a click is a shot.
-            passive: !!state.combat?.enabled && state.interior && !state.seated,
+            passive: !!state.combat?.enabled && !state.seated,
             choose,
           });
+          if (at || seat)
+            paintedTip = {
+              ...tip,
+              rows: at ? tip.rows : [],
+              leave: seat ? tip.leave : undefined,
+            };
           tipBox = at;
           tipAt = at;
           docked = seat;
@@ -5632,6 +5642,17 @@ export function createGameUI(
       );
     },
     blocked: windowOpen,
+    paintedTip: () => paintedTip,
+    overTip: () => {
+      const id = paintedTip?.id;
+      if (
+        id &&
+        tipBox &&
+        paintedTip?.anchor &&
+        overActionTip(ui, "object-tip", id, tipBox)
+      )
+        return id;
+    },
     pointerBlocked: () =>
       !!chat?.open() ||
       flightInfo.open ||

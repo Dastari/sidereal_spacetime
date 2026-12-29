@@ -4,12 +4,8 @@ import { COMPARTMENT_PRESSURE as pressure } from "@sidereal/sim/compartment-pres
 import { createRoomEcho } from "./room-echo";
 import type { SoundState } from "./game-sound";
 import type { ShipCue as SoundCue } from "./ship-sound-catalogue";
-export type SoundOutput = "automatic" | "headphones" | "speakers" | "surround";
-export function layout(mode: SoundOutput, max: number) {
-  if (mode === "headphones") return "headphones";
-  if (mode === "speakers" || !(max >= 6)) return "speakers";
-  return max >= 8 ? 8 : 6;
-}
+/** The channels thunder is spread over: as many as the device has. */
+export const layout = (max: number) => (max >= 8 ? 8 : max >= 6 ? 6 : 2);
 
 export const suitCutoff = 480;
 // Separate reservations prevent one family from consuming another's last
@@ -61,10 +57,9 @@ export function createMixer(ctx: BaseAudioContext) {
   // at the master so discrete thunder shares every slider and jump dip.
   let channels = 2;
   let surround: AudioNode[] = [];
-  function output(mode: SoundOutput): SoundOutput {
-    const layoutMode = layout(mode, ctx.destination.maxChannelCount);
-    const count = typeof layoutMode === "number" ? layoutMode : 2;
-    if (count === channels) return mode;
+  function output() {
+    const count = layout(ctx.destination.maxChannelCount);
+    if (count === channels) return count;
     master.disconnect();
     limiter.disconnect();
     for (const n of surround) n.disconnect();
@@ -89,18 +84,16 @@ export function createMixer(ctx: BaseAudioContext) {
           surround.push(mono);
         }
         merge.connect(ctx.destination);
-        channels = count;
-        return mode;
+        return (channels = count);
       }
     } catch {
       master.disconnect();
       for (const n of surround) n.disconnect();
       surround = [];
-      mode = "speakers";
     }
     channels = 2;
     master.connect(limiter).connect(ctx.destination);
-    return mode;
+    return channels;
   }
   return {
     output,

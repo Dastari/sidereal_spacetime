@@ -16,7 +16,7 @@ import {
   rule,
   viewportOf,
 } from "./parts";
-import { drawMenuButton } from "./menu";
+import { drawMenuButton, menuIsOpen } from "./menu";
 import { popupPanel, type PlacedPopup, type PopupSide } from "./place";
 
 /** One thing the player can do with the object, possible or not. */
@@ -60,6 +60,22 @@ export interface ActionTipProps {
 }
 
 const GAP = 12;
+/** The pointer can cross the gap to the rows and enter their menu. */
+export function overActionTip(
+  ui: CanvasUI,
+  id: string,
+  object: string,
+  at: Rect,
+) {
+  if (menuIsOpen(ui, `${id}-more-${object}-menu`)) return true;
+  const { x, y } = ui.pointerPosition();
+  return (
+    x >= at.x - GAP &&
+    x <= at.x + at.w + GAP &&
+    y >= at.y - GAP &&
+    y <= at.y + at.h + GAP
+  );
+}
 /** Of a bed that fills the screen, only the middle counts. */
 const ANCHOR = { w: 240, h: 180 };
 const SIDES: readonly PopupSide[] = ["right", "left", "top", "bottom"];

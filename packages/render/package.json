@@ -16,6 +16,7 @@
     "./game-sound": "./src/game-sound.ts",
     "./ship-sound": "./src/ship-sound.ts",
     "./sensor-ping/wave": "./src/sensor-ping/wave.ts",
+    "./floor-contact": "./src/station/floor-contact.ts",
     "./deck-rooms": "./src/interior-scope/deck-rooms.ts",
     "./station-drones": "./src/station-drones/index.ts",
     "./station-cameras": "./src/station-cameras/index.ts",

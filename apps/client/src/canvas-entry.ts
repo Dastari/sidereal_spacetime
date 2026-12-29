@@ -147,7 +147,7 @@ export function startCanvasClient(parent: HTMLElement) {
       failStage();
     }
   };
-  /** The hangar and its characters exist from sign-in until the world opens. */
+  /** Keep the roster ready for Back, but never leave a frozen figure on the load screen. */
   function updateStage(): void {
     if (
       !running ||
@@ -157,7 +157,22 @@ export function startCanvasClient(parent: HTMLElement) {
       (state.kind === "loading" && state.destination)
     )
       return disposeStage();
-    if (stage) return showCharacters();
+    if (state.kind === "loading") {
+      if (stageLoading) return disposeStage();
+      if (stage) {
+        clearStageTimer();
+        stage.canvas.style.visibility = "hidden";
+        stage.stop();
+      }
+      return;
+    }
+    if (stage) {
+      if (stage.canvas.style.visibility === "hidden") {
+        stage.canvas.style.visibility = "";
+        stage.start();
+      }
+      return showCharacters();
+    }
     if (stageLoading || stageFailed) return;
     stageLoading = true;
     const generation = ++stageGeneration;
@@ -182,7 +197,6 @@ export function startCanvasClient(parent: HTMLElement) {
           "position:fixed;inset:0;width:100%;height:100%;display:block;z-index:8999;pointer-events:none";
         parent.insertBefore(stage.canvas, entry);
         showCharacters();
-        stage?.setBusy(state.kind === "loading");
         stage?.start();
         ui.invalidate();
       })
@@ -232,7 +246,6 @@ export function startCanvasClient(parent: HTMLElement) {
     }
     show();
     showOutage();
-    stage?.setBusy(state.kind === "loading");
     if (state.kind === "loading" && before !== "loading") {
       if (state.destination) loadProgress.begin("place");
       progress.restart(!!state.destination);

@@ -1484,10 +1484,12 @@ export class CanvasUI {
   }
   private updateCursor() {
     const cursors = gameCursors();
-    // A locked pointer has no cursor; camera modes that lock it never show one.
+    // A locked pointer has no cursor; camera modes that lock it never show one. Nor does a view
+    // that is being turned with the button held.
     if (
-      typeof document !== "undefined" &&
-      document.pointerLockElement === this.canvas
+      this.canvas.dataset?.viewTurning !== undefined ||
+      (typeof document !== "undefined" &&
+        document.pointerLockElement === this.canvas)
     ) {
       this.canvas.style.cursor = "none";
       return;

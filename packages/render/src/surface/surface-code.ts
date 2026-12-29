@@ -12,6 +12,9 @@ import { layerOf } from "./relief-layers";
 const n = (x: number) => (Number.isInteger(x) ? x + ".0" : String(x));
 const layer = (name: Parameters<typeof layerOf>[0]) => n(layerOf(name));
 
+/** So many parts stand beside each other in the picture of their states. */
+export const STATE_ROW = 1024;
+
 /** Names from the vertex to the pixel. Whole numbers are the same in all corners of a triangle. */
 export const SURFACE_VARYINGS = [
   "vSurfPlace", // place in the object, edge
@@ -42,7 +45,12 @@ export const SURFACE_LAMPS = 512;
 
 export const FUNCTIONS = `
 FN V4 surfRow(I column, I row) { return FETCH(surfaceTable, column, row); }
+#ifdef SURFACE_FINE
 FN V4 surfMap(V2 at, F layerNumber, V2 dx, V2 dy) { return SAMPLE(surfaceRelief, at, layerNumber, dx, dy); }
+#else
+/** Without fine relief the picture holds only the marks of use. */
+FN V4 surfMap(V2 at, F layerNumber, V2 dx, V2 dy) { F own=layerNumber-FIRST_MARK; return SAMPLE(surfaceRelief, at, own, dx, dy); }
+#endif
 FN V2 surfSlope(V4 texel) { return texel.rg*2.0-V2(1.0,1.0); }
 /** The two directions of the plane that a face looks out of. */
 FN V2 surfPlane(V3 p, F axis) {
@@ -94,7 +102,7 @@ export const BEFORE_LIGHTS = `
   I paint=INT(IN(vSurfKeys).w+0.5);
   V4 look=surfRow(0,row); V4 build=surfRow(1,row); V4 kind=surfRow(2,row);
   V4 ages=surfRow(3,row); V4 takes=surfRow(4,row); V4 under=surfRow(5,row); V4 more=surfRow(6,row);
-  V4 state=FETCH(surfaceState,part*2,0); V4 state2=FETCH(surfaceState,part*2+1,0);
+  V4 state=FETCH(surfaceState,(part%STATE_ROW)*2,part/STATE_ROW); V4 state2=FETCH(surfaceState,(part%STATE_ROW)*2+1,part/STATE_ROW);
   V3 first=FETCH(surfacePalette,INT(IN(vSurfKeys).y+0.5),paint).rgb;
   V3 second=FETCH(surfacePalette,INT(IN(vSurfKeys).z+0.5),paint).rgb;
 #ifdef SURFACE_SKIN
@@ -443,6 +451,8 @@ export function surfaceCode(source: string, gpu: boolean) {
       .replace(/DDY\(/g, gpu ? "dpdy(" : "dFdy(")
       .replace(/FAR_BORDER/g, n(FAR_BORDER))
       .replace(/LAMP_ROW/g, n(LAMP_ROW))
+      .replace(/FIRST_MARK/g, layer("masks"))
+      .replace(/STATE_ROW/g, String(STATE_ROW))
       .replace(/PLACE_A/g, "254")
       .replace(/PLACE_B/g, "255")
       .replace(/INT\(/g, gpu ? "i32(" : "int(")
