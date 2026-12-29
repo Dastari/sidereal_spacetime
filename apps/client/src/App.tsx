@@ -3042,11 +3042,26 @@ export default function App({
       typeof requestIdleCallback !== "function"
     )
       return;
-    const id = requestIdleCallback(() => void readPlacement(prefabShip), {
-      timeout: 2500,
-    });
+    const id = requestIdleCallback(
+      () => {
+        void readPlacement(prefabShip);
+        void renderModulePreloader.load().then(
+          ({ prewarmShipStructure }) =>
+            prewarmShipStructure(prefabShip.doc, prefabShip.catalog),
+          () => undefined,
+        );
+      },
+      { timeout: 2500 },
+    );
     return () => cancelIdleCallback(id);
-  }, [worldStarted, !!entering, ready, ownsCurrentShip, prefabShip, readPlacement]);
+  }, [
+    worldStarted,
+    !!entering,
+    ready,
+    ownsCurrentShip,
+    prefabShip,
+    readPlacement,
+  ]);
   const currentShipDamage =
     c && ready && ownsCurrentShip && ship
       ? [...c.db.ownShipComponentDamage.iter()].filter(

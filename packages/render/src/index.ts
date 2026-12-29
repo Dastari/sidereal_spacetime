@@ -75,6 +75,7 @@ export {
   fetchShipFiles,
   fetchStationFiles,
   fetchWorldFiles,
+  prewarmShipStructure,
 } from "./entry-files";
 import { loadProgress } from "./load-progress";
 import { publishedShipAccessBytes as publishedAccessBytes } from "./prefab-ship/wayfarer-access-assets";

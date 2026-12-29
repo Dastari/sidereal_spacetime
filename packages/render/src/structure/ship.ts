@@ -23,6 +23,7 @@ import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import {
   buildStructure,
   outsideOfStructure,
+  type BuiltStructure,
 } from "@sidereal/sim/structure/build";
 import { structureOfShip } from "@sidereal/sim/structure/from-ship";
 import { floorShade, type FloorShade } from "./floor-shade";
@@ -157,6 +158,118 @@ export interface ShipHood {
   /** `on`: the hinge of another ship of this design. */
   pose(open: number, on?: TransformNode): void;
 }
+const PREWARM_LIMIT = 4;
+const builtCache = new Map<string, BuiltStructure>();
+const builtPending = new Map<string, Promise<BuiltStructure | undefined>>();
+const buffersCache = new Map<string, ShipBuffers>();
+const buffersPending = new Map<string, Promise<ShipBuffers | undefined>>();
+
+function rememberBounded<V>(map: Map<string, V>, key: string, value: V) {
+  if (map.has(key)) map.delete(key);
+  map.set(key, value);
+  while (map.size > PREWARM_LIMIT) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+}
+
+/** Pre-build the ship's deck structure and flight mesh buffers off the main
+ * thread in a one-shot worker while idle on the character screen so entering
+ * after the departure beam hits warm buffers immediately. */
+export function warmShipStructure(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  deck = 0,
+): void {
+  if (typeof Worker === "undefined") return;
+  const whole = structureOfShip(doc, catalog, deck, STRUCTURE_CUT);
+  const flightWhole = structureOfShip(doc, catalog, deck, undefined);
+  const flightInput = {
+    ...outsideOfStructure(flightWhole),
+    cockpit: flightWhole.cockpit,
+  };
+  const deckInput = { ...whole, cockpit: whole.cockpit };
+  const deckKey = JSON.stringify(deckInput);
+  const flightKey = `${JSON.stringify(flightInput)}|0|1|0`;
+  const needDeck = !builtCache.has(deckKey) && !builtPending.has(deckKey);
+  const needFlight =
+    !buffersCache.has(flightKey) && !buffersPending.has(flightKey);
+  if (!needDeck && !needFlight) return;
+  let worker: Worker;
+  try {
+    worker = new Worker(new URL("./work-thread.ts", import.meta.url), {
+      type: "module",
+    });
+  } catch {
+    return;
+  }
+  const waiters = new Map<number, (value: unknown) => void>();
+  let settled = false;
+  const close = () => {
+    if (settled) return;
+    settled = true;
+    worker.terminate();
+    for (const done of waiters.values()) done(undefined);
+    waiters.clear();
+  };
+  worker.onmessage = ({
+    data,
+  }: MessageEvent<{ id: number; value?: unknown }>) => {
+    const done = waiters.get(data.id);
+    if (!done) return;
+    waiters.delete(data.id);
+    done(data.value);
+    if (waiters.size === 0) close();
+  };
+  worker.onerror = worker.onmessageerror = close;
+  let seq = 0;
+  const run = <T>(
+    request: import("./work").Request,
+    extract: (v: unknown) => T | undefined,
+  ) =>
+    new Promise<T | undefined>((resolve) => {
+      const id = ++seq;
+      waiters.set(id, (v) => resolve(extract(v)));
+      try {
+        worker.postMessage({ id, request });
+      } catch {
+        close();
+      }
+    });
+  if (needDeck) {
+    const task = run(
+      { kind: "plan", input: deckInput },
+      (v) => (v as { built?: BuiltStructure } | undefined)?.built,
+    ).then((built) => {
+      builtPending.delete(deckKey);
+      if (built) rememberBounded(builtCache, deckKey, built);
+      return built;
+    });
+    builtPending.set(deckKey, task);
+  }
+  if (needFlight) {
+    const task = run(
+      {
+        kind: "ship",
+        task: {
+          source: flightInput,
+          walls: [],
+          inside: false,
+          origin: prefabOrigin(doc),
+          decals: true,
+          surfaces: false,
+        },
+      },
+      (v) => (v as { ship?: ShipBuffers } | undefined)?.ship,
+    ).then((ship) => {
+      buffersPending.delete(flightKey);
+      if (ship) rememberBounded(buffersCache, flightKey, ship);
+      return ship;
+    });
+    buffersPending.set(flightKey, task);
+  }
+}
+
 /** Its walls, floors and plates before anything is drawn. */
 export function planShipStructure(
   scene: Scene,
@@ -178,25 +291,33 @@ export function planShipStructure(
     input = {
       ...(view === "deck" ? whole : outsideOfStructure(whole)),
       cockpit: structureCockpit(scene) ?? whole.cockpit,
-    };
+    },
+    key = JSON.stringify(input);
   return {
     walls,
     /** The same text means the same structure. */
-    key: JSON.stringify(input),
+    key,
     cockpit: input.cockpit,
     tallHold: input.tallHold,
     skylights: input.mounts.some(({ glazed }) => glazed),
     shade: () => floorShade(input),
-    build: () => buildStructure(input),
+    build: () => builtCache.get(key) ?? buildStructure(input),
     buildAhead: async () =>
+      builtCache.get(key) ??
+      (await builtPending.get(key)) ??
       (await prepareStructure(scene, { kind: "plan", input }))?.built ??
       buildStructure(input),
     prepare: async (
       batch?: ReturnType<typeof buildStructure>,
       decals = true,
       surfaces = false,
-    ) =>
-      (
+    ) => {
+      if (!batch) {
+        const bKey = `${key}|${view === "deck" ? 1 : 0}|${decals ? 1 : 0}|${surfaces ? 1 : 0}`;
+        const hit = buffersCache.get(bKey) ?? (await buffersPending.get(bKey));
+        if (hit) return hit;
+      }
+      return (
         await prepareStructure(scene, {
           kind: "ship",
           task: {
@@ -208,7 +329,8 @@ export function planShipStructure(
             surfaces,
           },
         })
-      )?.ship,
+      )?.ship;
+    },
   };
 }
 /** One view of a ship, in the ship's own frame (X starboard, Y up, Z aft). */

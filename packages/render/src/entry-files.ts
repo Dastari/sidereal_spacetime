@@ -8,7 +8,10 @@ import {
 import { prefabById } from "@sidereal/content/prefabs";
 import { FIRST_SHIP } from "@sidereal/content/ship-starts";
 import { SHIP_KIT_REVISION } from "@sidereal/content/ship-kit";
-import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
+import type {
+  PrefabComponentCatalog,
+  ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
 import { fetchAhead } from "./asset-downloads";
 import { ROOM_LIGHT_URL } from "./environment/room-light";
 import { SKY_URLS } from "./environment";
@@ -30,10 +33,7 @@ import {
   stationFurnishFilesOf,
   stationFurnishAhead,
 } from "./station-furnish/game-furnish";
-import {
-  STATION_INSIDE_URLS,
-  STATION_KIT_URLS,
-} from "./station-kit/game-kit";
+import { STATION_INSIDE_URLS, STATION_KIT_URLS } from "./station-kit/game-kit";
 
 /** Light, sky, the body and its first moves: every place needs them. All other moves
  * follow the first picture (`loadAllStudyAnimations`). */
@@ -97,6 +97,16 @@ export function fetchShipFiles(
     target ? [...shipModelUrls(target), ...SHIP_URLS] : SHIP_URLS,
     "auto",
   );
+}
+/** Off-thread worker prebuild of the active ship's layered structure while idle
+ * on the character screen. */
+export function prewarmShipStructure(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+): void {
+  void import("./structure/ship")
+    .then(({ warmShipStructure }) => warmShipStructure(doc, catalog))
+    .catch(() => {});
 }
 export interface StationPlace {
   station: StationPlanRef;

@@ -720,7 +720,13 @@ function build({
     }
     probe?.stop();
     // Phones draw idle characters at half rate, but never throttle an active beam.
-    if (coarse && !layout.moving && !dirty && !departure && now - lastFrame < 31)
+    if (
+      coarse &&
+      !layout.moving &&
+      !dirty &&
+      !departure &&
+      now - lastFrame < 31
+    )
       return;
     const since = now - lastFrame,
       turn = now - lastTurn;
