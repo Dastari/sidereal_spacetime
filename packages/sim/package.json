@@ -232,7 +232,6 @@
     "./ship-systems-design": "./src/ship-systems-design.ts",
     "./ship-draft-ops": "./src/ship-draft-ops.ts",
     "./ship-voxel-damage": "./src/ship-voxel-damage.ts",
-    "./station-conveyor": "./src/station-conveyor.ts",
     "./station-hosting": "./src/station-hosting.ts",
     "./component-control": "./src/component-control.ts",
     "./service-laying": "./src/service-laying.ts",

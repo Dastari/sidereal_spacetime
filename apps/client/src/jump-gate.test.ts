@@ -318,11 +318,37 @@ it("shows large-ship jump drive status, fuel shortage, hyperspace moment and com
       ]),
       visibleStations: table("stationId"),
       ownSpaceBodies: table("id"),
-      visibleTransitGates: table("gateId"),
+      visibleTransitGates: table("gateId", [
+        {
+          gateId: "here",
+          systemId: HOME_SYSTEM,
+          destinationSystemId: ACUBENS.id,
+          destinationGateId: "there",
+          x: 500_000,
+          y: 0,
+        },
+        {
+          gateId: "there",
+          systemId: ACUBENS.id,
+          x: ACUBENS.gate.x,
+          y: ACUBENS.gate.y,
+        },
+      ]),
       visibleShipJumpDrives: table("shipId", [drive]),
     } as unknown as DbConnection["db"];
   };
 
+  const hidden = {
+    ...driveWorld(),
+    visibleTransitGates: table("gateId"),
+  } as unknown as DbConnection["db"];
+  const panel = jumpDriveHud(hidden, true, idle);
+  expect(panel?.rangeM).toBe(0);
+  expect(panel?.gate?.text).toMatch(/waypoint on the map/);
+  expect(panel?.gate?.command).toBeUndefined();
+  expect(
+    jumpDriveHud(hidden, true, idle, { x: 150_000, y: 0 })?.gate?.text,
+  ).toMatch(/To Waypoint/);
   expect(
     jumpDriveHud(driveWorld({ fuelL: 40 }), true, idle)?.gate,
   ).toMatchObject({
@@ -377,10 +403,11 @@ it("shows large-ship jump drive status, fuel shortage, hyperspace moment and com
   expect(shown(0, 5)).toMatchObject({ destroyed: true });
 
   const calls: string[] = [];
+  let active = hidden;
   const run = createGateCommand(
     (task) =>
       void task({
-        db: driveWorld(),
+        db: active,
         reducers: {
           requestShipJumpDrive: vi.fn(async (a: { targetName: string }) => {
             calls.push(`jump ${a.targetName}`);
@@ -389,6 +416,10 @@ it("shows large-ship jump drive status, fuel shortage, hyperspace moment and com
       } as unknown as DbConnection),
     (point) => calls.push(point ? "fly" : "let go"),
   );
+  run("open");
+  await Promise.resolve();
+  expect(calls).toEqual([]);
+  active = driveWorld();
   run("open");
   await Promise.resolve();
   expect(calls).toEqual(["let go", "jump Acubens"]);

@@ -6,12 +6,10 @@ vi.mock("spacetimedb/server", async () =>
 import {
   adminHeads,
   adminRevisions,
-  adminUsage,
   discardDefinitionDraft,
   importContentSeed,
   operatorSetDefinitionGrant,
   publishDefinition,
-  refreshDefinitionUsage,
   retireDefinition,
   saveDefinitionDraft,
 } from "./content-definitions";
@@ -66,7 +64,6 @@ beforeEach(() => {
       by_key: "definitionKey",
     }),
     contentDefinitionReceipt: fakeTable("id", { by_principal: "principal" }),
-    contentDefinitionUsage: fakeTable("definitionKey", { by_kind: "kind" }),
     shipOperatorOperation: fakeTable("operationId"),
     inventoryItem: fakeTable("id"),
     inventoryItemPin: fakeTable("itemId"),
@@ -414,7 +411,7 @@ describe("draft, publish, retire", () => {
   });
 });
 
-describe("admin views and where-used", () => {
+describe("admin views", () => {
   test("views show only granted kinds, drafts included; others see nothing", () => {
     importContentSeed(ctx(operator), {
       operationId: "seed-weapons-1",
@@ -436,48 +433,5 @@ describe("admin views and where-used", () => {
     );
     expect(adminHeads(view(bob))).toEqual([]);
     expect(adminRevisions(view(bob))).toEqual([]);
-    expect(adminUsage(view(bob))).toEqual([]);
-  });
-
-  test("usage counts item instances by definition, pinned to revision 1", () => {
-    importContentSeed(ctx(operator), {
-      operationId: "seed-weapons-1",
-      kind: "weapon",
-      dryRun: false,
-    });
-    importContentSeed(ctx(operator), {
-      operationId: "seed-items-01",
-      kind: "item",
-      dryRun: false,
-    });
-    for (const [id, def] of [
-      ["i1", "pistol"],
-      ["i2", "pistol"],
-      ["i3", "medkit"],
-    ])
-      db.inventoryItem.insert({ id, definitionId: def });
-    grant(alice, "weapon", "definition.read");
-    grant(alice, "item", "definition.read");
-    refreshDefinitionUsage(ctx(alice), { kind: "weapon" });
-    refreshDefinitionUsage(ctx(alice), { kind: "item" });
-    const usage = (key: string) =>
-      db.contentDefinitionUsage.definitionKey.find(key);
-    // A weapon is used by the item with the same ID, so it counts that item's instances.
-    expect(usage("weapon:pistol")).toMatchObject({
-      instanceCount: 2n,
-      referencedByJson: '["item:pistol"]',
-    });
-    expect(usage("item:pistol")).toMatchObject({
-      instanceCount: 2n,
-      pinsJson: '{"1":2}',
-      referencedByJson: '["weapon:pistol"]',
-    });
-    expect(usage("item:medkit")).toMatchObject({
-      instanceCount: 1n,
-      referencedByJson: "[]",
-    });
-    expect(() => refreshDefinitionUsage(ctx(bob), { kind: "item" })).toThrow(
-      /grant required/,
-    );
   });
 });

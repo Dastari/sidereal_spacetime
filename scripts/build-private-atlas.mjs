@@ -46,6 +46,11 @@ function chunk(bytes) {
   return { sha256, bytes: bytes.length };
 }
 
+// Use the same verified handheld models and shared buffers as the dashboard.
+execFileSync("python3", ["scripts/prepare_app.py", "dashboard"], {
+  stdio: "inherit",
+});
+const published = "apps/dashboard/public/assets";
 const assets = {};
 function model(key, bytes, expected) {
   const sha256 = digest(bytes);
@@ -99,12 +104,16 @@ function model(key, bytes, expected) {
   };
 }
 for (const row of catalogue) {
-  if (row.path)
+  if (row.path) {
+    const bytes = readFileSync(
+      join(published, row.path.slice("/assets/".length)),
+    );
+    // Match the dashboard library before checking and splitting the GLB.
     model(
       "published/" + row.id,
-      readFileSync("assets/runtime/" + row.path.slice("/assets/".length)),
+      row.path.endsWith(".pack") ? gunzipSync(bytes) : bytes,
     );
-  else if (row.file)
+  } else if (row.file)
     model(
       "component/" + row.id,
       readFileSync("assets/runtime/ship-components/r005/" + row.file),
@@ -162,9 +171,13 @@ for (const path of [
   "ship-objects/freight-r001/cargo-crate-half.png",
   "ship-objects/freight-r001/cargo-crate-half.mask.png",
 ])
-  cpSync("assets/runtime/" + path, join(outDir, "assets", path), {
-    recursive: true,
-  });
+  cpSync(
+    join(path === "crew" ? published : "assets/runtime", path),
+    join(outDir, "assets", path),
+    {
+      recursive: true,
+    },
+  );
 console.log(
   "Private Atlas ready",
   Object.keys(assets).length,
