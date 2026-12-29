@@ -518,10 +518,10 @@ export async function createWayfarerLiveView(
     if (deckRig) assetRigs.push(deckRig);
     assetRigs.push(flightRig);
 
-    // The game creates its construction lights after loading its ship. Configure the
-    // owned surfaces when those lights exist, preserving other actors' fill lighting.
-    const lightingObserver = scene.onBeforeRenderObservable.addOnce(() => {
-      if (root.isDisposed() || options.exteriorOnly) return;
+    if (!options.exteriorOnly) {
+      // The world creates its star and fill before loading the ship. Prepare
+      // both banks now so pipeline warm-up sees the first draw's light list
+      // even while the loading screen holds back scene.render().
       const fill = scene.getLightByName("construction-fill");
       if (fill) fill.excludedMeshes.push(...allMeshes());
       const shadow = scene
@@ -539,8 +539,6 @@ export async function createWayfarerLiveView(
           { frame: flightBank, sources: flightCandidate!.meshes },
         ]);
       }
-    });
-    if (!options.exteriorOnly) {
       const fixtureLimit = Math.max(
         0,
         Math.min(8, Math.floor(options.roomLights ?? 8)),
@@ -730,7 +728,6 @@ export async function createWayfarerLiveView(
         };
       },
       dispose() {
-        scene.onBeforeRenderObservable.remove(lightingObserver);
         stillCasters?.dispose();
         const owned = new Set<AbstractMesh>(allMeshes());
         const fill = scene.getLightByName("construction-fill");
