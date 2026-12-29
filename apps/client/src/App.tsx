@@ -1343,22 +1343,19 @@ export default function App({
   }, [auth?.token]);
   const signedIn = !!auth?.token;
   useEffect(() => {
-    if (!signedIn && status !== "ready") return;
+    if (!signedIn) return;
     // The server still has to say where the player stands; these files are needed anywhere.
     void renderModulePreloader.load().then(
       ({ fetchWorldFiles }) => fetchWorldFiles(),
       () => undefined,
     );
-  }, [signedIn, status === "ready"]);
+  }, [signedIn]);
   const c = connection.current;
-  // Keep heavy 3D world creation off the main thread while browsing the roster:
-  // network file prefetches still warm the cache, and building starts at ENTER
-  // (overlapping the departure beam) and then outlives connection drops until
-  // the account changes.
+  // The world and its HUD start with the first accepted rows and then outlive
+  // every drop of the connection: the rows stay until new ones replace them.
   const worldKey = c?.identity?.toHexString();
   const startedKey = useRef<string | undefined>(undefined);
-  if (status === "ready" && (!!entering || enteredWorld))
-    startedKey.current = worldKey;
+  if (status === "ready") startedKey.current = worldKey;
   const worldStarted = !!worldKey && startedKey.current === worldKey;
   useEffect(() => {
     if (!c) return;
@@ -2830,10 +2827,10 @@ export default function App({
   );
   const shipRadiusM = useMemo(
     () =>
-      worldStarted && constructionInstance
+      constructionInstance
         ? evaModelOfDocument(constructionInstance.documentJson)?.radiusM
         : undefined,
-    [worldStarted, constructionInstance?.documentJson],
+    [constructionInstance?.documentJson],
   );
   const shipStores = useShipStores(
     ready ? c : null,
@@ -2879,10 +2876,8 @@ export default function App({
   const [readPlacement] = useState(createPlacementReader);
   const placementBinding = useMemo(
     () =>
-      worldStarted && ownsCurrentShip && prefabShip
-        ? readPlacement(prefabShip)
-        : undefined,
-    [worldStarted, ownsCurrentShip, prefabShip, readPlacement],
+      ownsCurrentShip && prefabShip ? readPlacement(prefabShip) : undefined,
+    [ownsCurrentShip, prefabShip, readPlacement],
   );
   const currentShipDamage =
     c && ready && ownsCurrentShip && ship
@@ -2914,115 +2909,54 @@ export default function App({
             row.instanceRevision === constructionInstance?.revision,
         )
       : undefined;
-  const prefabDetailsCache = useRef<{
-    key: string;
-    context?: Parameters<typeof prefabObjectDetails>[4];
-    map: Map<string, ObjectDetailsState | undefined>;
-    prefabShip: typeof prefabShip;
-    actor: typeof actor;
-    shipStores: typeof shipStores;
-    displayedOutputs: typeof displayedOutputs;
-    containers: typeof inventory.containers;
-  }>({
-    key: "",
-    map: new Map(),
-    prefabShip: undefined,
-    actor: undefined,
-    shipStores: undefined,
-    displayedOutputs: [],
-    containers: [],
-  });
   /** What is known of a thing on the ship, and the commands that go with it. */
-  const prefabDetailsOf = (id: string) => {
-    const rev = getDomainRevisions(c);
-    const travel = view.current?.doorTravel();
-    const travelKey = travel
-      ? [...travel.entries()].map(([k, v]) => `${k}:${v}`).join(",")
-      : "";
-    const role = ownsCurrentShip
-      ? "owner"
-      : constructionInstance
-        ? "passenger"
-        : undefined;
-    const key = [
-      ship?.id ?? "",
-      role ?? "",
-      worksHere ? 1 : 0,
-      ready ? 1 : 0,
-      constructionVisit?.instanceId ?? "",
-      constructionVisit?.deckId ?? "",
-      logicShipId ?? "",
-      rev.combat,
-      rev.shipLogic,
-      rev.world,
-      rev.inventory,
-      travelKey,
-    ].join("|");
-    const cache = prefabDetailsCache.current;
-    if (
-      cache.key !== key ||
-      cache.prefabShip !== prefabShip ||
-      cache.actor !== actor ||
-      cache.shipStores !== shipStores ||
-      cache.displayedOutputs !== displayedOutputs ||
-      cache.containers !== inventory.containers
-    ) {
-      cache.key = key;
-      cache.prefabShip = prefabShip;
-      cache.actor = actor;
-      cache.shipStores = shipStores;
-      cache.displayedOutputs = displayedOutputs;
-      cache.containers = inventory.containers;
-      cache.context = undefined;
-      cache.map.clear();
-    }
-    if (cache.map.has(id)) return cache.map.get(id);
-    cache.context ??= {
-      doorReadings: doorReadings(logicRows, logicShipId, logicModel),
-      travel,
-      ...(ownsCurrentShip && c && ship
-        ? {
-            shipId: ship.id,
-            weaponRows,
-            tanks: [...c.db.ownShipTanks.iter()].filter(
-              (t) => t.shipId === ship.id,
-            ),
-            switches: [...c.db.ownShipSwitches.iter()],
-            stores: shipStores,
-            repairBays: [...c.db.ownRepairBays.iter()],
-            powerFittings: [
-              ...c.db.ownAuthoredFlightPowerFittings.iter(),
-            ].filter((f) => f.shipId === ship.id),
-            throttles: ready ? displayedOutputs : [],
-            damage: currentShipDamage ?? [],
-          }
-        : worksHere && c && ship
-          ? {
-              shipId: ship.id,
-              switches: [...c.db.ownShipSwitches.iter()],
-              stores: shipStores,
-              damage: [...c.db.ownShipComponentDamage.iter()].filter(
-                (d) => d.shipId === ship.id,
-              ),
-            }
-          : {}),
-    };
-    const result = storageObjectDetails(
+  const prefabDetailsOf = (id: string) =>
+    storageObjectDetails(
       prefabObjectDetails(
         id,
         prefabShip?.doc,
         prefabShip?.catalog,
-        role,
-        cache.context,
+        ownsCurrentShip
+          ? "owner"
+          : constructionInstance
+            ? "passenger"
+            : undefined,
+        {
+          doorReadings: doorReadings(logicRows, logicShipId, logicModel),
+          travel: view.current?.doorTravel(),
+          ...(ownsCurrentShip && c && ship
+            ? {
+                shipId: ship.id,
+                weaponRows,
+                tanks: [...c.db.ownShipTanks.iter()].filter(
+                  (t) => t.shipId === ship.id,
+                ),
+                switches: [...c.db.ownShipSwitches.iter()],
+                stores: shipStores,
+                repairBays: [...c.db.ownRepairBays.iter()],
+                powerFittings: [
+                  ...c.db.ownAuthoredFlightPowerFittings.iter(),
+                ].filter((f) => f.shipId === ship.id),
+                throttles: ready ? displayedOutputs : [],
+                damage: currentShipDamage ?? [],
+              }
+            : worksHere && c && ship
+              ? {
+                  shipId: ship.id,
+                  switches: [...c.db.ownShipSwitches.iter()],
+                  stores: shipStores,
+                  damage: [...c.db.ownShipComponentDamage.iter()].filter(
+                    (d) => d.shipId === ship.id,
+                  ),
+                }
+              : {}),
+        },
         actor,
         prefabShip?.furnishings,
       ),
       storageOf(id),
       ownsCurrentShip,
     );
-    cache.map.set(id, result);
-    return result;
-  };
   const shipScreenLayout = useMemo(
     () => (prefabShip ? shipPageScreens(prefabShip.doc) : []),
     [prefabShip],
@@ -4290,13 +4224,7 @@ export default function App({
       beacon: beaconToComeBack(placedGear),
     },
     rescue:
-      worldStarted &&
-      c &&
-      ready &&
-      actor?.connected &&
-      actor.shipId &&
-      !evaBody &&
-      !stationHere
+      c && ready && actor?.connected && actor.shipId && !evaBody && !stationHere
         ? rescueState(
             c.db,
             actor.shipId,
@@ -6078,119 +6006,6 @@ export default function App({
       );
     return answer;
   };
-  const docksCache = useRef<{
-    conn: DbConnection | null;
-    key: string;
-    cargoPlan: typeof dockFloor.current;
-    scene: ReturnType<typeof stationDockingScene>;
-  }>({ conn: null, key: "", cargoPlan: undefined, scene: undefined });
-  const gatesCache = useRef<{
-    conn: DbConnection | null;
-    key: string;
-    scene: ReturnType<typeof jumpGateScene>;
-  }>({ conn: null, key: "", scene: undefined });
-  type CachedObjectTip = {
-    id?: string;
-    name: string;
-    note?: string;
-    accent?: string;
-    named?: boolean;
-    rows: readonly ActionTipRow[];
-    brief: boolean;
-    leave?: ActionTipRow;
-    anchor?: { x: number; y: number; w: number; h: number };
-    avoid?: readonly { x: number; y: number; w: number; h: number }[];
-  };
-  const objectTipCache = useRef<{
-    tip?: ObjectTip;
-    eyeId?: string;
-    taken: boolean;
-    interior: boolean;
-    eva: boolean;
-    anchor?: { x: number; y: number; w: number; h: number };
-    player?: { x: number; y: number; w: number; h: number };
-    result?: CachedObjectTip;
-  }>({ taken: false, interior: false, eva: false });
-  const buildObjectTip = (
-    tip: ObjectTip | undefined,
-    eye: ReturnType<NonNullable<typeof view.current>["cameraPointed"]>,
-  ): CachedObjectTip | undefined => {
-    if (eye) {
-      const anchor = view.current?.objectOnScreen(eye).object;
-      const cache = objectTipCache.current;
-      if (
-        cache.eyeId === eye.id &&
-        !cache.tip &&
-        cache.anchor === anchor &&
-        cache.result
-      )
-        return cache.result;
-      const result = {
-        name: stationThingText("camera", "security")!.name,
-        rows: [],
-        brief: false,
-        named: true,
-        anchor,
-      };
-      objectTipCache.current = {
-        eyeId: eye.id,
-        taken: false,
-        interior: false,
-        eva: false,
-        anchor,
-        result,
-      };
-      return result;
-    }
-    if (!tip) return undefined;
-    const { object, rows, by, leave } = tip,
-      { uiState, evaPhase } = live.current,
-      // One key does one thing: what is selected in space comes first.
-      taken = !!targetPress(),
-      withoutKey = (row: ActionTipRow) =>
-        row.key === "E" ? { ...row, key: undefined } : row,
-      seen = view.current?.objectOnScreen(object),
-      // From outside, the seat is somewhere behind the hull.
-      hidden = object.own && !uiState.interior,
-      anchor = hidden ? undefined : seen?.object,
-      player =
-        seen?.player && (uiState.interior || evaPhase)
-          ? seen.player
-          : undefined;
-    const cache = objectTipCache.current;
-    if (
-      cache.tip === tip &&
-      !cache.eyeId &&
-      cache.taken === taken &&
-      cache.interior === uiState.interior &&
-      cache.eva === !!evaPhase &&
-      cache.anchor === anchor &&
-      cache.player === player &&
-      cache.result
-    )
-      return cache.result;
-    const result = {
-      id: object.id,
-      name: object.name,
-      note: object.note,
-      accent: object.accent,
-      rows: taken ? rows.map(withoutKey) : rows,
-      leave: taken && leave ? withoutKey(leave) : leave,
-      brief: by === "near",
-      anchor,
-      avoid: player ? [player] : [],
-    };
-    objectTipCache.current = {
-      tip,
-      taken,
-      interior: uiState.interior,
-      eva: !!evaPhase,
-      anchor,
-      player,
-      result,
-    };
-    return result;
-  };
   /** What the tooltip shows, beside its object as the picture has it now. */
   const objectTip = () => {
     if (loadingRef.current) return;
@@ -6201,7 +6016,36 @@ export default function App({
         (!tip || tip.by === "near") && pointerAsks()
           ? view.current?.cameraPointed()
           : undefined;
-    return buildObjectTip(tip, eye);
+    if (eye)
+      return {
+        name: stationThingText("camera", "security")!.name,
+        rows: [],
+        brief: false,
+        named: true,
+        anchor: view.current?.objectOnScreen(eye).object,
+      };
+    if (!tip) return undefined;
+    const { object, rows, by, leave } = tip,
+      { uiState, evaPhase } = live.current,
+      // One key does one thing: what is selected in space comes first.
+      taken = !!targetPress(),
+      withoutKey = (row: ActionTipRow) =>
+        row.key === "E" ? { ...row, key: undefined } : row,
+      seen = view.current?.objectOnScreen(object),
+      // From outside, the seat is somewhere behind the hull.
+      hidden = object.own && !uiState.interior;
+    return {
+      id: object.id,
+      name: object.name,
+      note: object.note,
+      accent: object.accent,
+      rows: taken ? rows.map(withoutKey) : rows,
+      leave: taken && leave ? withoutKey(leave) : leave,
+      brief: by === "near",
+      anchor: hidden ? undefined : seen?.object,
+      avoid:
+        seen?.player && (uiState.interior || evaPhase) ? [seen.player] : [],
+    };
   };
   const runTip = (id: string) => {
     const tip = readTip();
@@ -6776,41 +6620,19 @@ export default function App({
                       ? placeSphere(connection.current.db, key)
                       : undefined,
                   docks: () => {
-                    const conn = connection.current;
-                    if (!conn || onBench.current) {
-                      if (docksCache.current.scene !== undefined) {
-                        docksCache.current = {
-                          conn: null,
-                          key: "",
-                          cargoPlan: undefined,
-                          scene: undefined,
-                        };
-                        worldSound.dockMoment(undefined);
-                      }
-                      return undefined;
-                    }
-                    const rev = getDomainRevisions(conn);
-                    const interior = live.current.uiState.interior;
-                    const cargoPlan = dockFloor.current;
-                    const key = `${interior ? 1 : 0}|${rev.eva}|${rev.admission}|${rev.world}|${rev.flight}|${rev.shipLogic}|${rev.appearance}|${rev.combat}|${rev.inventory}`;
-                    const cached = docksCache.current;
-                    let scene = cached.scene;
-                    let recomputed = false;
-                    // Active cargo beams interpolate with serverSeconds every frame.
+                    const scene =
+                      connection.current && !onBench.current
+                        ? stationDockingScene(
+                            connection.current.db,
+                            live.current.uiState.interior,
+                          )
+                        : undefined;
                     if (
-                      cached.conn !== conn ||
-                      cached.key !== key ||
-                      cached.cargoPlan !== cargoPlan ||
-                      !!scene?.cargo
-                    ) {
-                      scene = stationDockingScene(conn.db, interior);
-                      if (scene && cargoPlan?.stationId === scene.stationId)
-                        scene.cargoPlan = cargoPlan;
-                      docksCache.current = { conn, key, cargoPlan, scene };
-                      recomputed = true;
-                    }
-                    if (recomputed || scene?.cargo)
-                      worldSound.dockMoment(scene);
+                      scene &&
+                      dockFloor.current?.stationId === scene.stationId
+                    )
+                      scene.cargoPlan = dockFloor.current;
+                    worldSound.dockMoment(scene);
                     return scene;
                   },
                   arrivalReady: (startMicros) => {
@@ -6823,45 +6645,11 @@ export default function App({
                       !onBench.current ? connection.current?.db : undefined,
                     ),
                   gates: () => {
-                    const conn = connection.current;
-                    if (!conn || onBench.current) {
-                      if (gatesCache.current.scene !== undefined) {
-                        gatesCache.current = {
-                          conn: null,
-                          key: "",
-                          scene: undefined,
-                        };
-                        worldSound.gateMoment(undefined);
-                      }
-                      return undefined;
-                    }
-                    const rev = getDomainRevisions(conn);
-                    const cached = gatesCache.current;
-                    let gates = cached.scene;
-                    const active =
-                      !!gates &&
-                      (!!gates.jump ||
-                        !!gates.waves?.length ||
-                        (!!gates.drive && gates.drive.phase !== "idle") ||
-                        gates.gates.some(
-                          (g) => g.phase !== "idle" || g.busy || g.arriving > 0,
-                        ));
-                    const aboard = live.current.actor?.shipId ?? "";
-                    const systemId =
-                      (aboard &&
-                        (
-                          conn.db.visibleShipMotion.shipId.find(aboard) ??
-                          conn.db.visibleStations.stationId.find(aboard)
-                        )?.systemId) ||
-                      "";
-                    const key = `${rev.eva}|${rev.admission}|${rev.world}|${aboard}|${systemId}`;
-                    let recomputed = false;
-                    if (active || cached.conn !== conn || cached.key !== key) {
-                      gates = jumpGateScene(conn.db);
-                      gatesCache.current = { conn, key, scene: gates };
-                      recomputed = true;
-                    }
-                    if (recomputed || active) worldSound.gateMoment(gates);
+                    const gates =
+                      connection.current && !onBench.current
+                        ? jumpGateScene(connection.current.db)
+                        : undefined;
+                    worldSound.gateMoment(gates);
                     return gates;
                   },
                   lamps: () => {
@@ -10274,7 +10062,6 @@ export default function App({
       enter: (departing = false) => {
         if (actor && !entryBusy) {
           setEntryError("");
-          if (!worldStarted) loadProgress.begin("space");
           setEntering({ id: actor.id, departing });
         }
       },

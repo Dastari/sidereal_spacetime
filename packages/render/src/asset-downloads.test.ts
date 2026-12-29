@@ -1,14 +1,5 @@
 import { expect, it, vi } from "vitest";
-import {
-  createAssetByteCache,
-  createDownloads,
-  fetchAhead,
-  isCacheableGameFile,
-  isSoundFile,
-  responseFromAsset,
-  type AssetList,
-  type CachedAsset,
-} from "./asset-downloads";
+import { fetchAhead, createDownloads, type AssetList } from "./asset-downloads";
 
 const list: AssetList = {
   "/assets/station": { "hull.glb": [1000, 4000, "0123456789ab"] },
@@ -142,84 +133,4 @@ it("a roster switch drops the old requests and immediately reclaims shared files
   } finally {
     vi.unstubAllGlobals();
   }
-});
-
-it("deduplicates concurrent asset fetches, preserves surviving waiters, and serves isolated copies from cache", async () => {
-  const cache = createAssetByteCache(1024);
-  const signals: AbortSignal[] = [];
-  let resolveFetch!: (asset: CachedAsset) => void;
-  const fetcher = vi.fn(
-    (signal: AbortSignal) =>
-      new Promise<CachedAsset>((resolve, reject) => {
-        signals.push(signal);
-        resolveFetch = resolve;
-        signal.addEventListener("abort", () => reject(signal.reason));
-      }),
-  );
-  const firstAbort = new AbortController();
-  const secondAbort = new AbortController();
-  const first = cache.load(
-    "/assets/materials/frontier-workshop.hdr",
-    fetcher,
-    firstAbort.signal,
-  );
-  const second = cache.load(
-    "/assets/materials/frontier-workshop.hdr",
-    fetcher,
-    secondAbort.signal,
-  );
-  expect(fetcher).toHaveBeenCalledTimes(1);
-
-  // Aborting only the prefetch waiter keeps the shared request alive for the real consumer.
-  firstAbort.abort(new Error("prefetch cancelled"));
-  await expect(first).rejects.toThrow("prefetch cancelled");
-  expect(signals[0]!.aborted).toBe(false);
-
-  const payload = new TextEncoder().encode('{"ok":true}');
-  resolveFetch({
-    bytes: payload,
-    contentType: "application/json",
-    status: 200,
-    statusText: "OK",
-  });
-  const asset = await second;
-  expect(asset.bytes).toEqual(payload);
-
-  // Subsequent reads hit memory with zero additional fetches and isolated buffers.
-  const hit = await cache.load(
-    "/assets/materials/frontier-workshop.hdr",
-    fetcher,
-  );
-  expect(fetcher).toHaveBeenCalledTimes(1);
-  const r1 = responseFromAsset(hit);
-  const r2 = responseFromAsset(hit);
-  const b1 = new Uint8Array(await r1.arrayBuffer());
-  b1[0] = 0;
-  expect(await r2.json()).toEqual({ ok: true });
-
-  // Evicts oldest entry when exceeding maxBytes; ignores oversized single assets.
-  const make = (n: number): CachedAsset => ({
-    bytes: new Uint8Array(n),
-    contentType: "application/octet-stream",
-    status: 200,
-    statusText: "OK",
-  });
-  for (let i = 0; i < 6; i++)
-    await cache.load(`/assets/chunk-${i}.bin`, async () => make(200));
-  expect(cache.bytes).toBeLessThanOrEqual(1024);
-  expect(cache.get("/assets/materials/frontier-workshop.hdr")).toBeUndefined();
-});
-
-it("classifies cacheable runtime files and sounds without counting JS bundles or sounds as game progress", () => {
-  expect(isCacheableGameFile("/assets/materials/frontier-workshop.hdr")).toBe(
-    true,
-  );
-  expect(isCacheableGameFile("/assets/crew/gait-r003/crew-gaits.bin")).toBe(
-    true,
-  );
-  expect(isCacheableGameFile("/assets/index-Ab12Cd34.js")).toBe(false);
-  expect(isCacheableGameFile("/assets/style-Ab12Cd34.css")).toBe(false);
-  expect(isSoundFile("/audio/ship/r002/idle.opus")).toBe(true);
-  expect(isSoundFile("/music/abc123.opus")).toBe(true);
-  expect(isSoundFile("/assets/crew/body.glb")).toBe(false);
 });

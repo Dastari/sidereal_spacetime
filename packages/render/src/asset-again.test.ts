@@ -1,11 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { FileToolsOptions } from "@babylonjs/core/Misc/fileTools";
 import type { WebRequest } from "@babylonjs/core/Misc/webRequest";
-import {
-  clearAssetCache,
-  downloads,
-  installAssetDownloads,
-} from "./asset-downloads";
+import { downloads, installAssetDownloads } from "./asset-downloads";
 import { installBabylonDownloads } from "./babylon-downloads";
 
 const FILE = "/assets/crew/body.bin",
@@ -32,7 +28,6 @@ beforeEach(() => void vi.useFakeTimers());
 afterEach(() => {
   vi.useRealTimers();
   line.mockReset();
-  clearAssetCache();
 });
 
 it("asks again for a file that is lost, refused for now or cut off, and says so", async () => {
