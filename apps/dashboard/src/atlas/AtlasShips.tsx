@@ -53,7 +53,7 @@ export default function AtlasShips({
     if (kit || !source.host) return;
     const stop = new AbortController();
     void source.host
-      .assembly(stop.signal, "ship")
+      .assembly(stop.signal)
       .then((data) => {
         if (!stop.signal.aborted) setKit(data);
       })

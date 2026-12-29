@@ -11,7 +11,6 @@ import {
   Users,
   Blocks,
   Orbit,
-  BookOpen,
   PanelsTopLeft,
   ArrowUpRight,
   Hexagon,
@@ -20,8 +19,6 @@ import { sections, labels, studioHash, type Studio } from "./atlas-routes";
 import "./atlas-shell.css";
 export type Tools = {
   shipyard?: string;
-  universe?: string;
-  definitions?: string;
   interface?: string;
 };
 export const Navigation = createContext<{
@@ -46,7 +43,6 @@ const icons = {
   Crew: Users,
   Construction: Blocks,
   Universe: Orbit,
-  Stories: BookOpen,
   Interface: PanelsTopLeft,
 };
 export function AtlasBar({ children }: { children?: ReactNode }) {
@@ -81,8 +77,6 @@ export function AtlasBar({ children }: { children?: ReactNode }) {
   }
   const links = [
     ["Shipyard", tools.shipyard],
-    ["Universe editor", tools.universe],
-    ["Definitions", tools.definitions],
     ["Interface editor", tools.interface],
   ].filter(([, url]) => url);
   return (
@@ -104,7 +98,8 @@ export function AtlasBar({ children }: { children?: ReactNode }) {
         >
           {sections.map((section) => {
             const Icon = icons[section.name];
-            const first = section.pages.find((p) => hosted || p !== "ships")!;
+            const first = section.pages.find((p) => hosted || p !== "ships");
+            if (!first) return null;
             return link(
               section === current ? page : first,
               <>

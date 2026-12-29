@@ -33,6 +33,7 @@ import {
   stepStations,
   visibleStations,
   wakeOnStation,
+  writeStation,
 } from "./station-plan-host";
 import { stationContact } from "./station-hull";
 import { fillPlaces, placedContext } from "./character-place";
@@ -75,7 +76,7 @@ beforeEach(() => {
     character: table("id", { by_ship: "shipId", by_owner: "owner" }),
     worldAdmission: table("characterId", { by_owner: "owner" }),
     worldSystem: table("id"),
-    shipWorldMotion: table("shipId"),
+    shipWorldMotion: table("shipId", { by_system: "systemId" }),
     authSession: table("connectionId", { by_owner: "owner" }),
     retiredIdentity: table("source"),
     constructionPilotSeat: table("characterId"),
@@ -167,6 +168,41 @@ const seenBy = (n: number) =>
     .bodies.map(({ body }: any) => body.id)
     .sort();
 const door = (id: string) => KEYSTONE_PLAN.doors.find((d) => d.id === id)!.at;
+
+test("opening a station waits for ships and spacewalkers who could not see its walls", () => {
+  const host = db.stationPlanHost.stationId.find("keystone"),
+    publish = () => writeStation(ctx, { ...host, stage: "public" }),
+    [x, y] = stationToWorld(host, { x: 134, y: 82 });
+  db.worldSystem.insert({ id: host.systemId });
+  db.ship = table("id");
+  db.ship.insert({ id: "ship0", owner: owners[0] });
+  db.shipWorldMotion.insert({ shipId: "ship0", systemId: host.systemId, x, y });
+  expect(publish).toThrow(/ship is in the way/);
+  expect(() =>
+    writeStation(ctx, { ...host, stationId: "another", stage: "public" }),
+  ).toThrow(/ship is in the way/);
+  db.shipWorldMotion.shipId.update({
+    shipId: "ship0",
+    systemId: host.systemId,
+    x: host.x + 500,
+    y,
+  });
+  db.evaBody.insert({
+    characterId: "c1",
+    owner: owners[1],
+    systemId: host.systemId,
+    x,
+    y,
+  });
+  expect(publish).toThrow(/spacewalker is in the way/);
+  expect(db.stationPlanHost.stationId.find("keystone")).toEqual(host);
+  db.evaBody.characterId.delete("c1");
+  publish();
+  expect(db.stationPlanHost.stationId.find("keystone")).toMatchObject({
+    stage: "public",
+    revision: 2n,
+  });
+});
 
 test("moves a person from ship to station and remembers the way back", () => {
   expect(put(0, 134, 70)).toBe(true);
