@@ -11,6 +11,7 @@ import type {
   SalvagePileSceneState,
 } from "@sidereal/render";
 import { type ShipPose, shipToWorld, worldToShip } from "@sidereal/sim/eva";
+import { CARRY_REACH_M } from "@sidereal/sim/carry-load";
 import { SALVAGE_LIMITS } from "@sidereal/sim/salvage";
 import {
   SALVAGE_DRONE_ENEMY_RADIUS_M,
@@ -71,7 +72,9 @@ export function openPiles(db: DbConnection["db"]) {
   const body = inSpace(db);
   if (body)
     return pilesInSpace(db).filter(
-      (pile) => between(pile, body) <= SALVAGE_LIMITS.maxReachEvaM,
+      (pile) =>
+        !pile.id.startsWith("load:") &&
+        between(pile, body) <= SALVAGE_LIMITS.maxReachEvaM,
     );
   const actor = [...(db.ownCharacters?.iter() ?? [])].find((c) => c.connected);
   if (!actor || !actor.shipId) return [];
@@ -185,8 +188,24 @@ export function salvageTips(input: {
         id: `salvage:${pile.id}`,
         name: pile.sourceName,
         box: boxAt(...worldToShip(input.ship, [pile.x, pile.y]), 1.2, 0, 1.8),
-        offers:
-          distanceM > SALVAGE_LIMITS.maxReachEvaM
+        offers: pile.id.startsWith("load:")
+          ? [
+              {
+                id: "catch",
+                verb: "salvage",
+                label: "Catch it",
+                distanceM,
+                reachM: CARRY_REACH_M,
+                run: {
+                  kind: "carry",
+                  action: "lift",
+                  what: pile.id.startsWith("load:crate:") ? "crate" : "item",
+                  id: pile.id,
+                },
+              },
+              beam,
+            ]
+          : distanceM > SALVAGE_LIMITS.maxReachEvaM
             ? [beam]
             : held
               ? [open, all, beam]
@@ -315,8 +334,9 @@ export function shipSalvageTips(input: {
     const rock = pile.oreRock,
       collecting = rock && rock === input.collecting;
     const inRock = rock && left.get(rock);
-    const blocked =
-      hold?.all ?? (pile.kind === "ore_chunk" ? hold?.ore : undefined);
+    const blocked = pile.id.startsWith("load:crate:")
+      ? undefined
+      : (hold?.all ?? (pile.kind === "ore_chunk" ? hold?.ore : undefined));
     if (projectors.length) {
       const from = projectors.map((p) => ({
           distanceM: between(pile, xy(shipToWorld(ship, p.at))),
@@ -428,7 +448,9 @@ export function pilesForScene(
 ): SalvagePileSceneState[] {
   return pilesInSpace(db).map((row) => {
     const { id, x, y, theme, debris, pulledBy, pulledMount, pullSeconds } = row,
-      mined = minedFind(row),
+      mined = id.startsWith("load:")
+        ? { find: "crate" as const }
+        : minedFind(row),
       ship =
         pulledBy &&
         (pulledBy === own?.id

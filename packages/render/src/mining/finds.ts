@@ -150,6 +150,8 @@ export function createFinds(
       slots = new Map<ShipKitSlot, Corners & { lid: number }>(),
       inside: Mesh[] = [],
       meshes: Crate["meshes"] = [];
+    // A pack released by hand spans at most one metre. The salvage model spans 2.1 m.
+    if (find.id.startsWith("load:")) root.scaling.setAll(1 / 2.1);
     // The lid with its lamp comes last in every paint, so that it can turn by itself.
     for (const name of ["crate-body", "crate-lid", "crate-lamp"])
       for (const piece of crate!.get(name) ?? []) {
@@ -247,7 +249,8 @@ export function createFinds(
         if (shown.get(id) === state) shown.delete(id);
         own?.root.setEnabled(false);
       };
-    if (state.find.taken || !fades || fades.still) return void shown.delete(id);
+    if (id.startsWith("load:") || state.find.taken || !fades || fades.still)
+      return void shown.delete(id);
     if (state.find.find === "ore") copies.leave(id, gone);
     else if (own) fades.leave(own.root, gone);
     else return void shown.delete(id);
@@ -393,6 +396,8 @@ export function createFinds(
         own.root.rotationQuaternion = (
           own.root.rotationQuaternion ?? new Quaternion()
         ).copyFrom(turn);
+        // No mining beacon in front of the hands of the person catching it.
+        if (find.id.startsWith("load:")) continue;
         const share = shareOf(own.root);
         // Two short blinks, then dark for a while; an empty crate does not call any more.
         const beat = (time + seed) % 1.8,
