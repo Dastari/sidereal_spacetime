@@ -102,6 +102,9 @@ test("lines to parts behind each other run side by side, and each ends on its ow
         expect(lane < box.x || lane > box.x + box.w).toBe(true);
         expect(Math.abs(lane - lanes[n]!)).toBeGreaterThan(6);
       }
+  // A lit part without a line is not run over either.
+  const beside = layWires([wires[1]!], [wires[0]!.box])[0]!;
+  expect(beside.some(([x]) => x < 132 || x > 168)).toBe(true);
 });
 
 test("buttons only for what this player may and can do; the rest is said in words", () => {

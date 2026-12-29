@@ -470,7 +470,11 @@ function mapWithCards(ui: CanvasUI, p: ShipPageInput, r: Rect) {
       box: placed.box(part),
     }));
   });
-  layWires(wires).forEach((path, i) => {
+  const others = cards
+    .flatMap(({ all }) => all)
+    .filter((part) => !wires.some((wire) => wire.part === part))
+    .map((part) => placed.box(part));
+  layWires(wires, others).forEach((path, i) => {
     const { item, part, end } = wires[i]!,
       on = item.id === kind,
       strong = on && (part === meant || item.all.length === 1);

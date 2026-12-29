@@ -338,10 +338,12 @@ export interface Wire {
  * line, or a part that is not its own. */
 export function layWires(
   wires: readonly Wire[],
+  /** Lit parts without a line. */
+  others: readonly Rect[] = [],
 ): (readonly [number, number])[][] {
   const laid: { x: number; top: number; bottom: number }[] = [],
     paths: (readonly [number, number])[][] = [];
-  const boxes = wires.map((wire) => wire.box);
+  const boxes = [...wires.map((wire) => wire.box), ...others];
   const order = wires
     .map((wire, i) => ({ wire, i }))
     .sort(
