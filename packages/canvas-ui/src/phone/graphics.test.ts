@@ -1,6 +1,4 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { QUALITY, type QualityControls } from "@sidereal/render/render-quality";
-import { drawGraphicsMenu } from "../graphics-menu";
 import { kitFixture, touchScreen } from "../kit/test-fixture";
 import * as phone from "./index";
 import { entryLayout } from "../entry-layout";
@@ -11,40 +9,27 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
-it("expands a graphics group and selects a preset with touch-sized actions", () => {
-  const f = kitFixture(390, 844);
-  const q: QualityControls = {
-    value: QUALITY.high,
-    pending: false,
-    queued: false,
-    scale: 1,
-    change: vi.fn(),
-    find: vi.fn(),
-  };
+it("steps through long choices with buttons for a thumb", () => {
+  const f = kitFixture(390, 844),
+    change = vi.fn();
   f.ui.phone = phone;
   f.ui.draw = () =>
-    drawGraphicsMenu(
+    phone.graphicChoices(
       f.ui,
-      { x: 18, y: 0, w: 354 },
-      undefined,
-      undefined,
-      undefined,
-      "all",
-      undefined,
-      undefined,
-      undefined,
-      q,
+      "edges",
+      { x: 18, y: 0, w: 250, h: 48 },
+      {
+        label: "Edges",
+        options: ["a", "b", "c"].map((value) => ({ value, label: value })),
+        value: "b",
+        change,
+      },
     );
   f.paint();
-  f.click("graphics-preset-low");
-  expect(q.change).toHaveBeenCalledWith(QUALITY.low);
-  expect(f.has("graphics-renderScale-next")).toBe(false);
-  f.click("graphics-section-Resolution");
-  expect(f.find("graphics-renderScale-previous").rect.h).toBeGreaterThanOrEqual(
-    48,
-  );
-  f.click("graphics-renderScale-previous");
-  expect(q.change).toHaveBeenCalledTimes(2);
+  expect(f.find("edges-previous").rect.h).toBeGreaterThanOrEqual(48);
+  f.click("edges-previous");
+  f.click("edges-next");
+  expect(change.mock.calls).toEqual([["a"], ["c"]]);
 });
 it("keeps the background preview clear of the choices at both orientations", () => {
   for (const [w, h] of [

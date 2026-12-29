@@ -65,6 +65,29 @@ export const cargoBayAt = (
 ): StationCargoBay | undefined =>
   plan.cargoBays?.find(({ berth }) => berth === berthId);
 
+/** Give directions by the room code printed on the door. */
+export function cargoGridHint(plan: StationPlan, at: { x: number; y: number }) {
+  let nearest: StationCargoBay | undefined,
+    gap = Infinity;
+  for (const bay of plan.cargoBays ?? []) {
+    const [a, b, c, d] = bay.landing,
+      distance = Math.hypot(
+        Math.max(0, a - at.x, at.x - c),
+        Math.max(0, b - at.y, at.y - d),
+      );
+    if (distance < gap) {
+      nearest = bay;
+      gap = distance;
+    }
+  }
+  if (!nearest) return "Take it to a buyer or back to your ship’s cargo grid";
+  const room = plan.berths.find((b) => b.id === nearest.berth)?.room,
+    bay = plan.rooms.find((r) => r.id === room);
+  return bay
+    ? `Use the cargo grid at ${bay.code || bay.name} or a buyer’s counter`
+    : "Take it to the cargo bay or a buyer";
+}
+
 // ------------------------------------------------------------------ the way of a crate
 
 type Point3 = readonly [number, number, number];

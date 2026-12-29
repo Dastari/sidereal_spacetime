@@ -80,6 +80,7 @@ export function qualitySession(
         pending: NEXT_LOAD.some((k) => value[k] !== active[k]),
         // Character selection can finish its test after this session starts.
         recommended: recommendation(storage),
+        usual: fallback.preset,
         queued: !!get(FIND_KEY),
         change,
         find() {

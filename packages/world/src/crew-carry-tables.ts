@@ -14,7 +14,7 @@ export const crewCarry = table(
   },
   {
     characterId: t.string().primaryKey(),
-    /** Ship or station the carrier is on. */
+    /** Ship or station the carrier is on, empty while outside. */
     shipId: t.string(),
     /** `crate`, or `item` for goods. */
     kind: t.string(),

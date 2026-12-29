@@ -51,6 +51,13 @@ export function bindBought(
     boundMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
 }
+/** A crate can contain bags of its own, including bound contents. */
+export function crateBindings(ctx: Db, containerId: string) {
+  return [...ctx.db.inventoryItem.by_container.filter(containerId)].flatMap(
+    (item) => boundInside(ctx, item.id),
+  );
+}
+
 export const holdsBoundItem = (ctx: Db, itemId: string) =>
   boundInside(ctx, itemId).length > 0;
 
