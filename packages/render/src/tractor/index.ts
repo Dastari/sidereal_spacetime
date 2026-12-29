@@ -99,7 +99,7 @@ export function createTractor(scene: Scene, changed: () => void) {
       (batch ??= createFeelBatch(
         scene,
         (node ??= new TransformNode("tractor-effects", scene)),
-        { soft: 900, solid: 96 },
+        { soft: 1200, solid: 128 },
       )),
     beam = createTractorBeam(fx),
     key = (shipId: string, mountId: string) => `${shipId}/${mountId}`;
@@ -228,7 +228,9 @@ export function createTractor(scene: Scene, changed: () => void) {
     ) {
       const scale = Math.min(2.2, Math.max(1, 15 / (pixelsPerM || 15))),
         tint = state.tint ?? TRACTOR_BLUE,
-        design = state.design ?? "strands";
+        design = state.design ?? "strands",
+        // Several beams at once share what one picture may cost.
+        detail = look.detail * (held.size > 2 ? 0.6 : 1);
       for (const one of held.values()) {
         const { state: load, tool } = one,
           hull = ship(load.shipId);
@@ -250,7 +252,7 @@ export function createTractor(scene: Scene, changed: () => void) {
           open = look.open === load.shipId;
         Object.assign(moment, {
           ...{ to: one.place, loadM: LOAD_M, seed: one.seed, tint, design },
-          ...{ plain: look.plain, detail: look.detail, lines: true, veil: 0 },
+          ...{ plain: look.plain, detail, lines: true, veil: 0 },
         });
         if (tool.muzzle && passed > 0 && load.mountId) {
           moment.from = tool.muzzle;
@@ -299,7 +301,7 @@ export function createTractor(scene: Scene, changed: () => void) {
         moment.holds = 0;
         moment.size = 0.5;
         moment.arch = 0.1;
-        moment.detail = look.detail * 0.5;
+        moment.detail = detail * 0.5;
         moment.loadM = 0.4;
         moment.to = side;
         for (const s of [-1, 1]) {
