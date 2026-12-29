@@ -503,7 +503,25 @@ export function createConstructionLighting(
   // The shadow picture and its projection are a pair. Babylon would fit the
   // projection to all casters again in every frame, also under an old picture.
   let fit = true;
-  sun.needProjectionMatrixCompute = () => fit;
+  // A new render id for the main pass used to fit all the corners again
+  // just after the shadow draw. Keep that exact fit only for its own camera
+  // and frame. A new shadow draw, even in the same frame, always fits first.
+  let fittedFrame = -1,
+    fittedCamera: typeof scene.activeCamera = null;
+  initialShadowMap?.onAfterUnbindObservable.add(() => {
+    fittedFrame = scene.getFrameId();
+    fittedCamera = scene.activeCamera;
+  });
+  sun.needProjectionMatrixCompute = () => {
+    if (!fit) return false;
+    if (
+      scene.activeCamera !== fittedCamera ||
+      shadow.getShadowMap() !== initialShadowMap ||
+      scene.getEngine().currentRenderPassId === initialShadowMap?.renderPassId
+    )
+      fittedFrame = -1;
+    return fittedFrame !== scene.getFrameId();
+  };
   const refreshCasterBounds = scene.onBeforeRenderObservable.add(() => {
     const sunEnabled = sun.isEnabled();
     fit = true;

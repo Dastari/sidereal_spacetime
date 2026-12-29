@@ -178,3 +178,35 @@ test("hidden as a whole they draw nothing, and are still merged when they come b
   root.setEnabled(true);
   expect(list().slice(2)).toEqual(made);
 });
+
+test("a live sibling of a fixed deck only updates the changing part of its rig", () => {
+  const { root, parts, person, scene } = ship();
+  const shipFrame = new TransformNode("ship frame", scene);
+  root.parent = shipFrame;
+  person.parent = shipFrame;
+  person.skeleton = new Skeleton("idle crew", "idle crew", scene);
+  const cache = createShadowCasterTransformCache();
+  const casters = [...parts, person];
+  for (let i = 0; i < 3; i++) cache.update(casters);
+  const frame = shipFrame._childUpdateId,
+    idle = person._childUpdateId;
+  // The skeleton still casts its current pose. A repeated placement does
+  // not require the stationary ancestors to compute a new world matrix.
+  expect(cache.update(casters).dirty).toBe(true);
+  expect([shipFrame._childUpdateId, person._childUpdateId]).toEqual([
+    frame,
+    idle,
+  ]);
+  person.position.y += 2;
+  cache.update(casters);
+  expect(person.worldMatrixFromCache.m[13]).toBe(2);
+  expect(shipFrame._childUpdateId).toBe(frame);
+  // Even a second write before Babylon advances the render id must be seen.
+  shipFrame.position.x = 7;
+  cache.update(casters);
+  expect(person.worldMatrixFromCache.m[12]).toBe(7);
+  person.scalingDeterminant = -1;
+  cache.update(casters);
+  expect(person.worldMatrixFromCache.m[0]).toBe(-1);
+  cache.dispose();
+});
