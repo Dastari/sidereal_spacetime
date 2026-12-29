@@ -1,4 +1,10 @@
-import { incomingAlarm, pingReading } from "../ship-hud";
+import { uiTheme } from "@sidereal/ui/theme";
+import {
+  capacitorMeter,
+  powerMeter,
+  incomingAlarm,
+  pingReading,
+} from "../ship-hud";
 import { shieldFaces } from "../ship-ring";
 import { cardActions, drawPhoneTarget, targetCard } from "../target-card";
 import { warnings } from "./access";
@@ -100,6 +106,9 @@ export function helm(p: Play) {
   const { ui, controls, actions: m, state: s, tip } = p,
     ship = s.shipHud!,
     sh = ship.shields ?? [],
+    grid = ship.crewReadings ? undefined : ship.grid,
+    power = grid && powerMeter(grid),
+    capacitors = capacitorMeter(grid?.capacitors),
     fuel = ship.propellant,
     hull = ship.integrity;
   const shMax = sh.reduce((n, t) => n + t.capacityHp, 0),
@@ -120,6 +129,21 @@ export function helm(p: Play) {
       ...(shMax
         ? [{ icon: "shield", text: percent(shields), part: shields } as const]
         : []),
+      ...[power, capacitors].flatMap((meter) =>
+        meter
+          ? [
+              {
+                icon: meter.icon,
+                text: meter.summary,
+                part: meter.fraction,
+                color:
+                  meter.color === uiTheme.colors.energy
+                    ? palette.muted
+                    : meter.color,
+              },
+            ]
+          : [],
+      ),
       { icon: "fuel", text: percent(gas), part: gas, pieces: true },
     ],
   );

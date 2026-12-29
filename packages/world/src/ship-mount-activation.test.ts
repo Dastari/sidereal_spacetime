@@ -2383,12 +2383,19 @@ function railFixture() {
     }
   };
   const key = shipId + "/" + rail.mount;
+  const refill = () => {
+    const row = { key, deviceId: "rail", energyJ: 2_400_000 };
+    if (f.ctx.db.shipWeaponCharge.key.find(key))
+      f.ctx.db.shipWeaponCharge.key.update(row);
+    else f.ctx.db.shipWeaponCharge.insert(row);
+  };
+  refill();
   const spent = () =>
     [...f.ctx.db.shipReserve.iter()].reduce(
       (sum: number, r: any) => sum + Number(r.spentGrams),
       0,
     );
-  return { ...f, rail, pull, step, key, spent };
+  return { ...f, rail, pull, step, key, spent, refill };
 }
 
 test("a railgun charges in public before each shot, then spends exactly one slug", () => {
@@ -2414,6 +2421,7 @@ test("a railgun charges in public before each shot, then spends exactly one slug
   pull("fire");
   expect(events.get(key).sequence).toBe(1n);
   expect(spent()).toBe(6000);
+  expect(ctx.db.shipWeaponCharge.key.find(key).energyJ).toBe(0);
   expect(visibleShipRailCharges(ctx)).toEqual([]);
   // Late replays of either command cannot charge or fire again.
   step(9000);
@@ -2424,7 +2432,7 @@ test("a railgun charges in public before each shot, then spends exactly one slug
 });
 
 test("the next charge overlaps only the end of the railgun cooldown", () => {
-  const { pull, step, key, events } = railFixture();
+  const { pull, step, key, events, refill } = railFixture();
   pull();
   step(2400);
   pull();
@@ -2435,6 +2443,8 @@ test("the next charge overlaps only the end of the railgun cooldown", () => {
   step(2300);
   expect(() => pull()).toThrow(/Rail charging/);
   step(100);
+  expect(() => pull()).toThrow(/Rail charging/);
+  refill();
   pull();
   expect(events.get(key).sequence).toBe(2n);
 });

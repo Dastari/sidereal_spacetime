@@ -1019,16 +1019,40 @@ test("a Crest laser draws from its routed network to fill one shot then idles", 
   const drawing = firingDemand();
   stepShipPower(f.ctx);
   expect(charge().energyJ).toBe(initial);
-  for (let i = 0; i < 30; i++) f.tick();
+  // The Crest has no capacitor. Its ordinary feed still completes a pulse.
+  for (let i = 0; i < 35; i++) f.tick();
   expect(charge().energyJ).toBe(110000);
-  expect(drawing - firingDemand()).toBeCloseTo(82500);
+  expect(drawing - firingDemand()).toBeCloseTo(66000);
   f.db.shipWeaponCharge.key.update({ ...charge(), energyJ: 0 });
   wakeShipPower(f.db, "ship");
   f.tick();
-  expect(charge().energyJ).toBeCloseTo(4125);
+  expect(charge().energyJ).toBeCloseTo(3300);
   f.damage("laser", 0);
   f.tick();
   expect(charge().energyJ).toBe(0);
+});
+
+test("the large ship's rails and recovering shield share the bank, then both refill more slowly", () => {
+  const f = fixture(prefabById("fed.l.bastion-plan")!);
+  installPrefabPower(f.ctx, "ship");
+  f.compile();
+  f.tick();
+  const bank = f.device("capacitor").energyJ;
+  const rail = () => f.db.shipWeaponCharge.key.find("ship/rail-s").energyJ;
+  const shield = () => f.db.shieldSector.rows[0].rechargePerS;
+  const initial = rail();
+  f.tick();
+  const draw = rail() - initial,
+    recovery = shield();
+  expect(draw).toBeGreaterThan(0);
+  expect(recovery).toBeGreaterThan(0);
+  expect(bank - f.device("capacitor").energyJ).toBeGreaterThan(2 * draw);
+  f.charge("capacitor", 0);
+  const before = rail();
+  f.tick();
+  expect(rail() - before).toBeCloseTo(draw * 0.8);
+  expect(shield()).toBeCloseTo(recovery * 0.8);
+  expect(f.db.shieldSector.rows[0].powered).toBe(true);
 });
 
 test("a replacement laser cannot inherit the old installed device's charge", () => {
@@ -1362,7 +1386,8 @@ test("a computer patched by hand steers the ship again, a broken one does not (#
 test("an empty helm lets guns and sensors rest, and a hit brings their load back at once (#1220)", () => {
   const f = physicalSwitchFixture("fed.l.bastion");
   const demand = () => currentShipPower(f.ctx, "ship")!.demandW;
-  f.tick();
+  // The rail pulses finish filling before measuring standby.
+  settle(f);
   const rest = demand();
   f.db.shipDefense.insert({
     shipId: "ship",
@@ -1916,7 +1941,9 @@ const at = (f: ReturnType<typeof fixture>, micros: bigint) => ({
 function settle(f: ReturnType<typeof fixture>) {
   for (const row of [...f.db.shieldSector.rows])
     f.db.shieldSector.key.update({ ...row, chargeHp: row.capacityHp });
-  for (let i = 0; i < 60; i++) f.tick();
+  // A large rail needs ten seconds for its first pulse, then the bank refills.
+  const ticks = f.db.shipWeaponCharge.rows.length ? 340 : 60;
+  for (let i = 0; i < ticks; i++) f.tick();
 }
 
 test.each(["fed.s.wren", "fed.l.bastion"])(

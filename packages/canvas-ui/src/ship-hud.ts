@@ -66,6 +66,7 @@ export type ShipHudState = {
     generationW: number;
     demandW: number;
     brownout: boolean;
+    capacitors?: { percent: number; direction: number };
     /** Set while none of its own reactors runs. */
     battery?:
       | { source: "station" }
@@ -152,6 +153,91 @@ function ratio(value?: number, maximum?: number) {
   return Math.max(0, Math.min(1, value / maximum));
 }
 
+/** Share of the current load covered by generation. A shortfall never rounds up to full. */
+export function powerMeter(grid: NonNullable<ShipHudState["grid"]>) {
+  if (grid.battery?.source === "battery") {
+    const { level, left } = grid.battery,
+      empty = level <= 0,
+      charge = Math.round(level * 100) + "%";
+    return {
+      label: empty ? "No power" : "On battery",
+      icon: "bolt" as const,
+      fraction: level,
+      summary: empty ? "0%" : charge,
+      value: empty ? "Empty" : charge + (left ? " · " + left : ""),
+      color:
+        level <= 0.1
+          ? colors.signalRed
+          : level <= 0.25
+            ? palette.gold
+            : colors.energy,
+    };
+  }
+  const { demandW, generationW, brownout } = grid;
+  const known =
+    Number.isFinite(demandW) &&
+    demandW >= 0 &&
+    Number.isFinite(generationW) &&
+    generationW >= 0;
+  const fraction = !known
+    ? NaN
+    : generationW === 0
+      ? 0
+      : demandW === 0
+        ? 1
+        : Math.min(1, generationW / demandW);
+  const percent =
+    fraction === 1 ? 100 : Math.min(99, Math.round(fraction * 100));
+  return {
+    label: grid.battery ? "Station power" : "Grid",
+    icon: "bolt" as const,
+    fraction,
+    summary: known ? percent + "%" : "—",
+    color:
+      brownout || fraction === 0
+        ? colors.signalRed
+        : fraction < 1
+          ? palette.gold
+          : colors.energy,
+    value: known
+      ? Math.round(demandW / 1000) +
+        " / " +
+        Math.round(generationW / 1000) +
+        " kW"
+      : "—",
+  };
+}
+
+export function capacitorMeter(
+  bank: NonNullable<ShipHudState["grid"]>["capacitors"],
+) {
+  if (!bank) return;
+  const { percent, direction } = bank;
+  const arrow = direction > 0 ? "↑" : direction < 0 ? "↓" : "";
+  return {
+    label: "Capacitors",
+    icon: "power-cell" as const,
+    fraction: percent / 100,
+    color:
+      percent <= 10
+        ? colors.signalRed
+        : percent <= 25
+          ? palette.gold
+          : colors.energy,
+    summary: percent + "%" + arrow,
+    value:
+      percent +
+      "%" +
+      (direction > 0
+        ? " · Filling"
+        : direction < 0
+          ? " · Draining"
+          : percent <= 25
+            ? " · Low"
+            : ""),
+  };
+}
+
 export function shipMeters(ship: ShipHudState, mass?: number): StatusMeter[] {
   const { integrity, shields, grid, propellant } = ship;
   const hull = ratio(integrity?.hp, integrity?.maxHp);
@@ -229,48 +315,9 @@ export function shipMeters(ship: ShipHudState, mass?: number): StatusMeter[] {
       color: healthColor(fraction, colors.shield),
     });
   }
-  if (grid?.battery?.source === "battery") {
-    const { level, left } = grid.battery,
-      empty = level <= 0,
-      charge = Math.round(level * 100) + "%";
-    rows.push({
-      label: empty ? "No power" : "On battery",
-      icon: "bolt",
-      fraction: level,
-      value: empty ? "Empty" : charge + (left ? " · " + left : ""),
-      color:
-        level <= 0.1
-          ? colors.signalRed
-          : level <= 0.25
-            ? palette.gold
-            : colors.energy,
-    });
-  } else if (grid) {
-    // A power bar is load relative to available generation. Preserve the
-    // actual demand in the text when the meter saturates during a brownout.
-    const known =
-      Number.isFinite(grid.demandW) && Number.isFinite(grid.generationW);
-    rows.push({
-      label: grid.battery ? "Station power" : "Grid",
-      icon: "bolt",
-      fraction:
-        known && grid.generationW === 0
-          ? 0
-          : (ratio(grid.demandW, grid.generationW) ?? NaN),
-      summary: !known
-        ? undefined
-        : grid.generationW > 0
-          ? Math.round((grid.demandW * 100) / grid.generationW) + "%"
-          : "Offline",
-      color: grid.brownout ? colors.signalRed : colors.energy,
-      value: known
-        ? Math.round(grid.demandW / 1000) +
-          " / " +
-          Math.round(grid.generationW / 1000) +
-          " kW"
-        : "—",
-    });
-  }
+  if (grid) rows.push(powerMeter(grid));
+  const bank = capacitorMeter(grid?.capacitors);
+  if (bank) rows.push(bank);
   if (propellant) {
     const fraction = ratio(propellant.remainingL, propellant.capacityL);
     rows.push({
@@ -346,6 +393,7 @@ export function drawHudStatus(ui: CanvasUI, r: Rect, state: HudStatus): Rect {
 export function drawTouchStatus(ui: CanvasUI, r: Rect, state: HudStatus): Rect {
   const readings: {
     icon: StatusMeter["icon"];
+    summary?: string;
     color: string;
     fraction?: number;
   }[] = state.ship
@@ -376,14 +424,19 @@ export function drawTouchStatus(ui: CanvasUI, r: Rect, state: HudStatus): Rect {
     else x += drawText(ui, course, x, y, { size }) + 12;
   }
   const each = (r.x + r.w - 8 - x) / Math.max(1, readings.length);
-  readings.forEach(({ icon, color, fraction = NaN }, i) => {
+  readings.forEach(({ icon, color, fraction = NaN, summary }, i) => {
     const at = x + i * each,
       known = Number.isFinite(fraction);
     drawIcon(ui, { x: at, y: y - 1, w: size + 1, h: size + 1 }, icon, {
       color,
     });
     const from = at + size + (stacked ? 2 : 5),
-      label = known ? `${Math.round(fraction * 100)}` : "—",
+      label =
+        (icon === "power-cell" || icon === "bolt") && summary
+          ? summary
+          : known
+            ? `${Math.round(fraction * 100)}`
+            : "—",
       bar = each - size - 13 - 26;
     // Numbers alone where a bar would be too short to read.
     if (bar > 24) {

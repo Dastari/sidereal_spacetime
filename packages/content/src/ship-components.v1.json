@@ -3935,7 +3935,7 @@
         "glb": "assets/art-library/ship-components/r004/glb/capacitor.sm.glb",
         "artLibraryDesignId": null
       },
-      "notes": "Small store, very high discharge. Pulse weapons (railgun, plasma) need a bank holding at least one shot each."
+      "notes": "Supplies medium and large lasers, railguns, plasma and shield recovery. They recharge more slowly once the bank is spent."
     },
     {
       "id": "capacitor.md",
@@ -4061,7 +4061,7 @@
         "glb": "assets/art-library/ship-components/r004/glb/capacitor.md.glb",
         "artLibraryDesignId": null
       },
-      "notes": "Small store, very high discharge. Pulse weapons (railgun, plasma) need a bank holding at least one shot each."
+      "notes": "Supplies medium and large lasers, railguns, plasma and shield recovery. They recharge more slowly once the bank is spent."
     },
     {
       "id": "capacitor.lg",
@@ -4187,7 +4187,7 @@
         "glb": "assets/art-library/ship-components/r004/glb/capacitor.lg.glb",
         "artLibraryDesignId": null
       },
-      "notes": "Small store, very high discharge. Pulse weapons (railgun, plasma) need a bank holding at least one shot each."
+      "notes": "Supplies medium and large lasers, railguns, plasma and shield recovery. They recharge more slowly once the bank is spent."
     },
     {
       "id": "fuel-tank.sm",
@@ -7081,7 +7081,7 @@
         "glb": "assets/art-library/ship-components/r004/glb/railgun.md.glb",
         "artLibraryDesignId": null
       },
-      "notes": "Pulse weapon: capacitor bank must hold one shot; the reactor pays the average draw. Needs a gunner station."
+      "notes": "A capacitor bank speeds up charging between shots. Needs a gunner station."
     },
     {
       "id": "railgun.lg",
@@ -7223,7 +7223,7 @@
         "glb": "assets/art-library/ship-components/r004/glb/railgun.lg.glb",
         "artLibraryDesignId": null
       },
-      "notes": "Pulse weapon: capacitor bank must hold one shot; the reactor pays the average draw. Needs a gunner station."
+      "notes": "A capacitor bank speeds up charging between shots. Needs a gunner station."
     },
     {
       "id": "missile-pod.sm",

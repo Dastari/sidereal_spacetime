@@ -34,6 +34,8 @@ export interface ShipStores {
   reactors: ReadonlyMap<string, boolean>;
   /** Batteries and capacitors by mount. */
   stores: ReadonlyMap<string, StoreReading>;
+  /** Capacity-weighted charge and net direction, at the precision of the helm. */
+  capacitors?: { percent: number; direction: number };
   /** All batteries together. */
   battery?: { level: number; energyJ: number; flowW: number };
 }
@@ -92,22 +94,33 @@ export function shipStoreReader(
     ]);
     if (next !== key) {
       key = next;
-      const batteries = [...stores.values()].filter((s) => !s.capacitor),
-        sum = (of: "energyJ" | "capacityJ" | "flowW") =>
-          batteries.reduce((all, s) => all + s[of], 0);
+      const totals = (capacitor: boolean) => {
+        let capacityJ = 0,
+          energyJ = 0,
+          flowW = 0;
+        for (const store of stores.values())
+          if (store.capacitor === capacitor) {
+            capacityJ += store.capacityJ;
+            energyJ += store.energyJ;
+            flowW += store.flowW;
+          }
+        return capacityJ
+          ? { level: energyJ / capacityJ, energyJ, flowW }
+          : undefined;
+      };
+      const battery = totals(false),
+        bank = totals(true);
       shown =
         reactors.size || stores.size || instruments.size
           ? {
               instruments,
               reactors,
               stores,
-              ...(batteries.length && {
-                battery: {
-                  level: sum("energyJ") / sum("capacityJ"),
-                  energyJ: sum("energyJ"),
-                  flowW: sum("flowW"),
-                },
-              }),
+              battery,
+              capacitors: bank && {
+                percent: Math.round(bank.level * 100),
+                direction: Math.sign(bank.flowW),
+              },
             }
           : undefined;
     }
@@ -343,7 +356,8 @@ export function powerCard(
         },
       ],
       ...(store.capacitor && {
-        status: "Kept for guns, shields and the jump drive. Fills first.",
+        status:
+          "Feeds pulse weapons and shield recovery first. Fills from spare generation.",
       }),
     };
   }

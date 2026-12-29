@@ -4401,6 +4401,7 @@ export default function App({
                   demandW: shipPower.demandW,
                   brownout: shipPower.brownout,
                   battery: batteryReading(allStores, shipPower),
+                  capacitors: allStores?.capacitors,
                 }
               : undefined,
           weapons: seated && ready && prefabShip ? weapons : undefined,
@@ -9604,7 +9605,10 @@ export default function App({
             row &&
             !darkness?.dark &&
             (row.heatJ + row.heatPerShotJ > row.heatCapacityJ ||
-              (row.energyPerShotJ && !row.powered))
+              // Rail wind-up may overlap the refill. The server checks the pulse on release.
+              (row.energyPerShotJ &&
+                !row.powered &&
+                !row.component.startsWith("railgun.")))
           )
             return;
           return guided &&

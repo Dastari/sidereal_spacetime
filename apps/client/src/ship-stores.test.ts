@@ -184,3 +184,34 @@ test("the device join stays fresh across updates, replacements and a gap in list
   device = "first";
   expect(source.now()?.battery?.energyJ).toBe(7);
 });
+
+test("the helm sums only its own capacitors by capacity and reports net flow", () => {
+  const bank = shipStoreReader((id) => ({
+    power: { generationKw: 0, storageKwh: id.endsWith(".lg") ? 3 : 1 },
+  }));
+  const cell = {
+    ...rows(1, 0)[1]!,
+    mountId: "c",
+    definition: "c/capacitor.sm@1",
+    energyJ: 3600000,
+    flowW: 100,
+  };
+  const large = {
+    ...cell,
+    mountId: "d",
+    definition: "c/capacitor.lg@1",
+    energyJ: 0,
+    flowW: -500,
+  };
+  expect(bank(rows(1, 1), "s")?.capacitors).toBeUndefined();
+  const both = [
+    cell,
+    large,
+    ...rows(1, 2000),
+    { ...cell, shipId: "other", mountId: "e" },
+  ];
+  const shown = bank(both, "s");
+  expect(shown?.capacitors).toEqual({ percent: 25, direction: -1 });
+  expect(bank(both, "s")).toBe(shown);
+  expect(bank([cell], "s")?.capacitors).toEqual({ percent: 100, direction: 1 });
+});

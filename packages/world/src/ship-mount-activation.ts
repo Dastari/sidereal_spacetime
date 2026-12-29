@@ -841,7 +841,13 @@ export function resolve(
   const charge = shot.energyPerShotJ
     ? ctx.db.shipWeaponCharge.key.find(key)
     : undefined;
-  if (shot.energyPerShotJ > (charge?.energyJ ?? 0)) return "Laser charging";
+  // A rail may wind up during the last part of the refill. Only release spends the pulse.
+  if (!lead && shot.energyPerShotJ > (charge?.energyJ ?? 0))
+    return chargeMicros
+      ? "Rail charging"
+      : component.kind === "plasma-turret"
+        ? "Plasma charging"
+        : "Laser charging";
   const previous = ctx.db.shipMountTrace.key.find(key);
   if (
     previous &&
