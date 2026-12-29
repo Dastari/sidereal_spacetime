@@ -1,3 +1,4 @@
+import { surfaceSteps, finishSurface } from "./surface-damage";
 import { atStationBuilder } from "./station-builder";
 import { isOwnStation } from "./own-station";
 import { REPAIRS } from "@sidereal/content/industry-core";
@@ -1884,17 +1885,23 @@ function repairWork(
     { fleet, availableOf: (id) => available.get(id) ?? 0 },
     REPAIRS,
   );
+  const extra = surfaceSteps(db, shipId, prefabOrigin(design));
+  const work = extra.length
+    ? timeRepairSteps([...steps, ...extra], catalog, drone, count, fleet)
+    : steps;
   const broken = new Set([
     ...voxels.filter((v) => isVoxelBreached(v.integrity)).map((v) => v.id),
     ...components.filter((c) => c.hp <= 0).map((c) => c.id),
   ]);
   return {
-    steps,
+    steps: work,
     /** Open to space, or a part that does nothing any more. */
     broken: ({ repair }: BuildQueueStep) =>
-      repair?.kind === "hull"
-        ? repair.voxelIds.some((id) => broken.has(id))
-        : !!repair && broken.has(repair.damageId),
+      repair?.kind === "surface"
+        ? repair.broken
+        : repair?.kind === "hull"
+          ? repair.voxelIds.some((id) => broken.has(id))
+          : !!repair && broken.has(repair.damageId),
     /** How long only this part of the work takes, with the goods chosen for it. */
     timed: (chosen: readonly BuildQueueStep[]) =>
       timeRepairSteps(chosen, catalog, drone, count, fleet),
@@ -2249,7 +2256,8 @@ function repairOfferFor(
   )
     return [];
   if (
-    [...db.shipVoxelDamage.by_ship.filter(shipId)].length +
+    [...(db.surfaceDamage?.by_ship.filter(shipId) ?? [])].length +
+      [...db.shipVoxelDamage.by_ship.filter(shipId)].length +
       [...db.shipComponentDamage.by_ship.filter(shipId)].length ===
     0
   )
@@ -2585,7 +2593,9 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
 
   if (step.repair) {
     let used = true;
-    if (step.repair.kind === "hull") {
+    if (step.repair.kind === "surface")
+      used = finishSurface(ctx, shipId, step.repair.damageId);
+    else if (step.repair.kind === "hull") {
       let firstDeleted:
         | NonNullable<ReturnType<Db["shipVoxelDamage"]["id"]["find"]>>
         | undefined;
@@ -2965,7 +2975,8 @@ export function ownShipBuildQueue(ctx: ReadContext): QueueViewRow[] {
             droneLevel: stepWithOrigin.droneLevel ?? 1,
             durationMicros: stepWithOrigin.durationMicros,
             commands: stepWithOrigin.commands,
-            ...(stepWithOrigin.repair
+            ...(stepWithOrigin.repair &&
+            stepWithOrigin.repair.kind !== "surface"
               ? {
                   repair:
                     stepWithOrigin.repair.kind === "hull"

@@ -1,5 +1,10 @@
 import { mayAboard } from "./ship-crew-access";
 import {
+  surfaceDamage,
+  surfaceDamageProjection,
+} from "./surface-damage-tables";
+import * as marks from "./surface-damage";
+import {
   courseError,
   AUTO_TRANSIT_DISTANCE,
   LET_GO,
@@ -1279,6 +1284,7 @@ const db = schema(
     combatAction,
     characterVitals,
     characterStruck,
+    surfaceDamage,
     shipComponentDamage,
     shipVoxelDamage,
     shipVoxelRepairReceipt,
@@ -2913,7 +2919,9 @@ function nobodyOnline(db: StepContext["db"]) {
  * give exactly the state of twenty transactions, but only their net change is logged. */
 function runWorldSteps(ctx: StepContext, times: bigint[], asleep: boolean) {
   for (const time of times)
-    rememberingRows(ctx.db, () => runWorldStep(ctx, time, asleep));
+    rememberingRows(ctx.db, () =>
+      marks.batchHullHits(ctx, () => runWorldStep(ctx, time, asleep)),
+    );
 }
 /** Steps belong to the server, also when a login is what wakes the world. Returns the undo. */
 function actAsServer(ctx: StepContext, time: bigint) {
@@ -3006,6 +3014,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     medkits.stepMedkits(ctx);
     abilities.stepAbilities(ctx);
     handRepairs.stepHandRepairs(ctx);
+    marks.mendStationSurfaces(ctx);
     shipSystems.stepShipSystems(ctx);
     characterDeath.stepRespawns(ctx);
     lifecycle.pruneLifecycleEvents(ctx);
@@ -3925,6 +3934,11 @@ export const ownCombat = db.view(
   { name: "own_combat", public: true },
   t.array(combat.combatProjection),
   auth.gameView(combat.combatView),
+);
+export const visibleSurfaceDamage = db.view(
+  { name: "visible_surface_damage", public: true },
+  t.array(surfaceDamageProjection),
+  auth.gameView(marks.visibleSurfaceDamage),
 );
 export const ownCombatImpact = db.view(
   { name: "own_combat_impact", public: true },
