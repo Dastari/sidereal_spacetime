@@ -130,7 +130,7 @@ import {
   scheduleDeckLoading,
   viewSwitch,
 } from "./vessel-view";
-import { evaSteering } from "./steering";
+import { createEvaPointer, evaSteering } from "./steering";
 import {
   evaHelp,
   guardFlightReturn,
@@ -2398,7 +2398,7 @@ export default function App({
     ? {
         reserves: evaSuitRow && evaReserves(evaSuitRow),
         label: evaStatusLabel(evaBody, evaShipPose, evaNowMicros, evaSuitRow),
-        help: evaHelp(),
+        help: evaHelp(evaBody.phase === "bay"),
         maglock: false,
         walkingOnPad: evaBody.phase === "bay",
         stranded: evaBody.stranded,
@@ -5258,9 +5258,12 @@ export default function App({
   const actionPending = useRef(false);
   const [onePressAtATime] = useState(() => onePress(() => performance.now()));
   const [suitInput] = useState(createEvaSuitInput);
+  const suitMouse = useRef<{ x: number; y: number } | undefined>(undefined);
+  const suitBearing = useRef(createEvaPointer());
   const suitVisit = evaBody?.visitId;
   useLayoutEffect(() => {
     suitInput.reset();
+    suitBearing.current = createEvaPointer();
     return () => suitInput.reset();
   }, [suitInput, c, actor?.id, actor?.connected, ready, suitVisit]);
   const toggleVesselView = (from: "key" | "click") => {
@@ -9350,6 +9353,23 @@ export default function App({
       if (evaPhase) {
         cruise.cancel();
         const mode = suitInput.mode(live.current.evaSuitMode);
+        const mouse = suitMouse.current;
+        const bearing =
+          evaPhase === "free"
+            ? suitBearing.current(
+                performance.now(),
+                current.evaFrameHeading,
+                current.evaInShipFrame ? current.shipHeading : 0,
+                !blocked &&
+                  (keys.has("forward") ||
+                    keys.has("back") ||
+                    keys.has("left") ||
+                    keys.has("right")),
+                mouse && !blocked && !gui.current?.pointerBlocked()
+                  ? view.current?.evaPointer(mouse.x, mouse.y)
+                  : undefined,
+              )
+            : undefined;
         const steering = evaSteering(
           keys,
           mode,
@@ -9362,6 +9382,7 @@ export default function App({
               live.current.evaInShipFrame ? undefined : 0,
             ) ?? { dx: 0, dy: 0 },
           playerControls.move,
+          bearing,
         );
         const { facing, active: facingActive } = steering;
         transmitter.offer(c, steering.intent, false);
@@ -10006,8 +10027,17 @@ export default function App({
         ? !uiState.interior && !!weapons.active.count
         : combatEnabled && !couch;
     };
-    const move = (event: PointerEvent) =>
+    const forgetMouse = () => {
+      suitMouse.current = undefined;
+    };
+    const move = (event: PointerEvent) => {
+      // The right drag hides the cursor. Resume guidance on the next visible move.
+      if (event.pointerType === "mouse") {
+        if (event.buttons & 2) forgetMouse();
+        else suitMouse.current = { x: event.clientX, y: event.clientY };
+      }
       view.current?.setAimPointer(event.clientX, event.clientY);
+    };
     const down = (event: PointerEvent) => {
       move(event);
       if (
@@ -10072,6 +10102,8 @@ export default function App({
       else focus();
     };
     element.addEventListener("pointermove", move);
+    element.addEventListener("pointerleave", forgetMouse);
+    element.addEventListener("pointercancel", forgetMouse);
     element.addEventListener("pointerdown", down);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", cancel);
@@ -10085,6 +10117,8 @@ export default function App({
       input.dispose();
       unlisten();
       element.removeEventListener("pointermove", move);
+      element.removeEventListener("pointerleave", forgetMouse);
+      element.removeEventListener("pointercancel", forgetMouse);
       element.removeEventListener("pointerdown", down);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);
