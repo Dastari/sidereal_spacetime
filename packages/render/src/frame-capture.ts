@@ -1,3 +1,4 @@
+import { updateWork, watchUpdates, type ObserveGap } from "./update-work";
 import type { FlightMetrics } from "./flight-motion";
 import type { Scene } from "@babylonjs/core/scene";
 import type { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
@@ -27,7 +28,7 @@ import { measureComputer, watchFrameParts } from "./frame-parts";
 export const CAPTURE_MS = 10000;
 export interface CaptureControls {
   remainingMs(): number;
-  start(): void;
+  start(observe?: ObserveGap): void;
   json(): string | undefined;
   download(): void;
 }
@@ -284,6 +285,7 @@ export function createFrameCapture(
         .sort((a, b) => b[1] - a[1]),
     );
   let passes: ReturnType<typeof watchRenderPasses> | undefined;
+  let updates: ReturnType<typeof watchUpdates> | undefined;
   let parts: ReturnType<typeof watchFrameParts> | undefined;
   let computer: ReturnType<typeof measureComputer> | undefined;
   let lastProbeSecond = -1;
@@ -298,6 +300,9 @@ export function createFrameCapture(
     timer = undefined;
     engine.onBeforeShaderCompilationObservable.removeCallback(shader);
     materialScanWork.delete(scene);
+    updates?.stop();
+    updateWork.delete(scene);
+    updates = undefined;
     scene.onNewTextureAddedObservable.removeCallback(texture);
     parts?.stop();
     passes?.stop();
@@ -386,6 +391,7 @@ export function createFrameCapture(
     start(
       i: SceneInstrumentation,
       snapshot: () => RenderDiagnostics | undefined,
+      observe?: ObserveGap,
     ) {
       if (timer !== undefined || scene.isDisposed) return;
       beforeCapture = history.take(performance.now());
@@ -410,6 +416,8 @@ export function createFrameCapture(
         reasons: {},
       });
       parts = watchFrameParts(scene);
+      updates = watchUpdates(scene, observe);
+      updateWork.set(scene, updates);
       hidden = false;
       if (typeof document !== "undefined") {
         visibility();
@@ -483,6 +491,7 @@ export function createFrameCapture(
         draws: i.drawCallsCounter.current,
         activeMeshes: scene.getActiveMeshes().length,
         indices: scene.getActiveIndices(),
+        ...updates?.take(start, previousEnd),
         ...interfaceSince(),
         // A drop of it in a slow frame is the browser clearing memory.
         heapMB: heapMB(),

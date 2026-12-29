@@ -1,3 +1,4 @@
+import type { Scene } from "@babylonjs/core/scene";
 import type { IndicesArray } from "@babylonjs/core/types";
 import {
   width,
@@ -11,6 +12,7 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import type { Color3 } from "@babylonjs/core/Maths/math.color";
 import { facePrint } from "./component-print";
+import { surfaceOf } from "./surface/open-surfaces";
 
 export interface SelectedPiece {
   mesh: Mesh;
@@ -172,17 +174,21 @@ export function selectionPose(
       return printRevision;
     },
     prints,
-    geometry() {
+    *geometry() {
       // Selection and hover alone need no readbacks, including on phones
       // where the window may not show a picture.
-      for (const source of sources) source.load?.();
       // Babylon still owns the source buffers. Transfer only private copies.
-      return sources.map(({ mesh, p, vertices, paint, uv }) => ({
-        points: new Float32Array(p),
-        indices: new Uint32Array(vertices),
-        paint: paint ? { data: paint.slice() } : copyAttribute(mesh, "color"),
-        uv: uv ? copyAttribute(mesh, uv) : undefined,
-      }));
+      for (const { mesh, p, vertices, paint, uv, load } of sources) {
+        load?.();
+        const surface = surfaceOf(mesh),
+          own = paint?.slice() ?? surface?.ship.paintOf(surface);
+        yield {
+          points: new Float32Array(p),
+          indices: new Uint32Array(vertices),
+          paint: own ? { data: own } : copyAttribute(mesh, "color"),
+          uv: uv ? copyAttribute(mesh, uv) : undefined,
+        };
+      }
     },
     frame() {
       return sources.map(({ local, tint }) => ({ matrix: local.m, tint }));
@@ -194,14 +200,55 @@ type Picture =
   | ReturnType<typeof selectionPose>
   | { positions: Float32Array; colors: Float32Array; revision: number };
 
-/** Start only when the window asks for a picture. One job at a time, so a
- * slow worker skips intermediate poses instead of showing a growing backlog. */
-export function createComponentPreview(pose: Picture, turns = 0) {
+// Worker construction returns quickly, but the browser can spend a long
+// main-thread task starting its host later. Keep one for the scene. If two
+// previews ever overlap they must not share a raster or transferred buffers.
+const prepared = new WeakMap<Scene, Worker>();
+let sequence = 0;
+function newWorker() {
+  return new Worker(new URL("./component-preview.worker.ts", import.meta.url), {
+    type: "module",
+  });
+}
+function rest(scene: Scene, worker: Worker) {
+  worker.onmessage = null;
+  worker.onerror = worker.onmessageerror = () => {
+    prepared.delete(scene);
+    worker.terminate();
+  };
+}
+
+/** Nothing to await on entry. Touch layouts with no picture start no worker. */
+export function prepareComponentPreview(scene: Scene) {
+  if (
+    prepared.has(scene) ||
+    typeof Worker === "undefined" ||
+    globalThis.matchMedia?.("(pointer: coarse)").matches
+  )
+    return;
+  try {
+    const worker = newWorker();
+    prepared.set(scene, worker);
+    rest(scene, worker);
+    scene.onDisposeObservable.addOnce(() => {
+      prepared.delete(scene);
+      worker.terminate();
+    });
+  } catch {
+    // The window can still try on demand, or use its ordinary fallback.
+  }
+}
+
+/** One job at a time, so a slow worker skips intermediate poses. */
+export function createComponentPreview(scene: Scene, pose: Picture, turns = 0) {
+  const selection = ++sequence;
   let surface: HTMLCanvasElement | undefined,
     context: CanvasRenderingContext2D | null;
   let worker: Worker | undefined,
     refresh: (() => void) | undefined,
     pixels: Uint8ClampedArray<ArrayBuffer> | undefined;
+  let collecting: number | undefined;
+  let geometry: Extract<PreviewRequest["geometry"], unknown[]> | undefined;
   let sent = -1,
     prints = -1,
     next = -Infinity,
@@ -210,7 +257,11 @@ export function createComponentPreview(pose: Picture, turns = 0) {
     disposed = false;
   function dispose() {
     disposed = true;
-    worker?.terminate();
+    if (collecting !== undefined) cancelAnimationFrame(collecting);
+    if (worker && worker === prepared.get(scene)) {
+      worker.postMessage(null); // Release the last model and its scratch space.
+      rest(scene, worker);
+    } else worker?.terminate();
     worker = undefined;
     refresh = undefined;
     pixels = undefined;
@@ -219,6 +270,7 @@ export function createComponentPreview(pose: Picture, turns = 0) {
   }
   function changed() {
     if (
+      collecting !== undefined ||
       !refresh ||
       busy ||
       sent === pose.revision ||
@@ -230,7 +282,8 @@ export function createComponentPreview(pose: Picture, turns = 0) {
     const transfer: Transferable[] = pixels ? [pixels.buffer] : [];
     if ("geometry" in pose) {
       if (sent === -1) {
-        request.geometry = pose.geometry();
+        request.geometry = geometry!;
+        geometry = undefined;
         for (const { points, indices, paint, uv } of request.geometry) {
           transfer.push(points.buffer, indices.buffer);
           if (paint) transfer.push(paint.data.buffer);
@@ -250,7 +303,7 @@ export function createComponentPreview(pose: Picture, turns = 0) {
     sent = pose.revision;
     // At 60 Hz the next pose is due two frames later, with room for jitter.
     next = performance.now() + 25;
-    worker.postMessage(request, transfer);
+    worker.postMessage({ ...request, selection }, transfer);
     pixels = undefined;
   }
   return {
@@ -265,23 +318,45 @@ export function createComponentPreview(pose: Picture, turns = 0) {
         context = surface.getContext("2d", { willReadFrequently: true });
         if (!context) return;
         try {
-          worker = new Worker(
-            new URL("./component-preview.worker.ts", import.meta.url),
-            { type: "module" },
-          );
+          const spare = prepared.get(scene);
+          worker = spare && !spare.onmessage ? spare : newWorker();
         } catch {
           dispose();
           return;
         }
+        if ("geometry" in pose) {
+          // Let the window paint first. Copy between pieces so even a
+          // detailed machine does not consume one long opening frame.
+          const parts = pose.geometry();
+          geometry = [];
+          const collect = () => {
+            const until = performance.now() + 1;
+            do {
+              const part = parts.next();
+              if (part.done) {
+                collecting = undefined;
+                changed();
+                return;
+              }
+              geometry!.push(part.value);
+            } while (performance.now() < until);
+            collecting = requestAnimationFrame(collect);
+          };
+          collecting = requestAnimationFrame(collect);
+        }
         worker.onerror = worker.onmessageerror = () => {
+          if (worker === prepared.get(scene)) prepared.delete(scene);
           const wake = refresh;
           dispose();
           wake?.();
         };
         worker.onmessage = ({
-          data,
-        }: MessageEvent<Uint8ClampedArray<ArrayBuffer>>) => {
-          if (!context) return;
+          data: { selection: reply, pixels: data },
+        }: MessageEvent<{
+          selection: number;
+          pixels: Uint8ClampedArray<ArrayBuffer>;
+        }>) => {
+          if (!context || reply !== selection) return;
           pixels = data;
           context.putImageData(new ImageData(data, width, height), 0, 0);
           busy = false;

@@ -1,3 +1,5 @@
+import { sharedPane } from "./surface-damage-smoke";
+import type { visitorRoomsSmoke } from "./visitor-rooms-smoke";
 import { SHIP_ROLES } from "../packages/sim/src/passenger-admission";
 /**
  * Visibility leak smoke (wiki `Architecture/Visibility and Interest Management`, hard rules 2 and
@@ -74,6 +76,15 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
     "shipId",
   ],
   visibleShipSystemEffects: ["power", "shipId"],
+  visibleSurfaceDamage: [
+    "deckId",
+    "id",
+    "marks",
+    "panes",
+    "roomId",
+    "shipId",
+    "side",
+  ],
   visibleShipWounds: ["shipId", "wounds"],
   nearShipWounds: ["shipId", "wounds"],
   nearMissiles: MISSILE_COLUMNS,
@@ -242,6 +253,8 @@ const PRIVATE_TABLES = [
   "ship_power_meter",
   "ship_ping_charge",
   "room_fire",
+  "surface_damage",
+  "hull_marks_shown",
   "fire_spray",
   "ship_instruments",
   "ship_reactor_start",
@@ -700,7 +713,7 @@ export async function visibilityLeakSmoke(options: {
       ...{ kind: "type", x: localX, y: localY, heightM: 1 },
     });
     await chat("say", "nearby");
-    await chat("ship", "aboard");
+    await chat("ship", "aboard {skill:brace}");
     await chat("radio", "calling");
     await wait(
       () => [...spy.db.ownChat.iter()].some((r) => r.channel === "radio"),
@@ -734,7 +747,7 @@ export async function visibilityLeakSmoke(options: {
       body: "",
       replyTo: "",
     });
-    await chat("radio", "ignored");
+    await chat("radio", "ignored {skill:brace}");
     await chat(
       "whisper",
       "ignored",
@@ -744,7 +757,14 @@ export async function visibilityLeakSmoke(options: {
       () => [...spy.db.ownChat.iter()].some((r) => r.channel === "system"),
       "ignore set",
     );
-    assert(![...spy.db.ownChat.iter()].some((r) => r.body === "ignored"));
+    assert(
+      ![...spy.db.ownChat.iter()].some((r) => r.body.startsWith("ignored")),
+    );
+    assert.equal(
+      spy.db.ownChatLinks.count(),
+      0n,
+      "private and ignored links stay private",
+    );
     // A private attack report predates login. The observer is subscribed to
     // every view. Removing ownership must end delivery even with the report left.
     const write = (query: string) =>
@@ -1381,9 +1401,9 @@ export async function visitorRepairSmoke(
   host: DbConnection,
   spy: DbConnection,
   shipId: string,
-  write: (statement: string) => void,
-  wait: (check: () => boolean, label: string) => Promise<void>,
+  fixture: Parameters<typeof visitorRoomsSmoke>[0],
 ) {
+  const { write, wait } = fixture;
   const actor = [...spy.db.ownCharacters.iter()][0]!;
   const deckId = [...spy.db.ownConstructionLocation.iter()][0]!.deckId;
   const marker = "private-equipment-" + crypto.randomUUID();
@@ -1456,6 +1476,7 @@ export async function visitorRepairSmoke(
   await wait(() => !helm() && guns(), "gunner loses helm and reads guns");
   await rights(SHIP_ROLES.Guest);
   await wait(() => !helm() && !guns(), "guest loses both");
+  const afterLeaving = await sharedPane(host, spy, fixture);
   const grant = pass();
   await host.reducers.revokeShipPassenger({
     grantId: grant.id,
@@ -1469,6 +1490,7 @@ export async function visitorRepairSmoke(
       ) && !rows().length,
     "leave ends room and cut access",
   );
+  await afterLeaving();
   write(
     `UPDATE ship_service_route SET revision = 2 WHERE key = '${shipId}/${marker}'`,
   );

@@ -1,3 +1,4 @@
+import { rebindSurfaces } from "./surface-damage";
 import { fitFirstCrate } from "./first-cargo";
 import { ammoStore, ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
 import {
@@ -207,6 +208,7 @@ export const UPGRADE_REBUILT_SHIP_TABLES = [
   ["constructionFlightDirty", "shipId"],
   ["constructionFlightDamageEvent", "shipId"],
   ["shipComponentDamage", "shipId"],
+  ["surfaceDamage", "shipId"],
   ["shipVoxelDamage", "shipId"],
   ["shipWound", "shipId"],
   ["handRepair", "shipId"],
@@ -248,6 +250,7 @@ export const UPGRADE_REBUILT_SHIP_TABLES = [
 
 /** Of those above, damage: an upgrade is no free repair, so it stays (`partsWithSomething`). */
 const DAMAGE_TABLES = new Set<string>([
+  "surfaceDamage",
   "shipComponentDamage",
   "shipVoxelDamage",
   "shipWound",
@@ -282,6 +285,7 @@ export const UPGRADE_REFUSED_SHIP_TABLES = [
 
 /** Per-ship rows the upgrade leaves untouched (the ship id and pose are kept). */
 export const UPGRADE_KEPT_SHIP_TABLES = [
+  "hullMarksShown",
   // The carrier keeps the load through the upgrade.
   "crewCarry",
   "crewCarryStep",
@@ -1777,6 +1781,15 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
     binding.lifecycle !== "active"
   )
     fail("Reinstalled ship drifted from the target pin");
+  rebindSurfaces(
+    ctx,
+    S,
+    plan.sourcePrefab,
+    prefabComponentCatalogFor(plan.summary.source.catalogRevision),
+    false,
+    (row, action) =>
+      archiveRow(ctx.db, op, sequence, "surfaceDamage", action, row),
+  );
   if (plan.edits && actor) {
     publishExterior(ctx, S, plan.edits.design);
     ctx.db.shipBuild.insert({

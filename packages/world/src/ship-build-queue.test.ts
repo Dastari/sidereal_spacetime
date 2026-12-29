@@ -1,3 +1,6 @@
+import { withEconomyFactors } from "@sidereal/content/economy-factors";
+import { hullHit, deckHits } from "./surface-damage";
+import { deriveInterior } from "@sidereal/content/ship-prefab";
 import {
   designLineNodes,
   designLines,
@@ -2555,3 +2558,123 @@ it("puts in a finished machine that comes while the drones wait, and says the re
     ctx.db.character.id.update(where);
   });
 }, 120_000);
+
+it("offers a marked hull at the yard and spends the reserved kit when the drone finishes", () => {
+  operator((ctx) => {
+    withEconomyFactors({ "setting:battle-marks:enabled": { price: 2 } }, () =>
+      hullHit(ctx, S, [2, 0], "kinetic", [1, 0]),
+    );
+    keepFreight(
+      ctx,
+      ctx.db.character.id.find(me)!,
+      STATION,
+      "patch-kit",
+      "common",
+      1,
+      Infinity,
+    );
+  });
+  const before = freightQty("patch-kit");
+  expect(
+    world.harness.withReducerTx(session.auth, ownRepairOffer)[0],
+  ).toMatchObject({ repairs: 1, possible: 1 });
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipRepairQueue(ctx, {
+      shipId: S,
+      operationId: "surface-queue",
+    }),
+  );
+  const q = db().shipBuildQueue.shipId.find(S)!;
+  expect(q.status).toBe("active");
+  expect(JSON.parse(q.stepsJson)[0].materialBill).toEqual({ "patch-kit": 1 });
+  expect(db().surfaceDamage.count()).toBe(1n);
+  advanceTo(q.stepFinishesMicros + 1n);
+  operator((ctx) =>
+    worldModule.wakeShipBuildQueue(ctx, {
+      wake: ctx.db.shipBuildWake.shipId.find(S)!,
+    }),
+  );
+  expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+  expect(db().surfaceDamage.count()).toBe(0n);
+  expect(freightQty("patch-kit")).toBe(before - 1);
+}, 120_000);
+
+it("yard drones wait for a crate in the pane and finish the same job when it moves", () => {
+  const deckId = db().gameShipAccess.shipId.find(S).deckId;
+  const { doc, catalog } = shipPrefabBinding(db(), S)!;
+  const walls = deriveInterior(doc, 0, catalog).partitions;
+  const i = walls.findIndex(
+    (w) => w.type === "window" && w.rooms.every(Boolean),
+  );
+  const { a, b } = walls[i];
+  const x = (a[0] + b[0]) / 2,
+    y = (a[1] + b[1]) / 2;
+  world.harness.withReducerTx(session.auth, (ctx) => {
+    const actor = { ...ctx.db.character.id.find(me)!, shipId: S };
+    const hit = {
+      kind: "glass" as const,
+      targetId: "wall-" + i,
+      point: prefabToShipMetres(doc)([x, y]),
+      normal: [1, 0, 0] as [number, number, number],
+      distanceM: 1,
+    };
+    withEconomyFactors({ "setting:battle-marks:enabled": { price: 2 } }, () =>
+      deckHits(ctx, actor, deckId, "compact-pistol", [hit, hit, hit], 0, false),
+    );
+  });
+  operator((ctx) =>
+    keepFreight(
+      ctx,
+      ctx.db.character.id.find(me)!,
+      STATION,
+      "glass",
+      "common",
+      1,
+      Infinity,
+    ),
+  );
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipRepairQueue(ctx, {
+      shipId: S,
+      operationId: "replace-pane",
+    }),
+  );
+  const queue = () => db().shipBuildQueue.shipId.find(S);
+  expect(JSON.parse(queue().stepsJson)[0].materialBill).toEqual({ glass: 1 });
+  operator((ctx) =>
+    ctx.db.shipCargoContainer.insert({
+      id: "blocking-crate",
+      shipId: S,
+      deckId,
+      x: x - 0.5,
+      y: y - 0.5,
+      sizeClass: "cargo-crate-tall",
+      quarterTurns: 0,
+      baseZM: 0,
+      label: "Box",
+      revision: 1n,
+      updatedMicros: 0n,
+    }),
+  );
+  const wake = () => {
+    advanceTo(queue().stepFinishesMicros + 20_000_000n);
+    operator((ctx) =>
+      worldModule.wakeShipBuildQueue(ctx, {
+        wake: ctx.db.shipBuildWake.shipId.find(S)!,
+      }),
+    );
+  };
+  wake();
+  expect(queue()).toMatchObject({
+    currentStep: 0,
+    status: "paused_occupied",
+    statusReason: expect.stringMatching(/in the way/),
+  });
+  expect(db().surfaceDamage.count()).toBe(1n);
+  operator((ctx) => ctx.db.shipCargoContainer.id.delete("blocking-crate"));
+  wake();
+  expect(queue().status).toBe("active");
+  wake();
+  expect(queue()).toBeNull();
+  expect(db().surfaceDamage.count()).toBe(0n);
+}, 120000);

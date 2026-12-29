@@ -131,7 +131,10 @@ export const wholeSize = (
 /** What stands beside the ring at the top left: a sign, words, and how much is left. */
 export interface Reading {
   readonly icon: KitIcon;
+  readonly color?: string;
   readonly text: string;
+  /** Short warning instead of the bar, leaving room for the figure and flow arrow. */
+  readonly warning?: string;
   readonly part?: number;
   /** What is used up piece by piece: a pale bar in pieces, so it is never taken for the air. */
   readonly pieces?: boolean;
@@ -140,17 +143,19 @@ export interface Reading {
 export interface Own extends Pick<RingGaugeState, "part" | "sign" | "faces"> {
   readonly text: string;
 }
-const RING = 58,
-  PIECES = 6;
+const PIECES = 6;
 export function instruments(p: Play, own: Own, readings: readonly Reading[]) {
   const { ui, state } = p,
     a = room(ui),
     right = a.x + a.w,
     width = Math.min(252, a.w - signsWidth(a)),
-    x = a.x + RING + 6,
-    step = (width - RING - 6) / readings.length,
-    /** Three of them on a narrow phone: the sign stands over its figure. */
-    over = step < 58,
+    tight = readings.length >= 4 && width < 210,
+    ring = tight ? (width < 174 ? 40 : 44) : 58,
+    x = a.x + ring + (tight ? 0 : 6),
+    step = (a.x + width - x) / readings.length,
+    /** On a narrow phone: the sign stands over its figure. */
+    over =
+      step < 58 || readings.some((r) => textWidth(ui, r.text, 12) > step - 30),
     beside = over ? 0 : 23,
     /** Quiet while it is well, as on the wide screen. */
     tone = (part = 1) =>
@@ -160,30 +165,43 @@ export function instruments(p: Play, own: Own, readings: readonly Reading[]) {
   const color = healthColor(own.part),
     gauge = drawRingGauge(
       ui,
-      { x: a.x - 3, y: a.y - 4, w: RING, h: RING },
+      { x: a.x - 3, y: a.y - 4 + (58 - ring) / 2, w: ring, h: ring },
       { ...own, color },
     );
   drawText(ui, own.text, gauge.x, gauge.y - 10, {
-    ...{ size: 17, align: "center", width: 2 * gauge.radius - 2, least: 12 },
+    ...{
+      size: 17,
+      align: "center",
+      width: Math.max(22, 2 * gauge.radius - 2),
+      least: 11,
+    },
     color: own.part !== undefined && own.part <= 0.5 ? color : palette.text,
   });
   // All in one size, the largest in which each of them fits.
   let size = 16;
   while (
-    size > 12 &&
+    size > (tight ? 11 : 12) &&
     readings.some(({ text }) => textWidth(ui, text, size) > step - 7 - beside)
   )
     size--;
-  readings.forEach(({ icon, text, part, pieces }, i) => {
+  readings.forEach(({ icon, text, part, pieces, color, warning }, i) => {
     const at = x + i * step,
-      mark = tone(part);
+      mark = color ?? tone(part);
     drawIcon(ui, rect(at, a.y + (over ? -2 : 9), over ? 15 : 18), icon, {
       color: mark,
     });
     drawText(ui, text, at + beside, a.y + (over ? 14 : 9) + (16 - size) / 2, {
-      ...{ size, width: step - (over ? 3 : 5) - beside },
+      ...{ size, width: step - (tight ? 0 : over ? 3 : 5) - beside, least: 11 },
       color: mark === palette.muted ? palette.text : mark,
     });
+    if (warning) {
+      drawText(ui, warning, at, a.y + 30, {
+        size: 11,
+        color: mark,
+        width: step - 3,
+      });
+      return;
+    }
     if (part === undefined || !Number.isFinite(part)) return;
     const c = ui.ctx,
       long = step - 14;

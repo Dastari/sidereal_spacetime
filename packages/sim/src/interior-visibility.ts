@@ -717,7 +717,10 @@ export function portalSight(
   portal: VisibilityPortal,
   openDoorIds: ReadonlySet<string>,
 ): PortalSight {
-  if (portal.kind === "glazed") return portal.glass ? "glass" : "open";
+  if (portal.kind === "glazed")
+    return portal.glass && !openDoorIds.has("pane:" + portal.id)
+      ? "glass"
+      : "open";
   if (
     !portal.opaqueWhenClosed ||
     openDoorIds.has(portal.id) ||

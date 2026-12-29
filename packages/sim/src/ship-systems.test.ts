@@ -460,9 +460,9 @@ describe("budgets and rules", () => {
     expect(codes(compileShipSystems(input(without(f, "core"))))).toContain(
       "no-computer-core",
     );
-    expect(codes(compileShipSystems(input(without(f, "capacitor"))))).toContain(
-      "capacitor-too-small",
-    );
+    expect(
+      codes(compileShipSystems(input(without(f, "capacitor")))),
+    ).not.toContain("capacitor-too-small");
     expect(
       codes(compileShipSystems(input(without(f, "shield-emitter.lg")))),
     ).toContain("shield-without-emitter");

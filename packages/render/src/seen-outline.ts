@@ -78,7 +78,9 @@ export function createSeenOutline(scene: Scene) {
   }
   const drawn = () => {
     const seen = [...watched].filter(
-        ([, { points }]) => !points.length || points.some(({ shows }) => shows),
+        ([, { points, next }]) =>
+          !points.length ||
+          (next >= points.length && points.some(({ shows }) => shows)),
       ),
       before = new Set(
         seen.flatMap(([, { points }]) =>
@@ -99,7 +101,7 @@ export function createSeenOutline(scene: Scene) {
   return {
     preview: outline.preview,
     /** The meshes of each thing; the same list while a thing stays the same. */
-    select(things: readonly (readonly Mesh[])[]) {
+    select(things: readonly (readonly Mesh[])[], paced = false) {
       const next = new Map<
         readonly Mesh[],
         { points: Watched[]; next: number }
@@ -109,7 +111,15 @@ export function createSeenOutline(scene: Scene) {
         let known = watched.get(meshes);
         if (!known) {
           known = { points: pointsOf(meshes), next: 0 };
-          known.points.forEach(look);
+          // A large machine can touch several cold triangle indexes. Use the
+          // normal two rays per frame, withholding the line until every point
+          // has been checked. An incomplete sample is not a hidden object.
+          if (paced)
+            known.next = -1; // Leave the opening frame to the window.
+          else {
+            known.points.forEach(look);
+            known.next = known.points.length;
+          }
         }
         next.set(meshes, known);
       }
@@ -120,19 +130,31 @@ export function createSeenOutline(scene: Scene) {
     update() {
       if (!watched.size) return;
       let changed = false;
-      for (const state of watched.values())
+      for (const state of watched.values()) {
+        if (state.next < 0) {
+          state.next = 0;
+          continue;
+        }
         for (let i = 0; i < Math.min(EACH_FRAME, state.points.length); i++) {
           const point = state.points[state.next++ % state.points.length]!,
             was = point.before;
           look(point);
-          changed ||= was !== point.before;
+          changed ||=
+            state.next === state.points.length ||
+            (state.next > state.points.length && was !== point.before);
         }
+      }
       if (changed) drawn();
     },
     /** Nothing of it shows. */
-    hidden: (meshes: readonly Mesh[]) =>
-      !!watched.get(meshes)?.points.length &&
-      !watched.get(meshes)!.points.some(({ shows }) => shows),
+    hidden(meshes: readonly Mesh[]) {
+      const state = watched.get(meshes);
+      return (
+        !!state?.points.length &&
+        state.next >= state.points.length &&
+        !state.points.some(({ shows }) => shows)
+      );
+    },
     dispose() {
       watched.clear();
       outline.dispose();

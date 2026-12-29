@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./surface-damage": "./src/surface-damage.ts",
     "./autopilot": "./src/autopilot.ts",
     "./steps": "./src/steps.ts",
     "./carry-load": "./src/carry-load.ts",
