@@ -1396,6 +1396,7 @@ export async function visitorRepairSmoke(
       expectedRevision: g.revision,
       rights,
       oneVisit: true,
+      endWithOwner: false,
       operationId: crypto.randomUUID(),
     });
     await wait(

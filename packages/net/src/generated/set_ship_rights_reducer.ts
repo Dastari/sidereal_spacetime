@@ -17,5 +17,6 @@ export default {
   expectedRevision: __t.u64(),
   rights: __t.u8(),
   oneVisit: __t.bool(),
+  endWithOwner: __t.bool(),
   operationId: __t.string(),
 };

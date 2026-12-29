@@ -168,6 +168,7 @@ function issuePass(
   args: Parameters<typeof grantShipPassenger>[1] & {
     rights?: number;
     oneVisit?: boolean;
+    endWithOwner?: boolean;
   },
   op: ReturnType<typeof operation>,
 ) {
@@ -230,6 +231,7 @@ function issuePass(
     instanceRevision: i.revision,
     rights: args.rights ?? 0,
     oneVisit: args.oneVisit ?? false,
+    endWithOwner: args.endWithOwner ?? false,
     accepted: false,
     expiresMicros: args.rights
       ? 0xffffffffffffffffn
@@ -259,10 +261,13 @@ export function setShipRights(
     expectedRevision: bigint;
     rights: number;
     oneVisit: boolean;
+    endWithOwner: boolean;
     operationId: string;
   },
 ) {
   requireGame(ctx);
+  if (args.endWithOwner && !args.oneVisit)
+    throw new SenderError("Only a visit can end at sign-out");
   if (!validShipRights(args.rights))
     throw new SenderError("Choose boarding and valid ship rights");
   const op = operation(ctx, args.operationId, {
@@ -273,6 +278,7 @@ export function setShipRights(
     expectedRevision: args.expectedRevision,
     rights: args.rights,
     oneVisit: args.oneVisit,
+    endWithOwner: args.endWithOwner,
     operationId: args.operationId,
   });
   if (op.old) return;
@@ -325,7 +331,12 @@ export function setShipRights(
     !ctx.db.character.id.find(g.granteeId)?.owner.isEqual(g.granteeOwner)
   )
     throw new SenderError("Current passenger invitation required");
-  if (g.rights === args.rights && g.oneVisit === args.oneVisit) return;
+  if (
+    g.rights === args.rights &&
+    g.oneVisit === args.oneVisit &&
+    g.endWithOwner === args.endWithOwner
+  )
+    return;
   const revision = g.revision + 1n;
   const visit = ctx.db.constructionPassengerVisit.characterId.find(g.granteeId);
   const aboard =
@@ -344,6 +355,7 @@ export function setShipRights(
         ...g,
         rights: args.rights,
         oneVisit: args.oneVisit,
+        endWithOwner: args.endWithOwner,
         revision,
       });
       recover(ctx, visit);
@@ -360,6 +372,7 @@ export function setShipRights(
     ...g,
     rights: args.rights,
     oneVisit: args.oneVisit,
+    endWithOwner: args.endWithOwner,
     accepted: aboard || g.accepted,
     expiresMicros: 0xffffffffffffffffn,
     revision,
@@ -787,6 +800,20 @@ function recover(ctx: Context, v: Visit) {
   // Mutation failures propagate so the reducer transaction rolls back.
   commit();
 }
+/** The last game connection closed. Only explicitly linked visits and
+ * pending offers end here. A standing pass survives both sign-outs. */
+export function endOwnerVisits(ctx: Context) {
+  for (const g of [
+    ...ctx.db.constructionPassengerGrant.by_owner.filter(ctx.sender),
+  ]) {
+    if (g.endWithOwner && g.oneVisit) withdrawPass(ctx, g);
+  }
+}
+function withdrawPass(ctx: Context, g: { id: string; granteeId: string }) {
+  ctx.db.constructionPassengerGrant.id.delete(g.id);
+  const v = ctx.db.constructionPassengerVisit.characterId.find(g.granteeId);
+  if (v?.grantId === g.id) recover(ctx, v);
+}
 export function revokeShipPassenger(
   ctx: Context,
   args: { grantId: string; expectedRevision: bigint; operationId: string },
@@ -808,9 +835,7 @@ export function revokeShipPassenger(
     throw new SenderError(
       "Current owned passenger admission revision required",
     );
-  ctx.db.constructionPassengerGrant.id.delete(g.id);
-  const v = ctx.db.constructionPassengerVisit.characterId.find(g.granteeId);
-  if (v?.grantId === g.id) recover(ctx, v);
+  withdrawPass(ctx, g);
   receipt(ctx, op, g.id, g.revision + 1n);
 }
 /** Four times a second. Recover at most eight bodies at once. Revocation denies access immediately even when recovery is blocked. */

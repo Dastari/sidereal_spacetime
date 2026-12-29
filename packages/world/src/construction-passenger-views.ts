@@ -156,6 +156,7 @@ export const passengerGrantProjection = t.row("PassengerAdmission", {
   issuedByYou: t.bool(),
   rights: t.u8(),
   oneVisit: t.bool(),
+  endWithOwner: t.bool(),
   accepted: t.bool(),
   person: t.string(),
   shipName: t.string(),
@@ -241,6 +242,7 @@ export function ownPassengerGrants(ctx: Context) {
         shipName: ship.name,
         rights: g.rights ?? 0,
         oneVisit: !!g.oneVisit,
+        endWithOwner: !!g.endWithOwner,
         accepted: !!g.accepted,
         duty: !aboard
           ? ""

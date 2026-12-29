@@ -1552,6 +1552,7 @@ export const ConstructionPassengerGrant = __t.object("ConstructionPassengerGrant
   rights: __t.u8(),
   oneVisit: __t.bool(),
   accepted: __t.bool(),
+  endWithOwner: __t.bool(),
 });
 export type ConstructionPassengerGrant = __Infer<typeof ConstructionPassengerGrant>;
 
@@ -4732,6 +4733,7 @@ export const PassengerAdmission = __t.object("PassengerAdmission", {
   issuedByYou: __t.bool(),
   rights: __t.u8(),
   oneVisit: __t.bool(),
+  endWithOwner: __t.bool(),
   accepted: __t.bool(),
   person: __t.string(),
   shipName: __t.string(),

@@ -6,7 +6,8 @@ import {
 } from "@sidereal/sim/supercruise";
 import { straightCruise } from "@sidereal/sim/ifcs";
 import { MAX_SPACE_COORDINATE_METERS } from "@sidereal/sim/spatial-cells";
-import { activeCharacterFor } from "./active-character";
+import { activeCharacterFor, activeCharacterIdFor } from "./active-character";
+import { SHIP_RIGHT } from "@sidereal/sim/passenger-admission";
 import { characterPlace } from "./character-place-tables";
 import { characterSight } from "./character-sight-tables";
 import { characterCargoReach } from "./character-cargo-reach-tables";
@@ -1855,13 +1856,21 @@ export const ownStations = db.view(
   (ctx) => {
     if (!auth.canReadGame(ctx)) return [];
     const ships = [...ctx.db.ship.by_owner.filter(ctx.sender)].map((s) => s.id);
-    const a = activeCharacterFor(ctx.db, ctx.sender);
+    // Keep this view independent of every step an owner or ordinary guest
+    // takes. Only a pilot pass needs the full admission and pose check.
+    const id = activeCharacterIdFor(ctx.db, ctx.sender);
+    const visit = id && ctx.db.constructionPassengerVisit.characterId.find(id);
+    const grant =
+      visit && ctx.db.constructionPassengerGrant.id.find(visit.grantId);
     if (
-      a?.connected &&
-      !ships.includes(a.shipId) &&
-      mayAboard(ctx, a.id, a.shipId, "fly")
+      id &&
+      visit &&
+      grant &&
+      grant.rights & SHIP_RIGHT.fly &&
+      !ships.includes(visit.shipId) &&
+      mayAboard(ctx, id, visit.shipId, "fly")
     )
-      ships.push(a.shipId);
+      ships.push(visit.shipId);
     return ships.flatMap((id) => {
       const seat = ctx.db.station.shipId.find(id);
       return seat ? [seat] : [];
@@ -1939,6 +1948,7 @@ function leaveGame(ctx: StepContext, logout: boolean) {
   trials.dropDraftFlight(ctx);
   inputControl.disconnectInputControl(ctx);
   if (lastDisconnected(ctx, logout)) {
+    passengers.endOwnerVisits(ctx);
     const actor = activeCharacterFor(ctx.db, ctx.sender);
     if (actor?.connected) shipBuildQueueOps.pauseHandWork(ctx, actor);
     trades.leaveTrade(ctx);
@@ -5941,6 +5951,7 @@ export const setShipRights = db.reducer(
     expectedRevision: t.u64(),
     rights: t.u8(),
     oneVisit: t.bool(),
+    endWithOwner: t.bool(),
     operationId: t.string(),
   },
   passengers.setShipRights,

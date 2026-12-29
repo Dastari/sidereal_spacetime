@@ -98,6 +98,7 @@ function fixture(prefab: any = prefabById("fed.s.wren")!) {
     input: "characterId",
     shipTransit: "shipId",
     constructionPassengerVisit: "characterId",
+    constructionPassengerGrant: "id",
     characterTalent: "key",
     characterSkill: "key",
   };
@@ -449,7 +450,9 @@ test("owner/current admitted crew only; revocation, unaccepted passengers and st
   expect(ownShipPower(f.ctx)[0]!.signalEm).toBeGreaterThan(0);
   expect(ownShipPowerDevices(f.ctx).length).toBeGreaterThan(0);
   f.db.character.insert({ id: "guest", owner: GUEST, shipId: "ship" });
+  f.db.constructionPassengerGrant.insert({ id: "pass", rights: 0 });
   f.db.constructionPassengerVisit.insert({
+    grantId: "pass",
     characterId: "guest",
     shipId: "ship",
   });

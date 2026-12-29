@@ -24,6 +24,7 @@ export const constructionPassengerGrant = table(
     rights: t.u8().default(0),
     oneVisit: t.bool().default(false),
     accepted: t.bool().default(false),
+    endWithOwner: t.bool().default(false),
   },
 );
 export const constructionPassengerVisit = table(

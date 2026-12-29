@@ -730,6 +730,7 @@ test("only the owner delegates, each right stands alone, and a revoked pilot sto
         expectedRevision: pass.revision,
         rights,
         oneVisit: true,
+        endWithOwner: false,
         operationId: "rights-" + pass.revision,
       }),
     );
@@ -921,3 +922,39 @@ test("only the owner delegates, each right stands alone, and a revoked pilot sto
     ...db.constructionPassengerGrant.by_ship.filter(shipId),
   ]).toHaveLength(0);
 });
+
+test.each([false, true])(
+  "last owner sign-out respects the visit setting endWithOwner=%s",
+  (endWithOwner) => {
+    const { db, w, owner, guest, shipId, theirs, run } = guestAboard();
+    const [pass] = db.constructionPassengerGrant.by_grantee.filter(
+      guest.identity,
+    );
+    const id = theirs.characterId;
+    expect(
+      run(owner.auth, (ctx) =>
+        worldModule.setShipRights(ctx, {
+          shipId,
+          granteeId: id,
+          grantId: pass.id,
+          expectedRevision: pass.revision,
+          rights: SHIP_ROLES.Pilot,
+          oneVisit: true,
+          endWithOwner,
+          operationId: "linked-visit",
+        }),
+      ),
+    ).toBe("");
+    const canFly = () =>
+      mayAboard(w.harness.viewContext(guest.auth), id, shipId, "fly");
+    expect(canFly()).toBe(true);
+    expect(run(owner.auth, (ctx) => worldModule.signOutGame(ctx, {}))).toBe("");
+    expect(canFly()).toBe(!endWithOwner);
+    expect(!!db.constructionPassengerGrant.id.find(pass.id)).toBe(
+      !endWithOwner,
+    );
+    expect(db.character.id.find(id).shipId).toBe(
+      endWithOwner ? theirs.shipId : shipId,
+    );
+  },
+);

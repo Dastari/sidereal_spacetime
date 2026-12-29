@@ -818,7 +818,11 @@ describe("a fight", () => {
     w.operator((ctx) => {
       const now = ctx.timestamp.microsSinceUnixEpoch,
         { systemId } = shipMotionOf<ShipMotionRow>(ctx.db, reader.shipId)!;
-      ctx.db.shipOrdnanceOwner.insert({ id, shipId: other.shipId });
+      ctx.db.shipOrdnanceOwner.insert({
+        id,
+        shipId: other.shipId,
+        operator: "",
+      });
       ctx.db.shipMissileDue.insert({
         ...{ id, systemId, shipId: other.shipId, mountId: "pod" },
         ...{ sequence: 7n, component: "pod", variant: "standard" },

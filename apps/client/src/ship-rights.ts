@@ -40,6 +40,7 @@ type Choice = Person & {
   shipId: string;
   rights: number;
   oneVisit: boolean;
+  endWithOwner: boolean;
   pass?: Pass;
 };
 
@@ -93,6 +94,7 @@ export function openShipRights(
       shipId: pass?.shipId ?? shipId,
       rights: pass?.rights || SHIP_ROLES.Guest,
       oneVisit: pass?.rights ? pass.oneVisit : true,
+      endWithOwner: !!pass?.endWithOwner,
     };
   };
   async function send(run: () => Promise<unknown>) {
@@ -212,6 +214,7 @@ export function openShipRights(
                 grantId: g.id,
                 expectedRevision: g.revision,
                 oneVisit: g.oneVisit,
+                endWithOwner: g.endWithOwner,
                 rights: g.rights & ~SHIP_RIGHT.fly,
                 operationId: createOperationId(),
               }),
@@ -252,6 +255,7 @@ export function openShipRights(
               grantId: g?.id ?? "",
               expectedRevision: g?.revision ?? 0n,
               oneVisit: p.oneVisit,
+              endWithOwner: p.oneVisit && p.endWithOwner,
               rights: p.rights,
               operationId: createOperationId(),
             }),
@@ -277,6 +281,21 @@ export function openShipRights(
       if (p.rights & SHIP_RIGHT.sell)
         note("Sales pay the seller. Use lasting access to sell ashore.");
 
+      if (p.oneVisit)
+        rows.push({
+          kind: "switch",
+          id: "rights-end-with-owner",
+          label: "End when I sign out",
+          description: p.endWithOwner
+            ? "Returns them to their own ship."
+            : "They can finish the trip without you.",
+          on: p.endWithOwner,
+          disabled: pending,
+          change: (on) => {
+            p.endWithOwner = on;
+            invalidate();
+          },
+        });
       if (!p.id.startsWith("chat:"))
         button(
           "friend",
@@ -309,7 +328,13 @@ export function openShipRights(
         heading(nameText(g.shipName));
         note(roleOf(g.rights));
         note(summary(g.rights));
-        note(g.oneVisit ? "For this visit" : "Until taken back");
+        note(
+          g.endWithOwner
+            ? "Until you leave or the owner signs out"
+            : g.oneVisit
+              ? "For this visit"
+              : "Until taken back",
+        );
         if (g.id === visit?.grantId) {
           watch(g);
           if (g.rights & (SHIP_RIGHT.guns | SHIP_RIGHT.mine))

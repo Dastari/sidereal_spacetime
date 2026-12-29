@@ -207,6 +207,7 @@ export function setStationGuest(
     db.constructionPassengerGrant.insert({
       rights: 0,
       oneVisit: false,
+      endWithOwner: false,
       accepted: false,
       ...{ id: ctx.newUuidV4().toString(), ...people },
       deckId: instance.spawnDeckId,

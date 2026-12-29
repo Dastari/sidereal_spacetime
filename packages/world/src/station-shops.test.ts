@@ -985,6 +985,7 @@ describe("station shops", () => {
           granteeOwner: owner,
           accepted: true,
           oneVisit: false,
+          endWithOwner: false,
           instanceRevision: 1n,
           expiresMicros: MINUTE * 2n,
           rights: SHIP_RIGHT.board | SHIP_RIGHT.cargo,
