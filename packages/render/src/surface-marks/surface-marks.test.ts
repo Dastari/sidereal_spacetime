@@ -231,14 +231,14 @@ describe("the pieces that carry marks", () => {
         ...{ id: "a", node, at: [0.5, 0, 0], normal: [1, 0, 0] },
         ...{ radiusM: 0.1, reachM: 0.2 },
       };
-    expect(pieces.step()).toBe(false);
+    expect(pieces.step(true)).toBe(false);
     pieces.show([mark], []);
     expect(cut().map(({ parent }) => parent)).toEqual([walls[0]]);
     expect(asked.get(cut()[0]!.subMeshes[0]!)?.marks).toBe(true);
     for (const { subMeshes } of walls)
       expect(asked.get(subMeshes[0]!)?.marks).toBeFalsy();
     walls[0]!.isVisible = false;
-    pieces.step();
+    pieces.step(true);
     expect(cut()[0]!.isVisible).toBe(false);
     pieces.show([], []);
     expect(cut()).toEqual([]);

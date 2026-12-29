@@ -424,8 +424,6 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
       mesh.material = paint;
       mesh.parent = station;
     }
-    await marks.load();
-    marks.update();
     const defines = async () => {
         const texts: string[] = [];
         scene.incrementRenderId();
@@ -456,6 +454,12 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
     ]);
     marks.panes.update(1000);
     expect(marks.panes.meshes).toHaveLength(1);
+    // The glass is gone at once, the marks wait for their pictures.
+    const early = await defines();
+    expect(early).toHaveLength(2);
+    expect(early[1]).toMatch(/#define SURFACE_PANES/);
+    await marks.load();
+    marks.update();
     const before = harness.failures.length,
       [plain, pane, ...cut] = await defines();
     await compileScene(scene);

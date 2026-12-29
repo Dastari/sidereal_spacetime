@@ -328,9 +328,9 @@ export function createMarkedPieces(
       panes = broken;
       lookAtAll();
     },
-    /** Each frame. True when something is drawn otherwise. */
-    step() {
-      rehearse();
+    /** Each frame. True when something is drawn otherwise. `drawable`: the pictures of the marks are there. */
+    step(drawable: boolean) {
+      if (drawable) rehearse();
       for (const piece of pieces.values()) {
         if (piece.of.isDisposed()) continue;
         // The leaf of a door slides under the mark that it was hit with.

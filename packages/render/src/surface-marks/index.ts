@@ -75,6 +75,9 @@ const URLS = {
 export const loadMarks = (size: keyof typeof URLS, stop?: AbortSignal) =>
   loadLayers(URLS[size], size, MARK_LAYERS, stop);
 
+/** So long, in milliseconds, a frame may bring pictures to the graphics card. */
+const FILL_MS = 2;
+
 const seedOf = (id: string) => {
   let h = 2166136261;
   for (let i = 0; i < id.length; i++)
@@ -132,7 +135,7 @@ export function createSurfaceMarks(
     now = 0,
     loaded: Promise<void> | undefined,
     ready = false,
-    /** Brings the next picture to the graphics card, one in each frame. */
+    /** Brings the next pictures to the graphics card, a few in each frame. */
     fill: (() => void) | undefined,
     grid: MarkGrid | undefined,
     /** Until when the picture changes by itself: something cools or fades. */
@@ -152,7 +155,7 @@ export function createSurfaceMarks(
       ["markPanes", PANES_DRAWN * 2],
     ],
     write(block, eye) {
-      const count = ready ? shown.length : 0;
+      const count = shown.length;
       block.updateFloat4("markState", count, now, count && holes.length, 0);
       const out = new Float32Array(FRAMES * 20);
       for (let i = 0; i < count; i++) {
@@ -190,10 +193,10 @@ export function createSurfaceMarks(
   });
   scene.onDisposeObservable.addOnce(() => systems.delete(scene));
   let placed: PlacedMark[] = [];
+  // A broken pane is no glass any more, also before the pictures of the marks are there.
   const carry = () =>
-    ready &&
     pieces.show(
-      placed,
+      ready ? placed : [],
       holes.map(({ pane, frame }) => ({ pane, node: shown[frame]!.node })),
     );
   const places = new WeakMap<TransformNode, Float32Array>();
@@ -206,8 +209,14 @@ export function createSurfaceMarks(
           const atlas = (pictures.atlas = makeAtlas());
           let next = 0;
           fill = () => {
-            const layer = layers[next];
-            if (layer) return putLayer(atlas, next++, size, layer);
+            // At least one: a slow machine draws few frames, and its marks should not come long after the hit.
+            for (
+              const until = performance.now() + FILL_MS;
+              next < layers.length;
+            ) {
+              putLayer(atlas, next, size, layers[next++]!);
+              if (performance.now() > until) return;
+            }
             fill = undefined;
             atlas.name = "mark-pictures";
             ready = true;
@@ -278,7 +287,7 @@ export function createSurfaceMarks(
      * True when the picture changes. */
     update(ms = Date.now()) {
       fill?.();
-      if (!ready) return false;
+      if (!ready && !shown.length) return false;
       const at = seconds(ms);
       // Also when marks came: an old one that has long been cold must not glow again.
       if (
@@ -295,7 +304,7 @@ export function createSurfaceMarks(
         places.set(node, Float32Array.from(m));
         step++;
       }
-      const changed = pieces.step() || step !== told;
+      const changed = pieces.step(ready) || step !== told;
       told = step;
       return changed;
     },
