@@ -412,10 +412,10 @@ export async function createWayfarerLiveView(
           regionPaints: true,
           mergeFurniture: mergePaint,
           deckCoating: mergePaint ? coated : undefined,
+          surfaces,
           assetLighting,
           reuseSources: true,
           transformGeometry: surface,
-          surfaces,
         },
       );
     }
