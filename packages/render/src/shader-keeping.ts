@@ -6,21 +6,28 @@ import type { Material } from "@babylonjs/core/Materials/material";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { createDefineCache, pbrWGSLDefines } from "./shader-defines";
-import { prepareDrawsAhead } from "./webgpu-pipeline-prewarm";
+import {
+  enqueueWebGPUPipelinePrewarm,
+  prepareDrawsAhead,
+} from "./webgpu-pipeline-prewarm";
 
-const later = new WeakMap<Scene, Set<() => readonly AbstractMesh[]>>();
+const later = new WeakMap<
+  Scene,
+  Map<() => readonly AbstractMesh[], "scene" | "jump">
+>();
 /** Small things that show for the first time in the middle of the game: a flame, a wake. Some seconds after
  * the first picture their shaders are built; the meshes may be hidden. Returns what takes them off again. */
 export function buildWhenQuiet(
   scene: Scene,
   meshes: () => readonly AbstractMesh[],
+  use: "scene" | "jump" = "scene",
 ) {
-  const all = later.get(scene) ?? new Set();
-  later.set(scene, all.add(meshes));
+  const all = later.get(scene) ?? new Map();
+  later.set(scene, all.set(meshes, use));
   return () => void all.delete(meshes);
 }
 export const quietMeshes = (scene: Scene) =>
-  [...(later.get(scene) ?? [])].flatMap((meshes) => meshes());
+  [...(later.get(scene)?.keys() ?? [])].flatMap((meshes) => meshes());
 
 /** So often it looks for new ones. */
 const LOOK_MS = 1000;
@@ -28,13 +35,27 @@ const LOOK_MS = 1000;
  * station that is built later, gets its shaders as well. */
 export function createQuietBuild(scene: Scene) {
   const asked = new WeakSet<AbstractMesh>();
-  let next = 0;
-  return (nowMs: number) => {
-    if (nowMs < next) return;
+  const promoted = new WeakSet<AbstractMesh>();
+  let next = 0,
+    near = false;
+  return (nowMs: number, jumpAhead = false) => {
+    const arriving = jumpAhead && !near;
+    near = jumpAhead;
+    if (nowMs < next && !arriving) return;
     next = nowMs + LOOK_MS;
-    const fresh = quietMeshes(scene).filter(
-      (mesh) => !asked.has(mesh) && !mesh.isDisposed(),
-    );
+    const fresh: AbstractMesh[] = [];
+    for (const [meshes, use] of later.get(scene) ?? []) {
+      for (const mesh of meshes()) {
+        if (mesh.isDisposed()) continue;
+        // A jump may become imminent after the quiet group was scheduled.
+        // Promote its individual effects without waiting on unrelated shaders.
+        if (jumpAhead && use === "jump" && !promoted.has(mesh)) {
+          promoted.add(mesh);
+          enqueueWebGPUPipelinePrewarm(scene, mesh, "jump");
+        }
+        if (!asked.has(mesh)) fresh.push(mesh);
+      }
+    }
     if (!fresh.length) return;
     for (const mesh of fresh) asked.add(mesh);
     void prepareDrawsAhead(

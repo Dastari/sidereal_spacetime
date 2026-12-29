@@ -502,6 +502,7 @@ import {
 } from "./jump-gate";
 import { fogHull, type FogHull } from "./environment/fog-stir";
 import type { StarHeard } from "./environment/stellar-sound";
+import { createJumpGlowPreparation } from "./jump-effects";
 import { createJumpPreparation } from "./environment/jump-preparation";
 import { createJumpWaves } from "./environment/jump-wave-pass";
 import { createSensorPings, type SensorPing } from "./sensor-ping";
@@ -1398,7 +1399,9 @@ async function buildWorld(
         quietBuilt = true;
         screenEffects.prepare();
       }
-      quietBuild(nowMs);
+      quietBuild(nowMs, preparedEarly);
+      if (preparedEarly && glowOn() && "sample" in flightEffects)
+        prepareJumpGlow(flightEffects.sample);
     }
     // On a visit, outdoor clothing shaders can wait for the room behind
     // the door. Keep their normal priority during loading and on EVA.
@@ -1815,6 +1818,7 @@ async function buildWorld(
     blurKernelSize: 24,
   });
   glow.intensity = 0.4;
+  const prepareJumpGlow = createJumpGlowPreparation(scene, glow);
   const localGlow = createLocalGlowController(
     glow,
     () => debugFeatures.snapshot().glow,
