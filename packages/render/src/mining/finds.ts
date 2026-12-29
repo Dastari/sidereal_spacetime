@@ -19,6 +19,7 @@ import {
 import { setMeshRole } from "../mesh-roles";
 import { roleSlotMaterial, slotOfMaterialName } from "../prefab-ship/materials";
 import { Shape, type FeelBatch } from "../weapon-feel/batch";
+import { sameLoad, wasSetDown } from "../tractor/way";
 import { chance, oreLook } from "./looks";
 import { loadPieces, type Piece } from "./model";
 
@@ -307,17 +308,20 @@ export function createFinds(
         }
         if (state) state.find = find;
         else {
-          const from = find.find === "ore" ? cutAt(find.x, find.y) : undefined;
+          const known = wasSetDown(find.id),
+            from =
+              find.find === "ore" && !known ? cutAt(find.x, find.y) : undefined;
           // One that was already open when it came into view does not open again.
           shown.set(
             find.id,
             (state = { find, born: time, from, lid: find.open ? 1 : 0 }),
           );
           // One that was cut off just now comes out of the rock.
-          if (find.find === "ore" && !from) copies.arrive(find.id, oreReady);
+          if (find.find === "ore" && !from && !known)
+            copies.arrive(find.id, oreReady);
         }
-        const seed = chance(find.id),
-          other2 = chance(find.id, 7),
+        const seed = chance(sameLoad(find.id)),
+          other2 = chance(sameLoad(find.id), 7),
           way = state.from
             ? smooth(Math.min(1, (time - state.born) / OUT_S))
             : 1,
@@ -386,7 +390,7 @@ export function createFinds(
         let own = crates.get(find.id);
         if (!own) {
           crates.set(find.id, (own = build(find, state.lid > 0)));
-          fades?.arrive(own.root);
+          if (!wasSetDown(find.id)) fades?.arrive(own.root);
           other = true;
         }
         const wasOpen = own.lid !== 0;

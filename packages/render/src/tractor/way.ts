@@ -7,6 +7,12 @@ export interface WayPoint {
   readonly h: number;
   readonly s: number;
 }
+/** A load that the server has set down on the deck of a ship is a new row with this before its old ID. It
+ * is still the same thing: it keeps its shape, and nothing fades out and in again. */
+const SET_DOWN = "floor:";
+export const wasSetDown = (id: string) => id.startsWith(SET_DOWN);
+export const sameLoad = (id: string) =>
+  wasSetDown(id) ? id.slice(SET_DOWN.length) : id;
 export interface WayPlace {
   x: number;
   y: number;

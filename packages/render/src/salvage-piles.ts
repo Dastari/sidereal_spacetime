@@ -1,3 +1,4 @@
+import { sameLoad, wasSetDown } from "./tractor/way";
 import { answersPing } from "./sensor-ping/answers";
 import { appearFades, canAppear } from "./appear-fade";
 import { lateFiles } from "./late-files";
@@ -159,7 +160,7 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
         : Matrix.Translation(pile.x - x, 0, y - pile.y);
       for (const { piece, at, turn, scale } of composeDebris(
         readDebris(pile.debris),
-        pile.id,
+        sameLoad(pile.id),
         (id) => pieces!.get(id)!.reduce((n, s) => n + s.indices.length / 3, 0),
       )) {
         const world = Matrix.Compose(
@@ -462,7 +463,12 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
               moving: false,
               born: performance.now(),
               fading:
-                !!fades && !fades.still && !local && !find && !atOnce.has(id),
+                !!fades &&
+                !fades.still &&
+                !local &&
+                !find &&
+                !wasSetDown(id) &&
+                !atOnce.has(id),
               pulled: 0,
             }),
           );

@@ -13,6 +13,7 @@ import {
   arrives,
   gently,
   placeOnWay,
+  sameLoad,
   setsDown,
   setsOff,
   type WayPlace,
@@ -200,7 +201,7 @@ export function createTractor(scene: Scene, changed: () => void) {
               place: new Vector3(),
               world: { x: 0, y: 0 },
               seed:
-                ([...load.id].reduce(
+                ([...sameLoad(load.id)].reduce(
                   (n, c) => (n * 31 + c.charCodeAt(0)) % 997,
                   7,
                 ) /
@@ -220,7 +221,7 @@ export function createTractor(scene: Scene, changed: () => void) {
           load.points,
           gently(load.points, since),
           one.at,
-          go !== undefined && since > go ? INDOORS_M : undefined,
+          go === undefined ? undefined : INDOORS_M,
         );
         one.foot = MIDDLE_M;
         if (load.phase === "approach") {
