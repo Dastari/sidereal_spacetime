@@ -85,6 +85,7 @@ const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 export function powerDevices(
   input: ShipSystemsInput,
   mode: ShipSystemsMode = "combat",
+  grid: "ship" | "station" = "ship",
 ): PowerDevice[] {
   const definitions = new Map(input.catalog.components.map((d) => [d.id, d]));
   return [...input.components]
@@ -102,7 +103,8 @@ export function powerDevices(
       const connected = d.ports.some((port) => port.channel === "power");
       const demandW = connected ? shipPowerDemandKw(d, mode, p) * 1000 : 0,
         idleW = d.power.idleKw * 1000;
-      const peak = d.shield || capacitorPulseJ(original),
+      // Station batteries budget continuous draw, independent of ship pulse stores.
+      const peak = grid === "ship" && (d.shield || capacitorPulseJ(original)),
         pulseJ = weaponPulseJ(original);
       const mountW =
         p.mountDraw && demandW > idleW

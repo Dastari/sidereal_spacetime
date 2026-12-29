@@ -301,7 +301,7 @@ export interface ShipWeaponStats {
   ammoType: string | null;
   roundsPerShot: number;
   energyPerShotKj: number;
-  /** Pulse weapons draw each shot from capacitors; the bank must hold one shot. */
+  /** Rail and plasma pulse energy. Lasers use energyPerShotKj. */
   capacitorKjPerShot: number;
   heatPerShotKj: number;
   arcDeg: number;

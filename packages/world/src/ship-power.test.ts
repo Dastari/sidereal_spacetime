@@ -1032,6 +1032,29 @@ test("a Crest laser draws from its routed network to fill one shot then idles", 
   expect(charge().energyJ).toBe(0);
 });
 
+test("the large ship's rails and recovering shield share the bank, then both refill more slowly", () => {
+  const f = fixture(prefabById("fed.l.bastion-plan")!);
+  installPrefabPower(f.ctx, "ship");
+  f.compile();
+  f.tick();
+  const bank = f.device("capacitor").energyJ;
+  const rail = () => f.db.shipWeaponCharge.key.find("ship/rail-s").energyJ;
+  const shield = () => f.db.shieldSector.rows[0].rechargePerS;
+  const initial = rail();
+  f.tick();
+  const draw = rail() - initial,
+    recovery = shield();
+  expect(draw).toBeGreaterThan(0);
+  expect(recovery).toBeGreaterThan(0);
+  expect(bank - f.device("capacitor").energyJ).toBeGreaterThan(2 * draw);
+  f.charge("capacitor", 0);
+  const before = rail();
+  f.tick();
+  expect(rail() - before).toBeCloseTo(draw * 0.8);
+  expect(shield()).toBeCloseTo(recovery * 0.8);
+  expect(f.db.shieldSector.rows[0].powered).toBe(true);
+});
+
 test("a replacement laser cannot inherit the old installed device's charge", () => {
   const f = fixture(prefabById("fed.m.crest")!);
   installPrefabPower(f.ctx, "ship");

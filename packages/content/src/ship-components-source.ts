@@ -1095,7 +1095,7 @@ const capacitorSpec: KindSpec = {
   techTier: [2, 2, 3],
   kitKey: (_i, s) => `x.capacitor.${s}`,
   notes:
-    "Small store, very high discharge. Pulse weapons (railgun, plasma) need a bank holding at least one shot each.",
+    "Supplies medium and large lasers, railguns, plasma and shield recovery. They recharge more slowly once the bank is spent.",
 };
 const fuelTankSpec: KindSpec = {
   kind: "fuel-tank",
@@ -1474,7 +1474,7 @@ const weaponKinds: WeaponKind[] = [
     buildTimeS: [480, 960],
     techTier: [3, 3],
     notes:
-      "Pulse weapon: capacitor bank must hold one shot; the reactor pays the average draw. Needs a gunner station.",
+      "A capacitor bank speeds up charging between shots. Needs a gunner station.",
   },
   {
     kind: "missile-pod",
