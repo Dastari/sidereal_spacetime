@@ -14,6 +14,15 @@ import {
   radioRange,
 } from "@sidereal/content/economy-private";
 import { economyFactors } from "@sidereal/content/economy-factors";
+import {
+  MAX_CHAT_LINKS,
+  type ChatReceiptLink,
+} from "@sidereal/content/chat-links";
+import { TALENTS } from "@sidereal/content/progression";
+import { readEffects } from "@sidereal/sim/item-effects";
+import { access } from "./inventory";
+import { implicitPin } from "@sidereal/sim/pinned-definitions";
+import { rollOf } from "./item-gear";
 import type world from "./index";
 import { activeCharacterFor, activeCharacterIdFor } from "./active-character";
 import { clean, hears, key, online, unavailable } from "./player-contact";
@@ -43,6 +52,7 @@ export const chatLine = table(
     own: t.bool(),
     body: t.string(),
     speaker: t.string(),
+    linksJson: t.string().default(""),
   },
 );
 export const chatWriter = table(
@@ -62,14 +72,27 @@ export const chatRow = t.row("ChatRow", {
   speaker: t.string(),
   sentMicros: t.u64(),
 });
-export function ownChat(ctx: ViewCtx<InferSchema<typeof world>>) {
+export const chatLinksRow = t.row("ChatLinksRow", {
+  id: t.string().primaryKey(),
+  linksJson: t.string(),
+});
+function receipts(ctx: ViewCtx<InferSchema<typeof world>>) {
   const id = activeCharacterIdFor(ctx.db, ctx.sender);
   if (!id) return [];
   // Cap the replicated window even in a busy room.
   return [...ctx.db.chatLine.by_reader.filter(id)]
     .sort((a, b) => Number(a.expires - b.expires))
-    .slice(-chatMailboxLines.read(economyFactors()))
-    .map(({ id, channel, name, own, body, speaker, expires }) => ({
+    .slice(-chatMailboxLines.read(economyFactors()));
+}
+// Keep the original view wire-compatible. Only the same active reader can read the snapshot.
+export function ownChatLinks(ctx: ViewCtx<InferSchema<typeof world>>) {
+  return receipts(ctx).flatMap(({ id, linksJson }) =>
+    linksJson ? [{ id, linksJson }] : [],
+  );
+}
+export function ownChat(ctx: ViewCtx<InferSchema<typeof world>>) {
+  return receipts(ctx).map(
+    ({ id, channel, name, own, body, speaker, expires }) => ({
       id,
       channel,
       name,
@@ -77,7 +100,8 @@ export function ownChat(ctx: ViewCtx<InferSchema<typeof world>>) {
       body,
       speaker,
       sentMicros: expires - lifetime,
-    }));
+    }),
+  );
 }
 export function expireChat(ctx: Context) {
   const lines = ctx.db.chatLine;
@@ -87,6 +111,93 @@ export function expireChat(ctx: Context) {
     value: ctx.timestamp.microsSinceUnixEpoch,
   });
   for (const row of lines.by_expiry.filter(due)) lines.id.delete(row.id);
+}
+
+/** Only these two requests can become links. Never consult a story or a station.
+ * Consume a whole braced group even if it is malformed, without recursion. */
+function linkedMessage(ctx: Context, actor: Actor, source: string) {
+  const links: ChatReceiptLink[] = [];
+  let body = "",
+    at = 0,
+    depth = 0,
+    start = 0;
+  let bag: ReturnType<typeof access>;
+  for (let i = 0; i < source.length && links.length <= MAX_CHAT_LINKS; i++) {
+    if (source[i] === "{") {
+      if (depth++ === 0) start = i;
+      continue;
+    }
+    if (source[i] !== "}" || !depth || --depth) continue;
+    const match = /^(skill|item):([a-zA-Z0-9][a-zA-Z0-9._:/-]{0,95})$/.exec(
+      source.slice(start + 1, i),
+    );
+    if (!match) continue;
+    const id = match[2]!;
+    body += source.slice(at, start);
+    at = start;
+    if (match[1] === "skill") {
+      const skill = TALENTS.find((n) => n.id === id && !n.masters);
+      if (!skill) continue;
+      links.push({
+        kind: "skill",
+        id,
+        start: body.length,
+        end: body.length + skill.name.length,
+      });
+      body += skill.name;
+    } else {
+      bag ??= access(ctx, ctx.timestamp.microsSinceUnixEpoch);
+      const item = bag?.data.items.find((it) => it.id === id);
+      if (
+        !bag ||
+        !item ||
+        item.characterId !== actor.id ||
+        item.equipmentSlot ||
+        !bag.carriedContainer(item.containerId)
+      )
+        continue;
+      const definition = bag.defs.find(item);
+      if (!definition) continue;
+      const name = clean(definition.name);
+      const pin = bag.defs.pin(item),
+        seed = implicitPin(item.definitionId),
+        roll = rollOf(ctx.db, item),
+        row = ctx.db.itemRoll.itemId.find(id);
+      links.push({
+        kind: "item",
+        start: body.length,
+        end: body.length + name.length,
+        definitionId: item.definitionId,
+        pin:
+          pin.itemRevision === seed.itemRevision &&
+          pin.weaponRevision === seed.weaponRevision
+            ? undefined
+            : [String(pin.itemRevision), String(pin.weaponRevision)],
+        quantity: item.quantity,
+        grade: item.grade,
+        roll:
+          roll && row
+            ? {
+                ...roll,
+                makerName: row.makerName,
+                mark: row.mark,
+                skin: row.skin,
+                silenced: !!row.silencerId,
+                effects: readEffects(
+                  ctx.db.itemEffect.itemId.find(id)?.effectsJson ?? "[]",
+                ),
+              }
+            : undefined,
+      });
+      body += name;
+    }
+    at = i + 1;
+  }
+  if (links.length > MAX_CHAT_LINKS) return;
+  return {
+    body: body + source.slice(at),
+    linksJson: links.length ? JSON.stringify(links) : "",
+  };
 }
 
 export function sendChat(
@@ -112,8 +223,9 @@ export function sendChat(
     ignored: old?.ignored ?? [],
   };
   const { channel } = args,
-    body = clean(args.body),
+    source = clean(args.body),
     target = key(args.target);
+  let linksJson = "";
   const limit = chatMailboxLines.read(economyFactors());
   function deliver(
     reader: Actor,
@@ -138,6 +250,7 @@ export function sendChat(
       name: kind === "system" ? "" : clean(peer.name),
       own: reader.id === actor!.id,
       body: text,
+      linksJson: kind === "system" ? "" : linksJson,
       speaker,
     });
   }
@@ -160,6 +273,13 @@ export function sendChat(
         ".",
     );
   }
+  const message =
+    channel !== "trade" && source.includes("{")
+      ? linkedMessage(ctx, actor, source)
+      : { body: source, linksJson: "" };
+  if (!message) return note(`Send up to ${MAX_CHAT_LINKS} links at a time.`);
+  const body = message.body;
+  linksJson = message.linksJson;
   if (channel !== "trade" && (!body || [...body].length > 240))
     return note("Write between 1 and 240 characters.");
   if (channel === "trade" || channel === "whisper") {

@@ -3402,8 +3402,10 @@ async function buildWorld(
       });
     },
   });
+  shaderBudget(scene).cover(true);
   const rearmFirstViewGate = () => {
     firstFrame = true;
+    shaderBudget(scene).cover(true);
     shownDeck = undefined;
     stationsEntryReady = false;
     entryGate.rearm();
@@ -5385,6 +5387,7 @@ async function buildWorld(
         kickBack?.();
       }
       firstFrame = false;
+      shaderBudget(scene).cover(false);
       prepareEva = false;
       markSceneOpened(scene, frameStarted);
       reportDeckShown();

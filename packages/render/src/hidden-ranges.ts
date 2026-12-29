@@ -16,6 +16,8 @@ interface Hidden {
   by: Map<object, readonly IndexRange[]>;
 }
 const hidden = new WeakMap<Mesh, Hidden>();
+/** The cut of the rooms in a batch (interior-scope/vessel-cull.ts), made again after its list was written whole. */
+export const cutAgain = new WeakMap<Mesh, () => void>();
 function stateOf(mesh: Mesh) {
   const state = hidden.get(mesh);
   if (!state || state.given === mesh.getIndices()) return state;
@@ -52,6 +54,7 @@ export function hideRanges(
   if (mesh.metadata?.nativeBatch) mesh.updateIndices(next, 0, false);
   else mesh.setIndices(next, null, true);
   state.given = mesh.getIndices();
+  cutAgain.get(mesh)?.();
   if (!state.by.size) hidden.delete(mesh);
 }
 /** All its triangles, also those that are left out now. */

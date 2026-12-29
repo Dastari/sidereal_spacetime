@@ -10,6 +10,7 @@ import {
   setHiddenByRoom,
   type GlowPlacementRange,
 } from "../ship-glow-occluders";
+import { cutAgain } from "../hidden-ranges";
 import { hideAssetLight } from "../authored-asset-lighting";
 import type { RoomMap } from "./room-map";
 import {
@@ -135,6 +136,7 @@ export function createVesselCull(
     toShip = new Matrix(),
     point = new Vector3();
 
+  const seen = (room: number) => !drawn || drawn.has(map.ids[room]);
   const roomsAround = (x: number, y: number) => {
     const found: number[] = [];
     for (const [dx, dy] of [
@@ -179,13 +181,22 @@ export function createVesselCull(
           state: "",
           hidden: false,
         };
-      return {
-        mesh,
-        rooms,
+      const entry = {
+        ...{ mesh, rooms, state: "", hidden: false },
         packed: packing(typed(mesh)),
-        state: "",
-        hidden: false,
       };
+      cutAgain.set(mesh, () => {
+        const now = typed(mesh);
+        // Laid out anew: that is no cut of ours any more.
+        if (now.length !== entry.packed.full.length) return;
+        entry.packed.full = now;
+        // Whoever wrote it left a buffer that can hold a short list.
+        entry.packed.live = true;
+        if (!entry.state) return;
+        entry.state = "written";
+        show(entry, seen);
+      });
+      return entry;
     }
     const box = mesh.getBoundingInfo().boundingBox;
     Vector3.TransformCoordinatesToRef(box.centerWorld, inverse, point);
@@ -347,17 +358,14 @@ export function createVesselCull(
 
   function apply() {
     if (!drawn || !entries) return false;
-    const rooms = drawn;
-    const visible = (room: number) => rooms.has(map.ids[room]);
     let changed = false;
-    for (const entry of entries) changed = show(entry, visible) || changed;
+    for (const entry of entries) changed = show(entry, seen) || changed;
     const current = glowMasks();
     if (masks?.source !== current)
       masks = { source: current, entries: maskEntries(current) };
-    for (const entry of masks.entries)
-      changed = show(entry, visible) || changed;
+    for (const entry of masks.entries) changed = show(entry, seen) || changed;
     for (const row of lights) {
-      const off = !visible(row.room);
+      const off = !seen(row.room);
       if (hideAssetLight(row.light, off)) continue;
       if (off && row.light.isEnabled(false)) {
         row.light.setEnabled(false);
@@ -375,6 +383,7 @@ export function createVesselCull(
   function release(restoreLights: boolean) {
     for (const entry of [...(entries ?? []), ...(masks?.entries ?? [])]) {
       const { mesh, packed } = entry;
+      cutAgain.delete(mesh);
       if (mesh.isDisposed()) continue;
       // Anything that replaced the index list since has already uploaded a whole one.
       if (packed?.live && mesh.getIndices() === packed.full) {
