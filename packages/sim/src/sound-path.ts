@@ -203,14 +203,22 @@ export type SoundPaths = ReturnType<typeof createSoundPaths>;
 
 /** All decks of a station. Glass is a wall; stairs and holes in the floor are
  * open ways between decks. */
-export function stationSoundPlan(station: CompiledStation): SoundPlan {
+export function stationSoundPlan(
+  station: CompiledStation,
+  broken?: ReadonlySet<string>,
+): SoundPlan {
   const { plan } = station;
   const gaps: SoundGap[] = [];
   for (const deck of station.decks.values()) {
     for (const { id, kind, a, b, rooms } of deck.openings) {
       const open = stationOpeningAlwaysOpen(kind);
-      if (kind === "berth" || kind === "window") continue;
-      gaps.push({ id, rooms, ...boxOf(a, b), door: !open });
+      if (kind === "berth" || (kind === "window" && !broken?.has(id))) continue;
+      gaps.push({
+        id,
+        rooms,
+        ...boxOf(a, b),
+        door: !open && kind !== "window",
+      });
     }
     for (const { id, kind, a, b, rooms } of deck.walls)
       if (kind === "rail" && rooms[0] && rooms[1])

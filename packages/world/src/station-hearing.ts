@@ -1,3 +1,4 @@
+import { openGaps } from "./surface-damage-tables";
 /**
  * Shots that are heard on a station (#951). A shot leaves a mark: here was a
  * bang, and it carries this far. Who hears it goes or turns there. Nothing says
@@ -111,15 +112,22 @@ const nets = new WeakMap<CompiledStation, SoundPaths>();
  * rooms as the doors are now. */
 export function hears(ctx: Context, stationId: string) {
   const station = stationStructureOf(ctx, stationId);
-  let doors: ReadonlySet<string> | undefined;
+  let doors: ReadonlySet<string> | undefined, net: SoundPaths | undefined;
   return (bang: Heard, at: { deck: number; x: number; y: number }) => {
     // The way round is never shorter than the straight one.
     if (!station || Math.hypot(at.x - bang.x, at.y - bang.y) > bang.metres)
       return false;
-    let net = nets.get(station);
+    const open = (doors ??= stationPassages(ctx, stationId).doors);
+    if (!net) {
+      const gaps = openGaps(ctx.db, stationId);
+      net = gaps.length
+        ? createSoundPaths(
+            stationSoundPlan(station, new Set(gaps.map((g) => g.edgeId))),
+          )
+        : nets.get(station);
+    }
     if (!net)
       nets.set(station, (net = createSoundPaths(stationSoundPlan(station))));
-    const open = (doors ??= stationPassages(ctx, stationId).doors);
     net.listen(bang, ({ id }) => (open.has(id) ? 0 : 1));
     const way = net.from(at.x, at.y, at.deck);
     return !!way && heardM(way) <= bang.metres;

@@ -1,3 +1,5 @@
+import { withEconomyFactors } from "@sidereal/content/economy-factors";
+import { hullHit } from "./surface-damage";
 import {
   designLineNodes,
   designLines,
@@ -2554,4 +2556,44 @@ it("puts in a finished machine that comes while the drones wait, and says the re
     ctx.db.shipPowerDevice.id.delete(bayId);
     ctx.db.character.id.update(where);
   });
+}, 120_000);
+
+it("offers a marked hull at the yard and spends the reserved kit when the drone finishes", () => {
+  operator((ctx) => {
+    withEconomyFactors({ "setting:battle-marks:enabled": { price: 2 } }, () =>
+      hullHit(ctx, S, [2, 0], "kinetic", [1, 0]),
+    );
+    keepFreight(
+      ctx,
+      ctx.db.character.id.find(me)!,
+      STATION,
+      "patch-kit",
+      "common",
+      1,
+      Infinity,
+    );
+  });
+  const before = freightQty("patch-kit");
+  expect(
+    world.harness.withReducerTx(session.auth, ownRepairOffer)[0],
+  ).toMatchObject({ repairs: 1, possible: 1 });
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipRepairQueue(ctx, {
+      shipId: S,
+      operationId: "surface-queue",
+    }),
+  );
+  const q = db().shipBuildQueue.shipId.find(S)!;
+  expect(q.status).toBe("active");
+  expect(JSON.parse(q.stepsJson)[0].materialBill).toEqual({ "patch-kit": 1 });
+  expect(db().surfaceDamage.count()).toBe(1n);
+  advanceTo(q.stepFinishesMicros + 1n);
+  operator((ctx) =>
+    worldModule.wakeShipBuildQueue(ctx, {
+      wake: ctx.db.shipBuildWake.shipId.find(S)!,
+    }),
+  );
+  expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+  expect(db().surfaceDamage.count()).toBe(0n);
+  expect(freightQty("patch-kit")).toBe(before - 1);
 }, 120_000);

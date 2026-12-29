@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./battle-marks": "./src/battle-marks.ts",
     ".": "./src/index.ts",
     "./crew-looks.json": "./src/crew-looks.json",
     "./furniture-names": "./src/furniture-names.ts",

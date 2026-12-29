@@ -1,3 +1,6 @@
+import { surfaceWork } from "./surface-damage";
+import { visitedDeck } from "./interior-visibility";
+import { BATTLE_MARKS } from "@sidereal/content/battle-marks";
 /**
  * Server side of repairs by hand (#422). `start_hand_repair` only begins the work; the world step
  * ends it, and only then is the part repaired and are the patch kits gone. Whoever moves away, dies
@@ -33,7 +36,10 @@ import {
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import { touchShipAtmosphere } from "./airlock-field";
-import { canAccessShipCargo } from "./cargo-containers";
+import {
+  canAccessShipCargo,
+  canCharacterAccessShipCargo,
+} from "./cargo-containers";
 import { CANNIBALISE, hasTalent } from "./ability-state";
 import { STRIPPED, damageComponent, isDead } from "./combat-damage";
 import { invalidateShipVoxelBreaches } from "./compartment-pressure";
@@ -64,6 +70,23 @@ function fail(message: string): never {
 
 // Use the worker's identity, also when called from the scheduled world step.
 function maySee(ctx: ReadContext, shipId: string, targetId: string) {
+  if (targetId.startsWith("pane:") || targetId.startsWith("mark:")) {
+    const work = surfaceWork(ctx.db, shipId, targetId);
+    if (!work) return false;
+    if (work.row.side) {
+      const actor = activeCharacterFor(ctx.db, ctx.sender);
+      return (
+        !!actor?.connected &&
+        ctx.db.evaBody.characterId.find(actor.id)?.anchorShipId === shipId
+      );
+    }
+    const visit = visitedDeck(ctx);
+    return (
+      visit?.instance.id === shipId &&
+      work.row.deckId === visit.deck.id &&
+      visit.visibility().isRoomVisible(work.row.roomId)
+    );
+  }
   if (targetId.startsWith("mount:"))
     return guestSight(ctx, shipId)?.mount(targetId) ?? true;
   const row = ctx.db.shipVoxelDamage.id.find(targetId);
@@ -72,6 +95,22 @@ function maySee(ctx: ReadContext, shipId: string, targetId: string) {
 
 /** The damage, how far it is from a point in the ship, and what mends it. */
 function targetOf(ctx: Context, targetId: string, shipId: string) {
+  const work = surfaceWork(ctx.db, shipId, targetId);
+  if (work) {
+    const { x, y } = work.hit;
+    return {
+      row: { id: targetId },
+      distanceM: ([a, b]: Point) => Math.hypot(a - x, b - y),
+      nearest: (): Point => [x, y],
+      plan: () => ({
+        kits: work.pane ? BATTLE_MARKS.glass : BATTLE_MARKS.kits,
+        ms: REPAIRS.patchPart * 1000,
+      }),
+      finish() {
+        work.finish(ctx);
+      },
+    };
+  }
   if (targetId.startsWith("mount:")) {
     const row = ctx.db.shipComponentDamage.id.find(`${shipId}|${targetId}`),
       binding = shipPrefabBinding(ctx.db, shipId);
@@ -238,10 +277,18 @@ function takeKits(ctx: Context, work: Work, checkOnly = false) {
   consumePatchKits(ctx, {
     actor,
     count: work.kits,
+    material: work.targetId.startsWith("pane:") ? "glass" : undefined,
     reason: "part-repair",
     causationId: `hand-repair:${work.characterId}@${work.startedMicros}`,
     shipId: work.shipId,
-    allowShipStock: work.shipStock,
+    allowShipStock:
+      work.shipStock &&
+      canCharacterAccessShipCargo(
+        ctx,
+        work.shipId,
+        actor,
+        ctx.timestamp.microsSinceUnixEpoch,
+      ),
     checkOnly,
   });
 }

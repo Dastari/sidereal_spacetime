@@ -1,0 +1,27 @@
+import { tunedRow } from "./economy-factors";
+
+/** The projection and glass stay opt-in until the visual review. */
+export const BATTLE_MARKS = tunedRow(
+  "battle-marks",
+  "Battle marks",
+  {
+    enabled: 0,
+    room: 48,
+    side: 100,
+    mergeM: 0.075,
+    markSeconds: 1200,
+    paneSeconds: 300,
+    glass: 1,
+    kits: 1,
+  },
+  {
+    enabled: ["Record hits and break glass", "on", 0, 1],
+    room: ["Marks per room", "marks", 1, 200],
+    side: ["Marks per hull side", "marks", 1, 400],
+    mergeM: ["Merge nearby hits", "m", 0, 0.5, 3],
+    markSeconds: ["Station refinishing", "s", 1, 7200],
+    paneSeconds: ["Station reglazing", "s", 1, 3600],
+    glass: ["Replace one pane", "glass", 1, 20],
+    kits: ["Refinish a surface", "kits", 1, 10],
+  },
+);
