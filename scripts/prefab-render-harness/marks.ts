@@ -7,6 +7,7 @@ import "./station-room";
 import { compareWays } from "./marks-compare";
 import { film } from "./marks-film";
 import type { Scene } from "@babylonjs/core/scene";
+import { RawTexture2DArray } from "@babylonjs/core/Materials/Textures/rawTexture2DArray";
 import { Ray } from "@babylonjs/core/Culling/ray";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -56,6 +57,13 @@ const page = window as unknown as {
   __kitState?: { surfaceMarks?: SurfaceMark[]; breakingPanes?: PaneNow[] };
   __marksReady?: boolean;
   __marks?: unknown;
+};
+/** The pictures are fetched after the first one of the game. */
+let pictures = false;
+const { update } = RawTexture2DArray.prototype;
+RawTexture2DArray.prototype.update = function (data) {
+  update.call(this, data);
+  if (this.name === "mark-pictures") pictures = true;
 };
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -322,6 +330,15 @@ async function main() {
       page.__kitState = { ...page.__kitState, breakingPanes: (panes = []) };
     },
     ...{ meet, add, wall },
+    /** After the first `look`: the pictures of the marks are there. */
+    async loaded() {
+      for (let i = 0; !pictures; i++) {
+        if (i > 300) throw Error("The pictures of the marks did not come");
+        page.__kit.tick(33);
+        await wait(200);
+      }
+      return true;
+    },
     marks: () => marks,
     set(list: SurfaceMark[]) {
       marks = list;

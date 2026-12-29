@@ -246,7 +246,11 @@ export function createSurfaceMarks(
     update(ms = Date.now()) {
       if (!ready) return false;
       const at = seconds(ms);
-      if ((at < busyUntil + 0.2 || at > from) && at - now > 0.05) {
+      // Also when marks came: an old one that has long been cold must not glow again.
+      if (
+        (at < busyUntil + 0.2 || at > from || step !== told) &&
+        at - now > 0.05
+      ) {
         now = at;
         step++;
       }
