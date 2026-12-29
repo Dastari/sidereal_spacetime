@@ -1326,12 +1326,13 @@ export function createSpaceEnvironment(
             Math.sin(body.heading - entry.heading),
             Math.cos(body.heading - entry.heading),
           ) * blend;
-        entry.node.position.set(
-          entry.x - options.x,
-          body.height,
-          -(entry.y - options.y),
-        );
-        entry.node.rotation.y = entry.heading;
+        // Even identical writes invalidate the bounds of every rock instance.
+        const x = entry.x - options.x,
+          z = -(entry.y - options.y);
+        if (!entry.node.position.equalsToFloats(x, body.height, z))
+          entry.node.position.set(x, body.height, z);
+        if (entry.node.rotation.y !== entry.heading)
+          entry.node.rotation.y = entry.heading;
         if (entry.spin)
           entry.spin.rotation.y = planetAxialAngle(entry.seed, rotationAge);
         if (entry.updateWeather)

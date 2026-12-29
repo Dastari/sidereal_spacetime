@@ -113,6 +113,17 @@ it.each([
     gates.update([gate("there", 9e6)], { x: 9e6, y: 0 }, 3);
     expect(solids("here")).toEqual([]);
     expect(solids("there").map((mesh) => mesh.geometry)).toEqual(before);
+    const arrival = scene.getTransformNodeByName("jump-gate:there")!;
+    arrival.computeWorldMatrix();
+    gates.update([gate("there", 9e6)], { x: 9e6, y: 0 }, 4);
+    expect(arrival.isSynchronized()).toBe(true);
+    gates.update(
+      [{ ...gate("there", 9e6), heading: 0.5 }],
+      { x: 9e6 + 2, y: 3 },
+      5,
+    );
+    expect(arrival.position.asArray()).toEqual([-2, 0, 3]);
+    expect(arrival.rotation.y).toBe(0.5);
     expect(
       solids("there").every(
         (mesh) =>
