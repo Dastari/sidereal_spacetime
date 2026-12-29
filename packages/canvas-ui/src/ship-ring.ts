@@ -124,7 +124,7 @@ export function drawShipRing(
       );
       if (fraction === undefined || !Number.isFinite(fraction)) return;
       const c = ui.ctx,
-        left = x + (low ? 96 : 78),
+        left = x + (low ? 101 : 78),
         long = x + ROWS - left;
       c.fillStyle = alpha(uiTheme.surface.scrim, 0.7);
       c.fillRect(left - 1, y + 10, long + 2, 5);

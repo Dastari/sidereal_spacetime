@@ -150,9 +150,9 @@ export function instruments(p: Play, own: Own, readings: readonly Reading[]) {
     right = a.x + a.w,
     width = Math.min(252, a.w - signsWidth(a)),
     tight = readings.length >= 4 && width < 210,
-    ring = tight ? 44 : 58,
-    x = a.x + ring + 6,
-    step = (width - ring - 6) / readings.length,
+    ring = tight ? (width < 174 ? 40 : 44) : 58,
+    x = a.x + ring + (tight ? 0 : 6),
+    step = (a.x + width - x) / readings.length,
     /** On a narrow phone: the sign stands over its figure. */
     over =
       step < 58 || readings.some((r) => textWidth(ui, r.text, 12) > step - 30),
@@ -169,13 +169,18 @@ export function instruments(p: Play, own: Own, readings: readonly Reading[]) {
       { ...own, color },
     );
   drawText(ui, own.text, gauge.x, gauge.y - 10, {
-    ...{ size: 17, align: "center", width: 2 * gauge.radius - 2, least: 12 },
+    ...{
+      size: 17,
+      align: "center",
+      width: Math.max(22, 2 * gauge.radius - 2),
+      least: 11,
+    },
     color: own.part !== undefined && own.part <= 0.5 ? color : palette.text,
   });
   // All in one size, the largest in which each of them fits.
   let size = 16;
   while (
-    size > 12 &&
+    size > (tight ? 11 : 12) &&
     readings.some(({ text }) => textWidth(ui, text, size) > step - 7 - beside)
   )
     size--;
@@ -185,20 +190,10 @@ export function instruments(p: Play, own: Own, readings: readonly Reading[]) {
     drawIcon(ui, rect(at, a.y + (over ? -2 : 9), over ? 15 : 18), icon, {
       color: mark,
     });
-    // On small phones let the flow arrow sit beside the icon so even 100% fits.
-    const split = tight && (text.endsWith("↑") || text.endsWith("↓"));
-    if (split)
-      drawText(ui, text.slice(-1), at + 16, a.y - 3, { size: 14, color: mark });
-    drawText(
-      ui,
-      split ? text.slice(0, -1) : text,
-      at + beside,
-      a.y + (over ? 14 : 9) + (16 - size) / 2,
-      {
-        ...{ size, width: step - (tight ? 3 : 5) - beside, least: 11 },
-        color: mark === palette.muted ? palette.text : mark,
-      },
-    );
+    drawText(ui, text, at + beside, a.y + (over ? 14 : 9) + (16 - size) / 2, {
+      ...{ size, width: step - (tight ? 0 : over ? 3 : 5) - beside, least: 11 },
+      color: mark === palette.muted ? palette.text : mark,
+    });
     if (warning) {
       drawText(ui, warning, at, a.y + 30, {
         size: 11,

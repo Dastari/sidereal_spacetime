@@ -2448,14 +2448,10 @@ test.each([false, true])(
     step(7500);
     expect(() => pull()).toThrow(/cooling down/);
     step(100);
-    const rate = empty ? 192 : 240;
-    refill(7600 * rate);
-    if (empty) {
-      expect(() => pull()).toThrow(/Rail charging/);
-      expect(visibleShipRailCharges(ctx)).toEqual([]);
-      step(2500);
-      refill(10100 * rate);
-    }
+    refill(7500 * 240);
+    expect(() => pull()).toThrow(/Rail charging/);
+    expect(visibleShipRailCharges(ctx)).toEqual([]);
+    refill(7600 * 240);
     pull();
     expect(visibleShipRailCharges(ctx)).toHaveLength(1);
     step(2300);
