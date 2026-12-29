@@ -551,10 +551,23 @@ export function shipCovers(
         stop = () => scene.onAfterRenderObservable.remove(observer);
       }
     }
+    if (stop && ![...made.values()].some((row) => row.work)) {
+      stop();
+      stop = undefined;
+    }
     known = true;
   }
   return {
     update,
+    dispose() {
+      stop?.();
+      stop = undefined;
+      for (const record of made.values()) {
+        record.work = undefined;
+        for (const mesh of record.covers) mesh.dispose();
+      }
+      made.clear();
+    },
     shows(id: string) {
       const key = "mount:" + id,
         row = made.get(key);
