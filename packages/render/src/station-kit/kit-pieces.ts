@@ -40,6 +40,7 @@ import {
   plainRun,
   portalFor,
   wallRun,
+  withLamps,
   type KitRun,
 } from "./runs";
 import { roofParts } from "./roof-parts";
@@ -260,6 +261,14 @@ export function stationKitPieces(
     if (layer === "beam") return;
     stampFacadeCorner(active, sink, front, layer, own);
   }
+  const lampsOn = (run: readonly KitRun[]) =>
+      run.reduce((n, { id }) => n + (kit.piece(id)?.lamps?.length ?? 0), 0),
+    /** With as many lamps as the whole wall of the plan would have. */
+    asPlanned = (
+      run: KitRun[],
+      planned: readonly KitRun[] = [],
+      taken?: Parameters<typeof withLamps>[2],
+    ) => withLamps(run, lampsOn(planned) - lampsOn(run), taken);
   /** A run of faces that look to +Y, from `start` along +X. */
   const faces = (
     sink: StationSink,
@@ -508,9 +517,22 @@ export function stationKitPieces(
       const { length, low, seed, style, factionId, far } = spec,
         faction = stationKitFaction(factionId) ?? options.faction,
         from = seed ?? Math.round(length * 8),
-        runs = low
-          ? lowRun(length, from, spec.metres)
-          : wallRun(length, from, style, spec.plain, spec.behind, spec.metres);
+        pattern = (
+          {
+            length,
+            plain,
+            behind,
+          }: Pick<StationWallSpec, "length" | "plain" | "behind">,
+          metres?: number,
+        ) =>
+          low
+            ? lowRun(length, from, metres)
+            : wallRun(length, from, style, plain, behind, metres),
+        runs = asPlanned(
+          pattern(spec, spec.metres),
+          spec.planned && pattern(spec.planned),
+          low ? [] : [...(spec.plain ?? []), ...(spec.behind ?? [])],
+        );
       faces(sink, runs, 0, "solid", faction, far);
       if (!low) {
         if (stationHasBand(faction)) checks(sink, runs);
@@ -609,11 +631,13 @@ export function stationKitPieces(
       );
     },
     /** Inside of an outer wall of glass. */
-    windowWall(sink, { length, low, factionId, far, metres }) {
+    windowWall(sink, { length, low, factionId, far, metres, planned }) {
+      const { length: whole } = planned ?? { length },
+        seed = Math.round(whole * 8);
       faces(
         sink,
         low
-          ? lowRun(length, Math.round(length * 8), metres)
+          ? asPlanned(lowRun(length, seed, metres), lowRun(whole, seed))
           : glassFaces(length, metres),
         0,
         "solid",

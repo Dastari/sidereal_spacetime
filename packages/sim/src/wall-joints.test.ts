@@ -3,7 +3,9 @@ import { deriveInterior } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import * as designs from "@sidereal/content/prefabs";
 import { wallSockets } from "./ship-wall-sockets";
+import { buildStructure } from "./structure/build";
 import { structureOfShip } from "./structure/from-ship";
+import { toPlan } from "./structure/layers";
 import { roomJoints } from "./structure/walls";
 import {
   evenParts,
@@ -202,6 +204,52 @@ describe("the walls of every ship", () => {
             [...drawn.filter((s) => s !== shape), ...joints.solids],
           ),
         ).toBeLessThan(2e-5);
+    },
+  );
+  it.each(plans.map((plan) => [plan.id, plan] as const))(
+    "%s: nothing on a wall reaches into another one",
+    (_, plan) => {
+      const input = structureOfShip(plan, catalog, 0, 32);
+      if (!input.volumes.some((v) => v.rooms)) return;
+      const joints = roomJoints(input),
+        others = [...shapes(joints), ...joints.solids],
+        hung: { on: string; outline: JointOutline }[] = [],
+        found = buildStructure(input).layers.flatMap((layer) => {
+          const { part, axis, points, from, to, frame, zone } = layer;
+          if (
+            axis === "along" ||
+            !/^wall\.(lamp|shelf|equipment|leaf)/.test(part)
+          )
+            return [];
+          const us = points.map(([u]) => u),
+            vs = axis === "up" ? points.map(([, v]) => v) : [from, to],
+            // In front of its own wall, whose face is two texels from its line.
+            [u0, u1] = [Math.min(...us), Math.max(...us)],
+            [v0, v1] = [Math.max(2.1, Math.min(...vs)), Math.max(...vs)];
+          if (v1 <= v0) return [];
+          const outline = [
+              [u0, v0],
+              [u1, v0],
+              [u1, v1],
+              [u0, v1],
+            ].map(([u, v]) => toPlan(frame, u!, v!)),
+            on = `${frame.x},${frame.y},${frame.turn}`,
+            most = most2(
+              [outline],
+              [
+                ...others,
+                // Nor may it touch what hangs on the next wall.
+                ...hung.filter((h) => h.on !== on).map((h) => h.outline),
+              ],
+            );
+          hung.push({ on, outline });
+          return most > 2e-5
+            ? [
+                `${part} in ${zone}: ${(most * 1e4).toFixed(1)} cm2 at ${outline[0]}`,
+              ]
+            : [];
+        });
+      expect(found).toEqual([]);
     },
   );
   it("keeps the walls of the native kit apart", () => {

@@ -100,15 +100,17 @@ export function equipment(pen: Pen, [a, b]: Range, z: Range, kind: WallKind) {
       soft: [0.4, 0.4],
       shade: 2.4,
     });
-    // A curve of bars, a line of text and one warm lamp.
-    [3, 5, 4, 7, ...(u1 - u0 > 18 ? [6] : [])].forEach((h, k) =>
-      face(
-        "emit_a",
-        box([u0 + 2 + k * 2, u0 + 3.3 + k * 2], [v0 + 2, v0 + 2 + h]),
-        [1.8, 1.9],
-        flat,
-      ),
-    );
+    // A curve of bars, a line of text and one warm lamp. On a narrow plate fewer bars.
+    [3, 5, 4, 7, 6]
+      .slice(0, u1 - u0 > 18 ? 5 : Math.min(4, Math.floor((u1 - u0 - 3.9) / 2)))
+      .forEach((h, k) =>
+        face(
+          "emit_a",
+          box([u0 + 2 + k * 2, u0 + 3.3 + k * 2], [v0 + 2, v0 + 2 + h]),
+          [1.8, 1.9],
+          flat,
+        ),
+      );
     if (u1 - u0 > 18)
       for (const [k, w] of [6, 4, 5].entries())
         face(
@@ -161,7 +163,11 @@ export function equipment(pen: Pen, [a, b]: Range, z: Range, kind: WallKind) {
     }
     face("accent", round(m, c, 0.6), [2.3, 2.5], flat);
   } else if (kind === "gauge") {
-    for (const [k, x] of [u0 + 4.6, u1 - 4.6].entries()) {
+    // Two side by side, where there is room for them.
+    for (const [k, x] of (u1 - u0 > 17
+      ? [u0 + 4.6, u1 - 4.6]
+      : [m]
+    ).entries()) {
       face("trim", round(x, v1 - 4.8, 4.2), [1, 2.2], { soft: [0.5, 0.5] });
       face("primary", round(x, v1 - 4.8, 3.2), [2.2, 2.3], {
         ...flat,
@@ -187,8 +193,9 @@ export function equipment(pen: Pen, [a, b]: Range, z: Range, kind: WallKind) {
       soft: [0.4, 0.4],
       shade: 0.9,
     });
-    for (let k = 0; k < 4; k++) {
-      const x = u0 + 2 + k * 3.2;
+    const n = Math.min(4, Math.floor((u1 - u0 - 2) / 3.2));
+    for (let k = 0; k < n; k++) {
+      const x = m - 1.6 * n + 0.7 + k * 3.2;
       face("dark", box([x, x + 1.8], [v0 + 1.5, v0 + 6]), [1.8, 1.9], flat);
       face(
         k === 2 ? "accent" : "metal",
@@ -886,7 +893,7 @@ const DRESSED: Record<string, readonly WallKind[]> = {
   };
 /** From this width on a plate can wear something, texels: a narrow thing, or any. */
 export const NARROW_PLATE = 9;
-const WIDE_PLATE = 16;
+const WIDE_PLATE = 15;
 /** What hangs on the plates of a room: never the same twice in a row, and nothing
  * behind something high that stands against the wall. Every third one stays plain. */
 export function wallEquipment(

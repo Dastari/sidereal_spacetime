@@ -66,6 +66,8 @@ export interface StationWallSpec extends StationLookSpec {
   plain?: readonly (readonly [number, number])[];
   /** Spans with furniture that stands or hangs right before the wall. */
   behind?: readonly (readonly [number, number])[];
+  /** The wall of the plan, before posts and frames took something away. */
+  planned?: Pick<StationWallSpec, "length" | "plain" | "behind">;
   /** Seen only from another room or far away: use lighter kit LOD. */
   far?: boolean;
 }

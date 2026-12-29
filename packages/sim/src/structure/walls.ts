@@ -12,6 +12,7 @@ import {
   TEXELS,
   toPlan,
   type Pt2,
+  type StructureFrame,
   type StructureRole,
   type StructureSlot,
 } from "./layers";
@@ -38,12 +39,21 @@ import { equipment, NARROW_PLATE, service } from "./wall-equipment";
 import { doorway } from "./doors";
 import { glazingOf } from "./cockpit";
 
+/** What a plate of one tile keeps at least where a post stands at each of its ends, texels. */
+const TILE_PLATE = 15;
 /** The plates that fill a run: of 4, 2 and 1 tiles, the long ones first. Where a post or the
- * hull takes something away, all of them give a little, so that none is a sliver. */
-export function wallLengths(texels: number): number[] {
+ * hull takes something away, all of them give a little, so that none is a sliver. Where
+ * people work the lamps stand between the plates: up to three plates are shorter there. */
+export function wallLengths(texels: number, works = false): number[] {
   if (texels % 16) {
+    // A wide one with room for equipment, a narrow one, and a lamp between them.
+    if (works && texels > 25 && texels < 33) return [16, texels - 16];
     // On a fine step, so that the parts add up to the run to the last bit.
-    const out = evenParts(texels, 32).map((w) => Math.round(w * 64) / 64),
+    const short = works ? Math.min(3, Math.round(texels / 20)) : 1,
+      count = Math.max(short, Math.round(texels / 32)),
+      out = evenParts(texels, texels / count).map(
+        (w) => Math.round(w * 64) / 64,
+      ),
       rest = out.slice(1).reduce((sum, w) => sum + w, 0);
     return [texels - rest, ...out.slice(1)];
   }
@@ -72,12 +82,17 @@ function wallFace(
     seed: string;
     feature: boolean;
     lamp?: RoomFinish["lamp"] | undefined;
-    /** So far from both ends a slanted wall leans over it: nothing stands out there. */
-    clear?: Range | undefined;
+    /** What stands around it, see `solveJoints`. */
+    around: Record<"things" | "lamps", readonly Thing[]>;
   },
 ) {
-  const { works, seed, clear = [0, 0] } = look,
-    open = (a: number, b: number) => a >= from + clear[0] && b <= to - clear[1],
+  const { works, seed } = look,
+    seenBy = (things: readonly Thing[], deep: number) =>
+      seenOf(things, pen.frame, [from, to], deep),
+    [forThings, forLamps] = [
+      seenBy(look.around.things, THINGS),
+      seenBy(look.around.lamps, LAMPS),
+    ],
     top = wall - 2,
     line = floor + 3,
     belt = floor + 9,
@@ -129,7 +144,7 @@ function wallFace(
   );
   let x = from,
     i = 0;
-  const lengths = wallLengths(to - from),
+  const lengths = wallLengths(to - from, works),
     // One quiet accent in a long wall, never two in one.
     special =
       look.feature && lengths.length > 1
@@ -159,7 +174,9 @@ function wallFace(
       { skip: "<", soft: [0, 0.6] },
     );
     const key = `${seed}:${i}`,
-      free = open(a, b),
+      // Of a plate that runs on behind another wall, what one sees.
+      seen: Range = [Math.max(a, forThings[0]), Math.min(b, forThings[1])],
+      free = seen[1] - seen[0] > Math.max(NARROW_PLATE - 0.5, w - 5),
       kind = free ? pen.out.equipment.get(key) : undefined;
     // Beside a door there is room for one narrow thing.
     if (w >= NARROW_PLATE && free)
@@ -179,35 +196,40 @@ function wallFace(
         !works && w >= 24 && w <= 34 && hash01(key, "lockers") < 0.4,
       courses = coursesOf(belt + 2, top);
     courses.forEach((z, k) => {
-      if (kind && !k) equipment(pen, upper, z, kind);
-      else if (i === special && w >= 16 && !k && free)
-        service(pen, upper, z, seed);
-      else
-        pen.box(
-          "wall.plate",
-          "plate",
-          lockers && !k ? "secondary" : "primary",
-          "across",
-          upper,
-          [1, 2],
-          z,
-          {
-            skip: "<",
-            soft: FACE,
-            shade: works ? 0.9 : 1,
-            skin: works ? "work" : lockers && !k ? "locker" : "wall",
-          },
-        );
+      const plain = (along: Range) =>
+          pen.box(
+            "wall.plate",
+            "plate",
+            lockers && !k ? "secondary" : "primary",
+            "across",
+            along,
+            [1, 2],
+            z,
+            {
+              skip: "<",
+              soft: FACE,
+              shade: works ? 0.9 : 1,
+              skin: works ? "work" : lockers && !k ? "locker" : "wall",
+            },
+          ),
+        place: Range = [
+          Math.max(upper[0], seen[0]),
+          Math.min(upper[1], seen[1]),
+        ];
+      if (k || !(kind || (i === special && w >= TILE_PLATE && free)))
+        return plain(upper);
+      if (kind) equipment(pen, place, z, kind);
+      else service(pen, place, z, seed);
+      plain([upper[0], place[0]]);
+      plain([place[1], upper[1]]);
     });
-    const m = Math.round((a + b) / 2),
-      half = w >= 24 ? 7 : 4;
-    if (
-      !works &&
-      w >= 16 &&
-      kind !== "shelf" &&
-      open(m - half - 1.5, m + half + 1.5)
-    ) {
-      // A lamp on the edge of the wall: more warm ones than cool ones.
+    // A lamp on the plate, clear of whatever leans over its ends.
+    const [start, end] = [Math.max(a, forLamps[0]), Math.min(b, forLamps[1])],
+      half = w >= 24 && end - start >= 17 ? 7 : 4,
+      [least, most] = [start + half + 1.5, end - half - 1.5],
+      m = Math.min(most, Math.max(least, Math.round((a + b) / 2)));
+    if (!works && w >= TILE_PLATE && kind !== "shelf" && least <= most) {
+      // On the edge of the wall: more warm ones than cool ones.
       const lamp = (
         look.lamp ? look.lamp === "warm" : hash01(key, "lamp") < 0.6
       )
@@ -355,8 +377,9 @@ const PROUD = 0.4,
   HALF = 2,
   /** The lining of the hull reaches this far into a room. */
   LINING = 4,
-  /** What hangs on a wall stands out from the hull by less than this. */
-  REACH = 12,
+  /** What hangs on a wall, and a lamp on its edge, stand out from its line by less. */
+  THINGS = 7.1,
+  LAMPS = 4.1,
   JOINTS = { proud: PROUD / TEXELS, reach: 0.6 };
 /** A solid piece that stands upright, as thick as the walls it joins. */
 function upright(
@@ -399,8 +422,77 @@ function hullSolids(input: StructureInput, volume: StructureVolume) {
     ];
   });
 }
+/** What a wall can run behind, and the rectangle of the plan around it. */
+interface Thing {
+  outline: JointOutline;
+  box: readonly [number, number, number, number];
+}
+const thing = (outline: JointOutline): Thing => {
+  const [xs, ys] = [outline.map(([x]) => x), outline.map(([, y]) => y)];
+  return {
+    outline,
+    box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+  };
+};
+/** The part of a wall, in texels along its frame, that nothing covers up to `deep` before
+ * its line: slanted walls lean over its ends, and it runs on behind others. */
+function seenOf(
+  things: readonly Thing[],
+  frame: StructureFrame,
+  [from, to]: Range,
+  deep: number,
+): Range {
+  const [c, s] = [Math.cos(frame.turn), Math.sin(frame.turn)],
+    out: Range = [from, to],
+    // Its face lies two texels before its line.
+    [x0, y0, x1, y1] = thing(
+      [
+        [from, 2.05],
+        [to, 2.05],
+        [to, deep],
+        [from, deep],
+      ].map(([u, v]) => toPlan(frame, u!, v!)),
+    ).box;
+  for (const { outline, box } of things) {
+    // A ship has hundreds of them, and most are nowhere near.
+    if (box[0] > x1 || box[2] < x0 || box[1] > y1 || box[3] < y0) continue;
+    let left = outline.map(([x, y]): Pt2 => {
+      const [dx, dy] = [(x - frame.x) * TEXELS, (y - frame.y) * TEXELS];
+      return [dx * c + dy * s, dy * c - dx * s];
+    });
+    for (const inside of [
+      ([, v]: Pt2) => v - 2.05,
+      ([, v]: Pt2) => deep - v,
+      ([u]: Pt2) => u - from,
+      ([u]: Pt2) => to - u,
+    ])
+      left = left.flatMap((p, i): Pt2[] => {
+        const q = left[(i + 1) % left.length]!,
+          [f, g] = [inside(p), inside(q)],
+          t = f / (f - g);
+        return [
+          ...(f >= 0 ? [p] : []),
+          ...(f * g < 0
+            ? [[p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t] as const]
+            : []),
+        ];
+      });
+    const us = left.map(([u]) => u),
+      [low, high] = [Math.min(...us), Math.max(...us)];
+    if (!(high - low > 1e-3)) continue;
+    if (low + high < from + to) out[0] = Math.max(out[0], high);
+    else out[1] = Math.min(out[1], low);
+  }
+  return out;
+}
+const solved = new WeakMap<StructureInput, ReturnType<typeof solveJoints>>();
 /** How the walls and doors between the rooms meet each other and the hull. */
 export function roomJoints(input: StructureInput) {
+  let joints = solved.get(input);
+  if (!joints) solved.set(input, (joints = solveJoints(input)));
+  return joints;
+}
+function solveJoints(input: StructureInput) {
   const volume = input.volumes.find((v) => v.rooms)!,
     { outline } = volume,
     onHull = (p: Pt2) =>
@@ -411,11 +503,8 @@ export function roomJoints(input: StructureInput) {
       }),
     size = { half: HALF / TEXELS, top: input.wall },
     doors = input.doors.filter(({ a, b }) => !(onHull(a) && onHull(b))),
-    solids = hullSolids(input, volume);
-  return {
-    doors,
-    solids,
-    ...wallJoints(
+    solids = hullSolids(input, volume),
+    joints = wallJoints(
       [
         ...input.edges.map(({ a, b, kind, rooms }, i): JointWall => ({
           ...{ id: `${i}`, a, b, ...size },
@@ -429,13 +518,45 @@ export function roomJoints(input: StructureInput) {
       solids,
       JOINTS,
     ),
+    still = [
+      ...solids,
+      ...[...joints.posts.values()].map(({ outline }) => outline),
+      ...joints.runs.flatMap(({ wedges }) =>
+        wedges.flatMap((wedge) => (wedge ? [wedge] : [])),
+      ),
+    ].map(thing),
+    bands = (more: number) =>
+      joints.runs.map(({ a, b, half }) => {
+        const { turn } = frameOf(a, b),
+          by = half + more / TEXELS,
+          [x, y] = [-Math.sin(turn) * by, Math.cos(turn) * by];
+        return thing([
+          [a[0] - x, a[1] - y],
+          [b[0] - x, b[1] - y],
+          [b[0] + x, b[1] + y],
+          [a[0] + x, a[1] + y],
+        ]);
+      }),
+    [plain, wide] = [bands(0), bands(LAMPS - HALF)];
+  return {
+    ...joints,
+    ...{ doors, solids },
+    /** What stands in the way of the things on the wall `own`, and of its lamps: those keep
+     * clear of the lamps on other walls too. */
+    around: (own?: (typeof joints.runs)[number]) => {
+      const others = (of: Thing[]) => [
+        ...still,
+        ...of.filter((_, i) => joints.runs[i] !== own),
+      ];
+      return { things: others(plain), lamps: others(wide) };
+    },
   };
 }
 export function walls(out: BuiltStructure, input: StructureInput) {
   const { rooms } = input,
     works = (id: string | null) =>
       rooms.find((r) => r.id === id)?.works ?? false,
-    { posts, runs, doors } = roomJoints(input);
+    { posts, runs, doors, around: aroundOf } = roomJoints(input);
   for (const { key, at, outline } of posts.values()) {
     const [x, y] = at,
       zone = (
@@ -453,13 +574,15 @@ export function walls(out: BuiltStructure, input: StructureInput) {
     );
   }
   const cuts = new Map<string, Range>();
-  for (const { walls: ids, a, b, start, end, wedges, door } of runs) {
-    const [from, to]: Range = [start * TEXELS, end * TEXELS];
+  for (const run of runs) {
+    const { walls: ids, a, b, start, end, wedges, door } = run,
+      [from, to]: Range = [start * TEXELS, end * TEXELS];
     if (door) {
       cuts.set(ids[0]!, [from, to]);
       continue;
     }
-    const first = input.edges[Number(ids[0])]!,
+    const around = aroundOf(run),
+      first = input.edges[Number(ids[0])]!,
       // Which room lies to its left is told by its first metre, and both run the same way.
       turned = lengthOf(first.a, a) > lengthOf(first.b, a),
       sides = turned ? [first.rooms[1], first.rooms[0]] : first.rooms,
@@ -491,6 +614,7 @@ export function walls(out: BuiltStructure, input: StructureInput) {
           works: works(room),
           lamp: rooms.find((r) => r.id === room)?.finish?.lamp,
           seed: `${name}:${side}`,
+          around,
           feature: hash01(name, side) < (works(room) ? 0.8 : 0.35),
         });
     }
@@ -509,23 +633,7 @@ export function lining(
   const { outline } = volume,
     between = [...input.edges, ...input.doors],
     stops = between.flatMap(({ a, b }) => [a, b]),
-    /** How far a wall from `at` leans over the side that runs from there along `turn`. */
-    lean = (at: Pt2, turn: number) =>
-      Math.max(
-        0,
-        ...between.flatMap(({ a, b }) =>
-          [
-            [a, b],
-            [b, a],
-          ].map(([p, q]) => {
-            if (lengthOf(p!, at) > 1e-6) return 0;
-            const by = turnOf(p!, q!) - turn;
-            return Math.abs(Math.sin(by)) > 0.02 && Math.cos(by) > 0.02
-              ? (REACH * Math.cos(by) + HALF) / Math.abs(Math.sin(by))
-              : 0;
-          }),
-        ),
-      );
+    around = roomJoints(input).around();
   outline.forEach((a, i) => {
     const corner = cornerShape(input, volume, i),
       next = cornerShape(input, volume, (i + 1) % outline.length);
@@ -624,10 +732,7 @@ export function lining(
         works: room.works,
         lamp: room.finish?.lamp,
         seed: `${i}:${k}`,
-        clear: [
-          lean(toPlan(frame, u, 0), frame.turn),
-          lean(toPlan(frame, v, 0), frame.turn + Math.PI),
-        ],
+        around,
         feature: hash01(input.id, i, k) < (room.works ? 0.8 : 0.5),
       });
     }

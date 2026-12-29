@@ -914,12 +914,19 @@ export function* stationRoomSteps(
       clear = createStationGeometry(row);
     for (const part of stationSideParts(layout, side)) {
       const { from, length, metres } = part,
-        { from: planned, wall } = side.walls[part.wall]!;
+        { from: planned, wall, length: plannedM } = side.walls[part.wall]!,
+        /** What a wall that starts here has before it, metres along it. */
+        before = (from: StationPoint, length: number) => ({
+          length,
+          plain: flatOnWall(station, room, prints, side, from, length),
+          behind: behindFurniture(station, room, side, from, length),
+        });
       yield;
       if (wall.glass) {
         pieces.windowWall(solid.at(from[0], from[1], 0, side.turn), {
           length,
           metres,
+          planned: { length: plannedM },
           height,
           low,
           outer: true,
@@ -943,13 +950,12 @@ export function* stationRoomSteps(
         });
       else if (wall.kind === "wall" || wall.kind === "hull")
         pieces.wall(solid.at(from[0], from[1], 0, side.turn), {
-          length,
+          ...before(from, length),
+          planned: before(planned, plannedM),
           metres,
           height,
           low,
           outer: wall.kind === "hull",
-          plain: flatOnWall(station, room, prints, side, from, length),
-          behind: behindFurniture(station, room, side, from, length),
           far,
           ...look(planned),
         });
