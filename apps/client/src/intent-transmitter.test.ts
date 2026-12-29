@@ -107,12 +107,25 @@ it("backs off a held direction on a slow reply and recovers on a fast one", asyn
   expect(f.tx.offer(c, walk)).toBe(true);
   f.tx.dispose();
 });
-it("paces a backlog but sends a turn, brake and lost brake retry immediately when due", async () => {
+it("paces a held helm after a slow reply but keeps an unanswered helm fresh", async () => {
+  const c = {},
+    f = setup();
+  f.tx.offer(c, walk, true);
+  f.at(120);
+  await flush();
+  expect(f.tx.offer(c, walk, true)).toBe(false);
+  f.at(150);
+  expect(f.tx.offer(c, walk, true)).toBe(true);
+  f.at(250);
+  expect(f.tx.offer(c, walk, true)).toBe(true);
+  f.tx.dispose();
+});
+it("sends a turn, brake and lost brake retry immediately when due", async () => {
   const c = {},
     f = setup(vi.fn(() => new Promise<void>(() => {})));
   for (const t of [0, 100, 200, 250]) {
     f.at(t);
-    expect(f.tx.offer(c, walk, true)).toBe(t !== 200);
+    expect(f.tx.offer(c, walk, true)).toBe(t !== 250);
     await flush();
   }
   f.at(260);

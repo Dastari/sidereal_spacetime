@@ -83,7 +83,11 @@ export function createIntentTransmitter<T extends object>(options: {
         if (isIdle && previous.acknowledged) return false;
         // Two outstanding commands also identify a backlog before the
         // first reply. Never let the delay carry over to a different input.
-        const slow = replyMs >= HEARTBEAT_MS || pending.size > 1;
+        // Pilots need another fresh packet before the server stops applying
+        // thrust. Slow a held helm only once its last command has landed.
+        const slow = piloting
+          ? !pending.size && replyMs >= HEARTBEAT_MS
+          : replyMs >= HEARTBEAT_MS || pending.size > 1;
         const heartbeat =
           held && slow
             ? BUSY_MS
