@@ -1,5 +1,6 @@
 /** Pure, planar game contacts. All actors and poses come from the caller's
  * admitted system. Ship-local heading is counterclockwise from +Y. */
+import { weaponPulseJ } from "@sidereal/content/pulse-power";
 import type { ShipComponentDefinition } from "@sidereal/content/ship-components";
 import {
   arcAllows,
@@ -306,7 +307,7 @@ export function weaponCycle(
     : heavy
       ? heavy.periodMs * count
       : Math.max(400, Math.ceil(60000 / Math.max(1, weapon.shotsPerMinute)));
-  const energyPerShotJ = laserPulseJ(component);
+  const energyPerShotJ = weaponPulseJ(component);
   const thermalW = component.heat.activeKw * 1000;
   const heatPerShotJ = heavy
     ? heavy.heatJ * count
@@ -314,7 +315,7 @@ export function weaponCycle(
   const heatCapacityJ = Math.max(thermalW * 8, (heatPerShotJ / count) * 6);
   const coolingW =
     thermalW *
-    (energyPerShotJ > 0 ? 0.65 : 1) *
+    (component.kind === "laser-cannon" && energyPerShotJ > 0 ? 0.65 : 1) *
     (0.2 + 0.8 * Math.max(0, Math.min(1, coolant)));
   return {
     mode: heavy ? (salvo ? "salvo" : "rotating") : "single",
@@ -346,14 +347,6 @@ export function weaponCycle(
     heatCapacityJ,
     coolingW,
   };
-}
-
-export function laserPulseJ(component: ShipComponentDefinition) {
-  return component.kind === "laser-cannon" &&
-    component.weapon &&
-    !component.weapon.ammoType
-    ? component.weapon.energyPerShotKj * 1000
-    : 0;
 }
 
 export function remainingWeaponHeat(

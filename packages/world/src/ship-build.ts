@@ -1,3 +1,4 @@
+import { deductBrokenGlass, rebindSurfaces } from "./surface-damage";
 import { removeItem } from "./ship-ammo-stores";
 import { fittedExtinguisher } from "@sidereal/sim/ship-fire";
 import { noteShot } from "./ship-shots-told";
@@ -83,6 +84,7 @@ import { ammoStore, ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import {
   changesNothing,
+  sameRooms,
   shipOrder,
   type ShipOrder,
 } from "@sidereal/sim/ship-order";
@@ -93,9 +95,16 @@ import {
   vesselPieces,
   type VesselCommand,
 } from "@sidereal/sim/vessel-edit";
+import {
+  FLOOR_GOODS_WAITING,
+  floorGoodsBlockedOnFrame,
+  inSomeonesArms,
+} from "./cargo-in-beam";
+import { rebindFloorIntakes } from "./salvage-intake";
 import { requireGame } from "./auth";
 import {
   connectedActor,
+  standingCrates,
   resolveShipLocalCargoPlacement,
 } from "./cargo-containers";
 import { builtShipCatalog } from "./component-catalog";
@@ -600,7 +609,7 @@ export function settleStorage(
       );
     stand(containerId, [...spot, z], to.centreM);
   }
-  const crates = [...db.shipCargoContainer.by_ship.filter(ship.id)];
+  const crates = standingCrates(ctx, ship.id);
   for (const crate of crates) {
     const spec = cargoContainerSpec(crate.sizeClass),
       size = spec && cargoFootprintForRotation(spec, crate.quarterTurns);
@@ -625,6 +634,8 @@ export function settleStorage(
     }
     stand(crate.id, place.accessPointM, place.centreM);
   }
+  if (floorGoodsBlockedOnFrame(db, ship.id, deck.id, frame))
+    fail(FLOOR_GOODS_WAITING);
   // What somebody dropped lies where it lay.
   const boxes = new Set(
     [
@@ -641,6 +652,7 @@ export function settleStorage(
   for (const box of db.inventoryContainer.by_ship.filter(ship.id))
     if (
       !boxes.has(box.id) &&
+      !inSomeonesArms(db, box.id) &&
       !rounds.has(box.id) &&
       !box.carried &&
       !box.parentItemId &&
@@ -713,6 +725,9 @@ export function rebuild(
   );
   const helm = db.station.shipId.find(S);
   if (helm) identities.set("station", helm.id);
+  const floorIntakes = [...(db.salvageIntake?.by_ship.filter(S) ?? [])].filter(
+    (r) => r.salvageId.startsWith("floor:"),
+  );
   forgetMoments(ctx, S);
   for (const [table, column] of [
     ...UPGRADE_REBUILT_SHIP_TABLES,
@@ -723,8 +738,10 @@ export function rebuild(
           ["shipInventoryGrant", "shipId"],
         ] as const)),
   ] as const)
-    for (const row of rowsOf(db, table, column, S))
+    for (const row of rowsOf(db, table, column, S)) {
+      if (table === "surfaceDamage") continue;
       (db[table] as unknown as { delete(row: Row): boolean }).delete(row);
+    }
   const built = installPrefabShip(
     ctx,
     actor,
@@ -761,12 +778,14 @@ export function rebuild(
     db.constructionFlightBinding.shipId.find(S)?.lifecycle !== "active"
   )
     throw Error("The changed ship is not the same ship");
+  rebindSurfaces(ctx, S, design, catalog, sameRooms(design, after));
   if (isOwnStation(db, S)) followRevision(ctx, next);
   settleBuiltJumpDrive(ctx, S, design, after);
   if (row.revision <= ship.revision)
     db.ship.id.update({ ...row, revision: ship.revision + 1n });
   reseatInBerth(ctx, S, design, after, catalog);
   publishExterior(ctx, S, after);
+  rebindFloorIntakes(ctx, S, floorIntakes);
   return { ...next, was: instance.revision };
 }
 
@@ -969,6 +988,7 @@ export function changeShip(ctx: Context, args: ChangeShipArgs) {
     contentsOf(ctx, shipId),
   );
   let back: Record<string, number> = { ...quote.back, ...rounds };
+  deductBrokenGlass(db, shipId, design, after, catalog, back);
   const [short] = quote.missing;
   if (short) fail(`The shops do not have enough: ${short.name}`);
   const credits = BigInt(quote.credits);

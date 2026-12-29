@@ -195,6 +195,8 @@ export async function createWayfarerLiveView(
   const assetRigs: ReturnType<typeof createAuthoredAssetLighting>[] = [];
   let stillCasters: ReturnType<typeof mergeStillCasters> | undefined;
   let surfaces: ShipSurfaces | undefined;
+  /** All lamps of the rooms that stand still, in one mesh (#2969). */
+  let lamps: ReturnType<ShipSurfaces["joinLamps"]>;
   const allMeshes = () => [
     ...(candidate?.meshes ?? []),
     ...(flightCandidate?.meshes ?? []),
@@ -663,6 +665,7 @@ export async function createWayfarerLiveView(
     root.onDisposeObservable.addOnce(() =>
       scene.onBeforeRenderObservable.remove(observer),
     );
+    if (candidate) lamps = surfaces?.joinLamps(candidate.meshes, controls);
     setView(options.view);
     return {
       root,
@@ -763,6 +766,7 @@ export async function createWayfarerLiveView(
         for (const rig of assetRigs) rig.dispose();
         for (const light of lights) light.dispose();
         candidate?.dispose();
+        lamps?.dispose();
         surfaces?.dispose();
         flightCandidate!.dispose();
         root.dispose();
@@ -773,6 +777,7 @@ export async function createWayfarerLiveView(
     for (const rig of assetRigs) rig.dispose();
     for (const light of lights) light.dispose();
     candidate?.dispose();
+    lamps?.dispose();
     surfaces?.dispose();
     flightCandidate?.dispose();
     root.dispose();

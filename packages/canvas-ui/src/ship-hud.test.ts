@@ -1,5 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import {
+  capacitorMeter,
+  powerMeter,
   shipMeters,
   drawHudStatus,
   drawShipActions,
@@ -110,28 +112,28 @@ test("leaves room for the ship name and icon above every navigation key", () => 
     const { ui } = kitFixture(w, h);
     const { navigation: r } = shipActionRects(w, h);
     drawHelmStrip(ui, r, "Teal", ship, {});
-    expect(ui.hits.length).toBe(8);
+    expect(ui.hits.length).toBe(5);
     for (const { rect } of ui.hits) {
       expect(rect.y).toBeGreaterThan(r.y + 5 + 21);
       expect(rect.y + rect.h).toBeLessThanOrEqual(r.y + r.h);
     }
   }
 });
-test("ship actions without a helm only offer navigation and installed services", () => {
+test("ship actions without a helm only offer navigation and calls", () => {
   const navigation = vi.fn(),
-    systems = vi.fn(),
+    comms = vi.fn(),
     cruise = vi.fn();
   const { ui } = paint(
     { ...ship, cruiseAvailable: false },
-    { cruise, navigation, systems },
+    { cruise, navigation, comms },
   );
   expect(ui.hits.filter((h) => !h.disabled).map((h) => h.id)).toEqual([
+    "ship-comms",
     "ship-navigation",
-    "ship-systems",
   ]);
   for (const h of ui.hits) h.action?.();
   expect(navigation).toHaveBeenCalledOnce();
-  expect(systems).toHaveBeenCalledOnce();
+  expect(comms).toHaveBeenCalledOnce();
   expect(cruise).not.toHaveBeenCalled();
 });
 test("deliberate keyboard cruise activation returns focus to gameplay before sending intent", () => {
@@ -214,7 +216,7 @@ const fire = {
     missiles: i === 1 ? 1 : 0,
   })),
 };
-test("eight flight actions and eight weapons controls fit their respective panels across viewport widths", () => {
+test("five flight actions and eight weapons controls fit their respective panels across viewport widths", () => {
   for (const width of [320, 370, 500, 515, 560, 710, 1280, 1920]) {
     const { ui, text, rects } = paint(
       { ...ship, fire, cruiseActive: true, cruiseSpeed: 1300.5 },
@@ -228,33 +230,26 @@ test("eight flight actions and eight weapons controls fit their respective panel
     );
     expect(rects.weapons.x + rects.weapons.w / 2).toBe(width / 2);
     expect(rects.weapons.y + rects.weapons.h).toBe(710);
-    expect(ui.hits).toHaveLength(16);
-    expect(ui.hits.slice(0, 8).map((h) => h.id)).toEqual(
-      [
-        "cruise",
-        "supercruise",
-        "autopilot",
-        "comms",
-        "map",
-        "navigation",
-        "systems",
-        "factions",
-      ].map((x) => "ship-" + x),
+    expect(ui.hits).toHaveLength(13);
+    expect(ui.hits.slice(0, 5).map((h) => h.id)).toEqual(
+      ["cruise", "supercruise", "autopilot", "comms", "navigation"].map(
+        (x) => "ship-" + x,
+      ),
     );
-    expect(ui.hits.slice(8).map((h) => h.id)).toEqual([
+    expect(ui.hits.slice(5).map((h) => h.id)).toEqual([
       ...fire.groups.map((g) => "fire-group-" + g.number),
       "ship-defense",
       "ship-dark",
     ]);
     expect(ui.hits.map((h) => h.label.split(" · ")[0]).join("")).toBe(
-      "XQP/MNYF123456TG",
+      "XQP/N123456TG",
     );
     const labels = text.mock.calls.map(([label]) => label);
     expect(labels).toEqual(
       expect.arrayContaining([
         "BASTION",
         // Where a cell is too narrow for both, the icon stays and the key goes.
-        ...(width < 420 ? [] : "XQPMNYF".split("")),
+        ...(width < 420 ? [] : "XQPN".split("")),
         ...(width < 420 ? [] : "123456TG".split("")),
         "Cruise",
         "1.3 km/s",
@@ -262,8 +257,8 @@ test("eight flight actions and eight weapons controls fit their respective panel
     );
     expect(labels.join(" ")).not.toMatch(/shots|reload|Space|LMB|cancels/i);
     for (const [panel, hits] of [
-      [rects.navigation, ui.hits.slice(0, 8)],
-      [rects.weapons, ui.hits.slice(8)],
+      [rects.navigation, ui.hits.slice(0, 5)],
+      [rects.weapons, ui.hits.slice(5)],
     ] as const) {
       let end = panel.x;
       for (const { rect } of hits) {
@@ -368,10 +363,8 @@ test("the flight panel mirrors cruise and autopilot state and opens each action"
   const actions = {
     cruise: vi.fn(),
     autopilot: vi.fn(),
-    map: vi.fn(),
+    comms: vi.fn(),
     navigation: vi.fn(),
-    systems: vi.fn(),
-    factions: vi.fn(),
   };
   const { hit, text } = paint(
     {
@@ -382,11 +375,11 @@ test("the flight panel mirrors cruise and autopilot state and opens each action"
   );
   expect(hit("cruise").label).toContain("active");
   expect(hit("autopilot").label).toContain("active");
-  expect(hit("factions").label).toContain("F · Factions");
+  expect(hit("comms").label).toContain("/ · Comms");
   expect(text.mock.calls.map(([v]) => v)).toEqual(
     expect.arrayContaining(["KEYSTONE", "1 min left"]),
   );
-  expect(hit("systems").label).toContain("Y · Ship systems");
+  expect(hit("navigation").label).toContain("N · Destinations");
   for (const [name, action] of Object.entries(actions)) {
     hit(name).action?.();
     expect(action).toHaveBeenCalledOnce();
@@ -447,12 +440,10 @@ test("outlined helm readings clear navigation, the centered guns and the seat ac
       expect(plate.y + plate.h).toBe(r.y + r.h);
       const labels = text.mock.calls.map((args) => args[0]);
       expect(labels).toEqual(
-        expect.arrayContaining(["0°", "0.0 m/s", "80%", "25%", "75%", "0%"]),
+        expect.arrayContaining(["0°", "0.0 m/s", "80%", "25%", "100%", "0%"]),
       );
       expect(labels).not.toContain("Core powered");
-      expect(bars.mock.calls.map((args) => args[2])).toEqual([
-        0.8, 0.25, 0.75, 0,
-      ]);
+      expect(bars.mock.calls.map((args) => args[2])).toEqual([0.8, 0.25, 1, 0]);
       for (const [, x, y, size] of text.mock.calls) {
         expect(size).toBeGreaterThanOrEqual(11);
         expect(x).toBeGreaterThan(plate.x);
@@ -516,9 +507,9 @@ test("an unknown reading stays undisclosed and a known offline shield has no cha
     },
   });
   // Hull and fuel are unknown: hatched bars, never an invented level.
-  expect(bars.mock.calls.map((args) => args[2])).toEqual([NaN, 0, 1, NaN]);
+  expect(bars.mock.calls.map((args) => args[2])).toEqual([NaN, 0, 2 / 3, NaN]);
   const labels = text.mock.calls.map(([s]) => s);
-  expect(labels).toEqual(expect.arrayContaining(["Offline", "150%", "—"]));
+  expect(labels).toEqual(expect.arrayContaining(["Offline", "67%", "—"]));
   expect(labels.join(" ")).not.toMatch(/NaN|Infinity/);
 });
 test("helm has a separate transit toggle and shows server field velocity", () => {
@@ -809,4 +800,75 @@ test("gunner instruments omit private or unavailable readings", () => {
       shields: [{ sector: 0, chargeHp: 40, capacityHp: 50, powered: true }],
     }),
   ).toMatchObject([{ label: "Shields", summary: "80%" }]);
+});
+
+test("the capacitor meter sits beside grid, shows low charge and stays private", () => {
+  const grid = {
+    generationW: 2000,
+    demandW: 1000,
+    brownout: false,
+    capacitors: { percent: 10, direction: -1 },
+  };
+  const rows = shipMeters({ ...ship, grid });
+  expect(rows.map((r) => r.label)).toEqual(["Hull", "Grid", "Capacitors"]);
+  const { ui, text } = paint(ship, {});
+  drawHudStatus(ui, playerStatusRect(1280, 720, true), {
+    name: "Aster",
+    mode: "Helm",
+    ship: { ...ship, grid },
+  });
+  expect(text.mock.calls.map(([word]) => word)).toEqual(
+    expect.arrayContaining(["Low", "10%↓"]),
+  );
+  expect(rows[2]).toMatchObject({
+    summary: "10%↓",
+    warning: "Low",
+    value: "10% · Low↓",
+    fraction: 0.1,
+  });
+  expect(shipMeters({ ...ship, grid, crewReadings: true })).toEqual([]);
+  expect(
+    shipMeters({ ...ship, grid, crewReadings: true, crewPower: true }).map(
+      (r) => r.label,
+    ),
+  ).toEqual(["Grid", "Capacitors"]);
+  expect(
+    shipMeters({ ...ship, grid: { ...grid, capacitors: undefined } }),
+  ).toHaveLength(2);
+});
+
+test("the helm shows the share supplied by generation and keeps exact watts for inspection", () => {
+  const grid = { generationW: 100000, demandW: 244000, brownout: false };
+  const short = powerMeter(grid);
+  expect(short).toMatchObject({
+    summary: "41%",
+    fraction: 100 / 244,
+    value: "244 / 100 kW",
+  });
+  const full = powerMeter({ ...grid, demandW: 50000 });
+  expect(full).toMatchObject({
+    summary: "100%",
+    fraction: 1,
+    value: "50 / 100 kW",
+  });
+  expect(short.color).not.toBe(full.color);
+  expect(powerMeter({ ...grid, brownout: true }).color).not.toBe(short.color);
+  expect(powerMeter({ ...grid, demandW: 100001 }).summary).toBe("99%");
+  expect(powerMeter({ ...grid, demandW: 0 }).summary).toBe("100%");
+  expect(powerMeter({ ...grid, generationW: 0 }).summary).toBe("0%");
+  expect(powerMeter({ ...grid, generationW: -1 }).summary).toBe("—");
+  expect(
+    powerMeter({
+      ...grid,
+      generationW: 0,
+      battery: { source: "battery", level: 0.25 },
+    }).summary,
+  ).toBe("25%");
+});
+
+test("the helm never draws a flow arrow on an empty or full bank", () => {
+  for (const direction of [-1, 1]) {
+    expect(capacitorMeter({ percent: 0, direction })?.summary).toBe("0%");
+    expect(capacitorMeter({ percent: 100, direction })?.summary).toBe("100%");
+  }
 });

@@ -1,3 +1,4 @@
+import { clearSurfaceDamage } from "./surface-damage";
 import { layoutOf } from "./factory-floor-space";
 import { walksOf } from "@sidereal/sim/factory-overhead";
 import type { StationRect } from "@sidereal/content/station-plan";
@@ -41,6 +42,7 @@ import {
   NATIVE_PRESSURE_FLOW_POLICY,
 } from "@sidereal/sim/construction-native-room-published";
 import { validateNativePressureRoomDocument } from "@sidereal/sim/construction-pressure-document";
+import { FLOOR_GOODS_WAITING, floorGoodsOnDeck } from "./cargo-in-beam";
 import { installDoors, constructionCollision } from "./construction-doors";
 import {
   SenderError,
@@ -410,6 +412,8 @@ export function refitInstance(
     [...ctx.db.constructionCargoAssembly.by_instance.filter(instance.id)].length
   )
     throw new SenderError("Unload cargo assembly before refitting instance");
+  if (floorGoodsOnDeck(ctx.db, instance.id).length)
+    throw new SenderError(FLOOR_GOODS_WAITING);
 
   const existingDecksBySource = new Map<string, string>();
   const existingDecks = [
@@ -473,6 +477,7 @@ export function refitInstance(
     spawnX: plan.spawn.positionM[0],
     spawnY: plan.spawn.positionM[1],
   };
+  clearSurfaceDamage(ctx.db, instance.id);
   saveInstance(ctx, nextInstance);
   if (ctx.db.shipSystemsState?.shipId.find(instance.id))
     markShipSystemsDirty(ctx, instance.id, "refit");

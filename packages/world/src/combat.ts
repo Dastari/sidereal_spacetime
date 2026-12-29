@@ -1,3 +1,4 @@
+import { batchHullHits, deckHits } from "./surface-damage";
 import { EXTINGUISHER, FIRE, SPRAY_MS } from "@sidereal/sim/ship-fire";
 import { houseShot } from "./port-house";
 import {
@@ -5,7 +6,7 @@ import {
   applyShipVoxelDamage,
 } from "./ship-voxel-damage";
 import { isTestCopy, noteReload } from "./armoury";
-import { stationDeckOf } from "./station-visit";
+import { fitsStationStairs, stationDeckOf } from "./station-visit";
 import { stoppedReload } from "@sidereal/sim/abilities";
 import { outOfNotice } from "@sidereal/sim/first-shot";
 import { CAMERA_HEALTH } from "@sidereal/sim/station-cameras";
@@ -134,6 +135,12 @@ function upsertAim(
   angle: number,
   now: bigint,
 ) {
+  if (
+    active &&
+    ctx.db.crewStance?.characterId.find(characterId)?.crouched &&
+    !fitsStationStairs(ctx, characterId, "standing")
+  )
+    throw new SenderError("Move clear of the steps to aim");
   const row = {
     characterId,
     active,
@@ -726,18 +733,30 @@ function executeShot(
     targetId = "";
     points = [[landing.x, landing.y, 0]];
   } else {
-    const rays = resolveRays(
-      ctx,
-      actor,
-      item.definitionId,
-      definition,
-      angle,
-      now,
-      evaBody,
-      id,
-      reach,
-      slope,
+    const rays = batchHullHits(ctx, () =>
+      resolveRays(
+        ctx,
+        actor,
+        item.definitionId,
+        definition,
+        angle,
+        now,
+        evaBody,
+        id,
+        reach,
+        slope,
+      ),
     );
+    if (!evaBody && mode !== "melee")
+      deckHits(
+        ctx,
+        actor,
+        deckId,
+        item.definitionId,
+        rays.hits,
+        slope,
+        !!target && reach === horizontal && target.aimHeight < 0.02,
+      );
     applied = rays.applied;
     countShot(
       ctx,

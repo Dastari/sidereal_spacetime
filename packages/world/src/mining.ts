@@ -153,13 +153,6 @@ export function noteShipMining(
   else ctx.db.shipMiningNotice?.insert(row);
 }
 
-/** Clear any stale mining notice for a ship once cargo moves cleanly. */
-function clearShipMiningNotice(ctx: Context, shipId: string) {
-  if (ctx.db.shipMiningNotice?.shipId.find(shipId)) {
-    ctx.db.shipMiningNotice.shipId.delete(shipId);
-  }
-}
-
 /**
  * Spawn a rock's deterministic find (`loot-crate`, `wreck`, or `scrap`) AT MOST ONCE
  * per respawn cycle. Atomically marks `findClaimed = true` before creating salvage rows.
@@ -1027,16 +1020,13 @@ const LARGEST_SHIP_M = 1000;
 export function stepMiningContactCollect(ctx: Context): number {
   const now = ctx.timestamp.microsSinceUnixEpoch;
 
-  // Expire stale mining notices only when due.
-  if (ctx.db.shipMiningNotice) {
-    for (const notice of [...ctx.db.shipMiningNotice.iter()]) {
-      if (notice.expiresMicros <= now) {
-        ctx.db.shipMiningNotice.shipId.delete(notice.shipId);
-      }
-    }
-  }
-
-  if (!ctx.db.salvageContainer) return 0;
+  // Choose one refusal per ship, independent of pile iteration order.
+  // A successful pickup clears the warning only if no other pile was refused.
+  const notices = new Map<string, { id: string; message: string } | null>();
+  const refused = (shipId: string, id: string, message: string) => {
+    const prior = notices.get(shipId);
+    if (!prior || id < prior.id) notices.set(shipId, { id, message });
+  };
   let picked = 0;
   const shipsBySystem = new Map<
     string,
@@ -1072,9 +1062,13 @@ export function stepMiningContactCollect(ctx: Context): number {
     return yes;
   };
 
-  for (const pile of [...ctx.db.salvageContainer.iter()]) {
+  for (const pile of [...(ctx.db.salvageContainer?.iter() ?? [])]) {
     if (picked >= MINING_LIMITS.maxContactPickupsPerStep) break;
-    if (pile.kind !== "ore_chunk" || pile.shipId || pile.expiresMicros <= now) {
+    if (
+      (pile.kind !== "ore_chunk" && !pile.id.startsWith("load:")) ||
+      pile.shipId ||
+      pile.expiresMicros <= now
+    ) {
       continue;
     }
     // Leave pieces already claimed by a tractor beam, drone, or EVA tether alone.
@@ -1132,7 +1126,7 @@ export function stepMiningContactCollect(ctx: Context): number {
 
     const refusal = holdRefusal(ctx, pile, nearest.shipId);
     if (refusal) {
-      noteShipMining(ctx, nearest.shipId, refusal, now);
+      refused(nearest.shipId, pile.id, refusal);
       continue;
     }
     const res = collectPile(
@@ -1150,10 +1144,19 @@ export function stepMiningContactCollect(ctx: Context): number {
       const emptied = deleteEmptySalvageContainer(ctx, pile.id);
       const remaining =
         !emptied && res.done && holdRefusal(ctx, pile, nearest.shipId);
-      if (remaining) noteShipMining(ctx, nearest.shipId, remaining, now);
-      else clearShipMiningNotice(ctx, nearest.shipId);
+      if (remaining) refused(nearest.shipId, pile.id, remaining);
+      else if (!notices.has(nearest.shipId)) notices.set(nearest.shipId, null);
     }
   }
+  // Leave an ongoing warning alone even past its minimum display time.
+  for (const row of [...(ctx.db.shipMiningNotice?.iter() ?? [])]) {
+    const next = notices.get(row.shipId);
+    if (next?.message === row.message) notices.delete(row.shipId);
+    else if (next === null || (!next && row.expiresMicros <= now))
+      ctx.db.shipMiningNotice.shipId.delete(row.shipId);
+  }
+  for (const [shipId, next] of notices)
+    if (next) noteShipMining(ctx, shipId, next.message, now);
   return picked;
 }
 

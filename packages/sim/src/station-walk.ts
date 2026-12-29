@@ -9,8 +9,18 @@ import {
   type DeckCollisionFrame,
   type DeckObstacle,
 } from "./construction-collision";
+import { stairProgress } from "./station-ways";
+import { stationWaysOf, wingPlace } from "./station-ways-passages";
+import { stairAxis, stairSolids, type StairLoad } from "./station-stairs";
 import { gantryPace, stationGantries, type GantryModel } from "./gantry";
-import { beamHeightBand, type PrefabBeamModel } from "./prefab-beam";
+import {
+  BEAM_HEIGHT_M,
+  FLOOR_TOP_M,
+  type BeamObject,
+  beamHeightBand,
+  castPrefabBeam,
+  type PrefabBeamModel,
+} from "./prefab-beam";
 import {
   STATION_BODY_RADIUS_M,
   STATION_WALL_HALF_M,
@@ -46,7 +56,11 @@ interface Index {
   whole: Colliders;
   cells: Map<string, Colliders>;
 }
-const indexes = new WeakMap<CompiledStationDeck, Index>();
+const indexes = {
+  standing: new WeakMap<CompiledStationDeck, Index>(),
+  crouched: new WeakMap<CompiledStationDeck, Index>(),
+  loaded: new WeakMap<CompiledStationDeck, Index>(),
+};
 
 const obstacleEdges = (o: DeckObstacle): DeckColliderSegment[] =>
   o.vertices.map((a, i) => ({
@@ -78,10 +92,11 @@ const paces = new WeakMap<
   Map<number, DeckCollisionFrame["pace"]>
 >();
 /** How fast one walks on the stairs and ladders of the gantries of a deck, from the first step on. */
-function gantryPaceOf(station: CompiledStation, deck: number) {
+function gantryPaceOf(station: CompiledStation, deck: number, riding = false) {
   let known = paces.get(station);
   if (!known) paces.set(station, (known = new Map()));
-  if (!known.has(deck)) {
+  const key = deck * 2 + Number(riding);
+  if (!known.has(key)) {
     const models = [...stationGantries(station.plan).values()]
       .filter(({ gantry }) => gantry.deck === deck && gantry.stairs.length)
       .map((model) => ({
@@ -89,18 +104,18 @@ function gantryPaceOf(station: CompiledStation, deck: number) {
         wing: station.plan.wings.find(({ id }) => id === model.gantry.wing)!,
       }));
     known.set(
-      deck,
+      key,
       models.length
         ? (x, y) =>
             Math.min(
               ...models.map(({ model, wing }) =>
-                gantryPace(model, ...stationToWing(wing, [x, y])),
+                gantryPace(model, ...stationToWing(wing, [x, y]), riding),
               ),
             )
         : undefined,
     );
   }
-  return known.get(deck);
+  return known.get(key);
 }
 /** The frame for somebody up on a gantry: its floors and rails, and nothing of the room below. */
 function gantryFrame(station: CompiledStation, model: GantryModel) {
@@ -124,14 +139,19 @@ function gantryFrame(station: CompiledStation, model: GantryModel) {
   }
   return known;
 }
-function indexOf(station: CompiledStation, deck: CompiledStationDeck): Index {
-  let index = indexes.get(deck);
+function indexOf(
+  station: CompiledStation,
+  deck: CompiledStationDeck,
+  load: StairLoad,
+): Index {
+  const known = indexes[station.plan.gantries?.length ? load : "standing"];
+  let index = known.get(deck);
   if (
     index?.plan !== station.plan ||
     index.revision !== station.plan.revision ||
     index.blockers !== deck.blockers
   )
-    indexes.set(
+    known.set(
       deck,
       (index = {
         plan: station.plan,
@@ -149,7 +169,9 @@ function indexOf(station: CompiledStation, deck: CompiledStationDeck): Index {
             })),
             ...[...stationGantries(station.plan).values()]
               .filter(({ gantry }) => gantry.deck === deck.deck)
-              .flatMap((model) => gantrySegments(station, model, model.ground)),
+              .flatMap((model) =>
+                gantrySegments(station, model, model.below[load]),
+              ),
           ],
           obstacles: deck.blockers.map(
             ({ id, kind, polygon, heightM, notOver, runs }) => ({
@@ -218,6 +240,7 @@ export function stationDeckFrame(
   at?: { x: number; y: number },
   /** The link of who walks: on a gantry another floor and other rails count. */
   link = "",
+  load: StairLoad = "standing",
 ): DeckCollisionFrame | undefined {
   const deck = station.decks.get(deckNumber);
   if (!deck) return undefined;
@@ -229,12 +252,12 @@ export function stationDeckFrame(
       fingerprint: `${station.plan.id}@${station.plan.revision}`,
       elevationM: deck.elevationM,
       ...gantryFrame(station, gantry),
-      pace: gantryPaceOf(station, deckNumber),
+      pace: gantryPaceOf(station, deckNumber, true),
       obstacles: [],
     };
-  const index = indexOf(station, deck),
+  const index = indexOf(station, deck, load),
     part = at ? near(index, at.x, at.y) : index.whole;
-  const extra = passages.extra?.(deckNumber, at),
+  const extra = passages.extra?.(deckNumber, at, link, load),
     stairs = extra?.pace,
     gantries = gantryPaceOf(station, deckNumber);
   // Ask the live passages on every sweep. In a cell without any extra geometry
@@ -297,6 +320,129 @@ export const stationOpeningOpen = (
   opening.passable &&
   (stationOpeningAlwaysOpen(opening.kind) || passages.doors.has(opening.id));
 
+type FlightGroups = NonNullable<PrefabBeamModel["groups"]>;
+const metal = new WeakMap<CompiledStationDeck, FlightGroups | undefined>();
+/** Thickness of a gantry walkway plate/grate (station_furnish/gantry.py). */
+const GANTRY_FLOOR_THICK_M = 0.13;
+function stairCover(station: CompiledStation, deck: CompiledStationDeck) {
+  if (metal.has(deck)) return metal.get(deck);
+  const parts: FlightGroups = [];
+  function add(id: string, wingId: string, base: number) {
+    const wing = station.plan.wings.find((w) => w.id === wingId)!;
+    const objects: BeamObject[] = [],
+      bounds: [number, number, number, number] = [
+        Infinity,
+        Infinity,
+        -Infinity,
+        -Infinity,
+      ];
+    parts.push({ objects, bounds });
+    return (
+      points: StationPoint[],
+      bottom: number,
+      top: number,
+      slope?: number,
+    ) => {
+      const polygon = points.map((p) => wingToStation(wing, p));
+      for (const [x, y] of polygon) {
+        bounds[0] = Math.min(bounds[0], x);
+        bounds[1] = Math.min(bounds[1], y);
+        bounds[2] = Math.max(bounds[2], x);
+        bounds[3] = Math.max(bounds[3], y);
+      }
+      const obj: BeamObject = {
+        id: "stair:" + id + ":" + objects.length,
+        polygon,
+        z: [FLOOR_TOP_M + base + bottom, FLOOR_TOP_M + base + top],
+      };
+      if (slope) {
+        const dx = polygon[3][0] - polygon[0][0],
+          dy = polygon[3][1] - polygon[0][1],
+          k = slope / Math.hypot(dx, dy);
+        obj.incline = [dx * k, dy * k];
+      }
+      objects.push(obj);
+    };
+  }
+  const ways = stationWaysOf(station);
+  for (const { link, lower, rise, run, margins } of ways.stairs.values()) {
+    // Only the lower deck needs overhead stair metal (for people standing under
+    // or climbing the lower half). Upper decks behave identically to before.
+    if (deck.deck !== lower) continue;
+    stairSolids(
+      link.rect,
+      link.up!,
+      rise,
+      run,
+      false,
+      add(link.id, link.wing, 0),
+      margins,
+    );
+  }
+  for (const { gantry } of ways.gantries.values()) {
+    if (gantry.deck !== deck.deck) continue;
+    for (const { rect, up, kind } of gantry.stairs)
+      if (kind !== "ladder")
+        stairSolids(
+          rect,
+          up,
+          gantry.heightM,
+          stairAxis(rect, up).run,
+          true,
+          add(gantry.id, gantry.wing, 0),
+        );
+    if (gantry.floors.length) {
+      const put = add(gantry.id + ":floor", gantry.wing, 0);
+      for (const [x0, y0, x1, y1] of gantry.floors)
+        put(
+          [
+            [x0, y0],
+            [x1, y0],
+            [x1, y1],
+            [x0, y1],
+          ],
+          gantry.heightM - GANTRY_FLOOR_THICK_M,
+          gantry.heightM,
+        );
+    }
+  }
+  const result = parts.length ? parts : undefined;
+  metal.set(deck, result);
+  return result;
+}
+
+/** Height above the deck floor where a handheld station shot starts.
+ * Clamped to the deck floor so upper-half stair shots never dip below a closed deck slab. */
+export function stationBeamStartM(
+  shooterFeetZ: number,
+  deckElevationM: number,
+  muzzleHeightM = BEAM_HEIGHT_M,
+): number {
+  return muzzleHeightM + Math.max(0, shooterFeetZ - deckElevationM);
+}
+
+/** Cast a handheld shot against a station deck's walls, doors, blockers and lower-deck stairs.
+ * Shared by server impact resolution and client laser clipping. */
+export function castStationBeam(
+  model: PrefabBeamModel,
+  origin: readonly [number, number],
+  angle: number,
+  rangeM: number,
+  shooterFeetZ: number,
+  deckElevationM: number,
+  slope = 0,
+  muzzleHeightM = BEAM_HEIGHT_M,
+) {
+  return castPrefabBeam(
+    model,
+    origin,
+    angle,
+    rangeM,
+    stationBeamStartM(shooterFeetZ, deckElevationM, muzzleHeightM),
+    slope,
+  );
+}
+
 /** Handheld shots stop at full-height walls and closed doors, and at fixtures
  * tall enough to reach the ray. Rails and holes let them through. */
 export function stationBeamModel(
@@ -320,10 +466,22 @@ export function stationBeamModel(
     segments: [
       ...deck.walls
         .filter(({ kind }) => kind !== "rail")
-        .map(({ id, a, b }) => segment(id, a, b)),
+        .map(({ id, a, b, glass }) =>
+          glass
+            ? { ...segment(id, a, b), kind: "glass" as const }
+            : segment(id, a, b),
+        ),
       ...deck.openings
         .filter((o) => !stationOpeningOpen(o, passages))
-        .map(({ id, a, b }) => segment(id, a, b)),
+        .map(({ id, a, b, kind }) =>
+          kind === "window"
+            ? {
+                ...segment(id, a, b),
+                kind: "glass" as const,
+                brokenWindow: passages.doors.has(id),
+              }
+            : segment(id, a, b),
+        ),
     ],
     objects: deck.blockers
       .filter(({ heightM }) => heightM > fromM)
@@ -332,6 +490,7 @@ export function stationBeamModel(
         polygon,
         z: beamHeightBand(heightM),
       })),
+    groups: stairCover(station, deck),
     hull: [],
     bow: [],
     bounds: [-512, -512, 512, 512],
@@ -364,6 +523,138 @@ export function outOfWall(
   return undefined;
 }
 
+/** Unlike walking, being placed on a floor or standing up there has
+ * no initial point outside the solid part of a flight. */
+export function stationHeadroom(
+  station: CompiledStation,
+  at: { deck: number; x: number; y: number },
+  load: StairLoad = "standing",
+  radius = STATION_BODY_RADIUS_M,
+) {
+  return stationSupport(station, at, load, radius) === true;
+}
+const overheadBoxes = new WeakMap<
+  CompiledStation,
+  Map<number, [number, number, number, number][]>
+>();
+function deckOverheadBoxes(station: CompiledStation, deck: number) {
+  let byDeck = overheadBoxes.get(station);
+  if (!byDeck) {
+    byDeck = new Map();
+    const ways = stationWaysOf(station);
+    const push = (
+      d: number,
+      wingId: string,
+      rect: readonly [number, number, number, number],
+    ) => {
+      const wing = station.plan.wings.find((w) => w.id === wingId)!;
+      const [x0, y0, x1, y1] = rect;
+      let a = Infinity,
+        b = Infinity,
+        c = -Infinity,
+        e = -Infinity;
+      const corners: StationPoint[] = [
+        [x0, y0],
+        [x1, y0],
+        [x1, y1],
+        [x0, y1],
+      ];
+      for (const p of corners) {
+        const [px, py] = wingToStation(wing, p);
+        if (px < a) a = px;
+        if (py < b) b = py;
+        if (px > c) c = px;
+        if (py > e) e = py;
+      }
+      const pad = STATION_BODY_RADIUS_M + 0.5;
+      const list = byDeck!.get(d) ?? [];
+      list.push([a - pad, b - pad, c + pad, e + pad]);
+      byDeck!.set(d, list);
+    };
+    for (const s of ways.stairs.values()) {
+      push(s.lower, s.link.wing, s.link.rect);
+      push(s.upper, s.link.wing, s.link.rect);
+    }
+    for (const { gantry } of ways.gantries.values()) {
+      for (const s of gantry.stairs) push(gantry.deck, gantry.wing, s.rect);
+      if (gantry.heightM < 3)
+        for (const f of gantry.floors) push(gantry.deck, gantry.wing, f);
+    }
+    overheadBoxes.set(station, byDeck);
+  }
+  return byDeck.get(deck);
+}
+
+/** A free floor wins over any flight above it. Only an explicit placement
+ * on the low steps or at the upper opening can start on a tread. */
+function stationSupport(
+  station: CompiledStation,
+  at: { deck: number; x: number; y: number },
+  load: StairLoad,
+  radius: number,
+) {
+  const boxes = deckOverheadBoxes(station, at.deck);
+  if (!boxes) return true;
+  const extra = Math.max(0, radius - STATION_BODY_RADIUS_M);
+  let nearBox = false;
+  for (let i = 0; i < boxes.length; i++) {
+    const b = boxes[i]!;
+    if (
+      at.x >= b[0] - extra &&
+      at.x <= b[2] + extra &&
+      at.y >= b[1] - extra &&
+      at.y <= b[3] + extra
+    ) {
+      nearBox = true;
+      break;
+    }
+  }
+  if (!nearBox) return true;
+  const ways = stationWaysOf(station);
+  const place = wingPlace(station, at);
+  if (!place) return true;
+  const { wing, deck, x, y } = place;
+  for (const stair of ways.decks.get(wing + ":" + deck)?.stairs ?? []) {
+    const lower = stair.lower === deck;
+    if (lower && stair.ground[load].fits(x, y, radius)) continue;
+    const [a, b, c, d] = stair.link.rect;
+    if (x < a || x > c || y < b || y > d) {
+      if (lower) return false;
+      continue;
+    }
+    // A crate or a taller stance cannot turn a crouching place into a shortcut up.
+    if (lower && stair.ground.crouched.fits(x, y, radius)) return false;
+    const progress = stairProgress(stair, x, y);
+    if (deck !== (progress < 0.5 ? stair.lower : stair.upper)) return false;
+    return {
+      linkId: stair.link.id,
+      z: station.decks.get(stair.lower)!.elevationM + progress * stair.rise,
+    };
+  }
+  for (const model of ways.gantriesOn.get(wing + ":" + deck) ?? []) {
+    // A placement has no entry step to put it on a ladder or low bridge.
+    const { gantry } = model;
+    if (gantry.heightM < 3)
+      for (const [a, b, c, d] of gantry.floors)
+        if (x >= a && x <= c && y >= b && y <= d) return false;
+    for (const {
+      kind,
+      rect: [a, b, c, d],
+    } of gantry.stairs)
+      if (
+        (kind === "ladder" || gantry.heightM < 3) &&
+        x >= a &&
+        x <= c &&
+        y >= b &&
+        y <= d
+      )
+        return false;
+    for (const ground of model.clearances)
+      if (!ground[load].fits(x, y, radius)) return false;
+  }
+  return true;
+}
+
 /** A free place to stand within three rings of a point, for arrivals. */
 export function freeStationSpot(
   station: CompiledStation,
@@ -371,23 +662,40 @@ export function freeStationSpot(
   deck: number,
   passages: StationPassages,
   center: { x: number; y: number },
-  taken: (x: number, y: number) => boolean = () => false,
-): { x: number; y: number } | undefined {
+  taken: (x: number, y: number, z?: number) => boolean = () => false,
+  placement?: { load: StairLoad },
+): { x: number; y: number; tread?: { linkId: string; z: number } } | undefined {
   for (let ring = 0; ring <= 6; ring++)
     for (let n = 0; n < (ring ? 8 : 1); n++) {
       const x = center.x + ring * 0.75 * Math.cos((n * Math.PI) / 4),
-        y = center.y + ring * 0.75 * Math.sin((n * Math.PI) / 4),
-        frame = stationDeckFrame(station, stationId, deck, passages, { x, y });
+        y = center.y + ring * 0.75 * Math.sin((n * Math.PI) / 4);
+      const support = stationSupport(
+        station,
+        { deck, x, y },
+        placement?.load ?? "standing",
+        STATION_BODY_RADIUS_M,
+      );
+      if (!support || (support !== true && (!placement || ring))) continue;
+      const tread = support === true ? undefined : support;
+      const frame = stationDeckFrame(
+        station,
+        stationId,
+        deck,
+        passages,
+        { x, y },
+        tread?.linkId,
+        placement?.load,
+      );
       if (
         frame &&
-        !taken(x, y) &&
+        !taken(x, y, tread?.z) &&
         canOccupyDeck(
           frame,
           { shipId: stationId, deckId: frame.deckId, position: [x, y] },
           STATION_BODY_RADIUS_M,
         )
       )
-        return { x, y };
+        return tread ? { x, y, tread } : { x, y };
     }
   return undefined;
 }

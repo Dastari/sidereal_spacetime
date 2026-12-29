@@ -1,3 +1,5 @@
+import { openGaps } from "./surface-damage-tables";
+import { hullHit } from "./surface-damage";
 import { inSomeonesArms } from "./cargo-in-beam";
 import { furnishingState } from "./ship-furnishings-tables";
 /**
@@ -25,6 +27,7 @@ import {
   type BeamShipTarget,
   type PrefabBeamModel,
 } from "@sidereal/sim/prefab-beam";
+import { castStationBeam } from "@sidereal/sim/station-walk";
 import {
   constructionCollision,
   instancePrefabOrigin,
@@ -208,7 +211,15 @@ export function resolveStructureImpact(
   });
   const station = stationShotModel(ctx, actor);
   if (station)
-    return castPrefabBeam(station, origin, angle, rangeM, undefined, slope);
+    return castStationBeam(
+      station.model,
+      origin,
+      angle,
+      rangeM,
+      station.feetZ,
+      station.deckElevationM,
+      slope,
+    );
   const instance = ctx.db.constructionInstance.id.find(actor.shipId);
   if (!instance) return none();
   const base = beamModelFor(ctx, instance);
@@ -223,12 +234,24 @@ export function resolveStructureImpact(
         )
       : undefined;
     const standing = standingAboard(ctx, instance, actor.id);
-    const model = withStanding(
+    let model = withStanding(
       closed?.length
         ? { ...base, segments: base.segments.concat(closed) }
         : base,
       () => standing,
     );
+    const deckId = ctx.db.constructionLocation.characterId.find(
+      actor.id,
+    )?.deckId;
+    const gaps = deckId ? openGaps(ctx.db, actor.shipId, deckId) : [];
+    if (gaps.length)
+      model = {
+        ...model,
+        segments: model.segments.map((s) => {
+          const gap = gaps.find((g) => g.targetId === s.id);
+          return gap ? { ...s, brokenWindow: true, sillM: gap.sillM } : s;
+        }),
+      };
     const own = ctx.db.ship.id.find(actor.shipId);
     if (!own)
       return castPrefabBeam(model, origin, angle, rangeM, undefined, slope);
@@ -327,6 +350,14 @@ export function applyEvaHullHit(
     hit.point = [hit.point[0] + dx * scale, hit.point[1] + dy * scale];
     hit.distanceM -= offset;
   }
+  if (response.physical > 0)
+    hullHit(
+      ctx,
+      shipId,
+      local,
+      weaponDefinitionId ?? "bullet",
+      rotate([dx, dy], -motion.heading),
+    );
   if (response.physical > 0)
     return damageComponent(
       ctx,

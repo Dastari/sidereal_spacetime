@@ -75,8 +75,10 @@ import { isGuestShip, isSuitLocker, OWNER_ONLY } from "./owners-storage";
 import {
   CRATE_IN_BEAM,
   CRATE_SEALED,
+  FLOOR_GOODS_WAITING,
   crateInStationBeam,
   crateSealed,
+  floorGoodsBlockedByPolygons,
   inSomeonesArms,
   placeKeptForBeam,
 } from "./cargo-in-beam";
@@ -308,6 +310,13 @@ export function resolveShipLocalCargoPlacement(
 
   const instance = ctx.db.constructionInstance?.id.find(args.shipId);
   if (instance && deck) {
+    // A stopped transfer leaves a real parcel here until collected by hand.
+    if (
+      floorGoodsBlockedByPolygons(ctx.db, args.shipId, deck.id, [
+        projected.polygonM,
+      ])
+    )
+      fail(FLOOR_GOODS_WAITING);
     for (const line of ctx.db.factoryLine?.by_instance.filter(instance.id) ??
       []) {
       if (line.deckId !== args.deckId) continue;

@@ -22,14 +22,14 @@ import { relocateShip } from "./transit-gate";
 import * as worldModule from "./index";
 
 describe("resting ship world step (#943)", () => {
-  // One ship for all: it takes 40 s of the game until its shields and batteries are full.
+  // Share the ship across cases. Cold shields draw the bank down before the stores refill.
   const w = createWorldTestContext();
   w.configureStarterPrefab(FED_BASTION_PIN);
   const alice = w.connectDevPlayer("rest-alice");
   const { shipId, characterId } = w.enterPlayer(alice, "Alice");
   /** Steps until everything of the ship rests that can. */
   const settle = () => {
-    for (let i = 0; i < 34; i++) {
+    for (let i = 0; i < 72; i++) {
       w.stepWorldTicks(25);
       const rest = shipRestOf(w.harness.db, shipId);
       const air = w.harness.db.prefabCompartmentAtmosphere.count() > 0n;

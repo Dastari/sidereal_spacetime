@@ -47,7 +47,6 @@ const STAYS: Readonly<Record<string, readonly string[]>> = {
     "defensePlatform",
     "defensePlatformBerth",
     "pirateBase",
-    "salvageContainer",
     "stationAttacker",
     "stationBeamJob",
     "stationBerthClaim",

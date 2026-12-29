@@ -1,3 +1,5 @@
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import { skillReaders } from "./skill-link";
 import { afterEach, expect, it, vi } from "vitest";
 import { kitFixture, touchScreen } from "./kit/test-fixture";
 import * as phone from "./phone";
@@ -118,4 +120,82 @@ it("stands beside the readings in a small window, or leaves the place to them", 
   clear = [readings, { x: 312, y: 380, w: 300, h: 140 }];
   f.paint();
   expect(button()).toBeUndefined();
+});
+
+it("reads both links from the receipt, opens the reader's skill and keeps draft labels readable", () => {
+  const f = kitFixture(),
+    send = vi.fn().mockResolvedValue(undefined),
+    show = vi.fn();
+  const d = inventoryDefinition("medkit");
+  const body = "Brace and " + d.name;
+  const lines = [
+    {
+      id: "links",
+      channel: "radio",
+      name: "Alpha",
+      own: false,
+      speaker: "",
+      sentMicros: 1n,
+      body,
+      links: [
+        { kind: "skill" as const, start: 0, end: 5, id: "brace" },
+        {
+          kind: "item" as const,
+          start: 10,
+          end: body.length,
+          definition: d,
+          quantity: 1,
+        },
+      ],
+    },
+  ];
+  skillReaders.set(f.ui, { owned: () => ["brace"], show });
+  const chat = createPlayerChat(f.ui, {
+    read: () => lines,
+    actor: () => "one",
+    release: () => {},
+    send,
+    head: () => undefined,
+  });
+  f.ui.draw = () => chat.draw(520);
+  const text = vi.spyOn(f.ui, "text");
+  f.paint();
+  chat.start();
+  f.paint();
+  const link = "chat-history:links/body-link-";
+  expect(f.find(link + "1").label).toContain(d.name);
+  expect(text.mock.calls.flatMap((c) => c[0])).not.toContain("You know this.");
+  f.ui.focus = link + "0";
+  f.ui.keyboard = true;
+  f.paint();
+  expect(text.mock.calls.flatMap((c) => c[0])).toContain("You know this.");
+  f.click(link + "0");
+  expect(show).toHaveBeenCalledWith("brace");
+  // The composer keeps keyboard focus until the pointer tap.
+  chat.start();
+  f.paint();
+  const box = f.find(link + "0").rect;
+  for (const type of ["pointerdown", "pointerup"])
+    f.pointer(type, box.x + 6, box.y + 6, {
+      pointerType: "touch",
+      isTrusted: true,
+    });
+  f.paint();
+  expect(f.has("link-open-skills")).toBe(true);
+  chat.close();
+  f.paint();
+  chat.start();
+  f.paint();
+  expect(f.has("link-open-skills")).toBe(false);
+  expect(show).toHaveBeenCalledTimes(1);
+  chat.insert("skill", "brace", "Brace");
+  chat.insert("item", "my-id", d.name);
+  f.paint();
+  expect(f.find("chat-message").edit?.value).toContain(
+    "[Brace] [" + d.name + "]",
+  );
+  f.click("chat-send");
+  expect(send).toHaveBeenCalledWith(
+    expect.objectContaining({ body: "{skill:brace} {item:my-id}" }),
+  );
 });

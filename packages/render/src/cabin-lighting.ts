@@ -18,10 +18,13 @@ import { DARK_ROOM, toDark } from "./prefab-ship/running-dark";
 // allocate a second shadow map for a roof only hidden by the cutaway.
 const COVERED = 0x10000000;
 export function cabinReceiver(m: AbstractMesh) {
+  const role = m.metadata?.role;
   return (
     !!m.metadata?.sheltered ||
     isCabinVisual(m) ||
-    ["floor", "wall", "cargo"].includes(m.metadata?.role) ||
+    role === "floor" ||
+    role === "wall" ||
+    role === "cargo" ||
     m.name.startsWith("prefab-doors:") ||
     m.name.includes(":batch:deck|")
   );
@@ -168,8 +171,8 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
   function release() {
     disposeCopies(originals, copies);
   }
-  scene.onBeforeRenderObservable.add(() => {
-    if (!visible) return;
+  const syncObserver = scene.onBeforeRenderObservable.add(() => {
+    if (!visible || !copies.size) return;
     for (const [source, copy] of copies) {
       if (
         copy.emissiveIntensity !== source.emissiveIntensity ||
@@ -416,5 +419,33 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
     update,
     /** 0: normal room light, 1: the low blue light of a ship that runs dark. */
     dim,
+    dispose() {
+      scene.onBeforeRenderObservable.remove(syncObserver);
+      release();
+      for (const [m, base] of finish) {
+        if (scene.materials.includes(m)) {
+          if (m.isFrozen) m.unfreeze();
+          clothing.release(m);
+          m.environmentIntensity = base.environment;
+          m.clearCoat.isEnabled = base.coat;
+        }
+      }
+      finish.clear();
+      for (const m of covered) {
+        if (!m.isDisposed()) {
+          m.layerMask &= ~COVERED;
+          m._resyncLightSources();
+        }
+      }
+      covered.clear();
+      deck = [];
+      doors = [];
+      crew = [];
+      deckSet = new Set();
+      visible = false;
+      fill.dispose();
+      rim?.dispose();
+      rim = undefined;
+    },
   };
 }

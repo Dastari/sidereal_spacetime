@@ -7,6 +7,8 @@ import {
   createShortcutOverview,
 } from "./command-palette";
 import { createAlertDialog, createDialog, createSheet } from "./dialog";
+import { drawSettingList } from "../forms/setting-list";
+import { drawEdgeSheet, edgeSheetRect } from "./edge-sheet";
 import { createLightbox } from "./lightbox";
 import {
   createRadialMenu,
@@ -387,6 +389,44 @@ test("a sheet closes on Escape, and a non-modal one leaves the page usable", () 
   f.paint();
   f.click("under");
   expect([under, sheet!.isOpen()]).toEqual([1, true]);
+});
+
+test("a sheet at the edge holds settings for the mouse and the keyboard", () => {
+  const change = vi.fn(),
+    close = vi.fn();
+  const f = page((ui) => {
+    const { page: r } = drawEdgeSheet(ui, "s", { title: "Settings", close });
+    drawSettingList(ui, r, [
+      { kind: "head", label: "Picture" },
+      {
+        ...{ kind: "switch", id: "glow", label: "Glow", on: true, change },
+        reset: () => change("usual"),
+      },
+      // An own mix: none of the choices is marked.
+      {
+        ...{ kind: "choice", id: "fog", label: "Fog", value: "mix", change },
+        options: ["low", "full"].map((value) => ({ value, label: value })),
+      },
+      {
+        ...{ kind: "switch", id: "off", label: "Stars", on: true, change },
+        blocked: "Not available.",
+      },
+    ]);
+  });
+  const sheet = edgeSheetRect(f.ui);
+  expect(sheet.x + sheet.w).toBe(960);
+  for (const { rect } of f.ui.hits)
+    expect(rect.x).toBeGreaterThanOrEqual(sheet.x);
+  f.click("glow");
+  f.click("glow-default");
+  f.click("fog-full");
+  f.click("off");
+  expect(change.mock.calls).toEqual([[false], ["usual"], ["full"]]);
+  f.ui.focus = "glow";
+  f.key("Enter");
+  expect(change).toHaveBeenLastCalledWith(false);
+  f.click("s-close");
+  expect(close).toHaveBeenCalledOnce();
 });
 
 test("toasts stack, replace by id, run their action and expire", () => {

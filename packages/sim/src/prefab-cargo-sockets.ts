@@ -43,7 +43,7 @@ import { prefabShipObjects } from "./prefab-deck-objects";
 /** The place for a canister at a tank of the ship: a storage like any other piece. */
 export const FUEL_TANK_PLACE = "fuel-tank.canister";
 export const QUANTUM_TANK_PLACE = "quantum-tank.canister";
-const canisterPlaceOf = (componentId: string | null) =>
+export const canisterPlaceOf = (componentId: string | null) =>
   componentId?.startsWith("fuel-tank.")
     ? FUEL_TANK_PLACE
     : componentId && isQuantumTankPart(componentId)
@@ -65,17 +65,17 @@ export const PREFAB_STORAGE_DESIGNS: readonly string[] = [
 
 export interface PrefabCargoSocket {
   /** `<room>/<designId>` plus `#<n>` for the second and later socket of a design in a room. */
-  sourceId?: string;
+  readonly sourceId?: string;
   /** The part of the ship that it belongs to, for the place at a tank. */
-  mountId?: string;
-  key: string;
-  designId: string;
-  room: string;
+  readonly mountId?: string;
+  readonly key: string;
+  readonly designId: string;
+  readonly room: string;
   /** Footprint centre in the ship-local frame (m). */
-  centreM: [number, number];
-  facing: FaceNormal;
+  readonly centreM: [number, number];
+  readonly facing: FaceNormal;
   /** Approach points (ship-local m), front first, nearest first. */
-  approachesM: [number, number][];
+  readonly approachesM: readonly [number, number][];
 }
 
 /** The design of the storage a container is bound to, by its place `<instance>:<deck>:<socket key>`. */
@@ -127,60 +127,116 @@ export function planToShip(doc: ShipPrefabDocumentV1) {
   ];
 }
 
+const FREEZE_CACHED =
+  Boolean((import.meta as { env?: { DEV?: boolean } }).env?.DEV) ||
+  (typeof process !== "undefined" && process.env?.NODE_ENV !== "production");
+
+export function freezeCachedSockets(
+  sockets: readonly PrefabCargoSocket[],
+): readonly PrefabCargoSocket[] {
+  if (!FREEZE_CACHED) return sockets;
+  for (let i = 0; i < sockets.length; i++) {
+    const s = sockets[i];
+    if (Object.isFrozen(s)) continue;
+    Object.freeze(s.centreM);
+    for (let j = 0; j < s.approachesM.length; j++)
+      Object.freeze(s.approachesM[j]);
+    Object.freeze(s.approachesM);
+    Object.freeze(s);
+  }
+  return Object.freeze(sockets);
+}
+
+const NO_CATALOG = {};
+const emptyFurnishingsSocketCache = new WeakMap<
+  ShipPrefabDocumentV1,
+  WeakMap<object, Map<number, readonly PrefabCargoSocket[]>>
+>();
+
+function isEmptyRecord(record: FurnishingOverrides): boolean {
+  for (const _ in record) return false;
+  return true;
+}
+
 export function prefabCargoSockets(
   doc: ShipPrefabDocumentV1,
   deck: number,
   catalog?: PrefabComponentCatalog,
   furnishings: FurnishingOverrides = {},
-): PrefabCargoSocket[] {
+): readonly PrefabCargoSocket[] {
+  const emptyFurnishings = isEmptyRecord(furnishings);
+  let byDeck: Map<number, readonly PrefabCargoSocket[]> | undefined;
+  if (emptyFurnishings) {
+    let byCatalog = emptyFurnishingsSocketCache.get(doc);
+    if (!byCatalog) {
+      byCatalog = new WeakMap();
+      emptyFurnishingsSocketCache.set(doc, byCatalog);
+    }
+    const catKey = catalog ?? NO_CATALOG;
+    byDeck = byCatalog.get(catKey);
+    if (!byDeck) {
+      byDeck = new Map();
+      byCatalog.set(catKey, byDeck);
+    }
+    const cached = byDeck.get(deck);
+    if (cached) return cached;
+  }
   const local = planToShip(doc);
   const holders = catalog && deck === 0 ? fireHolders(doc, catalog) : [];
-  if (isWayfarerGameplay(doc))
-    return deck === 0
-      ? [
-          ...WAYFARER_STORAGE_OBJECTS.filter(
-            (id) => !furnishings[id]?.deleted,
-          ).map((id) => {
-            const effective = effectiveWayfarerObjects(furnishings);
-            const o = (
-              isWayfarerAccessProfile(doc) || isWayfarerHullAccessProfile(doc)
-                ? wayfarerAccessObjects(effective)
-                : effective
-            ).find((row) => row.object === id)!;
-            const cx = (o.min[0] + o.max[0]) / 2,
-              cy = (o.min[1] + o.max[1]) / 2;
-            const approachesM: [number, number][] = [];
-            for (const [nx, ny] of [
-              [0, -1],
-              [0, 1],
-              [-1, 0],
-              [1, 0],
-            ])
-              for (const gap of APPROACH_GAPS_M) {
-                const half =
-                  (Math.abs(nx) * (o.max[0] - o.min[0]) +
-                    Math.abs(ny) * (o.max[1] - o.min[1])) /
-                  2;
-                for (const along of [0, -0.3, 0.3])
-                  approachesM.push(
-                    local(
-                      cx + nx * (half + gap) + ny * along,
-                      cy + ny * (half + gap) - nx * along,
-                    ),
-                  );
-              }
-            return {
-              key: id,
-              designId: wayfarerStorageDesign(id),
-              room: o.room ?? "hall",
-              centreM: local(cx, cy),
-              facing: "starboard" as const,
-              approachesM,
-            };
-          }),
-          ...holders,
-        ]
-      : [];
+  if (isWayfarerGameplay(doc)) {
+    const result =
+      deck === 0
+        ? [
+            ...WAYFARER_STORAGE_OBJECTS.filter(
+              (id) => !furnishings[id]?.deleted,
+            ).map((id) => {
+              const effective = effectiveWayfarerObjects(furnishings);
+              const o = (
+                isWayfarerAccessProfile(doc) || isWayfarerHullAccessProfile(doc)
+                  ? wayfarerAccessObjects(effective)
+                  : effective
+              ).find((row) => row.object === id)!;
+              const cx = (o.min[0] + o.max[0]) / 2,
+                cy = (o.min[1] + o.max[1]) / 2;
+              const approachesM: [number, number][] = [];
+              for (const [nx, ny] of [
+                [0, -1],
+                [0, 1],
+                [-1, 0],
+                [1, 0],
+              ])
+                for (const gap of APPROACH_GAPS_M) {
+                  const half =
+                    (Math.abs(nx) * (o.max[0] - o.min[0]) +
+                      Math.abs(ny) * (o.max[1] - o.min[1])) /
+                    2;
+                  for (const along of [0, -0.3, 0.3])
+                    approachesM.push(
+                      local(
+                        cx + nx * (half + gap) + ny * along,
+                        cy + ny * (half + gap) - nx * along,
+                      ),
+                    );
+                }
+              return {
+                key: id,
+                designId: wayfarerStorageDesign(id),
+                room: o.room ?? "hall",
+                centreM: local(cx, cy),
+                facing: "starboard" as const,
+                approachesM,
+              };
+            }),
+            ...holders,
+          ]
+        : [];
+    if (byDeck) {
+      const frozen = freezeCachedSockets(result);
+      byDeck.set(deck, frozen);
+      return frozen;
+    }
+    return result;
+  }
   const seen = new Map<string, number>();
   const out: PrefabCargoSocket[] = [];
   const counts = new Map<string, number>();
@@ -235,5 +291,11 @@ export function prefabCargoSockets(
         ).map((at) => local(...at)),
       });
     }
-  return out.concat(holders);
+  const result = out.concat(holders);
+  if (byDeck) {
+    const frozen = freezeCachedSockets(result);
+    byDeck.set(deck, frozen);
+    return frozen;
+  }
+  return result;
 }

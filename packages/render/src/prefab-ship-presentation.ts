@@ -24,6 +24,7 @@ import { flightBank, turningBatches } from "./prefab-ship/helm-detail-batches";
 import { createShipShutters } from "./prefab-ship/shutters";
 import { createShipCovers } from "./prefab-ship/ship-covers";
 import { createHiddenPieces } from "./prefab-ship/loose-pieces";
+import { paintAhead } from "./prefab-ship/paint-ahead";
 import {
   createShipWoundLayer,
   type ShipWoundLayer,
@@ -35,6 +36,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { fetchAhead } from "./asset-downloads";
 import { shipModelUrls } from "./prefab-ship/ship-models";
 import { buildShadersAhead } from "./mesh-readiness";
+import { surfaceOf } from "./surface/open-surfaces";
 import { pbrLightOrder } from "./pbr-light-budget";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import type { Light } from "@babylonjs/core/Lights/light";
@@ -76,6 +78,8 @@ export interface PrefabShipViewHandle {
   setInterior(interior: boolean): void;
   /** While `draw` runs, hull and roof are closed: see `PrefabShipView`. */
   withHullClosed(draw: () => void): void;
+  /** What stands in one of its two views, also while the other one is shown. */
+  meshesOf(view: "deck" | "flight"): AbstractMesh[];
   setDormant(dormant: boolean): void;
   /** Progressively compile shaders on inactive view banks without blocking startup or switches. */
   warmInactiveBank?(budget?: number): boolean;
@@ -633,9 +637,15 @@ export async function loadPrefabShipPresentation(
       const proxies = glowBatches.proxies;
       const children = view.root.getChildMeshes();
       const meshes: AbstractMesh[] = [];
+      /** Lit like the others, but the glow is made of their sources. */
+      const joinedLamps: AbstractMesh[] = [];
       for (let i = 0; i < children.length; i++) {
         const mesh = children[i];
-        if (!mesh.metadata?.drivePalette && !proxies.includes(mesh as Mesh))
+        if (mesh.metadata?.lampJoin) joinedLamps.push(mesh);
+        else if (
+          !mesh.metadata?.drivePalette &&
+          !proxies.includes(mesh as Mesh)
+        )
           meshes.push(mesh);
       }
       const viewEmissive = view.emissiveMeshes();
@@ -658,7 +668,7 @@ export async function loadPrefabShipPresentation(
       adaptedMeshes = meshes;
       warmBank = undefined;
 
-      light(meshes);
+      light([...meshes, ...joinedLamps]);
       const emissive = new Set<AbstractMesh>(viewEmissive);
       // Admit emissive meshes from inactive authored banks up front so switching
       // views (e.g. Wayfarer deck <-> flight) never invalidates cached glow masks.
@@ -696,6 +706,24 @@ export async function loadPrefabShipPresentation(
       for (const mesh of emissive) includeGlowMesh(mesh);
     };
     adapt();
+    // (#2969) The one material of the solid parts has few shaders. The one of a torn hull is made with them behind the
+    // loading screen, and when the ship is built again in play it waits for quiet.
+    const solid = view.root.getChildMeshes().filter(surfaceOf);
+    if (solid.length) {
+      const torn = paintAhead(scene);
+      void torn.askEarly(
+        solid.map((mesh) => ({
+          mesh,
+          role: mesh.metadata.role,
+          coloured: true,
+        })),
+      );
+      const turns = scene.onBeforeRenderObservable.add(() => torn.step());
+      cleanups.push(() => {
+        scene.onBeforeRenderObservable.remove(turns);
+        torn.dispose();
+      });
+    }
     const driveLights = new Map<
       TransformNode,
       ReturnType<typeof batchDriveLights>
@@ -945,6 +973,7 @@ export async function loadPrefabShipPresentation(
         }
         return warmBank(budget);
       },
+      meshesOf: (side) => view.meshesOf?.(side) ?? [],
       withHullClosed: (draw) =>
         view.withHullClosed ? view.withHullClosed(draw) : draw(),
       setInterior(next) {

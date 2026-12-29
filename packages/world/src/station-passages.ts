@@ -1,3 +1,4 @@
+import { openGaps } from "./surface-damage-tables";
 /**
  * Which doors and links are open on a station right now, and where a step ends.
  * Walking, shots and room visibility all ask here and nowhere else. The answers
@@ -37,7 +38,14 @@ export function stationPassages(
       openHatches(ctx.db, stationId),
     ),
   );
-  return withStationObstacles(ways, (deck) =>
+  const broken = hangarId ? [] : openGaps(ctx.db, stationId);
+  const passages = broken.length
+    ? {
+        ...ways,
+        doors: new Set([...ways.doors, ...broken.map((g) => g.edgeId)]),
+      }
+    : ways;
+  return withStationObstacles(passages, (deck) =>
     factoryObstacles(ctx, stationId, stationDeckId(stationId, deck, hangarId)),
   );
 }

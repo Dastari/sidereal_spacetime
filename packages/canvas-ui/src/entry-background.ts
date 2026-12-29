@@ -1,3 +1,9 @@
+import {
+  drawLinkText,
+  drawLinkCard,
+  layoutLinkText,
+  linkTextHeight,
+} from "./talk/link-text";
 import { drawCrewName } from "./kit/display/stage";
 import { drawSwatch } from "./kit/charts/frame";
 import {
@@ -94,7 +100,20 @@ function column(ui: CanvasUI, { x, y, w }: Rect) {
         fontSize: 16,
       });
   }
+  function perkLink(id: string, before: string, after = "") {
+    const node = firstPerk(id);
+    const text = layoutLinkText(
+      ui,
+      [before, { label: node.name, link: { kind: "skill", node } }, after],
+      w - 8,
+      15,
+    );
+    const r = row(linkTextHeight(text) + 5);
+    drawLinkText(ui, "background", text, x + 4, r.y + 4);
+    drawLinkCard(ui, "background", text.links);
+  }
   return {
+    perkLink,
     row,
     line,
     words,
@@ -287,7 +306,8 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
         ["perks", "First perk", skill.name, "Change perk"],
       ] as const) {
         if (review) {
-          c.words(label + "  ·  " + value, palette.blue);
+          if (id === "perks") c.perkLink(perk, "First perk  ·  ");
+          else c.words(label + "  ·  " + value, palette.blue);
           continue;
         }
         const r = c.row(48);
@@ -535,13 +555,7 @@ export function createStorySheet(ui: CanvasUI, reset: () => void) {
         palette.gold,
         15,
       );
-      c.words(
-        "For " +
-          firstPerk(story.perk).name +
-          ", spend a point or reset in Skills.",
-        palette.muted,
-        15,
-      );
+      c.perkLink(story.perk, "For ", ", spend a point or reset in Skills.");
       if (error) c.words(error, palette.red);
       button("save", "Save background", () => {
         saving = true;

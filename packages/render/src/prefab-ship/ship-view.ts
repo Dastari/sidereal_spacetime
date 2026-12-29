@@ -311,6 +311,8 @@ export interface PrefabShipView {
   /** While `draw` runs, somebody outside looks at the ship: its hull and roof are
    * closed. Only for a second picture, as lights and equipment stay as they are. */
   withHullClosed?(draw: () => void): void;
+  /** What stands in one of its two views, also while the other one is shown. */
+  meshesOf?(view: PrefabShipPresentation): AbstractMesh[];
   update(
     doc: ShipPrefabDocumentV1,
     kit?: LocalTemplate,
@@ -2004,6 +2006,16 @@ async function createPrefabShipViewImpl(
       if (v === view || options.exteriorOnly) return;
       view = v;
       if (built) apply(built);
+    },
+    meshesOf(v) {
+      return [
+        ...(built?.authored?.banks ?? [])
+          .filter((bank) => bank.tag === v)
+          .flatMap((bank) => bank.parent.getChildMeshes()),
+        ...(built?.statics ?? [])
+          .filter(({ tag }) => shows(tag, v))
+          .map(({ mesh }) => mesh),
+      ];
     },
     withHullClosed(draw) {
       const b = built;

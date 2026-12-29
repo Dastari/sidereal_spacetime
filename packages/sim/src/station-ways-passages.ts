@@ -1,4 +1,4 @@
-import type { StationPoint } from "@sidereal/content/station-plan";
+import type { StationPoint, StationWing } from "@sidereal/content/station-plan";
 import { stationDoorOpen } from "./station-door";
 import {
   stationToWing,
@@ -22,7 +22,8 @@ import {
 const compiled = new WeakMap<CompiledStation, StationWays>();
 export function stationWaysOf(station: CompiledStation): StationWays {
   let ways = compiled.get(station);
-  if (!ways) compiled.set(station, (ways = compileStationWays(station.plan)));
+  if (!ways)
+    compiled.set(station, (ways = compileStationWays(station.plan, station)));
   return ways;
 }
 
@@ -52,7 +53,7 @@ export function wingPlace(
       const [x, y] = stationToWing(owner, [at.x, at.y]);
       const [x0, y0, x1, y1] = candidate.rect;
       if (x >= x0 && x <= x1 && y >= y0 && y <= y1)
-        return { wing: owner.id, deck: at.deck, x, y, link: candidate.id };
+        return { wing: owner.id, deck: at.deck, x, y, link };
     }
     return undefined;
   }
@@ -64,10 +65,15 @@ type Pace = (x: number, y: number) => number;
 const paces = new WeakMap<StationWays, Map<number, Pace | undefined>>();
 /** How fast people walk at a point of this deck: slower on the stairs that start or
  * end here. The same function each time; undefined on a deck without stairs. */
-function stairPaceOf(ways: StationWays, deck: number): Pace | undefined {
+function stairPaceOf(
+  ways: StationWays,
+  deck: number,
+  riding: boolean,
+): Pace | undefined {
   let known = paces.get(ways);
   if (!known) paces.set(ways, (known = new Map()));
-  if (!known.has(deck)) {
+  const key = deck * 2 + Number(riding);
+  if (!known.has(key)) {
     const stairs = [...ways.stairs.values()]
       .filter((stair) => stair.lower === deck || stair.upper === deck)
       .map((stair) => ({
@@ -75,20 +81,56 @@ function stairPaceOf(ways: StationWays, deck: number): Pace | undefined {
         wing: ways.plan.wings.find((w) => w.id === stair.link.wing)!,
       }));
     known.set(
-      deck,
+      key,
       stairs.length
         ? (x, y) => {
             let pace = 1;
             for (const { stair, wing } of stairs) {
               const at = stationToWing(wing, [x, y]);
-              pace = Math.min(pace, stationStairPace(stair, at[0], at[1]));
+              pace = Math.min(
+                pace,
+                stationStairPace(
+                  stair,
+                  at[0],
+                  at[1],
+                  riding || deck === stair.upper,
+                ),
+              );
             }
             return pace;
           }
         : undefined,
     );
   }
-  return known.get(deck);
+  return known.get(key);
+}
+
+/** A sweep uses just one wing. In a wing at the station origin the rails
+ * and door leaves are already in station coordinates. */
+function stationColliders(
+  wing: StationWing,
+  { floors, segments }: ReturnType<typeof stationWayCollision>,
+) {
+  const aligned =
+    wing.angleDeg === 0 && wing.origin[0] === 0 && wing.origin[1] === 0;
+  return {
+    floors: floors.map(([x, y, X, Y]) => {
+      const polygon: StationPoint[] = [
+        [x, y],
+        [X, y],
+        [X, Y],
+        [x, Y],
+      ];
+      return aligned ? polygon : polygon.map((p) => wingToStation(wing, p));
+    }),
+    segments: aligned
+      ? segments
+      : segments.map((s) => ({
+          ...s,
+          a: wingToStation(wing, s.a),
+          b: wingToStation(wing, s.b),
+        })),
+  };
 }
 
 /** Doors, stairs and shafts for `stationDeckFrame` and the sight rules. `now` is
@@ -109,44 +151,33 @@ export function stationWaysPassages(
     doors,
     ownDoors: true,
     ownLinks: true,
-    extra: (deck, at) => {
+    extra: (deck, at, link, load) => {
       if (now === undefined) return {};
-      const places: StationPlace[] = [];
+      const pace = stairPaceOf(ways, deck, !!link && ways.stairs.has(link));
       if (at) {
         const place = wingPlace(station, { deck, ...at });
-        if (place) places.push(place);
+        if (!place) return { pace };
+        const wing = station.plan.wings.find((w) => w.id === place.wing)!;
+        const local = stationWayCollision(ways, live, place, now, link, load);
+        return { pace, ...stationColliders(wing, local) };
       }
-      const found = at
-        ? places.map((p) => stationWayCollision(ways, live, p, now))
-        : station.plan.wings.map((w) =>
-            stationWayCollision(ways, live, { wing: w.id, deck }, now),
-          );
-      const wings = at
-        ? places.map((p) => p.wing)
-        : station.plan.wings.map((w) => w.id);
+      const all = station.plan.wings.map((wing) =>
+        stationColliders(
+          wing,
+          stationWayCollision(
+            ways,
+            live,
+            { wing: wing.id, deck },
+            now,
+            link,
+            load,
+          ),
+        ),
+      );
       return {
-        pace: stairPaceOf(ways, deck),
-        floors: found.flatMap((f, i) => {
-          const wing = station.plan.wings.find((w) => w.id === wings[i])!;
-          return f.floors.map(([x0, y0, x1, y1]) =>
-            (
-              [
-                [x0, y0],
-                [x1, y0],
-                [x1, y1],
-                [x0, y1],
-              ] as StationPoint[]
-            ).map((p) => wingToStation(wing, p)),
-          );
-        }),
-        segments: found.flatMap((f, i) => {
-          const wing = station.plan.wings.find((w) => w.id === wings[i])!;
-          return f.segments.map((s) => ({
-            ...s,
-            a: wingToStation(wing, s.a),
-            b: wingToStation(wing, s.b),
-          }));
-        }),
+        pace,
+        floors: all.flatMap((f) => f.floors),
+        segments: all.flatMap((f) => f.segments),
       };
     },
   };

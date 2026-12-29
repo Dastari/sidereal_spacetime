@@ -16,6 +16,7 @@
  * responsible for permission, revision and live-state checks. Deterministic
  * and bounded; inputs are never mutated.
  */
+import { capacitorPulseJ } from "@sidereal/content/pulse-power";
 import { shipAmmoItemId } from "@sidereal/content/ship-ammunition";
 import { ammoCapacity, ammoStore } from "./ship-ammo-store";
 import { gunPowerLack, withMount } from "./mount-draw";
@@ -406,6 +407,30 @@ export function degradeShipComponent(
       forceKn: out(d.tool.forceKn),
       rateKgPerS: out(d.tool.rateKgPerS),
     },
+  };
+}
+
+/** Heat that these parts give away: no more than the pumps bring to the radiators, and what the hull
+ * loses by itself. Parts as damaged as they are (`degradeShipComponent`). */
+export function shipCooling(
+  parts: readonly Pick<ShipComponentDefinition, "heat" | "fluids">[],
+  passiveKw: number,
+) {
+  let radiatorKw = 0,
+    pumpLps = 0;
+  for (const { heat, fluids } of parts) {
+    radiatorKw += heat.rejectionKw;
+    pumpLps += fluids.coolantSupplyLps;
+  }
+  const pumpLimitedKw = Math.min(
+    radiatorKw,
+    pumpLps * SHIP_THERMAL_MODEL.coolantKwPerLps,
+  );
+  return {
+    radiatorKw,
+    pumpLps,
+    pumpLimitedKw,
+    rejectionKw: pumpLimitedKw + passiveKw,
   };
 }
 
@@ -915,14 +940,12 @@ export function compileShipSystems(input: ShipSystemsInput): ShipSystemsReport {
     );
 
   // Heat.
-  const radiatorKw = sum(resolved, (r) => r.d.heat.rejectionKw);
-  const pumpLps = sum(resolved, (r) => r.d.fluids.coolantSupplyLps);
-  const pumpLimitedKw = Math.min(
-    radiatorKw,
-    pumpLps * SHIP_THERMAL_MODEL.coolantKwPerLps,
+  const passiveKw = hull.passiveHeatRejectionKw;
+  const { radiatorKw, pumpLps, pumpLimitedKw } = shipCooling(
+    resolved.map((r) => r.d),
+    passiveKw,
   );
   const sinkMj = sum(resolved, (r) => r.d.heat.storageMj);
-  const passiveKw = hull.passiveHeatRejectionKw;
   const heatModes = {} as Record<ShipSystemsMode, ShipHeatModeReport>;
   for (const mode of SHIP_SYSTEMS_MODES) {
     const generated = sum(resolved, (r) => {
@@ -1185,15 +1208,14 @@ export function compileShipSystems(input: ShipSystemsInput): ShipSystemsReport {
         `${cls} magazines feed ${feed} rounds/s, weapons use ${r2(need)}`,
       );
   }
-  const pulseKj = sum(weapons, (r) => r.d.weapon!.capacitorKjPerShot);
-  if (pulseKj > capacitorKj + 1e-9)
+  const peaks = weapons.filter(({ d }) => capacitorPulseJ(d) > 0);
+  const pulseKj = sum(peaks, ({ d }) => capacitorPulseJ(d) / 1000);
+  if (capacitorKj > 0 && pulseKj > capacitorKj + 1e-9)
     issue(
-      "error",
+      "warning",
       "capacitor-too-small",
-      weapons
-        .filter((r) => r.d.weapon!.capacitorKjPerShot > 0)
-        .map((r) => r.p.id),
-      `Pulse weapons need ${pulseKj} kJ of capacitors, ${capacitorKj} installed`,
+      peaks.map((r) => r.p.id),
+      `One volley uses ${r2(pulseKj)} kJ, capacitors hold ${r2(capacitorKj)} kJ. The grid supplies the remainder.`,
     );
 
   // Defense.

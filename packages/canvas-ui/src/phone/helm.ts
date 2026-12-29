@@ -1,4 +1,10 @@
-import { incomingAlarm, pingReading } from "../ship-hud";
+import { uiTheme } from "@sidereal/ui/theme";
+import {
+  capacitorMeter,
+  powerMeter,
+  incomingAlarm,
+  pingReading,
+} from "../ship-hud";
 import { shieldFaces } from "../ship-ring";
 import { cardActions, drawPhoneTarget, targetCard } from "../target-card";
 import { warnings } from "./access";
@@ -25,7 +31,9 @@ import {
   pads,
   press,
   rect,
+  SIGNS,
   speedRect,
+  speedShown,
   STRIP_ROOM,
   stripOnTop,
   trigger,
@@ -100,6 +108,9 @@ export function helm(p: Play) {
   const { ui, controls, actions: m, state: s, tip } = p,
     ship = s.shipHud!,
     sh = ship.shields ?? [],
+    grid = ship.crewReadings && !ship.crewPower ? undefined : ship.grid,
+    power = grid && powerMeter(grid),
+    capacitors = capacitorMeter(grid?.capacitors),
     fuel = ship.propellant,
     hull = ship.integrity;
   const shMax = sh.reduce((n, t) => n + t.capacityHp, 0),
@@ -120,6 +131,22 @@ export function helm(p: Play) {
       ...(shMax
         ? [{ icon: "shield", text: percent(shields), part: shields } as const]
         : []),
+      ...[power, capacitors].flatMap((meter) =>
+        meter
+          ? [
+              {
+                icon: meter.icon,
+                text: meter.summary,
+                warning: meter === capacitors ? capacitors.warning : undefined,
+                part: meter.fraction,
+                color:
+                  meter.color === uiTheme.colors.energy
+                    ? palette.muted
+                    : meter.color,
+              },
+            ]
+          : [],
+      ),
       { icon: "fuel", text: percent(gas), part: gas, pieces: true },
     ],
   );
@@ -142,10 +169,13 @@ export function helm(p: Play) {
     dock = selected?.docking ? m.target?.docking : m.docking;
   const held = berth?.phase === "docked";
   const speed = speedRect(a, onTop);
-  if (speed.w >= 118) {
+  if (speedShown(a, speed)) {
     // The speed is what one looks for, the course beside it is quiet.
     const words = shipSpeed(s.speed ?? 0),
-      course = s.heading === undefined ? "" : Math.round(s.heading) + "°",
+      course =
+        s.heading === undefined || speed.w < 118
+          ? ""
+          : Math.round(s.heading) + "°",
       side = course ? textWidth(ui, course, 16) + 12 : 0,
       x = speed.x + (speed.w - textWidth(ui, words, 20) - side) / 2;
     drawShade(ui, { ...speed, x, w: speed.w - 2 * (x - speed.x) }, 0.5);
@@ -172,7 +202,7 @@ export function helm(p: Play) {
       "Leave",
       "seat",
       rect(
-        right - (tall ? 72 : 186),
+        right - (tall ? 72 : SIGNS + 72),
         a.y + (onTop ? 124 : tall ? 58 : 0),
         72,
         52,

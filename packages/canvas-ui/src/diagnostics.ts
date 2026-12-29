@@ -66,6 +66,11 @@ const finishes: readonly [Finish, string][] = [
   ["glow", "Glow and bloom"],
   ["fogDots", "Soft shapes in fog"],
 ];
+const FOG_KINDS = [
+  { value: "auto", label: "By place" },
+  { value: "streaks", label: "Streaks" },
+  { value: "smoke", label: "Smoke" },
+] as const;
 const ID = "diagnostics";
 const known = (v: number | undefined, unit: string, digits = 2) =>
   v === undefined ? undefined : `${v.toFixed(digits)}\u00a0${unit}`;
@@ -392,14 +397,6 @@ export function createDiagnosticsUI(
       at.y += 46;
     }
     heading(at, "Render cost");
-    drawText(
-      ui,
-      `${data.fps.toFixed(0)} fps · ${data.frameMs.toFixed(1)} ms · ${data.drawCalls} draws · ${data.renderWidth}×${data.renderHeight}`,
-      at.x,
-      at.y,
-      { size: 13, color: palette.blue, width: at.w },
-    );
-    at.y += 22;
     for (const [key, label] of finishes)
       toggle(
         at,
@@ -415,6 +412,25 @@ export function createDiagnosticsUI(
             ui.invalidate();
           }),
       );
+    drawText(ui, "Kind of fog", at.x, at.y + 6, { size: 15 });
+    at.y += 30;
+    drawSegmented(
+      ui,
+      "diagnostics-fog",
+      { x: at.x, y: at.y, w: at.w, h: 36 },
+      {
+        label: "Kind of fog",
+        options: FOG_KINDS,
+        value: quality.fogKind,
+        disabled: !setQuality,
+        change(fogKind) {
+          quality = { ...quality, fogKind };
+          setQuality?.({ fogKind });
+          ui.invalidate();
+        },
+      },
+    );
+    at.y += 46;
     drawText(ui, "Render scale", at.x, at.y + 6, { size: 15 });
     at.y += 30;
     drawSegmented(
@@ -675,6 +691,24 @@ export function createDiagnosticsUI(
                   },
                 );
                 y += 46;
+              }
+              if (data) {
+                // Above the scrolled page, so it stays in sight on every tab.
+                const x =
+                  v.x +
+                  14 +
+                  drawText(ui, `${data.fps.toFixed(0)} fps`, v.x + 2, y, {
+                    size: 18,
+                    color: palette.blue,
+                  });
+                drawText(
+                  ui,
+                  `${data.frameMs.toFixed(1)} ms · ${data.drawCalls} draws · ${data.renderWidth}×${data.renderHeight}`,
+                  x,
+                  y + 4,
+                  { size: 13, width: v.x + v.w - x, least: 11 },
+                );
+                y += 30;
               }
               const area = { x: v.x, y, w: v.w, h: v.y + v.h - y };
               if (!data) {

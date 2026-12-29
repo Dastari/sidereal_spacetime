@@ -24,6 +24,7 @@ import type { CargoContainerSizeClass } from "@sidereal/content/cargo-containers
 import { CREW_WARDROBE_KITS } from "@sidereal/content/crew-wardrobe";
 import {
   prefabCargoGrids,
+  planRectsOverlap,
   prefabOrigin,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
@@ -35,6 +36,7 @@ import {
   validateCargoGridPlacement,
   verticallyDisjointCargoObstacleIds,
 } from "@sidereal/sim/cargo-containers";
+import { jumpDriveFootprints } from "@sidereal/sim/jump-drive-place";
 import { FIRST_CRATES } from "@sidereal/sim/first-crate";
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
 import {
@@ -61,7 +63,7 @@ import {
   insertShipStock,
   type PlannedStockItem,
 } from "./ship-cargo-operator";
-import { placeKeptForBeam } from "./cargo-in-beam";
+import { floorGoodsBlockedByPolygons, placeKeptForBeam } from "./cargo-in-beam";
 import { shipPrefabBinding } from "./ship-logic";
 import {
   archiveJson,
@@ -465,7 +467,8 @@ export function commitPiece(
  * move it or take it away like any other. Returns its id.
  */
 export const issueCargoCrate = (ctx: Context, shipId: string): string =>
-  crateOnGrid(ctx, shipId, FIRST_CRATES) ?? fail("No free place for a crate");
+  crateOnGrid(ctx, shipId, FIRST_CRATES, false, true) ??
+  fail("No free place for a crate");
 
 /** The first of these that finds a free place on the cargo grid, where it is in nobody's way, or on
  * top of a crate with `onCrates`. Returns its id. */
@@ -474,6 +477,7 @@ export function crateOnGrid(
   shipId: string,
   pieces: readonly Piece[],
   onCrates = false,
+  preferHold = false,
 ): string | undefined {
   const instance = ctx.db.constructionInstance.id.find(shipId),
     binding = instance && shipPrefabBinding(ctx.db, shipId),
@@ -487,6 +491,14 @@ export function crateOnGrid(
     ctx.db.shipCargoContainer.count() >= mostCrates()
   )
     return undefined;
+  // Leave both supported drive and tank layouts available on issue.
+  // Their footprints can extend into a cargo grid (Bastion and Albatross).
+  const reserved = preferHold
+    ? (["medium", "large"] as const).flatMap((size) => {
+        const fit = jumpDriveFootprints(binding.doc, binding.catalog, size);
+        return fit?.tank && !fit.hasNativeDrive ? [fit.drive, fit.tank] : [];
+      })
+    : [];
   for (const { stack, corner } of crateCorners(
     ctx,
     shipId,
@@ -494,7 +506,23 @@ export function crateOnGrid(
     binding.doc,
     pieces,
     onCrates,
+    preferHold
+      ? binding.eva.entries.filter((e) => !e.airlock).map((e) => e.room)
+      : [],
   )) {
+    if (reserved.length) {
+      const [x, y] = corner;
+      const { width, height } = cargoFootprintForRotation(
+        cargoContainerSpec(stack.pieces[0].sizeClass)!,
+        stack.quarterTurns,
+      )!;
+      if (
+        reserved.some((area) =>
+          planRectsOverlap(area, [x, y, x + width, y + height]),
+        )
+      )
+        continue;
+    }
     const rows = tryStack(ctx, instance, deck.id, stack, corner);
     if (typeof rows === "string") continue;
     commitPiece(ctx, instance, rows[0]!, itemDefinitions(ctx));
@@ -505,16 +533,24 @@ export function crateOnGrid(
 }
 
 type Read = Pick<ViewCtx<InferSchema<typeof world>>, "db">;
-function* crateCorners(
+export function* crateCorners(
   ctx: Read,
   shipId: string,
   deckId: string,
   doc: ShipPrefabDocumentV1,
   pieces: readonly Piece[],
   onCrates: boolean,
+  holds: readonly (string | null)[] = [],
 ) {
+  // Keep the advertised size and every normal clearance check. Change
+  // only the grid search order when issuing a ship's first crate.
+  const grids = prefabCargoGrids(doc, 0);
+  if (holds.length)
+    grids.sort(
+      (a, b) => Number(holds.includes(b.room)) - Number(holds.includes(a.room)),
+    );
   for (const piece of pieces)
-    for (const { rect } of prefabCargoGrids(doc, 0))
+    for (const { rect } of grids)
       for (const quarterTurns of [0, 1]) {
         const { width, height } = cargoFootprintForRotation(
           cargoContainerSpec(piece.sizeClass)!,
@@ -528,7 +564,22 @@ function* crateCorners(
         for (const y of steps(rect[1]!, rect[3]! - height))
           for (const x of steps(rect[0]!, rect[2]! - width)) {
             if (
-              placeKeptForBeam(ctx.db, shipId, deckId, { x, y, width, height })
+              placeKeptForBeam(ctx.db, shipId, deckId, {
+                x,
+                y,
+                width,
+                height,
+              }) ||
+              floorGoodsBlockedByPolygons(ctx.db, shipId, deckId, [
+                projectCargoFootprintToShipLocal({
+                  x,
+                  y,
+                  width,
+                  height,
+                  quarterTurns,
+                  prefabOriginM: prefabOrigin(doc),
+                }).polygonM,
+              ])
             )
               continue;
             yield { stack, corner: [x, y] as const };

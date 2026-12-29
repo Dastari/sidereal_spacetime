@@ -36,6 +36,7 @@ export const shipRun = table(
     id: t.u32().primaryKey(),
     /** Tick of `burns`; 0 when the ship never fired an engine. */
     burnTick: t.u64(),
+    /** -1 while the exact total is derived from ship_charge. */
     energyJ: t.f64(),
     generationW: t.f32(),
     demandW: t.f32(),
@@ -61,7 +62,7 @@ export const shipRunningOrder = table(
     shipId: t.string().primaryKey(),
     /** `ship_propellant` IDs. */
     tanks: t.array(t.string()),
-    /** `ship_power_device` IDs. */
+    /** Grid device IDs, then pulse/UUID slots for unfinished weapon pulses. */
     stores: t.array(t.string()),
     /** Power device mounts, with `SIDE` behind them for the sideways nozzles of a thruster. */
     burns: t.array(t.string()),

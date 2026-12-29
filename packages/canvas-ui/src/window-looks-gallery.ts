@@ -24,7 +24,7 @@ const nameOf = (theme: ScreenTheme) =>
 const said = (): PlayerLine[] =>
   (
     [
-      ["say", "Aisha", "The lift is free again.", false],
+      ["say", "Aisha", "Try Brace.", false],
       ["radio", "Milo", "Two ore haulers left the belt.", false],
       ["ship", "You", "Fuel is in, we can go.", true],
       ["whisper", "Aisha", "Wait for me at berth 2.", false],
@@ -32,6 +32,8 @@ const said = (): PlayerLine[] =>
     ] as const
   ).map(([channel, name, body, own], i) => ({
     ...{ id: `line-${i}`, channel, name, body, own, speaker: "" },
+    links:
+      i === 0 ? [{ kind: "skill", id: "brace", start: 4, end: 9 }] : undefined,
     sentMicros: BigInt(1.76e15 + i * 6e7),
   }));
 
@@ -56,29 +58,25 @@ function create(ui: CanvasUI) {
         shown = "Bag";
         ui.invalidate();
       },
-      commands: [],
       resetCamera: nothing,
       controls,
       display: {
-        ...{ reducedMotion: false, motion: nothing, reducedFlash: false },
-        flash: nothing,
-        ...{ scale: ui.scale, setScale: nothing, chatter: true },
-        setChatter: nothing,
-        looks: look === "Colours",
-        setLooks(on) {
-          look = on ? "Colours" : "Frames";
-          ui.invalidate();
+        scale: { value: ui.scale, set: nothing },
+        chatter: { value: true, set: nothing },
+        looks: {
+          value: look === "Colours",
+          set(on) {
+            look = on ? "Colours" : "Frames";
+            ui.invalidate();
+          },
         },
       },
-      graphics: [undefined, undefined, undefined],
-      vessel: {
-        ...{ services: [], name: "Wren", draft: "", setDraft: nothing },
-        ...{ rename: nothing, pending: false, facts: [] },
+      ...{ graphics: {}, sound: {} },
+      comfort: {
+        motion: { value: false, set: nothing },
+        flash: { value: false, set: nothing },
       },
-      crew: { look: {}, change: nothing },
-      account: {
-        ...{ name: "Pilot", kind: "Guest", note: "", transferShown: false },
-      },
+      account: { name: "Pilot", kind: "Guest" },
     });
   return (frame: KitPageFrame) => {
     const { area, viewport } = frame;

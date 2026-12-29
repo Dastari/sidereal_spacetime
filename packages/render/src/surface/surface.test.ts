@@ -12,10 +12,20 @@ import { wearMap, WEAR_SIZE } from "@sidereal/content/surface-wear";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { reliefLayers } from "../../../../scripts/surface-relief/draw";
-import { LAYERS } from "./relief-layers";
-import { reliefLayer, reliefPictures } from "./relief-file";
+import { LAYERS, MARKS, RELIEF_MEANS } from "./relief-layers";
+import {
+  layerBytes,
+  RELIEF_FILES,
+  type Relief,
+  type ReliefFile,
+  reliefLayer,
+  reliefPictures,
+  shrinkLayer,
+} from "./relief-file";
 import { ShipSurfaces } from "./ship-surfaces";
-import { surfaceOf } from "./open-surfaces";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { selectionPose } from "../component-preview";
+import { surfaceOf, surfaceTier } from "./open-surfaces";
 import { tintShipPaint } from "../prefab-ship/ship-palette";
 import { surfaceSystem, surfacesWanted } from "./surface-system";
 import {
@@ -142,15 +152,19 @@ describe("one material system", () => {
   });
 
   it("reads the files the game gets, layer by layer", () => {
-    for (const size of [512, 256]) {
+    for (const [url, size, count] of [
+      ["relief-512", 512, 21],
+      ["relief-256", 256, 21],
+      ["marks-256", 256, 5],
+    ] as const) {
       const file = readFileSync(
           new URL(
-            `../../../../assets/runtime/surface/r001/relief-${size}.bin`,
+            `../../../../assets/runtime/surface/r001/${url}.bin`,
             import.meta.url,
           ),
         ),
         bytes = new Uint8Array(file).buffer,
-        pictures = reliefPictures(bytes, size);
+        pictures = reliefPictures(bytes, size, count);
       expect(
         pictures.every(
           (p) => String.fromCharCode(...p.slice(8, 12)) === "WEBP",
@@ -162,59 +176,52 @@ describe("one material system", () => {
       const wrong = (place: number, value: number) => {
         const copy = bytes.slice(0);
         new DataView(copy).setUint32(place * 4, value, true);
-        return () => reliefPictures(copy, size);
+        return () => reliefPictures(copy, size, count);
       };
       expect(wrong(0, 2)).toThrow("layout 2");
       expect(wrong(1, 20)).toThrow("20 layers");
       expect(wrong(2, 128)).toThrow("size 128");
       expect(wrong(3, 5)).toThrow("cut off");
-      expect(() => reliefPictures(bytes.slice(0, -1), size)).toThrow("cut off");
-      expect(() => reliefPictures(bytes.slice(0, 7), size)).toThrow("cut off");
+      expect(() => reliefPictures(bytes.slice(0, -1), size, count)).toThrow(
+        "cut off",
+      );
+      expect(() => reliefPictures(bytes.slice(0, 7), size, count)).toThrow(
+        "cut off",
+      );
     }
     // Two by two tiles of one point: r g above b a.
     const out = new Uint8Array(4);
     reliefLayer([1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0], 1, out);
     expect([...out]).toEqual([1, 2, 3, 4]);
+    // Four points become one behind them.
+    const small = new Uint8Array(layerBytes(2));
+    small.set([0, 8, 0, 0, 4, 8, 0, 0, 8, 8, 0, 0, 12, 8, 0, 255]);
+    shrinkLayer(small, 2);
+    expect([...small.slice(16)]).toEqual([6, 8, 0, 64]);
   });
 
-  it("loads nothing until it is asked for, and leaves the game alone when the file is missing", async () => {
-    expect(surfacesWanted("")).toBe(false);
-    expect(surfacesWanted("?surfaces=1")).toBe(true);
-    const engine = new NullEngine(),
-      scene = new Scene(engine),
-      load = vi.fn(() => Promise.reject(Error("lost")));
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect(await surfaceSystem(scene, "high", load, false)).toBeUndefined();
-    expect(load).not.toHaveBeenCalled();
-    expect(await surfaceSystem(scene, "medium", load, true)).toBeUndefined();
-    expect(load).toHaveBeenCalledExactlyOnceWith(256, expect.any(AbortSignal));
-    engine.dispose();
+  it("shows the mean of each drawn layer until the file is there", () => {
+    const size = 256,
+      all = reliefLayers(size);
+    for (const [layer, mean] of RELIEF_MEANS.entries())
+      for (let c = 0; c < 4; c++) {
+        let sum = 0;
+        for (let i = 0; i < size * size; i++)
+          sum += all[(layer * size * size + i) * 4 + c]!;
+        expect(
+          Math.abs(sum / size / size - mean[c]!),
+          `${LAYERS[layer]} ${c}`,
+        ).toBeLessThan(13);
+      }
   });
 
-  it("never keeps a loading screen waiting", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const engine = new NullEngine();
-    let stop: AbortSignal | undefined;
-    const silent = (_: number, signal?: AbortSignal) => {
-      stop = signal;
-      return new Promise<never>(() => {});
-    };
-    // A thread that never answers.
-    expect(
-      await surfaceSystem(new Scene(engine), "high", silent, true, 20),
-    ).toBeUndefined();
-    expect(stop!.aborted).toBe(true);
-    // The world is closed while the file is on its way.
-    const scene = new Scene(engine),
-      waiting = surfaceSystem(scene, "high", silent, true, 60_000);
-    scene.dispose();
-    expect(await waiting).toBeUndefined();
-    expect(stop!.aborted).toBe(true);
-    engine.dispose();
-  });
-
-  const size = 2,
-    layers = () => new Uint8Array(size * size * 4 * LAYERS.length),
+  const relief = (name: ReliefFile): Relief => ({
+      size: RELIEF_FILES[name].size,
+      layers: Array.from({ length: name === "marks" ? 5 : 21 }, (_, i) =>
+        new Uint8Array(layerBytes(RELIEF_FILES[name].size)).fill(i + 1),
+      ),
+    }),
+    load = (name: ReliefFile) => Promise.resolve(relief(name)),
     capable = () => {
       const engine = new NullEngine(),
         caps = engine.getCaps();
@@ -227,21 +234,125 @@ describe("one material system", () => {
       return engine;
     };
 
-  it("makes nothing on a machine that cannot hold the pictures, and leaves nothing behind", async () => {
+  it("builds at once and lets the relief come later, a layer a picture, into the texture that is there", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    const load = () => Promise.resolve({ size, layers: layers() });
+    expect(surfacesWanted("")).toBe(false);
+    expect(surfacesWanted("?surfaces=1")).toBe(true);
+    const engine = capable(),
+      scene = new Scene(engine),
+      put = vi.fn();
+    let come!: (relief: Relief) => void, fail!: (error: Error) => void;
+    const late = vi.fn(
+      (_: ReliefFile, _stop?: AbortSignal) =>
+        new Promise<Relief>((done, failed) => ([come, fail] = [done, failed])),
+    );
+    expect(surfaceSystem(scene, "medium", late, false)).toBeUndefined();
+    expect(late).not.toHaveBeenCalled();
+    // The file never answers, and still the ship is there with its colours.
+    const { store } = surfaceSystem(scene, "medium", late, true)!,
+      { relief: picture } = store,
+      held = (store as unknown as { held: Uint8Array }).held,
+      frame = () => scene.onBeforeRenderObservable.notifyObservers(scene);
+    expect([...held.slice(0, 4)]).toEqual(RELIEF_MEANS[0]);
+    const sent = vi.fn();
+    Object.assign(engine, { updateTextureData: sent });
+    frame();
+    sent.mockClear();
+    store.colour(0, [1, 0, 0]);
+    frame();
+    frame();
+    expect(sent).toHaveBeenCalledOnce();
+
+    // Lost: the next ship asks again, and only then.
+    fail(Error("lost"));
+    await new Promise((done) => setTimeout(done));
+    surfaceSystem(scene, "medium", late, true);
+    surfaceSystem(scene, "medium", late, true);
+    expect(late.mock.calls.map(([name]) => name)).toEqual([256, 256]);
+    Object.defineProperties(engine, {
+      isWebGPU: { value: true },
+      _device: { value: { queue: { writeTexture: put } } },
+    });
+    Object.assign(picture.getInternalTexture()!, {
+      _hardwareTexture: { underlyingResource: {} },
+    });
+    come(relief(256));
+    await new Promise((done) => setTimeout(done));
+    for (let i = 1; i <= 2; i++) {
+      frame();
+      // All sizes of one layer.
+      expect(put).toHaveBeenCalledTimes(9 * i);
+    }
+    expect(put.mock.lastCall![0]).toMatchObject({
+      mipLevel: 8,
+      origin: { z: 1 },
+    });
+    for (let i = 0; i < 40; i++) frame();
+    expect(put).toHaveBeenCalledTimes(9 * LAYERS.length);
+    expect(held.at(-1)).toBe(LAYERS.length);
+    expect(store.relief).toBe(picture);
+    // The world is closed: whatever is still on its way ends.
+    const signal = late.mock.lastCall![1]!;
+    scene.dispose();
+    await new Promise((done) => setTimeout(done, 30));
+    expect(signal.aborted).toBe(true);
+    engine.dispose();
+  });
+
+  it("puts a layer into its texture on WebGL without touching the program that is drawing", async () => {
+    const engine = capable(),
+      scene = new Scene(engine),
+      bind = vi.fn(),
+      { store } = surfaceSystem(scene, "medium", load, true)!,
+      gl = { TEXTURE_2D_ARRAY: 7, texSubImage3D: vi.fn() };
+    Object.assign(engine, {
+      ...{ _gl: gl, _bindTextureDirectly: bind, _unpackFlipY: vi.fn() },
+    });
+    await new Promise((done) => setTimeout(done));
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    expect(gl.texSubImage3D).toHaveBeenCalledTimes(9);
+    expect(bind.mock.calls).toEqual([
+      [7, store.relief.getInternalTexture(), true],
+      [7, null],
+    ]);
+    engine.dispose();
+  });
+
+  it("spares a phone the large file on every step", () => {
+    expect(surfaceTier("medium", true)).toBe("low");
+    expect(surfaceTier("medium", false)).toBe("medium");
+    expect(surfaceTier("ultra", false)).toBe("high");
+  });
+
+  it("fetches the marks of use on the lowest step only when something is worn or hurt", () => {
+    const engine = capable(),
+      asked = vi.fn(load),
+      { store } = surfaceSystem(new Scene(engine), "low", asked, true)!;
+    store.set(store.takePart(), {});
+    expect(asked).not.toHaveBeenCalled();
+    store.set(1, { hit: 0.5 });
+    store.set(1, { hit: 0.6 });
+    expect(asked).toHaveBeenCalledExactlyOnceWith(
+      "marks",
+      expect.any(AbortSignal),
+    );
+    expect(store.relief.getInternalTexture()).toBeTruthy();
+    expect(MARKS).toHaveLength(5);
+    engine.dispose();
+  });
+
+  it("makes nothing on a machine that cannot hold the pictures, and leaves nothing behind", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     const weak = capable();
     weak.getCaps().textureHalfFloat = false;
-    expect(
-      await surfaceSystem(new Scene(weak), "high", load, true),
-    ).toBeUndefined();
+    expect(surfaceSystem(new Scene(weak), "high", load, true)).toBeUndefined();
     weak.dispose();
     const engine = capable(),
       scene = new Scene(engine);
     vi.spyOn(engine, "createRawTexture2DArray").mockImplementation(() => {
       throw Error("out of memory");
     });
-    expect(await surfaceSystem(scene, "high", load, true)).toBeUndefined();
+    expect(surfaceSystem(scene, "high", load, true)).toBeUndefined();
     expect(scene.textures).toHaveLength(0);
     engine.dispose();
   });
@@ -249,12 +360,7 @@ describe("one material system", () => {
   it("waits for the studio light before it lets go", async () => {
     const engine = capable(),
       scene = new Scene(engine),
-      system = (await surfaceSystem(
-        scene,
-        "high",
-        () => Promise.resolve({ size, layers: layers() }),
-        true,
-      ))!,
+      system = surfaceSystem(scene, "high", load, true)!,
       gone = vi.spyOn(system.store, "dispose"),
       settled = startStudioPrefilter(scene);
     system.dispose();
@@ -271,12 +377,7 @@ describe("one material system", () => {
     const engine = capable(),
       open = async () => {
         const scene = new Scene(engine);
-        await surfaceSystem(
-          scene,
-          "high",
-          () => Promise.resolve({ size, layers: layers() }),
-          true,
-        );
+        surfaceSystem(scene, "high", load, true);
         let ready = false;
         scene.environmentBRDFTexture = {
           isReady: () => ready,
@@ -299,7 +400,7 @@ describe("one material system", () => {
 
   it("says when its places are taken instead of failing or painting another ship", () => {
     const engine = capable(),
-      store = new SurfaceStore(new Scene(engine), layers(), size),
+      store = new SurfaceStore(new Scene(engine), "marks"),
       colours = store as unknown as { colours: Float32Array };
     // Two dark blues that are close together stay two.
     expect(store.colour(0, [0.0021, 0.0021, 0.0102])).toBe(0);
@@ -313,16 +414,18 @@ describe("one material system", () => {
     store.repaint(0, 256, [9, 9, 9]);
     store.repaint(8, 0, [9, 9, 9]);
     expect(colours.colours).toEqual(before);
-    expect(store.takeParts(1000)).toBe(1);
-    expect(store.takeParts(24)).toBeUndefined();
-    expect(store.takeParts(23)).toBe(1001);
-    // Only what was handed out comes back.
-    store.set(1001, { hit: 1 });
-    store.freeParts(1, SURFACE_PARTS);
-    store.freeParts(1001, 1);
-    expect(store.takeParts(1)).toBeUndefined();
-    store.freeParts(1, 1000);
-    expect(store.takeParts(24)).toBe(1);
+    // Whoever gets no place of its own shows nothing, instead of what happened to another part.
+    for (let i = 1; i < SURFACE_PARTS; i++) expect(store.takePart()).toBe(i);
+    expect(store.takePart()).toBe(0);
+    const { marks } = store as unknown as { marks: Uint8Array };
+    store.set(0, { hit: 1 });
+    expect(marks.some(Boolean)).toBe(false);
+    store.set(700, { hit: 1 });
+    store.freePart(700);
+    store.freePart(0);
+    expect(marks.some(Boolean)).toBe(false);
+    expect(store.takePart()).toBe(700);
+    expect(store.takePart()).toBe(0);
     expect(() => store.set(SURFACE_PARTS, { worn: 1 })).not.toThrow();
     engine.dispose();
   });
@@ -330,12 +433,7 @@ describe("one material system", () => {
   it("gives a ship its places back and colours, damages and repairs its parts without another mesh", async () => {
     const engine = capable(),
       scene = new Scene(engine),
-      system = (await surfaceSystem(
-        scene,
-        "high",
-        () => Promise.resolve({ size, layers: layers() }),
-        true,
-      ))!,
+      system = surfaceSystem(scene, "high", load, true)!,
       ship = ShipSurfaces.open(system, {
         of: (object) => (object.startsWith("FLOOR_hall") ? "hall" : "lounge"),
       })!,
@@ -367,6 +465,16 @@ describe("one material system", () => {
     ship.damage(new Map());
     expect(marks.slice(gun, gun + 8)).toEqual(new Uint8Array(8));
 
+    // The small picture of a part in its card gets the paint, as the material has none.
+    const [part] = selectionPose(
+      [{ mesh, vertices: mesh.getIndices()! }],
+      new TransformNode("root", scene),
+      false,
+    ).geometry();
+    expect([...part!.paint!.data.subarray(32, 36)]).toEqual(
+      [0.1, 0.1, 0.2, 1].map((x) => expect.closeTo(x, 5)),
+    );
+
     const before = keys[33];
     expect(
       tintShipPaint(mesh, (name) =>
@@ -377,8 +485,8 @@ describe("one material system", () => {
     expect(keys[1]).toBe(keys[17]);
     expect(mesh.isVerticesDataPresent("color")).toBe(false);
 
-    // Five ships fit; the sixth keeps the materials of today until one leaves.
-    const more = Array.from({ length: 4 }, () =>
+    // Eight ships fit; the ninth keeps the materials of today until one leaves.
+    const more = Array.from({ length: 7 }, () =>
       ShipSurfaces.open(system, { of: () => "" }),
     );
     expect(more.every(Boolean)).toBe(true);
@@ -386,6 +494,49 @@ describe("one material system", () => {
     ship.dispose();
     ship.dispose();
     expect(ShipSurfaces.open(system, { of: () => "" })).toBeDefined();
+    engine.dispose();
+  });
+
+  it("frees the places of parts that a rebuilt ship no longer has, and only those", () => {
+    const engine = capable(),
+      system = surfaceSystem(new Scene(engine), "high", load, true)!,
+      rooms = { of: () => "hall" },
+      ship = ShipSurfaces.open(system, rooms)!,
+      built = (...objects: string[]) => {
+        const batch = ship.start();
+        for (const object of objects)
+          batch.add(square(0), still, {
+            ...{ object, piece: "floor.plate", paint: "deck" },
+            ...{ family: "plastic-dark", colour: [0.1, 0.1, 0.2] },
+          });
+        return batch.mesh("ship");
+      },
+      old = built("mount:sold", "mount:both"),
+      kept = built("mount:kept"),
+      free = vi.spyOn(system.store, "freePart");
+    ship.share(rooms);
+    const next = built("mount:both", "mount:new"),
+      // Still being put together while the old view goes.
+      late = ship.start();
+    late.add(square(0), still, {
+      ...{ object: "mount:late", piece: "floor.plate", paint: "deck" },
+      ...{ family: "plastic-dark", colour: [0.1, 0.1, 0.2] },
+    });
+    old.dispose();
+    ship.dispose();
+    expect(ship.names).toEqual([
+      "mount:both",
+      "mount:kept",
+      "mount:new",
+      "mount:late",
+    ]);
+    expect(free).toHaveBeenCalledOnce();
+    expect([kept, next].every((mesh) => !mesh.isDisposed())).toBe(true);
+    // And when nothing comes of that.
+    ship.share(rooms);
+    late.drop();
+    ship.dispose();
+    expect(ship.names).not.toContain("mount:late");
     engine.dispose();
   });
 

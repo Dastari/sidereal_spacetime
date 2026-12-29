@@ -202,7 +202,10 @@ export function createStationMaterials(
       .map(({ block }) => block),
   ];
   /** What a block gives of its light, where the power fails, and rows that burn on. */
-  const sagged = new Map<number, number>(),
+  const mains = [...(stationSections(plan)?.sections.keys() ?? [])]
+    .map((id) => sectionBlock(plan, id))
+    .filter(Boolean);
+  const sagged = new Float64Array(STATION_TABLE_BLOCKS).fill(1),
     steady = new Set(
       [...worn].flatMap(([row, kit]) =>
         typeof kit !== "string" && kit.steady ? [row] : [],
@@ -217,6 +220,16 @@ export function createStationMaterials(
     | undefined;
   /** Counts every change of the tables. */
   let revision = 0;
+  /** Dim only RGB, preserving each lamp flag. Write back to bytes after each pass
+   * so a broken screen on a failing circuit still rounds down twice. */
+  function dim(table: Uint8Array, at: number, bytes: number, gain: number) {
+    const end = at + bytes;
+    for (let i = at; i < end; i += 4) {
+      table[i]! *= gain;
+      table[i + 1]! *= gain;
+      table[i + 2]! *= gain;
+    }
+  }
   /** The tables as they are, or less bright where the power sags. */
   function send(paints = true) {
     revision++;
@@ -225,29 +238,31 @@ export function createStationMaterials(
       lamps.update(emissive);
       return;
     }
-    sag.albedo.set(albedo);
+    if (paints) sag.albedo.set(albedo);
     sag.emissive.set(emissive);
-    for (const [block, share] of sagged) {
-      if (share >= 1) continue;
-      for (let row = 0; row < ROWS; row++)
-        for (let column = 0; column < COLUMNS; column++) {
-          const texel = block * BLOCK + (row * COLUMNS + column) * 4;
-          for (let i = texel; i < texel + 3; i++) {
-            // Paint is what the baked light falls on; stored as sRGB.
-            sag.albedo[i]! *=
-              (block ? share : 1 - OUTSIDE_LAMPS * (1 - share)) ** (1 / 2.2);
-            if (!steady.has(row)) sag.emissive[i]! *= share ** (1 / 1.6);
-          }
-        }
-    }
-    if (picture < 1)
-      for (let block = 0; block < STATION_TABLE_BLOCKS; block++)
+    const screenGain = picture ** (1 / 1.6);
+    for (let block = 0; block < STATION_TABLE_BLOCKS; block++) {
+      const share = sagged[block]!,
+        at = block * BLOCK;
+      if (share < 1) {
+        // Paint is what the baked light falls on, stored as sRGB.
+        if (paints)
+          dim(
+            sag.albedo,
+            at,
+            BLOCK,
+            (block ? share : 1 - OUTSIDE_LAMPS * (1 - share)) ** (1 / 2.2),
+          );
+        const gain = share ** (1 / 1.6);
+        for (let row = 0; row < ROWS; row++)
+          if (!steady.has(row))
+            dim(sag.emissive, at + row * COLUMNS * 4, COLUMNS * 4, gain);
+      }
+      if (picture < 1)
         for (const row of screens)
-          for (let i = 0; i < COLUMNS * 4; i++)
-            if (i % 4 < 3)
-              sag.emissive[block * BLOCK + row * COLUMNS * 4 + i]! *=
-                picture ** (1 / 1.6);
-    colors.update(sag.albedo);
+          dim(sag.emissive, at + row * COLUMNS * 4, COLUMNS * 4, screenGain);
+    }
+    if (paints) colors.update(sag.albedo);
     lamps.update(sag.emissive);
   }
   let alarmed: ReadonlySet<string> = new Set();
@@ -296,7 +311,9 @@ export function createStationMaterials(
       const paints = sections !== alarmed || tone.in !== turned;
       alarmed = sections;
       turned = tone.in;
-      send(paints);
+      // Keep rebuilding the combined paint after a section changes lighting
+      // under an alarm. Only a screen-only sag below can reuse it unconditionally.
+      send(paints || !!sag);
     },
     /** The light of rooms whose power sags, by wire; `main` is every room of its switchboard that has
      * no wire of its own, `shown` what broken screens show of their picture. Two small textures, like
@@ -308,22 +325,19 @@ export function createStationMaterials(
       /** The outside of the station: its lamps, and a little of what they shine on. */
       outside = 1,
     ) {
-      const next = new Map(
-        [...wires].map(([id, { block }]) => [block, shares.get(id) ?? 1]),
-      );
-      for (const id of stationSections(plan)?.sections.keys() ?? [])
-        next.set(sectionBlock(plan, id), main);
-      next.delete(0);
-      if (outside < 1 || sagged.has(0)) next.set(0, outside);
-      if (
-        shown === picture &&
-        ![...next].some(([block, share]) => (sagged.get(block) ?? 1) !== share)
-      )
-        return;
+      let paints = false;
+      function power(block: number, share: number) {
+        if (sagged[block] === share) return;
+        sagged[block] = share;
+        paints = true;
+      }
+      for (const [id, { block }] of wires) power(block, shares.get(id) ?? 1);
+      for (const block of mains) power(block, main);
+      power(0, outside);
+      if (!paints && shown === picture) return;
       picture = shown;
-      for (const [block, share] of next) sagged.set(block, share);
       sag ??= { albedo: albedo.slice(), emissive: emissive.slice() };
-      send();
+      send(paints);
     },
     /** Light one power section differently: its rooms with all that stands in
      * them. Cheap: two small textures. */

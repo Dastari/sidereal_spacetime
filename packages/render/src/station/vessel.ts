@@ -1,4 +1,5 @@
 /** Installs a hosted station where the renderer expects the deck of a ship. */
+import type { UpdateMark } from "../update-work";
 import type { Ray } from "@babylonjs/core/Culling/ray";
 import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
@@ -21,6 +22,7 @@ import {
   stationDeckId,
 } from "@sidereal/sim/station-structure";
 import { seatSteps } from "@sidereal/sim/station-seats";
+import { stairLoadOf } from "@sidereal/sim/station-ways";
 import type { HitSurfaceQuery, WallQuery } from "../hit-surface";
 import { doorsNearPeople } from "@sidereal/sim/station-walk";
 import {
@@ -100,6 +102,9 @@ import {
 } from "../world-screens/page-screens";
 
 interface StationSceneState {
+  combat?: { active: boolean; aiming?: boolean };
+  crouched?: boolean;
+  load?: { kind: string };
   constructionDeckId?: string;
   /** Live doors, lifts and gates. Without them people open doors. */
   stationWays?: StationWaysState;
@@ -369,7 +374,12 @@ export function createStationVessel(
     setView() {},
     setDoors() {},
     /** Start of a frame: the live doors and lifts, and where the body stands. */
-    begin(state: StationSceneState, displayed: Displayed, dt: number) {
+    begin(
+      state: StationSceneState,
+      displayed: Displayed,
+      dt: number,
+      step?: UpdateMark,
+    ) {
       live = !!state.stationWays && deckOf(state) !== undefined;
       covered = cover(state.factoryLines);
       if (!live) return;
@@ -380,6 +390,7 @@ export function createStationVessel(
         { x: state.localX ?? at.x, y: state.localY ?? at.y },
         dt,
       );
+      step?.("updatePassagesMs");
       state.stationAudio?.({ ...ways.moment(at), faults, gestures });
       gestures = undefined;
       faults = [];
@@ -417,7 +428,11 @@ export function createStationVessel(
         off = (deck: number) => Math.abs(decks.get(deck)!.elevationM - z),
         deck = [...decks.keys()].sort((a, b) => off(a) - off(b))[0]!,
         room = view.station.roomAt(deck, x, y);
-      return !room || view.rooms.visible.has(room.id);
+      return (
+        !room ||
+        view.rooms.visible.has(room.id) ||
+        (live && ways.visibleFlight(x, y, z))
+      );
     },
     carry: <T extends { localX: number; localY: number; elevationM?: number }>(
       items: readonly T[],
@@ -428,6 +443,11 @@ export function createStationVessel(
           dt,
           options.berths?.(),
           standing(input.id, state.factoryLines),
+          stairLoadOf({
+            carryingCrate: state.load?.kind === "crate",
+            crouched: state.crouched,
+            aiming: state.combat?.aiming ?? state.combat?.active,
+          }),
         );
       const deck = deckOf(state);
       return deck === undefined
@@ -436,6 +456,12 @@ export function createStationVessel(
             state.constructionDeckId,
             people(state, displayed, deck),
           );
+    },
+    deckElevation(deckId: string | undefined) {
+      const deck = deckOf({ constructionDeckId: deckId });
+      return deck === undefined
+        ? undefined
+        : view.station.decks.get(deck)?.elevationM;
     },
     beamClip(
       shipRoot: TransformNode,
@@ -504,6 +530,7 @@ export function createStationVessel(
       sliceMs?: number,
       /** Rooms come and go at once. */
       sudden?: boolean,
+      step?: UpdateMark,
     ) {
       const deck = deckOf(state);
       if (deck === undefined) return false;
@@ -528,7 +555,9 @@ export function createStationVessel(
         overview: !!state.overview,
         sudden,
       };
+      step?.("updateStationSightMs");
       let changed = view.update(frame);
+      step?.("updateRoomsMs");
       const broken = state.stationWays?.brokenEquipment;
       if (given.fixture && (damage || broken?.length)) {
         damage ??= stationDamage(view, given.fixture);
@@ -542,16 +571,19 @@ export function createStationVessel(
       );
       if (lit) view.setDark((dark = lights.dark()));
       const sharedMs = live ? ways.nowMs() : Date.now();
+      step?.("updateStationLightsMs");
       const sagged = failing?.update(
         sharedMs,
         state.reducedMotion || state.reducedFlash,
       );
+      step?.("updateStationFlickerMs");
       const charged = batteries?.update(state.stationWays?.batteries, {
         dt,
         nowMs: sharedMs,
         dark,
         still: state.reducedMotion,
       });
+      step?.("updateStationLightsMs");
       const moved = machines?.update(state.stationWays?.machines, {
         dt,
         dark,
@@ -596,12 +628,14 @@ export function createStationVessel(
         carried ||
         warned ||
         changed;
+      step?.("updateStationEquipmentMs");
       shops.captains(
         state.captains?.filter((r) => r.stationId === input.id) ?? [],
       );
       shops.look(frame.deck, [at.x, at.y]);
       changed =
         shops.live({
+          step,
           gesture: live && state.stationAudio ? gesture : undefined,
           deck: frame.deck,
           people: [
@@ -622,6 +656,7 @@ export function createStationVessel(
           busy: state.stationTalk?.busy,
           reducedMotion: state.reducedMotion,
         }) || changed;
+      step?.("updateStationPeopleMs");
       if (live) {
         const drawn = ways.draw(
           at,
@@ -635,6 +670,7 @@ export function createStationVessel(
         changed = view.addGlow(soft.all) || drawn || changed;
       } else if (sliceMs !== undefined && !parent.isEnabled())
         ways.ahead(deck, at, toCamera, view.rooms.visible, sliceMs);
+      step?.("updateStationDoorsMs");
       const signsMs = dt === Infinity ? (sliceMs ?? Infinity) : SIGNS_MS;
       if (!signs) makeSigns();
       if (!signs) return changed;

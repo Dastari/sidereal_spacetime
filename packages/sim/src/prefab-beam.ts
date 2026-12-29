@@ -31,6 +31,11 @@ import {
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import {
+  SHIP_WINDOW_SILL_M,
+  WINDOW_SILL_M,
+  WINDOW_TOP_M,
+} from "./surface-damage";
 import { leftByDoor, prefabShipObjects } from "./prefab-deck-objects";
 
 /** Beam height above the deck floor top (the handheld muzzle at a raised aim). */
@@ -62,6 +67,9 @@ export interface BeamSegment {
   b: P2;
   /** Surface half-thickness: the hit point is pulled back to the visible face. */
   halfM: number;
+  /** Broken windows still stop low shots on their sill. */
+  brokenWindow?: boolean;
+  sillM?: number;
 }
 /** Something that stops a beam between two heights. */
 export interface BeamObject {
@@ -69,6 +77,8 @@ export interface BeamObject {
   polygon: P2[];
   /** From the bottom of the deck, `FLOOR_TOP_M` below the floor. */
   z: [number, number];
+  /** Rise per metre from polygon[0] along each axis for a sloping prism. */
+  incline?: P2;
   /** What it is, for the sound and the marks of a hit, where the model does not know its id. */
   design?: string;
 }
@@ -82,12 +92,18 @@ export interface PrefabBeamModel {
   bow: { id: string; polygon: P2[]; heights(p: P2): [number, number] }[];
   /** Ship-local footprint and height band (plan metres) of objects that can stop a beam. */
   objects: BeamObject[];
+  /** Detailed structures such as stair flights, culled as a unit before testing their parts. */
+  groups?: {
+    bounds: [number, number, number, number];
+    objects: BeamObject[];
+  }[];
   bounds: [number, number, number, number];
 }
 export interface BeamHit {
   kind: BeamHitKind;
   /** Object id, segment id, bow tile id or other ship id; "" for none. */
   targetId: string;
+  normal?: [number, number, number];
   distanceM: number;
   /** Ship-local end point (metres) in the shooter's frame. */
   point: P2;
@@ -156,6 +172,9 @@ export function prefabBeamModel(
       a: toShip(w.a),
       b: toShip(w.b),
       halfM: PARTITION_HALF_M,
+      ...(w.type === "wall.glazed" || w.type === "window"
+        ? { sillM: SHIP_WINDOW_SILL_M }
+        : {}),
     });
   });
   const interiorDoors: BeamSegment[] = [];
@@ -328,36 +347,95 @@ export function castPrefabBeam(
     id: "",
     halfM: 0,
   };
+  let normal: BeamHit["normal"];
+  const face = (a: P2, b: P2): BeamHit["normal"] => {
+    const x = a[1] - b[1],
+      y = b[0] - a[0],
+      length = Math.hypot(x, y);
+    if (!length) return;
+    const scale = (x * d[0] + y * d[1] > 0 ? -1 : 1) / length;
+    return [x * scale, y * scale, 0];
+  };
   for (const s of model.segments) {
     const t = raySegment(o, d, s.a, s.b);
-    if (t !== undefined && t < best.t)
-      best = { t, kind: s.kind, id: s.id, halfM: s.halfM };
-  }
-  for (const obj of model.objects) {
-    if (!slope && !(obj.z[0] < z && obj.z[1] > z)) continue;
-    if (slope) {
-      const t = ((slope < 0 ? obj.z[1] : obj.z[0]) - z) / slope;
-      if (
-        t > 0 &&
-        t < best.t &&
-        insidePolygon(obj.polygon, o[0] + d[0] * t, o[1] + d[1] * t)
-      )
-        best = { t, kind: "object", id: obj.id, halfM: 0 };
+    if (t !== undefined && t < best.t) {
+      const height = heightM + t * slope;
+      const glass =
+        height >= (s.sillM ?? WINDOW_SILL_M) &&
+        (s.sillM === SHIP_WINDOW_SILL_M || height < WINDOW_TOP_M);
+      if (s.brokenWindow && glass) continue;
+      normal = face(s.a, s.b);
+      const kind = s.sillM !== undefined && !glass ? "wall" : s.kind;
+      best = { t, kind, id: s.id, halfM: s.halfM };
     }
-    for (let i = 0; i < obj.polygon.length; i++) {
-      const t = raySegment(
-        o,
-        d,
-        obj.polygon[i],
-        obj.polygon[(i + 1) % obj.polygon.length],
-      );
+  }
+  const groups = model.groups;
+  const groupCount = groups?.length ?? 0;
+  for (let i = -1; i < groupCount; i++) {
+    let objects = model.objects;
+    if (i >= 0) {
+      const {
+        bounds: [x, y, X, Y],
+        objects: parts,
+      } = groups![i]!;
+      const endX = o[0] + d[0] * best.t,
+        endY = o[1] + d[1] * best.t;
       if (
-        t !== undefined &&
-        t < best.t &&
-        z + t * slope >= obj.z[0] &&
-        z + t * slope <= obj.z[1]
+        Math.max(o[0], endX) < x ||
+        Math.min(o[0], endX) > X ||
+        Math.max(o[1], endY) < y ||
+        Math.min(o[1], endY) > Y
       )
-        best = { t, kind: "object", id: obj.id, halfM: 0 };
+        continue;
+      objects = parts;
+    }
+    for (const obj of objects) {
+      // In the frame of an inclined face the prism is level.
+      let start = z,
+        rate = slope;
+      if (obj.incline) {
+        const [x, y] = obj.polygon[0],
+          [u, v] = obj.incline;
+        start -= (o[0] - x) * u + (o[1] - y) * v;
+        rate -= d[0] * u + d[1] * v;
+      }
+      if (!rate && !(obj.z[0] < start && obj.z[1] > start)) continue;
+      if (rate) {
+        const t = ((rate < 0 ? obj.z[1] : obj.z[0]) - start) / rate;
+        if (
+          t > 0 &&
+          t < best.t &&
+          insidePolygon(obj.polygon, o[0] + d[0] * t, o[1] + d[1] * t)
+        ) {
+          const up = rate < 0 ? 1 : -1;
+          if (obj.incline) {
+            const [u, v] = obj.incline,
+              scale = up / Math.hypot(u, v, 1);
+            normal = [-u * scale, -v * scale, scale];
+          } else normal = [0, 0, up];
+          best = { t, kind: "object", id: obj.id, halfM: 0 };
+        }
+      }
+      for (let i = 0; i < obj.polygon.length; i++) {
+        const t = raySegment(
+          o,
+          d,
+          obj.polygon[i],
+          obj.polygon[(i + 1) % obj.polygon.length],
+        );
+        if (
+          t !== undefined &&
+          t < best.t &&
+          start + t * rate >= obj.z[0] &&
+          start + t * rate <= obj.z[1]
+        ) {
+          normal = face(
+            obj.polygon[i],
+            obj.polygon[(i + 1) % obj.polygon.length],
+          );
+          best = { t, kind: "object", id: obj.id, halfM: 0 };
+        }
+      }
     }
   }
   // Bow profiles: march the ray inside each bow tile until the roof or keel reaches the beam.
@@ -368,6 +446,7 @@ export function castPrefabBeam(
       if (!insidePolygon(tile.polygon, p[0], p[1])) continue;
       const [lo, hi] = tile.heights(p);
       if (z + t * slope >= hi || z + t * slope <= lo) {
+        normal = undefined;
         best = { t, kind: "hull", id: tile.id, halfM: 0 };
         break;
       }
@@ -383,6 +462,7 @@ export function castPrefabBeam(
   }
   const r = (n: number) => Math.round(n * 1e6) / 1e6 + 0;
   return {
+    ...(normal && { normal }),
     kind: best.kind,
     targetId: best.id,
     distanceM: r(t),

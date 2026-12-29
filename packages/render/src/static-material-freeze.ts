@@ -1216,21 +1216,19 @@ export function createStaticMaterialFreeze(
       }
     }
   };
-  const isSteadyFrame = (skipHidden: boolean, pbrRev: number) => {
-    if (
-      !steadyValid ||
-      sceneGraphDirty ||
-      pendingFreeze.length > 0 ||
-      skipHidden !== steadySkipHidden ||
-      pbrRev !== steadyPbrRev ||
-      scene.meshes.length !== steadyMeshLen ||
-      scene.materials.length !== steadyMatLen ||
-      scene.lights.length !== steadyLightLen
-    )
-      return false;
+  // Fixed reason names only. The first failed guard accounts for one rescan.
+  const steadyMiss = (skipHidden: boolean, pbrRev: number) => {
+    if (sceneGraphDirty) return "sceneGraph";
+    if (!steadyValid) return "noSnapshot";
+    if (pendingFreeze.length > 0) return "pendingFreeze";
+    if (skipHidden !== steadySkipHidden) return "hiddenPolicy";
+    if (pbrRev !== steadyPbrRev) return "lightRevision";
+    if (scene.meshes.length !== steadyMeshLen) return "meshCount";
+    if (scene.materials.length !== steadyMatLen) return "materialCount";
+    if (scene.lights.length !== steadyLightLen) return "lightCount";
     for (let i = 0; i < steadyDisabledParents.length; i++) {
       const p = steadyDisabledParents[i];
-      if (p.isDisposed() || p.isEnabled(false)) return false;
+      if (p.isDisposed() || p.isEnabled(false)) return "hiddenParent";
     }
     for (let i = 0; i < steadyStandaloneHidden.length; i++) {
       const m = steadyStandaloneHidden[i];
@@ -1238,7 +1236,7 @@ export function createStaticMaterialFreeze(
         m.isDisposed() ||
         (m.layerMask !== 0 && m.isVisible && m.visibility > 0 && m.isEnabled())
       )
-        return false;
+        return "hiddenMesh";
     }
     for (let i = 0; i < steadyVisible.length; i++) {
       const s = steadyVisible[i];
@@ -1254,17 +1252,18 @@ export function createStaticMaterialFreeze(
         (m.metadata?.role ?? undefined) !== s.role ||
         (m.metadata?.staticMaterial ?? undefined) !== s.staticMat
       )
-        return false;
+        return "visibleMesh";
       const subs = m.subMeshes;
       const subCount = subs ? subs.length : 0;
-      if (subCount !== s.subCount) return false;
-      if (subCount > 0 && subs[0].getMaterial() !== s.firstMat) return false;
+      if (subCount !== s.subCount) return "subMeshCount";
+      if (subCount > 0 && subs[0].getMaterial() !== s.firstMat)
+        return "material";
       const lights = m.lightSources;
       if (
         lights.length !== s.lightCount ||
         !samePrefix(s.lights, lights, s.lightCount)
       )
-        return false;
+        return "lightList";
       const isInst = m.constructor !== Mesh && m instanceof InstancedMesh;
       for (let si = 0; si < subCount; si++) {
         const sub = subs[si];
@@ -1277,22 +1276,25 @@ export function createStaticMaterialFreeze(
             typeof wrapper.defines !== "string" &&
             wrapper.defines.isDirty
           ) {
-            if (!isolateLive) return false;
+            if (!isolateLive) return "dirtyShader";
             // A live shader can change on every draw. Its material cannot
             // freeze, so rechecking all other materials would change nothing.
             const mat = sub.getMaterial();
             if (mat && entries.get(mat)?.eligible === false) continue;
             // A pass waiting off camera already spent a frame unfrozen.
             // Keep the forced first bind armed until Babylon draws it.
+            // All instances of the same source visit the same wrapper.
+            // An earlier instance may already have advanced it this frame.
+            const last = waiting.get(wrapper);
             if (
-              waiting.get(wrapper) === epoch - 1 &&
+              (last === epoch - 1 || last === epoch) &&
               !wrapper._wasPreviouslyReady &&
               wrapper._forceRebindOnNextCall
             ) {
               waiting.set(wrapper, epoch);
               continue;
             }
-            return false;
+            return isInst ? "dirtyInstanceShader" : "dirtyShader";
           }
         }
       }
@@ -1306,14 +1308,14 @@ export function createStaticMaterialFreeze(
           mat.metadata?.mutableMaterial ||
           mat.animations?.length
         )
-          return false;
+          return "lostFreeze";
       } else if (e.eligible && e.used && e.ready && !e.dirty) {
-        return false;
+        return "readyToFreeze";
       } else if (mat.metadata?.rests === true && !mat.isFrozen) {
-        return false;
+        return "restingMaterial";
       }
     }
-    return true;
+    return undefined;
   };
   const pendingFreeze: FreezeEntry[] = [];
   /** Materials that a hidden, live use keeps from freezing. Such uses are many and hardly ever change, so
@@ -1396,13 +1398,20 @@ export function createStaticMaterialFreeze(
     const skipHidden = skipUndrawn();
     const pbrRev = pbrLightRevision(scene);
     const counts = materialScanWork.get(scene);
-    if (materialUseScan && !hiddenToo && isSteadyFrame(skipHidden, pbrRev)) {
-      if (counts) counts.steady++;
-      return;
-    }
-    if (counts) {
-      if (hiddenToo) counts.hiddenAudits++;
-      else counts.rescans++;
+    if (hiddenToo) {
+      if (counts) counts.hiddenAudits++;
+    } else {
+      const miss = materialUseScan
+        ? steadyMiss(skipHidden, pbrRev)
+        : "scanDisabled";
+      if (!miss) {
+        if (counts) counts.steady++;
+        return;
+      }
+      if (counts) {
+        counts.rescans++;
+        counts.reasons[miss] = (counts.reasons[miss] ?? 0) + 1;
+      }
     }
     const scan = materialUseScan?.(hiddenToo);
     if (hiddenToo) vetoed.clear();

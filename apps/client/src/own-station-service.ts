@@ -141,7 +141,7 @@ export function coreInstructions(
     }),
     {
       kind: "text",
-      text: "Keep one large crate empty. Move the core from Output to that crate. At the helm, open Menu, then Vessel and Place station core.",
+      text: "Keep one large crate empty. Move the core from Output to that crate. At the helm, open Ship, then Services and Place station core.",
       tone: "muted",
     },
   ];

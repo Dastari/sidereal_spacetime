@@ -98,8 +98,12 @@ try {
       await send("Emulation.setDeviceMetricsOverride", {
         width,
         height,
-        deviceScaleFactor: 1,
-        mobile: false,
+        // A small screen is a phone: a thumb instead of a mouse.
+        deviceScaleFactor: Math.min(width, height) < 500 ? 2 : 1,
+        mobile: Math.min(width, height) < 500,
+      });
+      await send("Emulation.setTouchEmulationEnabled", {
+        enabled: Math.min(width, height) < 500,
       });
       if (query !== "same")
         await send("Page.navigate", { url: `${base}?${query}` });

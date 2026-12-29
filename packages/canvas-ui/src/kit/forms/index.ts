@@ -18,6 +18,7 @@ export * from "./icons";
 export * from "./number-fields";
 export * from "./on-screen-keyboard";
 export * from "./parse";
+export * from "./setting-list";
 export * from "./settings";
 export * from "./suggestions";
 export * from "./tag-field";

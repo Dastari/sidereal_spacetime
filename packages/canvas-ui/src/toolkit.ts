@@ -1,3 +1,4 @@
+import { lessMotion } from "./settings/saved";
 import { phoneSize } from "./phone/layout";
 import {
   canvasFont,
@@ -1329,9 +1330,7 @@ export class CanvasUI {
    * (a held item following the pointer, a release glide). Cleared before each draw. */
   fluid = false;
   /** Motion preference. The game may replace it with its own setting. */
-  reducedMotion: () => boolean = () =>
-    globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
-    false;
+  reducedMotion: () => boolean = () => lessMotion();
   private wakeAt = 0;
   /** Repaint once after `ms`, unless something else repaints first. Slow
    * animation and delays use this instead of holding the 30 Hz cadence. */
@@ -1637,6 +1636,8 @@ export class CanvasUI {
     horizontalDelta?: number,
   ) => void = () => {};
   shortcut: (code: string) => boolean = () => false;
+  /** Keys that close the window they opened, also while the keyboard walks through its buttons. */
+  closesWindow: (code: string) => boolean = () => false;
   private readonly scopedInput: boolean;
   private readonly allowPhone: boolean;
   private readonly compact: boolean;
@@ -1670,7 +1671,7 @@ export class CanvasUI {
     this.compact = !!options.compact;
     this.defaultLabel =
       options.label ??
-      "Sidereal game. WASD moves. Shift sprints on deck. E uses the control seat, and Tab there shows the outside view. Escape opens the console. F6 focuses interface controls.";
+      "Sidereal game. WASD moves. Shift sprints on deck. E uses the control seat, and Tab there shows the outside view. Escape opens the settings. F6 focuses interface controls.";
     if (surface) {
       this.surface = surface(
         () => this.paint(),
@@ -2506,7 +2507,7 @@ export class CanvasUI {
     if (
       !this.dialog &&
       !this.topOverlay() &&
-      !this.keyboard &&
+      (!this.keyboard || (!typing && this.closesWindow(e.code))) &&
       !e.repeat &&
       // Keep browser reload and find chords out of gameplay.
       !(
@@ -2791,7 +2792,8 @@ export class CanvasUI {
     }
     const c = texture.getContext() as CanvasRenderingContext2D;
     this.marksInk ??= measureInk(c);
-    if (size !== this.marksSize) {
+    const resized = size !== this.marksSize;
+    if (resized) {
       this.marksSize = size;
       texture.scaleTo(this.backingWidth, this.backingHeight);
       this.marksInk.forget(true);
@@ -2813,9 +2815,12 @@ export class CanvasUI {
       this.ctx = ctx;
       this.panels = panels;
     }
+    // A fresh marker texture starts transparent. Send only the areas of
+    // the new marks, even when they are on opposite sides of the view.
     const { ink, changed } = this.marksInk.end(
       this.backingWidth,
       this.backingHeight,
+      resized,
     );
     this.marksArea = ink;
     layer.bands = ink && [ink];

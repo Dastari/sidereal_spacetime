@@ -5,6 +5,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { BoundingInfo } from "@babylonjs/core/Culling/boundingInfo";
 import { SubMesh } from "@babylonjs/core/Meshes/subMesh";
 import { markPulsing, setGlowStrength } from "../glow-strength";
 import type { Playback, StoreCharge } from "../orbital-motion";
@@ -73,6 +74,17 @@ export function chargeBars(
   };
 }
 
+/** Kept on `metadata.chargeBars` for whoever draws the bars in another mesh (surface/lamp-batch.ts). */
+export interface ChargeBars {
+  /** The first index of every bar, and the end. */
+  readonly starts: readonly number[];
+  /** Which bars burn. */
+  readonly on: boolean[];
+  /** The others, and their look. */
+  readonly unlit: Mesh;
+  readonly out: PBRMaterial;
+}
+
 export function storeLights(
   meshes: readonly AbstractMesh[],
   controls: Playback,
@@ -111,12 +123,22 @@ export function storeLights(
       out.dispose(false, false);
     });
     markPulsing(lamp);
+    const burning: boolean[] = starts.slice(1).map(() => true);
+    mesh.metadata.chargeBars = {
+      ...{ starts, on: burning, unlit, out },
+    } satisfies ChargeBars;
     const parts = (of: Mesh) => {
       of.subMeshes = [];
-      return [0, 1].map(
-        () =>
-          new SubMesh(0, 0, positions.length / 3, 0, indices.length, of, of),
-      );
+      return [0, 1].map(() => {
+        const part = new SubMesh(
+          ...([0, 0, positions.length / 3, 0, indices.length, of, of] as const),
+        );
+        // Bounds of its own, those of all bars. Else a part of them is not drawn while the ship lies still.
+        const { minimum, maximum } = of.getBoundingInfo();
+        return part.setBoundingInfo(
+          new BoundingInfo(minimum, maximum, of.getWorldMatrix()),
+        );
+      });
     };
     return [
       {
@@ -126,6 +148,7 @@ export function storeLights(
         mesh,
         unlit,
         starts,
+        burning,
         foot,
         bars: starts.length - 1 - foot,
         on: parts(mesh),
@@ -194,6 +217,9 @@ export function storeLights(
       cut(on[1], at, runner === undefined ? at : at + 1);
       cut(off[0], lit ? top : 0, at);
       cut(off[1], runner === undefined ? at : at + 1, end);
+      for (let i = 0; i < end; i++)
+        store.burning[i] =
+          i < foot ? lit > 0 : i < top || (i === at && runner !== undefined);
       mesh.isVisible = lit > 0 || runner !== undefined;
       unlit.isVisible = lit < bars;
       lamp.emissiveColor.copyFrom(colour);

@@ -1,3 +1,4 @@
+import { updateWork, watchUpdates, type ObserveGap } from "./update-work";
 import type { FlightMetrics } from "./flight-motion";
 import type { Scene } from "@babylonjs/core/scene";
 import type { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
@@ -27,7 +28,7 @@ import { measureComputer, watchFrameParts } from "./frame-parts";
 export const CAPTURE_MS = 10000;
 export interface CaptureControls {
   remainingMs(): number;
-  start(): void;
+  start(observe?: ObserveGap): void;
   json(): string | undefined;
   download(): void;
 }
@@ -82,6 +83,15 @@ function frameHistory() {
     },
   };
 }
+// One short dependency chain per occupied second, outside the measured frame.
+// A scheduling pause can skew a single sample. Compare the trend with CPU time.
+function measureProbe() {
+  const start = performance.now();
+  let value = 0;
+  for (let i = 1; i <= 32768; i++) value = Math.sqrt(value + i);
+  return value > 0 ? performance.now() - start : undefined;
+}
+
 type Frame = Record<string, number | undefined> & { atMs: number };
 function stats(values: number[]) {
   const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
@@ -113,6 +123,16 @@ export function summarizeFrames(frames: Frame[]) {
       frameMs: mean("intervalMs"),
       cpuMs: mean("cpuMs"),
       gpuMs: mean("gpuMs"),
+      updateMs: mean("updateMs"),
+      renderMs: mean("renderMs"),
+      meshEvaluationMs: mean("meshEvaluationMs"),
+      targetsMs: mean("targetsMs"),
+      animationMs: mean("animationMs"),
+      drawMs: mean("drawMs"),
+      betweenFramesMs: mean("betweenFramesMs"),
+      probeMs: mean("probeMs"),
+      activeMeshes: mean("activeMeshes"),
+      indices: mean("indices"),
       draws: mean("draws"),
       interfaceMs: mean("interfaceMs"),
       interfaceSentKB: mean("interfaceSentKB"),
@@ -265,8 +285,10 @@ export function createFrameCapture(
         .sort((a, b) => b[1] - a[1]),
     );
   let passes: ReturnType<typeof watchRenderPasses> | undefined;
+  let updates: ReturnType<typeof watchUpdates> | undefined;
   let parts: ReturnType<typeof watchFrameParts> | undefined;
   let computer: ReturnType<typeof measureComputer> | undefined;
+  let lastProbeSecond = -1;
   let work: VisibleWork | undefined;
   let hidden = false;
   const visibility = () => {
@@ -278,6 +300,9 @@ export function createFrameCapture(
     timer = undefined;
     engine.onBeforeShaderCompilationObservable.removeCallback(shader);
     materialScanWork.delete(scene);
+    updates?.stop();
+    updateWork.delete(scene);
+    updates = undefined;
     scene.onNewTextureAddedObservable.removeCallback(texture);
     parts?.stop();
     passes?.stop();
@@ -315,6 +340,7 @@ export function createFrameCapture(
       const sessionResources = sanitizeSessionResourceSnapshot(
         extras?.sessionResources?.() ?? endDiagnostics?.sessionResources,
       );
+      const scans = materialScanWork.get(scene);
       report = JSON.stringify({
         schema: "sidereal.render-profile.v1",
         durationMs: CAPTURE_MS,
@@ -335,7 +361,12 @@ export function createFrameCapture(
         beforeCapture,
         passes: seen,
         frameParts: named,
-        materialScans: materialScanWork.get(scene),
+        materialScans: scans && {
+          ...scans,
+          reasons: Object.fromEntries(
+            Object.entries(scans.reasons).sort((a, b) => b[1] - a[1]),
+          ),
+        },
         interfaceCauses: interfaceCauses(),
         // The same sum before and after: a busy computer shows here, not in the counts.
         computer: { before: computer, after: measureComputer() },
@@ -360,6 +391,7 @@ export function createFrameCapture(
     start(
       i: SceneInstrumentation,
       snapshot: () => RenderDiagnostics | undefined,
+      observe?: ObserveGap,
     ) {
       if (timer !== undefined || scene.isDisposed) return;
       beforeCapture = history.take(performance.now());
@@ -374,9 +406,18 @@ export function createFrameCapture(
       before = captureSettings(snapshot());
       work = readVisibleWork(scene);
       computer = measureComputer();
+      lastProbeSecond = -1;
+      measureProbe(); // Warm the loop before the first sample.
       passes = watchRenderPasses(scene);
-      materialScanWork.set(scene, { steady: 0, rescans: 0, hiddenAudits: 0 });
+      materialScanWork.set(scene, {
+        steady: 0,
+        rescans: 0,
+        hiddenAudits: 0,
+        reasons: {},
+      });
       parts = watchFrameParts(scene);
+      updates = watchUpdates(scene, observe);
+      updateWork.set(scene, updates);
       hidden = false;
       if (typeof document !== "undefined") {
         visibility();
@@ -424,7 +465,9 @@ export function createFrameCapture(
           : undefined;
       gpuCount = counter?.count ?? gpuCount;
       const pipelines = pipelineCount();
+      const second = Math.floor((start - begin) / 1000);
       frames.push({
+        probeMs: second !== lastProbeSecond ? measureProbe() : undefined,
         completionGapMs:
           previousEnd === undefined ? undefined : start + cpuMs - previousEnd,
         shaderCompilations: shaders,
@@ -448,6 +491,7 @@ export function createFrameCapture(
         draws: i.drawCallsCounter.current,
         activeMeshes: scene.getActiveMeshes().length,
         indices: scene.getActiveIndices(),
+        ...updates?.take(start, previousEnd),
         ...interfaceSince(),
         // A drop of it in a slow frame is the browser clearing memory.
         heapMB: heapMB(),
@@ -456,6 +500,7 @@ export function createFrameCapture(
         flightTargetMs: flight?.targetMs,
         flightHeld: flight && Number(flight.held),
       });
+      lastProbeSecond = second;
       parts?.frame();
       shaders = textures = 0;
       lastPipelines = pipelines ?? 0;

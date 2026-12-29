@@ -459,7 +459,7 @@ export const PLAYER_ACTIONS = {
   menu: {
     group: "Windows and view",
     when: all,
-    label: "Menu, or close a window",
+    label: "Settings, or close a window",
     keys: ["Escape"],
     pad: "Pad9",
     hint: "Esc",

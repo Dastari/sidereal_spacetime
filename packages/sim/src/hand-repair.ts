@@ -17,7 +17,14 @@ export const PATCHED_PART_SHARE = REPAIR_DEFAULTS.partShare;
 export const PATCHED_HOLE_INTEGRITY = REPAIR_DEFAULTS.holeShare;
 
 export type HandRepairOutcome =
-  "done" | "cancelled" | "moved" | "hurt" | "left" | "gone" | "kits";
+  | "done"
+  | "cancelled"
+  | "moved"
+  | "hurt"
+  | "left"
+  | "gone"
+  | "kits"
+  | "blocked";
 /** Why the work ended. */
 export const HAND_REPAIR_ENDS: Readonly<Record<HandRepairOutcome, string>> =
   Object.freeze({
@@ -27,6 +34,7 @@ export const HAND_REPAIR_ENDS: Readonly<Record<HandRepairOutcome, string>> =
     hurt: "Repair stopped: you cannot go on",
     left: "Repair stopped: you left the ship",
     gone: "There is nothing left to repair here",
+    blocked: "Something is in the way of the pane",
     kits: "Repair stopped: not enough patch kits",
   });
 
