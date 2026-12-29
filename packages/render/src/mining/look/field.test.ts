@@ -10,15 +10,18 @@ import { formSeed } from "@sidereal/sim/rock-form";
 import { rockGrid } from "@sidereal/sim/rock-pieces";
 import { rockRim, rockShadow } from "../../ship-lamps/shadow-outlines";
 import { buffersOf, runRockJob } from "./job";
-import { expect, test, vi } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import {
   createSpaceEnvironment,
   type SpaceBodyState,
 } from "../../environment/index";
 import { createAppearFades } from "../../appear-fade";
 import { createRockField } from "./field";
-import { rockBuilderOf } from "./rock-builder";
+import { rockBuilderOf, setRockBuilderSyncForTests } from "./rock-builder";
 import { madeFor, stepFor, fieldRockKey } from "./models";
+
+beforeAll(() => setRockBuilderSyncForTests(true));
+afterAll(() => setRockBuilderSyncForTests(false));
 
 test("rock detail stops at zero weight while coarse crystals still use both grain layers", () => {
   const scene = new Scene(new NullEngine()),

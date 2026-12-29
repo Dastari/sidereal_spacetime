@@ -1576,3 +1576,349 @@ it("never ends a slow but living rock or exterior worker over 40s+ and pauses si
     (globalThis as { document?: unknown }).document = origDocument;
   }
 });
+
+it("handles absent Worker API, async script-load errors, messageerror, malformed replies, and persistent rock OOM without hiding the station", () => {
+  const rockPose = {
+    id: "rock-fail-modes",
+    planId: NELCYNDA_PLAN.id,
+    planRevision: NELCYNDA_PLAN.revision,
+    x: 0,
+    y: 0,
+    heading: 0,
+  };
+  const origWorker = globalThis.Worker;
+  const origDocument = globalThis.document;
+  try {
+    // 1. No Worker API at all (both without and with document): builds station shell without running sync rock job.
+    (globalThis as { Worker?: unknown }).Worker = undefined;
+    for (const hasDocument of [false, true]) {
+      (globalThis as { document?: unknown }).document = hasDocument
+        ? {
+            hidden: false,
+            addEventListener() {},
+            removeEventListener() {},
+          }
+        : undefined;
+      const e = new NullEngine();
+      const s = new Scene(e);
+      const cam = new FreeCamera("c", new Vector3(0, 200, 0), s);
+      const ext = createStationExteriors(s, {
+        worker: true,
+        fadeInMs: 600,
+      });
+      try {
+        ext.prepareEntry([rockPose], rockPose);
+        for (let i = 0; i < 400; i++) {
+          ext.update([rockPose], rockPose, undefined, cam, 720);
+          if (ext.readyForEntry(0, 100) && ext.root(rockPose.id)) break;
+        }
+        ext.stopLoading();
+        ext.update([rockPose], rockPose, undefined, cam, 720);
+        expect(ext.readyForEntry(0, 100)).toBe(true);
+        expect(ext.root(rockPose.id)?.isEnabled()).toBe(true);
+        expect(s.getMeshByName("station-exterior:rock")).toBeNull();
+      } finally {
+        ext.dispose();
+        s.dispose();
+        e.dispose();
+      }
+    }
+
+    // 2. Exterior worker async script-load error: retries once, then marks unavailable on 2nd load failure and builds on main thread.
+    let extLoadCreations = 0;
+    const extLoadWorkers: {
+      onerror: ((ev: ErrorEvent) => void) | null;
+      onmessage: ((ev: MessageEvent) => void) | null;
+      onmessageerror: (() => void) | null;
+      terminate: ReturnType<typeof vi.fn>;
+      postMessage: ReturnType<typeof vi.fn>;
+    }[] = [];
+    const extLoadClient = createExteriorWorkerClient({
+      createWorker: () => {
+        extLoadCreations++;
+        const w = {
+          onerror: null as ((ev: ErrorEvent) => void) | null,
+          onmessage: null as ((ev: MessageEvent) => void) | null,
+          onmessageerror: null as (() => void) | null,
+          terminate: vi.fn(),
+          postMessage: vi.fn(),
+        };
+        extLoadWorkers.push(w);
+        return w as unknown as Worker;
+      },
+    });
+    const loadErrCb = vi.fn();
+    try {
+      extLoadClient.start(
+        {
+          stationId: "load-err",
+          planId: TUMBE_PLAN.id,
+          planRevision: TUMBE_PLAN.revision,
+          plan: TUMBE_PLAN,
+          roofFields: [],
+          roofBatteries: [],
+          roofItems: [],
+        },
+        {
+          onQuickFar: vi.fn(),
+          onNear: vi.fn(),
+          onFar: vi.fn(),
+          onError: loadErrCb,
+        },
+      );
+      expect(extLoadCreations).toBe(1);
+      // 1st load error retries once without failing the build yet.
+      extLoadWorkers[0]!.onerror?.({ message: "404 worker" } as ErrorEvent);
+      expect(extLoadCreations).toBe(2);
+      expect(extLoadClient.available).toBe(true);
+      expect(loadErrCb).not.toHaveBeenCalled();
+      // 2nd load error marks unavailable for the session and triggers main-thread fallback.
+      extLoadWorkers[1]!.onerror?.({ message: "404 worker" } as ErrorEvent);
+      expect(extLoadClient.available).toBe(false);
+      expect(loadErrCb).toHaveBeenCalledOnce();
+    } finally {
+      extLoadClient.dispose();
+    }
+
+    // 3. Exterior worker messageerror and malformed/wrong replies fall back cleanly without uncaught throws.
+    for (const badPayload of [
+      "messageerror",
+      null,
+      { id: 1, kind: "bogus" },
+      { id: 1, kind: "near", data: {} },
+    ]) {
+      const w = {
+        onerror: null as ((ev: ErrorEvent) => void) | null,
+        onmessage: null as ((ev: MessageEvent) => void) | null,
+        onmessageerror: null as (() => void) | null,
+        terminate: vi.fn(),
+        postMessage: vi.fn(),
+      };
+      const client = createExteriorWorkerClient({
+        createWorker: () => w as unknown as Worker,
+      });
+      const onError = vi.fn();
+      try {
+        client.start(
+          {
+            stationId: "bad-reply",
+            planId: TUMBE_PLAN.id,
+            planRevision: TUMBE_PLAN.revision,
+            plan: TUMBE_PLAN,
+            roofFields: [],
+            roofBatteries: [],
+            roofItems: [],
+          },
+          {
+            onQuickFar: vi.fn(),
+            onNear: vi.fn(),
+            onFar: vi.fn(),
+            onError,
+          },
+        );
+        if (badPayload === "messageerror") w.onmessageerror?.();
+        else w.onmessage?.({ data: badPayload } as MessageEvent);
+        expect(client.available).toBe(false);
+        expect(onError).toHaveBeenCalledOnce();
+        expect(w.terminate).toHaveBeenCalledOnce();
+      } finally {
+        client.dispose();
+      }
+    }
+
+    // 4. Rock worker async script-load error, messageerror, malformed reply, and persistent OOM on a station:
+    // retries boundedly then gives up cleanly, keeping station shell visible without its rock.
+    for (const mode of [
+      "loadError",
+      "messageerror",
+      "malformed",
+      "oom",
+    ] as const) {
+      let rockSpawns = 0;
+      const pendingRockWorkers: {
+        onmessage: ((ev: MessageEvent) => void) | null;
+        onerror: ((ev: ErrorEvent) => void) | null;
+        onmessageerror: (() => void) | null;
+        ids: number[];
+      }[] = [];
+      (globalThis as { Worker?: unknown }).Worker = class {
+        onmessage: ((ev: MessageEvent) => void) | null = null;
+        onerror: ((ev: ErrorEvent) => void) | null = null;
+        onmessageerror: (() => void) | null = null;
+        ids: number[] = [];
+        terminate = vi.fn();
+        constructor() {
+          rockSpawns++;
+          pendingRockWorkers.push(this);
+        }
+        postMessage(m: { id: number }) {
+          this.ids.push(m.id);
+        }
+      };
+      const flushRocks = () => {
+        for (let guard = 0; guard < 12; guard++) {
+          const w = pendingRockWorkers.shift();
+          if (!w) break;
+          if (mode === "loadError")
+            w.onerror?.({ message: "blocked" } as ErrorEvent);
+          else if (mode === "messageerror") w.onmessageerror?.();
+          else if (mode === "malformed")
+            w.onmessage?.({ data: { id: w.ids[0] ?? 1 } } as MessageEvent);
+          else
+            for (const id of w.ids)
+              w.onmessage?.({
+                data: { id, error: "RangeError: out of memory" },
+              } as MessageEvent);
+        }
+      };
+      const e = new NullEngine();
+      const s = new Scene(e);
+      const cam = new FreeCamera("c", new Vector3(0, 200, 0), s);
+      const ext = createStationExteriors(s, { fadeInMs: 600 });
+      try {
+        ext.prepareEntry([rockPose], rockPose);
+        for (let i = 0; i < 400; i++) {
+          flushRocks();
+          ext.update([rockPose], rockPose, undefined, cam, 720);
+          if (ext.readyForEntry(0, 100) && ext.root(rockPose.id)) break;
+        }
+        ext.stopLoading();
+        for (let i = 0; i < 400; i++) {
+          flushRocks();
+          ext.update([rockPose], rockPose, undefined, cam, 720);
+          if (
+            ext.root(rockPose.id)?.isEnabled() &&
+            !ext.assembling(rockPose.id)
+          )
+            break;
+        }
+        expect(rockSpawns).toBeGreaterThanOrEqual(2);
+        expect(ext.root(rockPose.id)?.isEnabled()).toBe(true);
+        expect(s.getMeshByName("station-exterior:rock")).toBeNull();
+      } finally {
+        ext.dispose();
+        s.dispose();
+        e.dispose();
+      }
+    }
+  } finally {
+    (globalThis as { Worker?: unknown }).Worker = origWorker;
+    (globalThis as { document?: unknown }).document = origDocument;
+  }
+});
+
+it("emits progress heartbeats per downloaded stream chunk so a 65s slow GLB download is never killed as silent", async () => {
+  let now = 0;
+  const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => now);
+  const origSelf = (globalThis as { self?: unknown }).self;
+  const origPostMessage = (globalThis as { postMessage?: unknown }).postMessage;
+  const origFetch = globalThis.fetch;
+
+  // Build a minimal valid GLB containing empty nodes padded so it splits cleanly into >=65 chunks.
+  const jsonText = `{"asset":{"version":"2.0"},"nodes":[]${" ".repeat(300)}}`;
+  const jsonBytes = new TextEncoder().encode(jsonText);
+  const padLen = (4 - (jsonBytes.byteLength % 4)) % 4;
+  const chunkLen = jsonBytes.byteLength + padLen;
+  const totalLen = 12 + 8 + chunkLen;
+  const glb = new Uint8Array(totalLen);
+  const view = new DataView(glb.buffer);
+  view.setUint32(0, 0x46546c67, true); // glTF
+  view.setUint32(4, 2, true); // version 2
+  view.setUint32(8, totalLen, true);
+  view.setUint32(12, chunkLen, true);
+  view.setUint32(16, 0x4e4f534a, true); // JSON
+  glb.set(jsonBytes, 20);
+  glb.fill(0x20, 20 + jsonBytes.byteLength);
+
+  let dead = false;
+  let progressCount = 0;
+  let workerPromise: Promise<void> | undefined;
+  const workerStub = {
+    onmessage: null as ((ev: MessageEvent) => void) | null,
+    onerror: null as ((ev: ErrorEvent) => void) | null,
+    onmessageerror: null as (() => void) | null,
+    terminate() {
+      dead = true;
+    },
+    postMessage(data: unknown) {
+      const handler = (
+        globalThis as { onmessage?: (ev: MessageEvent) => Promise<void> }
+      ).onmessage;
+      workerPromise = handler?.({ data } as MessageEvent);
+    },
+  };
+  const client = createExteriorWorkerClient({
+    createWorker: () => workerStub as unknown as Worker,
+  });
+  try {
+    (globalThis as { self?: unknown }).self = globalThis;
+    (globalThis as { postMessage?: unknown }).postMessage = (msg: {
+      kind?: string;
+    }) => {
+      if (dead) return;
+      if (msg.kind === "progress") progressCount++;
+      workerStub.onmessage?.({ data: msg } as MessageEvent);
+    };
+    let chunksSent = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (!url.endsWith("/hull.glb")) return new Response(glb);
+      let pos = 0;
+      const step = Math.max(1, Math.floor(glb.byteLength / 65));
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          async pull(controller) {
+            await Promise.resolve();
+            if (dead || pos >= glb.byteLength) {
+              controller.close();
+              return;
+            }
+            now += 1_000;
+            chunksSent++;
+            const next = Math.min(pos + step, glb.byteLength);
+            controller.enqueue(glb.subarray(pos, next));
+            pos = next;
+            client.checkStalls(now);
+          },
+        }),
+      );
+    }) as typeof fetch;
+
+    await import("./exterior-worker");
+    const onNear = vi.fn();
+    const onFar = vi.fn();
+    const onError = vi.fn();
+    client.start(
+      {
+        stationId: "slow-stream",
+        planId: TUMBE_PLAN.id,
+        planRevision: TUMBE_PLAN.revision,
+        plan: TUMBE_PLAN,
+        roofFields: [],
+        roofBatteries: [],
+        roofItems: [],
+      },
+      {
+        onQuickFar: vi.fn(),
+        onNear,
+        onFar,
+        onError,
+      },
+    );
+    await workerPromise;
+    expect(chunksSent).toBeGreaterThanOrEqual(65);
+    expect(now).toBeGreaterThanOrEqual(65_000);
+    expect(dead).toBe(false);
+    expect(client.available).toBe(true);
+    expect(progressCount).toBeGreaterThanOrEqual(65);
+    // The synthetic empty GLB parses cleanly after all 65 chunks and reaches kit lookup without timing out.
+    expect(onError.mock.calls.flat().join(" ")).not.toContain("timed out");
+    expect(onError.mock.calls.flat().join(" ")).not.toContain("GLB");
+  } finally {
+    client.dispose();
+    nowSpy.mockRestore();
+    (globalThis as { self?: unknown }).self = origSelf;
+    (globalThis as { postMessage?: unknown }).postMessage = origPostMessage;
+    globalThis.fetch = origFetch;
+  }
+});

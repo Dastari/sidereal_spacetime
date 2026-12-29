@@ -262,6 +262,7 @@ function* buildExterior(
   fields: readonly StationRoofField[],
   glowOn?: () => boolean,
   farParts?: (sink: StationSink, plan: StationPlan) => void,
+  skipRock = false,
 ) {
   const { plan } = station;
   const { near, tilt, bays, rooms, hangars } = dock,
@@ -691,7 +692,9 @@ function* buildExterior(
     yield;
   }
   const drift = createStationDrift(scene, near, station.furnish),
-    rock = createStationRock(scene, parent, plan, drift, resources);
+    rock = skipRock
+      ? undefined
+      : createStationRock(scene, parent, plan, drift, resources);
   const glow = createStationGlow(scene, parent, glowOn);
   resources.push(glow);
   const cards = (geometry: StationGeometry) =>
@@ -969,6 +972,8 @@ export function createStationExteriors(
       : undefined);
   /** Keys whose worker build failed; they fall back to the main thread instead of retrying the worker. */
   const workerFallbacks = new Set<string>();
+  const rockRetried = new Set<string>();
+  const rockSkipped = new Set<string>();
   const entryKey = (pose: StationPose) =>
     `${pose.planId}@${pose.planRevision}:${pose.factionId ?? ""}:${homeStationName(pose.id) ?? ""}`;
   function ask() {
@@ -1488,13 +1493,15 @@ export function createStationExteriors(
         own.quickNear!,
         own.quickFurnish,
       );
-      own.quickRock = createStationRock(
-        scene,
-        own.root,
-        own.quickPlan!,
-        own.quickDrift,
-        own.resources!,
-      );
+      own.quickRock = rockSkipped.has(own.key)
+        ? undefined
+        : createStationRock(
+            scene,
+            own.root,
+            own.quickPlan!,
+            own.quickDrift,
+            own.resources!,
+          );
       if (own.quickRock) {
         if (frameBudget) frameBudget.uploads = 3;
         if (!cover && until !== Infinity) return changed;
@@ -2034,6 +2041,7 @@ export function createStationExteriors(
         (options.roofFields ?? stationRoofFields)(structure.plan),
         options.glow,
         options.farParts,
+        rockSkipped.has(key),
       ),
       releaseParts() {
         for (const part of resources.splice(0)) part.dispose();
@@ -2070,6 +2078,20 @@ export function createStationExteriors(
       retryAt: loading.length ? 0 : performance.now() + 10000,
     });
     if (error) options.onError?.(error);
+  }
+  function handleRockFailure(
+    pose: StationPose,
+    rock: NonNullable<StationRockView>,
+  ): boolean {
+    const key = entryKey(pose);
+    if (!rockRetried.has(key)) {
+      rockRetried.add(key);
+      failed(pose, new Error("Station rock unavailable"));
+      return true;
+    }
+    rockSkipped.add(key);
+    rock.giveUp();
+    return false;
   }
   /** A required kit or furnish asset failed to download: never show a partial station and never block entry; retry once lateFiles recovers via `askAgain`. */
   function failedAsset(
@@ -2244,8 +2266,8 @@ export function createStationExteriors(
             if (!hangars.get(pose.id)?.alone) own.root.setEnabled(false);
             stepWorkerUpload(pose, own, Infinity, true);
             if (entries.get(pose.id) !== own) continue;
-            if ((own.built?.rock ?? own.quickRock)?.failed) {
-              failed(pose, new Error("Station rock unavailable"));
+            const failedRock = own.built?.rock ?? own.quickRock;
+            if (failedRock?.failed && handleRockFailure(pose, failedRock)) {
               continue;
             }
             if (own.built && !own.warmed) warmEntry(pose.id, own, true);
@@ -2306,8 +2328,10 @@ export function createStationExteriors(
           continue;
         }
         if (!own.work) {
-          if (own.built?.rock?.failed) {
-            failed(pose, new Error("Station rock unavailable"));
+          if (
+            own.built?.rock?.failed &&
+            handleRockFailure(pose, own.built.rock)
+          ) {
             continue;
           }
           if (own.built?.rock && !own.built.rock.ready) waiting = true;
@@ -2559,10 +2583,11 @@ export function createStationExteriors(
           continue;
         }
         const currentEntry = entries.get(pose.id);
-        if ((currentEntry?.built?.rock ?? currentEntry?.quickRock)?.failed) {
-          failed(pose, new Error("Station rock unavailable"));
+        const currentRock =
+          currentEntry?.built?.rock ?? currentEntry?.quickRock;
+        if (currentRock?.failed) {
           changed = true;
-          continue;
+          if (handleRockFailure(pose, currentRock)) continue;
         }
         const inside = pose.id === insideId;
         // If a worker entry requested fallback, clear it so the main-thread path builds it.
@@ -2585,10 +2610,10 @@ export function createStationExteriors(
               continue;
             }
             if (entries.get(pose.id) !== own) continue;
-            if ((own.built?.rock ?? own.quickRock)?.failed) {
-              failed(pose, new Error("Station rock unavailable"));
+            const activeRock = own.built?.rock ?? own.quickRock;
+            if (activeRock?.failed) {
               changed = true;
-              continue;
+              if (handleRockFailure(pose, activeRock)) continue;
             }
             if (
               own.workerPending ||
@@ -2617,10 +2642,10 @@ export function createStationExteriors(
               continue;
             }
             if (entries.get(pose.id) !== own) continue;
-            if ((own.built?.rock ?? own.quickRock)?.failed) {
-              failed(pose, new Error("Station rock unavailable"));
+            const activeRock = own.built?.rock ?? own.quickRock;
+            if (activeRock?.failed) {
               changed = true;
-              continue;
+              if (handleRockFailure(pose, activeRock)) continue;
             }
           } else if (useWorkerFor(pose)) {
             continue;
@@ -2985,6 +3010,8 @@ export function createStationExteriors(
       disposed = true;
       stopLoading();
       workerFallbacks.clear();
+      rockRetried.clear();
+      rockSkipped.clear();
       setStationBuildingCount(scene, 0);
       workerClient?.dispose();
       for (const old of entries.values()) old.dispose();

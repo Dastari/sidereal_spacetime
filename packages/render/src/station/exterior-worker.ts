@@ -63,6 +63,63 @@ function notifyFetchProgress() {
   for (const fn of pulseListeners) fn();
 }
 
+async function readResponseBytes(
+  res: Response,
+  url: string,
+  kit: boolean,
+): Promise<ArrayBuffer> {
+  notifyFetchProgress();
+  if (!res.body) {
+    try {
+      const bytes = await res.arrayBuffer();
+      notifyFetchProgress();
+      return bytes;
+    } catch (err) {
+      throw new MissingAssetError(
+        url,
+        kit,
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value?.byteLength) {
+        chunks.push(value);
+        total += value.byteLength;
+        notifyFetchProgress();
+      }
+    }
+  } catch (err) {
+    throw new MissingAssetError(
+      url,
+      kit,
+      err instanceof Error ? err.message : String(err),
+    );
+  } finally {
+    reader.releaseLock();
+  }
+  if (
+    chunks.length === 1 &&
+    chunks[0]!.byteOffset === 0 &&
+    chunks[0]!.byteLength === chunks[0]!.buffer.byteLength
+  ) {
+    return chunks[0]!.buffer as ArrayBuffer;
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out.buffer;
+}
+
 async function fetchBytes(url: string, kit = false): Promise<ArrayBuffer> {
   let res: Response;
   try {
@@ -75,9 +132,7 @@ async function fetchBytes(url: string, kit = false): Promise<ArrayBuffer> {
     );
   }
   if (!res.ok) throw new MissingAssetError(url, kit, `${url}: ${res.status}`);
-  const bytes = await res.arrayBuffer();
-  notifyFetchProgress();
-  return bytes;
+  return readResponseBytes(res, url, kit);
 }
 
 let kitPromise: Promise<StationKit> | undefined;

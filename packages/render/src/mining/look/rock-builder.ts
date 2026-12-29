@@ -18,13 +18,30 @@ interface Order {
 const AT_ONCE = 2;
 /** Maximum silence without any reply or heartbeat from an active rock worker before restarting it. */
 export const ROCK_WORKER_STALL_TIMEOUT_MS = 60_000;
-/** Maximum restarts of a silent rock worker before giving up without freezing the main thread. */
+/** Maximum restarts of a silent or crashing rock worker before giving up without freezing the main thread. */
 export const MAX_ROCK_WORKER_RETRIES = 2;
+/** Maximum load retries before giving up when the rock worker script fails to load before any reply (2nd load failure marks unavailable). */
+export const MAX_ROCK_LOAD_RETRIES = 1;
+
+let syncInTests = false;
+/**
+ * Explicit test-only opt-in for synchronous rock jobs when Web Workers are
+ * unavailable. Production callers must never enable this: missing Workers are
+ * treated like blocked Workers so the main thread never freezes.
+ */
+export function setRockBuilderSyncForTests(enabled: boolean) {
+  syncInTests = enabled;
+}
+
+export interface RockBuilderOptions {
+  /** Explicit test-only override for synchronous execution when `Worker` is absent. Defaults to `false`. */
+  allowSync?: boolean;
+}
 
 const isTabHidden = () => typeof document !== "undefined" && !!document.hidden;
 
-/** Has rocks built in one worker, the most urgent first. Without workers, as in tests, it is done at once. */
-export function createRockBuilder(scene?: Scene) {
+/** Has rocks built in one worker, the most urgent first. Without workers, marks unavailable unless a test explicitly opts into sync execution. */
+export function createRockBuilder(scene?: Scene, options?: RockBuilderOptions) {
   const waiting: Order[] = [],
     away = new Map<number, Order>(),
     /** Of the last jobs, in ms: in the worker, from the order to the picture, and of that in the page. */
@@ -37,7 +54,9 @@ export function createRockBuilder(scene?: Scene) {
     }[] = [];
   let worker: Worker | undefined,
     serial = 0,
-    stalls = 0,
+    restarts = 0,
+    loadFailures = 0,
+    hasReplied = false,
     unavailable = false,
     hiddenAt: number | undefined,
     stallTimer: ReturnType<typeof setTimeout> | undefined,
@@ -120,29 +139,56 @@ export function createRockBuilder(scene?: Scene) {
     clearStallTimer();
     worker?.terminate();
     worker = undefined;
-    if (stalls >= MAX_ROCK_WORKER_RETRIES) {
+    if (restarts >= MAX_ROCK_WORKER_RETRIES) {
       giveUp("timed out without reply");
       return;
     }
-    stalls++;
+    restarts++;
     console.warn(
-      `rock worker stalled; restarting (${stalls}/${MAX_ROCK_WORKER_RETRIES})`,
+      `rock worker stalled; restarting (${restarts}/${MAX_ROCK_WORKER_RETRIES})`,
     );
     const retry = [...away.values()];
     away.clear();
     for (const order of retry) if (!order.stopped) waiting.push(order);
     next();
   }
+  function failWorker(created: Worker, reason: string, loadError = false) {
+    if (disposed || worker !== created) return;
+    console.warn("rock worker failed", reason);
+    hiddenAt = undefined;
+    clearStallTimer();
+    created.terminate();
+    worker = undefined;
+    if (loadError && !hasReplied) {
+      if (loadFailures >= MAX_ROCK_LOAD_RETRIES) {
+        giveUp(reason);
+        return;
+      }
+      loadFailures++;
+    } else {
+      if (restarts >= MAX_ROCK_WORKER_RETRIES) {
+        giveUp(reason);
+        return;
+      }
+      restarts++;
+    }
+    const retry = [...away.values()];
+    away.clear();
+    for (const order of retry) if (!order.stopped) waiting.push(order);
+    next();
+  }
   function start(): boolean {
+    let created: Worker;
     try {
-      worker = new Worker(new URL("./rock-worker.ts", import.meta.url), {
+      created = new Worker(new URL("./rock-worker.ts", import.meta.url), {
         type: "module",
       });
     } catch {
       unavailable = true;
       return false;
     }
-    worker.onmessage = ({
+    worker = created;
+    created.onmessage = ({
       data,
     }: MessageEvent<{
       id: number;
@@ -151,7 +197,21 @@ export function createRockBuilder(scene?: Scene) {
       ms?: number;
       error?: string;
     }>) => {
-      stalls = 0;
+      if (disposed || worker !== created) return;
+      if (
+        !data ||
+        typeof data !== "object" ||
+        typeof data.id !== "number" ||
+        (!data.alive &&
+          typeof data.error !== "string" &&
+          !Array.isArray(data.rocks))
+      ) {
+        failWorker(created, "invalid worker reply");
+        return;
+      }
+      hasReplied = true;
+      loadFailures = 0;
+      restarts = 0;
       const now = performance.now();
       syncVisibility(now);
       if (data.alive) {
@@ -181,16 +241,11 @@ export function createRockBuilder(scene?: Scene) {
       }
       next();
     };
-    worker.onerror = (event) => {
-      // The rocks stay as they are; the next order starts a new one.
-      console.warn("rock worker failed", event.message);
-      hiddenAt = undefined;
-      clearStallTimer();
-      worker?.terminate();
-      worker = undefined;
-      const lost = [...away.values()];
-      away.clear();
-      for (const order of lost) if (!order.stopped) order.done([]);
+    created.onerror = (event) => {
+      failWorker(created, event.message || "worker error", true);
+    };
+    created.onmessageerror = () => {
+      failWorker(created, "worker message error");
     };
     return true;
   }
@@ -222,7 +277,14 @@ export function createRockBuilder(scene?: Scene) {
     build(job: RockJob, rank: () => number, done: Done): () => void {
       if (disposed) return () => {};
       if (typeof Worker === "undefined") {
-        done(runRockJob(job));
+        // Never freeze a live page with synchronous main-thread rock generation;
+        // synchronous builds require an explicit test opt-in.
+        if (options?.allowSync ?? syncInTests) {
+          done(runRockJob(job));
+          return () => {};
+        }
+        unavailable = true;
+        done([]);
         return () => {};
       }
       if (unavailable) {

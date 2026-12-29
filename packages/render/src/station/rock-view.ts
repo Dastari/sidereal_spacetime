@@ -25,7 +25,7 @@ export function createStationRock(
 ) {
   const works = worksPlan(plan);
   if (!works) return;
-  const builder = createRockBuilder();
+  const builder = createRockBuilder(undefined, { allowSync: false });
   const material = rockMaterial(scene);
   fadeableMaterial(material);
   // Where a sharp edge folds the skin over one would look through it into the dark. Every corner knows
@@ -36,6 +36,7 @@ export function createStationRock(
     away = false,
     hidden = false,
     failed = false,
+    gaveUp = false,
     news = false;
   const show = () => {
     near?.setEnabled(!hidden && !away);
@@ -98,12 +99,23 @@ export function createStationRock(
     },
     /** 0 to 1: its lamps hang on the power of the station. */
     lamps: (light: number) => material.setLamps(light),
+    /** Drops a persistently failing rock without tearing down the station shell. */
+    giveUp() {
+      gaveUp = true;
+      failed = false;
+      builder.dispose();
+      near?.dispose();
+      near = undefined;
+      far?.dispose();
+      far = undefined;
+    },
     get ready() {
+      if (gaveUp) return true;
       builder.checkStalls();
       return !!near || builder.unavailable;
     },
     get failed() {
-      return failed;
+      return !gaveUp && failed;
     },
   };
 }
