@@ -237,8 +237,9 @@ export class ShipSurfaces {
     if (!m) {
       m = this.system.make();
       m.name = "surface:lamps";
-      applySurfaceFinish(m, "emissive");
-      m.enableSpecularAntiAliasing = like.enableSpecularAntiAliasing;
+      applySurfaceFinish(m, "emissive", {
+        specularAA: like.enableSpecularAntiAliasing,
+      });
       m.environmentIntensity = like.environmentIntensity;
       m.backFaceCulling = like.backFaceCulling;
       m.twoSidedLighting = like.twoSidedLighting;

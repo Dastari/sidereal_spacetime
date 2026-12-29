@@ -18,7 +18,8 @@ function createBudget(scene: Scene) {
     first = 0,
     waiting = 0,
     held = false,
-    fighting = false;
+    fighting = false,
+    covered: boolean | undefined;
   const currentTick = () => scene.getFrameId() + coverTicks;
   const rankOf = (priority: ShaderPriority) =>
     fighting && priority === "combat" ? rank.next + 1 : rank[priority];
@@ -55,6 +56,14 @@ function createBudget(scene: Scene) {
       }
       first = 0;
       return false;
+    },
+    /** Whether a loading screen stands before the scene. Then what is only for later can be built at once, and in
+     * play it waits for quiet. Nothing: this page has no loading screen. */
+    get covered() {
+      return covered;
+    },
+    cover(on: boolean) {
+      covered = on;
     },
     /** `on`: the view just changed, and only what shows next is built. In a fight its own shaders
      * go before all others (view-calm.ts). */
