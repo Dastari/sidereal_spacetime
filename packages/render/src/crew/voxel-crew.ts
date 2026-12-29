@@ -941,13 +941,16 @@ export async function createVoxelCrewVisual(
     const singleSettled =
       tracks.size === 1 &&
       blendElapsed >= blendDuration &&
+      !oneShot &&
       !operatorPose &&
       !m.reducedMotion &&
       m.asideS === undefined
         ? tracks.get(lastKey)
         : undefined;
     const next =
-      singleSettled?.weight === 1 && singleSettled.group.isPlaying
+      singleSettled?.weight === 1 &&
+      singleSettled.group.isPlaying &&
+      singleSettled.group.loopAnimation
         ? singleSettled
         : undefined;
     const wantGait =
