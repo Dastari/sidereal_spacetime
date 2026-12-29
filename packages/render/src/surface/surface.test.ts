@@ -14,7 +14,13 @@ import { reliefLayers } from "../../../../scripts/surface-relief/draw";
 import { LAYERS } from "./relief-layers";
 import { reliefLayer, reliefPictures } from "./relief-file";
 import { surfaceSystem, surfacesWanted } from "./surface-system";
-import { surfaceTable } from "./surface-plugin";
+import {
+  SURFACE_COLOUR_PLACES,
+  SURFACE_PARTS,
+  SurfaceStore,
+  surfaceTable,
+} from "./surface-plugin";
+import { startStudioPrefilter } from "../studio-prefilter";
 
 const square = (z: number, size = 1) => ({
   positions: [0, 0, z, size, 0, z, size, 0, z + size, 0, 0, z + size],
@@ -106,17 +112,26 @@ describe("one material system", () => {
           ),
         ),
         bytes = new Uint8Array(file).buffer,
-        relief = reliefPictures(bytes);
-      expect(relief.size).toBe(size);
+        pictures = reliefPictures(bytes, size);
       expect(
-        relief.pictures.every(
+        pictures.every(
           (p) => String.fromCharCode(...p.slice(8, 12)) === "WEBP",
         ),
       ).toBe(true);
-      const last = relief.pictures.at(-1)!;
+      const last = pictures.at(-1)!;
       expect(last.byteOffset + last.byteLength).toBe(bytes.byteLength);
-      new DataView(bytes).setUint32(0, 20, true);
-      expect(() => reliefPictures(bytes)).toThrow("20 layers");
+      // A wrong head is found before anything is made of it.
+      const wrong = (place: number, value: number) => {
+        const copy = bytes.slice(0);
+        new DataView(copy).setUint32(place * 4, value, true);
+        return () => reliefPictures(copy, size);
+      };
+      expect(wrong(0, 2)).toThrow("layout 2");
+      expect(wrong(1, 20)).toThrow("20 layers");
+      expect(wrong(2, 128)).toThrow("size 128");
+      expect(wrong(3, 5)).toThrow("cut off");
+      expect(() => reliefPictures(bytes.slice(0, -1), size)).toThrow("cut off");
+      expect(() => reliefPictures(bytes.slice(0, 7), size)).toThrow("cut off");
     }
     // Two by two tiles of one point: r g above b a.
     const out = new Uint8Array(4);
@@ -134,8 +149,126 @@ describe("one material system", () => {
     expect(await surfaceSystem(scene, "high", load, false)).toBeUndefined();
     expect(load).not.toHaveBeenCalled();
     expect(await surfaceSystem(scene, "medium", load, true)).toBeUndefined();
-    expect(load).toHaveBeenCalledExactlyOnceWith(256);
+    expect(load).toHaveBeenCalledExactlyOnceWith(256, expect.any(AbortSignal));
     engine.dispose();
+  });
+
+  it("never keeps a loading screen waiting", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const engine = new NullEngine();
+    let stop: AbortSignal | undefined;
+    const silent = (_: number, signal?: AbortSignal) => {
+      stop = signal;
+      return new Promise<never>(() => {});
+    };
+    // A thread that never answers.
+    expect(
+      await surfaceSystem(new Scene(engine), "high", silent, true, 20),
+    ).toBeUndefined();
+    expect(stop!.aborted).toBe(true);
+    // The world is closed while the file is on its way.
+    const scene = new Scene(engine),
+      waiting = surfaceSystem(scene, "high", silent, true, 60_000);
+    scene.dispose();
+    expect(await waiting).toBeUndefined();
+    expect(stop!.aborted).toBe(true);
+    engine.dispose();
+  });
+
+  const size = 2,
+    layers = () => new Uint8Array(size * size * 4 * LAYERS.length),
+    capable = () => {
+      const engine = new NullEngine(),
+        caps = engine.getCaps();
+      caps.textureHalfFloat = true;
+      caps.texture2DArrayMaxLayerCount = 256;
+      // This engine has no pictures with layers.
+      vi.spyOn(engine, "createRawTexture2DArray").mockImplementation(
+        (_, w, h) => engine.createRawTexture(null, w, h, 5, false, false, 1),
+      );
+      return engine;
+    };
+
+  it("makes nothing on a machine that cannot hold the pictures, and leaves nothing behind", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const load = () => Promise.resolve({ size, layers: layers() });
+    const weak = capable();
+    weak.getCaps().textureHalfFloat = false;
+    expect(
+      await surfaceSystem(new Scene(weak), "high", load, true),
+    ).toBeUndefined();
+    weak.dispose();
+    const engine = capable(),
+      scene = new Scene(engine);
+    vi.spyOn(engine, "createRawTexture2DArray").mockImplementation(() => {
+      throw Error("out of memory");
+    });
+    expect(await surfaceSystem(scene, "high", load, true)).toBeUndefined();
+    expect(scene.textures).toHaveLength(0);
+    engine.dispose();
+  });
+
+  it("waits for the studio light before it lets go", async () => {
+    const engine = capable(),
+      scene = new Scene(engine),
+      system = (await surfaceSystem(
+        scene,
+        "high",
+        () => Promise.resolve({ size, layers: layers() }),
+        true,
+      ))!,
+      gone = vi.spyOn(system.store, "dispose"),
+      settled = startStudioPrefilter(scene);
+    system.dispose();
+    system.dispose();
+    await Promise.resolve();
+    expect(gone).not.toHaveBeenCalled();
+    settled();
+    await new Promise((done) => setTimeout(done));
+    expect(gone).toHaveBeenCalledOnce();
+    engine.dispose();
+  });
+
+  it("says when its places are taken instead of failing or painting another ship", () => {
+    const engine = capable(),
+      store = new SurfaceStore(new Scene(engine), layers(), size),
+      colours = store as unknown as { colours: Float32Array };
+    // Two dark blues that are close together stay two.
+    expect(store.colour([0.0021, 0.0021, 0.0102])).toBe(0);
+    expect(store.colour([0.0024, 0.0021, 0.0106])).toBe(1);
+    for (let i = 2; i < SURFACE_COLOUR_PLACES; i++)
+      expect(store.colour([i / 254, 0, 0])).toBe(i);
+    expect(store.colour([0.5, 0.5, 0.5])).toBeUndefined();
+    const before = colours.colours.slice();
+    store.repaint(0, 256, [9, 9, 9]);
+    store.repaint(8, 0, [9, 9, 9]);
+    expect(colours.colours).toEqual(before);
+    expect(store.takeParts(1000)).toBe(1);
+    expect(store.takeParts(24)).toBeUndefined();
+    expect(store.takeParts(23)).toBe(1001);
+    store.freeParts(1, 1000);
+    expect(store.takeParts(24)).toBe(1);
+    expect(() => store.set(SURFACE_PARTS, { worn: 1 })).not.toThrow();
+    engine.dispose();
+  });
+
+  it("joins shapes as long as the largest ships", () => {
+    // Two triangles of one plate that only share their corners' places, 32.768 metres apart.
+    for (const long of [32.768, 100]) {
+      const out = joinSurfaces([
+        {
+          positions: [
+            ...[-long, 0, 0, 0, 0, 0, 0, 0, 1],
+            ...[-long, 0, 0, 0, 0, 1, -long, 0, 1],
+          ],
+          normals: Array.from({ length: 6 }, () => [0, 1, 0]).flat(),
+          indices: [0, 1, 2, 3, 4, 5],
+          ...{ material: 0, first: 0, second: 0, part: 0 },
+        },
+      ]);
+      expect(out.positions).toHaveLength(12);
+      expect(out.indices).toHaveLength(6);
+    }
   });
 
   it("draws the wear of a place with soft borders and leaves the rest of the look alone", () => {

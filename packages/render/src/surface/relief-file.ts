@@ -7,20 +7,31 @@ export interface Relief {
   layers: Uint8Array<ArrayBuffer>;
 }
 
-/** The pictures in the file, one a layer. Throws if it was made for another list of layers. */
-export function reliefPictures(file: ArrayBuffer) {
+export const RELIEF_VERSION = 1;
+/** Bytes of all layers once they are unpacked. */
+const unpacked = (size: number) => size * size * 4 * LAYERS.length;
+
+/** The pictures in the file, one a layer. Throws before anything is made of it when the file has another layout,
+ * another list of layers or another size than what was asked for, or when it is cut off. */
+export function reliefPictures(file: ArrayBuffer, size: number) {
+  const count = LAYERS.length,
+    start = 12 + 4 * count;
+  if (file.byteLength < start) throw Error("The relief file is cut off");
   const head = new DataView(file),
-    count = head.getUint32(0, true),
-    size = head.getUint32(4, true);
-  if (count !== LAYERS.length)
-    throw Error(`The relief file has ${count} layers, not ${LAYERS.length}`);
-  let at = 8 + 4 * count;
-  const pictures = Array.from({ length: count }, (_, i) => {
-    const bytes = head.getUint32(8 + 4 * i, true);
-    at += bytes;
-    return new Uint8Array(file, at - bytes, bytes);
-  });
-  return { size, pictures };
+    number = (i: number) => head.getUint32(4 * i, true);
+  if (number(0) !== RELIEF_VERSION)
+    throw Error(
+      `The relief file has layout ${number(0)}, not ${RELIEF_VERSION}`,
+    );
+  if (number(1) !== count)
+    throw Error(`The relief file has ${number(1)} layers, not ${count}`);
+  if (number(2) !== size)
+    throw Error(`The relief file has size ${number(2)}, not ${size}`);
+  const bytes = Array.from({ length: count }, (_, i) => number(3 + i));
+  if (bytes.reduce((a, b) => a + b, start) !== file.byteLength)
+    throw Error("The relief file is cut off");
+  let at = start;
+  return bytes.map((n) => new Uint8Array(file, (at += n) - n, n));
 }
 
 /** Puts the four grey tiles of a picture (r g above b a) back into one layer. */
@@ -41,23 +52,38 @@ export const RELIEF_URLS = {
   256: "/assets/surface/r001/relief-256.bin",
 } as const;
 
-/** Fetched here, so that the download counts like every other; unpacked in a thread of its own. */
-export async function loadRelief(size: keyof typeof RELIEF_URLS) {
-  const response = await fetch(RELIEF_URLS[size]);
+/** Nobody waits longer than this for a prettier surface, in milliseconds. */
+export const RELIEF_WAIT = 15_000;
+
+/** Fetched here, so that the download counts like every other; unpacked in a thread of its own. When `stop`
+ * is called off, by the clock or because the world is gone, download and thread end at once. */
+export async function loadRelief(
+  size: keyof typeof RELIEF_URLS,
+  stop?: AbortSignal,
+): Promise<Relief> {
+  const response = await fetch(RELIEF_URLS[size], { signal: stop });
   if (!response.ok) throw Error(`No relief picture: ${response.status}`);
-  const file = await response.arrayBuffer(),
-    worker = new Worker(new URL("./relief-worker.ts", import.meta.url), {
-      type: "module",
-    });
+  const file = await response.arrayBuffer();
+  stop?.throwIfAborted();
+  const worker = new Worker(new URL("./relief-worker.ts", import.meta.url), {
+    type: "module",
+  });
+  let give!: () => void;
   try {
-    return await new Promise<Relief>((done, failed) => {
+    const relief = await new Promise<Relief>((done, failed) => {
+      give = () => failed(stop!.reason);
+      stop?.addEventListener("abort", give);
       worker.onmessage = ({ data }: MessageEvent<Relief | string>) =>
         typeof data === "string" ? failed(Error(data)) : done(data);
       worker.onerror = worker.onmessageerror = () =>
         failed(Error("The relief picture could not be unpacked"));
-      worker.postMessage(file, [file]);
+      worker.postMessage({ file, size }, [file]);
     });
+    if (relief.size !== size || relief.layers.length !== unpacked(size))
+      throw Error("The relief picture has the wrong length");
+    return relief;
   } finally {
+    stop?.removeEventListener("abort", give);
     worker.terminate();
   }
 }

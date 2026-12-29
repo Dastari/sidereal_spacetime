@@ -32,8 +32,8 @@ export interface Joined {
 
 /** An edge narrower than this is a bevel, in metres. */
 const BEVEL = 0.045;
-const SPAN = 2 ** 17,
-  grid = (x: number) => (Math.round(x * 4000) + SPAN * 8.5) % SPAN;
+/** So many steps fit into one direction of the number that stands for a point: three times 17 bits. */
+const SPAN = 2 ** 17;
 
 export function joinSurfaces(shapes: readonly Shape[]): Joined {
   let most = 0;
@@ -77,12 +77,24 @@ export function joinSurfaces(shapes: readonly Shape[]): Joined {
         return i;
       },
       points = new Map<number, number>(),
-      weld = new Uint32Array(count);
+      weld = new Uint32Array(count),
+      low = [Infinity, Infinity, Infinity];
+    let long = 0;
+    for (let d = 0; d < 3; d++) {
+      let high = -Infinity;
+      for (let i = d; i < count * 3; i += 3) {
+        low[d] = Math.min(low[d]!, p[i]!);
+        high = Math.max(high, p[i]!);
+      }
+      long = Math.max(long, high - low[d]!);
+    }
+    // A quarter of a millimetre, counted from the shape itself, wherever it stands. Only a shape longer than 32 metres
+    // gets wider steps.
+    const step = Math.max(1 / 4000, long / (SPAN - 1)),
+      grid = (i: number, d: number) =>
+        Math.round((p[i * 3 + d]! - low[d]!) / step);
     for (let i = 0; i < count; i++) {
-      // A quarter of a millimetre; 17 bits for each direction, which is 16 metres to both sides.
-      const key =
-        (grid(p[i * 3]!) * SPAN + grid(p[i * 3 + 1]!)) * SPAN +
-        grid(p[i * 3 + 2]!);
+      const key = (grid(i, 0) * SPAN + grid(i, 1)) * SPAN + grid(i, 2);
       let at = points.get(key);
       if (at === undefined) points.set(key, (at = points.size));
       weld[i] = at;
