@@ -173,6 +173,23 @@ describe("the outline of what shows", () => {
     expect(lists()).toEqual(["thing"]);
     outline.dispose();
   });
+  it("does not show or reject a multipart object until its first sight checks finish", () => {
+    const thing = [box("body", -4), box("door", -4)];
+    const wall = box("wall", 4);
+    const { outline, frames } = run();
+    scene.render();
+    outline.select([thing], true);
+    frames(4);
+    expect(lists()).toEqual([]);
+    expect(outline.hidden(thing)).toBe(false);
+    frames(4);
+    expect(lists()).toEqual([]);
+    expect(outline.hidden(thing)).toBe(true);
+    wall.setEnabled(false);
+    frames();
+    expect(lists()).toEqual(["body", "door"]);
+    outline.dispose();
+  });
   it("is covered where something stands in front of a part of it", () => {
     const thing = [box("thing", -4)];
     box("counter", 4, 1.4, 6);

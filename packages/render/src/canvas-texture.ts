@@ -37,6 +37,27 @@ interface PartEngine {
   };
 }
 
+/** Read just a dirty rectangle of a CPU canvas. Babylon stores the bottom
+ * row first. Swap in place, with only one row of temporary storage. */
+function readPart(
+  context: CanvasRenderingContext2D,
+  { x, y, w, h }: CanvasPart,
+) {
+  const { data } = context.getImageData(x, y, w, h);
+  const row = w * 4,
+    scratch = data.slice(0, row);
+  for (
+    let top = 0, bottom = data.length - row;
+    top < bottom;
+    top += row, bottom -= row
+  ) {
+    if (top) scratch.set(data.subarray(top, top + row));
+    data.copyWithin(top, bottom, bottom + row);
+    data.set(scratch, bottom);
+  }
+  return data;
+}
+
 /** A canvas texture of which only the changed part is sent to the graphics
  * card. The picture on the card stands on its head, as Babylon sends it. */
 export class CanvasTexture extends DynamicTexture {
@@ -62,12 +83,18 @@ export class CanvasTexture extends DynamicTexture {
     if (
       !clamped ||
       !texture ||
-      texture !== this.sent ||
+      (texture !== this.sent && (texture.isReady || texture.generateMipMaps)) ||
       (clamped.w >= canvas.width && clamped.h >= canvas.height) ||
       !this.sendPart(texture, canvas, clamped, bottomUp)
     )
       this.update(true);
-    else if (texture.generateMipMaps)
+    else if (texture !== this.sent) {
+      // Like updateDynamicTexture, keep the backing canvas for context loss.
+      texture._dynamicTextureSource = canvas;
+      texture._premulAlpha = false;
+      texture.invertY = true;
+      texture.isReady = true;
+    } else if (texture.generateMipMaps)
       (this._getEngine() as unknown as PartEngine).generateMipmaps?.(texture);
     this.sent = texture;
   }
@@ -79,6 +106,9 @@ export class CanvasTexture extends DynamicTexture {
   ) {
     const engine = this._getEngine() as unknown as PartEngine;
     const flipped = canvas.height - y - h;
+    const context = this.getContext() as unknown as CanvasRenderingContext2D;
+    if (!bottomUp && context.getContextAttributes?.().willReadFrequently)
+      bottomUp = readPart(context, { x, y, w, h });
     if (engine.isWebGPU) {
       const target = (
         texture as unknown as {
@@ -118,6 +148,20 @@ export class CanvasTexture extends DynamicTexture {
     )
       return false;
     const bound = engine._bindTextureDirectly(gl.TEXTURE_2D, texture, true);
+    // WebGPU allocates zeroed storage at creation. WebGL needs the
+    // allocation before the first subimage, with no canvas upload.
+    if (texture !== this.sent)
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA,
+        canvas.width,
+        canvas.height,
+        0,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        null,
+      );
     if (bottomUp && bottomUp.length === w * h * 4) {
       engine._unpackFlipY(false);
       gl.texSubImage2D(

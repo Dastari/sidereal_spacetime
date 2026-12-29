@@ -7705,7 +7705,12 @@ export default function App({
                     },
                   },
                   frameCapture: {
-                    start: () => view.current?.frameCapture.start(),
+                    start: () => {
+                      const conn = connection.current;
+                      view.current?.frameCapture.start(
+                        conn ? frames.observe(conn) : undefined,
+                      );
+                    },
                     remainingMs: () =>
                       view.current?.frameCapture.remainingMs() ?? 0,
                     json: () => view.current?.frameCapture.json(),
@@ -8406,6 +8411,8 @@ export default function App({
   ]);
   useLayoutEffect(() => {
     if (paused) return;
+    const gap = frames.gap;
+    const sceneStart = gap ? performance.now() : 0;
     const salvagePiles =
       ready && c && actor?.connected
         ? pilesForScene(
@@ -9105,9 +9112,12 @@ export default function App({
       ? currentShipDamage?.find((d) => d.componentId.startsWith("warp-drive"))
       : undefined;
     if (builder.practice()) {
+      gap?.({ gapSceneMs: performance.now() - sceneStart });
       gui.current?.update(uiState);
       return;
     }
+    const soundStart = gap ? performance.now() : 0;
+    gap?.({ gapSceneMs: soundStart - sceneStart });
     worldSound(sceneState.current, {
       get ships() {
         return ready && c && ship && sharedAdmission && !stationHere
@@ -9240,7 +9250,10 @@ export default function App({
           : undefined,
       powered: shipPower?.corePowered,
     });
+    const guiStart = gap ? performance.now() : 0;
+    gap?.({ gapSoundMs: guiStart - soundStart });
     gui.current?.update(uiState);
+    gap?.({ gapGuiMs: performance.now() - guiStart });
   }, [
     revision,
     c,

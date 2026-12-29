@@ -370,6 +370,10 @@ function handleAirlock(
         if (s.phase === "pressurised") begin("depressurising");
         else if (s.phase === "vacuum" && innerSealed(s))
           emits.push({ port: "outer", value: "open" });
+      } else if (input.port === "return_air") {
+        // Automatic loading was interrupted, possibly before the timer fired.
+        if (s.phase === "vacuum" || s.phase === "depressurising")
+          begin("pressurising");
       } else if (input.port === "open_inner") {
         if (s.phase === "vacuum") begin("pressurising");
         else if (s.phase === "pressurised" && sealed(s.outer))

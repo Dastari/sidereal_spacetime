@@ -36,6 +36,8 @@ import {
 type Row = Record<string, any>;
 let fixtureSequence = 0;
 const PRIMARY: Record<string, string> = {
+  salvageExpirySchedule: "salvageId",
+  salvageIntake: "salvageId",
   shipLastShot: "shipId",
   shipWoundDue: "shipId",
   interactionObjectPin: "objectId",
@@ -640,6 +642,31 @@ test("apply refuses a legacy starter or stale counts, then wipes all ships and p
     expectedInstances: 3,
     expectedCharacters: 2,
   };
+  // A pending parcel and its inventory root are archived together.
+  f.db.inventoryContainer.insert({
+    ...f.db.inventoryContainer.id.find("deck-crate"),
+    id: "parcel-root",
+    characterId: "",
+  });
+  f.db.inventoryItem.insert({
+    ...f.db.inventoryItem.id.find("crate-item"),
+    id: "parcel-item",
+    characterId: "",
+    containerId: "parcel-root",
+  });
+  f.db.salvageContainer.insert({
+    id: "floor:piece",
+    shipId: a.actor.shipId,
+    containerId: "parcel-root",
+  });
+  f.db.salvageExpirySchedule.insert({
+    salvageId: "floor:piece",
+    expiresMicros: 2n ** 62n,
+  });
+  f.db.salvageIntake.insert({
+    salvageId: "floor:piece",
+    shipId: a.actor.shipId,
+  });
   f.db.shipLastShot.insert({ shipId: a.actor.shipId });
   f.db.shipOrdnanceOwner.insert({ id: "rocket", shipId: a.actor.shipId });
   f.db.shipWoundDue.insert({ shipId: a.actor.shipId });
@@ -722,8 +749,17 @@ test("apply refuses a legacy starter or stale counts, then wipes all ships and p
     )
     .map((r: Row) => JSON.parse(r.rowJson).id)
     .sort();
+  expect(
+    archived.filter((r: Row) => r.tableName === "salvageContainer"),
+  ).toHaveLength(1);
   expect(archivedItems).toEqual(
-    ["cargo-item", "crate-item", stockedItem, ...issuedGear].sort(),
+    [
+      "cargo-item",
+      "crate-item",
+      "parcel-item",
+      stockedItem,
+      ...issuedGear,
+    ].sort(),
   );
   expect(archived.filter((r: Row) => r.tableName === "ship")).toHaveLength(2);
   expect(

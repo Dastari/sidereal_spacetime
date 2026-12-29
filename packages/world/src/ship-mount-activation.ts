@@ -1,3 +1,4 @@
+import { dropIntake } from "./salvage-intake";
 import { atShipConsole, mayAboard } from "./ship-crew-access";
 import { consumeInputControl } from "./input-control";
 import { economyFactors } from "@sidereal/content/economy-factors";
@@ -1040,6 +1041,7 @@ export function resolve(
       });
     }
   } else if (droneHit) {
+    dropIntake(ctx, droneHit.salvageId);
     ctx.db.shipSalvageDrone.salvageId.delete(droneHit.salvageId);
     const id = ctx.newUuidV4().toString();
     ownOrdnance(ctx, id, shipId);

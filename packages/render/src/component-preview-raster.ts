@@ -236,7 +236,7 @@ export function transformCorners(
   }
 }
 
-/** One selection per worker. Keep the geometry, prints and scratch space there. */
+/** One selection per raster. Keep the geometry, prints and scratch space there. */
 export function componentRaster(geometry: Part[] | FlatPicture) {
   const size = Array.isArray(geometry)
     ? geometry.reduce((n, p) => n + p.indices.length, 0)

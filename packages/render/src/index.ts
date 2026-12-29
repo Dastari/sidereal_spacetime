@@ -338,6 +338,7 @@ import {
   isWorn,
   type JoinedBody,
 } from "./crew/joined-body";
+import { updateWork } from "./update-work";
 import { frameWork, jumpWork } from "./interface-work";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
@@ -3569,6 +3570,7 @@ async function buildWorld(
       );
       if (lastPicture.draw(frameStarted, resized)) return;
     }
+    const step = updateWork.get(scene)?.begin(frameStarted);
     const stageVessel =
       !vesselPresented &&
       !state.awaitingInterior &&
@@ -3605,6 +3607,7 @@ async function buildWorld(
       transition = state.reducedMotion ? 1 : 1 - Math.exp(-dt * 6);
     const meter = frameWork.get(scene),
       mark = meter && jumpWork.get(scene);
+    step?.("updatePreparationMs");
     const motionStart = meter ? performance.now() : 0;
     // All ship, actor and camera transforms share this render-only time line.
     if (
@@ -3636,7 +3639,9 @@ async function buildWorld(
       !state.dead;
     // A slow frame still covers the walking time it took.
     const walkSeconds = Math.min(engine.getDeltaTime() / 1000, 1);
-    stationVessel?.begin(state, displayed, walkSeconds);
+    step?.("updateMotionMs");
+    stationVessel?.begin(state, displayed, walkSeconds, step);
+    step?.("updateStationAudioMs");
     const deckFrame =
       onFoot && vesselPresented && state.walkSpeeds
         ? acceptedWalkFrame(walkSeconds)
@@ -3859,6 +3864,7 @@ async function buildWorld(
         angleDelta(avatar.rotation.y, facing ?? desiredYaw) *
         (state.reducedMotion ? 1 : -Math.expm1(-dt * 22));
     }
+    step?.("updateWalkMs");
     let cabinVisible = cabinIsVisible(cameraInterior, blend, !!focusedBodyId);
     const preparedCabin = cabinIsVisible(
       state.interior && (vesselPresented || stageVessel),
@@ -3906,6 +3912,7 @@ async function buildWorld(
       cabinVisible,
       groundRoomVisible,
     );
+    step?.("updateCabinMs");
     // The own body outside the ship is drawn in the (top-down) space view too.
     if (eva || evaCamera)
       avatar.setEnabled(debugFeatures.snapshot().characters);
@@ -3972,12 +3979,14 @@ async function buildWorld(
       ownJoined?.step(
         firstFrame && worldPipelinePrewarm.supported ? Math.max(dt, 1) : dt,
       );
+    step?.("updatePlayerMs");
     stationExteriors.framePeople(debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
     });
     evaCrew?.frame(debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
     });
+    step?.("updateOutsideCrewMs");
     crew?.setSeatContact(seat && !seatUse ? seat : undefined);
     avatar.position.set(
       seat?.at?.x ?? displayed.localX,
@@ -4171,6 +4180,7 @@ async function buildWorld(
       : Math.max(1600, camera.radius + 1600);
     if (options.onFrameCamera) camera.getViewMatrix(true);
     updateConstructionView?.(camera.position, state.interior);
+    step?.("updateCameraMs");
     if (
       stationVessel?.update(
         state,
@@ -4180,12 +4190,14 @@ async function buildWorld(
         // Half of the time when frames are slow for other reasons.
         Math.max(LOAD_SLICE_MS, Math.min(250, engine.getDeltaTime() / 2)),
         lastPicture.active,
+        step,
       )
     ) {
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
       antialiasing.resetHistory();
     }
+    step?.("updateSignsMs");
     const tactical =
       vesselPresented &&
       state.seated &&
@@ -4209,6 +4221,7 @@ async function buildWorld(
     }
     prefabView?.setInterior(state.interior);
     updateInteriorScope();
+    step?.("updateInteriorSightMs");
     // Place bodies and names against this picture’s room list. A guest can
     // reveal or lose sight of a crewmate on this very frame.
     remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
@@ -4219,6 +4232,7 @@ async function buildWorld(
       groundAt: stationVessel?.groundAt,
       ladderAt: stationVessel?.ladderAt,
     });
+    step?.("updateRemoteCrewMs");
     const enqueueLikelyNextPipelines = () => {
       if (remoteShips) {
         const localMeshes = remoteShips.warmLocalMeshes();
@@ -4349,6 +4363,7 @@ async function buildWorld(
         environment.jumpCovers ? { maxPipelinesPerFrame: 4 } : undefined,
       );
     }
+    step?.("updatePrewarmMs");
     if (
       prefabView?.updateSystems(
         state.shipSystems,
@@ -4456,6 +4471,7 @@ async function buildWorld(
     });
     prefabView?.updatePanels(state.shipLogic?.panels, Date.now());
     camera.getViewMatrix(true);
+    step?.("updateShipSystemsMs");
     docksNow = state.practice ? undefined : options.sharedWorld?.docks?.();
     if (docksNow) {
       const wounds = sharedShips
@@ -4514,6 +4530,7 @@ async function buildWorld(
       flightActiveSet.invalidate();
     }
     /** Where the body is drawn: at a hull it leans in, away from its place. */
+    step?.("updateDockStateMs");
     const bodyPlace = () => {
       const at = avatar.getAbsolutePosition(),
         chest = eva?.upright && crew?.joints.get("chest");
@@ -4598,6 +4615,7 @@ async function buildWorld(
       renderQuality,
       antialiasing.snapshot().effective.mode !== "off",
     );
+    step?.("updateCutawayMs");
     mark?.("environment");
     environment.update({
       id: state.vistaId ?? DEFAULT_SPACE_VISTA,
@@ -4658,6 +4676,7 @@ async function buildWorld(
       });
     mark?.("other");
     state.starAudio?.(focusedBodyId ? undefined : environment.starHeard());
+    step?.("updateEnvironmentMs");
     debugFeatures.afterFrame();
     localGlow.sync();
     const lightingAllowed = scene.lightsEnabled;
@@ -4681,6 +4700,7 @@ async function buildWorld(
       flightActiveSet.invalidate();
       antialiasing.resetHistory();
     }
+    step?.("updateLocalLightsMs");
     // Installation only stages the candidate. Its first visible frame uses
     // the matching admitted deck/view, current doors/lights and ready shaders.
     // Until then the accepted public exterior remains the ship representation.
@@ -4747,6 +4767,7 @@ async function buildWorld(
       if (vesselRoot.isEnabled(false) === roofed)
         vesselRoot.setEnabled(!roofed);
     }
+    step?.("updatePresentationMs");
     const dronesChanged = arenaDrones.update(
       vesselPresented ? state.drones : undefined,
       frameStarted,
@@ -4765,11 +4786,13 @@ async function buildWorld(
         camera.radius * Math.tan(camera.fov / 2) > 10,
       );
     cabinShown = cabinVisible;
+    step?.("updateWatchMs");
     const factoryChanged = factoryScene.update(
       vesselPresented ? state.factoryLines : undefined,
       dt,
     );
     if (state.factoryLines?.length) state.factoryAudio?.(factoryScene.lines());
+    step?.("updateFactoriesMs");
     mark?.("stations");
     const stagedDock =
       preview && !docksNow ? arrivalDock(preview.stations) : undefined;
@@ -4842,6 +4865,7 @@ async function buildWorld(
       flightActiveSet.invalidate();
       antialiasing.resetHistory();
     }
+    step?.("updateStationExteriorsMs");
     mark?.("gates");
     if (
       buoys.update(!!state.practice, displayed) ||
@@ -4861,6 +4885,7 @@ async function buildWorld(
     }
     showJumpWaves(fogMotion, prepareGate);
     mark?.("other");
+    step?.("updateGatesMs");
     const requestedEffects = effectsAsked();
     state.equipmentAudio?.(requestedEffects);
     // Body effects, hazards and darkness remain at every quality.
@@ -4897,6 +4922,7 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
     }
+    step?.("updateEffectsMs");
     mark?.("ships");
     remoteShips?.update(
       {
@@ -4916,6 +4942,7 @@ async function buildWorld(
       state.reducedMotion,
       sharedShips?.redline?.(),
     );
+    step?.("updateRemoteShipsMs");
     stepDistantHull(
       scene,
       !!(
@@ -4931,6 +4958,7 @@ async function buildWorld(
       ),
     );
     mark?.("other");
+    step?.("updateDistantHullMs");
     // Their own ship stands in the hangar with whoever walks there.
     const standing = docksNow?.landed ?? [];
     remoteShips?.group.setEnabled(
@@ -4977,6 +5005,7 @@ async function buildWorld(
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
     }
+    step?.("updateLandingGearMs");
     if (docksNow) {
       const { stationId } = docksNow,
         rooms = insideStation?.visible;
@@ -5019,6 +5048,7 @@ async function buildWorld(
           ? docksNow.viewer.berthId
           : undefined,
       );
+    step?.("updateDocksMs");
     const servicing = repairDrones.update(
       vesselPresented ? state.repairBays : undefined,
       state.mountShipId,
@@ -5065,6 +5095,7 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
     }
+    step?.("updateSpaceObjectsMs");
     // From outside in a suit the own ship is drawn as any other ship.
     const ownHull =
       prefabBinding && vesselPresented ? state.mountShipId : undefined;
@@ -5116,10 +5147,12 @@ async function buildWorld(
       pixelsPerM(),
       plainMining,
     );
+    step?.("updateCombatMs");
     if (lightLamps(bodies, dt, frameStarted / 1000)) {
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
     }
+    step?.("updateLampsMs");
     // Behind the walls of a jump the picture becomes another one.
     if (environment.jumpCovers || !renderQuality.fade) appearances.settle();
     if (appearances.step(frameStarted)) {
@@ -5133,6 +5166,7 @@ async function buildWorld(
     );
     stationInspector.update(frameStarted);
     const updateCpuMs = performance.now() - frameStarted;
+    step?.("updateAppearanceMs", frameStarted + updateCpuMs);
     staticMaterials.prepare();
     const snapshotCandidate =
       fastSnapshot?.prepare({
@@ -5169,9 +5203,12 @@ async function buildWorld(
       options.onFrameDiagnostics || diagnostics.capturing
         ? performance.now()
         : 0;
+    step?.("prepareRenderMs", renderStarted);
     targetView.frame(frameStarted);
+    step?.("targetViewMs");
     if (vesselPresented && stationVessel?.drawScreens(state, camera, dt))
       fastSnapshot?.invalidate();
+    step?.("stationScreensMs");
     if (
       shipScreens.frame({
         root:
@@ -5186,6 +5223,7 @@ async function buildWorld(
       })
     )
       fastSnapshot?.invalidate();
+    step?.("shipScreensMs");
     const drawScene = () => {
       if (arrivals.active) {
         fastSnapshot?.invalidate();
