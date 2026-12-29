@@ -216,7 +216,7 @@ it("lets go of the material of a room that is built again, but not of one that o
     },
     worn = () => scene.materials.filter((m) => m.name === "surface:lamps");
   let old = build();
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 100; i++) {
     room = new TransformNode("room", scene);
     const next = build();
     old.dispose();
