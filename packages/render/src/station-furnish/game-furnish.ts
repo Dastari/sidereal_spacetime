@@ -153,6 +153,7 @@ export function createStationFurnishLoader(
     kit: kit as StationKit,
     load: (urls: readonly string[]) => Promise.all(urls.map(load)),
     has: (url: string) => asked.has(url),
+    failed: (url: string) => over.has(url) && !asked.has(url),
     /** Asks for files that nobody has asked for. True when no more will come. */
     ready(urls: readonly string[]) {
       const missing = urls.filter((url) => !over.has(url));
@@ -226,9 +227,9 @@ export const stationFurnishByRoom = {
 /** For the outside of stations. One can be drawn once `ready` says so. */
 export const stationFurnishOutside = {
   pieces,
-  /** Once ready, files that failed are absent until the late-file retry. */
+  /** A known miss can precede the last outstanding download. */
   failed: (station: CompiledStation) =>
-    stationFurnishFilesOf(station).some((url) => !loader.has(url)),
+    stationFurnishFilesOf(station).some(loader.failed),
   ready: (station: CompiledStation) =>
     loader.ready(stationFurnishFilesOf(station)),
 };

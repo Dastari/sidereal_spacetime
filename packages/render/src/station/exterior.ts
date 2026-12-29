@@ -1053,7 +1053,7 @@ export function createStationExteriors(
       })
       .then((set) => {
         if (disposed || kitFailed) return;
-        failures.clear();
+        if (pieces) failures.clear();
         // Stations with the pieces from before are built again.
         for (const old of entries.values()) old.dispose();
         entries.clear();
@@ -1238,11 +1238,12 @@ export function createStationExteriors(
       return found;
     }
     // The one from before stays in the picture until then.
-    if (options.ready && !options.ready(structure)) return found;
+    const ready = options.ready?.(structure) ?? true;
     if (options.failed?.(structure)) {
       failed(pose);
       return;
     }
+    if (!ready) return found;
     found?.dispose();
     const root = new TransformNode(`station-exterior:${pose.id}`, scene);
     opensForShip(root);
@@ -1422,7 +1423,13 @@ export function createStationExteriors(
         if (!pieces) {
           if (options.ready && planReady(pose, until)) {
             const station = hostedStation({ ...pose, stationId: pose.id });
-            if (station) options.ready(station);
+            if (station) {
+              options.ready(station);
+              if (options.failed?.(station)) {
+                failed(pose);
+                continue;
+              }
+            }
           }
           waiting = true;
           continue;
