@@ -358,11 +358,13 @@ async function main() {
   }
   function counts() {
     const engine = scene.getEngine() as unknown as {
+        isWebGPU: boolean;
         _compiledEffects: Record<string, { defines: string }>;
         _drawCalls?: { current: number };
       },
       programs = Object.values(engine._compiledEffects);
     return {
+      webgpu: engine.isWebGPU,
       marks: marks.length,
       draws: engine._drawCalls?.current,
       parts: seen().parts,

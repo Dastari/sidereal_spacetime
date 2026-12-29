@@ -63,7 +63,16 @@ try {
   const started = await launchChrome(
     width,
     height,
-    gpu ? WEBGPU_FLAGS : undefined,
+    // Without these the browser takes the slow card for a dead one, and the page quietly goes on with WebGL2.
+    gpu
+      ? [
+          ...WEBGPU_FLAGS,
+          "--use-vulkan=swiftshader",
+          "--use-angle=vulkan",
+          "--disable-vulkan-surface",
+          "--disable-gpu-watchdog",
+        ]
+      : undefined,
   );
   chrome = started.chrome;
   const session = await cdp(started.endpoint),
