@@ -130,3 +130,31 @@ it("checks the whole rotated footprint against per-cell rules at any display sca
     ),
   ).toMatch(/does not accept/);
 });
+
+it("refuses what is too heavy before it is let go, and only when it comes from outside", () => {
+  const bag = { ...container, carried: true },
+    holder = { ...container, id: "holder", parentItemId: "", carried: false },
+    bottle = {
+      ...item,
+      id: "bottle",
+      definitionId: "fire-extinguisher",
+      containerId: "holder",
+    },
+    at = (carriedMassKg: number, thing: InventoryItem) =>
+      inventoryPlacement(
+        {
+          ...state,
+          items: [item, bottle],
+          containers: [bag, holder],
+          carriedMassKg,
+        },
+        thing,
+        bag,
+        6,
+        2,
+        false,
+      );
+  expect(at(29.9, bottle)).toBe("Too heavy: put down 1.9 kg first");
+  expect(at(28, bottle)).toBeUndefined();
+  expect(at(31.9, item)).toBeUndefined();
+});

@@ -20,6 +20,7 @@ import {
   AMMO_STORE_KIND,
 } from "@sidereal/sim/ship-ammo-store";
 import { boxSide } from "@sidereal/sim/machine-box";
+import { FIRE_HOLDER } from "@sidereal/sim/ship-fire";
 import type { InventoryItem } from "./inventory";
 import { itemRarity } from "./item-frame";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
@@ -41,6 +42,7 @@ export function bayView(
       AMMO_MAGAZINE_KIND,
       TANK_PLACE_KIND,
       MACHINE_BOX_KIND,
+      FIRE_HOLDER,
     ].includes(policy.fixtureKind)
   )
     return "rack";
