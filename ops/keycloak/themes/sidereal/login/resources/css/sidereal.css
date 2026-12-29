@@ -28,208 +28,175 @@
   --pf-v5-global--BackgroundColor--100: var(--ui-panel);
   color-scheme: dark;
 }
-html { min-height: 100%; background: var(--ui-background); }
-body#keycloak-bg {
+html, body#keycloak-bg {
+  min-height: 100%;
   margin: 0;
-  min-height: 100vh;
+  background: var(--ui-background);
   color: var(--ui-text);
   font-family: var(--ui-font-body);
-  isolation: isolate;
-  background: #010519;
-}
-/* The provider owns the form. The fixed backdrop never captures a click,
-   scrolls with validation messages or needs a script. */
-body#keycloak-bg::before,
-body#keycloak-bg::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: -1;
-}
-body#keycloak-bg::before {
-  background:
-    radial-gradient(circle at 8px 15px, #87edff99 1px, transparent 1.5px) 0 0 / 149px 137px,
-    radial-gradient(circle at 57px 35px, #c6eaff77 1px, transparent 1.5px) 0 0 / 103px 89px,
-    linear-gradient(#5acfff17 1px, transparent 1px) center / 64px 64px,
-    linear-gradient(90deg, #5acfff17 1px, transparent 1px) center / 64px 64px,
-    radial-gradient(ellipse 90% 18% at 50% 56%, #1886e099, transparent),
-    linear-gradient(#010519, #061942 30%, #113777 56%, #051636 76%, #010413);
-}
-body#keycloak-bg::after {
-  top: 56%;
-  background:
-    linear-gradient(#53eaff66 1px, transparent 1px) center top / 100% 18px,
-    linear-gradient(90deg, #53eaff66 1px, transparent 1px) center top / 40px 100%,
-    linear-gradient(#0b408d, #020b22);
-  transform-origin: 50% 0;
-  transform: perspective(36vh) rotateX(60deg);
-  mask-image: linear-gradient(transparent, black 14%);
 }
 .pf-v5-c-login {
   --pf-v5-c-login--BackgroundColor: transparent;
+  --control-radius: 6px;
   min-height: 100vh;
-  padding: clamp(14px, 4vh, 48px) clamp(12px, 4vw, 48px);
+  min-height: 100dvh;
+  padding: clamp(20px, 5vh, 56px) clamp(20px, 6vw, 44px);
   background: transparent;
   align-items: center;
 }
 .pf-v5-c-login__container {
   width: 100%;
-  max-width: none;
-  grid-template-columns: minmax(0, 480px);
+  max-width: 420px;
+  padding: 0;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   justify-content: center;
-  gap: clamp(12px, 3vh, 28px);
+  gap: clamp(24px, 4vh, 36px);
 }
-#kc-header { position: static; margin: 0; }
-#kc-header-wrapper { padding: 0; }
+#kc-header { position: static; margin: 0; padding: 0; }
+#kc-header-wrapper { padding: 0; margin: 0; }
 .sidereal-wordmark {
   display: block;
   margin: 0 auto;
-  width: min(350px, 76vw);
+  width: min(252px, 70vw);
   aspect-ratio: 580 / 112;
   background: url('../img/sidereal.svg') center / contain no-repeat;
   overflow: hidden;
   white-space: nowrap;
   text-indent: -200vw;
 }
-.pf-v5-c-login__main {
-  --pf-v5-c-login__main--BackgroundColor: transparent;
-  position: relative;
-  isolation: isolate;
+.pf-v5-c-login__main,
+.pf-v5-c-login__main-header,
+.pf-v5-c-login__main-body,
+.pf-v5-c-login__main-footer,
+.pf-v5-c-login__main-footer-band {
   background: transparent;
   border: 0;
   box-shadow: none;
-  padding: 8px 0;
+  padding: 0;
+  margin: 0;
 }
-.pf-v5-c-login__main::before, .pf-v5-c-login__main::after {
-  content: "";
-  position: absolute;
-  pointer-events: none;
-  z-index: -1;
-  clip-path: var(--ui-panel-clip);
+.pf-v5-c-login__container .pf-v5-c-login__main { min-width: 0; width: 100%; margin: 0; }
+.pf-v5-c-login__main-header { padding-bottom: 20px; }
+#kc-page-title {
+  color: var(--ui-text);
+  font: 700 32px/1.1 var(--ui-font-title);
 }
-.pf-v5-c-login__main::before {
-  inset: 0;
-  background:
-    linear-gradient(135deg, var(--ui-primary) 12px, var(--ui-border) 12px) top left / 46px 28px no-repeat,
-    linear-gradient(315deg, var(--ui-primary) 12px, var(--ui-border) 12px) bottom right / 46px 28px no-repeat,
-    var(--ui-border);
-  filter: drop-shadow(0 0 3px var(--ui-glow));
-}
-.pf-v5-c-login__main::after {
-  inset: 1px;
-  background:
-    linear-gradient(90deg, var(--ui-primary) 46px, transparent 46px) top left / 100% 2px no-repeat,
-    linear-gradient(var(--ui-primary) 22px, transparent 22px) top left / 2px 100% no-repeat,
-    linear-gradient(270deg, var(--ui-primary) 46px, transparent 46px) bottom right / 100% 2px no-repeat,
-    linear-gradient(0deg, var(--ui-primary) 28px, transparent 28px) bottom right / 2px 100% no-repeat,
-    linear-gradient(180deg, rgb(5 23 54 / .995), rgb(2 9 27 / .985));
-}
-.pf-v5-c-login__main-header { border-bottom: 1px solid var(--ui-text); padding: 22px 0 12px; margin: 0 24px; box-shadow: 0 1px 3px #47dfff28; }
-#kc-page-title { font-family: var(--ui-font-title); color: var(--ui-text); font-size: 28px; font-weight: 700; letter-spacing: .04em; }
-.pf-v5-c-login__main-body { padding: 16px 32px 24px; }
 .pf-v5-c-form { gap: 20px; }
-.pf-v5-c-form__label, .pf-v5-c-check__label { font-family: var(--ui-font-body); color: var(--ui-text); font-size: 18px; font-weight: 600; }
-.pf-v5-c-form-control {
-  --pf-v5-c-form-control--BackgroundColor: var(--ui-input);
-  --pf-v5-c-form-control--BorderTopColor: var(--ui-border);
-  --pf-v5-c-form-control--BorderRightColor: var(--ui-border);
-  --pf-v5-c-form-control--BorderBottomColor: var(--ui-border);
-  --pf-v5-c-form-control--BorderLeftColor: var(--ui-border);
-  min-height: 46px;
+.pf-v5-c-form__label,
+.pf-v5-c-check__label {
+  font: 600 17px/1.4 var(--ui-font-body);
   color: var(--ui-text);
+}
+
+/* PatternFly wraps text fields, including some inputs that repeat the
+   wrapper class. Paint a single edge around the outermost control. */
+span.pf-v5-c-form-control, .pf-v5-c-input-group {
+  min-height: 48px;
   background: var(--ui-input);
-  border: 1px solid var(--ui-border);
-  border-radius: 3px;
-}
-.pf-v5-c-form-control::before,
-.pf-v5-c-form-control::after { display: none; }
-.pf-v5-c-form-control :is(input, select, textarea), input.pf-v5-c-form-control {
-  font: 18px var(--ui-font-body);
   color: var(--ui-text);
-  caret-color: var(--ui-primary);
+  border: 1px solid #386289;
+  border-radius: var(--control-radius);
+  overflow: hidden;
 }
+.pf-v5-c-form-control::before, .pf-v5-c-form-control::after,
+.pf-v5-c-input-group::before, .pf-v5-c-input-group::after,
+.pf-v5-c-button:is(.pf-m-primary, .pf-m-control)::after { content: none; }
 .pf-v5-c-form-control > :is(input, select, textarea) {
   box-sizing: border-box;
-  min-height: 44px;
-  width: 100%;
-  padding: 9px 12px;
-  border: 0;
-  background: transparent;
-}
-.pf-v5-c-form-control > :is(input, select, textarea):focus-visible { outline: none; }
-.pf-v5-c-form-control:focus-within { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
-.pf-v5-c-form-control.pf-m-error { border-color: var(--ui-danger); outline-color: var(--ui-danger); }
-.pf-v5-c-input-group {
   min-height: 46px;
-  border: 1px solid var(--ui-border);
-  border-radius: 3px;
-  background: var(--ui-input);
-}
-.pf-v5-c-input-group:focus-within { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
-.pf-v5-c-input-group:has(.pf-m-error) { border-color: var(--ui-danger); }
-.pf-v5-c-input-group .pf-v5-c-form-control { border: 0; min-height: 44px; }
-.pf-v5-c-input-group .pf-v5-c-form-control:focus-within { outline: none; }
-.pf-v5-c-input-group .pf-v5-c-button.pf-m-control {
-  --pf-v5-c-button--m-control--BackgroundColor: transparent;
-  --pf-v5-c-button--m-control--Color: var(--ui-text-secondary);
-  --pf-v5-c-button--m-control--after--BorderWidth: 0;
-  min-height: 44px;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 14px;
   border: 0;
-  border-inline-start: 1px solid var(--ui-border);
   border-radius: 0;
+  box-shadow: none;
   background: transparent;
+  color: var(--ui-text);
+  caret-color: var(--ui-primary);
+  font: 400 17px/1.4 var(--ui-font-body);
 }
+.pf-v5-c-form-control > input:autofill {
+  -webkit-text-fill-color: var(--ui-text);
+  box-shadow: inset 0 0 0 64px var(--ui-input);
+}
+.pf-v5-c-input-group .pf-v5-c-form-control {
+  min-height: 46px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control {
+  width: 48px;
+  min-height: 46px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-inline-start: 1px solid #284766;
+  border-radius: 0;
+  background: var(--ui-input);
+  color: var(--ui-text-secondary);
+  box-shadow: none;
+}
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control:is(:hover, :focus-visible) {
+  background: var(--ui-raised);
+  color: var(--ui-primary);
+}
+span.pf-v5-c-form-control:focus-within, .pf-v5-c-input-group:focus-within {
+  border-color: var(--ui-primary);
+  box-shadow: 0 0 0 3px rgb(47 230 255 / 14%);
+}
+span.pf-v5-c-form-control.pf-m-error, .pf-v5-c-input-group:has(.pf-m-error) {
+  border-color: var(--ui-danger);
+}
+.pf-v5-c-form-control > :is(input, select, textarea):focus { outline: none; }
 .pf-v5-c-button {
-  --pf-v5-c-button--Color: var(--ui-text);
-  --pf-v5-c-button--BackgroundColor: var(--ui-raised);
-  --pf-v5-c-button--BorderRadius: 3px;
-  --pf-v5-c-button--after--BorderColor: var(--ui-border);
   min-height: 44px;
-  font-family: var(--ui-font-body);
-  font-size: 18px;
-  font-weight: 600;
+  font: 600 17px var(--ui-font-body);
 }
 .pf-v5-c-button.pf-m-primary {
-  --pf-v5-c-button--m-primary--BackgroundColor: #123b58;
-  --pf-v5-c-button--m-primary--Color: var(--ui-text);
-  --pf-v5-c-button--m-primary--hover--BackgroundColor: #1b4b69;
-  --pf-v5-c-button--m-primary--focus--BackgroundColor: #1b4b69;
-  --pf-v5-c-button--m-primary--active--BackgroundColor: var(--ui-panel);
+  background: #103e5d;
   border: 1px solid var(--ui-primary);
-  min-height: 52px;
-  font-family: var(--ui-font-title);
-  font-size: 24px;
-  letter-spacing: 0;
-  clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
-  box-shadow: inset 0 0 16px rgba(67, 220, 255, .14), 0 0 12px rgba(67, 220, 255, .1);
+  border-radius: var(--control-radius);
+  color: var(--ui-text);
+  font: 700 22px/1.2 var(--ui-font-title);
+  min-height: 50px;
+  box-shadow: none;
 }
-.pf-v5-c-button:is(:disabled, .pf-m-disabled) { opacity: .55; box-shadow: none; }
+.pf-v5-c-button.pf-m-primary:hover { background: #175477; }
+.pf-v5-c-button.pf-m-primary:active { background: #0c304a; }
+.pf-v5-c-button:is(:disabled, .pf-m-disabled) { opacity: .55; }
 :is(a, button, input, select, textarea):focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 3px; }
+.pf-v5-c-input-group button:focus-visible { outline-offset: -6px; }
+.pf-v5-c-input-group:has(button:focus-visible) { border-color: #386289; box-shadow: none; }
 a { color: var(--ui-primary); text-underline-offset: 3px; }
 a:hover { color: var(--ui-text); }
-input[type='checkbox'], input[type='radio'] { accent-color: var(--ui-primary); width: 20px; height: 20px; }
-.pf-v5-c-login__main-footer-band { background: transparent; color: var(--ui-text-secondary); border-top: 1px solid var(--ui-border); }
-.pf-v5-c-login__main-footer-band-item { padding: 18px 0 0; }
+input[type='checkbox'], input[type='radio'] { accent-color: var(--ui-primary); width: 18px; height: 18px; }
+#kc-form-login .pf-v5-c-form__helper-text { margin-top: 12px; }
+.pf-v5-c-login__main-footer-band { color: var(--ui-text-secondary); }
+.pf-v5-c-login__main-footer-band-item { padding: 0; }
 .pf-v5-c-alert {
   --pf-v5-c-alert--BackgroundColor: var(--ui-input);
   border: 1px solid var(--ui-border);
+  border-radius: var(--control-radius);
   background: var(--ui-input);
   color: var(--ui-text);
 }
 .pf-v5-c-alert.pf-m-danger, .kc-feedback-text.pf-m-error { color: var(--ui-danger); }
 .pf-v5-c-helper-text__item-text { color: var(--ui-text-secondary); }
 .pf-v5-c-helper-text__item-text.pf-m-error { color: var(--ui-danger); }
-.sidereal-provider-note { padding: 0 32px 24px; font-size: 14px; color: var(--ui-text-muted); }
-.sidereal-footer { display: flex; justify-content: space-between; gap: 16px; padding: 14px 32px; font-size: 12px; letter-spacing: .08em; color: var(--ui-text-secondary); border-top: 1px solid var(--ui-border); }
 @media (max-height: 520px) {
-  .sidereal-wordmark { width: min(240px, 70vw); }
+  .sidereal-wordmark { width: min(195px, 60vw); }
+  .pf-v5-c-login__container, .pf-v5-c-form { gap: 14px; }
+  .pf-v5-c-login { padding-block: 14px; }
+  #kc-form-login .pf-v5-c-form__helper-text { margin-top: 8px; }
+  .pf-v5-c-login__main-header { padding-bottom: 12px; }
 }
-@media (max-width: 520px) {
-  .pf-v5-c-login { padding: 16px 12px; }
-  .pf-v5-c-login__main-header { padding: 16px 0 10px; margin: 0 20px; }
-  .pf-v5-c-login__main-body { padding: 12px 22px 20px; }
-  .sidereal-provider-note { padding: 0 22px 20px; }
-  .sidereal-footer { font-size: 11px; letter-spacing: .03em; }
+@media (forced-colors: active) {
+  span.pf-v5-c-form-control:focus-within, .pf-v5-c-input-group:focus-within {
+    outline: 2px solid Highlight;
+  }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
