@@ -1,0 +1,298 @@
+/**
+ * Review page of hits that stay and glass that breaks (#3024, #3025), in a room of a station drawn by the game itself.
+ *   marks.html?plan=keystone&marks=1       then `await __marks.wall()`
+ * Without `marks=1` the same page shows the game as it is.
+ */
+import "./station-room";
+import type { Scene } from "@babylonjs/core/scene";
+import { Ray } from "@babylonjs/core/Culling/ray";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import {
+  SURFACE_MATERIALS,
+  surfaceRow,
+  type SurfaceMaterialId,
+} from "@sidereal/content/surface-materials";
+import type { SurfaceMark } from "../../packages/render/src/surface-marks";
+import { MARKED } from "../../packages/render/src/surface-marks/looks";
+import { moldedLightRig } from "../../packages/render/src/molded-plastic";
+import { loadRelief } from "../../packages/render/src/surface/relief-file";
+import {
+  joinSurfaces,
+  type Joined,
+  type Shape,
+} from "../../packages/render/src/surface/join-surfaces";
+import {
+  surfaceMaterial,
+  SurfaceStore,
+} from "../../packages/render/src/surface/surface-plugin";
+
+interface Kit {
+  look(next: Record<string, unknown>): Promise<Record<string, unknown>>;
+  tick(ms: number): void;
+  scene: Scene;
+  world: { update(state: unknown): void };
+  station: {
+    decks: Map<number, { elevationM: number }>;
+    plan: { rooms: { id: string; deck: number }[] };
+  };
+}
+const page = window as unknown as {
+  __kit: Kit;
+  __kitReady?: boolean;
+  __kitState?: { surfaceMarks?: SurfaceMark[] };
+  __marksReady?: boolean;
+  __marks?: unknown;
+};
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+function put(name: string, scene: Scene, data: Joined) {
+  const mesh = new Mesh(name, scene),
+    v = new VertexData();
+  v.positions = data.positions;
+  v.normals = data.normals;
+  v.indices = data.indices;
+  v.applyToMesh(mesh);
+  const engine = scene.getEngine(),
+    own = (
+      values: Uint8Array | Uint16Array | Float32Array,
+      kind: string,
+      size: number,
+      type: number,
+    ) =>
+      mesh.setVerticesBuffer(
+        new VertexBuffer(engine, values, kind, {
+          ...{ size, type, normalized: type !== VertexBuffer.FLOAT },
+          ...{ updatable: false, takeBufferOwnership: true },
+        }),
+      );
+  own(data.keys, "surfaceKey", 4, VertexBuffer.UNSIGNED_BYTE);
+  own(data.parts, "surfacePart", 2, VertexBuffer.UNSIGNED_SHORT);
+  own(data.plates, "surfacePlate", 4, VertexBuffer.FLOAT);
+  return mesh;
+}
+
+function block(at: readonly number[], size: readonly number[], round: number) {
+  const positions: number[] = [],
+    normals: number[] = [],
+    indices: number[] = [],
+    face = (points: number[][], directions: number[][]) => {
+      const start = positions.length / 3,
+        [a, b, c] = points as [number[], number[], number[]],
+        u = b.map((x, i) => x - a[i]!),
+        v = c.map((x, i) => x - a[i]!),
+        n = [
+          u[1]! * v[2]! - u[2]! * v[1]!,
+          u[2]! * v[0]! - u[0]! * v[2]!,
+          u[0]! * v[1]! - u[1]! * v[0]!,
+        ],
+        out =
+          n[0]! * directions[0]![0]! +
+            n[1]! * directions[0]![1]! +
+            n[2]! * directions[0]![2]! >
+          0;
+      for (const p of points) positions.push(...p.map((x, i) => x + at[i]!));
+      for (const d of directions) normals.push(...d);
+      for (let i = 1; i < points.length - 1; i++) {
+        if (out) indices.push(start, start + i, start + i + 1);
+        else indices.push(start, start + i + 1, start + i);
+      }
+    },
+    half = size.map((x) => x / 2),
+    corner = (signs: number[], out: number) =>
+      signs.map((q, i) => q * (half[i]! - (i === out ? 0 : round))),
+    unit = (axis: number, sign: number) =>
+      [0, 1, 2].map((i) => (i === axis ? sign : 0));
+  for (let axis = 0; axis < 3; axis++)
+    for (const sign of [-1, 1]) {
+      const u = (axis + 1) % 3,
+        v = (axis + 2) % 3,
+        ring = [
+          [-1, -1],
+          [1, -1],
+          [1, 1],
+          [-1, 1],
+        ].map(([p, q]) => {
+          const signs = [0, 0, 0];
+          signs[axis] = sign;
+          signs[u] = p!;
+          signs[v] = q!;
+          return corner(signs, axis);
+        });
+      face(
+        ring,
+        Array.from({ length: 4 }, () => unit(axis, sign)),
+      );
+    }
+  for (let along = 0; along < 3; along++) {
+    const u = (along + 1) % 3,
+      v = (along + 2) % 3;
+    for (const p of [-1, 1])
+      for (const q of [-1, 1]) {
+        const signs = (w: number) => {
+            const out = [0, 0, 0];
+            out[along] = w;
+            out[u] = p;
+            out[v] = q;
+            return out;
+          },
+          a = unit(u, p),
+          b = unit(v, q);
+        face(
+          [
+            corner(signs(-1), u),
+            corner(signs(1), u),
+            corner(signs(1), v),
+            corner(signs(-1), v),
+          ],
+          [a, a, b, b],
+        );
+      }
+  }
+  for (const x of [-1, 1])
+    for (const y of [-1, 1])
+      for (const z of [-1, 1])
+        face(
+          [0, 1, 2].map((i) => corner([x, y, z], i)),
+          [unit(0, x), unit(1, y), unit(2, z)],
+        );
+  return { positions, normals, indices };
+}
+
+async function main() {
+  while (!page.__kitReady) await wait(50);
+  const { scene, station } = page.__kit;
+  let marks: SurfaceMark[] = [],
+    count = 0;
+  const show = () => {
+    page.__kitState = {
+      ...page.__kitState,
+      surfaceMarks: (marks = [...marks]),
+    };
+  };
+  /** What a shot from `from` in the direction `to - from` meets, in metres of the station: x, y, height. */
+  function meet(from: number[], to: number[]) {
+    const at = (p: number[]) => new Vector3(p[0], p[2], -p[1]!),
+      way = at(to).subtract(at(from)).normalize(),
+      hit = scene.pickWithRay(
+        new Ray(at(from), way, 60),
+        (m) =>
+          m.isEnabled() &&
+          m.isVisible &&
+          !["crew", "effect", "proxy", "environment"].includes(
+            m.metadata?.role,
+          ) &&
+          !/glow|shade|fade|surround|sky/.test(m.name),
+      );
+    if (!hit?.hit) return undefined;
+    const n = hit.getNormal(true, true)!,
+      p = hit.pickedPoint!;
+    if (Vector3.Dot(n, way) > 0) n.scaleInPlace(-1);
+    return {
+      mesh: hit.pickedMesh!.name,
+      material: hit.pickedMesh!.material?.name,
+      ...{ x: p.x, y: -p.z, z: p.y, nx: n.x, ny: -n.z, nz: n.y },
+    };
+  }
+  const add = (
+    place: Pick<SurfaceMark, "x" | "y" | "z" | "nx" | "ny" | "nz">,
+    more: Partial<SurfaceMark> = {},
+  ) => {
+    const { x, y, z, nx, ny, nz } = place;
+    marks.push({
+      ...{ id: `m${count++}`, on: "review", material: "enamel" },
+      ...{ x, y, z, nx, ny, nz },
+      ...{ weaponId: "sidearm", hits: 1, atMs: Date.now(), expiresMs: 0 },
+      ...more,
+    });
+    show();
+  };
+
+  // One plate of every material, side by side, as the new surface shader draws them (#2969).
+  let store: SurfaceStore | undefined, plates: Mesh | undefined;
+  const PAINT: Partial<Record<SurfaceMaterialId, number[]>> = {
+    ...{ shell: [0.62, 0.64, 0.66], gloss: [0.05, 0.2, 0.46] },
+    ...{ polymer: [0.045, 0.05, 0.06], enamel: [0.13, 0.27, 0.4] },
+    ...{ deckplate: [0.12, 0.14, 0.17], grating: [0.2, 0.21, 0.23] },
+    ...{ rubber: [0.03, 0.03, 0.032], cloth: [0.13, 0.22, 0.36] },
+    ...{ carpet: [0.26, 0.07, 0.06], hide: [0.08, 0.16, 0.3] },
+    ...{ glass: [0.2, 0.34, 0.38], lens: [0.03, 0.14, 0.2] },
+    ...{ ceramic: [0.62, 0.64, 0.63], composite: [0.05, 0.055, 0.065] },
+    ...{ board: [0.42, 0.29, 0.17], stone: [0.21, 0.2, 0.185] },
+    ...{ crystal: [0.2, 0.1, 0.42], ice: [0.42, 0.6, 0.72] },
+  };
+  /** `at`: the lower left corner, `way`: along the wall; plates of `size` metres with a gap. */
+  async function wall(
+    at: [number, number, number],
+    {
+      size = 0.9,
+      columns = 11,
+      ids = MARKED as readonly string[],
+      face = [0, -1],
+    } = {},
+  ) {
+    if (!store) {
+      const { layers, size: points } = await loadRelief(512);
+      store = new SurfaceStore(scene, layers, points);
+      store.place(0, at[2]);
+    }
+    plates?.dispose();
+    const [fx, fy] = face as [number, number],
+      // Seen from the front, to the right.
+      along = [-fy, fx],
+      shapes: Shape[] = [],
+      places: Record<string, { x: number; y: number; z: number }> = {};
+    ids.forEach((id, i) => {
+      const column = i % columns,
+        row = Math.floor(i / columns),
+        s = column * (size + 0.08) + size / 2,
+        x = at[0] + along[0]! * s,
+        y = at[1] + along[1]! * s,
+        z = at[2] + row * (size + 0.08) + size / 2,
+        material = SURFACE_MATERIALS[surfaceRow(id)]!,
+        paint = material.natural ?? PAINT[id] ?? [0.4, 0.4, 0.4];
+      places[id] = { x: x + fx * 0.02, y: y + fy * 0.02, z };
+      const wide = Math.abs(along[0]!) > 0.5;
+      shapes.push({
+        ...block(
+          [x, z, -y],
+          wide ? [size, size, 0.04] : [0.04, size, size],
+          0.012,
+        ),
+        ...{ material: surfaceRow(id), first: store!.colour(paint)! },
+        ...{
+          second: store!.colour(
+            paint.map((v) => v * (id === "carpet" ? 0.35 : 1.14) + 0.004),
+          )!,
+          part: 0,
+        },
+      });
+    });
+    plates = put("plates", scene, joinSurfaces(shapes));
+    plates.material = surfaceMaterial(store, "high");
+    plates.metadata = { role: "wall" };
+    // The boxes are wound like the parts of the game, not like Babylon's own.
+    plates.sideOrientation = 1 - plates.sideOrientation;
+    plates.receiveShadows = true;
+    moldedLightRig(scene).include([plates]);
+    store.send();
+    return places;
+  }
+  page.__marks = {
+    ...{ meet, add, wall },
+    marks: () => marks,
+    set(list: SurfaceMark[]) {
+      marks = list;
+      show();
+    },
+    clear() {
+      marks = [];
+      show();
+    },
+    rooms: () => station.plan.rooms,
+  };
+  page.__marksReady = true;
+}
+void main();

@@ -243,6 +243,11 @@ import { PILOT_LAYOUT } from "@sidereal/content/pilot-layout";
 import type { InstalledPlacement } from "./installed-equipment";
 import { createObjectPresentation } from "./object-presentation";
 import { applyCutawayVisibility, prepareCutawayMeshes } from "./cutaway";
+import {
+  createSurfaceMarks,
+  marksWanted,
+  type SurfaceMark,
+} from "./surface-marks";
 import { bodyInPicture, createSeePlayer } from "./see-player";
 import { createAppearFades } from "./appear-fade";
 import {
@@ -682,6 +687,8 @@ export type SceneState = {
   medkitUses?: readonly MedkitUseState[];
   /** Skills at work on bodies in view (#471). */
   abilityCues?: readonly AbilityCueState[];
+  /** Hits that stay on the ship or station the player is in; another list only when one of them changed. */
+  surfaceMarks?: readonly SurfaceMark[];
   /** What players set down with a skill, on this deck (#1465). */
   placedGear?: readonly PlacedGearState[];
   /** Tanks of air that players left in space, and trails of ships that jumped (#1465). */
@@ -1116,6 +1123,10 @@ async function buildWorld(
   const appearances = createAppearFades(scene),
     seePlayer = createSeePlayer(scene),
     shipLamps = createShipLamps(scene),
+    // Hits that stay (#3024), switched off until the owner has seen them.
+    surfaceMarks = marksWanted()
+      ? createSurfaceMarks(scene, { deep: renderQuality.plastic })
+      : undefined,
     lampSources = createShipLampSources(),
     shipArea = createShipArea(),
     buildArea = createShipArea();
@@ -3239,6 +3250,7 @@ async function buildWorld(
     seatContact: state.seatContact,
     crouched: state.crouched,
   });
+  let marksShown: SceneState["surfaceMarks"];
   let firstFrame = true;
   const pipelineHistory = visiblePipelines(scene, () =>
     firstFrame || options.isPresentationSuspended?.() || scene.isDisposed
@@ -4976,6 +4988,8 @@ async function buildWorld(
       pixelsPerM(),
     );
     salvageDrones.update(state.salvageDrones, displayed, dt, Date.now());
+    if (!firstFrame) void surfaceMarks?.load();
+    if (surfaceMarks?.update()) fastSnapshot?.invalidate();
     if (showSensorPings()) {
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
@@ -7046,6 +7060,11 @@ async function buildWorld(
       abilityFx.sync(next.abilityCues ?? []);
       placedGear.sync(next.interior ? (next.placedGear ?? []) : []);
       partMark.sync(next.abilityCues ?? []);
+      if (surfaceMarks && next.surfaceMarks !== marksShown)
+        surfaceMarks.show(
+          (marksShown = next.surfaceMarks) ?? [],
+          () => shipRoot,
+        );
       faultGlow.sync(next.interior ? (next.faults ?? []) : []);
       const impact = combatFx ? undefined : next.combat?.impact;
       if (impact && lastImpactSequence === undefined)

@@ -385,8 +385,11 @@ export function surfaceCode(source: string, gpu: boolean) {
 }
 
 /** Reading one point of a picture that is a list of numbers. */
-export const readers = (gpu: boolean) =>
-  ["surfaceTable", "surfaceState", "surfacePalette"]
+export const readers = (
+  gpu: boolean,
+  names = ["surfaceTable", "surfaceState", "surfacePalette"],
+) =>
+  names
     .map((name) =>
       gpu
         ? `fn surf_${name}(column: i32, row: i32) -> vec4f { return textureLoad(${name}, vec2i(column,row), 0); }`

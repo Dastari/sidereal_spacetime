@@ -9,13 +9,16 @@ export interface Relief {
 
 export const RELIEF_VERSION = 1;
 /** Bytes of all layers once they are unpacked. */
-const unpacked = (size: number) => size * size * 4 * LAYERS.length;
+const unpacked = (size: number, count: number) => size * size * 4 * count;
 
 /** The pictures in the file, one a layer. Throws before anything is made of it when the file has another layout,
  * another list of layers or another size than what was asked for, or when it is cut off. */
-export function reliefPictures(file: ArrayBuffer, size: number) {
-  const count = LAYERS.length,
-    start = 12 + 4 * count;
+export function reliefPictures(
+  file: ArrayBuffer,
+  size: number,
+  count: number = LAYERS.length,
+) {
+  const start = 12 + 4 * count;
   if (file.byteLength < start) throw Error("The relief file is cut off");
   const head = new DataView(file),
     number = (i: number) => head.getUint32(4 * i, true);
@@ -57,11 +60,19 @@ export const RELIEF_WAIT = 15_000;
 
 /** Fetched here, so that the download counts like every other; unpacked in a thread of its own. When `stop`
  * is called off, by the clock or because the world is gone, download and thread end at once. */
-export async function loadRelief(
+export const loadRelief = (
   size: keyof typeof RELIEF_URLS,
   stop?: AbortSignal,
+) => loadLayers(RELIEF_URLS[size], size, LAYERS.length, stop);
+
+/** The same for any file that is laid out like this one. */
+export async function loadLayers(
+  url: string,
+  size: number,
+  count: number,
+  stop?: AbortSignal,
 ): Promise<Relief> {
-  const response = await fetch(RELIEF_URLS[size], { signal: stop });
+  const response = await fetch(url, { signal: stop });
   if (!response.ok) throw Error(`No relief picture: ${response.status}`);
   const file = await response.arrayBuffer();
   stop?.throwIfAborted();
@@ -77,9 +88,9 @@ export async function loadRelief(
         typeof data === "string" ? failed(Error(data)) : done(data);
       worker.onerror = worker.onmessageerror = () =>
         failed(Error("The relief picture could not be unpacked"));
-      worker.postMessage({ file, size }, [file]);
+      worker.postMessage({ file, size, count }, [file]);
     });
-    if (relief.size !== size || relief.layers.length !== unpacked(size))
+    if (relief.size !== size || relief.layers.length !== unpacked(size, count))
       throw Error("The relief picture has the wrong length");
     return relief;
   } finally {

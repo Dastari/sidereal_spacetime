@@ -3,9 +3,10 @@ import { reliefLayer, reliefPictures, type Relief } from "./relief-file";
 interface Job {
   file: ArrayBuffer;
   size: number;
+  count: number;
 }
-async function unpack({ file, size }: Job): Promise<Relief> {
-  const pictures = reliefPictures(file, size),
+async function unpack({ file, size, count }: Job): Promise<Relief> {
+  const pictures = reliefPictures(file, size, count),
     // These are numbers, not colours: the browser must not correct them.
     open = async (picture: Uint8Array<ArrayBuffer>) => {
       const image = await createImageBitmap(

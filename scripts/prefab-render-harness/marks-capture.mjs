@@ -1,0 +1,83 @@
+/**
+ * Pictures of marks.html: each step is JavaScript that runs in the page, and a name when a picture is wanted.
+ *   node scripts/prefab-render-harness/marks-capture.mjs OUT_DIR STEPS.json [--port 5593] [--size 1280x800] [--gpu]
+ * STEPS.json: { "query": "plan=keystone&marks=1", "steps": [{ "run": "await __marks.wall([0,0,0])", "name": "a" }] }
+ */
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { cdp, launchChrome, sleep, startHarness, WEBGPU_FLAGS } from "./cdp.mjs";
+
+const [out, list] = process.argv.slice(2),
+  option = (name, fallback) => {
+    const at = process.argv.indexOf(`--${name}`);
+    return at < 0 ? fallback : process.argv[at + 1];
+  },
+  gpu = process.argv.includes("--gpu"),
+  port = Number(option("port", 5593)),
+  [width, height] = option("size", "1280x800").split("x").map(Number),
+  { query, steps } = JSON.parse(readFileSync(list, "utf8"));
+mkdirSync(out, { recursive: true });
+const vite = await startHarness(port);
+let chrome;
+try {
+  const started = await launchChrome(width, height, gpu ? WEBGPU_FLAGS : undefined);
+  chrome = started.chrome;
+  const session = await cdp(started.endpoint),
+    { targetId } = await session.send("Target.createTarget", {
+      url: "about:blank",
+    }),
+    { sessionId } = await session.send("Target.attachToTarget", {
+      targetId,
+      flatten: true,
+    }),
+    page = (method, params) => session.send(method, params, sessionId),
+    run = async (expression) => {
+      const { result, exceptionDetails } = await page("Runtime.evaluate", {
+        expression,
+        awaitPromise: true,
+        returnByValue: true,
+      });
+      if (exceptionDetails)
+        throw Error(
+          exceptionDetails.exception?.description ?? exceptionDetails.text,
+        );
+      return result.value;
+    };
+  session.on(({ method, params }) => {
+    if (method === "Runtime.exceptionThrown")
+      console.error(params.exceptionDetails.exception?.description);
+    if (method === "Runtime.consoleAPICalled" && /error|warn/.test(params.type))
+      console.error(
+        params.args
+          .map((a) => a.value ?? a.description ?? "")
+          .join(" ")
+          .slice(0, 1500),
+      );
+  });
+  await page("Runtime.enable");
+  await page("Emulation.setDeviceMetricsOverride", {
+    ...{ width, height, deviceScaleFactor: 1, mobile: false },
+  });
+  await page("Page.navigate", {
+    url: `http://127.0.0.1:${port}/marks.html?${query}`,
+  });
+  for (let i = 0; ; i++) {
+    await sleep(250);
+    if (await run("!!window.__marksReady").catch(() => false)) break;
+    const failed = await run("window.__kitError").catch(() => undefined);
+    if (failed) throw Error(failed);
+    if (i > 480) throw Error("The page did not load");
+  }
+  for (const { run: script, name } of steps) {
+    const from = Date.now(),
+      value = await run(`(async()=>{${script}})()`);
+    if (name) {
+      const { data } = await page("Page.captureScreenshot", { format: "png" });
+      writeFileSync(join(out, `${name}.png`), Buffer.from(data, "base64"));
+    }
+    console.log(name ?? "-", Date.now() - from, "ms", JSON.stringify(value));
+  }
+} finally {
+  chrome?.kill();
+  vite?.kill();
+}

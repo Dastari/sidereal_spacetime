@@ -1,0 +1,156 @@
+/**
+ * (#3024) The shader of the marks, in the small dialect of `surface/surface-code.ts`. It runs inside of the
+ * materials that are there already, so a mark follows corners, posts and slanted panels, is cut off with a wall
+ * that is cut down, opens with it for the player and is lit like it, and costs no draw call.
+ *
+ * Every pixel asks a grid which marks lie near it. Without marks in the picture that is one comparison.
+ */
+import { readers, surfaceCode } from "../surface/surface-code";
+import {
+  CELL_M,
+  FRAMES,
+  HEAD_BITS,
+  HEADS,
+  LISTED,
+  LOOKS_AT,
+  POOL_AT,
+  WIDE,
+} from "./grid";
+import { STEEPEST, SURFACE_LEVEL, VARIANTS, NOISE_LAYER } from "./looks";
+
+const n = (x: number) => (Number.isInteger(x) ? x + ".0" : String(x));
+/** Metres on both sides of the hit that still belong to the same surface. */
+const BOX_M = 0.05;
+/** So much of the last seconds of a mark at a station goes with dots. */
+export const FADE_S = 30;
+
+export const FUNCTIONS = `
+FN V4 markTexel(I at) { return FETCH(markData, at-(at/${WIDE})*${WIDE}, at/${WIDE}); }
+FN F markStep(F low, F high, F x) { F t=clamp((x-low)/(high-low),0.0,1.0); return t*t*(3.0-2.0*t); }
+FN V4 markPicture(V2 at, F layer, V2 dx, V2 dy) { return SAMPLE(markAtlas, at, layer, dx, dy); }
+`;
+
+export const BEFORE_LIGHTS = `
+#ifdef SURFACE_MARKS
+markGone=0.0; markGlow=V3(0.0,0.0,0.0); markDim=1.0;
+if (MARK(markState).x>0.5) {
+  V3 dpx=DDX(IN(vPositionW)); V3 dpy=DDY(IN(vPositionW));
+  LOOP(${FRAMES}) {
+    if (FLOAT(i)>MARK(markState).x-0.5) { break; }
+    V4 low=MARK(markFrames)[i*5+3]; V4 high=MARK(markFrames)[i*5+4];
+    V4 r0=MARK(markFrames)[i*5]; V4 r1=MARK(markFrames)[i*5+1]; V4 r2=MARK(markFrames)[i*5+2];
+    V3 at=IN(vPositionW);
+    V3 p=V3(dot(r0.xyz,at)+r0.w,dot(r1.xyz,at)+r1.w,dot(r2.xyz,at)+r2.w);
+    if (p.x<low.x || p.y<low.y || p.z<low.z || p.x>high.x || p.y>high.y || p.z>high.z) { continue; }
+    V3 nor=V3(dot(r0.xyz,normalW),dot(r1.xyz,normalW),dot(r2.xyz,normalW));
+    V3 cell=floor(p/${n(CELL_M)});
+    V3 key=V3(cell.x,cell.y+low.w,cell.z);
+    I hashed=(INT(key.x)*73856093)^(INT(key.y)*19349663)^(INT(key.z)*83492791);
+    V4 head=markTexel(hashed&${HEADS - 1});
+    if (head.x!=key.x || head.y!=key.y || head.z!=key.z || head.w<0.0) { head=markTexel((hashed>>${HEAD_BITS}u)&${HEADS - 1}); }
+    if (head.x!=key.x || head.y!=key.y || head.z!=key.z || head.w<0.0) { continue; }
+    V3 eye=V3(dot(r0.xyz,viewDirectionW),dot(r1.xyz,viewDirectionW),dot(r2.xyz,viewDirectionW));
+    V3 px=V3(dot(r0.xyz,dpx),dot(r1.xyz,dpx),dot(r2.xyz,dpx));
+    V3 py=V3(dot(r0.xyz,dpy),dot(r1.xyz,dpy),dot(r2.xyz,dpy));
+    I first=${POOL_AT}+INT(head.w+0.5)*4;
+    LOOP(${LISTED}) {
+      V4 a=markTexel(first+i*4);
+      V3 d=p-(cell+V3(0.5,0.5,0.5))*${n(CELL_M)}-a.xyz;
+      F wide=abs(a.w);
+      if (dot(d,d)<wide*wide+${n(BOX_M)}*${n(BOX_M)}) {
+        V4 b=markTexel(first+i*4+1); V4 c=markTexel(first+i*4+2); V4 e=markTexel(first+i*4+3);
+        // The number of a pixel in a row of dots that are spread evenly.
+        F dots=fract(dot(floor(MARK_PIXEL.xy),V2(0.7548777,0.5698403)));
+        F left=clamp((e.z-MARK(markState).y)/${n(FADE_S)},0.0,1.0);
+        F off=dot(d,b.xyz);
+        if (abs(off)<${n(BOX_M)} && dot(nor,b.xyz)>0.6 && dots<left) {
+          V3 upward=V3(0.0,1.0,0.0); if (abs(b.y)>0.9) { upward=V3(0.0,0.0,-1.0); }
+          V3 t0=normalize(cross(upward,b.xyz)); V3 u0=cross(b.xyz,t0);
+          F cr=cos(b.w); F sr=sin(b.w);
+          V3 tx=t0*cr+u0*sr; V3 ty=u0*cr-t0*sr;
+          V2 q=V2(dot(d,tx),dot(d,ty))/wide;
+          V2 qx=V2(dot(px,tx),dot(px,ty))*(0.5/wide); V2 qy=V2(dot(py,tx),dot(py,ty))*(0.5/wide);
+          F layer=c.x;
+          F tall=c.y/(${n(SURFACE_LEVEL)}*wide);
+#ifdef SURFACE_MARKS_DEEP
+          // How large one pixel is here; what is smaller than a few of them shows no depth.
+          F fine=1.0-markStep(0.03,0.09,length(qx)+length(qy));
+          if (fine>0.0) {
+            // Walk down along the line of sight, from the height of the rim, until the ground is met.
+            V2 lean=V2(dot(eye,tx),dot(eye,ty))*(-tall*fine/max(dot(eye,b.xyz),0.22));
+            V2 start=q-lean*${n(1 - SURFACE_LEVEL)};
+            F last=0.0; F lastGap=0.25; F reach=0.0; F found=0.0;
+            LOOP(14) {
+              F now=(FLOAT(i)+1.0)/14.0;
+              F gap=1.0-now-markPicture((start+lean*now)*0.5+V2(0.5,0.5),layer,qx,qy).b;
+              if (gap<=0.0) { reach=mix(last,now,clamp(lastGap/max(lastGap-gap,0.0001),0.0,1.0)); found=1.0; break; }
+              last=now; lastGap=gap; reach=now;
+            }
+            q=start+lean*reach;
+          }
+#endif
+          V4 m=markPicture(q*0.5+V2(0.5,0.5),layer,qx,qy);
+          F far=length(q);
+          if (far<1.0) {
+            I row=${LOOKS_AT}+INT(layer/${n(VARIANTS)}+0.001)*4;
+            V4 bare=markTexel(row); V4 inside=markTexel(row+1); V4 halo=markTexel(row+2); V4 more=markTexel(row+3);
+            V4 dust=markPicture(q*0.8+V2(layer*0.37,layer*0.61),${n(NOISE_LAYER)},qx*1.6,qy*1.6);
+            V3 base=surfaceAlbedo;
+            F around=1.0-markStep(more.x*0.45,more.x,far+(dust.r-0.5)*0.55);
+            V3 round=halo.rgb;
+            base=mix(base,round,halo.w*around);
+            F soot=c.w*(1.0-markStep(0.12,0.95,far+(dust.g-0.5)*0.8));
+            base=mix(base,V3(0.012,0.011,0.011),soot*0.86);
+            V3 below=bare.rgb; if (bare.r<0.0) { below=surfaceAlbedo*0.7+V3(0.16,0.16,0.165); }
+            F gone=m.a*(1.0-0.35*soot);
+            base=mix(base,below*(0.82+0.36*dust.b),gone);
+            F deep=1.0-markStep(inside.w*0.55,inside.w,m.b);
+            base=mix(base,inside.rgb,deep);
+
+            V2 slope=(m.rg*2.0-V2(1.0,1.0))*(${n(STEEPEST)}*tall);
+            F steep=length(slope); slope=slope*(min(steep,2.2)/max(steep,0.0001));
+            V3 bent=normalize(b.xyz-tx*slope.x-ty*slope.y);
+            // Lamps hang above and a little to one side, as in the baked light of a room.
+            V3 lamp=V3(0.5,0.62,-0.38);
+            F lit=clamp(1.0+dot(bent-b.xyz,lamp)*0.95,0.28,1.75);
+            // Deep places get less light, the more so where the wall of the hole stands towards the lamps.
+            F open=mix(0.16,1.0,markStep(0.0,${n(SURFACE_LEVEL * 0.92)},m.b));
+#ifdef SURFACE_MARKS_DEEP
+            V2 toLamp=V2(dot(lamp,tx),dot(lamp,ty));
+            F wall=markPicture((q+toLamp*0.2)*0.5+V2(0.5,0.5),layer,qx,qy).b-m.b;
+            open=open*(1.0-0.55*markStep(0.03,0.4,wall));
+#endif
+            V3 seen=max(base*(lit*open),V3(0.0,0.0,0.0));
+#ifdef CABIN_BOUNCE
+            cabinDiffuse=cabinDiffuse/max(surfaceAlbedo,V3(0.004,0.004,0.004))*seen;
+#endif
+            surfaceAlbedo=seen;
+            normalW=normalize(r0.xyz*bent.x+r1.xyz*bent.y+r2.xyz*bent.z);
+            F touched=max(max(gone,deep),soot*0.6);
+            markMetal=mix(markMetal,bare.w*(1.0-deep)*(1.0-soot),touched);
+            markRough=mix(mix(more.y,0.9,deep),0.85,soot);
+            markGone=max(markGone,touched);
+            markDim=markDim*(1.0-touched);
+            alpha=mix(alpha,1.0,clamp(gone+0.5*halo.w*around+soot*0.5,0.0,1.0)*0.9);
+            // What was molten glows until it is cold: orange, then a dull red that dies in the thin places first.
+            F hot=clamp((e.x-MARK(markState).y)*e.y,0.0,1.0);
+            if (hot>0.0) {
+              F there=1.0-markStep(0.12+0.4*hot,0.3+0.4*hot,far+(dust.a-0.5)*0.35);
+              markGlow=markGlow+V3(1.0,0.06+0.36*hot*hot,0.012+0.1*hot*hot*hot)*(there*hot*hot*2.4);
+            }
+          }
+        }
+      }
+      if (a.w<0.0) { break; }
+    }
+  }
+}
+#endif
+`;
+
+export const GLOBALS = ["markGone", "markMetal", "markRough", "markDim"];
+export const markCode = (source: string, gpu: boolean) =>
+  surfaceCode(source, gpu)
+    .replace(/MARK_PIXEL/g, gpu ? "fragmentInputs.position" : "gl_FragCoord")
+    .replace(/MARK\((\w+)\)/g, gpu ? "scene.$1" : "$1");
+export const markReader = (gpu: boolean) => readers(gpu, ["markData"]);

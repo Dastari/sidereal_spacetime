@@ -266,6 +266,9 @@ async function main() {
       stationBerths: berths,
       stationSupplies: [],
       watch: { conduct: {}, broken: [], watching: [], notices: [] },
+      // What another page adds, such as marks.ts.
+      ...(window as unknown as { __kitState?: Partial<SceneState> })
+        .__kitState,
       stationWays: {
         ...{ visit: "review", deck, lifts: [], gates: [] },
         // They open for whoever comes near, and stay open here while that one stands.
