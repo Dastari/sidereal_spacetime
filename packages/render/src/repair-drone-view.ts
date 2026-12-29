@@ -452,6 +452,8 @@ export function createWeldLight(
 }
 
 export function createRepairDroneView(scene: Scene, parent: TransformNode) {
+  const steadyShip =
+    new URLSearchParams(globalThis.location?.search).get("steadyShip") !== "0";
   const rows = new Map<
     string,
     { source: string; flights: Flight[]; stamp: number }
@@ -686,7 +688,6 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
       const previous = rows.size + stages.size + finished.length;
       const flying: UtilityDrone[] = [];
       launching.clear();
-      const parentWorld = parent.computeWorldMatrix(true);
 
       for (const bay of bays ?? []) {
         if (bay.shipId !== shipId) continue;
@@ -778,6 +779,10 @@ export function createRepairDroneView(scene: Scene, parent: TransformNode) {
         }
       }
       for (const [id, r] of rows) if (r.stamp !== stamp) rows.delete(id);
+      // The distance check for a flying drone needs the current ship matrix.
+      // Parked drones have no such check. Forcing it dirties the whole deck.
+      if (!steadyShip || flying.length || stages.size || finished.length)
+        parent.computeWorldMatrix(true);
       drones.update(flying, now / 1000, dt, view);
       welds.update(now, view?.reducedFlash || reducedMotion);
       if (!flying.length) work.clear();

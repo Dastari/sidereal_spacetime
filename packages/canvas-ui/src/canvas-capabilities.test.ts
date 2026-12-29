@@ -75,6 +75,34 @@ it("composites a full-canvas UI and restores a cropped3D camera viewport", () =>
   scene.dispose();
   engine.dispose();
 });
+it("requests CPU backing on the first context of both WebGPU interface canvases", () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  vi.spyOn(engine, "isWebGPU", "get").mockReturnValue(true);
+  const first: unknown[] = [];
+  vi.spyOn(engine, "createCanvas").mockImplementation(() => {
+    const context = {};
+    let requested = false;
+    return {
+      width: 1,
+      height: 1,
+      getContext(_type: string, options?: unknown) {
+        if (!requested) first.push(options);
+        requested = true;
+        return context;
+      },
+      remove() {},
+    } as never;
+  });
+  const surface = sceneSurface(scene)(vi.fn(), vi.fn());
+  expect(first).toEqual([
+    { willReadFrequently: true },
+    { willReadFrequently: true },
+  ]);
+  surface.stop();
+  scene.dispose();
+  engine.dispose();
+});
 it("raster entry uses the same painter/input lifecycle with no GPU and cancels on disposal", () => {
   const queue = vi.fn(() => 42),
     cancel = vi.fn(),

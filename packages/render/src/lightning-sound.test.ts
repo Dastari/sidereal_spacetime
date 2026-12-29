@@ -13,10 +13,7 @@ import {
 } from "./lightning-sound";
 
 it("balances the initial crack by less than 6 dB and leaves the rest of each stereo take alone", () => {
-  expect(layout("automatic", 8)).toBe(8);
-  expect(layout("surround", 6)).toBe(6);
-  expect(layout("surround", 2)).toBe("speakers");
-  expect(layout("headphones", 6)).toBe("headphones");
+  expect([1, 2, 6, 7, 8, 32].map(layout)).toEqual([2, 2, 6, 6, 8, 8]);
   for (const angle of [-Math.PI / 2, Math.PI / 2]) {
     const b = crackBias("near", angle, 0.2);
     expect(Math.sign(b)).toBe(Math.sign(angle));

@@ -4,7 +4,6 @@ import {
   createSoundscape,
   listMusic,
   type MountAudio,
-  type SoundOutput,
   type ThunderFrame,
   type SoundCue,
   type SoundFrom,
@@ -50,7 +49,6 @@ export const defaults = {
   ui: 0.8,
   muted: false,
   ringing: true,
-  output: "automatic" as SoundOutput,
 };
 type Mix = typeof defaults;
 const channels = ["music", "ambience", "effects", "ui"] as const;
@@ -58,13 +56,6 @@ export function normalizeMix(value: unknown, base = defaults) {
   const mix = { ...base };
   if (!value || typeof value !== "object") return mix;
   const patch = value as Partial<Mix>;
-  switch (patch.output) {
-    case "automatic":
-    case "speakers":
-    case "headphones":
-    case "surround":
-      mix.output = patch.output;
-  }
   if (typeof patch.ringing === "boolean") mix.ringing = patch.ringing;
   if (typeof patch.muted === "boolean") mix.muted = patch.muted;
   for (const id of ["master", ...channels] as const) {
@@ -110,7 +101,7 @@ export function createGameAudio() {
     const sound = createSoundscape(ctx, buses, wave);
     function apply() {
       sound.setRinging(mix.ringing);
-      sound.lightning.configure({ ...mix, output: output(mix.output) });
+      sound.lightning.configure({ ...mix, channels: output() });
       sound.enableMusic(!mix.muted && mix.master > 0 && mix.music > 0);
       const t = ctx.currentTime;
       master.gain.setTargetAtTime(mix.muted ? 0 : mix.master, t, 0.018);

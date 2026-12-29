@@ -187,6 +187,8 @@ export function salvageTips(input: {
       {
         id: `salvage:${pile.id}`,
         name: pile.sourceName,
+        held,
+        farOff: true,
         box: boxAt(...worldToShip(input.ship, [pile.x, pile.y]), 1.2, 0, 1.8),
         offers: pile.id.startsWith("load:")
           ? [
