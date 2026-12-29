@@ -160,7 +160,7 @@ export function collectSalvage(
             at,
           )
         : now + BigInt(micros);
-      if (!endMicros) return fail("No clear path to the hold");
+      if (typeof endMicros === "string") return fail(endMicros);
       beams.insert({
         salvageId,
         shipId,

@@ -1,6 +1,6 @@
 import { withEconomyFactors } from "@sidereal/content/economy-factors";
-import { stepShipLogic } from "./ship-logic";
-import { stepSalvageDoors } from "./salvage-intake";
+import { shipPrefabBinding, stepShipLogic } from "./ship-logic";
+import { startIntake, stepSalvageDoors } from "./salvage-intake";
 import { describe, expect, test } from "vitest";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import * as worldModule from "./index";
@@ -91,6 +91,34 @@ describe("ship salvage drones (#1034)", () => {
         }),
       ).toThrow("This ship has no drone bay");
 
+      // During an operator upgrade the physical pile stays in space. Seed
+      // the active tow on this old plan before the real dry run and apply.
+      if (routed)
+        harness.withReducerTx(alice0.auth, (ctx) => {
+          const pile = ctx.db.salvageContainer.id.find(pileNoBay)!;
+          const job = {
+            salvageId: pileNoBay,
+            shipId,
+            characterId: ctx.db.activeCharacterSession.owner.find(
+              alice0.identity,
+            )!.characterId,
+            mountId: "tractor",
+          };
+          const endMicros = startIntake(
+            ctx,
+            job,
+            shipPrefabBinding(ctx.db, shipId)!,
+            ctx.db.shipWorldMotion.shipId.find(shipId)!,
+            pile,
+            [0, 0],
+          );
+          if (typeof endMicros === "string") throw Error(endMicros);
+          ctx.db.shipSalvageBeam.insert({
+            ...job,
+            startMicros: ctx.timestamp.microsSinceUnixEpoch,
+            endMicros,
+          });
+        });
       // Leave helm, upgrade Bastion to have a drone bay, and re-seat.
       harness.withReducerTx(alice0.auth, (ctx) => {
         worldModule.leaveAuthoredPilot(ctx, {});
@@ -100,6 +128,11 @@ describe("ship salvage drones (#1034)", () => {
         shipId,
         "salvage-drone-refit",
       );
+      if (routed) {
+        expect(harness.db.salvageIntake.salvageId.find(pileNoBay)).toBeNull();
+        expect(harness.db.shipSalvageBeam.salvageId.find(pileNoBay)).toBeNull();
+        expect(harness.db.salvageContainer.id.find(pileNoBay)).toBeTruthy();
+      }
       worldCtx.stepWorldTicks(2);
       seat(alice);
 
@@ -328,6 +361,37 @@ describe("ship salvage drones (#1034)", () => {
       ];
       expect(delivered.length).toBeGreaterThan(0);
 
+      if (routed)
+        withEconomyFactors(
+          { "setting:salvage-route:enabled": { price: 2 } },
+          () => {
+            const salvageId = spawnPile(80, 0, 1);
+            // Repeat the completed job with another pile. A ship moved over
+            // it while the drone was gathering its load.
+            const pile = harness.db.salvageContainer.id.find(salvageId)!;
+            harness.db.shipSalvageDrone.insert({
+              ...job,
+              salvageId,
+              targetX: pile.x,
+              targetY: pile.y,
+            });
+            worldCtx.stepShipPowerTicks(1);
+            harness.db.shipWorldMotion.shipId.update({
+              ...enemyMotion,
+              systemId: job.systemId,
+              x: pile.x,
+              y: pile.y,
+            });
+            harness.withReducerTx(alice.auth, stepShipSalvageDrones);
+            expect(
+              harness.db.shipSalvageDrone.salvageId.find(salvageId),
+            ).toBeNull();
+            expect(harness.db.salvageContainer.id.find(salvageId)).toBeTruthy();
+            expect(
+              harness.db.shipMiningNotice.shipId.find(shipId)?.message,
+            ).toContain("No clear path");
+          },
+        );
       // Zero work when no salvage drone jobs exist.
       harness.withReducerTx(alice.auth, (ctx) => {
         stepShipSalvageDrones(ctx);

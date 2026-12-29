@@ -120,8 +120,17 @@ export function receivingDoor(
 export type Wall = { model: EvaShipModel; pose: ShipPose };
 const closed = new Set<string>();
 function blocks(wall: Wall, a: P2, b: P2, clearance: number) {
-  const { model, pose } = wall,
-    start = worldToShip(pose, a),
+  const { model, pose } = wall;
+  // Most candidates in a crowded system are nowhere near this segment.
+  const dx = b[0] - a[0],
+    dy = b[1] - a[1],
+    len = dx * dx + dy * dy;
+  const x = pose.x - a[0],
+    y = pose.y - a[1];
+  const t = len ? Math.min(1, Math.max(0, (x * dx + y * dy) / len)) : 0;
+  if ((x - t * dx) ** 2 + (y - t * dy) ** 2 > (model.radiusM + clearance) ** 2)
+    return false;
+  const start = worldToShip(pose, a),
     end = worldToShip(pose, b);
   return (
     evaBodyBlocked(model, start, closed, clearance) ||
@@ -140,7 +149,37 @@ export function routeAround(
   end: P2,
   r: number,
 ): P2[] | undefined {
-  if (!blocked(walls, start, end, r)) return [start, end];
+  // A blocked endpoint cannot be fixed by adding a corner. Only introduce
+  // hulls that actually cut the proposed path, never steer by a bystander.
+  if (blocked(walls, start, start, r) || blocked(walls, end, end, r)) return;
+  let path: P2[] | undefined = [start, end];
+  const active: Wall[] = [];
+  for (;;) {
+    let changed = false;
+    for (const wall of walls) {
+      if (active.includes(wall)) continue;
+      for (let i = 1; i < path.length; i++) {
+        if (!blocks(wall, path[i - 1], path[i], r)) continue;
+        if (active.length === 4) return;
+        active.push(wall);
+        changed = true;
+        break;
+      }
+    }
+    if (!changed) return path;
+    path = detour(active, start, end, r);
+    if (!path) return;
+  }
+}
+
+function detour(
+  walls: Wall[],
+  start: P2,
+  end: P2,
+  r: number,
+): P2[] | undefined {
+  // Keep the swept circle strictly clear even after local/world rotations.
+  const pad = r + 0.001;
   const nodes = [start, end];
   for (const { model, pose } of walls) {
     if (!model.hull.length) continue;
@@ -150,10 +189,10 @@ export function routeAround(
       y1 = -Infinity;
     for (const { outline } of model.hull)
       for (const [x, y] of outline.outer) {
-        x0 = Math.min(x0, x - r);
-        x1 = Math.max(x1, x + r);
-        y0 = Math.min(y0, y - r);
-        y1 = Math.max(y1, y + r);
+        x0 = Math.min(x0, x - pad);
+        x1 = Math.max(x1, x + pad);
+        y0 = Math.min(y0, y - pad);
+        y1 = Math.max(y1, y + pad);
       }
     const [sx, sy] = worldToShip(pose, start),
       [ex, ey] = worldToShip(pose, end);

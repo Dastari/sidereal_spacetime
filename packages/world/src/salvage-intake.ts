@@ -2,12 +2,11 @@
  * last leg succeeds. Only a change of phase writes a new trajectory. */
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
-import {
-  defineSetting,
-  economyFactors,
-} from "@sidereal/content/economy-factors";
+import { numberSetting, useIntake } from "./salvage-doorway";
+export { useIntake } from "./salvage-doorway";
 import {
   shipToWorld,
+  evaSolids,
   worldToShip,
   type P2,
   type ShipPose,
@@ -45,6 +44,7 @@ import {
   logicDeviceState,
   logicDoorOpen,
   logicDoorOpenSince,
+  logicChangedAt,
   shipPrefabBinding,
   signalShipLogic,
   type ShipPrefabBinding,
@@ -64,29 +64,6 @@ type Route = NonNullable<
 type Job = Pick<Route, "salvageId" | "shipId" | "characterId"> & {
   mountId: string;
 };
-const numberSetting = (
-  id: string,
-  name: string,
-  unit: string,
-  base: number,
-  min: number,
-  max: number,
-  decimals = 2,
-) => {
-  const setting = defineSetting({
-    id: "salvage-route:" + id,
-    group: "Salvage collection",
-    name,
-    unit,
-    base,
-    min,
-    max,
-    decimals,
-  });
-  return () => setting.read(economyFactors());
-};
-const active = numberSetting("enabled", "Use cargo doors", "on", 0, 0, 1, 0);
-export const useIntake = () => active() === 1;
 const clearance = numberSetting(
   "clearance",
   "Hull clearance",
@@ -95,7 +72,7 @@ const clearance = numberSetting(
   1.5,
   5,
 );
-const speed = numberSetting("speed", "Tow speed", "m/s", 24, 1, 100);
+const speed = numberSetting("speed", "Tow speed", "m/s", 27.5, 1, 100);
 const lift = numberSetting("lift", "Take hold and lift", "s", 0.8, 0.1, 5);
 // The rendered leaves take 0.7 s for a full stroke.
 const doorTravel = numberSetting(
@@ -123,6 +100,14 @@ const closeDelay = numberSetting(
   1,
   30,
 );
+const crewDelay = numberSetting(
+  "crew",
+  "Keep inner door open after refill",
+  "s",
+  3,
+  1,
+  30,
+);
 const timeout = numberSetting(
   "timeout",
   "Release a waiting load after",
@@ -139,6 +124,26 @@ export const unavailable = (ctx: Context, id: string) =>
   isShipActivelyDocked(ctx.db, id) ||
   isShipLockedInTransit(ctx.db, id) ||
   isShipDestroyed(ctx, id);
+
+const rocks = new Map<number, EvaShipModel>();
+function rockModel(radius: number) {
+  let model = rocks.get(radius);
+  if (!model) {
+    const r = radius / Math.cos(Math.PI / 32);
+    model = evaSolids([
+      {
+        id: "giant",
+        outer: Array.from({ length: 32 }, (_, i): P2 => [
+          r * Math.cos((i * Math.PI) / 16),
+          r * Math.sin((i * Math.PI) / 16),
+        ]),
+      },
+    ]);
+    if (rocks.size >= 32) rocks.clear();
+    rocks.set(radius, model);
+  }
+  return model;
+}
 
 /** Only test obstacles that reach into the sweep. Station access matches EVA. */
 function obstacles(
@@ -162,6 +167,21 @@ function obstacles(
       continue;
     const model = evaModelFor(ctx.db, other.shipId);
     if (model) add(model, other);
+  }
+  // Known giant asteroid bounds are indexed by system. Keep the load
+  // outside a circumscribed polygon, without sampling ore or hidden caves.
+  for (const rock of ctx.db.giantAsteroid?.by_system.filter(pose.systemId) ??
+    []) {
+    if (Math.hypot(rock.x - pose.x, rock.y - pose.y) > reach + rock.radius)
+      continue;
+    add(rockModel(rock.radius), {
+      x: rock.x,
+      y: rock.y,
+      heading: 0,
+      vx: 0,
+      vy: 0,
+      omega: 0,
+    });
   }
   for (const host of ctx.db.stationPlanHost.by_system.filter(pose.systemId)) {
     if (!stationKnownTo(ctx.db, host, owner)) continue;
@@ -198,6 +218,42 @@ function destination(ctx: Context, b: ShipPrefabBinding, salvageId: string) {
   );
 }
 
+// A failed command rolls its transaction back. Memoize only the pure
+// geometric refusal, invalidating on any change to the sweep or its walls.
+const refused = new Map<
+  string,
+  { start: P2; end: P2; r: number; walls: Wall[] }
+>();
+function plan(salvageId: string, walls: Wall[], start: P2, end: P2, r: number) {
+  const old = refused.get(salvageId);
+  if (
+    old &&
+    old.r === r &&
+    old.start[0] === start[0] &&
+    old.start[1] === start[1] &&
+    old.end[0] === end[0] &&
+    old.end[1] === end[1] &&
+    walls.length === old.walls.length &&
+    walls.every(({ model, pose }, i) => {
+      const wall = old.walls[i];
+      return (
+        model === wall.model &&
+        pose.x === wall.pose.x &&
+        pose.y === wall.pose.y &&
+        pose.heading === wall.pose.heading
+      );
+    })
+  )
+    return;
+  const path = routeAround(walls, start, end, r);
+  if (!path) {
+    if (refused.size >= 16) refused.clear();
+    refused.set(salvageId, { start, end, r, walls });
+  }
+  return path;
+}
+
+const closedWay = "Open the inner door to the receiving crate.";
 export function startIntake(
   ctx: Context,
   job: Job,
@@ -208,8 +264,17 @@ export function startIntake(
   droneSpeed?: number,
 ) {
   const { shipId, salvageId, mountId, characterId } = job;
-  if (unavailable(ctx, shipId)) return;
-  const entry = destination(ctx, b, salvageId)?.entry;
+  if (unavailable(ctx, shipId)) return "Ship unavailable for salvage";
+  const target = destination(ctx, b, salvageId);
+  const entry = target?.entry;
+  const lock =
+    target && logicDeviceState(ctx.db, b, target.chamber.controllerId);
+  if (
+    lock?.kind === "airlock-controller" &&
+    lock.phase === "pressurised" &&
+    target?.way.some((d) => logicDoorOpen(ctx.db, b, d.id) === false)
+  )
+    return closedWay;
   const start = worldToShip(pose, [pile.x, pile.y]),
     r = clearance();
   const end: P2 = entry
@@ -226,9 +291,12 @@ export function startIntake(
   );
   // A roof intake lifts above the roof before it crosses the ship outline.
   if (entry)
-    walls.unshift({ model: b.eva, pose: { ...pose, x: 0, y: 0, heading: 0 } });
-  const way = routeAround(walls, start, end, r);
-  if (!way) return;
+    walls.unshift({
+      model: evaModelFor(ctx.db, shipId) ?? b.eva,
+      pose: { ...pose, x: 0, y: 0, heading: 0 },
+    });
+  const way = plan(salvageId, walls, start, end, r);
+  if (!way) return "No clear path to the hold";
   const h = entry
     ? height()
     : Math.max(0, ...b.eva.hull.map((part) => part.roofM)) + r;
@@ -278,6 +346,7 @@ export function dropIntake(ctx: Context, salvageId: string) {
 function unsafe(ctx: Context, shipId: string, chamber: LogicChamber) {
   for (const c of ctx.db.character.by_ship.filter(shipId)) {
     if (
+      c.connected &&
       inChamber(chamber, [c.localX, c.localY]) &&
       !ctx.db.evaBody.characterId.find(c.id) &&
       !isDead(ctx, c.id) &&
@@ -509,7 +578,16 @@ export function advanceIntake(
     )
       return wait("Waiting for the previous load.");
     if (lock.phase === "pressurised") {
+      // A manual return takes priority over every load, including one
+      // waiting on the tick the inner door opens. No timer writes needed.
+      const restored = logicChangedAt(ctx.db, b, controllerId);
+      if (restored && now < restored + micros(crewDelay()))
+        return wait("Waiting for the crew to leave the hold.");
       if (!ctx.db.salvageDoor.key.find(key)) {
+        const target = destination(ctx, b, route.salvageId);
+        if (target?.entry.id !== doorId) return "drop";
+        if (target.way.some((d) => logicDoorOpen(ctx.db, b, d.id) === false))
+          return wait(closedWay);
         ctx.db.salvageDoor.insert({
           shipId,
           key,

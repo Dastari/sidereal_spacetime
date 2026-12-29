@@ -83,6 +83,7 @@ import {
 } from "./lifecycle";
 import { createRoll, forgetRoll } from "./item-rolls";
 import { bindPickedUp, holdsBoundItem, requireBoundMove } from "./item-binding";
+import { mayAboard } from "./ship-crew-access";
 import { spaceObserver, visibleShipIds } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
@@ -374,7 +375,19 @@ function projectSalvage(
   const beam =
     !route || seen ? ctx.db.shipSalvageBeam?.salvageId.find(row.id) : undefined;
   let pullPath = seen ? route.path : "";
-  if (seen && !ctx.db.ship.id.find(route.shipId)?.owner.isEqual(actor.owner)) {
+  if (
+    seen &&
+    !ctx.db.ship.id.find(route.shipId)?.owner.isEqual(actor.owner) &&
+    !(
+      actor.shipId === route.shipId &&
+      mayAboard(
+        { db: ctx.db, sender: actor.owner },
+        actor.id,
+        route.shipId,
+        "cargo",
+      )
+    )
+  ) {
     // Exterior observers see the handover, never the grid position of the receiving crate.
     const path = JSON.parse(pullPath);
     if (path.phase === "inside") {

@@ -1,3 +1,5 @@
+import { applyShipJumpDriveConfig } from "./jump-drive";
+import { evaBodyModel } from "@sidereal/sim/structure/skin";
 import { expect, test } from "vitest";
 import { withEconomyFactors } from "@sidereal/content/economy-factors";
 import { SHIP_PLANS, WREN_PLAN } from "@sidereal/content/prefabs";
@@ -13,6 +15,7 @@ import {
 import * as world from "./index";
 import { createWorldTestContext } from "./module-test-harness";
 import { saveCharacter } from "./character-place";
+import { saveShipMotion } from "./ship-place";
 import { shipMotionOf } from "./ship-motion";
 import { SHIP_PLAN_PINS } from "./prefab-ship-pins";
 import { addCargoCrate } from "./grid-storage-test-fixture";
@@ -22,65 +25,161 @@ import {
   logicDoorOpen,
   shipPrefabBinding,
   stepShipLogic,
+  signalShipLogic,
 } from "./ship-logic";
-import { stepSalvageDoors } from "./salvage-intake";
+import { stepSalvageDoors, intakePosition } from "./salvage-intake";
 import { stepShipSalvageBeams } from "./ship-salvage-beam";
 
-test("every current grid has an interlocked intake and a tow clears intervening hulls", () => {
-  const catalog = defaultPrefabComponentCatalog();
-  for (const doc of [...SHIP_PLANS, WREN_PLAN]) {
-    const eva = prefabEvaModel(doc, catalog),
-      logic = shipLogicModel(doc, catalog);
-    for (const grid of prefabCargoGrids(doc)) {
-      const choice = receivingDoor(
-        doc,
-        eva,
-        logic,
-        [grid.rect[0], grid.rect[1]],
-        catalog,
-      );
-      expect(choice, doc.id).toBeDefined();
-      if (doc.id === "fed.l.bastion-plan")
-        expect(choice?.entry.id).toBe("hold-outer");
+test(
+  "every current grid has an interlocked intake and a tow clears intervening hulls",
+  { timeout: 60000 },
+  () => {
+    const catalog = defaultPrefabComponentCatalog();
+    const failures: string[] = [];
+    for (const doc of [...SHIP_PLANS, WREN_PLAN]) {
+      const eva = prefabEvaModel(doc, catalog),
+        logic = shipLogicModel(doc, catalog);
+      for (const grid of prefabCargoGrids(doc)) {
+        const choice = receivingDoor(
+          doc,
+          eva,
+          logic,
+          [grid.rect[0], grid.rect[1]],
+          catalog,
+        );
+        expect(choice, doc.id).toBeDefined();
+        const model = evaBodyModel(doc, catalog);
+        const walls = [
+          { model, pose: { x: 0, y: 0, heading: 0, vx: 0, vy: 0, omega: 0 } },
+        ];
+        const { hatch, normal } = choice!.entry;
+        const end: [number, number] = [
+          hatch[0] + 2.6 * normal[0],
+          hatch[1] + 2.6 * normal[1],
+        ];
+        for (const d of [Math.max(50, model.radiusM + 5), 200])
+          for (let a = 0; a < 360; a += 5) {
+            const rad = (a * Math.PI) / 180;
+            const path = routeAround(
+              walls,
+              [d * Math.cos(rad), d * Math.sin(rad)],
+              end,
+              1.6,
+            );
+            if (
+              !path ||
+              path.slice(1).some((b, i) => blocked(walls, path[i], b, 1.6))
+            )
+              failures.push(
+                doc.id + " " + choice!.entry.id + " " + d + "m " + a,
+              );
+          }
+        if (doc.id === "fed.l.bastion-plan")
+          expect(choice?.entry.id).toBe("hold-outer");
+      }
     }
-  }
-  const hull = evaSolids([
-    {
-      id: "box",
-      outer: [
-        [-5, -5],
-        [5, -5],
-        [5, 5],
-        [-5, 5],
-      ],
-    },
-  ]);
-  const walls = [0, 20, 40].map((x) => ({
-    model: hull,
-    pose: { x, y: 0, heading: x / 30, vx: 0, vy: 0, omega: 0 },
-  }));
-  const path = routeAround(walls, [-12, 0], [50, 0], 1.6)!;
-  expect(path.length).toBeGreaterThan(2);
-  for (let i = 1; i < path.length; i++)
-    expect(blocked(walls, path[i - 1], path[i], 1.5)).toBe(false);
-  expect(routeAround(walls, [-12, 0], [40, 0], 1.6)).toBeUndefined();
-});
+    expect(failures.slice(0, 10), String(failures.length)).toEqual([]);
+    const hull = evaSolids([
+      {
+        id: "box",
+        outer: [
+          [-5, -5],
+          [5, -5],
+          [5, 5],
+          [-5, 5],
+        ],
+      },
+    ]);
+    const walls = [0, 20, 40].map((x) => ({
+      model: hull,
+      pose: { x, y: 0, heading: x / 30, vx: 0, vy: 0, omega: 0 },
+    }));
+    const alone = routeAround(walls.slice(0, 1), [-12, 0], [12, 0], 1.6);
+    const crowd = Array.from({ length: 40 }, (_, i) => ({
+      model: hull,
+      pose: { ...walls[0].pose, x: i - 20, y: 15 },
+    }));
+    expect(routeAround([walls[0], ...crowd], [-12, 0], [12, 0], 1.6)).toEqual(
+      alone,
+    );
+    const path = routeAround(walls, [-12, 0], [50, 0], 1.6)!;
+    expect(path.length).toBeGreaterThan(2);
+    for (let i = 1; i < path.length; i++)
+      expect(blocked(walls, path[i - 1], path[i], 1.5)).toBe(false);
+    expect(routeAround(walls, [-12, 0], [40, 0], 1.6)).toBeUndefined();
+  },
+);
 
-test.each(["hold", "control", "interrupted"])(
-  "Bastion protects the crew and accounts for a load (%s)",
+test.each([
+  "hold",
+  "control",
+  "helm",
+  "jump",
+  "docked",
+  "pad",
+  "destroyed",
+  "power",
+  "sale",
+  "two beams",
+])(
+  "Collection protects the crew and accounts for a load (%s)",
   { timeout: 60000 },
   (delivery) => {
     const w = createWorldTestContext(),
       { harness } = w,
       { db } = harness;
     w.configureStarterPrefab(
-      SHIP_PLAN_PINS.find((p) => p.prefabId === "fed.l.bastion-plan")!,
+      SHIP_PLAN_PINS.find(
+        (p) =>
+          p.prefabId ===
+          (delivery === "two beams"
+            ? "fed.l.albatross-plan"
+            : "fed.l.bastion-plan"),
+      )!,
     );
     const alice = w.connectDevPlayer("tractor-test"),
       { shipId, characterId } = w.enterPlayer(alice, "Alice");
     const bob = w.connectDevPlayer("tractor-guest"),
       guest = w.enterPlayer(bob, "Bob");
     w.stepWorldTicks(2);
+    if (delivery === "hold") {
+      const at = db.shipWorldMotion.shipId.find(shipId)!;
+      db.shipWorldMotion.shipId.update({
+        ...db.shipWorldMotion.shipId.find(guest.shipId)!,
+        x: at.x + 30,
+        y: at.y + 30,
+      });
+      harness.withReducerTx(alice.auth, (ctx) =>
+        world.grantShipPassenger(ctx, {
+          shipId,
+          granteeId: guest.characterId,
+          expectedInstanceRevision:
+            ctx.db.constructionInstance.id.find(shipId)!.revision,
+          expectedFlightRevision:
+            ctx.db.constructionFlightBinding.shipId.find(shipId)!.revision,
+          durationSeconds: 3600,
+          operationId: "tow-invite",
+        }),
+      );
+      const grant = [
+        ...db.constructionPassengerGrant.by_grantee.filter(bob.identity),
+      ][0]!;
+      const place = db.constructionLocation.characterId.find(
+        guest.characterId,
+      )!;
+      harness.withReducerTx(bob.auth, (ctx) =>
+        world.boardShipPassenger(ctx, {
+          grantId: grant.id,
+          expectedGrantRevision: grant.revision,
+          expectedVisitId: place.visitId,
+          expectedLocationRevision: place.revision,
+          expectedAdmissionRevision: ctx.db.worldAdmission.characterId.find(
+            guest.characterId,
+          )!.revision,
+          operationId: "tow-board",
+        }),
+      );
+    }
     const seat = db.station.shipId.find(shipId)!;
     harness.withReducerTx(alice.auth, (ctx) => {
       world.claimInputControl(ctx, {});
@@ -106,21 +205,23 @@ test.each(["hold", "control", "interrupted"])(
       db.inventoryContainer.id.delete(id);
     }
     addCargoCrate(db, shipId, "tractor-crate");
-    db.shipCargoContainer.id.update({
-      ...db.shipCargoContainer.id.find("tractor-crate")!,
-      x: delivery === "control" ? 12 : 10,
-      y: delivery === "control" ? -2 : -9,
-      baseZM: delivery === "control" ? 1 : 0,
-    });
+    if (delivery !== "two beams")
+      db.shipCargoContainer.id.update({
+        ...db.shipCargoContainer.id.find("tractor-crate")!,
+        x: delivery === "control" ? 12 : 10,
+        y: delivery === "control" ? -2 : -9,
+        baseZM: delivery === "control" ? 1 : 0,
+      });
     const binding = shipPrefabBinding(db, shipId)!;
     const door = () => logicDoorOpen(db, binding, "hold-outer");
     const lock = () => logicDeviceState(db, binding, "hold-controller");
-    const guestAt = (x: number) =>
+    const guestAt = (x: number, connected = true) =>
       harness.withReducerTx(bob.auth, (ctx) =>
         saveCharacter(ctx, {
           ...ctx.db.character.id.find(guest.characterId)!,
           shipId,
           localX: x,
+          connected,
           localY: -9,
         }),
       );
@@ -136,7 +237,7 @@ test.each(["hold", "control", "interrupted"])(
       { "setting:salvage-route:enabled": { price: 2 } },
       () => {
         const pose = shipMotionOf(db, shipId)!;
-        const [x, y] = shipToWorld(pose, [-60, 0]);
+        const [x, y] = shipToWorld(pose, [-47, 17]);
         harness.withReducerTx(alice.auth, (ctx) => {
           layScrap(
             ctx,
@@ -154,10 +255,84 @@ test.each(["hold", "control", "interrupted"])(
           );
         });
         const salvageId = [...db.salvageContainer.iter()].at(-1)!.id;
+        if (delivery === "helm") {
+          // Refuse the same blocked pickup twice, then allow it as soon as
+          // the other hull moves. A refusal must not leave a claim behind.
+          const other = db.shipWorldMotion.shipId.find(guest.shipId)!;
+          db.shipWorldMotion.shipId.update({
+            ...other,
+            systemId: pose.systemId,
+            x,
+            y,
+          });
+          for (let attempt = 0; attempt < 2; attempt++)
+            expect(() =>
+              harness.withReducerTx(alice.auth, (ctx) =>
+                world.collectSalvage(ctx, { shipId, salvageId }),
+              ),
+            ).toThrow("No clear path");
+          db.shipWorldMotion.shipId.update(other);
+        }
+        if (delivery === "control") {
+          const d = binding.logic!.doors.find((d) => d.doorId === "d-hold")!;
+          const command = (value: string) =>
+            harness.withReducerTx(alice.auth, (ctx) =>
+              signalShipLogic(ctx, shipId, d.deviceId, "command", value),
+            );
+          command("close");
+          expect(() =>
+            harness.withReducerTx(alice.auth, (ctx) =>
+              world.collectSalvage(ctx, { shipId, salvageId }),
+            ),
+          ).toThrow("Open the inner door");
+          expect(lock()).toMatchObject({ phase: "pressurised" });
+          command("open");
+        }
         harness.withReducerTx(alice.auth, (ctx) =>
           world.collectSalvage(ctx, { shipId, salvageId }),
         );
         const route = () => db.salvageIntake.salvageId.find(salvageId);
+        if (delivery === "two beams") {
+          harness.withReducerTx(alice.auth, (ctx) => {
+            layScrap(
+              ctx,
+              {
+                sourceId: "other",
+                systemId: pose.systemId,
+                x: x - 20,
+                y,
+                sourceName: "Scrap",
+                theme: "",
+                debris: "hull:400",
+              },
+              { "iron-ingot": 1 },
+              24,
+            );
+            world.collectSalvage(ctx, {
+              shipId,
+              salvageId: [...ctx.db.salvageContainer.iter()].find(
+                (p) => p.sourceId === "other",
+              )!.id,
+            });
+          });
+          expect([...db.shipSalvageBeam.by_ship.filter(shipId)]).toHaveLength(
+            2,
+          );
+          for (let i = 0; i < 16 && [...db.salvageIntake.iter()].length; i++) {
+            step(1);
+            const inside = [...db.salvageIntake.iter()].filter(
+              (r) => JSON.parse(r.path).phase === "inside",
+            );
+            expect(inside.length).toBeLessThanOrEqual(1);
+          }
+          expect(
+            [...db.inventoryItem.by_container.filter("tractor-crate")].reduce(
+              (n, r) => n + r.quantity,
+              0,
+            ),
+          ).toBe(3);
+          return;
+        }
         expect(route()?.doorId).toBe("hold-outer");
         expect(JSON.parse(route()!.path).points[1].s).toBe(0.8);
         const peek = () =>
@@ -165,10 +340,105 @@ test.each(["hold", "control", "interrupted"])(
             ...world.visibleSalvageContainers(harness.viewContext(alice.auth)),
           ].find((r) => r.id === salvageId);
         expect(peek()?.pullPath).toBe(route()?.path);
-        if (delivery === "interrupted") {
+        if (delivery !== "hold" && delivery !== "control") {
           const st = db.station.shipId.find(shipId)!;
-          db.station.id.update({ ...st, occupantId: undefined });
-          step(1);
+          switch (delivery) {
+            case "helm":
+              db.station.id.update({ ...st, occupantId: undefined });
+              break;
+            case "jump": {
+              const drive = harness.withReducerTx(
+                w.operatorAuth,
+                (ctx) =>
+                  applyShipJumpDriveConfig(ctx, { shipId, installed: true })
+                    .after!,
+              );
+              db.shipJumpDrive.shipId.update({ ...drive, phase: "transit" });
+              break;
+            }
+            case "docked":
+              db.shipDockingLink.insert({
+                id: "link",
+                collarAKey: "a",
+                collarBKey: "b",
+                entryAId: "lock-outer",
+                entryBId: "lock-outer",
+                systemId: pose.systemId,
+                requestedBy: alice.identity,
+                requestedByCharacterId: characterId,
+                sealPressurized: true,
+                revision: 1n,
+                createdMicros: 0n,
+                updatedMicros: 0n,
+                shipAId: shipId,
+                shipBId: guest.shipId,
+                state: "docked",
+              });
+              break;
+            case "pad":
+              db.stationBerthClaim.insert({
+                shipId,
+                stationId: "port",
+                berthKey: "port/pad",
+                berthId: "pad",
+                wantedBerthId: "pad",
+                entryId: "",
+                characterId,
+                collarM: 0,
+                shiftM: 0,
+                fromX: 0,
+                fromY: 0,
+                fromVx: 0,
+                fromVy: 0,
+                fromHeading: 0,
+                fromOmega: 0,
+                toX: 0,
+                toY: 0,
+                toHeading: 0,
+                moveSeconds: 0,
+                collarOut: false,
+                doorOpened: false,
+                queuedMicros: 0n,
+                phaseMicros: 0n,
+                expiresMicros: 0n,
+                revision: 1n,
+                kind: "bay",
+                phase: "docked",
+              });
+              break;
+            case "destroyed":
+              for (const m of binding.doc.mounts.filter((m) =>
+                m.component.startsWith("reactor."),
+              ))
+                db.shipComponentDamage.insert({
+                  id: shipId + "|mount:" + m.id,
+                  shipId,
+                  objectId: "mount:" + m.id,
+                  componentId: m.component,
+                  catalog: "test",
+                  vitalMicros: 0n,
+                  maxHp: 100,
+                  performance: 0,
+                  revision: 1n,
+                  updatedMicros: 0n,
+                  state: "destroyed",
+                  hp: 0,
+                });
+              expect(
+                [...db.shipComponentDamage.by_ship.filter(shipId)].length,
+              ).toBeGreaterThan(0);
+              break;
+            case "power":
+              db.shipPowerState.shipId.delete(shipId);
+              break;
+            case "sale":
+              db.ship.id.update({
+                ...db.ship.id.find(shipId)!,
+                owner: bob.identity,
+              });
+              break;
+          }
+          harness.withReducerTx(w.operatorAuth, stepShipSalvageBeams);
           expect(route()).toBeNull();
           expect(peek()?.pulledBy).toBe("");
           expect(door()).toBe(false);
@@ -177,6 +447,26 @@ test.each(["hold", "control", "interrupted"])(
           ]).toHaveLength(0);
           return;
         }
+        const moving = {
+          ...pose,
+          x: pose.x + 2,
+          y: pose.y - 1,
+          heading: pose.heading + 0.75,
+          vx: 2,
+          vy: -1,
+          omega: 0.75,
+        };
+        harness.withReducerTx(alice.auth, (ctx) =>
+          saveShipMotion(ctx.db, moving),
+        );
+        step(0.5);
+        expect(
+          intakePosition(
+            route()!,
+            moving,
+            harness.clock.now().microsSinceUnixEpoch,
+          ),
+        ).toEqual(shipToWorld(moving, [-47, 17]));
         guestAt(6);
         step(6);
         expect(door()).toBe(false);
@@ -187,15 +477,52 @@ test.each(["hold", "control", "interrupted"])(
         guestAt(6);
         step(4);
         expect(door()).toBe(false);
-        guestAt(0);
+        // A disconnected visitor is safe. Give the crew three seconds
+        // to leave after the interrupted cycle refills the chamber.
+        guestAt(6, false);
         step(4);
+        expect(lock()).toMatchObject({ phase: "pressurised" });
+        step(3);
         step(4);
         expect(door()).toBe(true);
+        if (delivery === "hold") {
+          harness.withReducerTx(alice.auth, (ctx) =>
+            signalShipLogic(ctx, shipId, "hold-controller", "open_inner"),
+          );
+          step(4);
+          step(2.9);
+          expect(lock()).toMatchObject({ phase: "pressurised", inner: "open" });
+          expect(route()?.notice).toContain("crew");
+          step(0.1);
+          step(4);
+          expect(door()).toBe(true);
+        }
         expect(JSON.parse(route()!.path).phase).toBe("hold");
         step(0.75);
         expect(JSON.parse(route()!.path).phase).toBe("hold");
         step(0.05);
         expect(JSON.parse(route()!.path).phase).toBe("inside");
+        if (delivery === "hold") {
+          guestAt(0);
+
+          const watch = () =>
+            [
+              ...world.visibleSalvageContainers(harness.viewContext(bob.auth)),
+            ].find((r) => r.id === salvageId)?.pullPath;
+          expect(JSON.parse(watch()!).points).toHaveLength(3);
+          db.shipInventoryGrant.insert({
+            id: "g",
+            shipId,
+            owner: alice.identity,
+            granteeId: guest.characterId,
+            granteeOwner: bob.identity,
+            capability: "inventory.transfer",
+            revoked: false,
+            revision: 1n,
+            expiresMicros: 2n ** 62n,
+          });
+          expect(watch()).toEqual(route()?.path);
+        }
         if (delivery === "hold")
           expect(JSON.parse(route()!.path).points.at(-1)).toMatchObject({
             x: 8.75,
@@ -224,6 +551,14 @@ test.each(["hold", "control", "interrupted"])(
             0,
           ),
         ).toBe(2);
+        if (delivery === "hold") {
+          const crate = db.shipCargoContainer.id.find("tractor-crate")!;
+          db.shipCargoContainer.id.update({ ...crate, y: -10 });
+          step(0.1);
+          step(4);
+          expect(door()).toBe(true);
+          db.shipCargoContainer.id.update(crate);
+        }
         step(0.1);
         step(4);
         expect(door()).toBe(false);
