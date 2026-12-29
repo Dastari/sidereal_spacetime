@@ -222,6 +222,16 @@ export function createStudyCrewOutfit(
   const wanted = new Map<string, string>();
   const generations = new Map<string, number>();
   const active = new Map<string, Attachment>();
+  const prewarmCancels = new Map<string, () => void>();
+  const PREWARM_WAIT_FRAMES = 20;
+  const PREWARM_WAIT_MS = 500;
+  const cancelSlotPrewarm = (slot: string) => {
+    const cancel = prewarmCancels.get(slot);
+    if (cancel) {
+      prewarmCancels.delete(slot);
+      cancel();
+    }
+  };
   const rests = ["hair.1", "hair.2"].map((name) => {
     const joint = crew.joints.get(name);
     return {
@@ -325,6 +335,7 @@ export function createStudyCrewOutfit(
     wanted.set(slot, key);
     const generation = (generations.get(slot) ?? 0) + 1;
     generations.set(slot, generation);
+    cancelSlotPrewarm(slot);
     leaving.delete(slot);
     if (!file || !request) {
       if (covering && active.has(slot) && /^(hair|facial)$/.test(slot)) {
@@ -393,15 +404,32 @@ export function createStudyCrewOutfit(
           options.onChange?.();
           for (const mesh of meshes) mesh.isReady(true);
           prewarm.enqueueShadowCasters(meshes, "eva");
-          for (let wait = 0; wait < 20; wait++) {
+          const deadline = performance.now() + PREWARM_WAIT_MS;
+          for (let wait = 0; wait < PREWARM_WAIT_FRAMES; wait++) {
             const mainReady = prewarm.ensureMeshReady(meshes, "eva");
             const shadowsSettled = prewarm.pendingForTag("eva").total === 0;
-            if (mainReady && shadowsSettled) break;
-            await framePassed(scene);
+            const remainingMs = deadline - performance.now();
+            if ((mainReady && shadowsSettled) || remainingMs <= 0) break;
+            await new Promise<void>((resolve) => {
+              let done = false;
+              const finish = () => {
+                if (done) return;
+                done = true;
+                clearTimeout(timer);
+                if (prewarmCancels.get(slot) === finish) {
+                  prewarmCancels.delete(slot);
+                }
+                resolve();
+              };
+              const timer = setTimeout(finish, remainingMs);
+              prewarmCancels.set(slot, finish);
+              void framePassed(scene).then(finish);
+            });
             if (disposed || generations.get(slot) !== generation) {
               unattach();
               return;
             }
+            if (performance.now() >= deadline) break;
           }
           for (let i = 0; i < meshes.length; i++) {
             meshes[i]!.setEnabled(enabled[i]!);
@@ -852,6 +880,8 @@ export function createStudyCrewOutfit(
     dispose() {
       if (disposed) return;
       disposed = true;
+      for (const cancel of [...prewarmCancels.values()]) cancel();
+      prewarmCancels.clear();
       faceGeneration++;
       scene.onBeforeRenderObservable.remove(observer);
       scene.onAfterAnimationsObservable.remove(hairObserver);

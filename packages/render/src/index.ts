@@ -3252,7 +3252,8 @@ async function buildWorld(
     worldPipelinePrewarm.pendingForTag("ship-bank").total +
     worldPipelinePrewarm.pendingForTag("eva").total +
     worldPipelinePrewarm.pendingForTag("planet-arrival").total +
-    worldPipelinePrewarm.pendingForTag("scene").total;
+    worldPipelinePrewarm.pendingForTag("scene").total +
+    (prepareEva && state.interior ? 1 : 0);
   const entryGate = createEntryGate({
     scene,
     unready: () => {
@@ -3261,15 +3262,24 @@ async function buildWorld(
         parts.push(options.station ? "station" : "vessel");
       }
       if (crewOutfit?.pending) parts.push("crew");
-      if (prepareEva && state.interior) parts.push("suit");
       if (!stationsEntryReady) {
         parts.push("station exterior");
       }
       if (
         !worldPipelinePrewarm.supported ||
         !worldPipelinePrewarm.snapshot().prewarmEnabled
-      )
+      ) {
+        const enteredAt = entryGate.enteredAt();
+        if (
+          prepareEva &&
+          state.interior &&
+          (enteredAt === undefined ||
+            performance.now() - enteredAt < NEXT_VIEW_COVER_MS)
+        ) {
+          parts.push("suit");
+        }
         return [...new Set(parts)];
+      }
       const first = worldPipelinePrewarm.pendingForTag("first-view");
       if (first.total > 0) return [...new Set([...parts, ...first.names])];
       const pendingAA = antialiasing.snapshot().pending;
@@ -3286,20 +3296,30 @@ async function buildWorld(
           nextViewPendingCount(),
           NEXT_VIEW_COVER_MS,
         )
-      )
+      ) {
+        if (prepareEva && state.interior) parts.push("suit");
         return [...new Set([...parts, "next-view pipelines"])];
+      }
       return [...new Set(parts)];
     },
     extraReady: (nowMs) => {
       if (!viewReadyForEntry()) return false;
       if (crewOutfit?.pending) return false;
       if (!stationsEntryReady) return false;
-      if (!(!prepareEva || !state.interior)) return false;
       if (
         !worldPipelinePrewarm.supported ||
         !worldPipelinePrewarm.snapshot().prewarmEnabled
-      )
+      ) {
+        const enteredAt = entryGate.enteredAt();
+        if (
+          prepareEva &&
+          state.interior &&
+          (enteredAt === undefined || nowMs - enteredAt < NEXT_VIEW_COVER_MS)
+        ) {
+          return false;
+        }
         return true;
+      }
       return entryGate.latch.canOpen({
         nowMs,
         pendingAA: antialiasing.snapshot().pending,

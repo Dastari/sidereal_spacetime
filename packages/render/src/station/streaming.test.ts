@@ -990,3 +990,41 @@ it("enqueues a newly finished station exterior for WebGPU pipeline prewarm befor
     engine.dispose();
   }
 });
+
+it("bounds the WebGPU arrival pipeline wait by 1.5 s at low frame rate", async () => {
+  const { scene, engine } = setup();
+  const camera = new FreeCamera("c", new Vector3(0, 200, 0), scene);
+  const pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 };
+  let now = 1000;
+  const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => now);
+  const { createWebGPUPipelinePrewarm } =
+    await import("../webgpu-pipeline-prewarm");
+  const prewarm = createWebGPUPipelinePrewarm(scene);
+  Object.defineProperty(prewarm, "supported", { value: true });
+  prewarm.enqueue = vi.fn(() => 1);
+  prewarm.enqueueShadowCasters = vi.fn(() => 1);
+  prewarm.ensureMeshReady = vi.fn(() => false);
+  const exterior = createStationExteriors(scene, { fadeInMs: 600 });
+  try {
+    for (let i = 0; i < 64; i++) {
+      now += 10;
+      exterior.update([pose], pose, undefined, camera, 720);
+      if (exterior.root(pose.id) && !exterior.assembling(pose.id)) break;
+    }
+    const root = exterior.root(pose.id)!;
+    expect(root.isEnabled(false)).toBe(false);
+    // Advance wall clock by 1.6 s across only 2 frames (simulating ~1 fps):
+    // must reveal via the 1.5 s time bound instead of waiting 90 frames.
+    now += 800;
+    exterior.update([pose], pose, undefined, camera, 720);
+    expect(root.isEnabled(false)).toBe(false);
+    now += 800;
+    exterior.update([pose], pose, undefined, camera, 720);
+    expect(root.isEnabled(false)).toBe(true);
+  } finally {
+    nowSpy.mockRestore();
+    prewarm.dispose();
+    exterior.dispose();
+    engine.dispose();
+  }
+});

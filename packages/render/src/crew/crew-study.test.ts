@@ -1427,6 +1427,73 @@ describe("immutable provisional crew study", () => {
       engine.dispose();
     }
   });
+
+  it("clears WebGPU prewarm wait and pending on rapid double clothes change, hidden tab (no frames), and dispose", async () => {
+    const { scene, engine, crew } = await load();
+    engine.getDeltaTime = () => 16;
+    scene.useConstantAnimationDeltaTime = true;
+    const { createWebGPUPipelinePrewarm } =
+      await import("../webgpu-pipeline-prewarm");
+    const prewarm = createWebGPUPipelinePrewarm(scene);
+    Object.defineProperty(prewarm, "supported", { value: true });
+    prewarm.enqueueShadowCasters = vi.fn(() => 1);
+    prewarm.ensureMeshReady = vi.fn(() => false);
+    prewarm.pendingForTag = vi.fn(() => ({
+      queued: 1,
+      inFlight: 0,
+      total: 1,
+      names: ["part"],
+    }));
+    const outfit = createStudyCrewOutfit(scene, crew, {
+      face: false,
+      load: (url) =>
+        SceneLoader.LoadAssetContainerAsync(
+          "",
+          urlBytes(url),
+          scene,
+          undefined,
+          ".glb",
+        ),
+    });
+    try {
+      outfit.apply({
+        hairStyle: "none",
+        equippedComponents: { helmet: "wardrobe-suit-helmet" },
+      });
+      await settle(outfit);
+      expect(outfit.armour.helmet).toBe("headwear.eva_helmet");
+      // Enter play (frameId > 0), then stop rendering (simulates hidden tab: no framePassed).
+      scene.render();
+
+      // 1. Rapid double clothes change while prewarming never stalls pending or leaves old part forever.
+      outfit.apply({
+        hairStyle: "none",
+        equippedComponents: { helmet: "crew-marine-helmet" },
+      });
+      await new Promise((r) => setTimeout(r, 20));
+      outfit.apply({
+        hairStyle: "none",
+        equippedComponents: { helmet: "crew-engineer-helmet" },
+      });
+      // 2. Hidden tab (no scene.render calls): wall-clock bound completes the swap and clears pending to 0.
+      await vi.waitFor(() => expect(outfit.pending).toBe(0), { timeout: 2500 });
+      expect(outfit.armour.helmet).toBe("headwear.hardhat_lamp");
+
+      // 3. Death / dispose while waiting cancels immediately without hanging pending.
+      outfit.apply({
+        hairStyle: "none",
+        equippedComponents: { helmet: "wardrobe-suit-helmet" },
+      });
+      await new Promise((r) => setTimeout(r, 20));
+      outfit.dispose();
+      await vi.waitFor(() => expect(outfit.pending).toBe(0), { timeout: 500 });
+    } finally {
+      prewarm.dispose();
+      outfit.dispose();
+      scene.dispose();
+      engine.dispose();
+    }
+  });
 });
 
 it("resolves every explicit study hairstyle unchanged for either body, mode and state, while invalid ids fail", () => {

@@ -549,3 +549,60 @@ it("never re-arms first-frame loading during live play place changes without a c
     }),
   ).toBe(false);
 });
+
+it("bounds interior suit preparation under the shared 2.5 s next-view limit and skips it outside", () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const scene = { isReady: () => true };
+  let prepareEva = true;
+  let interior = true;
+  const entry = createEntryGate({
+    scene,
+    patienceMs: 20_000,
+    unready: () => (prepareEva && interior ? ["suit"] : []),
+    extraReady: (nowMs) =>
+      entry.latch.canOpen({
+        nowMs,
+        pendingAA: false,
+        targetReady: true,
+        targetRevision: 1,
+        firstViewPending: 0,
+        nextViewPending: prepareEva && interior ? 1 : 0,
+        nextViewBudgetMs: 2500,
+      }),
+  });
+
+  entry.begin(1000);
+  entry.markEnqueued();
+  entry.latch.update({
+    pendingAA: false,
+    targetReady: true,
+    targetRevision: 1,
+    enqueued: true,
+    sceneReady: true,
+    firstViewPending: 0,
+  });
+
+  // Inside with slow/failing suit prep: waits while within 2.5 s next-view budget,
+  // then opens at +2500 ms without tripping the 20 s patience warning.
+  expect(entry.open(1000)).toBe(false);
+  expect(entry.open(3499)).toBe(false);
+  expect(entry.open(3500)).toBe(true);
+  expect(warn).not.toHaveBeenCalled();
+
+  // Outside (!interior): prepareEva does not hold the gate at all.
+  entry.rearm();
+  interior = false;
+  entry.begin(5000);
+  entry.markEnqueued();
+  entry.latch.update({
+    pendingAA: false,
+    targetReady: true,
+    targetRevision: 1,
+    enqueued: true,
+    sceneReady: true,
+    firstViewPending: 0,
+  });
+  expect(entry.open(5000)).toBe(true);
+  expect(warn).not.toHaveBeenCalled();
+  warn.mockRestore();
+});
