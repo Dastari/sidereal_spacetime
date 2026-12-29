@@ -3515,8 +3515,8 @@ export function createGameUI(
           open,
         ),
       );
-    } else if (!menu || (!narrow && h >= 500)) {
-      // On a small screen the menu covers the name, which would show through.
+    } else if (!ui.phone && (!menu || (!narrow && h >= 500))) {
+      // On a small screen the menu covers the name, which would show through, as any page of a phone does.
       const { vessel } = topHud;
       const zone =
         (state.autopilot && `Autopilot · ${state.autopilot}`) ??

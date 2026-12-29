@@ -561,7 +561,7 @@ export function createCharacterSheet(
     const view = parts
       ? parts.view
       : painting
-        ? paintViewport(r, controls)
+        ? paintViewport(r, controlHeight(ui))
         : {
             x: r.x + side,
             y: r.y,

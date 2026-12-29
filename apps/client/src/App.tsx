@@ -4247,10 +4247,7 @@ export default function App({
             icon: "users",
             seconds: 8,
             short: "Invitation · Rights aboard",
-            lines: [
-              roleOf(invitation.rights) +
-                " · Open Ship → Services → Rights aboard",
-            ],
+            lines: [roleOf(invitation.rights) + " · Open Ship → Rights aboard"],
           }
         : undefined) ??
       (seated && c && ready ? radioNotice(c.db) : undefined) ??
