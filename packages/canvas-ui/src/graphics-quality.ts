@@ -264,6 +264,7 @@ export function drawQuality(
   lights: LocalLightLimit,
   setLights?: (v: LocalLightLimit) => void,
   aa?: AntialiasingControls,
+  fixedSamples?: boolean,
 ) {
   const { value, change, pending, recommended, queued, cpu, gpu, fps } =
     controls;
@@ -411,7 +412,7 @@ export function drawQuality(
       );
     }
     if (group === "Resolution")
-      y += drawAntialiasingMenu(ui, { ...r, y }, aa, smoothing);
+      y += drawAntialiasingMenu(ui, { ...r, y }, aa, smoothing, fixedSamples);
   }
   return y - r.y;
 }
