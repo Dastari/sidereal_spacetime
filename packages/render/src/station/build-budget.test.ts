@@ -969,16 +969,16 @@ it("computes station shadows without compiling the plan, caps simultaneous uploa
 });
 
 it("holds readyForEntry until occupied hangar or open pad floor is built when local kit is delayed", async () => {
-  const doc = pinnedStationPlan(NELCYNDA_PLAN.id, NELCYNDA_PLAN.revision)!;
+  const doc = pinnedStationPlan(TUMBE_PLAN.id, TUMBE_PLAN.revision)!;
   const compiled = compileStation(doc.plan, doc.furnish);
   const basePieces = createStationPieces();
   const quick = buildExteriorQuickFar(compiled);
   const { near, far } = buildExteriorPacked(compiled, basePieces);
-  const berth = NELCYNDA_PLAN.berths.find((b) => b.id === "P1")!;
+  const berth = TUMBE_PLAN.berths.find((b) => b.id === "P1")!;
   const pose = {
     id: "dock-wait",
-    planId: NELCYNDA_PLAN.id,
-    planRevision: NELCYNDA_PLAN.revision,
+    planId: TUMBE_PLAN.id,
+    planRevision: TUMBE_PLAN.revision,
     x: 0,
     y: 0,
     heading: 0,
@@ -1062,7 +1062,7 @@ it("holds readyForEntry until occupied hangar or open pad floor is built when lo
 });
 
 it("fails fast on worker assetError without showing a partial station and rebuilds on askAgain", async () => {
-  const doc = pinnedStationPlan(NELCYNDA_PLAN.id, NELCYNDA_PLAN.revision)!;
+  const doc = pinnedStationPlan(TUMBE_PLAN.id, TUMBE_PLAN.revision)!;
   const compiled = compileStation(doc.plan, doc.furnish);
   const pieces = createStationPieces();
   const quick = buildExteriorQuickFar(compiled);
@@ -1094,8 +1094,8 @@ it("fails fast on worker assetError without showing a partial station and rebuil
   });
   const pose = {
     id: "asset-503",
-    planId: NELCYNDA_PLAN.id,
-    planRevision: NELCYNDA_PLAN.revision,
+    planId: TUMBE_PLAN.id,
+    planRevision: TUMBE_PLAN.revision,
     x: 0,
     y: 0,
     heading: 0,
