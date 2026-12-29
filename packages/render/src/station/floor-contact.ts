@@ -1,3 +1,4 @@
+import { WEAR_SIZE, type WearMap } from "@sidereal/content/surface-wear";
 import type { SurfaceMaterialId } from "@sidereal/content/surface-materials";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
 
@@ -72,4 +73,19 @@ export function stationSurface(
     : room?.kind === "bay"
       ? "casting"
       : "deckplate";
+}
+
+/** The blue channel of the drawn wear. Station metres project to mesh X/-Z.
+ * A feathered edge or a little dampness does not make standing water. */
+export function wetFloor(wear: WearMap | undefined, x: number, y: number) {
+  if (!wear) return false;
+  const u = Math.floor((x - wear.x) / wear.stepM),
+    v = Math.floor((-y - wear.z) / wear.stepM);
+  return (
+    u >= 0 &&
+    v >= 0 &&
+    u < WEAR_SIZE &&
+    v < WEAR_SIZE &&
+    wear.points[(v * WEAR_SIZE + u) * 4 + 2]! >= 128
+  );
 }

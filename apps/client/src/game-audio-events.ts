@@ -394,9 +394,11 @@ export function createWorldSound(audio: Audio = gameAudio) {
     running = false,
     landing = false,
     bare = false,
+    wet = false,
   ) {
     return {
       surface,
+      wet,
       object: bare ? "skin" : "rubber",
       running,
       kg: landing ? 55 : 6,
@@ -429,6 +431,14 @@ export function createWorldSound(audio: Audio = gameAudio) {
             contact: foot(
               surfaceAt(s, c.localX, c.localY, onStation.deckAt(c.elevation)),
               c.sprinting,
+              false,
+              false,
+              !!s.stationWays &&
+                onStation.wet(
+                  c.localX,
+                  c.localY,
+                  onStation.deckAt(c.elevation),
+                ),
             ),
             place,
             loud: c.sprinting ? 0.75 : 0.5 * (c.crouched ? CROUCHED_STEP : 1),
@@ -1257,6 +1267,13 @@ export function createWorldSound(audio: Audio = gameAudio) {
                 onStation.deckAt(item.elevationM ?? 0),
               ),
               object: "shell",
+              wet:
+                !!s.stationWays &&
+                onStation.wet(
+                  item.localX,
+                  item.localY,
+                  onStation.deckAt(item.elevationM ?? 0),
+                ),
               kg: dropped,
               speedMps: 3,
             },
@@ -1270,7 +1287,13 @@ export function createWorldSound(audio: Audio = gameAudio) {
           contact: foot(surfaceAt(s, over.fromX, over.fromY), over.quick),
         });
         play("land", 0.76, 0, vaultSeconds(over), 1, {
-          contact: foot(surfaceAt(s, over.toX, over.toY), false, true),
+          contact: foot(
+            surfaceAt(s, over.toX, over.toY),
+            false,
+            true,
+            false,
+            !!s.stationWays && onStation.wet(over.toX, over.toY),
+          ),
         });
       } else if (
         !s.vault &&
@@ -1510,6 +1533,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
                   false,
                   !!s.crewAppearance?.equippedComponents &&
                     !s.crewAppearance.equippedComponents.boots,
+                  !!s.stationWays && onStation.wet(s.localX, s.localY),
                 ),
           },
         );

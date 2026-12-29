@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { FACTORY_PROFILES, MACHINE_SIZES } from "@sidereal/content/factory";
 import { describe, expect, it, vi } from "vitest";
 import { createSoundscape, type SoundState } from "./game-sound";
@@ -1335,8 +1336,18 @@ it("covers every authored surface with both strengths and fits the phone cache",
   const { SURFACE_MATERIALS } =
     await import("@sidereal/content/surface-materials");
   const { materialSounds } = await import("./material-sound");
-  const { default: manifest } =
-    await import("../../../apps/client/public/audio/contacts/r001/bank.json");
+  const manifest: Record<
+    string,
+    { count: number; frames: number; channels: number }
+  > = JSON.parse(
+    readFileSync(
+      new URL(
+        "../../../apps/client/public/audio/contacts/r001/bank.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
   const { ctx, sound } = graph();
   const bank = materialSounds(ctx as unknown as BaseAudioContext, () => 0);
   for (const m of SURFACE_MATERIALS) {

@@ -1,3 +1,4 @@
+import { structureSurface } from "@sidereal/content/surface-parts";
 import type { SurfaceMaterialId } from "@sidereal/content/surface-materials";
 import { acousticPlan } from "./room-acoustics";
 /** Which way a sound comes to the player aboard a ship: its rooms and doors as the
@@ -48,13 +49,24 @@ export function shipSoundPlan({ documentJson, deckId, prefab }: ShipCabin) {
   const mounts = new Map<string, readonly [number, number]>();
   const floors: (ReturnType<typeof boxOf> & { surface: SurfaceMaterialId })[] =
     [];
-  const finish = {
-    plate: "steel",
-    tread: "deckplate",
-    carpet: "carpet",
-    tile: "ceramic",
-    grate: "grating",
-  } as const;
+  // A grate's frame is enamel, but it rings on the open bars. Smooth
+  // plate follows the same room rule as the ship material pass.
+  function finish(
+    room: ShipPrefabDocumentV1["rooms"][number],
+  ): SurfaceMaterialId {
+    switch (roomFinish(room).floor) {
+      case "plate":
+        return structureSurface("floor.plate", "deck", room.type);
+      case "tread":
+        return "deckplate";
+      case "carpet":
+        return "carpet";
+      case "grate":
+        return "grating";
+      case "tile":
+        return "ceramic";
+    }
+  }
   if (prefab) {
     const toShip = prefabToShipMetres(prefab.doc);
     for (const m of prefab.doc.mounts)
@@ -64,7 +76,7 @@ export function shipSoundPlan({ documentJson, deckId, prefab }: ShipCabin) {
       const [x0, y0, x1, y1] = room.rect;
       floors.push({
         ...boxOf(toShip([x0, y0]), toShip([x1, y1])),
-        surface: finish[roomFinish(room).floor],
+        surface: finish(room),
       });
     }
     for (const door of deriveInterior(prefab.doc, deck.order, prefab.catalog)
