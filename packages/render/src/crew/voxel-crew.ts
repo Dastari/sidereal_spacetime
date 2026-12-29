@@ -862,51 +862,144 @@ export async function createVoxelCrewVisual(
   const trimGait =
     stride &&
     skipCoveredGaitTracks(new URLSearchParams(globalThis.location?.search));
+  type ConstantChannel = {
+    index: number;
+    target: TransformNode;
+    prop: "position" | "rotationQuaternion";
+    value: Vector3 | Quaternion;
+  };
+  const constantChannelCache = new WeakMap<AnimationGroup, ConstantChannel[]>();
+  const constantChannelsOf = (group: AnimationGroup): ConstantChannel[] => {
+    let cached = constantChannelCache.get(group);
+    if (cached) return cached;
+    cached = [];
+    const tas = group.targetedAnimations;
+    for (let i = 1; i < tas.length; i++) {
+      const { target, animation } = tas[i]!;
+      const prop = animation.targetProperty;
+      if (prop !== "rotationQuaternion" && prop !== "position") continue;
+      if (!(target instanceof TransformNode)) continue;
+      const keys = animation.getKeys();
+      if (keys.length === 0) continue;
+      const first = keys[0]!.value;
+      if (!first) continue;
+      let constant = true;
+      if (prop === "rotationQuaternion") {
+        const fq = first as Quaternion;
+        for (let k = 1; k < keys.length; k++) {
+          const q = keys[k]!.value as Quaternion;
+          if (q.x !== fq.x || q.y !== fq.y || q.z !== fq.z || q.w !== fq.w) {
+            constant = false;
+            break;
+          }
+        }
+        if (constant)
+          cached.push({ index: i, target, prop, value: fq.clone() });
+      } else {
+        const fv = first as Vector3;
+        for (let k = 1; k < keys.length; k++) {
+          const v = keys[k]!.value as Vector3;
+          if (v.x !== fv.x || v.y !== fv.y || v.z !== fv.z) {
+            constant = false;
+            break;
+          }
+        }
+        if (constant)
+          cached.push({ index: i, target, prop, value: fv.clone() });
+      }
+    }
+    constantChannelCache.set(group, cached);
+    return cached;
+  };
   let covered: Track | undefined;
+  let coveredGait = false;
+  let coveredConstants: ConstantChannel[] | undefined;
+  const restoreCoveredConstants = () => {
+    if (!coveredConstants) return;
+    for (let i = 0; i < coveredConstants.length; i++) {
+      const ch = coveredConstants[i]!;
+      if (ch.prop === "rotationQuaternion") {
+        const v = ch.value as Quaternion;
+        const cur = ch.target.rotationQuaternion;
+        if (!cur) ch.target.rotationQuaternion = v.clone();
+        else if (
+          cur.x !== v.x ||
+          cur.y !== v.y ||
+          cur.z !== v.z ||
+          cur.w !== v.w
+        )
+          ch.target.rotationQuaternion = cur.copyFrom(v);
+      } else {
+        const v = ch.value as Vector3;
+        const cur = ch.target.position;
+        if (cur.x !== v.x || cur.y !== v.y || cur.z !== v.z)
+          cur.copyFrom(v);
+      }
+    }
+  };
   const sampleGait = (m: VoxelCrewMotion) => {
-    if (!gaitSet) return;
-    const settled =
+    const singleSettled =
       tracks.size === 1 &&
       blendElapsed >= blendDuration &&
-      layers &&
-      "full" in layers &&
-      !oneShot &&
-      (layers.full === "idle" ||
-        layers.full === "walk" ||
-        layers.full === "run");
-    const alone =
-      settled &&
-      onFoot(m) &&
       !operatorPose &&
-      !inUse(m) &&
-      !using?.sitting &&
-      !using?.rising &&
       !m.reducedMotion &&
       m.asideS === undefined
         ? tracks.get(lastKey)
         : undefined;
     const next =
-      alone?.weight === 1 && alone.group.isPlaying ? alone : undefined;
-    if (covered === next) return;
+      singleSettled?.weight === 1 && singleSettled.group.isPlaying
+        ? singleSettled
+        : undefined;
+    const wantGait =
+      !!trimGait &&
+      !!gaitSet &&
+      !!next &&
+      !!layers &&
+      "full" in layers &&
+      !oneShot &&
+      (layers.full === "idle" ||
+        layers.full === "walk" ||
+        layers.full === "run") &&
+      onFoot(m) &&
+      !inUse(m) &&
+      !using?.sitting &&
+      !using?.rising;
+    if (covered === next && coveredGait === wantGait) return;
     if (covered) covered.group.setWeightForAllAnimatables(covered.weight);
     covered = next;
+    coveredGait = wantGait;
+    coveredConstants = undefined;
     if (!next) return;
     const { animatables, targetedAnimations } = next.group;
+    if (animatables.length <= 1) return;
+    const master = animatables[0]!;
     // Babylon skips evaluation after two zero-weight samples. Synchronise
     // with the first channel so speed changes still land on the same frame
     // when the next blend brings back the full clip.
-    for (let i = 1; i < animatables.length; i++) {
-      const { target, animation } = targetedAnimations[i];
-      if (
-        animation.targetProperty !== "rotationQuaternion" ||
-        target === pelvisJoint ||
-        !gaitSet.joints.includes(target.name) ||
-        joints.get(target.name) !== target
-      )
-        continue;
-      const channel = animatables[i];
-      if (channel.syncRoot !== animatables[0]) channel.syncWith(animatables[0]);
-      channel.weight = 0;
+    if (wantGait && gaitSet) {
+      for (let i = 1; i < animatables.length; i++) {
+        const { target, animation } = targetedAnimations[i]!;
+        if (
+          animation.targetProperty !== "rotationQuaternion" ||
+          target === pelvisJoint ||
+          !gaitSet.joints.includes(target.name) ||
+          joints.get(target.name) !== target
+        )
+          continue;
+        const channel = animatables[i]!;
+        if (channel.syncRoot !== master) channel.syncWith(master);
+        channel.weight = 0;
+      }
+    }
+    const constants = constantChannelsOf(next.group);
+    if (constants.length > 0) {
+      coveredConstants = constants;
+      for (let i = 0; i < constants.length; i++) {
+        const channel = animatables[constants[i]!.index];
+        if (!channel || channel.weight === 0) continue;
+        if (channel.syncRoot !== master) channel.syncWith(master);
+        channel.weight = 0;
+      }
     }
   };
   const seatResetObserver = animationScene?.onBeforeAnimationsObservable.add(
@@ -976,6 +1069,7 @@ export async function createVoxelCrewVisual(
       return;
     }
     if (sleeping || culled || heldFrame || !root.isEnabled()) return;
+    if (trimGait) restoreCoveredConstants();
     posedOnce = true;
     const m = lastMotion;
     const rawS = scene.getEngine().getDeltaTime() / 1000;

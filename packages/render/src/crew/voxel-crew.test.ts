@@ -4,12 +4,16 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import type { VoxelCrewAction } from "@sidereal/content/crew-voxel-bundle";
 import { CREW_STUDY } from "@sidereal/content/crew-study";
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import { createVoxelCrewVisual } from "./voxel-crew";
+import {
+  createVoxelCrewVisual,
+  registerCrewCameraWatch,
+} from "./voxel-crew";
+import { solveTwoBone } from "./voxel-ik";
 import {
   selectVoxelCrewLayers,
   voxelCrewSpeedRatio,
@@ -275,4 +279,81 @@ it("uses relaxed idle and walk clips when a rifle rides the backpack", () => {
       { full: moving ? "walk" : "idle" },
     );
   }
+});
+
+describe("crew off-camera culling and zero-alloc IK", () => {
+  it("pauses off-frustum cullable crew, wakes on entry, and stays active for remote screen watchers", async () => {
+    const { engine, scene, crew } = await load();
+    const camera = new FreeCamera("cam", new Vector3(0, 3, -10), scene);
+    camera.setTarget(Vector3.Zero());
+    scene.activeCamera = camera;
+    crew.setCullable(true);
+    // In front of camera: active and posing
+    crew.root.position.set(0, 0, 0);
+    scene.render();
+    expect(crew.posePaused).toBe(false);
+    // Far behind camera: paused
+    crew.root.position.set(0, 0, -40);
+    scene.render();
+    expect(crew.posePaused).toBe(true);
+    // Watched by a remote security camera: wakes immediately
+    let watched = true;
+    const stopWatch = registerCrewCameraWatch(scene, () => watched);
+    scene.render();
+    expect(crew.posePaused).toBe(false);
+    // Remote camera turns away: pauses again
+    watched = false;
+    scene.render();
+    expect(crew.posePaused).toBe(true);
+    // Enters main camera view: wakes synchronously on the same frame
+    crew.root.position.set(0, 0, 0);
+    scene.render();
+    expect(crew.posePaused).toBe(false);
+    stopWatch();
+    crew.dispose();
+    scene.dispose();
+    engine.dispose();
+  });
+
+  it("solveTwoBone skips effector-error walk when computeError is false while writing identical joint rotations", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const makeRig = () => {
+      const root = new TransformNode("root", scene);
+      const upper = new TransformNode("upper", scene);
+      upper.parent = root;
+      upper.position.set(0, 1.2, 0);
+      const lower = new TransformNode("lower", scene);
+      lower.parent = upper;
+      lower.position.set(0, -0.35, 0);
+      const end = new TransformNode("end", scene);
+      end.parent = lower;
+      end.position.set(0, -0.35, 0);
+      const effector = new TransformNode("eff", scene);
+      effector.parent = end;
+      effector.position.set(0, -0.08, 0.02);
+      return { root, upper, lower, end, effector };
+    };
+    const target = Matrix.Compose(
+      Vector3.One(),
+      Quaternion.RotationYawPitchRoll(0.4, -0.25, 0.1),
+      new Vector3(0.25, 0.95, 0.3),
+    );
+    const a = makeRig();
+    const b = makeRig();
+    const errA = solveTwoBone(a, target, true, undefined, true);
+    const errB = solveTwoBone(b, target, true, undefined, false);
+    expect(errA).toBeLessThan(1e-3);
+    expect(errB).toBe(0);
+    for (const joint of ["upper", "lower", "end"] as const) {
+      const qa = a[joint].rotationQuaternion!;
+      const qb = b[joint].rotationQuaternion!;
+      expect(qb.x).toBeCloseTo(qa.x, 6);
+      expect(qb.y).toBeCloseTo(qa.y, 6);
+      expect(qb.z).toBeCloseTo(qa.z, 6);
+      expect(qb.w).toBeCloseTo(qa.w, 6);
+    }
+    scene.dispose();
+    engine.dispose();
+  });
 });

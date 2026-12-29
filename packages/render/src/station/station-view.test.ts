@@ -876,3 +876,34 @@ it("shows a whole deck to a camera that belongs to nobody, room by room", () => 
   view.dispose();
   engine.dispose();
 });
+
+it("culls off-frustum open rooms from active mesh candidates and restores them when in view", () => {
+  const { engine, scene, root } = setup();
+  const camera = new FreeCamera("cam", new Vector3(134, 15, -110), scene);
+  camera.setTarget(new Vector3(134, 0, -90));
+  scene.activeCamera = camera;
+  const view = createStationView(scene, root, KEYSTONE);
+  view.update({
+    deck: 2,
+    player: [134, 90],
+    toCamera: [0, -1],
+    people: [{ deck: 2, x: 134, y: 90 }],
+    dt: Infinity,
+  });
+  scene.render();
+  const visibleCount = scene.getActiveMeshCandidates().length;
+  expect(visibleCount).toBeGreaterThan(0);
+  // Point camera far away in the opposite direction so all open rooms leave the frustum
+  camera.position.set(134, 15, 200);
+  camera.setTarget(new Vector3(134, 15, 400));
+  scene.render();
+  const culledCount = scene.getActiveMeshCandidates().length;
+  expect(culledCount).toBeLessThan(visibleCount);
+  // Look back at the room: candidates return immediately
+  camera.position.set(134, 15, -110);
+  camera.setTarget(new Vector3(134, 0, -90));
+  scene.render();
+  expect(scene.getActiveMeshCandidates().length).toBe(visibleCount);
+  view.dispose();
+  engine.dispose();
+});

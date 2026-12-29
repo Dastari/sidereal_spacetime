@@ -60,3 +60,16 @@ test("a failing screen dims twice on weak mains without repainting the walls", (
   ).toBe(true);
   engine.dispose();
 });
+
+test("station solid, clear and shade materials opt into static-material resting", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const { solid, clear, shade } = createStationMaterials(scene, KEYSTONE_PLAN);
+  for (const material of [solid, clear, shade]) {
+    expect(
+      (material.metadata as Record<string, unknown> | undefined)?.rests,
+      material.name,
+    ).toBe(true);
+  }
+  engine.dispose();
+});

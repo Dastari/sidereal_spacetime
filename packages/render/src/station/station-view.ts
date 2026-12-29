@@ -247,12 +247,57 @@ export function createStationView(
   /** Open rooms whose padded 3D bounds lie completely outside the current camera frustum. */
   const ROOM_CULL_PAD_XZ_M = 2.0;
   const ROOM_CULL_PAD_Y_M = 2.0;
-  const culledRoomNodes = new Set<TransformNode>();
+  const CULLED_ROOM = Symbol("station-culled-room");
+  type TaggedRoomNode = TransformNode & { [CULLED_ROOM]?: boolean };
+  const culledRoomNodes: TaggedRoomNode[] = [];
   const roomCullCandidates = { data: [] as AbstractMesh[], length: 0 };
   let disposed = false;
+  let candidatesInstalled = false;
+  let previousCandidates: Scene["getActiveMeshCandidates"] | undefined;
+  const filterRoomCandidates: Scene["getActiveMeshCandidates"] = function () {
+    const upstream = previousCandidates!.call(scene);
+    if (disposed || culledRoomNodes.length === 0) return upstream;
+    let outLen = 0;
+    const src = upstream.data;
+    const dst = roomCullCandidates.data;
+    for (let i = 0; i < upstream.length; i++) {
+      const mesh = src[i]!;
+      let skipped = false;
+      for (
+        let p = mesh.parent as TaggedRoomNode | null;
+        p && p !== parent;
+        p = p.parent as TaggedRoomNode | null
+      ) {
+        if (p[CULLED_ROOM]) {
+          skipped = true;
+          break;
+        }
+      }
+      if (
+        skipped &&
+        (mesh.alwaysSelectAsActiveMesh ||
+          ((mesh as Mesh).instances?.length ?? 0) > 0)
+      ) {
+        skipped = false;
+      }
+      if (!skipped) dst[outLen++] = mesh;
+    }
+    roomCullCandidates.length = outLen;
+    dst.length = outLen;
+    return roomCullCandidates;
+  };
   const refreshRoomFrustumCulling = () => {
-    culledRoomNodes.clear();
+    for (let i = 0; i < culledRoomNodes.length; i++)
+      culledRoomNodes[i]![CULLED_ROOM] = false;
+    culledRoomNodes.length = 0;
     if (disposed || !parent.isEnabled() || visible.size === 0) return;
+    // Install lazily on first active-mesh evaluation so we wrap *after*
+    // createDrawMeshCandidates and only scan the ~130 drawable candidates.
+    if (!candidatesInstalled) {
+      candidatesInstalled = true;
+      previousCandidates = scene.getActiveMeshCandidates;
+      scene.getActiveMeshCandidates = filterRoomCandidates;
+    }
     syncFrozenParentWorld();
     const skipClip = scene.skipFrustumClipping;
     const planes = scene.frustumPlanes;
@@ -317,52 +362,21 @@ export function createStationView(
         }
       }
       if (outside) {
-        culledRoomNodes.add(view.node);
+        const roomNode = view.node as TaggedRoomNode;
+        roomNode[CULLED_ROOM] = true;
+        culledRoomNodes.push(roomNode);
         const kids = view.node.getChildTransformNodes(true);
-        for (let k = 0; k < kids.length; k++) culledRoomNodes.add(kids[k]!);
+        for (let k = 0; k < kids.length; k++) {
+          const kid = kids[k] as TaggedRoomNode;
+          kid[CULLED_ROOM] = true;
+          culledRoomNodes.push(kid);
+        }
       }
     }
   };
   const roomCullObserver = scene.onBeforeActiveMeshesEvaluationObservable.add(
     refreshRoomFrustumCulling,
   );
-  const previousCandidates = scene.getActiveMeshCandidates;
-  const filterRoomCandidates: Scene["getActiveMeshCandidates"] = function () {
-    const upstream = previousCandidates.call(scene);
-    if (disposed || culledRoomNodes.size === 0) return upstream;
-    let outLen = 0;
-    const src = upstream.data;
-    const dst = roomCullCandidates.data;
-    for (let i = 0; i < upstream.length; i++) {
-      const mesh = src[i]!;
-      let skipped = false;
-      const directParent = mesh.parent;
-      if (directParent && directParent !== parent) {
-        if (culledRoomNodes.has(directParent as TransformNode)) {
-          skipped = true;
-        } else {
-          for (let p = directParent.parent; p && p !== parent; p = p.parent) {
-            if (culledRoomNodes.has(p as TransformNode)) {
-              skipped = true;
-              break;
-            }
-          }
-        }
-        if (
-          skipped &&
-          (mesh.alwaysSelectAsActiveMesh ||
-            ((mesh as Mesh).instances?.length ?? 0) > 0)
-        ) {
-          skipped = false;
-        }
-      }
-      if (!skipped) dst[outLen++] = mesh;
-    }
-    roomCullCandidates.length = outLen;
-    dst.length = outLen;
-    return roomCullCandidates;
-  };
-  scene.getActiveMeshCandidates = filterRoomCandidates;
   /** Those in view, and `visible` with those that are still going. */
   let inView: ReadonlySet<string> = new Set(),
     visible: ReadonlySet<string> = new Set();
@@ -1385,9 +1399,14 @@ export function createStationView(
     dispose() {
       disposed = true;
       scene.onBeforeActiveMeshesEvaluationObservable.remove(roomCullObserver);
-      if (scene.getActiveMeshCandidates === filterRoomCandidates)
+      if (
+        previousCandidates &&
+        scene.getActiveMeshCandidates === filterRoomCandidates
+      )
         scene.getActiveMeshCandidates = previousCandidates;
-      culledRoomNodes.clear();
+      for (let i = 0; i < culledRoomNodes.length; i++)
+        culledRoomNodes[i]![CULLED_ROOM] = false;
+      culledRoomNodes.length = 0;
       roomCullCandidates.data.length = roomCullCandidates.length = 0;
       parkedRoomMeshes.clear();
       parent.onEnabledStateChangedObservable.remove(parking);
