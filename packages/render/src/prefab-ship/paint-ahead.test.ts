@@ -8,7 +8,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { moldedLightRig } from "../molded-plastic";
 import { paintAhead } from "./paint-ahead";
 
-test("a triangle stands in for the torn hull and the pieces of a whole ship, once for each paint", () => {
+test("a triangle stands in for the torn hull and the pieces of a whole ship, once for each paint", async () => {
   const engine = new NullEngine(),
     scene = new Scene(engine),
     hull = CreateBox("hull", {}, scene);
@@ -59,6 +59,19 @@ test("a triangle stands in for the torn hull and the pieces of a whole ship, onc
   next.ask(wears);
   next.step();
   expect(asked).toHaveLength(5);
+
+  // The paint of the shared surfaces does not wait for its turn.
+  ready = false;
+  hull.material = new PBRMaterial("surface", scene);
+  void next.askNow(wears);
+  expect(stands()).toHaveLength(3);
+  scene.onAfterRenderObservable.notifyObservers(scene);
+  await Promise.resolve();
+  expect(stands()).toHaveLength(3);
+  ready = true;
+  scene.onAfterRenderObservable.notifyObservers(scene);
+  await Promise.resolve();
+  expect(stands()).toHaveLength(0);
   spy.mockRestore();
   engine.dispose();
 });

@@ -10,6 +10,7 @@ import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
 import { canAppear } from "../appear-fade";
+import { framePassed } from "../mesh-readiness";
 import { moldedLightRig } from "../molded-plastic";
 import { shaderBudget } from "../shader-budget";
 import {
@@ -101,9 +102,15 @@ function markChecked(
 export function paintAhead(scene: Scene) {
   const waiting: Wears[] = [],
     budget = shaderBudget(scene);
-  let head = 0;
-  let now: { stand: Mesh; from: Mesh; copied: boolean } | undefined,
-    pictures = 0;
+  interface Stand {
+    stand: Mesh;
+    from: Mesh;
+    copied: boolean;
+  }
+  let head = 0,
+    now: Stand | undefined,
+    pictures = 0,
+    early: Stand[] = [];
   const end = () => {
     now?.stand.dispose(false, false);
     now = undefined;
@@ -189,6 +196,18 @@ export function paintAhead(scene: Scene) {
         waiting.push(w);
       }
     },
+    /** For the few shaders of the shared surfaces (#2969): all at once, while the loading screen stands before the
+     * ship. It waits for them like for every other mesh of the scene. */
+    async askNow(wears: readonly Wears[]) {
+      for (const one of wears) {
+        const made = standIn(one);
+        if (made && !isUp(made)) early.push(made);
+      }
+      while (early.length) {
+        await framePassed(scene);
+        early = early.filter((made) => !isUp(made));
+      }
+    },
     /** Call in each picture. `urgent` bypasses background pauses once a ship is actually damaged. */
     step(urgent = false) {
       if (!now && head >= waiting.length) return;
@@ -217,6 +236,8 @@ export function paintAhead(scene: Scene) {
     dispose() {
       waiting.length = 0;
       head = 0;
+      for (const { stand } of early) stand.dispose(false, false);
+      early = [];
       end();
     },
   };
@@ -230,13 +251,21 @@ export function paintAhead(scene: Scene) {
       head = 0;
     }
     if (!now) return;
-    const { stand, from, copied } = now;
-    if (from.isDisposed()) return end();
+    if (isReady(now) || ++pictures > MOST_PICTURES) end();
+  }
+  /** Then it has done its work. */
+  function isUp(made: Stand) {
+    if (!isReady(made)) return false;
+    made.stand.dispose(false, false);
+    return true;
+  }
+  function isReady({ stand, from, copied }: Stand) {
+    if (from.isDisposed()) return true;
     // What is torn and what flies off stands in the light of the rig. The rig counts each mesh that it
     // lights, and this one only has to look like one of them.
     for (const light of moldedLightRig(scene).globalLights)
       if (light.isEnabled() && !stand.lightSources.includes(light))
         stand.lightSources.push(light);
-    if (stand.isReady(true, copied) || ++pictures > MOST_PICTURES) end();
+    return stand.isReady(true, copied);
   }
 }

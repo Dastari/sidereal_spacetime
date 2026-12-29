@@ -1,3 +1,4 @@
+import { clearSurfaceDamage } from "./surface-damage";
 import { SHOP_TERMS } from "@sidereal/content/shop-economy";
 import { updatePart } from "./ship-parts-kept";
 import { SHIELD_SECTORS } from "@sidereal/sim/combat-damage";
@@ -412,6 +413,7 @@ export function restoreHull(ctx: Context, shipId: string, rig: Layout) {
   const { db } = ctx;
   const damage = [...db.shipComponentDamage.by_ship.filter(shipId)];
   const voxels = [...db.shipVoxelDamage.by_ship.filter(shipId)];
+  clearSurfaceDamage(db, shipId);
   for (const row of damage) db.shipComponentDamage.id.delete(row.id);
   for (const row of voxels) db.shipVoxelDamage.id.delete(row.id);
   if (voxels.length) {

@@ -227,3 +227,50 @@ it("takes the station right here with one press", () => {
   f.click("phone-strip");
   expect(select).toHaveBeenCalledExactlyOnceWith("space:station:k");
 });
+
+it.each([320, 360, 390])(
+  "keeps grid coverage separate from capacitor charge at %i px",
+  (width) => {
+    const f = kitFixture(width, 700),
+      words: string[] = [];
+    f.ui.ctx.fillText = (text: string) => void words.push(text);
+    const grid = {
+      generationW: 100000,
+      demandW: 244000,
+      brownout: false,
+      capacitors: { percent: 95, direction: -1 },
+    };
+    const p: Play = {
+      ui: f.ui,
+      controls: createPlayerControls(),
+      state: {
+        ...states["target-station"]!,
+        seated: true,
+        shipHud: {
+          ...states["target-station"]!.shipHud!,
+          grid,
+          shields: [
+            { sector: 0, chargeHp: 55, capacityHp: 100, powered: true },
+          ],
+          propellant: { remainingL: 1, capacityL: 10 },
+        },
+      },
+      actions: {} as Play["actions"],
+      menu: vi.fn(),
+      map: vi.fn(),
+      quests: { open: vi.fn(), ready: 0 },
+      say: () => false,
+    };
+    f.ui.draw = () => helm(p);
+    f.paint();
+    expect(f.ui.hits.some((hit) => hit.id === "quests")).toBe(width >= 360);
+    expect(words).toEqual(
+      expect.arrayContaining(["41%", "95%↓", "55%", "10%"]),
+    );
+    words.length = 0;
+    grid.demandW = 50000;
+    grid.capacitors = { percent: 15, direction: 1 };
+    f.paint();
+    expect(words).toEqual(expect.arrayContaining(["100%", "Low", "15%↑"]));
+  },
+);

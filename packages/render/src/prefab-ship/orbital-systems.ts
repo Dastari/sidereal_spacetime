@@ -2,7 +2,7 @@ import { shieldReadings, type ShieldBank } from "../shield-motion";
 import type { MachineSignals } from "../machine-state";
 import { shipCovers } from "../machine-damage";
 import { surfaceOf } from "../surface/open-surfaces";
-import { offLamps } from "./off-lamps";
+import { offLamps, drivesItsLamps, restsWithPart } from "./off-lamps";
 import { pressureLights } from "./pressure-light";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -119,17 +119,7 @@ export function shipSystems(
     if (m instanceof StandardMaterial && m.metadata?.orbitalPool)
       pools.set(m, m.alpha);
     if (!mesh.metadata?.authoredStudy || !(m instanceof PBRMaterial)) continue;
-    // The lamps of engines and guns follow the state of their own machine.
-    if (
-      mesh.metadata?.sensorLamp ||
-      mesh.metadata?.driveSource ||
-      mesh.metadata?.gunLamp ||
-      mesh.metadata?.shieldLamp ||
-      mesh.metadata?.instrumentLamp ||
-      mesh.metadata?.chargeLamp
-    )
-      continue;
-    if (/^(emit_[abcgw]|scr_|SR_tex_bridge_scr)/.test(m.name)) {
+    if (restsWithPart(mesh)) {
       discrete.push(mesh);
       emitters.set(m, {
         intensity: m.emissiveIntensity,
@@ -143,7 +133,9 @@ export function shipSystems(
       // shipSystems unfreezes them before mutating on actual transitions.
       continue;
     }
-    if (!/^(core|alarm|trace|ion)(\.|$)/.test(m.name)) continue;
+    // The lamps of engines and guns follow the state of their own machine.
+    if (drivesItsLamps(mesh) || !/^(core|alarm|trace|ion)(\.|$)/.test(m.name))
+      continue;
     // The static batching pass may otherwise freeze a continuously animated emitter.
     m.metadata = { ...m.metadata, mutableMaterial: true };
   }

@@ -1,3 +1,4 @@
+import type { ObserveGap } from "@sidereal/render/diagnostics";
 import { jumpProfile } from "./jump-profile";
 import type { Scene } from "@babylonjs/core/scene";
 import {
@@ -48,6 +49,33 @@ export function createFrameReport() {
   let status = "";
   let generation = 0;
   let jump: ReturnType<typeof jumpProfile> | undefined;
+  // The admin report and F3 can overlap. Install one SDK observer until
+  // both have stopped, so that restoring one never leaves a stale wrapper.
+  let gap: Parameters<ObserveGap>[0] | undefined;
+  let stopRows: (() => void) | undefined;
+  function listen(connection: DbConnection) {
+    stopRows ??= observeRowWork(
+      connection,
+      getSharedWorldBinding(connection)?.store,
+      (rows, ms, storeMs, updates) => {
+        if (remaining) {
+          current.rows += rows;
+          current.netMs += ms;
+          current.storesMs += storeMs;
+          current.storeUpdates += updates;
+        }
+        gap?.({ gapRows: rows, gapNetMs: ms, gapStoresMs: storeMs });
+      },
+      (...args) => {
+        if (remaining) jump?.rows(...args);
+      },
+    );
+  }
+  function unlisten() {
+    if (gap || remaining) return;
+    stopRows?.();
+    stopRows = undefined;
+  }
   function reset() {
     generation++;
     detach?.();
@@ -56,6 +84,7 @@ export function createFrameReport() {
     pending = undefined;
     remaining = 0;
     status = "";
+    unlisten();
   }
   async function copy(json: string) {
     const id = generation;
@@ -77,9 +106,23 @@ export function createFrameReport() {
   return {
     reset,
     get active() {
-      return remaining > 0;
+      return remaining > 0 || !!gap;
+    },
+    observe(connection: DbConnection): ObserveGap {
+      return (add) => {
+        gap = add;
+        listen(connection);
+        return () => {
+          if (gap === add) gap = undefined;
+          unlisten();
+        };
+      };
+    },
+    get gap() {
+      return gap;
     },
     app(ms: number) {
+      gap?.({ gapAppMs: ms });
       current.appMs += ms;
       current.appRenders++;
     },
@@ -119,21 +162,11 @@ export function createFrameReport() {
       let last: number | undefined,
         previous: InterfaceWork | undefined,
         gpuCount = 0;
-      const stopRows = observeRowWork(
-        connection,
-        getSharedWorldBinding(connection)?.store,
-        (rows, ms, storeMs, updates) => {
-          current.rows += rows;
-          current.netMs += ms;
-          current.storesMs += storeMs;
-          current.storeUpdates += updates;
-        },
-        jump?.rows,
-      );
+      listen(connection);
       const disposed = scene.onDisposeObservable.add(reset);
       document.addEventListener("visibilitychange", reset);
       detach = () => {
-        stopRows();
+        unlisten();
         jump?.dispose();
         frameWork.delete(scene);
         scene.onDisposeObservable.remove(disposed);

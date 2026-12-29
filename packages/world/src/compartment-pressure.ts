@@ -1,3 +1,4 @@
+import { openGaps } from "./surface-damage-tables";
 /**
  * Server-authoritative prefab compartment atmosphere pressure (#187).
  *
@@ -361,6 +362,12 @@ export function openAirLinks(
   breachLinks: readonly CompartmentAirLink[],
 ): CompartmentAirLink[] {
   const links: CompartmentAirLink[] = [...geo.openEdges, ...breachLinks];
+  for (const g of openGaps(db, binding.shipId))
+    links.push({
+      a: g.roomA,
+      b: g.roomB,
+      widthM: Math.hypot(g.ax - g.bx, g.ay - g.by),
+    });
   if (geo.interiorDoors.length === 0) return links;
 
   const constructionDoors = new Map<string, boolean>();

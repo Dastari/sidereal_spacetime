@@ -320,10 +320,22 @@ export function stationBeamModel(
     segments: [
       ...deck.walls
         .filter(({ kind }) => kind !== "rail")
-        .map(({ id, a, b }) => segment(id, a, b)),
+        .map(({ id, a, b, glass }) =>
+          glass
+            ? { ...segment(id, a, b), kind: "glass" as const }
+            : segment(id, a, b),
+        ),
       ...deck.openings
         .filter((o) => !stationOpeningOpen(o, passages))
-        .map(({ id, a, b }) => segment(id, a, b)),
+        .map(({ id, a, b, kind }) =>
+          kind === "window"
+            ? {
+                ...segment(id, a, b),
+                kind: "glass" as const,
+                brokenWindow: passages.doors.has(id),
+              }
+            : segment(id, a, b),
+        ),
     ],
     objects: deck.blockers
       .filter(({ heightM }) => heightM > fromM)

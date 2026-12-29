@@ -1,3 +1,4 @@
+import { cleanMarks } from "./surface-damage";
 import { RECOVERY } from "@sidereal/content/recycling";
 /**
  * Scrap that is shot off a ship (#981): a small share of the material of what was destroyed lies in
@@ -119,6 +120,11 @@ export function noteHullRepair(
   if (!binding) return false;
   const [cx, cy] = voxelToMetresCenter(coord);
   const piece = hullPiece(binding.doc, [cx, cy]);
+  cleanMarks(
+    ctx.db,
+    shipId,
+    (m) => m.kind === "hull" && hullPiece(binding.doc, [m.x, m.y]) === piece,
+  );
   const key = keyOf(shipId, piece);
   const row = ctx.db.shipPieceShed.key.find(key);
   if (!row) return false;

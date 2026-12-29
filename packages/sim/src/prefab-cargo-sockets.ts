@@ -43,7 +43,7 @@ import { prefabShipObjects } from "./prefab-deck-objects";
 /** The place for a canister at a tank of the ship: a storage like any other piece. */
 export const FUEL_TANK_PLACE = "fuel-tank.canister";
 export const QUANTUM_TANK_PLACE = "quantum-tank.canister";
-const canisterPlaceOf = (componentId: string | null) =>
+export const canisterPlaceOf = (componentId: string | null) =>
   componentId?.startsWith("fuel-tank.")
     ? FUEL_TANK_PLACE
     : componentId && isQuantumTankPart(componentId)
