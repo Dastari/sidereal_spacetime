@@ -21,7 +21,11 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import "../gltf2-loader";
-import { assetSha256 } from "../asset-digest";
+import {
+  allOrDispose,
+  assetSha256,
+  isVerifiedImmutableAsset,
+} from "../asset-digest";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { MultiMaterial } from "@babylonjs/core/Materials/multiMaterial";
@@ -214,6 +218,63 @@ async function readAuthoredGlbAsync(
   return parseAuthoredGlbStructure(bytes);
 }
 
+const documentImageDigests = new WeakMap<
+  AuthoredGlbDocument,
+  Map<number, string>
+>();
+const materialIdentityDigests = new Map<string, string>();
+const MAX_MATERIAL_IDENTITY_DIGESTS = 4096;
+
+export async function precomputeDocumentImageDigests(
+  document: AuthoredGlbDocument,
+): Promise<void> {
+  const { json, binary } = document;
+  if (!Array.isArray(json.images) || !json.images.length) return;
+  if (!Array.isArray(json.bufferViews)) return;
+  const tasks: Promise<readonly [number, string] | undefined>[] = [];
+  for (let i = 0; i < json.images.length; i++) {
+    const rawImage = json.images[i];
+    if (!rawImage || typeof rawImage !== "object" || Array.isArray(rawImage))
+      continue;
+    const image = rawImage as JsonObject;
+    if (
+      image.uri !== undefined ||
+      typeof image.mimeType !== "string" ||
+      !Number.isInteger(image.bufferView)
+    )
+      continue;
+    const bvIndex = image.bufferView as number;
+    const rawRange = json.bufferViews[bvIndex];
+    if (!rawRange || typeof rawRange !== "object" || Array.isArray(rawRange))
+      continue;
+    const range = rawRange as JsonObject;
+    const start = range.byteOffset === undefined ? 0 : range.byteOffset;
+    const length = range.byteLength;
+    if (
+      range.buffer !== 0 ||
+      !Number.isInteger(start) ||
+      (start as number) < 0 ||
+      !Number.isInteger(length) ||
+      (length as number) < 0 ||
+      (start as number) + (length as number) > binary.length
+    )
+      continue;
+    const slice = binary.subarray(
+      start as number,
+      (start as number) + (length as number),
+    );
+    tasks.push(assetSha256(slice).then((hex) => [i, hex] as const));
+  }
+  if (!tasks.length) return;
+  const entries = await Promise.all(tasks);
+  let cache = documentImageDigests.get(document);
+  if (!cache) {
+    cache = new Map();
+    documentImageDigests.set(document, cache);
+  }
+  for (const entry of entries) if (entry) cache.set(entry[0], entry[1]);
+}
+
 export function authoredMaterialIdentity(
   document: AuthoredGlbDocument,
   definition: JsonObject,
@@ -226,7 +287,8 @@ export function authoredMaterialIdentity(
     const record = object(value);
     if (key.endsWith("Texture") && record.index !== undefined) {
       const texture = object(array(json.textures)[integer(record.index)]);
-      const image = object(array(json.images)[integer(texture.source)]);
+      const imageIndex = integer(texture.source);
+      const image = object(array(json.images)[imageIndex]);
       if (image.uri !== undefined || typeof image.mimeType !== "string")
         throw Error("External authored image unsupported");
       const range = object(array(json.bufferViews)[integer(image.bufferView)]);
@@ -235,6 +297,16 @@ export function authoredMaterialIdentity(
         length = integer(range.byteLength);
       if (integer(range.buffer) !== 0 || start + length > binary.length)
         throw Error("Invalid embedded authored image range");
+      let imageCache = documentImageDigests.get(document);
+      let imageHash = imageCache?.get(imageIndex);
+      if (!imageHash) {
+        imageHash = bytesToHex(sha256(binary.subarray(start, start + length)));
+        if (!imageCache) {
+          imageCache = new Map();
+          documentImageDigests.set(document, imageCache);
+        }
+        imageCache.set(imageIndex, imageHash);
+      }
       const sampler =
         texture.sampler === undefined
           ? null
@@ -253,7 +325,7 @@ export function authoredMaterialIdentity(
         sampler,
         image: {
           mimeType: image.mimeType,
-          sha256: bytesToHex(sha256(binary.subarray(start, start + length))),
+          sha256: imageHash,
         },
       };
     }
@@ -261,27 +333,32 @@ export function authoredMaterialIdentity(
       Object.entries(record).map(([k, v]) => [k, expand(v, k)]),
     );
   };
-  return bytesToHex(
-    sha256(
-      new TextEncoder().encode(
-        canonical({
-          // Fold Blender duplicate suffixes only. Semantic base names still
-          // distinguish theme slots and legacy halo policy. Every original
-          // label survives in AuthoredRange; all shading inputs remain exact.
-          definition: expand({
-            ...definition,
-            name:
-              typeof definition.name === "string"
-                ? definition.name.replace(/\.\d{3,}$/, "")
-                : definition.name,
-          }),
-          family,
-          finishPolicy: "shared-molded-v1",
-          emissionPolicy: "min-source-strength-1",
-        }),
-      ),
-    ),
-  );
+  const key = canonical({
+    // Fold Blender duplicate suffixes only. Semantic base names still
+    // distinguish theme slots and legacy halo policy. Every original
+    // label survives in AuthoredRange; all shading inputs remain exact.
+    definition: expand({
+      ...definition,
+      name:
+        typeof definition.name === "string"
+          ? definition.name.replace(/\.\d{3,}$/, "")
+          : definition.name,
+    }),
+    family,
+    finishPolicy: "shared-molded-v1",
+    emissionPolicy: "min-source-strength-1",
+  });
+  let digest = materialIdentityDigests.get(key);
+  if (!digest) {
+    digest = bytesToHex(sha256(new TextEncoder().encode(key)));
+    if (materialIdentityDigests.size >= MAX_MATERIAL_IDENTITY_DIGESTS) {
+      materialIdentityDigests.delete(
+        materialIdentityDigests.keys().next().value!,
+      );
+    }
+    materialIdentityDigests.set(key, digest);
+  }
+  return digest;
 }
 
 function materialFamily(
@@ -356,6 +433,7 @@ interface AuthoredSource {
     indexStart: number;
   }[];
   identities: Map<JsonObject, Map<SurfaceFamily, string>>;
+  aliasedIdentities: Map<string, string>;
 }
 
 // T1 has a single blue socket and octagonal crystal. Partition its glass
@@ -408,6 +486,9 @@ async function fetchAndVerifyAuthoredPiece(
   fetchPiece: (piece: AuthoredPieceInput) => Promise<Uint8Array>,
 ): Promise<VerifiedAuthoredPiece> {
   const raw = await fetchPiece(piece);
+  if (isVerifiedImmutableAsset(raw, piece.sha256)) {
+    return { bytes: raw, document: parseAuthoredGlbStructure(raw) };
+  }
   const bytes = Uint8Array.from(raw);
   const document = await readAuthoredGlbAsync(bytes, piece.sha256);
   return { bytes, document };
@@ -429,9 +510,17 @@ async function importAuthoredSource(
       throw Error("Ambiguous authored material name inside one pinned GLB");
     definitions.set(def.name, def);
   }
-  const container = await LoadAssetContainerAsync(bytes, scene, {
-    pluginExtension: ".glb",
-  });
+  const [container] = await allOrDispose([
+    {
+      promise: LoadAssetContainerAsync(bytes, scene, {
+        pluginExtension: ".glb",
+      }),
+      dispose: (value) => value.dispose(),
+    },
+    {
+      promise: precomputeDocumentImageDigests(document),
+    },
+  ]);
   try {
     if (scene.isDisposed) throw Error("Authored study load cancelled");
     const primitives: AuthoredSource["primitives"] = [];
@@ -465,6 +554,7 @@ async function importAuthoredSource(
       definitions,
       primitives,
       identities: new Map(),
+      aliasedIdentities: new Map(),
     };
   } catch (error) {
     container.dispose();
@@ -507,7 +597,21 @@ function sourceMaterialIdentity(
   source: AuthoredSource,
   definition: JsonObject,
   family: SurfaceFamily,
+  alias?: string | false,
 ) {
+  if (alias) {
+    const cacheKey = `${String(definition.name ?? "")}\0${alias}\0${family}`;
+    let identity = source.aliasedIdentities.get(cacheKey);
+    if (!identity) {
+      identity = authoredMaterialIdentity(
+        source.document,
+        { ...definition, name: alias, extras: { sr_family: family } },
+        family,
+      );
+      source.aliasedIdentities.set(cacheKey, identity);
+    }
+    return identity;
+  }
   let families = source.identities.get(definition);
   if (!families) source.identities.set(definition, (families = new Map()));
   let identity = families.get(family);
@@ -758,13 +862,7 @@ export async function loadAuthoredStudy(
           plainSurface(original) &&
           original.name.replace(/_\d+$/, "");
         const sourceKey = canonical([
-          alias
-            ? authoredMaterialIdentity(
-                source.document,
-                { ...definition, name: alias, extras: { sr_family: family } },
-                family,
-              )
-            : sourceMaterialIdentity(source, definition, family),
+          sourceMaterialIdentity(source, definition, family, alias),
           ...(original.name === "ion" && piece.id.startsWith("reactor.")
             ? ["reactor"]
             : []),

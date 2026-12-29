@@ -1,4 +1,4 @@
-import { assetSha256 } from "../asset-digest";
+import { assetSha256, verifyImmutableAssetSha256 } from "../asset-digest";
 import cabin from "./cabin-kit.json";
 import pins from "./orbital-kit.json";
 import { technologyPieces } from "@sidereal/content/technology-art";
@@ -52,7 +52,10 @@ export function fleetBytes(sha256: string, size: number) {
       const response = await fetch(fleetUrl(sha256));
       if (!response.ok) throw Error("Fleet model unavailable: " + sha256);
       const bytes = new Uint8Array(await response.arrayBuffer());
-      if (bytes.byteLength !== size || (await assetSha256(bytes)) !== sha256)
+      if (
+        bytes.byteLength !== size ||
+        !(await verifyImmutableAssetSha256(bytes, sha256)).ok
+      )
         throw Error("Fleet model digest mismatch: " + sha256);
       return bytes;
     })().catch((error) => {

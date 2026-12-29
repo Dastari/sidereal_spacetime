@@ -179,11 +179,11 @@ export async function buildAuthoredTemplateView(
   // model or the public exterior. Distant hulls bake from this exterior.
   if (!review && !options.standinComponents && !layered)
     applyOrbitalRoof(doc, plan, fleetRoof, false, dressed.decals);
-  const kitParts =
-    review ??
-    (options.standinComponents
-      ? undefined
-      : await fleetComponents(
+  const kitPartsTask = review
+    ? Promise.resolve(review)
+    : options.standinComponents
+      ? Promise.resolve(undefined)
+      : fleetComponents(
           dressed,
           options.exteriorOnly,
           !layered && doc.edges.some((e) => e.type === "canopy"),
@@ -201,13 +201,17 @@ export async function buildAuthoredTemplateView(
                   .filter((r) => r.role === "roof")
                   .map((r) => r.piece),
               ),
-        ));
-  const { kit, props, lighting } = await templateAssets();
-  // New shapes for some of the outside parts.
-  const looks =
-    dressedParts && kitParts && usesPartLooks(scene)
-      ? await partLooks(kitParts.pieces)
-      : undefined;
+        );
+  const [[kitParts, looks], { kit, props, lighting }] = await Promise.all([
+    kitPartsTask.then(async (parts) => {
+      const extra =
+        dressedParts && parts && usesPartLooks(scene)
+          ? await partLooks(parts.pieces)
+          : undefined;
+      return [parts, extra] as const;
+    }),
+    templateAssets(),
+  ]);
   const equipment =
     kitParts && looks?.size
       ? { ...kitParts, pieces: new Map([...kitParts.pieces, ...looks]) }
