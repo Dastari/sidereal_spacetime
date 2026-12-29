@@ -3159,6 +3159,8 @@ async function buildWorld(
           : playerView,
   );
   const firstFrameGate = createFirstFrameGate(scene);
+  let enteredAtMs: number | undefined;
+  const stationsReadyForEntry = stationExteriors.readyForEntry;
   const waitingForFiles = pausePartialDraws();
   /** The same for the rooms of a station, which the loading screen waits for. */
   const createStationGate = () =>
@@ -3281,6 +3283,12 @@ async function buildWorld(
     // submitting the hidden scene while the user recovers from that failure.
     if (assetFailure) return;
     const frameStarted = performance.now();
+    if (
+      firstFrame &&
+      initialStateApplied &&
+      !options.isPresentationSuspended?.()
+    )
+      enteredAtMs ??= frameStarted;
     if (
       firstFrame &&
       initialStateApplied &&
@@ -4404,14 +4412,20 @@ async function buildWorld(
       environment.prepareArrival(undefined, performance.now() + 1, fogMotion);
       remoteShips?.prepareNearest(displayed, until);
     }
+    // Under a closed hatch the hangar is the room we are loading.
+    const exteriors =
+      firstFrame && pad?.inside
+        ? (state.stations ?? []).filter(({ id }) => id === docksNow?.stationId)
+        : (state.stations ?? []);
+    if (firstFrame && initialStateApplied && !options.station)
+      stationExteriors.prepareEntry(
+        exteriors,
+        viewerPoint(),
+        docksNow?.stationId,
+      );
     if (
       stationExteriors.update(
-        // Under a closed hatch the hangar is the room we are loading.
-        firstFrame && pad?.inside
-          ? (state.stations ?? []).filter(
-              ({ id }) => id === docksNow?.stationId,
-            )
-          : (state.stations ?? []),
+        exteriors,
         displayed,
         (vesselPresented || lastPicture.active) &&
           !(state.overview && !state.interior)
@@ -4420,7 +4434,7 @@ async function buildWorld(
         camera,
         engine.getRenderHeight(),
         viewerPoint(),
-        (!firstFrame || !!pad?.inside) &&
+        !firstFrame &&
           !state.awaitingInterior &&
           (vesselPresented || !options.station),
         environment.jumpCovers,
@@ -4585,8 +4599,11 @@ async function buildWorld(
     }
     if (
       docks.update(
-        // Like the outside of the station, its docks wait for the first picture, unless the player is at one.
-        firstFrame && !docksNow?.viewer && !stationVessel
+        // Bring the docks into the same first picture as their shell.
+        firstFrame &&
+          !docksNow?.viewer &&
+          !stationVessel &&
+          !(docksNow && stationExteriors.root(docksNow.stationId)?.isEnabled())
           ? undefined
           : (docksNow ?? stagedDock),
         displayed,
@@ -4866,9 +4883,11 @@ async function buildWorld(
       // Not before the rooms in view stand.
       (stationVessel?.station.settled() ?? true) &&
       firstFrameGate.open(performance.now()) &&
+      stationsReadyForEntry(enteredAtMs, performance.now()) &&
       !assetFailure
     ) {
       firstFrame = false;
+      stationExteriors.stopLoading();
       quietAt = performance.now() + QUIET_MS;
       appearances.settle();
       loadProgress.end("finish");
@@ -6562,6 +6581,12 @@ async function buildWorld(
         fastSnapshot?.invalidate();
       }
       state = next;
+      if (firstFrame && !options.station)
+        stationExteriors.prepareEntry(
+          next.stations ?? [],
+          next,
+          docksNow?.stationId,
+        );
       remoteCrew?.sync(next.crewmates ?? [], {
         x: next.localX,
         y: next.localY,

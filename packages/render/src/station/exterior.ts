@@ -101,6 +101,7 @@ const FAR_PX = 150,
 /** Of a frame, for the outside of the station the player is in, and for the far
  * version of others. */
 const BUILD_SLICE_MS = 3;
+const ENTRY_SLICE_MS = 50;
 /** A station so far away is built like that too, when the player comes into its star system. */
 const FAR_AWAY_M = 10_000;
 /** What a jump left behind waits so long for its twin at the other end. */
@@ -1091,7 +1092,7 @@ export function createStationExteriors(
     >();
   const compiling = new Map<
     string,
-    { plan: StationPlan; work: ReturnType<typeof prepareStationPlan> }
+    { plan: StationPlan; work?: ReturnType<typeof prepareStationPlan> }
   >();
   // A live row may overtake a preview, even while the kit is downloading.
   // Finish its existing iterator before hostedStation can compile synchronously.
@@ -1109,9 +1110,11 @@ export function createStationExteriors(
       };
       compiling.set(pose.id, current);
     }
+    // File readiness can take many ticks after the plan was cached.
+    if (!current.work) return true;
     if (performance.now() >= until || !stepUntil(current.work, until))
       return false;
-    compiling.delete(pose.id);
+    current.work = undefined;
     return performance.now() < until;
   }
   /** Whether the outside is needed next, or only for later. */
@@ -1190,8 +1193,11 @@ export function createStationExteriors(
     entries.set(id, own);
     return own;
   }
+  function entryKey(pose: StationPose) {
+    return `${pose.planId}@${pose.planRevision}:${pose.factionId ?? ""}:${homeStationName(pose.id) ?? ""}`;
+  }
   function entry(pose: StationPose, pieces: StationPieceSet, until = Infinity) {
-    const key = `${pose.planId}@${pose.planRevision}:${pose.factionId ?? ""}:${homeStationName(pose.id) ?? ""}`;
+    const key = entryKey(pose);
     let found = entries.get(pose.id);
     if (found?.key === key) return found;
     const same = !found && twin(pose.id, key);
@@ -1343,7 +1349,86 @@ export function createStationExteriors(
     }
     return changed;
   }
+  // A slow shader compile can leave seconds between covered draws. Let the
+  // same iterators advance between them. Only update() may show the result.
+  let loading: readonly StationPose[] = [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function stopLoading() {
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+    loading = [];
+  }
+  function loadSlice() {
+    timer = undefined;
+    if (disposed || scene.isDisposed) return;
+    const until = performance.now() + ENTRY_SLICE_MS;
+    let waiting = false;
+    for (const pose of loading) {
+      if (performance.now() >= until) {
+        waiting = true;
+        break;
+      }
+      if (!pieces) {
+        if (options.ready && planReady(pose, until)) {
+          const station = hostedStation({ ...pose, stationId: pose.id });
+          if (station) options.ready(station);
+        }
+        waiting = true;
+        continue;
+      }
+      const own = entry(pose, pieces, until);
+      if (!own || own.key !== entryKey(pose)) {
+        waiting = true;
+        continue;
+      }
+      if (!own.work) continue;
+      own.root.setEnabled(false);
+      if (performance.now() < until) build(own, until);
+      if (own.work) waiting = true;
+    }
+    // Back off when only a download can make progress.
+    if (waiting)
+      timer = setTimeout(loadSlice, performance.now() < until ? 32 : 0);
+  }
   return {
+    /** Start with the live rows. Never wait for distant scenery or the shell
+     * around a player walking inside a station. */
+    prepareEntry(
+      poses: readonly StationPose[],
+      viewer: { x: number; y: number },
+      dockId?: string,
+    ) {
+      loading = poses.filter(
+        (pose) =>
+          !UNDRAWN_PLANS.has(pose.planId) &&
+          (pose.id === dockId ||
+            Math.hypot(pose.x - viewer.x, pose.y - viewer.y) <= FAR_AWAY_M),
+      );
+      if (!loading.length) return stopLoading();
+      ask();
+      if (
+        timer === undefined &&
+        loading.some((pose) => {
+          const own = entries.get(pose.id);
+          return !own || own.key !== entryKey(pose) || own.work;
+        })
+      )
+        timer = setTimeout(loadSlice, 0);
+    },
+    readyForEntry(enteredAtMs: number | undefined, nowMs: number) {
+      return (
+        (enteredAtMs !== undefined && nowMs - enteredAtMs >= 4000) ||
+        loading.every((pose) => {
+          const own = entries.get(pose.id);
+          return (
+            own?.key === entryKey(pose) &&
+            !own.work &&
+            (!own.built || own.shown)
+          );
+        })
+      );
+    },
+    stopLoading,
     /** The same entries become visible only when normal station rows arrive. */
     prepare(poses: readonly StationPose[], until: number) {
       if (!poses.length) return true;
@@ -1411,8 +1496,7 @@ export function createStationExteriors(
       heightPx: number,
       /** Where the player's ship or suit is, in the world. */
       viewer: { x: number; y: number } = origin,
-      /** False until the player has the first picture: until then no outside is
-       * loaded or built, and after that it fades in. */
+      /** Before opening, only present what prepareEntry has assembled. */
       opened = true,
       /** During a jump nothing of ordinary space is in the picture. */
       hidden = false,
@@ -1446,12 +1530,16 @@ export function createStationExteriors(
       for (const id of compiling.keys())
         if (!kept.has(id)) compiling.delete(id);
       for (const id of arriving) if (!kept.has(id)) arriving.delete(id);
+      const slice = Math.min(
+        8,
+        Math.max(BUILD_SLICE_MS, scene.getEngine().getDeltaTime() / 10),
+      );
       const until =
         travelling || arriving.size || options.fadeInMs
-          ? performance.now() + BUILD_SLICE_MS
+          ? performance.now() + slice
           : Infinity;
       // Together with the walls, not after them.
-      if (asked && !pieces && options.ready)
+      if (opened && asked && !pieces && options.ready)
         for (const pose of stations) {
           if (UNDRAWN_PLANS.has(pose.planId)) continue;
           if (until !== Infinity && !planReady(pose, until)) break;
@@ -1479,7 +1567,10 @@ export function createStationExteriors(
         // The generators of a wild gate are drawn by the gate itself.
         if (UNDRAWN_PLANS.has(pose.planId)) continue;
         const inside = pose.id === insideId;
-        if (!opened && !entries.has(pose.id)) continue;
+        if (!opened) {
+          const own = entries.get(pose.id);
+          if (!own || own.work || own.key !== entryKey(pose)) continue;
+        }
         const sliced =
           arriving.has(pose.id) && !inside && !hangars.has(pose.id);
         if (sliced && performance.now() >= until) continue;
@@ -1493,11 +1584,7 @@ export function createStationExteriors(
         if (own.work && (!sliced || performance.now() < until))
           build(
             own,
-            sliced
-              ? until
-              : slow
-                ? performance.now() + BUILD_SLICE_MS
-                : Infinity,
+            sliced ? until : slow ? performance.now() + slice : Infinity,
           );
         if (own.built) arriving.delete(pose.id);
         const { root, built } = own,
@@ -1506,7 +1593,7 @@ export function createStationExteriors(
           root.setEnabled(!away);
           changed = true;
         }
-        if (inside) own.fade?.(Infinity);
+        if (inside || !opened) own.fade?.(Infinity);
         if (inside || !built) continue;
         if (!known && !hidden) changed = own.shown = true;
         if (quiet && !own.warmed) {
@@ -1679,6 +1766,7 @@ export function createStationExteriors(
     },
     dispose() {
       disposed = true;
+      stopLoading();
       for (const old of entries.values()) old.dispose();
       for (const { own } of left) own.dispose();
       for (const { own } of retiring) own.dispose();
