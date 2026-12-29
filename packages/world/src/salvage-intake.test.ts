@@ -2783,3 +2783,223 @@ test(
     );
   },
 );
+
+test(
+  "person standing in cargo door holds load before hatch with notice, resumes when clear, never pushes/closes them in, and times out outside at 60 s",
+  { timeout: 60000 },
+  () => {
+    const w = createWorldTestContext(),
+      { harness } = w,
+      { db } = harness;
+    const pin = SHIP_PLAN_PINS.find(
+      (p) => p.prefabId === "fed.l.bastion-plan",
+    )!;
+    w.configureStarterPrefab(pin);
+    const alice = w.connectDevPlayer("door-person-owner"),
+      { shipId, characterId } = w.enterPlayer(alice, "Alice");
+    const bob = w.connectDevPlayer("door-person-crew"),
+      guest = w.enterPlayer(bob, "Bob");
+    w.stepWorldTicks(2);
+    const pose0 = shipMotionOf(db, shipId)!;
+    harness.withReducerTx(bob.auth, (ctx) =>
+      saveShipMotion(ctx.db, {
+        ...shipMotionOf(ctx.db, guest.shipId)!,
+        systemId: pose0.systemId,
+        x: pose0.x + 30,
+        y: pose0.y + 30,
+      }),
+    );
+    harness.withReducerTx(alice.auth, (ctx) =>
+      world.grantShipPassenger(ctx, {
+        shipId,
+        granteeId: guest.characterId,
+        expectedInstanceRevision:
+          ctx.db.constructionInstance.id.find(shipId)!.revision,
+        expectedFlightRevision:
+          ctx.db.constructionFlightBinding.shipId.find(shipId)!.revision,
+        durationSeconds: 3600,
+        operationId: "door-person-invite",
+      }),
+    );
+    const grant = [
+      ...db.constructionPassengerGrant.by_grantee.filter(bob.identity),
+    ][0]!;
+    const place = db.constructionLocation.characterId.find(guest.characterId)!;
+    harness.withReducerTx(bob.auth, (ctx) =>
+      world.boardShipPassenger(ctx, {
+        grantId: grant.id,
+        expectedGrantRevision: grant.revision,
+        expectedVisitId: place.visitId,
+        expectedLocationRevision: place.revision,
+        expectedAdmissionRevision: ctx.db.worldAdmission.characterId.find(
+          guest.characterId,
+        )!.revision,
+        operationId: "door-person-board",
+      }),
+    );
+    const seat = db.station.shipId.find(shipId)!;
+    harness.withReducerTx(alice.auth, (ctx) => {
+      world.claimInputControl(ctx, {});
+      saveCharacter(ctx, {
+        ...ctx.db.character.id.find(characterId)!,
+        localX: seat.localX,
+        localY: seat.localY,
+      });
+    });
+    const flight = [
+      ...world.ownAuthoredFlights(harness.viewContext(alice.auth)),
+    ].find((row) => row.shipId === shipId)!;
+    harness.withReducerTx(alice.auth, (ctx) =>
+      world.enterAuthoredPilot(ctx, {
+        stationId: flight.stationId,
+        expectedStationRevision: flight.stationRevision,
+        operationId: "door-person-seat",
+      }),
+    );
+    w.stepWorldTicks(6);
+
+    const binding = shipPrefabBinding(db, shipId)!;
+    const chamber = binding.logic!.chambers.find((c) => c.room === "hold")!;
+    const entry = binding.eva.entries.find((e) => e.id === "hold-outer")!;
+    const door = binding.logic!.doors.find((d) => d.doorId === "hold-outer")!;
+
+    // Place Bob in EVA right in the cargo door opening.
+    const standAt: P2 = [door.center[0], door.center[1]];
+    harness.withReducerTx(w.operatorAuth, (ctx) => {
+      const ch = ctx.db.character.id.find(guest.characterId)!;
+      const pose = shipMotionOf(ctx.db, shipId)!;
+      const [wx, wy] = shipToWorld(pose, standAt);
+      floatFree(ctx, ch, {
+        shipId,
+        deckId: [...ctx.db.constructionDeck.by_instance.filter(shipId)][0]!.id,
+        systemId: pose.systemId,
+        x: wx,
+        y: wy,
+        vx: 0,
+        vy: 0,
+        heading: 0,
+      });
+      ctx.db.evaBody.characterId.update({
+        ...ctx.db.evaBody.characterId.find(guest.characterId)!,
+        phase: "local",
+        anchorShipId: shipId,
+        localX: standAt[0],
+        localY: standAt[1],
+      });
+    });
+
+    withEconomyFactors(
+      { "setting:salvage-route:enabled": { price: 2 } },
+      () => {
+        const pose = shipMotionOf(db, shipId)!;
+        const [x, y] = shipToWorld(pose, [-30, 0]);
+        const spawnAndPull = (src: string) =>
+          harness.withReducerTx(alice.auth, (ctx) => {
+            layScrap(
+              ctx,
+              {
+                sourceId: src,
+                systemId: pose.systemId,
+                x,
+                y,
+                sourceName: "Ore",
+                theme: "",
+                debris: "hull:100",
+              },
+              { "iron-ingot": 1 },
+              24,
+            );
+            const pile = [...ctx.db.salvageContainer.iter()].find(
+              (p) => p.sourceId === src,
+            )!;
+            world.collectSalvage(ctx, { shipId, salvageId: pile.id });
+            return pile.id;
+          });
+
+        const pile1 = spawnAndPull("door-person-ore-1");
+        // Advance 25 s: load reaches the hatch and holds outside with "Step out of the cargo door".
+        for (let i = 0; i < 50; i++) {
+          w.stepShipPowerTicks(1, 500_000n);
+          harness.withReducerTx(w.operatorAuth, (ctx) => {
+            stepSalvageDoors(ctx);
+            stepShipLogic(ctx);
+            stepShipSalvageBeams(ctx);
+          });
+        }
+        const held = db.salvageIntake.salvageId.find(pile1)!;
+        expect(held).toBeTruthy();
+        expect(held.notice).toBe("Step out of the cargo door");
+        expect((JSON.parse(held.path) as PullPath).phase).toBe("hold");
+        // Bob was never pushed or closed in.
+        const body1 = db.evaBody.characterId.find(guest.characterId)!;
+        expect([body1.localX, body1.localY]).toEqual(standAt);
+        expect(logicDoorOpen(db, binding, "hold-outer")).toBe(false);
+
+        // Bob steps clear of the cargo door -> load resumes by itself and stows.
+        harness.withReducerTx(w.operatorAuth, (ctx) => {
+          ctx.db.evaBody.characterId.update({
+            ...ctx.db.evaBody.characterId.find(guest.characterId)!,
+            localX: entry.hatch[0] + entry.normal[0] * 5,
+            localY: entry.hatch[1] + entry.normal[1] * 5,
+          });
+        });
+        for (let i = 0; i < 60; i++) {
+          w.stepShipPowerTicks(1, 500_000n);
+          harness.withReducerTx(w.operatorAuth, (ctx) => {
+            stepSalvageDoors(ctx);
+            stepShipLogic(ctx);
+            stepShipSalvageBeams(ctx);
+          });
+          if (
+            !db.salvageContainer.id.find(pile1) &&
+            !db.salvageContainer.id.find("floor:" + pile1)
+          )
+            break;
+        }
+        expect(db.salvageContainer.id.find(pile1)).toBeNull();
+        expect(db.salvageContainer.id.find("floor:" + pile1)).toBeNull();
+
+        // Second load: Bob stands in the doorway for > 60 s -> times out and drops outside clear of hull.
+        harness.withReducerTx(w.operatorAuth, (ctx) => {
+          ctx.db.evaBody.characterId.update({
+            ...ctx.db.evaBody.characterId.find(guest.characterId)!,
+            localX: standAt[0],
+            localY: standAt[1],
+          });
+        });
+        const pile2 = spawnAndPull("door-person-ore-2");
+        for (let i = 0; i < 140; i++) {
+          w.stepShipPowerTicks(1, 500_000n);
+          harness.withReducerTx(w.operatorAuth, (ctx) => {
+            stepSalvageDoors(ctx);
+            stepShipLogic(ctx);
+            stepShipSalvageBeams(ctx);
+          });
+          if (!db.salvageIntake.salvageId.find(pile2)) break;
+        }
+        expect(db.salvageIntake.salvageId.find(pile2)).toBeNull();
+        expect(db.salvageContainer.id.find("floor:" + pile2)).toBeNull();
+        const dropped = db.salvageContainer.id.find(pile2)!;
+        expect(dropped).toBeTruthy();
+        expect(dropped.shipId).toBe("");
+        const dropLocal = worldToShip(shipMotionOf(db, shipId)!, [
+          dropped.x,
+          dropped.y,
+        ]);
+        expect(hullSurfaceAt(binding.eva, dropLocal)).toBeUndefined();
+        expect(
+          Math.hypot(
+            dropLocal[0] - (entry.hatch[0] + entry.normal[0] * 2.6),
+            dropLocal[1] - (entry.hatch[1] + entry.normal[1] * 2.6),
+          ),
+        ).toBeLessThanOrEqual(0.5);
+        // Bob still unpushed, hold still pressurised.
+        const body2 = db.evaBody.characterId.find(guest.characterId)!;
+        expect([body2.localX, body2.localY]).toEqual(standAt);
+        expect(
+          logicDeviceState(db, binding, chamber.controllerId),
+        ).toMatchObject({ phase: "pressurised" });
+      },
+    );
+  },
+);

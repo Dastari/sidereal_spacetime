@@ -16,6 +16,7 @@ import {
   inChamber,
   inDoorway,
   type LogicChamber,
+  type LogicDoor,
 } from "@sidereal/sim/ship-logic-model";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import {
@@ -725,6 +726,36 @@ export function rebindFloorIntakes(
   }
 }
 
+const DOOR_PERSON_CLEARANCE_M = 0.8; // 0.5 m load footprint half-width + 0.3 m
+const stepOutOfCargoDoor = "Step out of the cargo door";
+
+function personInCargoDoor(
+  ctx: Context,
+  shipId: string,
+  door: LogicDoor,
+): boolean {
+  for (const c of ctx.db.character.by_ship.filter(shipId)) {
+    if (
+      c.connected &&
+      !isDead(ctx, c.id) &&
+      !ctx.db.evaBody.characterId.find(c.id) &&
+      inDoorway(door, [c.localX, c.localY], DOOR_PERSON_CLEARANCE_M)
+    )
+      return true;
+  }
+  for (const body of ctx.db.evaBody.by_anchor.filter(shipId)) {
+    if (body.phase !== "local") continue;
+    const c = ctx.db.character.id.find(body.characterId);
+    if (
+      c?.connected &&
+      !isDead(ctx, c.id) &&
+      inDoorway(door, [body.localX, body.localY], DOOR_PERSON_CLEARANCE_M)
+    )
+      return true;
+  }
+  return false;
+}
+
 function unsafe(ctx: Context, shipId: string, chamber: LogicChamber) {
   for (const c of ctx.db.character.by_ship.filter(shipId)) {
     if (
@@ -1136,6 +1167,39 @@ export function advanceIntake(
   const { points, phase } = path;
   if (phase === "inside") {
     if (!doorId) return now >= route.endMicros ? "ready" : "wait";
+    // If someone steps into the cargo door opening before the load reaches
+    // the hatch, hold outside before the hatch instead of passing through them.
+    const outerDoor = b.logic?.doors.find((d) => d.doorId === doorId);
+    if (
+      outerDoor &&
+      !onDeck(route) &&
+      personInCargoDoor(ctx, shipId, outerDoor)
+    ) {
+      const entry = b.eva.entries.find((e) => e.id === doorId);
+      const chamber =
+        entry && b.logic?.chambers.find((c) => c.room === entry.room);
+      const localAt = pullPosition(
+        points,
+        Number(now - route.startMicros) / 1e6,
+      );
+      const hullModel = evaModelFor(ctx.db, shipId) ?? b.eva;
+      if (
+        (!chamber || !inChamber(chamber, localAt)) &&
+        !inDoorway(outerDoor, localAt, 0.5) &&
+        hullSurfaceAt(hullModel, localAt) === undefined
+      ) {
+        const holdPoint = point(localAt, points[0]?.h ?? height(), 0);
+        ctx.db.salvageIntake.salvageId.update({
+          ...route,
+          notice: stepOutOfCargoDoor,
+          transfer: "",
+          startMicros: now,
+          endMicros: now,
+          path: JSON.stringify({ ...path, phase: "hold", points: [holdPoint] }),
+        });
+        return "wait";
+      }
+    }
     // Local deliveries finish with the lock open. A remote crate needs a
     // second leg through the restored chamber and its real inner opening.
     if (!route.transfer) {
@@ -1295,6 +1359,9 @@ export function advanceIntake(
     if (!entry || !chamber) return "drop";
     if (unsafe(ctx, shipId, chamber))
       return wait("Seal suits or leave the hold.");
+    const door = b.logic?.doors.find((d) => d.doorId === doorId);
+    if (door && personInCargoDoor(ctx, shipId, door))
+      return wait(stepOutOfCargoDoor);
     const { controllerId } = chamber,
       key = keyOf(shipId, doorId);
     const lock = logicDeviceState(ctx.db, b, controllerId);
