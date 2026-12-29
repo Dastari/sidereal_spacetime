@@ -1,14 +1,49 @@
 import { drawInventoryIcon } from "../inventory";
-import { drawItemTooltip } from "../item-details";
+import { skillCard, skillReaders, skillSigns } from "../skill-link";
+import { ITEM_RARITY_PALETTES, itemRarity } from "../item-frame";
+import { drawButton } from "../kit/display/button";
+import { local } from "../kit/overlays/parts";
+import { createPopover, drawSummaryCard } from "../kit/overlays/popover";
+import { itemCard, drawItemTooltip } from "../item-details";
 import { drawIcon } from "../kit/display/icon";
 import { alpha, chamfer, textWidth } from "../kit/display/text";
 import { placePopup, popupPanel } from "../kit/overlays/place";
-import { drawSummaryCard } from "../kit/overlays/popover";
 import type { Rect } from "../layout";
 import { drawMoneyIcon } from "../money";
 import { type CanvasUI, palette } from "../toolkit";
 import { LINK_LOOK, type TalkLink, type TalkPart } from "./view";
 
+function linkLook(link: TalkLink) {
+  const look = LINK_LOOK[link.kind];
+  if (link.kind === "skill")
+    return {
+      ...look,
+      icon: skillSigns[link.node.joins ? "links" : link.node.branch],
+    };
+  if (link.kind === "item" && link.snapshot)
+    return {
+      ...look,
+      color:
+        ITEM_RARITY_PALETTES[
+          link.snapshot.roll?.quality ?? itemRarity(link.definition.id)
+        ].edge,
+    };
+  return look;
+}
+const tapped = (ui: CanvasUI) =>
+  local(ui, "link-details", () => ({
+    target: "",
+    popup: createPopover(ui, "link-card"),
+  }));
+/** A tap belongs to one window. Do not carry it into the next conversation or chat session. */
+export function closeLinkCard(
+  ui: CanvasUI,
+  owner: "chat-history:" | "talk-link-",
+) {
+  const state = tapped(ui);
+  if (state.popup.isOpen() && state.target.startsWith(owner))
+    state.popup.close();
+}
 interface Run {
   readonly text: string;
   readonly x: number;
@@ -64,7 +99,41 @@ export function layoutLinkText(
         boxes: [],
         from,
       });
-    text.split(/(\s+)/).forEach((word, i) => {
+    // Keep a short linked name together, even at the right edge of a message.
+    if (at !== undefined && x > 0 && !text.includes("\n")) {
+      const whole = textWidth(ui, text, size, "body") + mark;
+      if (whole <= width && x + (gap ? space : 0) + whole > width) {
+        x = 0;
+        line++;
+      }
+    }
+    // Linked chat can also contain an unbroken pasted word. Split only that word,
+    // by code point, so it cannot paint over a neighbouring control.
+    const words = text.split(/(\s+)/).flatMap((word, i) => {
+      if (
+        !word.trim() ||
+        textWidth(ui, word, size, "body") +
+          (i === 0 && at !== undefined ? mark : 0) <=
+          width
+      )
+        return [word];
+      const pieces: string[] = [];
+      let piece = "";
+      for (const ch of word) {
+        if (
+          piece &&
+          textWidth(ui, piece + ch, size, "body") +
+            (i === 0 && at !== undefined && !pieces.length ? mark : 0) >
+            width
+        ) {
+          pieces.push(piece);
+          piece = "";
+        }
+        piece += ch;
+      }
+      return [...pieces, piece];
+    });
+    words.forEach((word, i) => {
       if (!word) return;
       if (!word.trim()) {
         for (const c of word)
@@ -125,10 +194,10 @@ export function drawLinkText(
       y + (line + 1) * l.pitch <= view.y + view.h + 4);
   l.links.forEach(({ link, label, boxes, from }, i) => {
     if (shown < from + 1) return;
-    const look = LINK_LOOK[link.kind],
+    const look = linkLook(link),
       target = `${id}-link-${i}`,
       whole = shown >= from + label.length,
-      active = ui.hover === target || ui.focus === target;
+      active = ui.hover === target || (ui.keyboard && ui.focus === target);
     for (const [n, box] of boxes.entries()) {
       if (!inView(box.line)) continue;
       const by = y + box.line * l.pitch;
@@ -158,9 +227,19 @@ export function drawLinkText(
           rect: { x: x + box.x - 3, y: by - 4, w: box.w + 6, h: l.pitch },
           skipTab: n > 0,
           cursor: "pointer",
-          keepFocus: true,
+          keepFocus: ui.pointerType !== "touch",
           action: () => {
-            if ("pin" in link) link.pin?.();
+            if (
+              ((ui.pointerType === "touch" && ui.inputModality === "pointer") ||
+                (link.kind === "skill" && !skillReaders.get(ui)?.owned())) &&
+              (link.kind === "skill" || link.kind === "item")
+            ) {
+              const state = tapped(ui);
+              state.target = target;
+              state.popup.open(target);
+            } else if (link.kind === "skill")
+              skillReaders.get(ui)?.show(link.node.id);
+            else if ("pin" in link) link.pin?.();
           },
         });
     }
@@ -175,7 +254,7 @@ export function drawLinkText(
       x + run.x,
       y + run.line * l.pitch,
       l.size,
-      link ? LINK_LOOK[link.kind].color : palette.text,
+      link ? linkLook(link).color : palette.text,
       undefined,
       false,
       "body",
@@ -191,13 +270,63 @@ export function drawLinkCard(
   /** Top of the window it belongs to: the card stands over it and hides none of the words. */
   top?: number,
 ) {
+  if (!links.length) return;
+  const { popup, target } = tapped(ui);
+  const touch = popup.isOpen() && target.startsWith(id + "-link-");
+  if (
+    !touch &&
+    !ui.hover.startsWith(id + "-link-") &&
+    !(ui.keyboard && ui.focus.startsWith(id + "-link-"))
+  )
+    return;
   const at = ui.hits.find(
     (h) =>
       h.id.startsWith(`${id}-link-`) &&
-      (ui.hover === h.id || (ui.keyboard && ui.focus === h.id)),
+      (touch
+        ? target === h.id
+        : h.rect.h > 0 &&
+          ((ui.pointerType !== "touch" && ui.hover === h.id) ||
+            (ui.keyboard && ui.focus === h.id))),
   );
   const link = at && links[Number(at.id.slice(id.length + 6))]?.link;
-  if (!at || !link || link.kind === "money") return;
+  if (!at || !link || link.kind === "money") {
+    if (touch) popup.close();
+    return;
+  }
+  const reader = skillReaders.get(ui);
+  if (touch) {
+    popup.draw({
+      title: link.kind === "skill" ? "Skill" : "Item",
+      width: 374,
+      side: "top",
+      draw: (r) => {
+        if (link.kind === "item") {
+          const card = itemCard(ui, link.definition, r.w, {
+            icon: drawInventoryIcon,
+            ...link.snapshot,
+            snapshot: !!link.snapshot,
+          });
+          card.draw({ ...r, h: card.height });
+          return card.height;
+        }
+        if (link.kind !== "skill") return 0;
+        const h = drawSummaryCard(ui, r, skillCard(link.node, reader?.owned()));
+        if (!reader?.owned()) return h;
+        drawButton(
+          ui,
+          "link-open-skills",
+          "Open Skills",
+          { ...r, y: r.y + h + 8, h: 44 },
+          () => {
+            popup.close();
+            reader.show(link.node.id);
+          },
+        );
+        return h + 52;
+      },
+    });
+    return;
+  }
   const anchor =
     top === undefined || top > at.rect.y
       ? at.rect
@@ -207,18 +336,23 @@ export function drawLinkCard(
       ui,
       link.definition,
       anchor,
-      { icon: drawInventoryIcon },
+      {
+        icon: drawInventoryIcon,
+        ...link.snapshot,
+        snapshot: !!link.snapshot,
+      },
       "top",
     );
     return;
   }
-  const w = Math.min(290, ui.width - 16),
+  const card =
+    link.kind === "skill" ? skillCard(link.node, reader?.owned()) : link.card;
+  const w = Math.min(link.kind === "skill" ? 354 : 290, ui.width - 16),
     // Measured first: the height follows from the text.
     c = ui.ctx;
   c.save();
   c.globalAlpha = 0;
-  const h =
-    drawSummaryCard(ui, { x: 0, y: 0, w: w - 28, h: 0 }, link.card) + 24;
+  const h = drawSummaryCard(ui, { x: 0, y: 0, w: w - 28, h: 0 }, card) + 24;
   c.restore();
   const { rect } = placePopup(
     anchor,
@@ -230,6 +364,6 @@ export function drawLinkCard(
   drawSummaryCard(
     ui,
     { x: rect.x + 14, y: rect.y + 13, w: rect.w - 28, h } as Rect,
-    link.card,
+    card,
   );
 }

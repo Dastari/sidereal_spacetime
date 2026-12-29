@@ -10,6 +10,11 @@ export interface ChatEntry {
   readonly text: string;
   readonly color: string;
   readonly selectable: boolean;
+  /** Optional measured, interactive text. The plain text remains the accessible name. */
+  readonly content?: (width: number) => {
+    height: number;
+    draw: (id: string, x: number, y: number, viewport: Rect) => void;
+  };
 }
 
 /** A plain-text log. Also break long words, including URLs, without
@@ -52,7 +57,9 @@ export function createChatLog(ui: CanvasUI, id: string) {
         keyOf: (item) => item.id,
         labelOf: (item) => item.label + " " + item.text,
         rowHeight: (item, _i, w) =>
-          29 + lines(ui, item.text, w - 20).length * pitch,
+          29 +
+          (item.content?.(w - 20).height ??
+            lines(ui, item.text, w - 20).length * pitch),
         isHeading: (item) => !item.selectable,
         activateOnClick: true,
         onActivate: (item) => {
@@ -62,6 +69,10 @@ export function createChatLog(ui: CanvasUI, id: string) {
           const x = row.x + 10,
             w = row.w - 20;
           ui.text(item.label, x, row.y + 4, ui.phone ? 14 : 13, item.color, w);
+          if (item.content)
+            return item
+              .content(w)
+              .draw(id + ":" + item.id + "/body", x, row.y + 23, r);
           drawLines(
             ui,
             lines(ui, item.text, w),
