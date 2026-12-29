@@ -33,8 +33,7 @@ import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator"
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { bytesToHex } from "@noble/hashes/utils.js";
-import { sha256 } from "@noble/hashes/sha2.js";
+import { verifyImmutableAssetSha256 } from "../asset-digest";
 import {
   readWayfarerAuthoredStudy,
   WAYFARER_AUTHORED_STUDY_PINS,
@@ -154,13 +153,31 @@ export function wayfarerVisiblePlacements(
     });
 }
 
+const pinnedBytesCache = new Map<string, Promise<Uint8Array>>();
+
 async function bytes(url: string, pin?: string) {
+  if (pin) {
+    const key = `${url}\0${pin}`;
+    let pending = pinnedBytesCache.get(key);
+    if (!pending) {
+      pending = (async () => {
+        const response = await fetch(url);
+        if (!response.ok) throw Error(`Wayfarer asset unavailable: ${url}`);
+        const data = new Uint8Array(await response.arrayBuffer());
+        const { ok } = await verifyImmutableAssetSha256(data, pin);
+        if (!ok) throw Error(`Changed pinned Wayfarer asset: ${url}`);
+        return data;
+      })().catch((error) => {
+        pinnedBytesCache.delete(key);
+        throw error;
+      });
+      pinnedBytesCache.set(key, pending);
+    }
+    return pending;
+  }
   const response = await fetch(url);
   if (!response.ok) throw Error(`Wayfarer asset unavailable: ${url}`);
-  const data = new Uint8Array(await response.arrayBuffer());
-  if (pin && bytesToHex(sha256(data)) !== pin)
-    throw Error(`Changed pinned Wayfarer asset: ${url}`);
-  return data;
+  return new Uint8Array(await response.arrayBuffer());
 }
 
 /** The trusted authored prefab's normal game view; no private harness scene or camera is used. */
@@ -202,28 +219,28 @@ export async function createWayfarerLiveView(
     ...(flightCandidate?.meshes ?? []),
   ];
   try {
-    const assetLighting = readAuthoredAssetLighting(
-      JSON.parse(
-        new TextDecoder().decode(
-          await bytes(OBJECT_LIGHTING_URL, OBJECT_LIGHTING_PIN),
-        ),
+    const [
+      lightingBytes,
+      manifestBytes,
+      layoutBytes,
+      descriptorBytes,
+      flightBytes,
+    ] = await Promise.all([
+      bytes(OBJECT_LIGHTING_URL, OBJECT_LIGHTING_PIN),
+      bytes(
+        `${BASE}manifest.json`,
+        WAYFARER_AUTHORED_STUDY_PINS.manifestSha256,
       ),
-    );
-    const [manifestBytes, layoutBytes, descriptorBytes, flightBytes] =
-      await Promise.all([
-        bytes(
-          `${BASE}manifest.json`,
-          WAYFARER_AUTHORED_STUDY_PINS.manifestSha256,
-        ),
-        bytes(`${BASE}layout.json`, WAYFARER_AUTHORED_STUDY_PINS.layoutSha256),
-        bytes(`${BASE}descriptor.json`),
-        bytes(
-          `${FLIGHT_BASE}descriptor.json`,
-          WAYFARER_AUTHORED_FLIGHT_PINS.descriptorSha256,
-        ),
-      ]);
+      bytes(`${BASE}layout.json`, WAYFARER_AUTHORED_STUDY_PINS.layoutSha256),
+      bytes(`${BASE}descriptor.json`),
+      bytes(
+        `${FLIGHT_BASE}descriptor.json`,
+        WAYFARER_AUTHORED_FLIGHT_PINS.descriptorSha256,
+      ),
+    ]);
     const parse = (data: Uint8Array): unknown =>
       JSON.parse(new TextDecoder().decode(data));
+    const assetLighting = readAuthoredAssetLighting(parse(lightingBytes));
     const layout = parse(layoutBytes);
     const study = readWayfarerAuthoredStudy(
       parse(manifestBytes),
@@ -256,7 +273,19 @@ export async function createWayfarerLiveView(
           (!options.exteriorOnly && deckFixtures.has(mount)),
       ),
     };
-    const equipment = options.localTemplate ?? (await fleetComponents(visible));
+    const rooms = new Map<string, string | null>();
+    const [equipment, replacements, openedSurfaces] = await Promise.all([
+      options.localTemplate
+        ? Promise.resolve(options.localTemplate)
+        : fleetComponents(visible),
+      options.localTemplate?.pieces
+        ? Promise.resolve(options.localTemplate.pieces)
+        : fleetFixtures(instances),
+      !options.exteriorOnly
+        ? openSurfaces(scene, { of: (object) => rooms.get(object) })
+        : Promise.resolve(undefined),
+    ]);
+    surfaces = openedSurfaces;
     if (!equipment) throw Error("Missing Wayfarer equipment");
     const mounted = authoredTemplatePropulsion(
       visible,
@@ -309,8 +338,6 @@ export async function createWayfarerLiveView(
     }
     const retain = (r: { piece: string }) => !r.piece.startsWith("engine.pod.");
     instances = [...instances.filter(retain), ...pods];
-    const replacements =
-      options.localTemplate?.pieces ?? (await fleetFixtures(instances));
     const coated = (id: string) =>
       equipment.pieces.has(id) || replacements.has(id);
     const finish = orbitalSurface(scene, equipment.maps);
@@ -385,10 +412,7 @@ export async function createWayfarerLiveView(
       ]),
     );
     if (!options.exteriorOnly) {
-      const rooms = new Map(instances.map((row) => [row.object, row.room]));
-      surfaces = await openSurfaces(scene, {
-        of: (object) => rooms.get(object),
-      });
+      for (const row of instances) rooms.set(row.object, row.room);
       candidate = await loadAuthoredStudy(
         scene,
         [
@@ -460,6 +484,9 @@ export async function createWayfarerLiveView(
         parent: root,
         assetLighting,
         reuseSources: true,
+        pause: options.exteriorOnly
+          ? () => new Promise<void>((done) => setTimeout(done))
+          : undefined,
         transformGeometry: surface,
         batchRegions: new Map(
           flightInstances.map((row) => [row.object, "exterior/flight"]),

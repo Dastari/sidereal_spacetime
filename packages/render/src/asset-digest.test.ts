@@ -1,7 +1,12 @@
 import { expect, test, vi } from "vitest";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { assetSha256, mapWithConcurrency } from "./asset-digest";
+import {
+  assetSha256,
+  isVerifiedImmutableAsset,
+  mapWithConcurrency,
+  verifyImmutableAssetSha256,
+} from "./asset-digest";
 
 test("assetSha256 matches @noble/hashes on full buffers and subarrays without reading outside byteOffset/byteLength", async () => {
   const full = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
@@ -99,4 +104,21 @@ test("mapWithConcurrency rejects with cancelError and cleans up settled items wh
     ),
   ).rejects.toMatchObject({ name: "AbortError" });
   expect(cleaned.sort()).toEqual([0, 1]);
+});
+
+test("verifyImmutableAssetSha256 marks only verified buffers and rejects mismatches", async () => {
+  const bytes = new Uint8Array([9, 8, 7, 6, 5, 4]);
+  const copy = new Uint8Array(bytes);
+  const expected = bytesToHex(sha256(bytes));
+  expect(isVerifiedImmutableAsset(bytes, expected)).toBe(false);
+  const bad = await verifyImmutableAssetSha256(bytes, "0".repeat(64));
+  expect(bad.ok).toBe(false);
+  expect(bad.actual).toBe(expected);
+  expect(isVerifiedImmutableAsset(bytes, expected)).toBe(false);
+  const good = await verifyImmutableAssetSha256(bytes, expected);
+  expect(good).toEqual({ ok: true, actual: expected });
+  expect(isVerifiedImmutableAsset(bytes, expected)).toBe(true);
+  expect(isVerifiedImmutableAsset(bytes, "0".repeat(64))).toBe(false);
+  expect(isVerifiedImmutableAsset(bytes, "not-hex")).toBe(false);
+  expect(isVerifiedImmutableAsset(copy, expected)).toBe(false);
 });

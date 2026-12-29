@@ -24,6 +24,33 @@ export async function assetSha256(bytes: Uint8Array): Promise<string> {
   return bytesToHex(sha256(bytes));
 }
 
+const SHA256_HEX = /^[a-f0-9]{64}$/;
+const verifiedImmutableBytes = new WeakMap<Uint8Array, string>();
+
+/** Verify an immutable, freshly fetched byte buffer off the main thread once and
+ * remember its digest so downstream loaders do not re-hash or copy the same bytes.
+ * Only call this on buffers owned by immutable read-only asset caches. */
+export async function verifyImmutableAssetSha256(
+  bytes: Uint8Array,
+  expected: string,
+): Promise<{ ok: boolean; actual: string }> {
+  const actual = await assetSha256(bytes);
+  const ok = SHA256_HEX.test(expected) && actual === expected;
+  if (ok) verifiedImmutableBytes.set(bytes, expected);
+  return { ok, actual };
+}
+
+/** True only when `bytes` is an immutable cached buffer already verified against
+ * `expected` by `verifyImmutableAssetSha256` in this session. */
+export function isVerifiedImmutableAsset(
+  bytes: Uint8Array,
+  expected: string,
+): boolean {
+  return (
+    SHA256_HEX.test(expected) && verifiedImmutableBytes.get(bytes) === expected
+  );
+}
+
 /** Run an async worker over `items` with bounded concurrency while returning
  * results in the exact original input order. Stops scheduling new items once
  * `signal?.() === true` or any worker rejects, and waits for in-flight workers

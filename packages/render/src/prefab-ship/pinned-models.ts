@@ -1,4 +1,4 @@
-import { assetSha256 } from "../asset-digest";
+import { verifyImmutableAssetSha256 } from "../asset-digest";
 
 const cache = new Map<string, Promise<Uint8Array>>();
 /** One model file that a list in this repository names by its digest. A failed load can be tried again. */
@@ -9,7 +9,7 @@ export function pinnedModel(url: string, sha256: string) {
       const response = await fetch(url);
       if (!response.ok) throw Error(`Ship model unavailable: ${url}`);
       const bytes = new Uint8Array(await response.arrayBuffer());
-      if ((await assetSha256(bytes)) !== sha256)
+      if (!(await verifyImmutableAssetSha256(bytes, sha256)).ok)
         throw Error(`Ship model digest mismatch: ${url}`);
       return bytes;
     })().catch((error) => {
