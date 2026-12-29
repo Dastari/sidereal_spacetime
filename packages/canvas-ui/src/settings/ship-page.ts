@@ -36,6 +36,8 @@ export interface ShipPageProps {
   readonly sendRearm?: Parameters<typeof drawShipRearm>[3];
   /** Aboard a station: there is no vessel here to name. */
   readonly visiting?: boolean;
+  /** Only the owner names a ship. */
+  readonly own?: boolean;
   readonly draft: string;
   readonly setDraft: (value: string) => void;
   readonly rename: () => void;
@@ -106,7 +108,7 @@ export function drawShipPage(
     heading("At this place");
     buttons(place);
   }
-  if (v.visiting) return y - r.y;
+  if (v.visiting || !v.own) return y - r.y;
   heading("Name");
   const beside = r.w >= 380,
     save = beside ? 130 : r.w;

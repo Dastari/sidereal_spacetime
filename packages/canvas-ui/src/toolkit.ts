@@ -1636,6 +1636,8 @@ export class CanvasUI {
     horizontalDelta?: number,
   ) => void = () => {};
   shortcut: (code: string) => boolean = () => false;
+  /** Keys that close the window they opened, also while the keyboard walks through its buttons. */
+  closesWindow: (code: string) => boolean = () => false;
   private readonly scopedInput: boolean;
   private readonly allowPhone: boolean;
   private readonly compact: boolean;
@@ -2505,7 +2507,7 @@ export class CanvasUI {
     if (
       !this.dialog &&
       !this.topOverlay() &&
-      !this.keyboard &&
+      (!this.keyboard || (!typing && this.closesWindow(e.code))) &&
       !e.repeat &&
       // Keep browser reload and find chords out of gameplay.
       !(

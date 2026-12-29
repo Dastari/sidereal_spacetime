@@ -140,6 +140,8 @@ import {
 } from "./local-light-budget";
 import { prepareWorldAntialiasing } from "./antialiasing-pipeline";
 import { createTargetView } from "./target-view";
+import { createShipMap } from "./ship-map";
+export type { ShipMapPicture, ShipMapWish } from "./ship-map";
 import { protectCameraTextures } from "./camera-texture-recovery";
 import { createRenderEngine } from "./render-engine";
 import { guardShaderDisposal } from "./shader-disposal";
@@ -2448,6 +2450,9 @@ async function buildWorld(
     (kind, id) =>
       kind === "station" ? stationExteriors.outsideHidden(id) : undefined,
     () => (stationVessel ? undefined : shipRoot),
+  );
+  const shipMap = createShipMap(
+    () => prefabView && { root: vesselRoot, meshesOf: prefabView.meshesOf },
   );
   /** A point of the world on the canvas, in CSS pixels. */
   const pointOnScreen = (at: Vector3) => {
@@ -5881,6 +5886,7 @@ async function buildWorld(
     deckInUse.leave();
     disposeConstruction?.();
     disposeConstruction = undefined;
+    shipMap.drop();
     prefabView?.dispose();
     prefabView = undefined;
     vesselRoot.dispose();
@@ -6552,6 +6558,8 @@ async function buildWorld(
     },
     /** The selected thing itself, for its window. */
     targetView,
+    /** The ship one is aboard, from above, for the ship window. */
+    shipMap,
     /** What a click here selects in space, for whoever fires with the same button. */
     targetAtPointer(point: { clientX: number; clientY: number }) {
       if (state.interior || focusedBodyId || !vesselPresented) return;
@@ -7346,6 +7354,7 @@ async function buildWorld(
       factoryScene.dispose();
       groundItems.dispose();
       targetView.dispose();
+      shipMap.drop();
       stationExteriors.dispose();
       combatAim.dispose();
       pbrLights.dispose();
