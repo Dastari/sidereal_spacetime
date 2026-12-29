@@ -1046,3 +1046,222 @@ test("WebGPU frozen PBR fast-bind skips leftOver writes, light rebinds, and _buf
   scene.dispose();
   engine.dispose();
 });
+
+test("same-frame second main-pass draw discards cached slot stamp so the next frame refreshes the owned slot", () => {
+  const engine = new NullEngine();
+  Object.defineProperty(engine, "isWebGPU", {
+    value: true,
+    configurable: true,
+  });
+  Object.defineProperty(engine, "supportsUniformBuffers", {
+    value: true,
+    configurable: true,
+  });
+  (
+    engine as unknown as { _useOwnerKeyedUniformBufferSlots: boolean }
+  )._useOwnerKeyedUniformBufferSlots = true;
+  engine._features.needToAlwaysBindUniformBuffers = true;
+  const scene = new Scene(engine);
+  const camera = new FreeCamera("gpu-same-frame-cam", Vector3.Zero(), scene);
+  scene.activeCamera = camera;
+  engine.currentRenderPassId = camera.renderPassId;
+
+  const material = new PBRMaterial("gpu-same-frame-pbr", scene);
+  (material as unknown as { _useUBO: boolean })._useUBO = true;
+  (material as unknown as { _uniformBuffer: UniformBuffer })._uniformBuffer =
+    new UniformBuffer(engine, undefined, undefined, material.name, true);
+  const box = CreateBox("gpu-same-frame-box", {}, scene);
+  box.metadata = { role: "hull" };
+  box.material = material;
+
+  const leftOver = new UniformBuffer(
+    engine,
+    undefined,
+    true,
+    "LeftOver",
+    false,
+  );
+  (leftOver as unknown as { _trackUBOsInFrame: boolean })._trackUBOsInFrame =
+    true;
+  const leftOverAny = leftOver as unknown as {
+    _buffers: [unknown, Float32Array][];
+    _buffer: unknown;
+    _bufferIndex: number;
+    _bufferData: Float32Array;
+    _slotByOwner: WeakMap<object, number>;
+    _slotFrameId: number[];
+    _slotGeneration: number[];
+    _freeSlots: number[];
+    _ownerListsBySlot: Map<number, unknown[]>;
+    _dataGeneration: number;
+    _updateOwnerKeyed: (owner: object) => void;
+    _uniformLocations: Record<string, number>;
+  };
+  const slot0Shadow = new Float32Array(32);
+  const slot1Shadow = new Float32Array(32);
+  leftOverAny._bufferData = new Float32Array(32);
+  leftOverAny._uniformLocations = { vLightingIntensity: 0 };
+  leftOverAny._buffers = [
+    [{ uniqueId: 911 }, slot0Shadow],
+    [{ uniqueId: 912 }, slot1Shadow],
+  ];
+  leftOverAny._buffer = leftOverAny._buffers[0][0];
+  leftOverAny._slotByOwner = new WeakMap();
+  leftOverAny._slotFrameId = [-1, -1];
+  leftOverAny._slotGeneration = [-1, -1];
+  leftOverAny._freeSlots = [1];
+  leftOverAny._ownerListsBySlot = new Map();
+  leftOverAny._dataGeneration = 1;
+
+  const drawContext = {
+    buffers: {} as Record<string, unknown>,
+    setBuffer(name: string, buf: unknown) {
+      this.buffers[name] = buf;
+    },
+    reset() {},
+    dispose() {},
+  };
+  const materialContext = {
+    isDirty: false,
+    forceBindGroupCreation: false,
+    updateId: 1,
+    textures: {} as Record<string, { uniqueId: number }>,
+  };
+  (material as unknown as { _materialContext: unknown })._materialContext =
+    materialContext;
+
+  const sub = box.subMeshes[0];
+  const defines = new MaterialDefines();
+  defines.markAsProcessed();
+  let leftOverWrites = 0;
+  const fakeEffect = {
+    isReady: () => true,
+    _pipelineContext: { uniformBuffer: leftOver },
+    setFloat: () => {
+      leftOverWrites++;
+      leftOverAny._dataGeneration++;
+    },
+    setFloat2: () => {
+      leftOverWrites++;
+      leftOverAny._dataGeneration++;
+    },
+    setFloat3: () => {
+      leftOverWrites++;
+      leftOverAny._dataGeneration++;
+    },
+    setFloat4: () => {
+      leftOverWrites++;
+      leftOverAny._dataGeneration++;
+    },
+    setColor3: () => {
+      leftOverWrites++;
+      leftOverAny._dataGeneration++;
+    },
+    setColor4: () => {
+      leftOverWrites++;
+      leftOverAny._dataGeneration++;
+    },
+    setVector3: () => {
+      leftOverWrites++;
+      leftOverAny._dataGeneration++;
+    },
+    setVector4: (
+      name: string,
+      v: { x: number; y: number; z: number; w: number },
+    ) => {
+      leftOverWrites++;
+      leftOverAny._dataGeneration++;
+      if (name === "vLightingIntensity") {
+        leftOverAny._bufferData[0] = v.x;
+        leftOverAny._bufferData[1] = v.y;
+        leftOverAny._bufferData[2] = v.z;
+        leftOverAny._bufferData[3] = v.w;
+      }
+    },
+    setMatrix: () => {
+      leftOverWrites++;
+      leftOverAny._dataGeneration++;
+    },
+    setTexture: () => {},
+    bindUniformBuffer: () => {},
+    bindUniformBlock: () => {},
+    getUniformIndex: () => 0,
+  } as unknown as Effect;
+  sub.setEffect(fakeEffect, defines);
+  (sub._drawWrapper as unknown as Record<string, unknown>).drawContext =
+    drawContext;
+  (sub._drawWrapper as unknown as Record<string, unknown>).materialContext =
+    materialContext;
+
+  const owner = createStaticMaterialFreeze(scene);
+  scene.onBeforeRenderObservable.notifyObservers(scene);
+  scene.onAfterRenderObservable.notifyObservers(scene);
+  expect(material.isFrozen).toBe(true);
+
+  const setFrame = (id: number) => {
+    (engine as unknown as { _frameId: number })._frameId = id;
+  };
+
+  // Frame 1 (warm): stock bind writes environmentIntensity = 1 into owned slot 0.
+  scene.environmentIntensity = 1;
+  scene.incrementRenderId();
+  setFrame(1);
+  leftOverWrites = 0;
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._slotByOwner.set(drawContext, 0);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBeGreaterThan(5);
+  expect(slot0Shadow[2]).toBeCloseTo(1, 5);
+
+  // Frame 2, draw 1: steady fast path binds owned slot 0 and stamps _slotFrameId[0] = 2.
+  scene.resetCachedMaterial();
+  scene.incrementRenderId();
+  setFrame(2);
+  leftOverWrites = 0;
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBe(0);
+  expect(leftOverAny._slotFrameId[0]).toBe(2);
+
+  // Frame 2, draw 2 (same engine frame): environmentIntensity changes to 0.04.
+  // Babylon's _updateOwnerKeyed routes the second draw to temporary slot 1 so
+  // draw 1's owned slot 0 is not overwritten mid-frame.
+  scene.resetCachedMaterial();
+  scene.environmentIntensity = 0.04;
+  scene.incrementRenderId();
+  leftOverWrites = 0;
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBeGreaterThan(0);
+  expect(leftOverAny._bufferIndex).toBe(1);
+  expect(slot1Shadow[2]).toBeCloseTo(0.04, 5);
+  expect(slot0Shadow[2]).toBeCloseTo(1, 5);
+
+  // Frame 3: because draw 2 used a temporary slot, the cached stamp must have
+  // been discarded so frame 3 falls back and updates owned slot 0 to 0.04.
+  scene.resetCachedMaterial();
+  scene.incrementRenderId();
+  setFrame(3);
+  leftOverWrites = 0;
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBeGreaterThan(0);
+  expect(leftOverAny._bufferIndex).toBe(0);
+  expect(slot0Shadow[2]).toBeCloseTo(0.04, 5);
+
+  // Frame 4: back on the steady fast path with owned slot 0 holding 0.04.
+  scene.resetCachedMaterial();
+  scene.incrementRenderId();
+  setFrame(4);
+  leftOverWrites = 0;
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBe(0);
+  expect(leftOverAny._bufferIndex).toBe(0);
+  expect(slot0Shadow[2]).toBeCloseTo(0.04, 5);
+
+  owner.dispose();
+  sub.setEffect(null);
+  scene.dispose();
+  engine.dispose();
+});
