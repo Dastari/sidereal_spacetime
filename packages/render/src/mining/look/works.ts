@@ -72,8 +72,11 @@ const LIGHT: Record<StationRockLamp[3], RGB> = {
   cold: [0.62, 0.86, 1],
 };
 
+const worksPlanCache = new WeakMap<StationPlan, WorksPlan | undefined>();
+
 export function worksPlan(plan: StationPlan): WorksPlan | undefined {
   if (!plan.rock) return;
+  if (worksPlanCache.has(plan)) return worksPlanCache.get(plan);
   const wings = new Map(plan.wings.map((wing) => [wing.id, wing]));
   const rooms = plan.rooms.filter(({ kind }) => kind !== "void");
   // Stone keeps from the edge of a roof, but where two roofs meet is no edge: a third lies over the seam.
@@ -96,7 +99,7 @@ export function worksPlan(plan: StationPlan): WorksPlan | undefined {
       return rect ? [{ ...a, rect, deck: level(a) - 1, storeys: 1 }] : [];
     }),
   );
-  return {
+  const built: WorksPlan = {
     rock: plan.rock,
     boxes: [...rooms, ...seams].map(({ wing, rect, deck, storeys = 1 }) => {
       const { origin, angleDeg } = wings.get(wing)!;
@@ -108,6 +111,8 @@ export function worksPlan(plan: StationPlan): WorksPlan | undefined {
       };
     }),
   };
+  worksPlanCache.set(plan, built);
+  return built;
 }
 
 /** Metres behind the outline of all masses together, less than 0 before it. A side that a wall of the

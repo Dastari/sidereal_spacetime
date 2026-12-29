@@ -4,26 +4,25 @@
  */
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import type { Material } from "@babylonjs/core/Materials/material";
+import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Node } from "@babylonjs/core/node";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import type {
-  StationPlan,
-  StationPoint,
-  StationRect,
+import {
+  STATION_NAME,
+  type StationPlan,
+  type StationPoint,
+  type StationRect,
 } from "@sidereal/content/station-plan";
 import { UNDRAWN_PLANS } from "@sidereal/content/jump-gates";
-import {
-  STATION_ARM_TOP_M,
-  stationServicesOf,
-} from "@sidereal/content/station-services";
+import { STATION_ARM_TOP_M } from "@sidereal/content/station-services";
 import {
   homeStationName,
   hostedStation,
   pinnedStationPlan,
   prepareStationPlan,
-  rectsWithout,
+  stationDeckElevation,
   type CompiledStation,
   type CompiledStationRoom,
   type StationWall,
@@ -37,25 +36,49 @@ import { answersPing } from "../sensor-ping/answers";
 import { buildShadersAhead, framePassed } from "../mesh-readiness";
 import type { ShaderPriority } from "../shader-budget";
 import { setMeshRole } from "../mesh-roles";
+import { lateFiles } from "../late-files";
 import { opensForShip } from "../see-player";
 import { projectedRadiusPx } from "../presentation-lod";
 import { berthFrame } from "@sidereal/sim/station-docking";
 import { roomsSeenFromSpace } from "@sidereal/sim/station-visibility";
 import {
+  createPrepackedStationMesh,
   createStationGeometry,
   finishSteps,
   OUTSIDE_PART_M,
   type StationGeometry,
   type StationSink,
 } from "./geometry";
+import { setStationBuildingCount } from "./build-budget";
+import {
+  bayUnderRoof,
+  batteriesOver,
+  cargoRooms,
+  isOnRoof,
+  stationRoofItems,
+  stationRoofs,
+  stationSections,
+  type ExteriorFarResult,
+  type ExteriorNearResult,
+  type ExteriorQuickFarResult,
+  type StationRoof,
+  type StationRoofField,
+  type StationRoofItem,
+} from "./exterior-build";
+import { createExteriorWorkerClient } from "./exterior-worker-client";
 import { stepUntil } from "../steps";
 import { stationFarView } from "./far-view";
 import { joinedMesh } from "./joined";
 import { approachFront, padRooms } from "./pad-fronts";
 import { stationFrontSteps } from "./facades";
 import { ROOF_DROP_M, stationRoomStyle, stationSeed } from "./layout";
-import { createStationDrift, drawScenery, WORN_LIGHT } from "./scenery";
-import { createStationRock } from "./rock-view";
+import {
+  createStationDrift,
+  drawScenery,
+  WORN_LIGHT,
+  type StationDrift,
+} from "./scenery";
+import { createStationRock, type StationRockView } from "./rock-view";
 import { createStationFailingLights } from "../station-failing-lights";
 import { createFadeIn, createFadeOut, fadeableMaterial } from "./fade";
 import { createGlassFade, GLASS_FADE_MS } from "./glass-fade";
@@ -80,6 +103,18 @@ import {
 import { createStationPieces, type StationPieceSet } from "./pieces";
 import type { createRemoteCrew, RemoteCrewState } from "../crew/remote-crew";
 
+export {
+  bayUnderRoof,
+  batteriesOver,
+  isOnRoof,
+  stationRoofItems,
+  stationRoofs,
+  stationSections,
+  type StationRoof,
+  type StationRoofField,
+  type StationRoofItem,
+};
+
 export interface StationPose {
   id: string;
   planId: string;
@@ -90,13 +125,6 @@ export interface StationPose {
   /** Whose colours it wears. */
   factionId?: string;
 }
-/** A name painted on a roof: its middle in the wing frame, metres. */
-export interface StationRoofField {
-  room: string;
-  at: StationPoint;
-  width: number;
-  depth: number;
-}
 /** Below this size on screen a station is drawn as its far version; it has to be
  * a good deal larger again before the near one comes back. */
 const FAR_PX = 150,
@@ -104,72 +132,16 @@ const FAR_PX = 150,
 /** Of a frame, for the outside of the station the player is in, and for the far
  * version of others. */
 const BUILD_SLICE_MS = 3;
+/** Per-frame upload cap on the main thread when installing pre-packed worker meshes after entry. */
+const UPLOAD_SLICE_MS = 1.5;
 const ENTRY_SLICE_MS = 50;
 /** A station so far away is built like that too, when the player comes into its star system. */
 const FAR_AWAY_M = 10_000;
+/** Upper bound spent waiting for WebGPU pipelines before revealing a live-arriving exterior. */
+const PIPELINE_WAIT_MS = 1500;
+const PIPELINE_WAIT_FRAMES = 90;
 /** What a jump left behind waits so long for its twin at the other end. */
 const TWIN_MS = 5000;
-
-export interface StationRoof {
-  room: CompiledStationRoom;
-  /** Wing frame. A room partly under another one has several. */
-  rect: StationRect;
-}
-/** Everything that is open to the sky, in pieces that never overlap. */
-export function stationRoofs(station: CompiledStation): StationRoof[] {
-  const rooms = [...station.rooms.values()].filter(
-    ({ id, within }) => !within && !id.startsWith("joint:"),
-  );
-  return rooms.flatMap((room) => {
-    const above = rooms.filter(
-      (other) =>
-        other.wing === room.wing &&
-        (other.deck > room.deck ||
-          // A hole in the floor of a room has its own piece of roof.
-          (other.deck === room.deck &&
-            other.kind === "void" &&
-            room.kind !== "void")),
-    );
-    return rectsWithout(
-      room.rect,
-      above.map(({ rect }) => rect),
-    ).map((rect) => ({ room, rect }));
-  });
-}
-
-export interface StationRoofItem extends StationRoofField {
-  /** Ship component catalogue id. */
-  component: string;
-  quarterTurns: number;
-}
-/** What is installed on the roofs, each on its own whole tiles: shield emitters,
- * radiators, solar panels, aerials. Guns are drawn by themselves. */
-export const stationRoofItems = (
-  plan: Pick<StationPlan, "id" | "revision">,
-): StationRoofItem[] =>
-  (stationServicesOf(plan.id, plan.revision)?.equipment ?? []).flatMap(
-    ({ component, mount, arm, room, at, quarterTurns, size: [w, d] }) => {
-      if (mount !== "roof" || arm) return [];
-      const [width, depth] = quarterTurns % 2 ? [d, w] : [w, d];
-      return [{ component, quarterTurns, room, at, width, depth }];
-    },
-  );
-
-/** The roof over the open upper storey of a hall belongs to that hall. */
-export function isOnRoof(
-  station: CompiledStation,
-  field: Pick<StationRoofField, "room">,
-  room: CompiledStationRoom,
-): boolean {
-  const under = station.rooms.get(field.room);
-  return (
-    field.room === room.id ||
-    (room.kind === "void" &&
-      under?.wing === room.wing &&
-      room.deck >= under.deck &&
-      room.deck < under.deck + under.storeys)
-  );
-}
 
 /** Drawn as soon as `root` is, which may still wait for the rest of the station. */
 function isShown(mesh: Mesh, root: TransformNode) {
@@ -177,67 +149,6 @@ function isShown(mesh: Mesh, root: TransformNode) {
     if (!node.isEnabled(false)) return false;
   return true;
 }
-
-/** The bay whose roof this is: it opens for a ship. A bay two storeys high has it over its upper one. */
-export const bayUnderRoof = (
-  station: CompiledStation,
-  room: CompiledStationRoom,
-): string | undefined =>
-  [room.id, ...room.below].find((id) => station.rooms.get(id)?.kind === "bay");
-
-/** The batteries that reach over a roof; level roof may belong to several rooms. */
-export const batteriesOver = (
-  station: CompiledStation,
-  batteries: readonly StationRoofField[],
-  { room, rect: [x0, y0, x1, y1] }: StationRoof,
-): StationRoofField[] =>
-  batteries.filter(
-    ({ room: under, at: [x, y], width, depth }) =>
-      station.rooms.get(under)?.wing === room.wing &&
-      x + width / 2 > x0 &&
-      x - width / 2 < x1 &&
-      y + depth / 2 > y0 &&
-      y - depth / 2 < y1,
-  );
-
-/**
- * What is painted large on the outside: the code of the room behind a wall, as
- * on its door, once for a room and on its longest wall. Short walls, one room in
- * five and rooms that share a code with one on the main deck go without.
- */
-export function stationSections(
-  station: CompiledStation,
-): Map<StationWall, string> {
-  const longest = new Map<string, { wall: StationWall; length: number }>();
-  for (const deck of station.decks.values())
-    for (const wall of deck.walls) {
-      if (wall.kind !== "hull" || wall.glass) continue;
-      const room = (wall.rooms[0] ?? wall.rooms[1])!,
-        length = Math.hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1]);
-      if (length >= 14 && length > (longest.get(room)?.length ?? 0) + 0.01)
-        longest.set(room, { wall, length });
-    }
-  const rooms = [...longest.keys()]
-      .map((id) => station.rooms.get(id)!)
-      .sort((a, b) => Math.abs(a.deck - 2) - Math.abs(b.deck - 2)),
-    known = new Set<string>(),
-    out = new Map<StationWall, string>();
-  for (const room of rooms) {
-    const code = room.code.replace(/^\d+-/, "");
-    if (!/^[A-Z0-9]+$/.test(code) || known.has(code)) continue;
-    known.add(code);
-    if (stationSeed(room.id) % 5) out.set(longest.get(room.id)!.wall, code);
-  }
-  return out;
-}
-
-/** Rooms that are open to space for good. */
-const cargoRooms = ({ plan }: CompiledStation) =>
-  new Set(
-    (plan.cargoBays ?? []).flatMap(({ berth }) =>
-      plan.berths.filter(({ id }) => id === berth).map(({ room }) => room),
-    ),
-  );
 
 /** Only what is solid: through glass one also sees the backs of things. */
 function* tiltRoom(
@@ -260,13 +171,18 @@ function dockRooms(
   station: CompiledStation,
   pieces: StationPieceSet,
   materials: StationMaterials,
+  near = new TransformNode("station-near", scene),
+  tilt = createStationTilt(),
+  maps?: {
+    rooms: Map<string, StationRoomView>;
+    bays: Map<string, StationRoomView>;
+    hangars: Map<string, StationRoomView>;
+  },
 ) {
-  const near = new TransformNode("station-near", scene);
-  near.parent = parent;
-  const tilt = createStationTilt(),
-    rooms = new Map<string, StationRoomView>(),
-    bays = new Map<string, StationRoomView>(),
-    hangars = new Map<string, StationRoomView>();
+  if (near.parent !== parent) near.parent = parent;
+  const rooms = maps?.rooms ?? new Map<string, StationRoomView>(),
+    bays = maps?.bays ?? new Map<string, StationRoomView>(),
+    hangars = maps?.hangars ?? new Map<string, StationRoomView>();
   type Part = "glass" | "bay" | "hangar";
   const targets = { glass: rooms, bay: bays, hangar: hangars };
   const pending = new Map<string, Generator<unknown, void>>();
@@ -868,6 +784,7 @@ function* buildExterior(
       drawScenery(sink, pieces, station.furnish, true);
       finishSteps(lit(sink));
     },
+    createStationGeometry,
   );
   const all = [...station.rooms.values()].flatMap(({ polygon }) => polygon),
     xs = all.map((p) => p[0]),
@@ -944,6 +861,10 @@ function* buildExterior(
       if (!done) return false;
       joined = done.value;
       return true;
+    },
+    /** Installs a worker-built joined mesh without running the main-thread join generator. */
+    setJoined(mesh: Mesh | undefined) {
+      joined = mesh;
     },
     /** From far above all that is `apart` is one draw. Its parts keep their own state meanwhile. */
     together(pixelsPerMetre: number, shut: boolean) {
@@ -1035,6 +956,10 @@ export function createStationExteriors(
     fadeInMs?: number;
     /** Draws the people behind the glass, in the frame of the station. */
     crew?: (root: TransformNode) => StationCrew;
+    /** Build station exteriors off the main thread in a dedicated module worker when available. */
+    worker?: boolean;
+    /** Optional preconfigured worker client (used in tests). */
+    workerClient?: ReturnType<typeof createExteriorWorkerClient>;
   } = {},
 ) {
   const { pieces: given } = options;
@@ -1043,6 +968,15 @@ export function createStationExteriors(
   let kitFailed = false;
   let asked = false,
     disposed = false;
+  const workerClient =
+    options.workerClient ??
+    (options.worker && !options.farParts && !options.roofFields
+      ? createExteriorWorkerClient()
+      : undefined);
+  /** Keys whose worker build failed; they fall back to the main thread instead of retrying the worker. */
+  const workerFallbacks = new Set<string>();
+  const entryKey = (pose: StationPose) =>
+    `${pose.planId}@${pose.planRevision}:${pose.factionId ?? ""}:${homeStationName(pose.id) ?? ""}`;
   function ask() {
     if (asked || typeof given !== "function") return;
     kitFailed = false;
@@ -1051,18 +985,56 @@ export function createStationExteriors(
       .catch((error: unknown) => {
         kitFailed = true;
         if (!pieces) arriving.clear();
+        for (const [id, old] of entries) {
+          if (!old.fromWorker || !old.upload?.data.hasCargoRooms) continue;
+          old.dispose();
+          entries.delete(id);
+          failures.set(id, { key: old.key, retryAt: Infinity });
+        }
         options.onError?.(error, true);
+        wakeLoading();
         return {};
       })
       .then((set) => {
         if (disposed || kitFailed) return;
         if (pieces) failures.clear();
-        // Stations with the pieces from before are built again.
-        for (const old of entries.values()) old.dispose();
-        entries.clear();
-        for (const { own } of left.splice(0)) own.dispose();
+        // Stations built by the worker do not depend on main-thread pieces unless scenery failed to load.
+        for (const [id, old] of entries) {
+          if (old.fromWorker && !old.missingAssets) continue;
+          old.dispose();
+          entries.delete(id);
+        }
+        for (let i = left.length - 1; i >= 0; i--) {
+          if (left[i]!.own.fromWorker && !left[i]!.own.missingAssets) continue;
+          left.splice(i, 1)[0]!.own.dispose();
+        }
         pieces = createStationPieces(set);
+        wakeLoading();
       });
+  }
+  interface WorkerUpload {
+    near: TransformNode;
+    tilt: StationTilt;
+    plan: StationPlan;
+    furnish?: CompiledStation["furnish"];
+    drift?: StationDrift;
+    rock?: StationRockView;
+    roofs: Map<string, Mesh>;
+    panes: Map<string, { glow?: Mesh; clear?: Mesh }>;
+    fullWalls: Mesh[];
+    lightWalls: Mesh[];
+    apart: Mesh[];
+    halls: StationRoomView[];
+    cargoQueue?: string[];
+    cargoWork?: ReturnType<typeof stationRoomSteps>;
+    cargoTilt?: Generator<void, void>;
+    glow?: ReturnType<typeof createStationGlow>;
+    light?: (open?: ReadonlySet<string>, alone?: StationRoomView) => void;
+    bays?: Map<string, StationRoomView>;
+    rooms?: Map<string, StationRoomView>;
+    hangars?: Map<string, StationRoomView>;
+    index: number;
+    data: ExteriorNearResult;
   }
   interface Entry {
     key: string;
@@ -1074,6 +1046,45 @@ export function createStationExteriors(
     releaseParts?(): void;
     fade?: ReturnType<typeof createFadeIn>;
     shown?: boolean;
+    /** Built off-thread via `exterior-worker.ts`. */
+    fromWorker?: boolean;
+    /** Cancel callback for an in-flight worker request. */
+    cancelWorker?: () => void;
+    /** True while the worker has not yet delivered its `near` result. */
+    workerPending?: boolean;
+    /** Fallback requested after a worker error. */
+    workerFallback?: boolean;
+    /** True when the worker completed with missing exterior furnish GLBs (e.g. transient 503). */
+    missingAssets?: boolean;
+    /** True when the plan/assets failed permanently so `readyForEntry` never blocks on it. */
+    failed?: boolean;
+    /** Owned in-flight resources (rock builder, glow, roof print) released on early cancel/retire. */
+    resources?: { dispose(): void }[];
+    /** Stage 1 quick far mesh shown immediately on post-entry arrivals. */
+    quickFar?: Mesh;
+    quickCenter?: { x: number; y: number };
+    quickRadius?: number;
+    quickFade?: ReturnType<typeof createFadeIn>;
+    quickRock?: StationRockView;
+    quickRockStarted?: boolean;
+    quickDrift?: StationDrift;
+    quickNear?: TransformNode;
+    quickTilt?: StationTilt;
+    quickPlan?: StationPlan;
+    quickFurnish?: CompiledStation["furnish"];
+    /** Shared dock room maps so closed hangars can build before the worker finishes the shell. */
+    rooms?: Map<string, StationRoomView>;
+    bays?: Map<string, StationRoomView>;
+    hangars?: Map<string, StationRoomView>;
+    /** Pending Stage 1/2/3 worker payloads waiting for budgeted main-thread upload. */
+    pendingQuickFar?: ExteriorQuickFarResult;
+    pendingNear?: ExteriorNearResult;
+    pendingFar?: ExteriorFarResult;
+    upload?: WorkerUpload;
+    /** True when built under the loading cover (no post-entry fade-in). */
+    builtUnderCover?: boolean;
+    /** Frame count spent waiting for post-entry shader warm-up before revealing `near`. */
+    warmWaitFrames?: number;
     /** Where it was drawn last. */
     at?: { x: number; y: number };
     /** The shaders of its near and far version were asked for. */
@@ -1083,6 +1094,7 @@ export function createStationExteriors(
     pipelinesEnqueued?: boolean;
     pipelinesReady?: boolean;
     pipelineWaitFrames?: number;
+    pipelineWaitAt?: number;
     materials?: StationMaterials;
     structure?: CompiledStation;
     /** The lamps of a station that nobody maintains sag outside too. */
@@ -1142,7 +1154,7 @@ export function createStationExteriors(
   }[] = [];
   function retire(own: Entry) {
     own.root.setEnabled(false);
-    if (own.work) own.releaseParts?.();
+    if (own.work || own.workerPending || own.upload) own.releaseParts?.();
     retiring.push({ own, children: own.root.getChildMeshes() });
   }
   function release(until: number) {
@@ -1211,8 +1223,789 @@ export function createStationExteriors(
     entries.set(id, own);
     return own;
   }
-  function entryKey(pose: StationPose) {
-    return `${pose.planId}@${pose.planRevision}:${pose.factionId ?? ""}:${homeStationName(pose.id) ?? ""}`;
+  function warmEntry(key: string, own: Entry, atOnce: boolean) {
+    if (own.warmed) return;
+    own.warmed = true;
+    void buildShadersAhead(
+      own.root.getChildMeshes(),
+      () => framePassed(scene),
+      () => entries.get(key) === own && !own.root.isDisposed(),
+      false,
+      atOnce,
+      atOnce ? () => "next" : () => rank,
+    ).then(() => {
+      if (entries.get(key) !== own || own.root.isDisposed()) return;
+      const prewarm = getWebGPUPipelinePrewarm(scene);
+      if (prewarm?.supported) {
+        const meshes = own.root.getChildMeshes();
+        prewarm.enqueue(meshes, "planet-arrival");
+        prewarm.enqueueShadowCasters(meshes, "planet-arrival");
+        own.pipelinesEnqueued = true;
+      } else {
+        enqueueWebGPUPipelinePrewarmRoot(scene, own.root, "scene");
+      }
+      own.shadersReady = true;
+    });
+  }
+  function stepEntryPipelines(own: Entry): boolean {
+    if (own.pipelinesReady) return true;
+    const prewarm = getWebGPUPipelinePrewarm(scene);
+    if (!prewarm?.supported) {
+      own.pipelinesReady = true;
+      return true;
+    }
+    const now = performance.now();
+    own.pipelineWaitAt ??= now;
+    own.pipelineWaitFrames = (own.pipelineWaitFrames ?? 0) + 1;
+    const expired =
+      own.pipelineWaitFrames >= PIPELINE_WAIT_FRAMES ||
+      now - own.pipelineWaitAt >= PIPELINE_WAIT_MS;
+    if (!own.shadersReady) {
+      if (expired) {
+        own.pipelinesReady = true;
+        return true;
+      }
+      return false;
+    }
+    const meshes = own.root.getChildMeshes();
+    if (!own.pipelinesEnqueued) {
+      prewarm.enqueue(meshes, "planet-arrival");
+      prewarm.enqueueShadowCasters(meshes, "planet-arrival");
+      own.pipelinesEnqueued = true;
+    }
+    if (prewarm.ensureMeshReady(meshes, "planet-arrival") || expired) {
+      own.pipelinesReady = true;
+      return true;
+    }
+    return false;
+  }
+  function makeNamedPlan(plan: StationPlan, stationId: string): StationPlan {
+    if (!plan.home) return plan;
+    const name = homeStationName(stationId) ?? plan.name;
+    return {
+      ...plan,
+      name,
+      fixtures: plan.fixtures.map((f) =>
+        f.text === STATION_NAME ? { ...f, text: name } : f,
+      ),
+    };
+  }
+  function workerEntry(pose: StationPose): Entry | undefined {
+    const key = entryKey(pose);
+    let found = entries.get(pose.id);
+    if (found?.key === key) return found;
+    const same = !found && twin(pose.id, key);
+    if (same) return same;
+    const doc = pinnedStationPlan(pose.planId, pose.planRevision);
+    if (!doc) {
+      if (pose.planRevision >= 1_000_000) return found;
+      found?.dispose();
+      const root = new TransformNode(`station-exterior:${pose.id}`, scene);
+      opensForShip(root);
+      found = {
+        key,
+        root,
+        failed: true,
+        glass: createGlassFade(options.glassFadeMs ?? GLASS_FADE_MS),
+        roofs: createGlassFade(options.glassFadeMs ?? GLASS_FADE_MS),
+        opened: new Set(),
+        dispose() {
+          root.dispose();
+        },
+      };
+      options.onError?.(new Error(`Station plan ${key} cannot be drawn`));
+      entries.set(pose.id, found);
+      return found;
+    }
+    found?.dispose();
+    const plan = makeNamedPlan(doc.plan, pose.id);
+    const root = new TransformNode(`station-exterior:${pose.id}`, scene);
+    root.setEnabled(false);
+    opensForShip(root);
+    answersPing(root, "station");
+    const near = new TransformNode("station-near", scene);
+    near.parent = root;
+    near.setEnabled(false);
+    const tilt = createStationTilt();
+    const resources: { dispose(): void }[] = [];
+    const own: Entry = {
+      key,
+      root,
+      fromWorker: true,
+      workerPending: true,
+      resources,
+      quickNear: near,
+      quickTilt: tilt,
+      quickPlan: plan,
+      quickFurnish: doc.furnish,
+      rooms: new Map(),
+      bays: new Map(),
+      hangars: new Map(),
+      glass: createGlassFade(options.glassFadeMs ?? GLASS_FADE_MS),
+      roofs: createGlassFade(options.glassFadeMs ?? GLASS_FADE_MS),
+      opened: new Set(),
+      releaseParts() {
+        this.cancelWorker?.();
+        this.cancelWorker = undefined;
+        for (const part of resources.splice(0)) part.dispose();
+      },
+      dispose() {
+        this.crew?.dispose();
+        this.releaseParts?.();
+        this.built?.glow.dispose();
+        if (!this.built) this.upload?.glow?.dispose();
+        this.built?.print.dispose();
+        this.quickFar?.dispose();
+        this.quickFar = undefined;
+        root.dispose();
+        this.materials?.dispose();
+      },
+    };
+    const exteriorFurnish = doc.furnish
+      ? { outside: doc.furnish.outside, roofs: doc.furnish.roofs }
+      : undefined;
+    // Register entry before `start()` so synchronous callbacks (e.g. immediate onError) see `entries.get(pose.id) === own`.
+    entries.set(pose.id, own);
+    const cancel = workerClient!.start(
+      {
+        stationId: pose.id,
+        planId: pose.planId,
+        planRevision: pose.planRevision,
+        factionId: pose.factionId,
+        homeName: homeStationName(pose.id),
+        paintSets: options.paintSets,
+        plan,
+        furnish: exteriorFurnish,
+        roofFields: (options.roofFields ?? stationRoofFields)(plan),
+        roofBatteries: stationRoofBatteries(plan),
+        roofItems: stationRoofItems(plan),
+      },
+      {
+        onQuickFar(data) {
+          if (entries.get(pose.id) !== own || disposed) return;
+          own.pendingQuickFar = data;
+          wakeLoading();
+        },
+        onNear(data) {
+          if (entries.get(pose.id) !== own || disposed) return;
+          own.workerPending = false;
+          if (data.missingFurnish?.length) {
+            failedAsset(
+              pose,
+              data.missingFurnish,
+              new Error(`Missing exterior furnish: ${data.missingFurnish[0]}`),
+              false,
+            );
+            wakeLoading();
+            return;
+          }
+          own.pendingNear = data;
+          wakeLoading();
+        },
+        onFar(data) {
+          if (entries.get(pose.id) !== own || disposed) return;
+          own.pendingFar = { ...data };
+          wakeLoading();
+        },
+        onAssetError(urls, message, kit) {
+          if (entries.get(pose.id) !== own || disposed) return;
+          own.workerPending = false;
+          failedAsset(pose, urls, new Error(message), kit);
+          wakeLoading();
+        },
+        onError(message) {
+          if (entries.get(pose.id) !== own || disposed) return;
+          console.warn("station exterior worker fallback", message);
+          workerFallbacks.add(key);
+          own.workerPending = false;
+          own.workerFallback = true;
+          ask();
+          wakeLoading();
+        },
+      },
+    );
+    if (!cancel || own.workerFallback) {
+      workerFallbacks.add(key);
+      if (entries.get(pose.id) === own) entries.delete(pose.id);
+      own.dispose();
+      ask();
+      return undefined;
+    }
+    own.cancelWorker = cancel;
+    return own;
+  }
+  /** Lazily prepares `structure` and `dockRooms` for a worker-built exterior when a ship approaches glass, an open pad, or spawns inside a closed hangar. */
+  function ensureDock(
+    own: Entry,
+    pose: StationPose,
+    until = Infinity,
+  ): ReturnType<typeof dockRooms> | undefined {
+    if (own.dock) return own.dock;
+    const near = own.built?.near ?? own.quickNear;
+    const tilt = own.built?.tilt ?? own.quickTilt;
+    const rooms = own.built?.rooms ?? own.rooms;
+    const bays = own.built?.bays ?? own.bays;
+    const hangarsMap = own.built?.hangars ?? own.hangars;
+    if (!own.materials || !near || !tilt || !rooms || !bays || !hangarsMap)
+      return undefined;
+    ask();
+    if (kitFailed || !pieces) return undefined;
+    if (until !== Infinity && !planReady(pose, until)) return undefined;
+    const structure = hostedStation({ ...pose, stationId: pose.id });
+    if (!structure) return undefined;
+    const ready = options.ready?.(structure) ?? true;
+    if (options.failed?.(structure)) return undefined;
+    if (!ready) return undefined;
+    own.structure = structure;
+    const dock = dockRooms(
+      scene,
+      own.root,
+      structure,
+      pieces,
+      own.materials,
+      near,
+      tilt,
+      {
+        rooms,
+        bays,
+        hangars: hangarsMap,
+      },
+    );
+    own.dock = dock;
+    return dock;
+  }
+  /** Uploads Stage 0 (materials/rock), Stage 1 (quick far), Stage 2 (pre-packed near), and Stage 3 (exact far + joined) in small steps. */
+  function stepWorkerUpload(
+    pose: StationPose,
+    own: Entry,
+    until: number,
+    cover: boolean,
+    frameBudget?: { uploads: number },
+  ): boolean {
+    let changed = false;
+    if (
+      !cover &&
+      until !== Infinity &&
+      frameBudget &&
+      (frameBudget.uploads >= 3 || performance.now() >= until)
+    )
+      return false;
+    // Stage 0a: defer material/texture creation off Frame 0 onto its own budgeted step.
+    if (!own.materials && (own.pendingQuickFar || own.pendingNear || cover)) {
+      if (
+        !cover &&
+        until !== Infinity &&
+        frameBudget &&
+        frameBudget.uploads > 0
+      )
+        return false;
+      const plan = own.quickPlan!;
+      const mats = createStationMaterials(
+        scene,
+        plan,
+        options.paintSets,
+        pose.factionId,
+      );
+      fadeableMaterial(mats.solid);
+      own.materials = mats;
+      own.failing = createStationFailingLights(plan, {
+        sag(shares, main, shown) {
+          mats.sag(shares, main, shown, main);
+          (own.built?.rock ?? own.quickRock)?.lamps(main);
+          own.built?.glow.power(main);
+        },
+      });
+      if (frameBudget) frameBudget.uploads = 3;
+      if (!cover && until !== Infinity) return changed;
+    }
+    const materials = own.materials;
+    if (!materials) return false;
+    // Stage 0b: defer drift + rock worker startup off Frame 0 onto its own budgeted step.
+    if (
+      !own.quickRockStarted &&
+      (own.pendingQuickFar || own.pendingNear || cover)
+    ) {
+      if (
+        !cover &&
+        until !== Infinity &&
+        frameBudget &&
+        frameBudget.uploads > 0
+      )
+        return false;
+      own.quickRockStarted = true;
+      own.quickDrift = createStationDrift(
+        scene,
+        own.quickNear!,
+        own.quickFurnish,
+      );
+      own.quickRock = createStationRock(
+        scene,
+        own.root,
+        own.quickPlan!,
+        own.quickDrift,
+        own.resources!,
+      );
+      if (own.quickRock) {
+        if (frameBudget) frameBudget.uploads = 3;
+        if (!cover && until !== Infinity) return changed;
+      }
+    }
+    // Stage 1: lightweight far silhouette so post-entry arrivals show something immediately.
+    if (own.pendingQuickFar && !own.built) {
+      const data = own.pendingQuickFar;
+      own.pendingQuickFar = undefined;
+      own.quickCenter = data.center;
+      own.quickRadius = data.radius;
+      if (data.worn) {
+        materials.solid.specularIntensity = 0.35;
+        materials.solid.metallicF0Factor = 0.4;
+      }
+      if (data.quickFar && !cover) {
+        const mesh = createPrepackedStationMesh(
+          "station-exterior:far:quick",
+          scene,
+          data.quickFar,
+        );
+        mesh.parent = own.root;
+        mesh.material = materials.solid;
+        setMeshRole(mesh, "remote");
+        own.quickTilt!.addPrecomputed(mesh, data.quickFar.tiltEnds);
+        mesh.setEnabled(true);
+        own.quickFar = mesh;
+        if (!cover && options.fadeInMs)
+          own.quickFade = createFadeIn(() => [mesh], options.fadeInMs);
+        if (frameBudget) frameBudget.uploads++;
+        changed = true;
+      }
+      if (!cover && until !== Infinity) return changed;
+    }
+    // Stage 2: pre-packed near meshes uploaded in budgeted slices.
+    if (own.pendingNear && !own.built) {
+      if (!own.upload) {
+        const data = own.pendingNear;
+        if (data.worn) {
+          materials.solid.specularIntensity = 0.35;
+          materials.solid.metallicF0Factor = 0.4;
+        }
+        own.upload = {
+          near: own.quickNear!,
+          tilt: own.quickTilt!,
+          plan: own.quickPlan!,
+          furnish: own.quickFurnish,
+          drift: own.quickDrift,
+          rock: own.quickRock,
+          roofs: new Map(),
+          panes: new Map(),
+          fullWalls: [],
+          lightWalls: [],
+          apart: [],
+          halls: [],
+          index: 0,
+          data,
+        };
+      }
+      const u = own.upload;
+      let uploaded = 0;
+      while (u.index < u.data.meshes.length) {
+        const desc = u.data.meshes[u.index++]!;
+        const mesh = createPrepackedStationMesh(desc.name, scene, desc.packed);
+        mesh.parent = u.near;
+        mesh.material =
+          desc.material === "solid" ? materials.solid : materials.clear;
+        setMeshRole(mesh, "remote");
+        if (!desc.enabled) mesh.setEnabled(false);
+        if (desc.material === "solid")
+          u.tilt.addPrecomputed(mesh, desc.packed.tiltEnds);
+        if (desc.tag === "roof" && desc.roomId) {
+          u.roofs.set(desc.roomId, mesh);
+          u.apart.push(mesh);
+        } else if (desc.tag === "glass-clear" && desc.roomId) {
+          const entryPane = u.panes.get(desc.roomId) ?? {};
+          entryPane.clear = mesh;
+          u.panes.set(desc.roomId, entryPane);
+        } else if (desc.tag === "glass-glow" && desc.roomId) {
+          const entryPane = u.panes.get(desc.roomId) ?? {};
+          entryPane.glow = mesh;
+          u.panes.set(desc.roomId, entryPane);
+          u.apart.push(mesh);
+        } else if (desc.tag === "pad-full") {
+          if (desc.swapsWithLight) u.fullWalls.push(mesh);
+        } else if (desc.tag === "pad-light") {
+          u.lightWalls.push(mesh);
+          u.apart.push(mesh);
+        }
+        uploaded++;
+        const weight = desc.packed.indices.length > 30_000 ? 3 : 1;
+        if (frameBudget) frameBudget.uploads += weight;
+        if (
+          !cover &&
+          until !== Infinity &&
+          ((frameBudget ? frameBudget.uploads : uploaded) >= 2 ||
+            weight >= 3 ||
+            performance.now() >= until)
+        )
+          return changed;
+      }
+      // After uploading the last mesh post-entry, let glow + roof-print run on the next frame.
+      if (!cover && until !== Infinity && uploaded > 0) return changed;
+      // Open cargo bays (only present on stations with `cargoBays`) build incrementally.
+      if (u.data.hasCargoRooms) {
+        if (kitFailed) {
+          failedAsset(pose, [], undefined);
+          return true;
+        }
+        ask();
+        if (!pieces) return changed;
+        if (!own.structure) {
+          if (!cover && until !== Infinity && !planReady(pose, until))
+            return changed;
+          const structure = hostedStation({ ...pose, stationId: pose.id });
+          if (!structure) return changed;
+          const ready = options.ready?.(structure) ?? true;
+          if (options.failed?.(structure)) {
+            failedAsset(pose, [], undefined);
+            return true;
+          }
+          if (!ready) return changed;
+          own.structure = structure;
+          u.cargoQueue = [...cargoRooms(structure)];
+        }
+        while (u.cargoWork || u.cargoTilt || u.cargoQueue?.length) {
+          if (u.cargoTilt) {
+            if (!stepUntil(u.cargoTilt, cover ? Infinity : until))
+              return changed;
+            u.cargoTilt = undefined;
+          } else if (u.cargoWork) {
+            const done = stepUntil(u.cargoWork, cover ? Infinity : until);
+            if (!done) return changed;
+            u.cargoWork = undefined;
+            const room = done.value;
+            if (room) {
+              u.halls.push(room);
+              u.cargoTilt = tiltRoom(u.tilt, room, materials);
+            }
+          } else if (u.cargoQueue?.length) {
+            const id = u.cargoQueue.shift()!;
+            u.cargoWork = stationRoomSteps(
+              scene,
+              u.near,
+              own.structure!,
+              id,
+              pieces,
+              materials,
+              true,
+            );
+          }
+          if (!cover && until !== Infinity && performance.now() >= until)
+            return changed;
+        }
+      }
+      // Finalize step A: create glow cards on their own frame post-entry so glow + roof print never share one frame.
+      if (!u.glow) {
+        if (
+          !cover &&
+          until !== Infinity &&
+          frameBudget &&
+          frameBudget.uploads > 0
+        )
+          return changed;
+        const glow = createStationGlow(scene, own.root, options.glow);
+        const roomCards = (room: StationRoomView) => [
+          room.glow,
+          ...room.sides.map(({ fullGlow }) => fullGlow),
+        ];
+        const shellCards = [
+          ...u.data.shellCards,
+          ...u.halls.flatMap(roomCards),
+        ];
+        const roofCards = u.data.roofCards;
+        const bays = own.bays ?? new Map<string, StationRoomView>();
+        const rooms = own.rooms ?? new Map<string, StationRoomView>();
+        const hangars = own.hangars ?? new Map<string, StationRoomView>();
+        const light = (open?: ReadonlySet<string>, alone?: StationRoomView) =>
+          glow.set(
+            alone
+              ? roomCards(alone)
+              : [
+                  ...shellCards,
+                  ...roofCards
+                    .filter(([id]) => !open?.has(id))
+                    .map(([, roof]) => roof),
+                  ...[...bays].flatMap(([id, bay]) =>
+                    open?.has(id) ? roomCards(bay) : [],
+                  ),
+                ],
+          );
+        light();
+        u.glow = glow;
+        u.light = light;
+        u.bays = bays;
+        u.rooms = rooms;
+        u.hangars = hangars;
+        if (frameBudget) frameBudget.uploads = 3;
+        changed = true;
+        if (!cover && until !== Infinity) return changed;
+      }
+      const glow = u.glow;
+      const light = u.light!;
+      const bays = u.bays!;
+      const rooms = u.rooms!;
+      const hangars = u.hangars!;
+      // Finalize step B: create roof print and assemble BuiltExterior.
+      if (
+        !cover &&
+        until !== Infinity &&
+        frameBudget &&
+        frameBudget.uploads > 0
+      )
+        return changed;
+      const print = createStationRoofPrint(
+        scene,
+        u.near,
+        u.plan,
+        (deck) => stationDeckElevation(u.plan, deck),
+        u.data.worn,
+      );
+      const apart = [
+        ...u.apart,
+        ...u.halls.flatMap(({ node }) =>
+          node
+            .getChildMeshes(false)
+            .filter(
+              (mesh): mesh is Mesh =>
+                mesh instanceof Mesh &&
+                mesh.material === materials.solid &&
+                !mesh.hasThinInstances &&
+                isShown(mesh, node),
+            ),
+        ),
+      ];
+      let hiddenApart: { mesh: Mesh; layers: number }[] | undefined;
+      let joined: Mesh | undefined;
+      let measuring: Generator<unknown, Mesh | undefined> | undefined;
+      let joining: Generator<unknown, Mesh | undefined> | undefined;
+      if (u.data.hasCargoRooms && own.structure && pieces) {
+        const structure = own.structure;
+        const top = u.plan.deckPitchM - ROOF_DROP_M;
+        const turn = (wing: string) => {
+          const { origin, angleDeg } = u.plan.wings.find(
+            ({ id }) => id === wing,
+          )!;
+          return { origin, angle: (angleDeg * Math.PI) / 180 };
+        };
+        // Measure child transforms in exact station-local space (zero root translation/rotation drift)
+        // by temporarily detaching `u.near` from `own.root` while reading local-to-near matrices.
+        const savedNearParent = u.near.parent;
+        u.near.parent = null;
+        let farMeshes: { mesh: Mesh; at: Matrix }[];
+        try {
+          u.near.computeWorldMatrix(true);
+          farMeshes = u.near.getChildMeshes(false).flatMap((mesh) =>
+            mesh instanceof Mesh &&
+            mesh.material === materials.solid &&
+            isShown(mesh, u.near)
+              ? [
+                  {
+                    mesh,
+                    at: mesh.computeWorldMatrix(true).clone(),
+                  },
+                ]
+              : [],
+          );
+        } finally {
+          u.near.parent = savedNearParent;
+          u.near.computeWorldMatrix(true);
+        }
+        const farGen = stationFarView(
+          {
+            station: structure,
+            meshes: farMeshes,
+            roofs: stationRoofs(structure).map(({ room, rect }) => ({
+              ...turn(room.wing),
+              rect,
+              z: structure.decks.get(room.deck)!.elevationM + top,
+            })),
+            paint: materials.paint,
+          },
+          function* (sink) {
+            drawScenery(sink, pieces!, structure.furnish, true);
+            yield;
+            if (sink.lamps.length || u.data.worn)
+              yield* sink.lightSteps(
+                sink.lamps.map(({ at, watts, slot, row }) => ({
+                  at,
+                  watts,
+                  color: materials.lampColor(slot, row),
+                })),
+                u.data.worn ? WORN_LIGHT : 1,
+                false,
+                u.data.worn,
+              );
+          },
+          createStationGeometry,
+        );
+        measuring = (function* () {
+          const geom = yield* farGen;
+          if (!geom) return;
+          const make = yield* geom.packSteps();
+          const name = "station-exterior:far";
+          const mesh = make(name + ":building", scene);
+          if (!mesh) return;
+          mesh.setEnabled(false);
+          mesh.parent = own.root;
+          mesh.material = materials.solid;
+          setMeshRole(mesh, "remote");
+          yield* u.tilt.addSteps(mesh);
+          mesh.id = mesh.name = name;
+          return mesh;
+        })();
+        if (apart.length > 1)
+          joining = (function* () {
+            const mesh = yield* joinedMesh(
+              "station-exterior:joined",
+              apart,
+              u.near,
+            );
+            if (!mesh) return;
+            mesh.setEnabled(false);
+            mesh.parent = u.near;
+            mesh.material = materials.solid;
+            setMeshRole(mesh, "remote");
+            yield* u.tilt.addSteps(mesh);
+            return mesh;
+          })();
+      }
+      const built: BuiltExterior = {
+        near: u.near,
+        print,
+        glow,
+        light,
+        tilt: u.tilt,
+        drift: u.drift,
+        rock: u.rock,
+        far: undefined as Mesh | undefined,
+        measureFar(sliceMs: number) {
+          if (this.far || !measuring) return !!this.far;
+          const done = stepUntil(measuring, performance.now() + sliceMs);
+          if (!done) return false;
+          this.far = done.value;
+          if (this.far) print.showFar(this.far);
+          return true;
+        },
+        join(sliceMs: number) {
+          if (!joining || joined) return true;
+          const done = stepUntil(joining, performance.now() + sliceMs);
+          if (!done) return false;
+          joined = done.value;
+          return true;
+        },
+        setJoined(mesh: Mesh | undefined) {
+          joined = mesh;
+        },
+        together(pixelsPerMetre: number, shut: boolean) {
+          if (!joined) return false;
+          const next = shut && pixelsPerMetre < (hiddenApart ? 8 : 7);
+          if (next === !!hiddenApart) return false;
+          if (next)
+            hiddenApart = apart.map((mesh) => {
+              const { layerMask: layers } = mesh;
+              mesh.layerMask = 0;
+              return { mesh, layers };
+            });
+          else {
+            for (const { mesh, layers } of hiddenApart!)
+              mesh.layerMask = layers;
+            hiddenApart = undefined;
+          }
+          joined.setEnabled(next);
+          return true;
+        },
+        detail(pixelsPerMetre: number, entering: boolean) {
+          if (!u.lightWalls.length) return false;
+          const isLight = u.lightWalls[0]!.isEnabled(false);
+          const next = !entering && pixelsPerMetre < (isLight ? 8 : 7);
+          if (next === isLight) return false;
+          for (const mesh of u.fullWalls) mesh.setEnabled(!next);
+          for (const mesh of u.lightWalls) mesh.setEnabled(next);
+          return true;
+        },
+        roofs: u.roofs,
+        panes: u.panes,
+        rooms,
+        bays,
+        hangars,
+        dark: undefined,
+        seen: new Set(),
+        center: u.data.center,
+        radius: u.data.radius,
+      };
+      own.built = built;
+      own.builtUnderCover = cover;
+      own.pendingNear = undefined;
+      own.upload = undefined;
+      if (cover) {
+        if (own.quickFar) {
+          u.tilt.remove(own.quickFar);
+          own.quickFar.dispose();
+        }
+        own.quickFar = undefined;
+        own.quickFade = undefined;
+      } else {
+        own.fade = createFadeIn(
+          () => [
+            ...u.near.getChildMeshes(),
+            ...(own.built?.far ? [own.built.far] : []),
+          ],
+          options.fadeInMs,
+        );
+      }
+      warmEntry(pose.id, own, cover);
+      if (frameBudget) frameBudget.uploads = 3;
+      changed = true;
+      if (!cover && until !== Infinity) return changed;
+    }
+    // Stage 3: pre-packed exact far and joined meshes from the worker.
+    if (own.built && own.pendingFar) {
+      if (own.pendingFar.far && !own.built.far) {
+        const packed = own.pendingFar.far;
+        own.pendingFar.far = undefined;
+        const mesh = createPrepackedStationMesh(
+          "station-exterior:far",
+          scene,
+          packed,
+        );
+        mesh.setEnabled(false);
+        mesh.parent = own.root;
+        mesh.material = materials.solid;
+        setMeshRole(mesh, "remote");
+        own.built.tilt.addPrecomputed(mesh, packed.tiltEnds);
+        own.built.far = mesh;
+        own.built.print.showFar(mesh);
+        if (frameBudget) frameBudget.uploads = 3;
+        changed = true;
+        if (!cover && until !== Infinity) return changed;
+      }
+      if (own.pendingFar.joined) {
+        const packed = own.pendingFar.joined;
+        own.pendingFar.joined = undefined;
+        const mesh = createPrepackedStationMesh(
+          "station-exterior:joined",
+          scene,
+          packed,
+        );
+        mesh.setEnabled(false);
+        mesh.parent = own.built.near;
+        mesh.material = materials.solid;
+        setMeshRole(mesh, "remote");
+        own.built.tilt.addPrecomputed(mesh, packed.tiltEnds);
+        own.built.setJoined(mesh);
+        if (frameBudget) frameBudget.uploads = 3;
+        changed = true;
+      }
+      if (!own.pendingFar.far && !own.pendingFar.joined)
+        own.pendingFar = undefined;
+    }
+    return changed;
   }
   function entry(pose: StationPose, pieces: StationPieceSet, until = Infinity) {
     const key = entryKey(pose);
@@ -1233,6 +2026,7 @@ export function createStationExteriors(
       found = {
         key,
         root,
+        failed: true,
         glass: createGlassFade(options.glassFadeMs ?? GLASS_FADE_MS),
         roofs: createGlassFade(options.glassFadeMs ?? GLASS_FADE_MS),
         opened: new Set(),
@@ -1320,6 +2114,39 @@ export function createStationExteriors(
     });
     if (error) options.onError?.(error);
   }
+  /** A required kit or furnish asset failed to download: never show a partial station and never block entry; retry once lateFiles recovers via `askAgain`. */
+  function failedAsset(
+    pose: StationPose,
+    urls: readonly string[],
+    error?: unknown,
+    kit?: boolean,
+  ) {
+    entries.get(pose.id)?.dispose();
+    entries.delete(pose.id);
+    arriving.delete(pose.id);
+    failures.set(pose.id, { key: entryKey(pose), retryAt: Infinity });
+    for (const url of urls) lateFiles.ask(url, () => api.askAgain());
+    if (kit && error) options.onError?.(error, true);
+  }
+  function dockReadyForEntry(pose: StationPose, own: Entry): boolean {
+    const hangar = hangars.get(pose.id);
+    const open = openRoofs.get(pose.id);
+    if (!hangar && !open?.size) return true;
+    if (kitFailed) return true;
+    const structure =
+      own.structure ?? hostedStation({ ...pose, stationId: pose.id });
+    if (structure && options.failed?.(structure)) return true;
+    if (hangar) {
+      return !!own.built?.hangars.get(hangar.room)?.node.isEnabled(false);
+    }
+    if (open?.size) {
+      if (!own.built) return false;
+      for (const room of open) {
+        if (own.built.roofs.has(room) && !own.opened.has(room)) return false;
+      }
+    }
+    return true;
+  }
   function blocked(pose: StationPose) {
     const failure = failures.get(pose.id);
     if (!failure) return false;
@@ -1353,16 +2180,23 @@ export function createStationExteriors(
   }
   /** Swaps the glow for clear glass and the real room, by the server's rule. */
   function lookIn(
-    { root, structure, materials, built, glass, dock }: Entry,
+    own: Entry,
+    pose: StationPose,
     at: StationPoint,
+    until = Infinity,
   ) {
-    if (!structure || !materials || !built || !pieces) return false;
+    const { root, materials, built, glass } = own;
+    if (!materials || !built) return false;
+    if (!built.panes.size) return false;
+    const dock = own.dock ?? ensureDock(own, pose, until);
+    const structure = own.structure;
+    if (!structure || !dock) return false;
     const next = roomsSeenFromSpace(structure, at),
       { seen, rooms, panes } = built;
     if (next.size === seen.size && [...next].every((id) => seen.has(id)))
       return false;
+    for (const id of next) if (!dock.ready("glass", id, until)) return false;
     built.seen = next;
-    for (const id of next) dock!.ready("glass", id);
     const now = performance.now();
     for (const id of new Set([...seen, ...next]))
       if (seen.has(id) !== next.has(id))
@@ -1385,11 +2219,13 @@ export function createStationExteriors(
   function showHangar(
     stationId: string,
     own: Entry,
+    pose: StationPose,
     built: BuiltExterior,
     hangar: StationHangarSeen | undefined,
   ) {
     const { hangars: rooms } = built;
-    if (hangar) own.dock!.ready("hangar", hangar.room);
+    if (hangar)
+      (own.dock ?? ensureDock(own, pose))?.ready("hangar", hangar.room);
     let changed = false;
     for (const [id, { node }] of rooms)
       if (node.isEnabled(false) !== (id === hangar?.room)) {
@@ -1406,8 +2242,12 @@ export function createStationExteriors(
     }
     return changed;
   }
+  const useWorkerFor = (pose: StationPose) =>
+    !!workerClient?.available &&
+    !workerFallbacks.has(entryKey(pose)) &&
+    !entries.get(pose.id)?.workerFallback;
   // A slow shader compile can leave seconds between covered draws. Let the
-  // same iterators advance between them. Only update() may show the result.
+  // worker uploads and fallback iterators advance between them. Only update() may show the result.
   let loading: readonly StationPose[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   function stopLoading() {
@@ -1415,9 +2255,15 @@ export function createStationExteriors(
     timer = undefined;
     loading = [];
   }
+  function wakeLoading() {
+    if (!loading.length || disposed || scene.isDisposed) return;
+    if (timer !== undefined) clearTimeout(timer);
+    timer = setTimeout(loadSlice, 0);
+  }
   function loadSlice() {
     timer = undefined;
-    if (disposed || scene.isDisposed || kitFailed) return;
+    if (disposed || scene.isDisposed) return;
+    workerClient?.checkStalls();
     const until = performance.now() + ENTRY_SLICE_MS;
     let waiting = false;
     for (const pose of loading) {
@@ -1427,6 +2273,62 @@ export function createStationExteriors(
         break;
       }
       try {
+        const existing = entries.get(pose.id);
+        if (existing?.workerFallback) {
+          workerFallbacks.add(existing.key);
+          existing.dispose();
+          entries.delete(pose.id);
+          ask();
+        }
+        if (useWorkerFor(pose)) {
+          const own = workerEntry(pose);
+          if (own) {
+            if (own.failed) continue;
+            if (!hangars.get(pose.id)?.alone) own.root.setEnabled(false);
+            stepWorkerUpload(pose, own, Infinity, true);
+            if (entries.get(pose.id) !== own) continue;
+            if ((own.built?.rock ?? own.quickRock)?.failed) {
+              failed(pose, new Error("Station rock unavailable"));
+              continue;
+            }
+            if (own.built && !own.warmed) warmEntry(pose.id, own, true);
+            const hangar = hangars.get(pose.id);
+            const open = openRoofs.get(pose.id);
+            if ((hangar || open?.size) && !kitFailed) {
+              ask();
+              if (pieces) {
+                const dock = own.dock ?? ensureDock(own, pose);
+                if (dock && hangar) dock.ready("hangar", hangar.room);
+                if (dock && own.built && open?.size) {
+                  for (const room of open) {
+                    if (
+                      own.built.roofs.has(room) &&
+                      !cargoRooms(own.structure!).has(room)
+                    )
+                      dock.ready("bay", room);
+                  }
+                }
+              }
+            }
+            if (
+              own.workerPending ||
+              own.pendingNear ||
+              own.upload ||
+              own.pendingFar ||
+              !own.built ||
+              (own.built.rock && !own.built.rock.ready) ||
+              !dockReadyForEntry(pose, own)
+            )
+              waiting = true;
+            continue;
+          }
+          if (useWorkerFor(pose)) {
+            if (!entries.get(pose.id)?.failed) waiting = true;
+            continue;
+          }
+        }
+        if (kitFailed) continue;
+        ask();
         if (!pieces) {
           if (options.ready && planReady(pose, until)) {
             const station = hostedStation({ ...pose, stationId: pose.id });
@@ -1446,19 +2348,27 @@ export function createStationExteriors(
           if (!blocked(pose)) waiting = true;
           continue;
         }
-        if (!own.work) continue;
+        if (!own.work) {
+          if (own.built?.rock?.failed) {
+            failed(pose, new Error("Station rock unavailable"));
+            continue;
+          }
+          if (own.built?.rock && !own.built.rock.ready) waiting = true;
+          continue;
+        }
         own.root.setEnabled(false);
         if (performance.now() < until && !build(pose, own, until)) continue;
-        if (own.work) waiting = true;
+        if (own.work || (own.built?.rock && !own.built.rock.ready))
+          waiting = true;
       } catch (error) {
         failed(pose, error);
       }
     }
-    // Back off when only a download can make progress.
+    // Back off when only a download or worker reply can make progress.
     if (waiting)
       timer = setTimeout(loadSlice, performance.now() < until ? 32 : 0);
   }
-  return {
+  const api = {
     /** Start with the live rows. Never wait for distant scenery or the shell
      * around a player walking inside a station. */
     prepareEntry(
@@ -1473,29 +2383,54 @@ export function createStationExteriors(
             Math.hypot(pose.x - viewer.x, pose.y - viewer.y) <= FAR_AWAY_M),
       );
       if (!loading.length) return stopLoading();
-      ask();
       if (
-        !kitFailed &&
+        loading.some(
+          (pose) =>
+            !useWorkerFor(pose) ||
+            hangars.has(pose.id) ||
+            !!openRoofs.get(pose.id)?.size,
+        )
+      )
+        ask();
+      if (
         timer === undefined &&
         loading.some((pose) => {
           if (blocked(pose)) return false;
+          if (!useWorkerFor(pose) && kitFailed) return false;
           const own = entries.get(pose.id);
-          return !own || own.key !== entryKey(pose) || own.work;
+          return (
+            !own ||
+            own.key !== entryKey(pose) ||
+            !!own.work ||
+            !!own.workerPending ||
+            !!own.pendingNear ||
+            !!own.upload ||
+            !!own.pendingFar ||
+            (!!own.built?.rock && !own.built.rock.ready) ||
+            !dockReadyForEntry(pose, own)
+          );
         })
       )
         timer = setTimeout(loadSlice, 0);
     },
     readyForEntry(enteredAtMs: number | undefined, nowMs: number) {
+      workerClient?.checkStalls();
       return (
-        kitFailed ||
         (enteredAtMs !== undefined && nowMs - enteredAtMs >= 4000) ||
         loading.every((pose) => {
           if (blocked(pose)) return true;
+          if (!useWorkerFor(pose) && kitFailed) return true;
           const own = entries.get(pose.id);
           return (
             own?.key === entryKey(pose) &&
             !own.work &&
-            (!own.built || own.shown)
+            !own.workerPending &&
+            !own.pendingNear &&
+            !own.upload &&
+            !own.pendingFar &&
+            (!own.built?.rock || own.built.rock.ready) &&
+            (!own.built || own.shown) &&
+            dockReadyForEntry(pose, own)
           );
         })
       );
@@ -1503,8 +2438,8 @@ export function createStationExteriors(
     stopLoading,
     /** The same entries become visible only when normal station rows arrive. */
     prepare(poses: readonly StationPose[], until: number) {
+      workerClient?.checkStalls();
       if (!poses.length) return true;
-      ask();
       for (const pose of poses) {
         if (UNDRAWN_PLANS.has(pose.planId)) continue;
         if (blocked(pose)) continue;
@@ -1513,6 +2448,18 @@ export function createStationExteriors(
         if (performance.now() >= until) return false;
         const key = pose.id;
         arriving.add(key);
+        if (useWorkerFor(pose)) {
+          const own = workerEntry(pose);
+          if (!own || own.failed) continue;
+          own.root.setEnabled(false);
+          stepWorkerUpload(pose, own, until, false);
+          if (!own.built) return false;
+          warmEntry(key, own, true);
+          stepEntryPipelines(own);
+          if (performance.now() >= until) return false;
+          continue;
+        }
+        ask();
         if (!pieces) {
           if (!planReady(pose, until)) return false;
           continue;
@@ -1523,50 +2470,14 @@ export function createStationExteriors(
         if (own.work && performance.now() < until && !build(pose, own, until))
           continue;
         if (!own.built) return false;
-        if (!own.warmed) {
-          own.warmed = true;
-          void buildShadersAhead(
-            own.root.getChildMeshes(),
-            () => framePassed(scene),
-            () => entries.get(key) === own,
-            false,
-            true,
-          ).then(() => {
-            if (entries.get(key) !== own) return;
-            const prewarm = getWebGPUPipelinePrewarm(scene);
-            if (prewarm?.supported) {
-              const meshes = own.root.getChildMeshes();
-              prewarm.enqueue(meshes, "planet-arrival");
-              prewarm.enqueueShadowCasters(meshes, "planet-arrival");
-              own.pipelinesEnqueued = true;
-            } else {
-              enqueueWebGPUPipelinePrewarmRoot(scene, own.root, "scene");
-            }
-            own.shadersReady = true;
-          });
-        }
-        if (own.shadersReady && !own.pipelinesReady) {
-          const prewarm = getWebGPUPipelinePrewarm(scene);
-          if (!prewarm?.supported) {
-            own.pipelinesReady = true;
-          } else {
-            own.pipelineWaitFrames = (own.pipelineWaitFrames ?? 0) + 1;
-            if (
-              prewarm.ensureMeshReady(
-                own.root.getChildMeshes(),
-                "planet-arrival",
-              ) ||
-              own.pipelineWaitFrames >= 90
-            ) {
-              own.pipelinesReady = true;
-            }
-          }
-        }
+        warmEntry(key, own, true);
+        stepEntryPipelines(own);
         if (performance.now() >= until) return false;
       }
       return poses.every(
         (p) =>
           UNDRAWN_PLANS.has(p.planId) ||
+          entries.get(p.id)?.failed ||
           entries.get(p.id)?.shown ||
           (entries.get(p.id)?.shadersReady &&
             (!getWebGPUPipelinePrewarm(scene)?.supported ||
@@ -1575,8 +2486,11 @@ export function createStationExteriors(
     },
     /** Under a landing pad: `undefined` when no ship goes down or up in view. */
     setHangar(stationId: string, hangar: StationHangarSeen | undefined) {
-      if (hangar) hangars.set(stationId, hangar);
-      else hangars.delete(stationId);
+      if (hangar) {
+        hangars.set(stationId, hangar);
+        ask();
+        wakeLoading();
+      } else hangars.delete(stationId);
     },
     /** How far the station stands above its place (m). */
     liftM: (stationId: string) => hangars.get(stationId)?.liftM ?? 0,
@@ -1612,7 +2526,12 @@ export function createStationExteriors(
       let changed = false;
       if (quiet) rank = quiet;
       const lean = viewLean(camera, scene.getEngine().getAspectRatio(camera));
-      if (stations.length && opened) ask();
+      if (
+        stations.length &&
+        opened &&
+        (!workerClient?.available || stations.some((p) => !useWorkerFor(p)))
+      )
+        ask();
       const kept = new Set(stations.map(({ id }) => id));
       if (preview)
         for (const pose of preview) {
@@ -1640,8 +2559,18 @@ export function createStationExteriors(
         travelling || arriving.size || options.fadeInMs
           ? performance.now() + slice
           : Infinity;
-      // Together with the walls, not after them.
-      if (opened && asked && !kitFailed && !pieces && options.ready)
+      const uploadUntil = opened
+        ? performance.now() + UPLOAD_SLICE_MS
+        : Infinity;
+      // Together with the walls, not after them (non-worker path only).
+      if (
+        opened &&
+        asked &&
+        !kitFailed &&
+        !pieces &&
+        options.ready &&
+        !workerClient?.available
+      )
         for (const pose of stations) {
           if (UNDRAWN_PLANS.has(pose.planId)) continue;
           if (until !== Infinity && !planReady(pose, until)) break;
@@ -1650,7 +2579,8 @@ export function createStationExteriors(
         }
       for (const [id, old] of entries)
         if (!kept.has(id)) {
-          if (!old.shown && (old.warmed || old.work)) retire(old);
+          if (!old.shown && (old.warmed || old.work || old.workerPending))
+            retire(old);
           else leave(id, old, hidden);
           entries.delete(id);
           changed = true;
@@ -1659,140 +2589,258 @@ export function createStationExteriors(
       while (left[0] && performance.now() - left[0].at > TWIN_MS)
         retire(left.shift()!.own);
       if (retiring.length) release(Math.min(until, performance.now() + 1));
+      workerClient?.checkStalls();
       // An ordinary visibility row can arrive after the jump clock clears,
       // or just before charge. A live exterior still has to share the frame.
-      if (!kitFailed && (travelling || options.fadeInMs))
+      if (opened && !kitFailed && (travelling || options.fadeInMs))
         for (const pose of stations)
           if (!entries.get(pose.id)?.built && !UNDRAWN_PLANS.has(pose.planId))
             arriving.add(pose.id);
-      for (const pose of pieces ? stations : []) {
+      let activePostEntryBuilds = 0;
+      const frameBudget = { uploads: 0 };
+      for (const pose of stations) {
         // The generators of a wild gate are drawn by the gate itself.
         if (UNDRAWN_PLANS.has(pose.planId)) continue;
-        if (blocked(pose) || kitFailed) {
+        if (blocked(pose) || (!useWorkerFor(pose) && kitFailed)) {
           arriving.delete(pose.id);
           continue;
         }
-        if (entries.get(pose.id)?.built?.rock?.failed) {
+        const currentEntry = entries.get(pose.id);
+        if ((currentEntry?.built?.rock ?? currentEntry?.quickRock)?.failed) {
           failed(pose, new Error("Station rock unavailable"));
           changed = true;
           continue;
         }
         const inside = pose.id === insideId;
+        // If a worker entry requested fallback, clear it so the main-thread path builds it.
+        if (currentEntry?.workerFallback) {
+          workerFallbacks.add(currentEntry.key);
+          currentEntry.dispose();
+          entries.delete(pose.id);
+          ask();
+        }
         // A closed hangar is the player's room. As before, finish that
         // room here rather than in one long frame after opening.
         if (!opened && !hangars.get(pose.id)?.alone) {
           const own = entries.get(pose.id);
+          if (!own || own.key !== entryKey(pose)) continue;
+          if (own.fromWorker) {
+            try {
+              if (stepWorkerUpload(pose, own, Infinity, true)) changed = true;
+            } catch (error) {
+              failed(pose, error);
+              continue;
+            }
+            if (entries.get(pose.id) !== own) continue;
+            if ((own.built?.rock ?? own.quickRock)?.failed) {
+              failed(pose, new Error("Station rock unavailable"));
+              changed = true;
+              continue;
+            }
+            if (
+              own.workerPending ||
+              own.pendingNear ||
+              own.upload ||
+              own.pendingFar ||
+              !own.built ||
+              (own.built.rock && !own.built.rock.ready)
+            )
+              continue;
+          } else if (own.work || (own.built?.rock && !own.built.rock.ready)) {
+            continue;
+          }
+        }
+        let own: Entry | undefined;
+        if (useWorkerFor(pose)) {
+          own = workerEntry(pose);
+          if (own) {
+            try {
+              if (
+                stepWorkerUpload(pose, own, uploadUntil, !opened, frameBudget)
+              )
+                changed = true;
+            } catch (error) {
+              failed(pose, error);
+              continue;
+            }
+            if (entries.get(pose.id) !== own) continue;
+            if ((own.built?.rock ?? own.quickRock)?.failed) {
+              failed(pose, new Error("Station rock unavailable"));
+              changed = true;
+              continue;
+            }
+          } else if (useWorkerFor(pose)) {
+            continue;
+          }
+        }
+        if (!own) {
+          if (kitFailed) {
+            arriving.delete(pose.id);
+            continue;
+          }
+          if (!pieces) {
+            ask();
+            continue;
+          }
+          const sliced =
+            opened && arriving.has(pose.id) && !inside && !hangars.has(pose.id);
+          if (sliced && performance.now() >= until) continue;
+          own = entry(pose, pieces, sliced ? until : Infinity);
+          if (!own) continue;
+          // Nobody sees it from inside or from afar, so there it may take its time.
+          const slow =
+            opened &&
+            (inside ||
+              Math.hypot(pose.x - viewer.x, pose.y - viewer.y) > FAR_AWAY_M);
           if (
-            !own ||
-            own.work ||
-            own.key !== entryKey(pose) ||
-            (own.built?.rock && !own.built.rock.ready)
+            own.work &&
+            (!sliced || performance.now() < until) &&
+            !build(
+              pose,
+              own,
+              !opened
+                ? Infinity
+                : sliced
+                  ? until
+                  : slow
+                    ? performance.now() + slice
+                    : Infinity,
+            )
           )
             continue;
         }
-        const sliced =
-          arriving.has(pose.id) && !inside && !hangars.has(pose.id);
-        if (sliced && performance.now() >= until) continue;
-        const own = entry(pose, pieces!, sliced ? until : Infinity);
-        if (!own) continue;
-        const known = !!own.built && !!own.shown;
-        // Nobody sees it from inside or from afar, so there it may take its time.
-        const slow =
-          inside ||
-          Math.hypot(pose.x - viewer.x, pose.y - viewer.y) > FAR_AWAY_M;
-        if (
-          own.work &&
-          (!sliced || performance.now() < until) &&
-          !build(
-            pose,
-            own,
-            sliced ? until : slow ? performance.now() + slice : Infinity,
-          )
-        )
-          continue;
         if (own.built) arriving.delete(pose.id);
+        if (
+          opened &&
+          !hidden &&
+          !inside &&
+          (own.work || own.workerPending || own.pendingNear || own.upload)
+        )
+          activePostEntryBuilds++;
         const { root, built } = own;
-        const prewarm = getWebGPUPipelinePrewarm(scene);
+        // Post-entry: while `quickFar` holds the view and shaders are warming, wait briefly unless a bay is opening.
+        const waitingShaders =
+          opened &&
+          !own.builtUnderCover &&
+          !!options.fadeInMs &&
+          !!own.quickFar &&
+          !openRoofs.get(pose.id)?.size &&
+          !!built &&
+          !own.shown &&
+          own.fromWorker &&
+          !own.shadersReady &&
+          (own.warmWaitFrames ?? 0) < 20;
+        if (waitingShaders) own.warmWaitFrames = (own.warmWaitFrames ?? 0) + 1;
         // On WebGPU after the loading cover opens, enqueue the finished exterior's shaders
-        // and pipelines before enabling the root and starting its fade-in so large stations
-        // never hitch on arrival. Under the cover (!opened), #2978 enables the exterior and
-        // first-view prewarm compiles it directly; once shown, never hide it again.
+        // and pipelines before revealing `near` / starting fade-in (bounded by 1.5 s and 90 frames
+        // so low frame rates never extend an empty view). Under the cover (!opened), #2972/#2978
+        // entry readiness and first-view prewarm handle it directly; once shown, never hide again.
+        const prewarm = getWebGPUPipelinePrewarm(scene);
         const rockReady = !built?.rock || built.rock.ready;
         const needsArrivalPipelines =
           !!built &&
           !own.shown &&
+          !own.builtUnderCover &&
           !inside &&
+          !hidden &&
           opened &&
+          !openRoofs.get(pose.id)?.size &&
+          !hangars.get(pose.id)?.alone &&
           !!prewarm?.supported &&
           !own.pipelinesReady;
         if (needsArrivalPipelines && rockReady) {
-          if (!own.warmed) {
-            own.warmed = true;
-            void buildShadersAhead(
-              root.getChildMeshes(),
-              () => framePassed(scene),
-              () => !root.isDisposed(),
-              false,
-              false,
-              () => "next",
-            ).then(() => {
-              if (root.isDisposed()) return;
-              const meshes = root.getChildMeshes();
-              prewarm.enqueue(meshes, "planet-arrival");
-              prewarm.enqueueShadowCasters(meshes, "planet-arrival");
-              own.pipelinesEnqueued = true;
-              own.shadersReady = true;
-            });
-          } else if (own.shadersReady) {
-            if (!own.pipelinesEnqueued) {
-              const meshes = root.getChildMeshes();
-              prewarm.enqueue(meshes, "planet-arrival");
-              prewarm.enqueueShadowCasters(meshes, "planet-arrival");
-              own.pipelinesEnqueued = true;
-            }
-            own.pipelineWaitFrames = (own.pipelineWaitFrames ?? 0) + 1;
-            if (
-              prewarm.ensureMeshReady(
-                root.getChildMeshes(),
-                "planet-arrival",
-              ) ||
-              own.pipelineWaitFrames >= 90
-            ) {
-              own.pipelinesReady = true;
-            }
-          }
+          if (!own.warmed) warmEntry(pose.id, own, false);
+          stepEntryPipelines(own);
         }
         const waitingPipelines = needsArrivalPipelines && !own.pipelinesReady;
-        const away = inside || hidden || !built || waitingPipelines;
+        if (!built || waitingShaders || waitingPipelines) {
+          const hangar = hangars.get(pose.id);
+          if (hangar?.alone && !inside && !hidden && own.fromWorker) {
+            const x = pose.x - origin.x,
+              y = hangar.liftM,
+              z = -(pose.y - origin.y);
+            if (!root.position.equalsToFloats(x, y, z))
+              root.position.set(x, y, z);
+            if (root.rotation.y !== pose.heading)
+              root.rotation.y = pose.heading;
+            (own.at ??= { x: 0, y: 0 }).x = pose.x;
+            own.at.y = pose.y;
+            if (!own.materials) {
+              try {
+                if (stepWorkerUpload(pose, own, Infinity, true)) changed = true;
+              } catch (error) {
+                failed(pose, error);
+                continue;
+              }
+              if (entries.get(pose.id) !== own) continue;
+            }
+            const dock = own.dock ?? ensureDock(own, pose);
+            dock?.ready("hangar", hangar.room);
+            const hangarRoom = own.hangars?.get(hangar.room);
+            if (hangarRoom) {
+              if (!root.isEnabled(false)) {
+                root.setEnabled(true);
+                changed = true;
+              }
+              if (own.quickNear?.isEnabled(false)) {
+                own.quickNear.setEnabled(false);
+                changed = true;
+              }
+              if (own.quickFar?.isEnabled(false)) {
+                own.quickFar.setEnabled(false);
+                changed = true;
+              }
+              if (own.quickRock?.show({ far: false, hidden: true }))
+                changed = true;
+              for (const [id, { node }] of own.hangars!)
+                if (node.isEnabled(false) !== (id === hangar.room)) {
+                  node.setEnabled(id === hangar.room);
+                  changed = true;
+                }
+            }
+            continue;
+          }
+          const hasQuick =
+            opened && !inside && !hidden && (!!own.quickFar || !!own.quickRock);
+          if (root.isEnabled(false) !== hasQuick) {
+            root.setEnabled(hasQuick);
+            changed = true;
+          }
+          if (hasQuick) {
+            const x = pose.x - origin.x,
+              y = hangar?.liftM ?? 0,
+              z = -(pose.y - origin.y);
+            if (!root.position.equalsToFloats(x, y, z))
+              root.position.set(x, y, z);
+            if (root.rotation.y !== pose.heading)
+              root.rotation.y = pose.heading;
+            (own.at ??= { x: 0, y: 0 }).x = pose.x;
+            own.at.y = pose.y;
+            if (own.quickFade?.(performance.now())) changed = true;
+            if (own.quickRock?.show({ far: true, hidden: false }))
+              changed = true;
+            if (own.quickTilt?.update(lean, performance.now())) changed = true;
+            if (own.failing?.update(nowMs, still)) changed = true;
+          }
+          continue;
+        }
+        const known = !!own.shown;
+        const away = inside || hidden;
         if (root.isEnabled(false) === away) {
           root.setEnabled(!away);
           changed = true;
         }
         if (inside || !opened) own.fade?.(Infinity);
-        if (inside || !built || waitingPipelines) continue;
+        if (inside) continue;
         if (!known && !hidden) changed = own.shown = true;
-        if (quiet && !own.warmed) {
-          // Else the picture stops when a far station comes near enough for its near version (#1694).
-          own.warmed = true;
-          void buildShadersAhead(
-            root.getChildMeshes(),
-            () => framePassed(scene),
-            () => !root.isDisposed(),
-            false,
-            false,
-            () => rank,
-          ).then(() => {
-            own.shadersReady = true;
-          });
-        }
+        if ((quiet || !opened) && !own.warmed) warmEntry(pose.id, own, !opened);
         if (hidden) continue;
         const hangar = hangars.get(pose.id);
-        root.position.set(
-          pose.x - origin.x,
-          hangar?.liftM ?? 0,
-          -(pose.y - origin.y),
-        );
-        root.rotation.y = pose.heading;
+        const x = pose.x - origin.x,
+          y = hangar?.liftM ?? 0,
+          z = -(pose.y - origin.y);
+        if (!root.position.equalsToFloats(x, y, z)) root.position.set(x, y, z);
+        if (root.rotation.y !== pose.heading) root.rotation.y = pose.heading;
         (own.at ??= { x: 0, y: 0 }).x = pose.x;
         own.at.y = pose.y;
         const c = Math.cos(pose.heading),
@@ -1808,7 +2856,7 @@ export function createStationExteriors(
         const px = projectedRadiusPx(radius, distance, camera.fov, heightPx),
           far =
             !!built.far && px < (built.far.isEnabled(false) ? NEAR_PX : FAR_PX);
-        if (showHangar(pose.id, own, built, hangar)) changed = true;
+        if (showHangar(pose.id, own, pose, built, hangar)) changed = true;
         const alone = !!hangar?.alone;
         // Each by itself: a hatch shuts over the viewer while either of them is drawn.
         for (const [version, drawn] of [
@@ -1825,14 +2873,23 @@ export function createStationExteriors(
         if (!far) built.drift?.frame(performance.now() / 1000);
         const vx = viewer.x - pose.x,
           vy = viewer.y - pose.y;
-        if (!far && lookIn(own, [vx * c + vy * s, vy * c - vx * s]))
+        const lookUntil =
+          own.fromWorker && opened && options.fadeInMs
+            ? performance.now() + 2
+            : Infinity;
+        if (
+          !far &&
+          lookIn(own, pose, [vx * c + vy * s, vy * c - vx * s], lookUntil)
+        )
           changed = true;
-        // A station that has just come into view starts as it is.
-        let changing = own.glass.step(known ? performance.now() : Infinity);
+        // A station that has just come into view (or is still under the loading cover) starts as it is.
+        let changing = own.glass.step(
+          known && opened ? performance.now() : Infinity,
+        );
         if (changing) changed = true;
         if (built.glow.sync()) changed = true;
         const open = openRoofs.get(pose.id),
-          { bays, print } = built;
+          { print } = built;
         const pixelsPerMetre = projectedRadiusPx(
             1,
             Math.abs(camera.globalPosition.y - root.position.y),
@@ -1845,10 +2902,13 @@ export function createStationExteriors(
         for (const [room, roof] of built.roofs) {
           const off = !!open?.has(room);
           if (own.opened.has(room) === off) continue;
+          if (off) {
+            const dock = own.dock ?? ensureDock(own, pose);
+            if (!dock) continue;
+            if (!cargoRooms(own.structure!).has(room)) dock.ready("bay", room);
+          }
           if (off) own.opened.add(room);
           else own.opened.delete(room);
-          if (off && !cargoRooms(own.structure!).has(room))
-            own.dock!.ready("bay", room);
           // The roof dissolves over the room, and its number with it.
           own.roofs.show(
             room,
@@ -1863,7 +2923,7 @@ export function createStationExteriors(
                   print.show(room, shown ? roof.visibility : 0);
                 },
               },
-              near: (shown) => bays.get(room)?.node.setEnabled(shown),
+              near: (shown) => built.bays.get(room)?.node.setEnabled(shown),
             },
             off,
             // Only now: building the room may have taken a while.
@@ -1872,7 +2932,7 @@ export function createStationExteriors(
           root.computeWorldMatrix(true);
           changed = turned = true;
         }
-        if (own.roofs.step(known ? performance.now() : Infinity))
+        if (own.roofs.step(known && opened ? performance.now() : Infinity))
           changed = changing = true;
         if (
           !far &&
@@ -1886,12 +2946,35 @@ export function createStationExteriors(
         if (turned && !built.dark) built.light(open);
         if (built.print.sync()) changed = true;
         if (built.tilt.update(lean, performance.now())) changed = true;
-        if (own.fade?.(performance.now())) changed = true;
-        else if (!travelling && !arriving.size) {
-          if (built.far) built.join(BUILD_SLICE_MS);
-          else built.measureFar(BUILD_SLICE_MS);
+        const fading = !!own.fade?.(performance.now());
+        if (fading) changed = true;
+        const fadeDone =
+          !fading ||
+          (built.far?.isEnabled(false)
+            ? built.far.visibility >= 0.996
+            : (built.near.getChildMeshes()[0]?.visibility ?? 1) >= 0.996);
+        if (!fadeDone) {
+          // Keep the Stage 1 backdrop solid until the near/far stipple finishes so shared pixels never go blank.
+          if (own.quickFar) own.quickFar.visibility = 1;
+        } else {
+          if (own.quickFar) {
+            built.tilt.remove(own.quickFar);
+            own.quickFar.dispose();
+            own.quickFar = undefined;
+            own.quickFade = undefined;
+            changed = true;
+          }
+          if (!fading && !travelling && !arriving.size && !own.pendingFar) {
+            const slice = own.fromWorker ? UPLOAD_SLICE_MS : BUILD_SLICE_MS;
+            if (built.far) built.join(slice);
+            else built.measureFar(slice);
+          }
         }
       }
+      setStationBuildingCount(
+        scene,
+        !opened || hidden ? 0 : activePostEntryBuilds,
+      );
       return changed;
     },
     /** Bays whose roof is taken off, for a ship that is flying in. */
@@ -1901,6 +2984,10 @@ export function createStationExteriors(
       approach?: string,
     ) {
       if (approach) entries.get(stationId)?.dock?.prepare(approach);
+      if (rooms.size || approach) {
+        ask();
+        wakeLoading();
+      }
       openRoofs.set(stationId, rooms);
     },
     /** Everyone the server shows behind glass; nobody else may be passed in. */
@@ -1930,12 +3017,35 @@ export function createStationExteriors(
       );
     },
     /** Gear has a separate root. Keep it out of the picture until the shell is complete. */
-    assembling: (id: string) =>
-      kitFailed || failures.has(id) || arriving.has(id),
+    assembling: (id: string) => {
+      const own = entries.get(id);
+      return (
+        (kitFailed && !own?.fromWorker) ||
+        failures.has(id) ||
+        arriving.has(id) ||
+        (!!own &&
+          !own.failed &&
+          (!own.built ||
+            !!own.pendingFar ||
+            (!!own.fromWorker && !own.builtUnderCover && !own.shown)))
+      );
+    },
     /** For parts on the outside: station frame, metres. */
     root: (stationId: string) => entries.get(stationId)?.root,
     /** Pieces that were missing are here: asks for all of them again. */
     askAgain() {
+      workerFallbacks.clear();
+      failures.clear();
+      // Rebuild any worker entry that previously completed with missing exterior furnish GLBs.
+      for (const [id, old] of entries) {
+        if (!old.fromWorker || !old.missingAssets) continue;
+        old.dispose();
+        entries.delete(id);
+      }
+      for (let i = left.length - 1; i >= 0; i--) {
+        if (!left[i]!.own.fromWorker || !left[i]!.own.missingAssets) continue;
+        left.splice(i, 1)[0]!.own.dispose();
+      }
       if (!pieces && !kitFailed) return;
       asked = false;
       ask();
@@ -1943,6 +3053,9 @@ export function createStationExteriors(
     dispose() {
       disposed = true;
       stopLoading();
+      workerFallbacks.clear();
+      setStationBuildingCount(scene, 0);
+      workerClient?.dispose();
       for (const old of entries.values()) old.dispose();
       for (const { own } of left) own.dispose();
       for (const { own } of retiring) own.dispose();
@@ -1952,4 +3065,5 @@ export function createStationExteriors(
       going.clear();
     },
   };
+  return api;
 }

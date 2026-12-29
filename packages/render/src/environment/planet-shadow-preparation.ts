@@ -3,6 +3,11 @@ import type { Effect } from "@babylonjs/core/Materials/effect";
 import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { createOpaquePlanetPreparationMaterial } from "./planet-shadow-preparation-material";
 import { appears } from "../appear-fade";
+import {
+  backgroundPrepRemainingMs,
+  chargeBackgroundPrep,
+  isStationBuilding,
+} from "../station/build-budget";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Light } from "@babylonjs/core/Lights/light";
@@ -42,6 +47,9 @@ export interface PlanetShadowPreparationOptions {
   /** Caller-owned shared scheduler: no private frame queue is created here. */
   yield: () => Promise<void>;
 }
+/** Maximum time planet shadow prep waits for a station build or budget before proceeding. */
+export const PLANET_PREP_MAX_WAIT_MS = 5000;
+
 /** One manager-owned adapter. Caller serializes requests and invalidates them on light changes.
  * Shares authored material/geometry; never changes actual lighting or visible meshes.
  * NullEngine readiness is not evidence of GPU compilation or hardware performance.
@@ -76,11 +84,21 @@ export function createPlanetShadowPreparation(
       let proxy: PreparationMesh | undefined;
       let opaque:
         ReturnType<typeof createOpaquePlanetPreparationMaterial> | undefined;
+      const yieldWhenReady = async () => {
+        const waitedSince = performance.now();
+        do {
+          await options.yield();
+          check();
+        } while (
+          (isStationBuilding(scene) || backgroundPrepRemainingMs(scene) <= 0) &&
+          performance.now() - waitedSince < PLANET_PREP_MAX_WAIT_MS
+        );
+      };
       try {
         // The isolated shadow generator allocates a full-size render target.
         // Respect the handover before allocating it as well as between links.
-        await options.yield();
-        check();
+        await yieldWhenReady();
+        const setupStart = performance.now();
         key = new PreparationKey(
           "planet-preparation-key",
           options.hero.direction.clone(),
@@ -132,9 +150,9 @@ export function createPlanetShadowPreparation(
         key.includedOnlyMeshes = [proxy];
         if (request.opaqueRefraction)
           opaque = createOpaquePlanetPreparationMaterial(material);
+        chargeBackgroundPrep(scene, setupStart);
         for (const [index, variant] of request.variants.entries()) {
-          if (index) await options.yield();
-          check();
+          if (index) await yieldWhenReady();
           proxy.snapshot = variant.lights.map((light) =>
             light === options.hero ? key! : light,
           );
@@ -155,21 +173,28 @@ export function createPlanetShadowPreparation(
                   copyEffect = effect;
                 },
               );
-            await opaque.material.forceCompilationAsync(proxy);
+            const opaqueStart = performance.now();
+            const opaqueCompile = opaque.material.forceCompilationAsync(proxy);
+            chargeBackgroundPrep(scene, opaqueStart);
+            await opaqueCompile;
             check();
             if (copyEffect && !copyEffect.isDisposed)
               queue?.enqueue(source, "planet-arrival", target, copyEffect);
-            await options.yield();
-            check();
+            await yieldWhenReady();
           }
           proxy.material = material;
-          await material.forceCompilationAsync(proxy);
+          const matStart = performance.now();
+          const matCompile = material.forceCompilationAsync(proxy);
+          chargeBackgroundPrep(scene, matStart);
+          await matCompile;
           check();
         }
         if (request.cast) {
-          await options.yield();
-          check();
-          await shadows.forceCompilationAsync();
+          await yieldWhenReady();
+          const castStart = performance.now();
+          const castCompile = shadows.forceCompilationAsync();
+          chargeBackgroundPrep(scene, castStart);
+          await castCompile;
           check();
         }
       } finally {

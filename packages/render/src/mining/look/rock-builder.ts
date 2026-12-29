@@ -10,12 +10,16 @@ interface Order {
   done: Done;
   /** When, in ms. */
   asked: number;
+  /** When posted to the worker, in ms. */
+  started: number;
   stopped: boolean;
 }
 /** So many jobs are with the worker at once: few, so that a cut never waits behind a field. */
 const AT_ONCE = 2;
+/** Maximum time without any reply from an active rock worker before falling back synchronously. */
+export const ROCK_WORKER_STALL_TIMEOUT_MS = 10_000;
 
-/** Has rocks built in one worker, the most urgent first. Without workers, as in tests, it is done at once. */
+/** Has rocks built in one worker, the most urgent first. Without workers, as in tests or when blocked, it is done at once. */
 export function createRockBuilder(scene?: Scene) {
   const waiting: Order[] = [],
     away = new Map<number, Order>(),
@@ -29,11 +33,66 @@ export function createRockBuilder(scene?: Scene) {
     }[] = [];
   let worker: Worker | undefined,
     serial = 0,
+    noWorker = false,
+    stallTimer: ReturnType<typeof setTimeout> | undefined,
     disposed = false;
-  function start() {
-    worker = new Worker(new URL("./rock-worker.ts", import.meta.url), {
-      type: "module",
+  function clearStallTimer() {
+    if (stallTimer !== undefined) {
+      clearTimeout(stallTimer);
+      stallTimer = undefined;
+    }
+  }
+  function armStallTimer() {
+    clearStallTimer();
+    if (disposed || !away.size) return;
+    stallTimer = setTimeout(() => {
+      stallTimer = undefined;
+      checkStalls();
+    }, ROCK_WORKER_STALL_TIMEOUT_MS);
+  }
+  function runSync(order: Order) {
+    if (order.stopped || disposed) return;
+    const now = performance.now();
+    order.done(runRockJob(order.job));
+    const { kind } = order.job;
+    times.push({
+      ...{ kind, parts: kind === "parts" ? order.job.parts.length : 1 },
+      worker: 0,
+      whole: now - order.asked,
+      page: performance.now() - now,
     });
+    if (scene) rockWork.get(scene)?.(0, times.at(-1)!.page);
+    if (times.length > 200) times.shift();
+  }
+  function fallbackAll(reason: string) {
+    console.warn("rock worker fallback", reason);
+    noWorker = true;
+    clearStallTimer();
+    worker?.terminate();
+    worker = undefined;
+    const lost = [...away.values(), ...waiting.splice(0)];
+    away.clear();
+    for (const order of lost) runSync(order);
+  }
+  function checkStalls() {
+    if (disposed || !away.size) return;
+    const now = performance.now();
+    for (const order of away.values()) {
+      if (now - order.started >= ROCK_WORKER_STALL_TIMEOUT_MS) {
+        fallbackAll("timed out without reply");
+        return;
+      }
+    }
+  }
+  function start(): boolean {
+    try {
+      worker = new Worker(new URL("./rock-worker.ts", import.meta.url), {
+        type: "module",
+      });
+    } catch {
+      noWorker = true;
+      return false;
+    }
     worker.onmessage = ({
       data,
     }: MessageEvent<{
@@ -44,6 +103,8 @@ export function createRockBuilder(scene?: Scene) {
     }>) => {
       const order = away.get(data.id);
       away.delete(data.id);
+      if (!away.size) clearStallTimer();
+      else armStallTimer();
       if (data.error) console.warn("rock not built", data.error);
       const now = performance.now();
       if (order && !order.stopped) order.done(data.rocks ?? []);
@@ -63,12 +124,14 @@ export function createRockBuilder(scene?: Scene) {
     worker.onerror = (event) => {
       // The rocks stay as they are; the next order starts a new one.
       console.warn("rock worker failed", event.message);
+      clearStallTimer();
       worker?.terminate();
       worker = undefined;
       const lost = [...away.values()];
       away.clear();
       for (const order of lost) if (!order.stopped) order.done([]);
     };
+    return true;
   }
   function next() {
     while (!disposed && away.size < AT_ONCE && waiting.length) {
@@ -80,8 +143,13 @@ export function createRockBuilder(scene?: Scene) {
       });
       const [order] = waiting.splice(first, 1);
       if (order!.stopped) continue;
-      if (!worker) start();
+      if (!worker && !start()) {
+        runSync(order!);
+        continue;
+      }
+      order!.started = performance.now();
       away.set(++serial, order!);
+      armStallTimer();
       worker!.postMessage({ id: serial, job: order!.job });
     }
   }
@@ -89,13 +157,14 @@ export function createRockBuilder(scene?: Scene) {
     /** Answers what takes the order back. */
     build(job: RockJob, rank: () => number, done: Done): () => void {
       if (disposed) return () => {};
-      if (typeof Worker === "undefined") {
+      if (typeof Worker === "undefined" || noWorker) {
         done(runRockJob(job));
         return () => {};
       }
       const order: Order = {
         ...{ job, rank, done, stopped: false },
         asked: performance.now(),
+        started: 0,
       };
       waiting.push(order);
       next();
@@ -103,12 +172,14 @@ export function createRockBuilder(scene?: Scene) {
         order.stopped = true;
       };
     },
+    checkStalls,
     times: times as readonly (typeof times)[number][],
     get waiting() {
       return waiting.length + away.size;
     },
     dispose() {
       disposed = true;
+      clearStallTimer();
       waiting.length = 0;
       away.clear();
       worker?.terminate();

@@ -25,8 +25,8 @@ export function createStationRock(
 ) {
   const works = worksPlan(plan);
   if (!works) return;
-  const material = rockMaterial(scene),
-    builder = createRockBuilder();
+  const builder = createRockBuilder();
+  const material = rockMaterial(scene);
   fadeableMaterial(material);
   // Where a sharp edge folds the skin over one would look through it into the dark. Every corner knows
   // where the open side is, so both sides of a face have the same light.
@@ -89,6 +89,7 @@ export function createStationRock(
   return {
     /** True once after some of it has come. */
     show(next: { far: boolean; hidden: boolean }) {
+      builder.checkStalls();
       const changed = news || next.far !== away || next.hidden !== hidden;
       ({ far: away, hidden } = next);
       news = false;
@@ -98,6 +99,7 @@ export function createStationRock(
     /** 0 to 1: its lamps hang on the power of the station. */
     lamps: (light: number) => material.setLamps(light),
     get ready() {
+      builder.checkStalls();
       return !!near;
     },
     get failed() {
