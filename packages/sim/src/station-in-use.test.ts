@@ -307,4 +307,126 @@ test("a station revision cannot place stairs onto a person", () => {
       use([{ name: "Alice", deck: 2, x: 118, y: 70 }]),
     ),
   ).toBeUndefined();
+
+  // Crouched person who was already not free before (UpperAlice on Deck 3) is not falsely refused.
+  expect(
+    whyNotInUse(
+      before,
+      after,
+      use([{ name: "UpperAlice", deck: 3, x: 118, y: 70, load: "crouched" }]),
+    ),
+  ).toBeUndefined();
+});
+
+test("whyNotInUse judges climbers on stairs by their link, names furniture vs stairs, and catches low gantry floors", () => {
+  const base = compileStation(KEYSTONE_PLAN, furnishOf(KEYSTONE_PLAN)),
+    use = (people: StationUse["people"]): StationUse => ({
+      people,
+      outside: [],
+      ships: [],
+      lines: [],
+      things: [],
+    });
+
+  // Climber on l1-stair-1 is above a crate placed on the floor underneath at (118, 67.5) Deck 2.
+  const withUnderStairCrate = compileStation(
+    {
+      ...KEYSTONE_PLAN,
+      fixtures: [
+        ...KEYSTONE_PLAN.fixtures,
+        {
+          id: "under-stair-crate",
+          kind: "armoury-crate",
+          wing: "main",
+          deck: 2,
+          room: "atrium",
+          at: [118, 67.5],
+          rotationDeg: 0,
+        },
+      ],
+    },
+    furnishOf(KEYSTONE_PLAN),
+  );
+  expect(
+    whyNotInUse(
+      base,
+      withUnderStairCrate,
+      use([
+        {
+          name: "Climber",
+          deck: 2,
+          x: 118,
+          y: 67.5,
+          link: "l1-stair-1",
+          load: "crouched",
+        },
+      ]),
+    ),
+  ).toBeUndefined();
+  expect(
+    whyNotInUse(
+      base,
+      withUnderStairCrate,
+      use([{ name: "Floor", deck: 2, x: 118, y: 67.5, load: "crouched" }]),
+    ),
+  ).toMatch("Floor is where a wall or a piece of furniture will be");
+
+  // Placing a non-stair fixture on Bob crouched under existing factory-ring stair 0
+  // refuses with the wall/furniture message, not the stairs message.
+  const withUnderGantryCrate = compileStation(
+    {
+      ...KEYSTONE_PLAN,
+      fixtures: [
+        ...KEYSTONE_PLAN.fixtures,
+        {
+          id: "under-gantry-crate",
+          kind: "armoury-crate",
+          wing: "main",
+          deck: 1,
+          room: "factory",
+          at: [89.9, 44.0],
+          rotationDeg: 0,
+        },
+      ],
+    },
+    furnishOf(KEYSTONE_PLAN),
+  );
+  expect(
+    whyNotInUse(
+      base,
+      withUnderGantryCrate,
+      use([{ name: "Bob", deck: 1, x: 89.9, y: 44.0, load: "crouched" }]),
+    ),
+  ).toMatch("Bob is where a wall or a piece of furniture will be");
+
+  // Placing a low gantry floor (< 1.9 m, like factory-bridge 1.5 m) onto a standing person is refused.
+  const lowBridge = {
+    id: "low-test-bridge",
+    wing: "main",
+    deck: 1,
+    room: "factory",
+    heightM: 1.5 as const,
+    floors: [[118, 35, 122, 38] as [number, number, number, number]],
+    stairs: [
+      {
+        kind: "stair" as const,
+        rect: [118, 33, 120, 35] as [number, number, number, number],
+        up: "n" as const,
+      },
+    ],
+  };
+  const withLowBridge = compileStation(
+    {
+      ...KEYSTONE_PLAN,
+      gantries: [...(KEYSTONE_PLAN.gantries ?? []), lowBridge],
+    },
+    furnishOf(KEYSTONE_PLAN),
+  );
+  expect(
+    whyNotInUse(
+      base,
+      withLowBridge,
+      use([{ name: "Stand", deck: 1, x: 120, y: 36.5 }]),
+    ),
+  ).toMatch("Stand is where stairs will be");
 });

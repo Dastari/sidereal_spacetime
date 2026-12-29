@@ -165,7 +165,7 @@ const open = ({ plan, decks }: CompiledStation): StationPassages => ({
 });
 const standsFree = (
   station: CompiledStation,
-  { deck, x, y, load = "standing" }: StationUse["people"][number],
+  { deck, x, y, link = "", load = "standing" }: StationUse["people"][number],
 ) => {
   const frame = stationDeckFrame(
     station,
@@ -173,12 +173,12 @@ const standsFree = (
     deck,
     open(station),
     { x, y },
-    "",
+    link,
     load,
   );
   return (
     !!frame &&
-    stationHeadroom(station, { deck, x, y }, load) &&
+    (!!link || stationHeadroom(station, { deck, x, y }, load)) &&
     canOccupyDeck(
       frame,
       { shipId: "", deckId: frame.deckId, position: [x, y] },
@@ -290,6 +290,9 @@ export function whyNotInUse(
       return `${name} is on stairs or in a lift that goes. They have to step off first`;
     if (room && !after.rooms.has(room.id))
       return `${name} is in ${room.name}, which goes. They have to leave it first`;
+    // Who is climbing an unchanged stair is above furniture on the floor below.
+    if (link && old.links.some((l) => l.id === link && l.kind === "stair"))
+      continue;
     const seat = stationSeatAt(before, deck, x, y),
       still = seat && stationSeat(after, seat.id);
     if (seat) {
@@ -302,15 +305,22 @@ export function whyNotInUse(
       )
         return `${name} sits on something that changes. They have to stand up first`;
     } else if (
-      (standsFree(before, person) && !standsFree(after, person)) ||
-      (person.load === "crouched" &&
-        stationHeadroom(before, person, "standing") &&
-        !stationHeadroom(after, person, "standing"))
+      standsFree(before, person) &&
+      (!standsFree(after, person) ||
+        (!link &&
+          person.load === "crouched" &&
+          stationHeadroom(before, person, "standing") &&
+          !stationHeadroom(after, person, "standing")))
     ) {
       const load = person.load ?? "standing";
-      return !stationHeadroom(after, person, load) ||
-        (person.load === "crouched" &&
-          !stationHeadroom(after, person, "standing"))
+      const lostHeadroom =
+        !link &&
+        ((stationHeadroom(before, person, load) &&
+          !stationHeadroom(after, person, load)) ||
+          (person.load === "crouched" &&
+            stationHeadroom(before, person, "standing") &&
+            !stationHeadroom(after, person, "standing")));
+      return lostHeadroom
         ? `${name} is where stairs will be. They have to step aside first`
         : `${name} is where a wall or a piece of furniture will be. They have to step aside first`;
     }

@@ -575,8 +575,11 @@ function deckOverheadBoxes(station: CompiledStation, deck: number) {
       push(s.lower, s.link.wing, s.link.rect);
       push(s.upper, s.link.wing, s.link.rect);
     }
-    for (const { gantry } of ways.gantries.values())
+    for (const { gantry } of ways.gantries.values()) {
       for (const s of gantry.stairs) push(gantry.deck, gantry.wing, s.rect);
+      if (gantry.heightM < 3)
+        for (const f of gantry.floors) push(gantry.deck, gantry.wing, f);
+    }
     overheadBoxes.set(station, byDeck);
   }
   return byDeck.get(deck);
@@ -631,6 +634,9 @@ function stationSupport(
   for (const model of ways.gantriesOn.get(wing + ":" + deck) ?? []) {
     // A placement has no entry step to put it on a ladder or low bridge.
     const { gantry } = model;
+    if (gantry.heightM < 3)
+      for (const [a, b, c, d] of gantry.floors)
+        if (x >= a && x <= c && y >= b && y <= d) return false;
     for (const {
       kind,
       rect: [a, b, c, d],

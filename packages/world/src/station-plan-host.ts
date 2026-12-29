@@ -5,6 +5,7 @@ import { fitStationHolders } from "./station-extinguishers";
  * Walking uses the ship's collision, speeds and step payments. Each
  * sweep covers at most 50 ms, even when saving several at once.
  */
+import type { StationPlan } from "@sidereal/content/station-plan";
 import { HOME_PAD_PLAN, coreOfPad } from "@sidereal/content/home-pad";
 import { stationStaff } from "./station-staff";
 import {
@@ -23,6 +24,7 @@ import { followShip } from "./star-system";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import {
   canOccupyDeck,
+  canReachOnDeck,
   walkDeckCircle,
   withoutPenetratedObstacles,
 } from "@sidereal/sim/construction-collision";
@@ -507,6 +509,8 @@ export function placeOnStation(
     hangarId?: string;
     /** Here or not at all, also where somebody stands: the next free place can be behind a wall. */
     exact?: boolean;
+    /** Headroom to require for an exact placement (e.g. waking crouched under low stairs). */
+    load?: StairLoad;
   },
 ): boolean {
   const { db } = ctx,
@@ -537,10 +541,12 @@ export function placeOnStation(
           stationDeckElevation(station.plan, at.deck),
         ),
     {
-      load: stairLoadOf({
-        carryingCrate:
-          db.crewCarry?.characterId.find(characterId)?.kind === "crate",
-      }),
+      load:
+        at.load ??
+        stairLoadOf({
+          carryingCrate:
+            db.crewCarry?.characterId.find(characterId)?.kind === "crate",
+        }),
     },
   );
   if (at.exact && (spot?.x !== at.x || spot.y !== at.y)) return false;
@@ -631,36 +637,67 @@ export function placeInStationRoom(
   }
   return false;
 }
+/** Public clinic or arrival room to fall back to when in-place wake has no reachable floor. */
+function stationArrivalRoom(plan: StationPlan): string | undefined {
+  const publicRoom = (r: StationPlan["rooms"][number]) =>
+    !r.secret && r.access === "public" && !r.area && r.kind === "room";
+  return (
+    plan.rooms.find(
+      (r) => (r.district === "medical" || r.id === "clinic") && publicRoom(r),
+    )?.id ??
+    plan.rooms.find((r) => r.district === "arrivals" && publicRoom(r))?.id ??
+    plan.berths
+      .filter((b) => !b.hangar)
+      .map((b) => plan.rooms.find((r) => r.id === b.room))
+      .find((r) => r && publicRoom(r))?.id ??
+    plan.rooms.find((r) => r.deck === stationDockDeck(plan) && publicRoom(r))
+      ?.id ??
+    plan.rooms.find(publicRoom)?.id
+  );
+}
 /** Who dies on a station wakes up in its medical room, if it has one. */
 export function wakeOnStation(ctx: Context, characterId: string) {
   const visit = ctx.db.stationVisit?.characterId.find(characterId),
     host = visit && ctx.db.stationPlanHost.stationId.find(visit.stationId),
-    room =
-      host &&
-      stationStructureFor(ctx.db, host)?.plan.rooms.find(
-        ({ district }) => district === "medical",
-      );
+    station = host && stationStructureFor(ctx.db, host),
+    room = station?.plan.rooms.find(({ district }) => district === "medical");
   if (!visit) return;
   if (room && placeInStationRoom(ctx, characterId, visit.stationId, room.id))
     return;
   // Stations without a medical room (e.g. Nelcynda) wake in place. Never trap
   // a standing body under low stairs: keep crouched where crouching fits, or
-  // shift to the nearest free floor if even crouching does not.
+  // shift to a reachable free spot in the same room, else the station's
+  // ordinary arrival/clinic room — never across a wall into another room.
   if (!fitsStationStairs(ctx, characterId, "standing")) {
-    if (fitsStationStairs(ctx, characterId, "crouched"))
+    if (fitsStationStairs(ctx, characterId, "crouched")) {
       keepCrouched(ctx, characterId);
-    else {
-      const actor = ctx.db.character.id.find(characterId);
-      if (
-        !actor ||
-        !placeOnStation(ctx, characterId, visit.stationId, {
-          deck: visit.deck,
-          x: actor.localX,
-          y: actor.localY,
-        })
-      )
-        keepCrouched(ctx, characterId);
+      return;
     }
+    const actor = ctx.db.character.id.find(characterId),
+      place = actor && stationPlace(ctx, actor),
+      spot =
+        actor &&
+        place &&
+        escapeLowStairs(ctx, place, undefined, [actor.localX, actor.localY]);
+    if (
+      spot &&
+      placeOnStation(ctx, characterId, visit.stationId, {
+        deck: visit.deck,
+        x: spot.position[0],
+        y: spot.position[1],
+        exact: true,
+        load: spot.crouched ? "crouched" : "standing",
+      })
+    ) {
+      if (spot.crouched) keepCrouched(ctx, characterId);
+      return;
+    }
+    const arrival = station && stationArrivalRoom(station.plan);
+    if (
+      !arrival ||
+      !placeInStationRoom(ctx, characterId, visit.stationId, arrival)
+    )
+      keepCrouched(ctx, characterId);
   }
 }
 export const poseOf = (host: Pick<Host, "x" | "y" | "heading">) => ({
@@ -884,39 +921,70 @@ function behindHatch(
   const hatch = hatchBehind(plan, { deck, x, y });
   return hatch && hatchFront(plan, hatch);
 }
-/** Nearest clear floor in the same room when someone is stuck under the lowest steps. */
+/** Nearest free floor in the same room, reachable on foot from `[x, y]`.
+ * Prefers full standing headroom; falls back to crouched headroom only when
+ * no standing spot is reachable within the search rings. */
 function escapeLowStairs(
   ctx: Context,
   place: NonNullable<ReturnType<typeof stationPlace>>,
   ways: ReturnType<typeof stationPassages> | undefined,
   [x, y]: readonly [number, number],
-): [number, number] | undefined {
+  maxRing = 8,
+): { position: [number, number]; crouched: boolean } | undefined {
   const room = place.station.roomAt(place.deck, x, y)?.id;
-  for (let ring = 1; ring <= 8; ring++)
-    for (let n = 0; n < 16; n++) {
-      const px = x + ring * 0.5 * Math.cos((n * Math.PI) / 8),
-        py = y + ring * 0.5 * Math.sin((n * Math.PI) / 8);
-      if (room && place.station.roomAt(place.deck, px, py)?.id !== room)
-        continue;
-      if (
-        !stationHeadroom(
-          place.station,
-          { deck: place.deck, x: px, y: py },
-          "crouched",
+  if (!room) return undefined;
+  const standingFrame = stationFrame(ctx, place, undefined, ways, "standing");
+  const crouchedFrame = stationFrame(ctx, place, undefined, ways, "crouched");
+  const from = {
+    shipId: place.stationId,
+    deckId: crouchedFrame.deckId,
+    position: [x, y] as [number, number],
+  };
+  const maxDist = maxRing * 0.5 + 0.01;
+  const search = (reachFrame: typeof crouchedFrame) => {
+    let crouched: [number, number] | undefined;
+    for (let ring = 1; ring <= maxRing; ring++)
+      for (let n = 0; n < 16; n++) {
+        const px = x + ring * 0.5 * Math.cos((n * Math.PI) / 8),
+          py = y + ring * 0.5 * Math.sin((n * Math.PI) / 8);
+        if (place.station.roomAt(place.deck, px, py)?.id !== room) continue;
+        const to = {
+          shipId: place.stationId,
+          deckId: crouchedFrame.deckId,
+          position: [px, py] as [number, number],
+        };
+        if (!canReachOnDeck(reachFrame, from, to, maxDist)) continue;
+        if (
+          stationHeadroom(
+            place.station,
+            { deck: place.deck, x: px, y: py },
+            "standing",
+          ) &&
+          canOccupyDeck(standingFrame, to, STATION_BODY_RADIUS_M)
         )
-      )
-        continue;
-      const f = stationFrame(ctx, place, { x: px, y: py }, ways, "crouched");
-      if (
-        canOccupyDeck(
-          f,
-          { shipId: place.stationId, deckId: place.deckId, position: [px, py] },
-          STATION_BODY_RADIUS_M,
+          return { position: [px, py] as [number, number], crouched: false };
+        if (
+          !crouched &&
+          stationHeadroom(
+            place.station,
+            { deck: place.deck, x: px, y: py },
+            "crouched",
+          ) &&
+          canOccupyDeck(crouchedFrame, to, STATION_BODY_RADIUS_M)
         )
-      )
-        return [px, py];
-    }
-  return undefined;
+          crouched = [px, py];
+      }
+    return crouched ? { position: crouched, crouched: true } : undefined;
+  };
+  return (
+    search(crouchedFrame) ??
+    search({
+      ...crouchedFrame,
+      segments: crouchedFrame.segments.filter(
+        ({ id }) => !id.startsWith("under:") && !id.startsWith("gantry:"),
+      ),
+    })
+  );
 }
 function sweepStation(
   ctx: Context,
@@ -966,19 +1034,26 @@ function sweepStation(
   );
   // Like a ship deck: an unsupported body stays where it is. One that is a little inside a wall
   // comes out of it first, and one whose collar is gone with its ship stands inside of the hatch.
-  const free = canOccupyDeck(frame, start, STATION_BODY_RADIUS_M),
-    out = free
-      ? undefined
-      : (outOfWall(frame, position) ??
-        behindHatch(place, position) ??
-        (!place.visit.linkId &&
-        !stationHeadroom(
-          place.station,
-          { deck: place.deck, x: actor.localX, y: actor.localY },
-          "crouched",
-        )
-          ? escapeLowStairs(ctx, place, ways, position)
-          : undefined));
+  const free = canOccupyDeck(frame, start, STATION_BODY_RADIUS_M);
+  let out: readonly [number, number] | undefined;
+  if (!free) {
+    out = outOfWall(frame, position) ?? behindHatch(place, position);
+    if (
+      !out &&
+      !place.visit.linkId &&
+      !stationHeadroom(
+        place.station,
+        { deck: place.deck, x: actor.localX, y: actor.localY },
+        "crouched",
+      )
+    ) {
+      const escaped = escapeLowStairs(ctx, place, ways, position);
+      if (escaped) {
+        out = escaped.position;
+        if (escaped.crouched) keepCrouched(ctx, actor.id);
+      }
+    }
+  }
   if (!free && !out) return;
   const norm = Math.max(1, Math.hypot(command.dx, command.dy)),
     reach =

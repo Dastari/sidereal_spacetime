@@ -47,6 +47,7 @@ import {
 import { setCrouch } from "./crew-stance";
 import { releaseForDeath, respawnCharacter } from "./character-death";
 import { canReachOnDeck } from "@sidereal/sim/construction-collision";
+import { stationHeadroom } from "@sidereal/sim/station-walk";
 
 function table(primary: string, indexes: Record<string, string> = {}) {
   const rows = new Map<string, any>();
@@ -755,5 +756,82 @@ test("losing crouch or dying under stairs on nelcynda@3 never traps or passes th
       { shipId: "keystone", deckId: place.deckId, position: [118, 66.5] },
       2.5,
     ),
+  ).toBe(true);
+});
+
+test("wakeOnStation and escapeLowStairs never cross walls or leave someone standing in crouch-only clearance", () => {
+  db.stationPlanHost.insert({
+    stationId: "nelcynda",
+    planId: "nelcynda",
+    planRevision: 3,
+    systemId: "sol",
+    name: "Nelcynda",
+    factionId: "f",
+    x: 2000,
+    y: 500,
+    heading: 0,
+    stage: "public",
+    revision: 1n,
+    updatedMicros: 1n,
+  });
+
+  // Rule 1: Nelcynda quay (30.5, 25.25) lies under the lowest steps of lookout-stair
+  // beside the wall to store (behind staff door walk--store). wakeOnStation must stay
+  // in quay on a reachable spot — never jump through the wall into store.
+  expect(placeOnStation(ctx, "c0", "nelcynda", { deck: 2, x: 33, y: 26 })).toBe(
+    true,
+  );
+  db.character.id.update({
+    ...db.character.id.find("c0"),
+    localX: 30.5,
+    localY: 25.25,
+  });
+  wakeOnStation(ctx, "c0");
+  const woke = stationPlaceOf(ctx, "c0")!;
+  expect(woke.room).toBe("quay");
+  expect(
+    stationHeadroom(stationPlace(ctx, db.character.id.find("c0"))!.station, {
+      deck: woke.deck,
+      x: db.character.id.find("c0").localX,
+      y: db.character.id.find("c0").localY,
+    }),
+  ).toBe(true);
+
+  // When no spot in the same room is reachable on foot (e.g. wedged in a wall),
+  // wakeOnStation falls back to the station's ordinary clinic/arrival room, never store.
+  db.character.id.update({
+    ...db.character.id.find("c0"),
+    localX: 30.5,
+    localY: 25.0,
+  });
+  wakeOnStation(ctx, "c0");
+  expect(stationPlaceOf(ctx, "c0")!.room).toBe("clinic");
+
+  // Rule 2: escapeLowStairs on nelcynda pit (17.90, 20.50) stays in pit and
+  // either lands on standing headroom or keeps the character crouched.
+  expect(placeOnStation(ctx, "c0", "nelcynda", { deck: 1, x: 19, y: 18 })).toBe(
+    true,
+  );
+  db.crewStance.characterId.delete("c0");
+  db.character.id.update({
+    ...db.character.id.find("c0"),
+    localX: 17.9,
+    localY: 20.5,
+  });
+  stepStationActor(
+    ctx,
+    db.character.id.find("c0"),
+    { dx: 0, dy: 0, sprint: false },
+    0.05,
+  );
+  const escaped = db.character.id.find("c0");
+  const escapedPlace = stationPlace(ctx, escaped)!;
+  expect(stationPlaceOf(ctx, "c0")!.room).toBe("pit");
+  expect(
+    stationHeadroom(escapedPlace.station, {
+      deck: escapedPlace.deck,
+      x: escaped.localX,
+      y: escaped.localY,
+    }) || !!db.crewStance.characterId.find("c0")?.crouched,
   ).toBe(true);
 });
