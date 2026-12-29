@@ -150,13 +150,13 @@ export interface PrefabShipSystemsOptions {
 const orderText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
-/** The `compileShipSystems` input for a prefab ship at a catalogue revision and damage state. */
-export function prefabShipSystemsInput(
+/** What is installed where in a prefab ship, with the ratings of its engines, and the heat that its
+ * hull loses by itself. The part of `prefabShipSystemsInput` that costs little. */
+export function prefabInstalledParts(
   doc: ShipPrefabDocumentV1,
   catalogRevision: string,
-  damage: readonly PrefabComponentCondition[] = [],
-  options?: PrefabShipSystemsOptions,
-): ShipSystemsInput {
+  options?: Pick<PrefabShipSystemsOptions, "mountSlots">,
+) {
   const base = shipComponentCatalogFor(catalogRevision);
   const rating = installedPropulsion(doc);
   // Use the same installed ratings for the shipyard estimate, power and
@@ -188,7 +188,6 @@ export function prefabShipSystemsInput(
   const specs = prefabComponentCatalogFor(catalogRevision);
   const toShip = prefabToShipMetres(doc);
   const geoms = doc.volumes.map(volumeGeometry);
-  const stats = prefabStats(doc, specs);
   const hardpoints: ShipHardpoint[] = [];
   const components: ShipComponentPlacement[] = [];
   const defs = new Map(catalog.components.map((c) => [c.id, c]));
@@ -273,6 +272,23 @@ export function prefabShipSystemsInput(
       }
     }
   }
+  const sizeClass = SIZE[doc.sizeClass] ?? "SM";
+  return {
+    ...{ catalog, components, hardpoints, sizeClass },
+    passiveHeatRejectionKw: PASSIVE_REJECTION_KW[sizeClass],
+  };
+}
+
+/** The `compileShipSystems` input for a prefab ship at a catalogue revision and damage state. */
+export function prefabShipSystemsInput(
+  doc: ShipPrefabDocumentV1,
+  catalogRevision: string,
+  damage: readonly PrefabComponentCondition[] = [],
+  options?: PrefabShipSystemsOptions,
+): ShipSystemsInput {
+  const { catalog, components, hardpoints, sizeClass, passiveHeatRejectionKw } =
+      prefabInstalledParts(doc, catalogRevision, options),
+    stats = prefabStats(doc, prefabComponentCatalogFor(catalogRevision));
   const tileMassKg = (doc.mountTiles ?? []).reduce(
     (kg, t) => kg + (mountTileSpec(t.kind, t.size)?.massKg ?? 0),
     0,
@@ -284,7 +300,6 @@ export function prefabShipSystemsInput(
       return (z1 - z0) / 16;
     }),
   );
-  const sizeClass = SIZE[doc.sizeClass] ?? "SM";
   const hull: ShipHullSystemsProfile = {
     id: `prefab:${doc.id}:r${doc.revision}`,
     sizeClass,
@@ -294,7 +309,7 @@ export function prefabShipSystemsInput(
     heightM,
     outerAreaM2: shipOuterAreaM2(doc),
     decks: doc.decks.length,
-    passiveHeatRejectionKw: PASSIVE_REJECTION_KW[sizeClass],
+    passiveHeatRejectionKw,
     hardpoints,
   };
   const known = new Set(components.map((c) => c.id));

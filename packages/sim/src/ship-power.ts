@@ -86,7 +86,7 @@ const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Exact pinned definitions + damage from S4-1, and its authoritative network islands. */
 export function powerDevices(
-  input: ShipSystemsInput,
+  input: Pick<ShipSystemsInput, "catalog" | "components" | "performance">,
   mode: ShipSystemsMode = "combat",
   grid: "ship" | "station" = "ship",
 ): PowerDevice[] {
