@@ -608,6 +608,79 @@ test("rigid hatch masks follow their moving leaf without rebuilding or merging c
   }
 });
 
+test("resting guns sleep, either gun wakes the mask and a returning bank repaints", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  new FreeCamera("pilot", new Vector3(0, 0, -10), scene);
+  Object.assign(engine.getCaps(), { textureFloat: true, maxTextureSize: 2048 });
+  const root = new TransformNode("ship", scene),
+    layer = new GlowLayer("glow", scene),
+    batch = createShipGlowOccluders(scene, root, layer, true);
+  const guns = ["deck", "flight"].map((name) => {
+    const bank = new TransformNode("authored-template:test:" + name, scene);
+    bank.parent = root;
+    return [0, 1].map((i) => {
+      const part = CreateBox(name + i, {}, scene);
+      part.parent = bank;
+      part.material = new PBRMaterial("metal", scene);
+      part.metadata = {
+        role: "equipment",
+        orbitalJoint: "fan",
+        authoredStudy: {
+          materialKey: "metal",
+          placementRanges: [
+            {
+              object: name,
+              piece: "module.test",
+              role: "module",
+              material: "metal",
+              indexStart: 0,
+              indexCount: 36,
+            },
+          ],
+        },
+      };
+      return part;
+    });
+  });
+  const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+  const draw = () => {
+    scene.incrementRenderId();
+    batch.update();
+    return layer.mainTexture._shouldRender();
+  };
+  try {
+    batch.set(guns.flat());
+    expect(batch.proxies).toHaveLength(2);
+    expect(draw()).toBe(true);
+    clock.mockReturnValue(1000);
+    expect(draw()).toBe(false);
+    const positions = () =>
+      batch.proxies.map((m) => Array.from(m.getVerticesData("position")!));
+    const first = positions();
+    for (const gun of guns) gun[0].rotation.y += 0.2;
+    expect(draw()).toBe(true);
+    const next = positions();
+    for (let i = 0; i < 2; i++) expect(next[i]).not.toEqual(first[i]);
+    expect(draw()).toBe(false);
+    guns[1][0].rotation.y += 0.4;
+    expect(draw()).toBe(true);
+    expect(positions()[1]).not.toEqual(next[1]);
+    const bank = guns[1][0].parent!;
+    bank.setEnabled(false);
+    expect(draw()).toBe(true);
+    guns[1][0].rotation.y += 0.4;
+    expect(draw()).toBe(false);
+    bank.setEnabled(true);
+    expect(draw()).toBe(true);
+    expect(draw()).toBe(false);
+  } finally {
+    clock.mockRestore();
+    batch.dispose();
+    engine.dispose();
+  }
+});
+
 test("everything that turns is one mask, which follows each part and loses only what is gone (#766)", () => {
   const engine = new NullEngine(),
     scene = new Scene(engine),

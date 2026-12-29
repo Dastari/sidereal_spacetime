@@ -364,7 +364,7 @@ export function createShipGlowOccluders(
     return ranges;
   }
   const retainedSet = new Set<AbstractMesh>();
-  const movingMasks: (() => void)[] = [];
+  const movingMasks: { mesh: Mesh; move: () => boolean }[] = [];
   const rigidGroups: Mesh[][] = [];
   const geometryCallbacks = new Map<
     import("@babylonjs/core/Meshes/geometry").Geometry,
@@ -634,7 +634,7 @@ export function createShipGlowOccluders(
         renderList.push(source);
     // Joined people are no part of the picture that the active meshes are.
     if (!previous) addBodyShapes(layer, renderList);
-    wasDynamic = movingMasks.length > 0 || renderList.length > 0;
+    wasDynamic = renderList.length > 0;
     for (const proxy of proxies)
       if (proxy.isEnabled() && (!parked || !fullHullMasks.has(proxy)))
         renderList.push(proxy);
@@ -1144,7 +1144,11 @@ export function createShipGlowOccluders(
       } else if (!moving) still.push(proxy);
       data.applyToMesh(proxy);
       proxy.parent = parent;
-      if (moving) movingMasks.push(jointVertices(proxy, group, false, true));
+      if (moving)
+        movingMasks.push({
+          mesh: proxy,
+          move: jointVertices(proxy, group, false, true),
+        });
       proxy.material = black;
       proxy.layerMask = 0;
       // Only the glow draws it, with a shader of its own. Whoever asks whether the ship is ready would
@@ -1486,7 +1490,10 @@ export function createShipGlowOccluders(
       rebuild(keep);
       maskDirty = true;
     }
-    for (const move of movingMasks) move();
+    // Even when another gun already moved, update this one too. A hidden
+    // bank redraws once when its proxies reappear in refreshMask.
+    for (const { mesh, move } of movingMasks)
+      if (move() && mesh.isEnabled() && mesh.isVisible) maskDirty = true;
     thinner?.step(patchedRanges.size > 0);
   }
   const observer = scene.onBeforeRenderObservable.add(() => update(false));
