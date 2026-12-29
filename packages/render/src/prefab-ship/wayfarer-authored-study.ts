@@ -47,6 +47,7 @@ import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "../pbr-light-budget";
 import { prepareShipGlass } from "./ship-glass";
 import { createCompactMesh } from "../compact-geometry";
 import { setMeshRole } from "../mesh-roles";
+import type { ShipSurfaces } from "../surface/ship-surfaces";
 
 /** Geometry diagnostics use the authored role, including fixed furniture. */
 export const isAuthoredEquipmentRole = (role: unknown) =>
@@ -574,6 +575,8 @@ export async function loadAuthoredStudy(
     deckCoating?: (piece: string) => boolean;
     /** Source-pinned reusable object metadata; independent of scene and placement names. */
     assetLighting?: ReadonlyMap<string, AuthoredAssetLighting>;
+    /** Solid parts in the one surface material (#2969) instead of a material for each paint. */
+    surfaces?: ShipSurfaces;
     /** Optional grammar clipping/deformation, after the native node and instance transforms.
      * The returned channels retain the native material, UVs and placement provenance. */
     transformGeometry?: (
@@ -615,6 +618,7 @@ export async function loadAuthoredStudy(
       shieldLamp?: boolean;
       joint?: string;
       frame?: Matrix;
+      surface?: ReturnType<ShipSurfaces["start"]>;
     }
   >();
   const materialPolicy: unknown[] = [];
@@ -877,8 +881,49 @@ export async function loadAuthoredStudy(
                   options.named?.(piece.id, original.name),
                 )
               : undefined;
+        // Everything still and solid that no picture is made for. Moving parts, lamps, glass and coated plates outside stay.
+        const surfaced =
+          options.surfaces &&
+          !joint &&
+          !airColumn &&
+          !ownedEmission &&
+          !isRotor(original.name) &&
+          !(
+            data.uvs &&
+            (options.paintKit?.has(piece.id) ||
+              options.deckCoating?.(piece.id)) &&
+            !/^(utility|reactor|prop|access|medical|post|drive|module)\./.test(
+              piece.id,
+            )
+          ) &&
+          definition.alphaMode !== "BLEND" &&
+          (!definition.extensions ||
+            Object.keys(object(definition.extensions)).every(
+              (k) => k === "KHR_materials_clearcoat",
+            )) &&
+          family !== "emissive" &&
+          family !== "glass" &&
+          solidFinish(pooled, family) !== undefined;
         pieceTriangles += data.indices.length / 3;
         importedPrimitives++;
+        const place = (row: AuthoredInstanceInput) => {
+          const transform = nodeMatrix.multiply(
+            Matrix.FromArray(
+              authoredInstanceMatrix(piece.frame, row.matrix, origin),
+            ),
+          );
+          return (
+            options.transformGeometry?.(
+              row,
+              data,
+              transform,
+              original.name,
+            ) ?? {
+              geometry: data,
+              transform,
+            }
+          );
+        };
         for (const row of placements) {
           let region = batchRegions.get(row.object) ?? "";
           // Only the luminous nozzle inserts need independent throttle. Keep
@@ -953,6 +998,55 @@ export async function loadAuthoredStudy(
                   ? "deck-solid-ext"
                   : "deck-solid";
             }
+          }
+          if (surfaced && !ownLamp) {
+            // Fittings and cloth get the light of their room worked into their corners, see orbital-deck-light.ts.
+            const light = options.mergeDeckStatic
+                ? deckLinen
+                  ? "fabric_blue"
+                  : deckCabinBounce
+                    ? "primary"
+                    : "solid"
+                : "solid",
+              cohort = options.mergeDeckStatic
+                ? row.role
+                : isAuthoredEquipmentRole(row.role),
+              key = canonical([
+                ...["surface", region, light, cohort],
+                ...[pooled.backFaceCulling, pooled.twoSidedLighting],
+              ]);
+            let group = groups.get(key);
+            if (!group) {
+              group = {
+                geometry: { key, positions: [], normals: [], indices: [] },
+                material: options.surfaces!.material(region, pooled),
+                ranges: [],
+                region,
+                materialKey: canonical(["surface", region]),
+                surface: options.surfaces!.start(light),
+              };
+              groups.set(key, group);
+            }
+            const placed = place(row);
+            group.ranges.push({
+              object: row.object,
+              piece: piece.id,
+              role: row.role,
+              material: original.name,
+              indexStart: group.surface!.add(
+                placed.geometry,
+                placed.transform.m,
+                {
+                  object: row.object,
+                  piece: piece.id,
+                  paint: original.name,
+                  family,
+                  colour: pooled.albedoColor.asArray(),
+                },
+              ),
+              indexCount: placed.geometry.indices.length,
+            });
+            continue;
           }
           // The orbital pigment and ORM maps set the finish for these
           // coated paints. Colour is per vertex. Keep each moving joint,
@@ -1113,22 +1207,7 @@ export async function loadAuthoredStudy(
             };
             groups.set(batchKey, group);
           }
-          let transform = nodeMatrix.multiply(
-            Matrix.FromArray(
-              authoredInstanceMatrix(piece.frame, row.matrix, origin),
-            ),
-          );
-          let placed = data;
-          if (options.transformGeometry) {
-            const adjusted = options.transformGeometry(
-              row,
-              data,
-              transform,
-              original.name,
-            );
-            placed = adjusted.geometry;
-            transform = adjusted.transform;
-          }
+          const { geometry: placed, transform } = place(row);
           if (joint || sensorLamp || shieldLamp) {
             group.joint = joint ?? (sensorLamp ? "scanBase" : "shieldLamp");
             group.frame ??= transform;
@@ -1210,7 +1289,7 @@ export async function loadAuthoredStudy(
     for (const material of usedMaterials)
       if (!scene.materials.includes(material)) scene.addMaterial(material);
     for (const [key, group] of groups) {
-      if (!group.geometry.indices.length) continue;
+      if (!group.surface && !group.geometry.indices.length) continue;
       if (step.due()) {
         await step.rest();
         ensureActive();
@@ -1218,7 +1297,7 @@ export async function loadAuthoredStudy(
       const data = group.vertexPaint
         ? paintedGeometry(group.vertexPaint)
         : new VertexData();
-      if (!group.vertexPaint) {
+      if (!group.vertexPaint && !group.surface) {
         data.positions = Float32Array.from(group.geometry.positions);
         data.normals = Float32Array.from(group.geometry.normals);
         data.indices = Uint32Array.from(group.geometry.indices);
@@ -1229,7 +1308,10 @@ export async function loadAuthoredStudy(
         if (group.geometry.tangents)
           data.tangents = Float32Array.from(group.geometry.tangents);
       }
-      const mesh = createCompactMesh(`authored-study:${key}`, scene, data);
+      const name = `authored-study:${key}`,
+        mesh = group.surface
+          ? group.surface.mesh(name)
+          : createCompactMesh(name, scene, data);
       mesh.parent = options.parent ?? null;
       primeCombatPick(mesh);
       mesh.material = group.material;
@@ -1259,6 +1341,8 @@ export async function loadAuthoredStudy(
           ...(group.vertexPaint
             ? { deckCoating: group.vertexPaint.coating }
             : {}),
+          // Its shader draws what the coating drew.
+          ...(group.surface ? { deckCoating: false } : {}),
           materialKey: batchRegions.size ? group.materialKey : key,
           placementRanges: group.ranges,
           equipmentOnly: group.ranges.every((range) =>

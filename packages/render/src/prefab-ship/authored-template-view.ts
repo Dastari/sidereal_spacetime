@@ -7,6 +7,8 @@ import {
   usesShipStructure,
 } from "../structure/switch";
 import { partLooks } from "./part-looks";
+import { openSurfaces } from "../surface/open-surfaces";
+import type { ShipRooms, ShipSurfaces } from "../surface/ship-surfaces";
 import { setCompactColors } from "../compact-geometry";
 import { shipBatchesEnabled, tintShipPaint } from "./ship-palette";
 import { structuralDetail, type StructuralFaceMode } from "./structural-detail";
@@ -124,6 +126,7 @@ interface Bank {
 export interface AuthoredTemplateView {
   banks: Bank[];
   modelColours: ModelColours;
+  surfaces?: ShipSurfaces;
 }
 
 /** Native authored surfaces shared by live prefab ships and the editable Shipyard renderer. */
@@ -508,6 +511,17 @@ export async function buildAuthoredTemplateView(
         origin,
       );
 
+  // Its solid parts in one material (#2969), when that is switched on. Rooms stay the same ones as in the view before.
+  const regions = new Map(rows.map((r) => [r.object, r.region])),
+    shipRooms: ShipRooms = {
+      of: (object) => regions.get(object),
+      kind: (room) => doc.rooms.find((r) => r.id === room)?.type,
+    },
+    surfaces =
+      review || options.exteriorOnly
+        ? undefined
+        : (previous?.surfaces?.share(shipRooms) ??
+          (await openSurfaces(scene, shipRooms)));
   const banks: Bank[] = [],
     /** Still owned by `previous`, until this view takes its place. */
     borrowed = new Set<Bank>();
@@ -525,6 +539,7 @@ export async function buildAuthoredTemplateView(
       b.loaded.dispose();
       b.parent.dispose();
     }
+    surfaces?.dispose();
   };
   async function* batches() {
     for (const tag of options.exteriorOnly
@@ -771,6 +786,8 @@ export async function buildAuthoredTemplateView(
                   hasRotor,
                 ),
             assetLighting: lighting,
+            // The outside keeps its materials for now.
+            surfaces: tag === "deck" ? surfaces : undefined,
             gunLamps: !options.exteriorOnly,
             themed: true,
             paintKit: !review && shipBatchesEnabled(scene) ? local : undefined,
@@ -924,6 +941,7 @@ export async function buildAuthoredTemplateView(
           mesh.parent = parent;
           if (
             finish &&
+            !mesh.metadata.surface &&
             mesh.material instanceof PBRMaterial &&
             mesh.metadata.authoredStudy.placementRanges.every(
               (range: { piece: string }) => local.has(range.piece),
@@ -1099,7 +1117,11 @@ export async function buildAuthoredTemplateView(
         const controls = review?.playback ?? options.playback ?? playback();
         if (layers) {
           await rest();
-          const prepared = await planned!.prepare(batch, !!decals);
+          const prepared = await planned!.prepare(
+            batch,
+            !!decals,
+            !!surfaces && tag === "deck",
+          );
           if (parent.isDisposed() || scene.isDisposed)
             throw Error("Authored view load cancelled");
           const built = prepared ? undefined : (batch ?? planned!.build()),
@@ -1124,6 +1146,8 @@ export async function buildAuthoredTemplateView(
               built,
               planned,
               roomOnly: !!room,
+              surfaces: tag === "deck" ? surfaces : undefined,
+              lampGroup: room,
               drawn,
               prepared,
             },
@@ -1252,7 +1276,10 @@ export async function buildAuthoredTemplateView(
       const painted = initial ? banks.filter((b) => !borrowed.has(b)) : banks;
       if (!initial) for (const b of banks) b.structure?.setTheme(theme);
       for (const b of painted)
-        b.pattern(b.loaded.meshes, SHIP_THEMES[theme].pattern);
+        b.pattern(
+          b.loaded.meshes.filter((m) => !m.metadata.surface),
+          SHIP_THEMES[theme].pattern,
+        );
       const { emit_a, emit_b, primary, secondary } = SHIP_THEMES[theme].slots;
       const gunmetal = primary.colour.map(
         (v, i) => v * 0.25 + secondary.colour[i] * 0.75,
@@ -1394,6 +1421,7 @@ export async function buildAuthoredTemplateView(
       revision:
         review && local.size ? "local-review" : AUTHORED_TEMPLATE_KIT_REVISION,
       banks,
+      surfaces,
       modelColours,
       /** Now it stands in the place of `previous`: what it took from there is its own. */
       takeOver() {

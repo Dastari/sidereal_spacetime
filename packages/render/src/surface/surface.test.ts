@@ -6,13 +6,17 @@ import {
   surfaceRow,
 } from "@sidereal/content/surface-materials";
 import { BEFORE_LIGHTS, FUNCTIONS, readers, surfaceCode } from "./surface-code";
-import { joinSurfaces } from "./join-surfaces";
+import { BEVELS, FAR_BORDER, facesOf, ROUND } from "./piece-faces";
+import { SurfaceBatch } from "./surface-batch";
 import { wearMap, WEAR_SIZE } from "@sidereal/content/surface-wear";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { reliefLayers } from "../../../../scripts/surface-relief/draw";
 import { LAYERS } from "./relief-layers";
 import { reliefLayer, reliefPictures } from "./relief-file";
+import { ShipSurfaces } from "./ship-surfaces";
+import { surfaceOf } from "./open-surfaces";
+import { tintShipPaint } from "../prefab-ship/ship-palette";
 import { surfaceSystem, surfacesWanted } from "./surface-system";
 import {
   SURFACE_COLOUR_PLACES,
@@ -39,6 +43,7 @@ describe("one material system", () => {
       "casting",
       "deckplate",
       "grating",
+      "powder",
     ]);
     expect(new Set(SURFACE_MATERIALS.map((m) => m.id)).size).toBe(
       SURFACE_MATERIALS.length,
@@ -63,23 +68,56 @@ describe("one material system", () => {
     }
   });
 
-  it("joins shapes of different colours and finds plates and bevels", () => {
-    const bevel = {
-      positions: [0, 0, 0, 1, 0, 0, 1, 0.02, -0.02, 0, 0.02, -0.02],
-      normals: Array.from({ length: 4 }, () => [0, 0.7071, 0.7071]).flat(),
-      indices: [0, 1, 2, 0, 2, 3],
-    };
-    const out = joinSurfaces([
-      { ...square(0), material: 3, first: 5, second: 6, part: 9 },
-      { ...square(4, 2), material: 4, first: 7, second: 7, part: 10, paint: 1 },
-      { ...bevel, material: 3, first: 5, second: 5, part: 9 },
-    ]);
-    expect(out.indices).toHaveLength(18);
-    expect(out.positions).toHaveLength(36);
+  const still = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    metres = (list: Uint16Array, corner: number) =>
+      [...list.slice(corner * 4, corner * 4 + 4)].map(
+        (x) => Math.round((x / 65535) * FAR_BORDER * 100) / 100,
+      );
+
+  it("finds plates, bevels and round places, and keeps every triangle where it was", () => {
+    // A flat plate and a bevel that share two corners, then a strip that bends.
+    const positions = [
+        ...[0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1],
+        ...[1, -0.02, 1.02, 0, -0.02, 1.02],
+        ...[3, 0, 0, 4, 0, 0, 4, 0.2, 1, 3, 0.2, 1],
+      ],
+      normals = [
+        ...Array.from({ length: 4 }, () => [0, 1, 0]).flat(),
+        ...[0, 0.7071, 0.7071, 0, 0.7071, 0.7071],
+        ...[0, 1, 0, 0, 1, 0, 0, 0.8, -0.6, 0, 0.8, -0.6],
+      ],
+      indices = [0, 2, 1, 0, 3, 2, 3, 5, 4, 3, 4, 2, 6, 8, 7, 6, 9, 8],
+      faces = facesOf(positions, normals, indices),
+      plates = [...faces.indices].map((i) => faces.plate[i]!);
+    expect([...faces.indices].map((i) => faces.source[i])).toEqual(indices);
+    expect(new Set(plates.slice(0, 6)).size).toBe(1);
+    expect(plates[0]).toBeGreaterThan(BEVELS);
+    expect(plates.slice(6, 12)).toEqual(Array(6).fill(BEVELS));
+    expect(plates.slice(12)).toEqual(Array(6).fill(ROUND));
+    // Only the two corners that the plate and the bevel share exist twice.
+    expect(faces.source).toHaveLength(12);
+  });
+
+  it("puts models that are turned, stretched and mirrored into one mesh", () => {
+    const batch = new SurfaceBatch(),
+      key = { material: 3, first: 5, second: 6, part: 9 },
+      // Turned by a quarter, twice as long, and 40 metres away.
+      turned = [0, 0, -2, 0, 0, 1, 0, 0, 1, 0, 0, 0, 40, 0, 0, 1],
+      mirrored = [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    expect(batch.add(square(0), still, key)).toEqual({ index: 0, corner: 0 });
+    expect(
+      batch.add(square(0), turned, { ...key, part: 10, paint: 1 }),
+    ).toEqual({ index: 6, corner: 4 });
+    batch.add(square(0), mirrored, key);
+    const out = batch.build();
     expect([...out.keys.slice(0, 4)]).toEqual([3, 5, 6, 0]);
-    expect([...out.plates.slice(16, 20)]).toEqual([0, 4, 2, 6]);
     expect([...out.parts.slice(8, 10)]).toEqual([10, 1]);
-    expect(out.keys[35]).toBe(255);
+    expect(metres(out.plates, 0)).toEqual([0, 0, 1, 1]);
+    // The plate is one metre by two there, and its first corner lies at the far end of the long side.
+    expect(metres(out.plates, 4)).toEqual([0, 2, 1, 0]);
+    expect([...out.normals.slice(12, 15)]).toEqual([0, 1, 0]);
+    expect([...out.indices.slice(0, 3)]).toEqual([0, 1, 2]);
+    expect([...out.indices.slice(12, 15)]).toEqual([8, 10, 9]);
   });
 
   it("draws relief that repeats without a seam", () => {
@@ -229,16 +267,48 @@ describe("one material system", () => {
     engine.dispose();
   });
 
+  it("keeps a closed world until its light tables are there, but not when the engine closes", async () => {
+    const engine = capable(),
+      open = async () => {
+        const scene = new Scene(engine);
+        await surfaceSystem(
+          scene,
+          "high",
+          () => Promise.resolve({ size, layers: layers() }),
+          true,
+        );
+        let ready = false;
+        scene.environmentBRDFTexture = {
+          isReady: () => ready,
+          dispose() {},
+        } as never;
+        return { scene, light: () => (ready = true) };
+      };
+    const { scene, light } = await open();
+    scene.dispose();
+    await new Promise((done) => setTimeout(done, 30));
+    expect(scene.isDisposed).toBe(false);
+    light();
+    await new Promise((done) => setTimeout(done, 30));
+    expect(scene.isDisposed).toBe(true);
+    const last = await open();
+    last.scene.dispose();
+    engine.dispose();
+    expect(last.scene.isDisposed).toBe(true);
+  });
+
   it("says when its places are taken instead of failing or painting another ship", () => {
     const engine = capable(),
       store = new SurfaceStore(new Scene(engine), layers(), size),
       colours = store as unknown as { colours: Float32Array };
     // Two dark blues that are close together stay two.
-    expect(store.colour([0.0021, 0.0021, 0.0102])).toBe(0);
-    expect(store.colour([0.0024, 0.0021, 0.0106])).toBe(1);
+    expect(store.colour(0, [0.0021, 0.0021, 0.0102])).toBe(0);
+    expect(store.colour(0, [0.0024, 0.0021, 0.0106])).toBe(1);
     for (let i = 2; i < SURFACE_COLOUR_PLACES; i++)
-      expect(store.colour([i / 254, 0, 0])).toBe(i);
-    expect(store.colour([0.5, 0.5, 0.5])).toBeUndefined();
+      expect(store.colour(0, [i / 254, 0, 0])).toBe(i);
+    expect(store.colour(0, [0.5, 0.5, 0.5])).toBeUndefined();
+    // The next ship has a row of its own.
+    expect(store.colour(1, [0.5, 0.5, 0.5])).toBe(0);
     const before = colours.colours.slice();
     store.repaint(0, 256, [9, 9, 9]);
     store.repaint(8, 0, [9, 9, 9]);
@@ -246,29 +316,77 @@ describe("one material system", () => {
     expect(store.takeParts(1000)).toBe(1);
     expect(store.takeParts(24)).toBeUndefined();
     expect(store.takeParts(23)).toBe(1001);
+    // Only what was handed out comes back.
+    store.set(1001, { hit: 1 });
+    store.freeParts(1, SURFACE_PARTS);
+    store.freeParts(1001, 1);
+    expect(store.takeParts(1)).toBeUndefined();
     store.freeParts(1, 1000);
     expect(store.takeParts(24)).toBe(1);
     expect(() => store.set(SURFACE_PARTS, { worn: 1 })).not.toThrow();
     engine.dispose();
   });
 
-  it("joins shapes as long as the largest ships", () => {
-    // Two triangles of one plate that only share their corners' places, 32.768 metres apart.
-    for (const long of [32.768, 100]) {
-      const out = joinSurfaces([
-        {
-          positions: [
-            ...[-long, 0, 0, 0, 0, 0, 0, 0, 1],
-            ...[-long, 0, 0, 0, 0, 1, -long, 0, 1],
-          ],
-          normals: Array.from({ length: 6 }, () => [0, 1, 0]).flat(),
-          indices: [0, 1, 2, 3, 4, 5],
-          ...{ material: 0, first: 0, second: 0, part: 0 },
-        },
-      ]);
-      expect(out.positions).toHaveLength(12);
-      expect(out.indices).toHaveLength(6);
-    }
+  it("gives a ship its places back and colours, damages and repairs its parts without another mesh", async () => {
+    const engine = capable(),
+      scene = new Scene(engine),
+      system = (await surfaceSystem(
+        scene,
+        "high",
+        () => Promise.resolve({ size, layers: layers() }),
+        true,
+      ))!,
+      ship = ShipSurfaces.open(system, {
+        of: (object) => (object.startsWith("FLOOR_hall") ? "hall" : "lounge"),
+      })!,
+      batch = ship.start(),
+      add = (object: string, piece: string, paint: string) =>
+        batch.add(square(0), still, {
+          ...{ object, piece, paint, family: "plastic-dark" },
+          colour: [0.1, 0.1, 0.2],
+        });
+    add("FLOOR_hall_1", "floor.plate", "deck");
+    add("FLOOR_lounge_1", "floor.plate", "deck");
+    expect(add("mount:gun", "module.gun.sm", "primary")).toBe(12);
+    const mesh = batch.mesh("ship"),
+      { keys } = surfaceOf(mesh)!,
+      marks = (system.store as unknown as { marks: Uint8Array }).marks,
+      partOf = (corner: number) =>
+        Math.round(mesh.getVerticesData("surfacePart")![corner * 2]! * 65535);
+    // Grips in the hall, a smooth floor in the lounge.
+    expect(keys[0]).toBe(surfaceRow("deckplate"));
+    expect(keys[16]).toBe(surfaceRow("polymer"));
+    expect(ship.names).toEqual(["room:hall", "room:lounge", "mount:gun"]);
+
+    ship.damage(new Map([["mount:gun", 0.5]]));
+    const gun = partOf(8) * 8;
+    expect(marks[gun + 3]).toBeGreaterThan(100);
+    expect(marks.slice(partOf(0) * 8, partOf(0) * 8 + 8)).toEqual(
+      new Uint8Array(8),
+    );
+    ship.damage(new Map());
+    expect(marks.slice(gun, gun + 8)).toEqual(new Uint8Array(8));
+
+    const before = keys[33];
+    expect(
+      tintShipPaint(mesh, (name) =>
+        name === "primary" ? [0.9, 0, 0] : undefined,
+      ),
+    ).toBe(true);
+    expect(keys[33]).not.toBe(before);
+    expect(keys[1]).toBe(keys[17]);
+    expect(mesh.isVerticesDataPresent("color")).toBe(false);
+
+    // Five ships fit; the sixth keeps the materials of today until one leaves.
+    const more = Array.from({ length: 4 }, () =>
+      ShipSurfaces.open(system, { of: () => "" }),
+    );
+    expect(more.every(Boolean)).toBe(true);
+    expect(ShipSurfaces.open(system, { of: () => "" })).toBeUndefined();
+    ship.dispose();
+    ship.dispose();
+    expect(ShipSurfaces.open(system, { of: () => "" })).toBeDefined();
+    engine.dispose();
   });
 
   it("draws the wear of a place with soft borders and leaves the rest of the look alone", () => {

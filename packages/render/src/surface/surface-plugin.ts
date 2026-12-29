@@ -106,8 +106,14 @@ export class SurfaceStore {
   private readonly colours = new Float32Array(COLOURS * PAINTS * 4).fill(1);
   private readonly marks = new Uint8Array(PARTS * 2 * 4);
   private readonly drawn = new Uint8Array(WEAR_SIZE ** 2 * 4 * PAINTS);
-  private readonly known = new Map<string, number>();
+  /** The colours of each row of the palette. */
+  private readonly known = Array.from(
+    { length: PAINTS },
+    () => new Map<string, number>(),
+  );
+  private readonly painted = new Uint8Array(PAINTS);
   private readonly taken = new Uint8Array(PARTS);
+  private readonly handed = new Map<number, number>();
   /** Throws when this machine cannot hold the pictures, and leaves nothing behind then. */
   constructor(
     readonly scene: Scene,
@@ -199,25 +205,57 @@ export class SurfaceStore {
       throw error;
     }
   }
-  /** The place of a linear colour in the palette; new ones are added. Nothing when all places are taken. */
-  colour(rgb: readonly number[]) {
-    // Steps that the eye cannot tell apart, near black too, where the dark blues of the ships lie close together.
-    const key = rgb
-      .slice(0, 3)
-      .map((x) => Math.round(Math.sqrt(Math.max(0, x)) * 2000))
-      .join();
-    let at = this.known.get(key);
+  /** A row of the palette for a ship or station: its colours, and where it lies. Nothing when all are taken. */
+  takePaint() {
+    const paint = this.painted.indexOf(0);
+    if (paint < 0) return undefined;
+    this.painted[paint] = 1;
+    return paint;
+  }
+  freePaint(paint: number) {
+    if (!within(paint, PAINTS) || !this.painted[paint]) return;
+    this.painted[paint] = 0;
+    this.known[paint]!.clear();
+    this.place(paint, 0);
+  }
+  /** The place of a linear colour in a row; new ones are added. Nothing when all places are taken. */
+  colour(paint: number, rgb: readonly number[]) {
+    const known = this.known[paint]!,
+      // Steps that the eye cannot tell apart, near black too, where the dark blues of the ships lie close together.
+      key = rgb
+        .slice(0, 3)
+        .map((x) => Math.round(Math.sqrt(Math.max(0, x)) * 2000))
+        .join();
+    let at = known.get(key);
     if (at === undefined) {
-      if (this.known.size >= FREE) return undefined;
-      at = this.known.size;
-      this.known.set(key, at);
-      for (let paint = 0; paint < PAINTS; paint++) this.repaint(paint, at, rgb);
+      if (known.size >= FREE) return undefined;
+      at = known.size;
+      known.set(key, at);
+      this.repaint(paint, at, rgb);
     }
     return at;
+  }
+  /** Like `colour`; with a full row the most similar one that is there. */
+  nearest(paint: number, rgb: readonly number[]) {
+    const at = this.colour(paint, rgb);
+    if (at !== undefined) return at;
+    let best = 0,
+      least = Infinity;
+    for (let i = 0; i < FREE; i++) {
+      let far = 0;
+      for (let k = 0; k < 3; k++)
+        far +=
+          (Math.sqrt(this.colours[(paint * COLOURS + i) * 4 + k]!) -
+            Math.sqrt(rgb[k]!)) **
+          2;
+      if (far < least) [best, least] = [i, far];
+    }
+    return best;
   }
   /** Another colour for everything that uses this place of the palette: a few bytes, no mesh. */
   repaint(paint: number, at: number, rgb: readonly number[]) {
     if (!within(paint, PAINTS) || !within(at, FREE)) return;
+    this.repainted = true;
     this.colours.set(
       [rgb[0]!, rgb[1]!, rgb[2]!, 1],
       (paint * COLOURS + at) * 4,
@@ -233,13 +271,18 @@ export class SurfaceStore {
       if (free < count) continue;
       const first = i - count + 1;
       this.taken.fill(1, first, i + 1);
+      this.handed.set(first, count);
       return first;
     }
     return undefined;
   }
+  /** Only what `takeParts` gave, all of it and once: anything else would be the places of another ship. */
   freeParts(first: number, count: number) {
+    if (this.handed.get(first) !== count) return;
+    this.handed.delete(first);
     this.taken.fill(0, first, first + count);
     this.marks.fill(0, first * 8, (first + count) * 8);
+    this.marked = true;
   }
   /** A ship or station: the height of its deck in its own metres, and the wear drawn for it, if any. */
   place(paint: number, floor: number, wear?: WearMap) {
@@ -252,11 +295,20 @@ export class SurfaceStore {
       at,
     );
     const size = WEAR_SIZE ** 2 * 4;
+    this.repainted = true;
     if (wear) this.drawn.set(wear.points, paint * size);
-    else this.drawn.fill(0, paint * size, (paint + 1) * size);
+    else if (this.worn.has(paint))
+      this.drawn.fill(0, paint * size, (paint + 1) * size);
+    else return;
     this.redrawn = true;
+    if (wear) this.worn.add(paint);
+    else this.worn.delete(paint);
   }
+  /** Rows with drawn wear. */
+  private readonly worn = new Set<number>();
   private redrawn = false;
+  private repainted = false;
+  private marked = false;
   set(part: number, state: Partial<SurfaceState>) {
     if (!within(part, PARTS)) return;
     const {
@@ -268,6 +320,7 @@ export class SurfaceStore {
       frost = 0,
       dirt = 0,
     } = state;
+    this.marked = true;
     this.marks.set(
       [worn, rust, wet, hit, burnt, frost, dirt, 0].map((x) =>
         Math.round(255 * Math.min(1, Math.max(0, x))),
@@ -275,9 +328,11 @@ export class SurfaceStore {
       part * 8,
     );
   }
+  /** Brings what changed to the graphics card. */
   send() {
-    this.palette.update(half([...this.colours]));
-    this.state.update(this.marks);
+    if (this.repainted) this.palette.update(half([...this.colours]));
+    if (this.marked) this.state.update(this.marks);
+    this.repainted = this.marked = false;
     if (this.redrawn) this.wear.update(this.drawn);
     this.redrawn = false;
   }
@@ -292,7 +347,7 @@ export class SurfaceStore {
       t.dispose();
   }
   get colourCount() {
-    return this.known.size;
+    return this.known.reduce((sum, { size }) => sum + size, 0);
   }
 }
 
@@ -309,17 +364,21 @@ export class SurfacePlugin extends MaterialPluginBase {
     material: PBRMaterial,
     readonly store: SurfaceStore,
     private readonly tier: SurfaceTier = "high",
+    /** For floors and walls built from layers: it goes on top of their own detail maps (`ShipSkin`). */
+    private readonly skin = false,
   ) {
-    // Before the baked light of the cabin (186), which multiplies the colour that is found here.
+    // Before the baked light of the cabin (186), which multiplies the colour that is found here. With detail maps
+    // after them (189).
     super(
       material,
       "Surface",
-      180,
+      skin ? 190 : 180,
       {
         SURFACE_REVISION: 0,
         SURFACE_FINE: false,
         SURFACE_ROUND: false,
         SURFACE_PARALLAX: false,
+        SURFACE_SKIN: false,
       },
       false,
       false,
@@ -328,6 +387,10 @@ export class SurfacePlugin extends MaterialPluginBase {
     // Only now are `store` and `tier` set, which the code needs.
     this._pluginManager._addPlugin(this);
     this._enable(true);
+  }
+  /** For a copy of the material, which Babylon makes without plugins (`cloneShipMaterial`). */
+  putOn(material: PBRMaterial) {
+    return new SurfacePlugin(material, this.store, this.tier, this.skin);
   }
   override getClassName() {
     return "SurfacePlugin";
@@ -342,6 +405,7 @@ export class SurfacePlugin extends MaterialPluginBase {
     defines.SURFACE_FINE = t.fine;
     defines.SURFACE_ROUND = t.round;
     defines.SURFACE_PARALLAX = !!t.parallax;
+    defines.SURFACE_SKIN = this.skin;
   }
   override getAttributes(attributes: string[]) {
     attributes.push("surfaceKey", "surfacePart", "surfacePlate");
@@ -352,16 +416,19 @@ export class SurfacePlugin extends MaterialPluginBase {
       "surfaceState",
       "surfacePalette",
       "surfaceRelief",
-      "surfaceWear",
     );
+    if (!this.skin) samplers.push("surfaceWear");
+  }
+  /** Ships have no drawn wear, and with their detail maps there would be one picture too many for WebGL2. */
+  private get pictures(): BaseTexture[] {
+    const { table, state, palette, relief, wear } = this.store;
+    return [table, state, palette, relief, ...(this.skin ? [] : [wear])];
   }
   override getActiveTextures(textures: BaseTexture[]) {
-    const { table, state, palette, relief, wear } = this.store;
-    textures.push(table, state, palette, relief, wear);
+    textures.push(...this.pictures);
   }
   override isReadyForSubMesh() {
-    const { table, state, palette, relief, wear } = this.store;
-    return [table, state, palette, relief, wear].every((t) => t.isReady());
+    return this.pictures.every((t) => t.isReady());
   }
   override bindForSubMesh(buffer: UniformBuffer) {
     const { table, state, palette, relief, wear } = this.store;
@@ -369,7 +436,7 @@ export class SurfacePlugin extends MaterialPluginBase {
     buffer.setTexture("surfaceState", state);
     buffer.setTexture("surfacePalette", palette);
     buffer.setTexture("surfaceRelief", relief);
-    buffer.setTexture("surfaceWear", wear);
+    if (!this.skin) buffer.setTexture("surfaceWear", wear);
   }
   override getCustomCode(
     type: string,
@@ -405,8 +472,15 @@ export class SurfacePlugin extends MaterialPluginBase {
     }
     if (type !== "fragment") return null;
     const near = SURFACE_TIERS[this.tier].parallax ?? [0, 1],
+      calm = SURFACE_FINISHES.rubber,
+      own = SURFACE_FINISHES["plastic-light"],
       code = (s: string) =>
         SURFACE_TEXT.translate(s, gpu)
+          .replaceAll(
+            "SKIN_STUDIO",
+            (calm.environment / own.environment).toFixed(4),
+          )
+          .replaceAll("SKIN_GLINT", (calm.specular / own.specular).toFixed(4))
           .replaceAll("SURFACE_NEAR", near[0].toFixed(1))
           .replaceAll("SURFACE_FAR", near[1].toFixed(1));
     return {
@@ -417,8 +491,11 @@ export class SurfacePlugin extends MaterialPluginBase {
               .map((t) => `var ${t}: texture_2d<f32>;`)
               .join("\n") +
             "\nvar surfaceReliefSampler: sampler; var surfaceRelief: texture_2d_array<f32>;" +
-            "\nvar surfaceWearSampler: sampler; var surfaceWear: texture_2d_array<f32>;"
-          : "uniform highp sampler2D surfaceTable; uniform highp sampler2D surfaceState; uniform highp sampler2D surfacePalette; uniform highp sampler2DArray surfaceRelief; uniform highp sampler2DArray surfaceWear;",
+            (this.skin
+              ? ""
+              : "\nvar surfaceWearSampler: sampler; var surfaceWear: texture_2d_array<f32>;")
+          : "uniform highp sampler2D surfaceTable; uniform highp sampler2D surfaceState; uniform highp sampler2D surfacePalette; uniform highp sampler2DArray surfaceRelief;" +
+            (this.skin ? "" : " uniform highp sampler2DArray surfaceWear;"),
         ...SURFACE_GLOBALS.map((g) =>
           gpu ? `var<private> ${g}: f32;` : `float ${g};`,
         ),
@@ -431,7 +508,9 @@ export class SurfacePlugin extends MaterialPluginBase {
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: code(SURFACE_TEXT.body),
       CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: `
         metallicRoughness=${gpu ? "vec2f" : "vec2"}(surfMetal,surfRough); ior=surfIor;`,
-      [`!${REFLECTANCE.gloss}`]: "1.0;",
+      // One faction wears its paint less shiny.
+      [`!${REFLECTANCE.gloss}`]:
+        "mix(metallicReflectanceFactors.a,1.0,step(0.5,surfMetal));",
       [`!${REFLECTANCE.base}`]: "surfF0*outParams.specularWeight;",
       // Bare metal mirrors the room as brightly as the lamps shine here, so it goes dark with them.
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
@@ -458,12 +537,15 @@ export function surfaceMaterial(
   store: SurfaceStore,
   tier: SurfaceTier = "high",
   name = "surface",
+  /** Puts the detail maps of layered floors and walls on it. */
+  skin?: (material: PBRMaterial) => unknown,
 ) {
   const material = new PBRMaterial(name, store.scene);
   material.albedoColor.set(1, 1, 1);
   applySurfaceFinish(material, "plastic-light");
   // The shader does this itself, with the fine relief in it.
   material.enableSpecularAntiAliasing = false;
-  new SurfacePlugin(material, store, tier);
+  skin?.(material);
+  new SurfacePlugin(material, store, tier, !!skin);
   return material;
 }
