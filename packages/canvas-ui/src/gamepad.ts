@@ -103,10 +103,13 @@ export function createPadInput(
     readonly enabled?: () => boolean;
     /** Points into the room while a player builds or places there. */
     readonly pointer?: () => PadScene | undefined;
+    /** Runs at the start of a poll in which any button changed, before guards. */
+    readonly onButtonChange?: () => void;
   } = {},
 ) {
   let listening = true;
   let held: PadCommand | undefined,
+    lastButtons = "",
     repeatAt = 0,
     scrolledAt = 0,
     scene: PadScene | undefined;
@@ -134,6 +137,7 @@ export function createPadInput(
       if (!pad) {
         listening = false;
         held = undefined;
+        lastButtons = "";
         scene?.leave();
         scene = undefined;
         options.world?.()?.leave();
@@ -143,6 +147,15 @@ export function createPadInput(
         document.hidden ||
         (document.hasFocus && !document.hasFocus()) ||
         options.enabled?.() === false;
+      const buttons = pad.buttons
+        .map((b) => (b.pressed || b.value > 0.35 ? "1" : "0"))
+        .join("");
+      if (buttons !== lastButtons) {
+        const hadBaseline = lastButtons !== "";
+        lastButtons = buttons;
+        if (!away && (hadBaseline || buttons.includes("1")))
+          options.onButtonChange?.();
+      }
       const pointer = away ? undefined : options.pointer?.();
       if (scene !== pointer) scene?.leave();
       scene = pointer;
