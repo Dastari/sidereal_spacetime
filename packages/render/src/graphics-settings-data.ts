@@ -37,6 +37,19 @@ export function normalizeGraphics(
   }
   return out;
 }
+/** The gamma has no control any more (#3039). A saved one becomes the brightness that leaves a middle
+ * grey as bright as it was. That is a factor, so what is black stays black. */
+export function foldGamma(settings: GraphicsSettings): GraphicsSettings {
+  const { brightness, gamma } = settings;
+  if (gamma === 1) return settings;
+  const [lo, hi] = GRAPHICS_RANGES.brightness;
+  const folded = brightness * 2 * Math.pow(0.5, 1 / gamma);
+  return {
+    ...settings,
+    gamma: 1,
+    brightness: Math.round(Math.max(lo, Math.min(hi, folded)) * 100) / 100,
+  };
+}
 /** Display-space correction after existing scene tone mapping; neutral is exact identity. */
 export function transferGraphics(
   rgb: readonly number[],
@@ -57,4 +70,27 @@ export function transferGraphics(
       1 / settings.gamma,
     ),
   );
+}
+type Store = Pick<Storage, "getItem" | "setItem">;
+/** What this browser has saved, or everything as the game was made. */
+export function readGraphics(storage?: Pick<Storage, "getItem">) {
+  try {
+    return foldGamma(
+      normalizeGraphics(
+        JSON.parse(storage?.getItem(GRAPHICS_STORAGE_KEY) ?? "null"),
+      ),
+    );
+  } catch {
+    return { ...GRAPHICS_DEFAULTS };
+  }
+}
+export function writeGraphics(
+  storage: Store | undefined,
+  settings: GraphicsSettings,
+) {
+  try {
+    storage?.setItem(GRAPHICS_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Storage is blocked: the choice still holds until the page closes.
+  }
 }

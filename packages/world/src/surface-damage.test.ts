@@ -23,7 +23,15 @@ import {
   prefabToShipMetres,
 } from "@sidereal/sim/prefab-construction";
 import { stationDeckId } from "@sidereal/sim/station-structure";
-import { openPartitions, surfaceRepairId } from "@sidereal/sim/surface-damage";
+import { findVault } from "@sidereal/sim/cover";
+import { sweepDeckCircle } from "@sidereal/sim/construction-collision";
+import { constructionCollision } from "./construction-doors";
+import {
+  SHIP_WINDOW_SILL_M,
+  WINDOW_SILL_M,
+  openPartitions,
+  surfaceRepairId,
+} from "@sidereal/sim/surface-damage";
 import { saveCharacter } from "./character-place";
 import { resolveStructureImpact } from "./combat-impact";
 import {
@@ -324,14 +332,14 @@ test("ten gunners at ten rounds per second cost ten writes on one side, includin
   expect(db.surfaceDamage.iter()[0].marks[0].y).toBe(10);
 });
 
-test("open only the struck metre of a floor-height pane, preserving obstacles", () => {
+test("only the struck metre of ship glazing can be vaulted", () => {
   const wall = {
-    id: "partition",
+    id: "partition:wall",
     a: [0, 0] as [number, number],
     b: [4, 0] as [number, number],
     halfWidthM: 0,
   };
-  const gap = { ax: 1, ay: 0, bx: 2, by: 0, full: true };
+  const gap = { ax: 1, ay: 0, bx: 2, by: 0, sillM: SHIP_WINDOW_SILL_M };
   expect(openPartitions([wall], [gap]).map((s) => [s.a[0], s.b[0]])).toEqual([
     [0, 1],
     [2, 4],
@@ -340,7 +348,7 @@ test("open only the struck metre of a floor-height pane, preserving obstacles", 
     openPartitions(
       [wall],
       [
-        { ...gap, full: false },
+        { ...gap, sillM: WINDOW_SILL_M },
         { ...gap, bx: 1.5 },
       ],
     ),
@@ -608,6 +616,66 @@ test("every breakable pane on every current ship takes both hand and drone repai
   }
   expect(count).toBeGreaterThanOrEqual(31);
 }, 120000);
+
+test("a broken ship window stops walking and low shots but allows a vault onto clear floor", () => {
+  const { world, shipId, db, run, shoot, characterId } =
+    glassShip(FED_WREN_PLAN_PIN);
+  world.stepWorldTicks(2);
+  shoot();
+  const all = openGaps(db, shipId);
+  expect(all.length).toBeGreaterThan(0);
+  const deckId = db.constructionLocation.characterId.find(characterId)!.deckId;
+  const frame = constructionCollision(
+    { db },
+    db.constructionInstance.id.find(shipId)!,
+    deckId,
+  );
+  for (const g of all) {
+    const { ax, ay, bx, by } = g;
+    expect(g.sillM).toBe(11 / 16);
+    for (const side of [1, -1]) {
+      const dx = (by - ay) * side,
+        dy = (ax - bx) * side;
+      const x = (ax + bx) / 2 - dx * 0.55,
+        y = (ay + by) / 2 - dy * 0.55;
+      const bearing = Math.atan2(dx, dy);
+      const over = findVault(frame, { x, y }, bearing, false);
+      if (!over || over.heightM !== SHIP_WINDOW_SILL_M) continue;
+      const walked = sweepDeckCircle(
+        frame,
+        { shipId, deckId, position: [x, y] },
+        [dx, dy],
+        0.3,
+      );
+      expect(walked.contacts.some((id) => id.startsWith("window-sill:"))).toBe(
+        true,
+      );
+      expect((over.toX - x) * dx + (over.toY - y) * dy).toBeGreaterThan(0.55);
+      run((ctx) => {
+        const actor = {
+          ...ctx.db.character.id.find(characterId)!,
+          localX: x,
+          localY: y,
+        };
+        saveCharacter(ctx, actor);
+        expect(
+          resolveStructureImpact(ctx, actor, bearing, 1, -1.3),
+        ).toMatchObject({ targetId: g.targetId, kind: "wall" });
+        expect(
+          resolveStructureImpact(ctx, actor, bearing, 1, 0).targetId,
+        ).not.toBe(g.targetId);
+      });
+      run((ctx) => api.claimInputControl(ctx, {}));
+      run((ctx) => api.vault(ctx, { bearing, sprint: false }));
+      expect(db.character.id.find(characterId)).toMatchObject({
+        localX: over.toX,
+        localY: over.toY,
+      });
+      return;
+    }
+  }
+  throw Error("No clear Wren window");
+}, 60000);
 
 test("two viewers share the published hull side while a pane breaks without waiting for the next update", () => {
   const { world, shipId, session, run, shoot } = glassShip(FED_WREN_PLAN_PIN);

@@ -31,7 +31,11 @@ import {
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import { WINDOW_SILL_M, WINDOW_TOP_M } from "./surface-damage";
+import {
+  SHIP_WINDOW_SILL_M,
+  WINDOW_SILL_M,
+  WINDOW_TOP_M,
+} from "./surface-damage";
 import { leftByDoor, prefabShipObjects } from "./prefab-deck-objects";
 
 /** Beam height above the deck floor top (the handheld muzzle at a raised aim). */
@@ -65,6 +69,7 @@ export interface BeamSegment {
   halfM: number;
   /** Broken windows still stop low shots on their sill. */
   brokenWindow?: boolean;
+  sillM?: number;
 }
 /** Something that stops a beam between two heights. */
 export interface BeamObject {
@@ -160,6 +165,9 @@ export function prefabBeamModel(
       a: toShip(w.a),
       b: toShip(w.b),
       halfM: PARTITION_HALF_M,
+      ...(w.type === "wall.glazed" || w.type === "window"
+        ? { sillM: SHIP_WINDOW_SILL_M }
+        : {}),
     });
   });
   const interiorDoors: BeamSegment[] = [];
@@ -345,10 +353,13 @@ export function castPrefabBeam(
     const t = raySegment(o, d, s.a, s.b);
     if (t !== undefined && t < best.t) {
       const height = heightM + t * slope;
-      if (s.brokenWindow && height >= WINDOW_SILL_M && height < WINDOW_TOP_M)
-        continue;
+      const glass =
+        height >= (s.sillM ?? WINDOW_SILL_M) &&
+        (s.sillM === SHIP_WINDOW_SILL_M || height < WINDOW_TOP_M);
+      if (s.brokenWindow && glass) continue;
       normal = face(s.a, s.b);
-      best = { t, kind: s.kind, id: s.id, halfM: s.halfM };
+      const kind = s.sillM !== undefined && !glass ? "wall" : s.kind;
+      best = { t, kind, id: s.id, halfM: s.halfM };
     }
   }
   for (const obj of model.objects) {

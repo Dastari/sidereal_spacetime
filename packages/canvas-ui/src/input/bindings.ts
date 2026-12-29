@@ -254,6 +254,13 @@ export function createBindings(store?: ControlStore) {
       else save({ keys: {}, pad: {}, settings: DEFAULT_CONTROL_SETTINGS });
     },
     changed: (kind: Kind, id: ActionId) => saved[kind][id] !== undefined,
+    /** Whether any key, button or setting differs from the standard. */
+    anyChanged: () =>
+      Object.keys(saved.keys).length + Object.keys(saved.pad).length > 0 ||
+      Object.entries(DEFAULT_CONTROL_SETTINGS).some(
+        ([name, value]) =>
+          saved.settings[name as keyof ControlSettings] !== value,
+      ),
     /** What to press for an action, for the device in the player's hands. */
     hints(
       id: ActionId,

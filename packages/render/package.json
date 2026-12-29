@@ -50,6 +50,8 @@
     "./graphics-settings": "./src/graphics-settings.ts",
     "./graphics-settings-data": "./src/graphics-settings-data.ts",
     "./render-quality": "./src/render-quality.ts",
+    "./quality-presets": "./src/quality-presets.ts",
+    "./quality-session": "./src/quality-session.ts",
     "./ship-glow-profile": "./src/ship-glow-profile.ts",
     "./chart-hull": "./src/prefab-ship/chart-hull.ts",
     "./local-light-budget": "./src/local-light-budget.ts",

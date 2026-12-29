@@ -9,7 +9,9 @@ import {
   GRAPHICS_RANGES,
   GRAPHICS_STORAGE_KEY,
   normalizeGraphics,
+  readGraphics,
   transferGraphics,
+  writeGraphics,
   type GraphicsSettings,
 } from "./graphics-settings-data";
 
@@ -46,14 +48,7 @@ export function createGraphicsSettings(scene: Scene, storage?: Store) {
     } catch {
       /* storage denied: session preference still works */
     }
-  let settings = { ...GRAPHICS_DEFAULTS };
-  try {
-    settings = normalizeGraphics(
-      JSON.parse(storage?.getItem(GRAPHICS_STORAGE_KEY) ?? "null"),
-    );
-  } catch {
-    /* malformed local preference */
-  }
+  let settings = readGraphics(storage);
   const camera = scene.activeCamera;
   let pass: PostProcess | undefined,
     attached = false,
@@ -108,9 +103,7 @@ export function createGraphicsSettings(scene: Scene, storage?: Store) {
     if (disposed) return;
     settings = normalizeGraphics(patch, settings);
     reconcile();
-    try {
-      storage?.setItem(GRAPHICS_STORAGE_KEY, JSON.stringify(settings));
-    } catch {}
+    writeGraphics(storage, settings);
   }
   return {
     snapshot: () => ({ ...settings }),

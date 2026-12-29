@@ -54,7 +54,7 @@ export const surfaceDamage = table(
         ay: t.f64(),
         bx: t.f64(),
         by: t.f64(),
-        full: t.bool(),
+        sillM: t.f64(),
       }),
     ),
   },
