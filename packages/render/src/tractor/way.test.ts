@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { gently, placeOnWay, setsOff, type WayPoint } from "./way";
+import { arrives, gently, placeOnWay, setsOff, type WayPoint } from "./way";
 
 const way: WayPoint[] = [
   { x: 0, y: 0, h: 1, s: 0 },
@@ -67,4 +67,5 @@ it("knows when a load on the deck sets off for a crate in another room, and that
   expect(setsOff(landing)).toBeUndefined();
   expect(setsOff([{ x: 5.5, y: -10, h: 0, s: 0 }])).toBeUndefined();
   expect(setsOff(delivery)).toBe(14.5);
+  expect(arrives(delivery)).toBe(15.8);
 });

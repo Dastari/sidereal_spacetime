@@ -10,6 +10,7 @@ import {
   type TractorDesign,
 } from "./beam";
 import {
+  arrives,
   gently,
   placeOnWay,
   setsOff,
@@ -75,6 +76,8 @@ const REACH_S = 0.3,
   HANDS_S = 0.3,
   /** A load goes into its crate in so many seconds. */
   STORE_S = 0.3,
+  /** In the rooms of a ship the corners of a way are cut by this much (m), or a load would touch the frame. */
+  INDOORS_M = 0.2,
   /** Piles lie smaller on a deck than in space (`../salvage-piles`). */
   DECK_SIZE = 0.55,
   /** An automatic door opens so long before a load is there: its leaves take 0.7 s. */
@@ -210,8 +213,14 @@ export function createTractor(scene: Scene, changed: () => void) {
         one.since = since;
         one.inside = load.phase === "inside" ? since : 0;
         seat(hull);
-        placeOnWay(load.points, gently(load.points, since), one.at);
-        const end = load.points[load.points.length - 1]!.s;
+        const end = load.points[load.points.length - 1]!.s,
+          go = load.phase === "inside" ? setsOff(load.points) : undefined;
+        placeOnWay(
+          load.points,
+          gently(load.points, since),
+          one.at,
+          go !== undefined && since > go ? INDOORS_M : undefined,
+        );
         one.foot = MIDDLE_M;
         if (load.phase === "approach") {
           // It is lifted when it has been caught, not before.
@@ -228,11 +237,13 @@ export function createTractor(scene: Scene, changed: () => void) {
         const deck = onDeck(load);
         one.size =
           1 -
-          (deck
-            ? (1 - DECK_SIZE) * smooth((since - deck.down + STORE_S) / STORE_S)
-            : 0);
+          (deck ? (1 - DECK_SIZE) * smooth((since - deck.down + 1) / 0.8) : 0);
         if (load.phase === "inside" && load.stored && !deck?.last)
-          one.size *= 1 - 0.85 * smooth((since - end + STORE_S) / STORE_S);
+          // Behind it comes the next one, so it goes in as soon as it is there.
+          one.size *=
+            go === undefined
+              ? 1 - 0.85 * smooth((since - end + STORE_S) / STORE_S)
+              : 1 - 0.99 * smooth((since - arrives(load.points)) / STORE_S);
         // It turns calmly, and lies straight at the door and when it is set down.
         const straight =
           load.phase === "inside" ? 1 : smooth((since - end + 0.9) / 0.9);
@@ -383,7 +394,9 @@ export function createTractor(scene: Scene, changed: () => void) {
           // From the deck to its crate the field alone carries it.
           carried =
             deck && !deck.last && one.inside > deck.up
-              ? smooth((one.inside - deck.up) / GRIP_S) * gone
+              ? smooth((one.inside - deck.up) / GRIP_S) *
+                (1 - smooth((one.inside - arrives(load.points) - 0.1) / 0.35)) *
+                gone
               : 0;
         if (!door || power + carried <= 0.01) continue;
         moment.veil = 0;

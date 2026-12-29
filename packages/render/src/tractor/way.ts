@@ -35,6 +35,7 @@ export function placeOnWay(
   points: readonly WayPoint[],
   s: number,
   out: WayPlace,
+  most = ROUND_M,
 ): WayPlace {
   const end = points[points.length - 1]!.s,
     at = Math.max(points[0]!.s, Math.min(end, s)),
@@ -47,7 +48,7 @@ export function placeOnWay(
     dy = (before.y + after.y) / 2 - exact.y,
     dh = (before.h + after.h) / 2 - exact.h,
     off = Math.hypot(dx, dy, dh),
-    k = off > ROUND_M ? ROUND_M / off : 1;
+    k = off > most ? most / off : 1;
   out.x = exact.x + dx * k;
   out.y = exact.y + dy * k;
   out.h = exact.h + dh * k;
@@ -95,4 +96,11 @@ export function setsOff(points: readonly WayPoint[]) {
     if (a.x === b.x && a.y === b.y) return b.s;
   }
   return undefined;
+}
+/** The second of the way at which a load is over the place where it goes. */
+export function arrives(points: readonly WayPoint[]) {
+  let i = points.length - 1;
+  const { x, y } = points[i]!;
+  while (i > 0 && points[i - 1]!.x === x && points[i - 1]!.y === y) i--;
+  return points[i]!.s;
 }

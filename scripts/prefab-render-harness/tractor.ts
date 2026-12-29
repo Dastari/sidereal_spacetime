@@ -75,7 +75,8 @@ async function main() {
     /** Metres of the plan to metres of the ship. */
     local = (x: number, y: number) => [-(y - oy), x - ox] as const,
     projector = salvageProjectors(doc)[0]!,
-    gate = prefabDoorSpecs(doc, catalog).find(({ id }) => id === "hold-outer")!,
+    inner = prefabDoorSpecs(doc, catalog),
+    gate = inner.find(({ id }) => id === "hold-outer")!,
     design = (q.get("design") ?? "strands") as TractorDesign | "today",
     today = design === "today",
     pose = { x: 0, y: 0, heading: 0 };
@@ -173,7 +174,17 @@ async function main() {
       point(from, 0, s),
       point(from, RULES.height, (s += RULES.lift)),
     );
-    for (const to of [...rooms.map((d) => d.at), dest]) {
+    // Square through every door: a point before it and one behind it.
+    const doors = rooms.flatMap(({ id, at: [x, y] }): P2[] => {
+      const { normal } = inner.find((door) => door.id === id)!,
+        [nx, ny] =
+          normal[0] < 0 || normal[1] < 0 ? [-normal[0], -normal[1]] : normal;
+      return [
+        [x + nx, y + ny],
+        [x - nx, y - ny],
+      ];
+    });
+    for (const to of [...doors, dest]) {
       load.inside.push(
         point(to, over, (s += distance(from, to) / RULES.indoors)),
       );
@@ -212,7 +223,7 @@ async function main() {
     bow: look(29, -3, 1, 23, 0.45, -Math.PI / 2),
     door: look(14, -8.4, 1, 7.6, 0.8, 0),
     hold: look(11, -7.4, 1, 5, 0.6, 0, true),
-    rooms: look(12, -4.6, 0.5, 6.6, 0.42, 0, true),
+    rooms: look(12.1, -4.1, 0.5, 5.2, 0.42, 0, true),
     side: look(20, -14, 0, 17, 0.5, -Math.PI / 2),
   };
   function filmed(t: number): View {
@@ -462,7 +473,7 @@ async function main() {
       } while (now < t - 1e-6);
     },
     /** Straight to a moment, and then still for so many seconds. */
-    async jump(t: number, settle = 0.9, pictures = 5) {
+    async jump(t: number, settle = 1, pictures = 12) {
       now = Math.max(0, t - settle);
       clock += 5000;
       await (
