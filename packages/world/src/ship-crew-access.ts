@@ -98,21 +98,6 @@ export const isShipCrew = (
     shipId &&
   mayAboard(ctx, actor.id, shipId, "machines", nowMicros);
 
-/** Extra check for a helm command that already proves native owner admission
- * or passenger pilot admission. The latter does not imply gun or mining use. */
-export function helmRight(
-  ctx: ReadContext,
-  id: string,
-  shipId: string,
-  right: ShipRight,
-  now?: bigint,
-) {
-  return (
-    !ctx.db.constructionPassengerVisit?.characterId.find(id) ||
-    mayAboard(ctx, id, shipId, right, now)
-  );
-}
-
 /** A second operator uses an occupied seat on this deck as a console. A seat
  * pending recovery is unusable. Station furniture has no such binding. */
 export function atShipConsole(

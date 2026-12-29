@@ -48,7 +48,7 @@ function fail(message: string): never {
   throw new SenderError(message);
 }
 
-/** Only the owner sells the cargo of a ship: the money goes to whoever sells. */
+/** Owned hulls only. Rights to sell cargo never authorize refits or contracts. */
 export const ownShipsHere = (
   ctx: Pick<ReadContext, "db">,
   actor: ReturnType<typeof connectedActor>,

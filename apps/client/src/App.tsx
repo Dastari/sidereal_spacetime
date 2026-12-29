@@ -2935,7 +2935,7 @@ export default function App({
         )
       : undefined;
   const weaponRows =
-    c && ship && ready && ownsCurrentShip
+    c && ship && ready && (ownsCurrentShip || rights & SHIP_RIGHT.guns)
       ? [...c.db.ownShipWeapons.iter()].filter((row) => row.shipId === ship.id)
       : [];
   const storageOf = (id: string | undefined) =>
@@ -4909,7 +4909,13 @@ export default function App({
                 taken: !!station.occupantId && !seated,
               }
             : undefined,
-        sits: seated ? "helm" : sits ? "seated" : undefined,
+        sits: atConsole
+          ? "seated"
+          : seated
+            ? "helm"
+            : sits
+              ? "seated"
+              : undefined,
         button: evaAction,
         logic: logicModel,
         doorButtons: (door) =>
@@ -4927,12 +4933,14 @@ export default function App({
           !ownsCurrentShip &&
           !gameShipAccess &&
           // Whoever has the right to its cargo is only too far away.
-          !worksHere,
+          !worksHere &&
+          !(rights & SHIP_RIGHT.cargo),
         cameras: !!prefabShip && (ownsCurrentShip || worksHere),
-        ownersOnly: worksHere
-          ? (id) =>
-              isOwnersStorage(prefabStorageSocketKey(id, prefabShip) ?? "")
-          : undefined,
+        ownersOnly:
+          worksHere || rights & SHIP_RIGHT.cargo
+            ? (id) =>
+                isOwnersStorage(prefabStorageSocketKey(id, prefabShip) ?? "")
+            : undefined,
         byFacing: playerControls.device === "gamepad",
         containers: [...c.db.ownReachableCargoContainers.iter()].filter(
           (row) =>

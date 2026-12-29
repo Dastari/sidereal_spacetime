@@ -1,6 +1,6 @@
 import { table, t } from "spacetimedb/server";
 /** Explicit invitation to ship-wide interior geometry, and walking on the
- * admitted entry deck. It grants no station, inventory, refit or device access. */
+ * admitted entry deck. Zero rights keeps the original timed admission. A role never grants refit access. */
 export const constructionPassengerGrant = table(
   {
     name: "construction_passenger_grant",

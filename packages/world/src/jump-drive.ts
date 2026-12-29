@@ -1,4 +1,4 @@
-import { helmRight } from "./ship-crew-access";
+import { mayAboard } from "./ship-crew-access";
 import { arrivalDuration } from "./arrival-ready";
 import { advanceArrival, endArrival } from "./arrival-flight";
 import { QUANTUM } from "@sidereal/content/ship-fuel";
@@ -285,7 +285,7 @@ function pilotAtHelm(ctx: Context, pilotCharacterId: string, shipId: string) {
   if (
     seat?.operational &&
     seat.occupantId === pilotCharacterId &&
-    helmRight(
+    mayAboard(
       { db: ctx.db, sender: actor.owner },
       actor.id,
       shipId,

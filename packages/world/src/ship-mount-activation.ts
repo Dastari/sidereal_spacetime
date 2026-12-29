@@ -1,4 +1,4 @@
-import { atShipConsole, helmRight, mayAboard } from "./ship-crew-access";
+import { atShipConsole, mayAboard } from "./ship-crew-access";
 import { consumeInputControl } from "./input-control";
 import { prefabPowerReady } from "./ship-power";
 import { noteShot, shotOf } from "./ship-shots-told";
@@ -204,7 +204,7 @@ function stillAtGuns(ctx: Context, shipId: string, id: string) {
   const actor = ctx.db.character.id.find(id);
   if (!actor?.connected || actor.shipId !== shipId) return false;
   return ctx.db.station.shipId.find(shipId)?.occupantId === id
-    ? helmRight(
+    ? mayAboard(
         { db: ctx.db, sender: actor.owner },
         id,
         shipId,
@@ -233,7 +233,7 @@ export function pilot(ctx: Context, shipId: string, right: Duty = "fly") {
     throw new SenderError("Active pilot required");
   }
   if (
-    !helmRight(ctx, actor.id, shipId, right, ctx.timestamp.microsSinceUnixEpoch)
+    !mayAboard(ctx, actor.id, shipId, right, ctx.timestamp.microsSinceUnixEpoch)
   )
     throw new SenderError("Ship permission required");
   if (!canRecordConstructionPilot(ctx, actor.id)) {
@@ -975,6 +975,7 @@ export function resolve(
       payload ?? "he",
       aimM,
       target ? field.contacts.find((c) => c.shipId === target) : undefined,
+      operator,
     );
     if (error) return error;
   } else if (intercept) {
@@ -1075,7 +1076,7 @@ export function resolve(
         trace!.distanceM = distance;
     } else return result;
     if (typeof result !== "string" && !("wreck" in result))
-      noteStationHit(ctx, hit.shipId, shipId);
+      noteStationHit(ctx, hit.shipId, shipId, operator);
   } else if (trace?.blockedBy) {
     const [x, y] = shipToWorld(field!.source, mountOrigin(rig.doc, arc)),
       angle = field!.source.heading + heading;

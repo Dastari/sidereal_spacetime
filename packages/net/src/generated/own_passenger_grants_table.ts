@@ -25,4 +25,6 @@ export default __t.row({
   person: __t.string(),
   shipName: __t.string().name("ship_name"),
   duty: __t.string(),
+  pilotName: __t.string().name("pilot_name"),
+  gunnerNames: __t.array(__t.string()).name("gunner_names"),
 });

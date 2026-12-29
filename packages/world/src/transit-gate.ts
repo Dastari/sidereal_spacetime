@@ -1,4 +1,4 @@
-import { helmRight } from "./ship-crew-access";
+import { mayAboard } from "./ship-crew-access";
 /**
  * Server-authoritative modular jump gates and linear accelerators (#248 Phase 2).
  *
@@ -879,7 +879,7 @@ function pilotStillAtHelm(
   return (
     !!seat?.operational &&
     seat.occupantId === pilotCharacterId &&
-    helmRight(
+    mayAboard(
       { db: ctx.db, sender: actor.owner },
       actor.id,
       shipId,

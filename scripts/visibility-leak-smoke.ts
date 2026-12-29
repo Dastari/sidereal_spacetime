@@ -1,3 +1,4 @@
+import { SHIP_ROLES } from "../packages/sim/src/passenger-admission";
 /**
  * Visibility leak smoke (wiki `Architecture/Visibility and Interest Management`, hard rules 2 and
  * 6), run by scripts/smoke.ts against the isolated -smoke database over real websockets.
@@ -1403,12 +1404,12 @@ export async function visitorRepairSmoke(
     );
   };
   assert(!helm() && !guns());
-  await rights(17);
+  await rights(SHIP_ROLES.Pilot);
   await wait(helm, "pilot reads helm");
   assert(!guns());
-  await rights(9);
+  await rights(SHIP_ROLES.Gunner);
   await wait(() => !helm() && guns(), "gunner loses helm and reads guns");
-  await rights(1);
+  await rights(SHIP_ROLES.Guest);
   await wait(() => !helm() && !guns(), "guest loses both");
   const grant = pass();
   await host.reducers.revokeShipPassenger({

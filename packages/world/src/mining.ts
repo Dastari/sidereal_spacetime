@@ -1,4 +1,4 @@
-import { atShipConsole, helmRight } from "./ship-crew-access";
+import { atShipConsole, mayAboard } from "./ship-crew-access";
 import { publicRockId } from "./public-rock";
 import { selectedCut, cutLots } from "@sidereal/content/material-grades";
 import { MINING } from "@sidereal/content/asteroid-fields";
@@ -823,7 +823,7 @@ export function stepShipMiningBeams(ctx: Context): number {
       !seat?.operational ||
       !actor?.connected ||
       actor.shipId !== live.shipId ||
-      !(seat.occupantId === actor.id ? helmRight : atShipConsole)(
+      !(seat.occupantId === actor.id ? mayAboard : atShipConsole)(
         { db: ctx.db, sender: actor.owner },
         actor.id,
         live.shipId,

@@ -42,12 +42,17 @@ export function remember(
     table.id.update(row);
 }
 
-/** Called at impact only, after shipIdentifies, before a pilot could swap seats.
+/** Called at impact only, after shipIdentifies. A missile keeps the launcher's identity.
  * A radio report to security is separate and can still be interrupted. */
-export function captainSawHit(ctx: Context, target: string, source: string) {
+export function captainSawHit(
+  ctx: Context,
+  target: string,
+  source: string,
+  operator?: string,
+) {
   const id = ctx.db.freighter?.shipId.find(target)?.deliveryId;
   if (!id?.startsWith("captain.")) return;
-  const who = ctx.db.station.shipId.find(source)?.occupantId;
+  const who = operator ?? ctx.db.station.shipId.find(source)?.occupantId;
   if (!who) return;
   remember(ctx, id, who, "attacker");
   const row = ctx.db.merchantCaptain.id.find(id);

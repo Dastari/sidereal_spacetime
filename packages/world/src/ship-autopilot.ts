@@ -1,4 +1,4 @@
-import { helmRight } from "./ship-crew-access";
+import { mayAboard } from "./ship-crew-access";
 /**
  * The autopilot of a ship (wiki `Systems/Flight and IFCS`, "Autopilot"). Whoever may fly the ship
  * gives the order at the helm. From then on the world step steers with the ship's own thrusters,
@@ -662,7 +662,7 @@ function pilotAt(ctx: Context, sequence: bigint) {
   if (
     !seat?.operational ||
     seat.occupantId !== actor.id ||
-    !helmRight(
+    !mayAboard(
       ctx,
       actor.id,
       actor.shipId,

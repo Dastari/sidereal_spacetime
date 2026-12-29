@@ -135,6 +135,11 @@ export function openShipRights(
     const heading = (text: string, trailing?: string) =>
       rows.push({ kind: "heading", text, trailing });
     const note = (text: string) => rows.push({ kind: "text", text });
+    const watch = (g: Pass) => {
+      if (g.pilotName) note("Helm · " + nameText(g.pilotName));
+      if (g.gunnerNames.length)
+        note("Guns · " + g.gunnerNames.map((n) => nameText(n)).join(", "));
+    };
     const actor = [...db.ownCharacters.iter()].find(
       (a) => a.connected && a.id === me,
     );
@@ -301,10 +306,12 @@ export function openShipRights(
       for (const g of passes.filter(
         (g) => !g.issuedByYou && g.granteeId === me && g.rights,
       )) {
-        heading(nameText(g.shipName), roleOf(g.rights));
+        heading(nameText(g.shipName));
+        note(roleOf(g.rights));
         note(summary(g.rights));
         note(g.oneVisit ? "For this visit" : "Until taken back");
         if (g.id === visit?.grantId) {
+          watch(g);
           if (g.rights & (SHIP_RIGHT.guns | SHIP_RIGHT.mine))
             note("Sit in a spare seat to operate from there.");
         } else if (!visit) {
@@ -348,6 +355,7 @@ export function openShipRights(
             { beside: true, primary: s.id === shipId },
           );
       if (ship) heading(nameText(ship.name), "Your ship");
+      if (issued.length) watch(issued[0]!);
       for (const g of passes.filter((g) => g.issuedByYou)) {
         rows.push({
           kind: "choice",

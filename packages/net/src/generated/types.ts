@@ -4736,6 +4736,8 @@ export const PassengerAdmission = __t.object("PassengerAdmission", {
   person: __t.string(),
   shipName: __t.string(),
   duty: __t.string(),
+  pilotName: __t.string(),
+  gunnerNames: __t.array(__t.string()),
 });
 export type PassengerAdmission = __Infer<typeof PassengerAdmission>;
 
@@ -6515,6 +6517,7 @@ export type ShipOrdnanceImpact = __Infer<typeof ShipOrdnanceImpact>;
 export const ShipOrdnanceOwner = __t.object("ShipOrdnanceOwner", {
   id: __t.string(),
   shipId: __t.string(),
+  operator: __t.string(),
 });
 export type ShipOrdnanceOwner = __Infer<typeof ShipOrdnanceOwner>;
 

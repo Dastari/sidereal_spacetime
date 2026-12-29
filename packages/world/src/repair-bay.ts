@@ -365,7 +365,7 @@ function ownBay(ctx: Context, deviceId: string, expectedRevision: bigint) {
     ) ||
     (row && (row.shipId !== device.shipId || row.mountId !== device.mountId))
   )
-    throw new SenderError("Current ship owner aboard required");
+    throw new SenderError("Machine and repair access required");
   if ((row?.revision ?? 0n) !== expectedRevision)
     throw new SenderError("Repair bay settings changed");
   const save = (change: { enabled?: boolean }, edit?: (s: State) => void) => {
@@ -510,17 +510,30 @@ export function transferRepairStock(
       args.y,
     ],
     (a) => {
-      const { db, sender } = ctx;
+      const { db } = ctx;
       const device = db.shipPowerDevice.id.find(args.deviceId);
       if (
         !device ||
         !repairBaySize(device.definition) ||
         !a.actor.shipId ||
         device.shipId !== a.actor.shipId ||
-        !db.ship.id.find(device.shipId)?.owner.isEqual(sender)
+        !mayAboard(
+          ctx,
+          a.actor.id,
+          device.shipId,
+          "machines",
+          ctx.timestamp.microsSinceUnixEpoch,
+        ) ||
+        !mayAboard(
+          ctx,
+          a.actor.id,
+          device.shipId,
+          "cargo",
+          ctx.timestamp.microsSinceUnixEpoch,
+        )
       )
         throw new SenderError(
-          "Current ship owner aboard with installed repair bay required",
+          "Cargo and machine access aboard a ship with a repair bay required",
         );
       const canReach = createReachChecker(
         ctx,

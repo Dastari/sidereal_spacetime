@@ -87,7 +87,11 @@ export const shipOrdnanceOwner = table(
     name: "ship_ordnance_owner",
     indexes: [{ accessor: "by_ship", algorithm: "btree", columns: ["shipId"] }],
   },
-  { id: t.string().primaryKey(), shipId: t.string() },
+  {
+    id: t.string().primaryKey(),
+    shipId: t.string(),
+    operator: t.string().default(""),
+  },
 );
 export const ownOrdnanceProjection = t.row("OrdnanceOfShip", {
   id: t.string().primaryKey(),

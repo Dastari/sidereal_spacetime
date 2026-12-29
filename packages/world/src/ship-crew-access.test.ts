@@ -778,9 +778,134 @@ test("only the owner delegates, each right stands alone, and a revoked pilot sto
     /permission/,
   );
   expect(run(guest.auth, (ctx) => pilot(ctx, shipId))).toBe("");
+  // Actual reducers, with a live input connection and the right ship. A pilot
+  // can steer but cannot spend a round, empty a hold or operate a machine.
+  const denied = (name: string, invoke: (ctx: any) => unknown, why: RegExp) => {
+    const result = run(guest.auth, invoke);
+    expect(result, name).toMatch(why);
+    expect(result, name).not.toMatch(/undefined|null|is not a function/i);
+  };
+  denied(
+    "fire",
+    (ctx) =>
+      worldModule.fireShipMountAt(ctx, {
+        shipId,
+        mountId: "gun",
+        operationId: "guest-fire",
+        localHeading: 0,
+      }),
+    /permission/,
+  );
+  denied(
+    "mine",
+    (ctx) =>
+      worldModule.startMiningRock(ctx, {
+        shipId,
+        rockId: "rock",
+        veinIndex: undefined,
+      }),
+    /permission/,
+  );
+  denied(
+    "drone",
+    (ctx) =>
+      worldModule.collectSalvageByDrone(ctx, { shipId, salvageId: "pile" }),
+    /permission/,
+  );
+  denied(
+    "cargo",
+    (ctx) =>
+      worldModule.placeCargoContainer(ctx, {
+        shipId,
+        deckId: ctx.db.constructionLocation.characterId.find(id).deckId,
+        sizeClass: "cargo-crate-small",
+        x: 0,
+        y: 0,
+        quarterTurns: 0,
+        label: "Hold",
+        expectedRevision: ctx.db.ship.id.find(shipId).revision,
+        operationId: "guest-cargo",
+      }),
+    /cargo access denied/,
+  );
+  denied(
+    "repair",
+    (ctx) =>
+      worldModule.repairShipVoxel(ctx, {
+        shipId,
+        deckIndex: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        amount: 0.5,
+        expectedRevision: 1n,
+        operationId: "guest-repair",
+      }),
+    /access required/,
+  );
+  denied(
+    "repair drones",
+    (ctx) => worldModule.sendRepairDrones(ctx, { shipId: "" }),
+    /access required/,
+  );
+  const device = [...db.shipPowerDevice.by_ship.filter(shipId)][0];
+  denied(
+    "switch",
+    (ctx) =>
+      worldModule.setShipDeviceEnabled(ctx, {
+        shipId,
+        mountId: device.mountId,
+        deviceId: device.id,
+        enabled: !device.enabled,
+        expectedRevision: device.revision,
+      }),
+    /crew|owner|access|aboard|within reach/i,
+  );
+  expect(db.shipPowerDevice.id.find(device.id).enabled).toBe(device.enabled);
   expect(edit(SHIP_ROLES.Guest)).toBe("");
   expect(db.station.shipId.find(shipId).occupantId).toBeUndefined();
   expect(enter()).not.toBe("");
+  denied(
+    "autopilot",
+    (ctx) =>
+      worldModule.startShipAutopilot(ctx, {
+        sequence: 80n,
+        goalX: 500,
+        goalY: 500,
+      }),
+    /helm|pilot|station/i,
+  );
+  denied(
+    "dock",
+    (ctx) => worldModule.dockShipAutopilot(ctx, { sequence: 81n }),
+    /helm|pilot|station/i,
+  );
+  denied(
+    "jump",
+    (ctx) =>
+      worldModule.requestShipJumpDrive(ctx, {
+        shipId,
+        operationId: "guest-jump",
+        targetSystemId: "away",
+        targetX: 1,
+        targetY: 1,
+        targetName: "Away",
+      }),
+    /helm|pilot|station/i,
+  );
+  denied(
+    "helm",
+    (ctx) =>
+      worldModule.setIntent(ctx, {
+        sequence: 82n,
+        throttle: 1,
+        turn: 1,
+        sprint: false,
+        dx: 0,
+        dy: 0,
+      }),
+    /helm|pilot|station/i,
+  );
   expect(db.input.characterId.find(id)).toMatchObject({ turn: 0, throttle: 0 });
   const v = db.constructionPassengerVisit.characterId.find(id);
   expect(
