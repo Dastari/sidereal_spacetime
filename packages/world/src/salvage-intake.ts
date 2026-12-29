@@ -553,7 +553,13 @@ export function releaseIntake(ctx: Context, salvageId: string) {
     !!hullModel && hullSurfaceAt(hullModel, localAt) !== undefined;
   const mayFinishInside = atDoor ? doorOpen : inRoom;
 
-  if (mayFinishInside && b && chamber && !unavailable(ctx, route.shipId, b)) {
+  if (
+    mayFinishInside &&
+    looseParcel(ctx, salvageId) &&
+    b &&
+    chamber &&
+    !unavailable(ctx, route.shipId, b)
+  ) {
     const actor = ctx.db.character.id.find(route.characterId);
     const allowed =
       !!actor &&
@@ -584,7 +590,6 @@ export function releaseIntake(ctx: Context, salvageId: string) {
       if (spot) {
         const canAutoDeliver =
           useIntake() &&
-          looseParcel(ctx, salvageId) &&
           parcelCrates(ctx, route.shipId, salvageId).has(salvageId);
         const id = stageParcel(
           ctx,

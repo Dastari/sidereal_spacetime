@@ -42,6 +42,7 @@ import {
 } from "@sidereal/sim/construction-collision";
 import { deckRouteGroups } from "@sidereal/sim/ship-furnishings";
 import { FLOOR_GOODS_WAITING } from "./cargo-in-beam";
+import { bindBought } from "./item-binding";
 import { upgradePrefabShip } from "./ship-upgrade";
 import { jumpDriveDeckObstacles } from "@sidereal/sim/jump-drive-place";
 import { withLines } from "@sidereal/sim/factory-line-designs";
@@ -2608,6 +2609,176 @@ test(
             worldToShip(shipMotionOf(db, shipId)!, [ejected.x, ejected.y]),
           ),
         ).toBeUndefined();
+      },
+    );
+  },
+);
+
+test(
+  "mixed pile with an item bound to another player breaks off outside the door instead of staging on deck",
+  { timeout: 60000 },
+  () => {
+    const w = createWorldTestContext(),
+      { harness } = w,
+      { db } = harness;
+    const pin = SHIP_PLAN_PINS.find(
+      (p) => p.prefabId === "fed.l.bastion-plan",
+    )!;
+    w.configureStarterPrefab(pin);
+    const alice = w.connectDevPlayer("bound-owner"),
+      { shipId, characterId } = w.enterPlayer(alice, "Alice");
+    const bob = w.connectDevPlayer("bound-other"),
+      other = w.enterPlayer(bob, "Bob");
+    w.stepWorldTicks(2);
+    const seat = db.station.shipId.find(shipId)!;
+    harness.withReducerTx(alice.auth, (ctx) => {
+      world.claimInputControl(ctx, {});
+      saveCharacter(ctx, {
+        ...ctx.db.character.id.find(characterId)!,
+        localX: seat.localX,
+        localY: seat.localY,
+      });
+    });
+    const flight = [
+      ...world.ownAuthoredFlights(harness.viewContext(alice.auth)),
+    ].find((row) => row.shipId === shipId)!;
+    harness.withReducerTx(alice.auth, (ctx) =>
+      world.enterAuthoredPilot(ctx, {
+        stationId: flight.stationId,
+        expectedStationRevision: flight.stationRevision,
+        operationId: "bound-seat",
+      }),
+    );
+    w.stepWorldTicks(6);
+
+    const binding = shipPrefabBinding(db, shipId)!;
+    const chamber = binding.logic!.chambers.find((c) => c.room === "hold")!;
+    const entry = binding.eva.entries.find((e) => e.id === "hold-outer")!;
+    const door = binding.logic!.doors.find((d) => d.doorId === "hold-outer")!;
+
+    withEconomyFactors(
+      { "setting:salvage-route:enabled": { price: 2 } },
+      () => {
+        const pose = shipMotionOf(db, shipId)!;
+        const [x, y] = shipToWorld(pose, [-30, 0]);
+        const pileId = harness.withReducerTx(alice.auth, (ctx) => {
+          layScrap(
+            ctx,
+            {
+              sourceId: "mixed-bound-pile",
+              systemId: pose.systemId,
+              x,
+              y,
+              sourceName: "Mixed",
+              theme: "",
+              debris: "hull:100",
+            },
+            { "iron-ingot": 1, "iron-ore": 1 },
+            24,
+          );
+          const pile = [...ctx.db.salvageContainer.iter()].find(
+            (p) => p.sourceId === "mixed-bound-pile",
+          )!;
+          const items = [
+            ...ctx.db.inventoryItem.by_container.filter(pile.containerId),
+          ];
+          expect(items).toHaveLength(2);
+          bindBought(ctx, other.characterId, items[0]!.id);
+          world.collectSalvage(ctx, { shipId, salvageId: pile.id });
+          return pile.id;
+        });
+
+        // Advance until the mixed bound pile is inside the hold (past hold-outer).
+        let insideHold = false;
+        for (let i = 0; i < 400; i++) {
+          w.stepShipPowerTicks(1, 50_000n);
+          harness.withReducerTx(w.operatorAuth, (ctx) => {
+            stepSalvageDoors(ctx);
+            stepShipLogic(ctx);
+            stepShipSalvageBeams(ctx);
+          });
+          const r = db.salvageIntake.salvageId.find(pileId);
+          if (!r) continue;
+          const p = JSON.parse(r.path) as PullPath;
+          if (p.phase !== "inside") continue;
+          const now = harness.clock.now().microsSinceUnixEpoch;
+          const at = pullPosition(p.points, Number(now - r.startMicros) / 1e6);
+          if (inChamber(chamber, at) && !inDoorway(door, at, 0.5)) {
+            insideHold = true;
+            break;
+          }
+        }
+        expect(insideHold).toBe(true);
+
+        // Break off while inside the hold by leaving the pilot seat.
+        harness.withReducerTx(alice.auth, (ctx) => {
+          world.leaveAuthoredPilot(ctx, {});
+        });
+        harness.withReducerTx(w.operatorAuth, (ctx) => {
+          stepShipSalvageBeams(ctx);
+        });
+
+        // Must NOT be staged on the deck; must sit outside hold-outer clear of the hull.
+        expect(db.salvageIntake.salvageId.find(pileId)).toBeNull();
+        expect(db.salvageContainer.id.find("floor:" + pileId)).toBeNull();
+        const outside = db.salvageContainer.id.find(pileId)!;
+        expect(outside).toBeTruthy();
+        expect(outside.shipId).toBe("");
+        const outLocal = worldToShip(shipMotionOf(db, shipId)!, [
+          outside.x,
+          outside.y,
+        ]);
+        expect(hullSurfaceAt(binding.eva, outLocal)).toBeUndefined();
+        expect(inDoorway(door, outLocal, 0.5)).toBe(false);
+        const expectedOut: P2 = [
+          entry.hatch[0] + entry.normal[0] * 2.6,
+          entry.hatch[1] + entry.normal[1] * 2.6,
+        ];
+        expect(
+          Math.hypot(
+            outLocal[0] - expectedOut[0],
+            outLocal[1] - expectedOut[1],
+          ),
+        ).toBeLessThanOrEqual(0.5);
+        // Both items (including the item bound to Bob) remain intact, never lost or doubled.
+        const itemsAfter = [
+          ...db.inventoryItem.by_container.filter(outside.containerId),
+        ];
+        expect(itemsAfter).toHaveLength(2);
+        expect(
+          itemsAfter.some(
+            (it) =>
+              db.itemBinding.itemId.find(it.id)?.characterId ===
+              other.characterId,
+          ),
+        ).toBe(true);
+        // Hold floor is unblocked: fitting a jump drive succeeds and return_air completes.
+        expect(() =>
+          harness.withReducerTx(w.operatorAuth, (ctx) =>
+            applyShipJumpDriveConfig(ctx, {
+              shipId,
+              installed: true,
+              tankSize: "large",
+            }),
+          ),
+        ).not.toThrow();
+        for (let i = 0; i < 40; i++) {
+          w.stepShipPowerTicks(1, 500_000n);
+          harness.withReducerTx(w.operatorAuth, (ctx) => {
+            stepSalvageDoors(ctx);
+            stepShipLogic(ctx);
+            stepShipSalvageBeams(ctx);
+          });
+          const lock = logicDeviceState(db, binding, chamber.controllerId);
+          if (
+            lock?.kind === "airlock-controller" &&
+            lock.phase === "pressurised"
+          )
+            break;
+        }
+        expect(
+          logicDeviceState(db, binding, chamber.controllerId),
+        ).toMatchObject({ phase: "pressurised" });
       },
     );
   },
