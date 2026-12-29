@@ -6,6 +6,7 @@ import "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Scene } from "@babylonjs/core/scene";
 import { moldedLightRig } from "../molded-plastic";
+import { shaderBudget } from "../shader-budget";
 import { paintAhead } from "./paint-ahead";
 
 test("a triangle stands in for the torn hull and the pieces of a whole ship, once for each paint", async () => {
@@ -60,18 +61,98 @@ test("a triangle stands in for the torn hull and the pieces of a whole ship, onc
   next.step();
   expect(asked).toHaveLength(5);
 
-  // The paint of the shared surfaces does not wait for its turn.
-  ready = false;
-  hull.material = new PBRMaterial("surface", scene);
-  void next.askNow(wears);
-  expect(stands()).toHaveLength(3);
-  scene.onAfterRenderObservable.notifyObservers(scene);
-  await Promise.resolve();
-  expect(stands()).toHaveLength(3);
+  spy.mockRestore();
+  engine.dispose();
+});
+
+test("the torn hull of the shared surfaces is made behind the loading screen, and waits for quiet in play", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    hull = CreateBox("hull", {}, scene),
+    budget = shaderBudget(scene),
+    stands = () => scene.meshes.filter((m) => m.name === "ship-shader").length,
+    picture = async () => {
+      frame++;
+      scene.onAfterRenderObservable.notifyObservers(scene);
+      await Promise.resolve();
+      await Promise.resolve();
+    };
+  let frame = 0,
+    ready = false;
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
+  const spy = vi
+    .spyOn(Mesh.prototype, "isReady")
+    .mockImplementation(() => ready);
+  const wears = () => {
+    hull.material = new PBRMaterial("surface", scene);
+    return [{ mesh: hull, role: "equipment", coloured: true }];
+  };
+
+  budget.cover(true);
+  const ahead = paintAhead(scene);
+  void ahead.askEarly(wears());
+  // The lamps of the scene come after the ship.
+  expect(stands()).toBe(0);
+  await picture();
+  expect(stands()).toBe(1);
   ready = true;
-  scene.onAfterRenderObservable.notifyObservers(scene);
-  await Promise.resolve();
-  expect(stands()).toHaveLength(0);
+  await picture();
+  // They can change until the screen opens, and then it is another shader.
+  expect(stands()).toBe(1);
+  budget.cover(false);
+  await picture();
+  expect(stands()).toBe(0);
+
+  // Built again in play, just after the view has changed.
+  ready = false;
+  budget.hold(true, false);
+  void ahead.askEarly(wears());
+  await picture();
+  ahead.step();
+  expect(stands()).toBe(0);
+  budget.hold(false, false);
+  await picture();
+  ahead.step();
+  expect(stands()).toBe(1);
+  spy.mockRestore();
+  engine.dispose();
+});
+
+test("paintAhead re-checks when vertex buffer kinds or strides change and keeps late-material asks", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    mat = new PBRMaterial("hull", scene),
+    mesh = new Mesh("tri", scene);
+  mesh.setVerticesData("position", [0, 0, 0, 1, 0, 0, 0, 1, 0]);
+  mesh.setIndices([0, 1, 2]);
+  let picture = 0,
+    compiled = 0;
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => ++picture);
+  const spy = vi.spyOn(Mesh.prototype, "isReady").mockImplementation(() => {
+    compiled++;
+    return true;
+  });
+  const ahead = paintAhead(scene);
+  // Material assigned after ask() must still be compiled when step() runs.
+  ahead.ask([{ mesh, role: "hull", coloured: false }]);
+  mesh.material = mat;
+  ahead.step();
+  expect(compiled).toBe(1);
+  // Adding normals and UVs without changing vertex count must compile a new shader.
+  mesh.setVerticesData("normal", [0, 1, 0, 0, 1, 0, 0, 1, 0]);
+  mesh.setVerticesData("uv", [0, 0, 1, 0, 0, 1]);
+  ahead.ask([{ mesh, role: "hull", coloured: false }]);
+  ahead.step();
+  expect(compiled).toBe(2);
+  // Changing color buffer stride from 3 to 4 must also compile a new shader.
+  mesh.setVerticesData("color", [1, 1, 1, 1, 1, 1, 1, 1, 1], false, 3);
+  ahead.ask([{ mesh, role: "hull", coloured: false }]);
+  ahead.step();
+  expect(compiled).toBe(3);
+  mesh.setVerticesData("color", [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], false, 4);
+  ahead.ask([{ mesh, role: "hull", coloured: false }]);
+  ahead.step();
+  expect(compiled).toBe(4);
   spy.mockRestore();
   engine.dispose();
 });

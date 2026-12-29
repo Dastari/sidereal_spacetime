@@ -7,8 +7,9 @@ import type { StationPoint } from "@sidereal/content/station-plan";
 import type { PostRound, VisitorStop } from "@sidereal/content/station-rounds";
 import { canOccupyDeck } from "./construction-collision";
 import { stationSeat, stationSeatExits } from "./station-seats";
-import type { CompiledStation } from "./station-structure";
-import { stationDeckFrame } from "./station-walk";
+import { stationLinkKey, type CompiledStation } from "./station-structure";
+import { stationWaysOf } from "./station-ways-passages";
+import { stationDeckFrame, stationHeadroom } from "./station-walk";
 
 const BODY_M = 0.28,
   /** A little more than the body, so that a found way passes the check. */
@@ -31,10 +32,29 @@ function floorOf(station: CompiledStation, deck: number) {
       .filter(({ kind }) => kind !== "berth")
       .map(({ id }) => id),
   );
+  // A route on one floor may pass under a flight but never board it.
+  // The upper opening and every lift remain closed to this search.
+  const ways = stationWaysOf(station);
+  const links = new Set(
+    [...ways.stairs.values()]
+      .filter((s) => s.lower === deck)
+      .map((s) => stationLinkKey(s.link.id, deck)),
+  );
+  const overhead =
+    links.size > 0 ||
+    [...ways.gantries.values()].some((m) => m.gantry.deck === deck);
   const fits = (x: number, y: number, radiusM: number) => {
-    const frame = stationDeckFrame(station, "", deck, { doors }, { x, y });
+    const frame = stationDeckFrame(
+      station,
+      "",
+      deck,
+      { doors, links },
+      { x, y },
+    );
     return (
       !!frame &&
+      (!overhead ||
+        stationHeadroom(station, { x, y, deck }, "standing", radiusM)) &&
       canOccupyDeck(
         frame,
         { shipId: "", deckId: frame.deckId, position: [x, y] },

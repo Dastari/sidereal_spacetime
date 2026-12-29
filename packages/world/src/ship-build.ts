@@ -95,7 +95,12 @@ import {
   vesselPieces,
   type VesselCommand,
 } from "@sidereal/sim/vessel-edit";
-import { inSomeonesArms } from "./cargo-in-beam";
+import {
+  FLOOR_GOODS_WAITING,
+  floorGoodsBlockedOnFrame,
+  inSomeonesArms,
+} from "./cargo-in-beam";
+import { rebindFloorIntakes } from "./salvage-intake";
 import { requireGame } from "./auth";
 import {
   connectedActor,
@@ -629,6 +634,8 @@ export function settleStorage(
     }
     stand(crate.id, place.accessPointM, place.centreM);
   }
+  if (floorGoodsBlockedOnFrame(db, ship.id, deck.id, frame))
+    fail(FLOOR_GOODS_WAITING);
   // What somebody dropped lies where it lay.
   const boxes = new Set(
     [
@@ -718,6 +725,9 @@ export function rebuild(
   );
   const helm = db.station.shipId.find(S);
   if (helm) identities.set("station", helm.id);
+  const floorIntakes = [...(db.salvageIntake?.by_ship.filter(S) ?? [])].filter(
+    (r) => r.salvageId.startsWith("floor:"),
+  );
   forgetMoments(ctx, S);
   for (const [table, column] of [
     ...UPGRADE_REBUILT_SHIP_TABLES,
@@ -775,6 +785,7 @@ export function rebuild(
     db.ship.id.update({ ...row, revision: ship.revision + 1n });
   reseatInBerth(ctx, S, design, after, catalog);
   publishExterior(ctx, S, after);
+  rebindFloorIntakes(ctx, S, floorIntakes);
   return { ...next, was: instance.revision };
 }
 

@@ -58,6 +58,7 @@ export class StationWaysDouble extends StationWaysAlone {
       person.deck,
       stationWaysPassages(this.station, this.live, this.doors.keys(), this.now),
       person,
+      person.link,
     )!;
   }
   walk(id: string, dx: number, dy: number) {

@@ -1,23 +1,17 @@
 import { nameText } from "./kit/display/text";
 import {
-  flightHistory,
   manoeuvres,
-  tabs,
+  type flightHistory,
   type FlightReading,
   type Sample,
   type Tab,
 } from "./flight-diagnostics-model";
 import { drawFlightHull, massOffset } from "./flight-diagnostics-hull";
 import type { GameUIState } from "./index";
-import {
-  createInstrumentWindow,
-  minute,
-  missing,
-  reading,
-  type Instrument,
-} from "./instruments";
+import { minute, missing, reading, type Instrument } from "./instruments";
 import { createDataTable } from "./kit/data/data-table";
 import type { Fact } from "./kit/data/facts";
+import type { Rect } from "./layout";
 import { type CanvasUI, palette as p } from "./toolkit";
 
 const kw = (n?: number) => reading(n, "kW");
@@ -44,7 +38,7 @@ const condition = (s: System) =>
       : "Installed";
 const TIMES =
   "Best times at the loaded mass, with each axis tested on its own.";
-const notes: Record<Tab, string> = {
+export const detailNotes: Record<Tab, string> = {
   Overview: TIMES,
   Propulsion: TIMES,
   Power:
@@ -55,17 +49,12 @@ const notes: Record<Tab, string> = {
   Systems: "Rates are estimates from current activity and rated values.",
 };
 
-export function createFlightDiagnostics(ui: CanvasUI) {
-  let open = false,
-    tab: Tab = "Overview";
-  const history = flightHistory();
-  const panel = createInstrumentWindow(ui, "flight-info", {
-    look: "place",
-    w: 1720,
-    h: 1060,
-    tabId: "flight-tab",
-    onClose: () => close(),
-  });
+/** Every reading of the ship and its last minute, behind Details in the ship window. */
+export function createFlightDetails(
+  ui: CanvasUI,
+  history: ReturnType<typeof flightHistory>,
+) {
+  let tab: Tab = "Overview";
   const systems = createDataTable<System>(ui, "flight-systems", {
     label: "Installed systems",
     keyOf: (s) => s.id,
@@ -113,26 +102,6 @@ export function createFlightDiagnostics(ui: CanvasUI) {
         columns: readonly (readonly Instrument[])[];
       }
     | undefined;
-  function close() {
-    open = false;
-    panel.hide();
-    ui.keyboard = false;
-    ui.focus = "";
-    ui.invalidate();
-  }
-  function sample(s: GameUIState) {
-    const source =
-      s.hasActor &&
-      s.connected &&
-      s.status === "ready" &&
-      !s.eva &&
-      s.vitals?.state !== "dead"
-        ? s.flightTelemetry
-        : undefined;
-    if (open && (!source || source.id !== history.current?.id)) close();
-    history.update(source?.id, source?.read, performance.now());
-    if (open && !history.current) close();
-  }
   const plot = (
     id: string,
     title: string,
@@ -384,63 +353,27 @@ export function createFlightDiagnostics(ui: CanvasUI) {
   }
 
   return {
-    get open() {
-      return open;
-    },
-    toggle(s: GameUIState) {
-      if (open) {
-        close();
-        return true;
-      }
-      sample(s);
-      if (!history.current) return false;
-      open = true;
-      tab = "Overview";
-      panel.show();
-      ui.focus = "";
-      ui.invalidate();
-      return true;
-    },
-    close,
-    revision(s: GameUIState) {
-      sample(s);
-      return open ? "ship:" + history.samples.at(-1)?.time : "";
-    },
-    draw(s: GameUIState) {
+    /** The cards of a page, or its list. */
+    draw(
+      r: Rect,
+      state: GameUIState,
+      of: Tab,
+      cardsIn: (r: Rect, columns: readonly (readonly Instrument[])[]) => void,
+    ) {
       const d = history.current;
-      if (!open || !d) return false;
-      ui.modal = true;
-      ui.setWorldCursor("default");
+      if (!d) return;
+      tab = of;
+      if (tab === "Systems")
+        return systems.draw(r, {
+          rows: d.systems,
+          toolbar: true,
+          rowTone: (row) => (row.broken ? "danger" : undefined),
+          empty: "No systems are installed.",
+        });
       const time = history.samples.at(-1)?.time;
       if (built?.reading !== d || built.time !== time || built.tab !== tab)
-        built = { reading: d, time, tab, columns: cards(s, d) };
-      panel.draw({
-        title: "Flight · " + s.shipName,
-        icon: "gauge",
-        tabs: tabs.map((id) => ({
-          id,
-          label: id,
-          count: id === "Systems" ? d.installed : undefined,
-        })),
-        tab,
-        change: (next) => {
-          tab = next as Tab;
-          ui.invalidate();
-        },
-        columns: built.columns,
-        body:
-          tab === "Systems"
-            ? (r) =>
-                systems.draw(r, {
-                  rows: d.systems,
-                  toolbar: true,
-                  rowTone: (row) => (row.broken ? "danger" : undefined),
-                  empty: "No systems are installed.",
-                })
-            : undefined,
-        note: notes[tab],
-      });
-      return true;
+        built = { reading: d, time, tab, columns: cards(state, d) };
+      cardsIn(r, built.columns);
     },
   };
 }

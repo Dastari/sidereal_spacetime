@@ -725,6 +725,7 @@ export async function loadAuthoredStudy(
     disposed = true;
     scene.onDisposeObservable.remove(sceneDisposeObserver);
     for (const mesh of meshes) mesh.dispose(false, false);
+    for (const { surface } of groups.values()) surface?.drop();
     for (const container of containers) container.dispose();
     if (options.reuseSources)
       for (const material of materials.values()) material.dispose(false, false);

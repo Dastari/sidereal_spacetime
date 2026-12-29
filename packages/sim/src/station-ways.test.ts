@@ -240,16 +240,25 @@ describe("stairs", () => {
     w.walkTo("a", 72, 40);
     expect(w.people.get("a")).toMatchObject({ deck: 1, link: "" });
   });
-  it("cannot be entered from the side", () => {
+  it("passes under the upper steps from the side but cannot climb them there", () => {
     const w = world();
     w.add("a", 2, 123, 70);
-    expect(() => w.walkTo("a", 118, 70, { ticks: 60 })).toThrow(
-      "is at 2: 120.",
-    );
+    w.walkTo("a", 118, 70);
+    expect(w.people.get("a")).toMatchObject({ deck: 2, link: "" });
+    expect(stationPlaceRooms(ways, w.live, w.people.get("a")!)).toEqual([
+      "atrium",
+    ]);
+    for (let i = 0; i < 40; i++) w.walk("a", 0, -0.2);
+    expect(w.people.get("a")!.y).toBeGreaterThan(67);
+    expect(w.people.get("a")!.link).toBe("");
+    w.walkTo("a", 118, 70);
+    w.walkTo("a", 123, 70);
   });
   it("show both ends while somebody is on them, and have treads for feet", () => {
     const w = world();
-    const a = w.add("a", 2, 118, 68);
+    w.add("a", 2, 118, 62);
+    w.walkTo("a", 118, 68);
+    const a = w.people.get("a")!;
     expect(stationPlaceRooms(ways, w.live, a)).toEqual(["atrium", "ring"]);
     const stair = ways.stairs.get("l1-stair-1")!;
     expect(stationStairTread(stair, 118, 63)).toMatchObject({ index: 0 });
