@@ -412,6 +412,7 @@ import {
 } from "./station-objects";
 import {
   boxAt,
+  hasTipArea,
   ownSeatObject,
   personalTip,
   pointerOffers,
@@ -5016,6 +5017,7 @@ export default function App({
       });
       const tips = shipTips({
         at,
+        fireScene,
         ship: prefabShip,
         place:
           constructionVisit &&
@@ -6172,7 +6174,7 @@ export default function App({
         answers: new Map(),
         here: here && {
           ...here,
-          projected: projectedTips(here, !!live.current.evaPhase),
+          projected: projectedTips(here, tipMode()),
         },
       };
     }
@@ -6269,7 +6271,9 @@ export default function App({
       taken = tipMode() !== "aim" && !!targetPress(),
       withoutKey = (row: ActionTipRow) =>
         row.key === "E" ? { ...row, key: undefined } : row,
-      seen = view.current?.objectOnScreen(object),
+      seen = hasTipArea(object)
+        ? view.current?.objectOnScreen(object)
+        : undefined,
       // The player owns this action even when the load hangs across the room.
       personal = personalTip(object);
     return {

@@ -37,7 +37,7 @@ import { outlinedIndices, type StationThingShape } from "./things";
 import type { StationInspectModel } from "./inspect-model";
 import type { StationVessel } from "./vessel";
 
-type Portrait = Pick<ReturnType<typeof createComponentPreview>, "read">;
+type Portrait = ReturnType<typeof createComponentPreview>;
 interface Sources {
   vessel(): StationVessel | undefined;
   /** The player walks aboard a ship that is drawn. The ship finds its own parts;
@@ -536,7 +536,10 @@ export function createStationInspector(
             })),
           ),
         )),
-      dispose: () => mesh.dispose(),
+      dispose: () => {
+        portrait?.dispose();
+        mesh.dispose();
+      },
     };
   }
   /** People and machines: their own meshes, and a picture of this moment. */
@@ -560,7 +563,9 @@ export function createStationInspector(
       meshes,
       portrait: () =>
         (portrait ??= createComponentPreview(picture(meshes, front()))),
-      dispose() {},
+      dispose() {
+        portrait?.dispose();
+      },
     };
   }
   /** `front`: turns what is looked at towards the one who looks. */
@@ -714,7 +719,10 @@ export function createStationInspector(
             true,
           ),
         )),
-      dispose: () => mesh.dispose(),
+      dispose: () => {
+        portrait?.dispose();
+        mesh.dispose();
+      },
     };
   }
   /** The outline of this moment for an id, kept while nothing about it changed. */

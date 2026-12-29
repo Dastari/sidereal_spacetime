@@ -15,13 +15,21 @@ export const sceneSurface =
   (paint, dispose) => {
     const engine = scene.getEngine();
     let previousViewport = engine.currentViewport;
+    // Off until it has been measured on real graphics cards: painting on the
+    // processor costs more there. `?uiCpu=1` compares.
+    const onProcessor =
+      engine.isWebGPU &&
+      new URLSearchParams(globalThis.location?.search).get("uiCpu") === "1";
+    const backing = () => {
+      if (!onProcessor) return { width: 1, height: 1 };
+      // Even a small panel upload can wait for earlier scene draws if its
+      // source is on the GPU. Only the first context request sets this hint.
+      const canvas = engine.createCanvas(1, 1);
+      canvas.getContext("2d", { willReadFrequently: true });
+      return canvas;
+    };
     const layerOf = (name: string) => {
-      const texture = new CanvasTexture(
-        name,
-        { width: 1, height: 1 },
-        scene,
-        false,
-      );
+      const texture = new CanvasTexture(name, backing(), scene, false);
       texture.hasAlpha = true;
       const layer = new BandLayer(name, scene);
       layer.texture = texture;
