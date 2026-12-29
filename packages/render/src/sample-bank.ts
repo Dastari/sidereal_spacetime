@@ -184,6 +184,7 @@ function makeBank(ctx: Decoder, limit: number) {
     return done;
   }
   return {
+    small: limit === SMALL_CACHE_BYTES,
     get,
     stored: (key: string) =>
       encoded.has(key) || encoded.has(key.replace(/\.opus$/, ".mp3")),

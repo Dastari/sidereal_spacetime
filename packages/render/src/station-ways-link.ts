@@ -129,6 +129,11 @@ export function stationPiecesWithoutWays(
 type Live = ReturnType<typeof stationLiveOfRows>;
 /** The station as it moves in this frame, for sound: on the clock of what is drawn. */
 export interface StationMoment {
+  /** If a deck has painted wear, share the shader's map with foot contacts. */
+  wearByDeck?: ReadonlyMap<
+    number,
+    import("@sidereal/content/surface-wear").WearMap
+  >;
   station: CompiledStation;
   live: Live;
   now: bigint;
