@@ -13,6 +13,7 @@ import {
   GLOBALS,
   markCode,
   markReader,
+  PANE_HOLES,
 } from "./code";
 
 export const PLUGIN = "SurfaceMarks";
@@ -49,6 +50,7 @@ function build(gpu: boolean): Record<string, string> {
       markCode(FUNCTIONS, gpu),
       "#endif",
     ].join("\n"),
+    CUSTOM_FRAGMENT_MAIN_BEGIN: markCode(PANE_HOLES, gpu),
     CUSTOM_FRAGMENT_BEFORE_LIGHTS: markCode(BEFORE_LIGHTS, gpu),
     CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: `
 #ifdef SURFACE_MARKS
@@ -73,7 +75,11 @@ export class SurfaceMarksPlugin extends MaterialPluginBase {
       material,
       PLUGIN,
       192,
-      { SURFACE_MARKS: false, SURFACE_MARKS_DEEP: false },
+      {
+        SURFACE_MARKS: false,
+        SURFACE_MARKS_DEEP: false,
+        SURFACE_PANES: false,
+      },
       false,
       false,
     );
@@ -92,7 +98,9 @@ export class SurfaceMarksPlugin extends MaterialPluginBase {
     _scene: Scene,
     mesh: AbstractMesh,
   ) {
-    defines.SURFACE_MARKS = takesMarks(mesh);
+    // Panes of glass are drawn among the effects, but they are hit like walls.
+    defines.SURFACE_PANES = !!mesh.material?.needAlphaBlendingForMesh(mesh);
+    defines.SURFACE_MARKS = takesMarks(mesh) || defines.SURFACE_PANES;
     defines.SURFACE_MARKS_DEEP = defines.SURFACE_MARKS && this.pictures.deep;
   }
   override getSamplers(samplers: string[]) {

@@ -246,6 +246,7 @@ import { applyCutawayVisibility, prepareCutawayMeshes } from "./cutaway";
 import {
   createSurfaceMarks,
   marksWanted,
+  type PaneNow,
   type SurfaceMark,
 } from "./surface-marks";
 import { bodyInPicture, createSeePlayer } from "./see-player";
@@ -689,6 +690,8 @@ export type SceneState = {
   abilityCues?: readonly AbilityCueState[];
   /** Hits that stay on the ship or station the player is in; another list only when one of them changed. */
   surfaceMarks?: readonly SurfaceMark[];
+  /** The same for panes of glass that are starred, cracked or broken. */
+  breakingPanes?: readonly PaneNow[];
   /** What players set down with a skill, on this deck (#1465). */
   placedGear?: readonly PlacedGearState[];
   /** Tanks of air that players left in space, and trails of ships that jumped (#1465). */
@@ -3250,7 +3253,8 @@ async function buildWorld(
     seatContact: state.seatContact,
     crouched: state.crouched,
   });
-  let marksShown: SceneState["surfaceMarks"];
+  let marksShown: SceneState["surfaceMarks"],
+    panesShown: SceneState["breakingPanes"];
   let firstFrame = true;
   const pipelineHistory = visiblePipelines(scene, () =>
     firstFrame || options.isPresentationSuspended?.() || scene.isDisposed
@@ -4990,6 +4994,7 @@ async function buildWorld(
     salvageDrones.update(state.salvageDrones, displayed, dt, Date.now());
     if (!firstFrame) void surfaceMarks?.load();
     if (surfaceMarks?.update()) fastSnapshot?.invalidate();
+    surfaceMarks?.panes.update();
     if (showSensorPings()) {
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
@@ -7060,10 +7065,14 @@ async function buildWorld(
       abilityFx.sync(next.abilityCues ?? []);
       placedGear.sync(next.interior ? (next.placedGear ?? []) : []);
       partMark.sync(next.abilityCues ?? []);
-      if (surfaceMarks && next.surfaceMarks !== marksShown)
+      if (
+        surfaceMarks &&
+        (next.surfaceMarks !== marksShown || next.breakingPanes !== panesShown)
+      )
         surfaceMarks.show(
           (marksShown = next.surfaceMarks) ?? [],
           () => shipRoot,
+          (panesShown = next.breakingPanes),
         );
       faultGlow.sync(next.interior ? (next.faults ?? []) : []);
       const impact = combatFx ? undefined : next.combat?.impact;

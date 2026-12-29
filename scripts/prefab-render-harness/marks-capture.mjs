@@ -5,7 +5,13 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { cdp, launchChrome, sleep, startHarness, WEBGPU_FLAGS } from "./cdp.mjs";
+import {
+  cdp,
+  launchChrome,
+  sleep,
+  startHarness,
+  WEBGPU_FLAGS,
+} from "./cdp.mjs";
 
 const [out, list] = process.argv.slice(2),
   option = (name, fallback) => {
@@ -20,7 +26,11 @@ mkdirSync(out, { recursive: true });
 const vite = await startHarness(port);
 let chrome;
 try {
-  const started = await launchChrome(width, height, gpu ? WEBGPU_FLAGS : undefined);
+  const started = await launchChrome(
+    width,
+    height,
+    gpu ? WEBGPU_FLAGS : undefined,
+  );
   chrome = started.chrome;
   const session = await cdp(started.endpoint),
     { targetId } = await session.send("Target.createTarget", {

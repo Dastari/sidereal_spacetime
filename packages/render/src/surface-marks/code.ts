@@ -16,6 +16,7 @@ import {
   POOL_AT,
   WIDE,
 } from "./grid";
+import { PANES_DRAWN } from "./panes";
 import { STEEPEST, SURFACE_LEVEL, VARIANTS, NOISE_LAYER } from "./looks";
 
 const n = (x: number) => (Number.isInteger(x) ? x + ".0" : String(x));
@@ -143,6 +144,23 @@ if (MARK(markState).x>0.5) {
       }
       if (a.w<0.0) { break; }
     }
+  }
+}
+#endif
+`;
+
+/** Glass that lies in pieces is not drawn in its frame any more: its pieces are (`panes.ts`). */
+export const PANE_HOLES = `
+#ifdef SURFACE_PANES
+if (MARK(markState).z>0.5) {
+  LOOP(${PANES_DRAWN}) {
+    if (FLOAT(i)>MARK(markState).z-0.5) { break; }
+    V4 a=MARK(markPanes)[i*2]; V4 b=MARK(markPanes)[i*2+1];
+    I f=INT(a.w+0.5)*5;
+    V4 r0=MARK(markFrames)[f]; V4 r1=MARK(markFrames)[f+1]; V4 r2=MARK(markFrames)[f+2];
+    V3 at=IN(vPositionW);
+    V3 d=V3(dot(r0.xyz,at)+r0.w,dot(r1.xyz,at)+r1.w,dot(r2.xyz,at)+r2.w)-a.xyz;
+    if (abs(d.x*b.x+d.z*b.y)<b.z && abs(d.y)<b.w && abs(d.z*b.x-d.x*b.y)<0.1) { discard; }
   }
 }
 #endif

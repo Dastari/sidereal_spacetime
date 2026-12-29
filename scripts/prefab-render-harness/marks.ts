@@ -15,7 +15,10 @@ import {
   surfaceRow,
   type SurfaceMaterialId,
 } from "@sidereal/content/surface-materials";
-import type { SurfaceMark } from "../../packages/render/src/surface-marks";
+import type {
+  PaneNow,
+  SurfaceMark,
+} from "../../packages/render/src/surface-marks";
 import { MARKED } from "../../packages/render/src/surface-marks/looks";
 import { moldedLightRig } from "../../packages/render/src/molded-plastic";
 import { loadRelief } from "../../packages/render/src/surface/relief-file";
@@ -36,13 +39,22 @@ interface Kit {
   world: { update(state: unknown): void };
   station: {
     decks: Map<number, { elevationM: number }>;
-    plan: { rooms: { id: string; deck: number }[] };
+    plan: {
+      rooms: { id: string; deck: number }[];
+      doors: {
+        id: string;
+        deck: number;
+        at: [number, number];
+        axis: "x" | "y";
+        width: number;
+      }[];
+    };
   };
 }
 const page = window as unknown as {
   __kit: Kit;
   __kitReady?: boolean;
-  __kitState?: { surfaceMarks?: SurfaceMark[] };
+  __kitState?: { surfaceMarks?: SurfaceMark[]; breakingPanes?: PaneNow[] };
   __marksReady?: boolean;
   __marks?: unknown;
 };
@@ -280,7 +292,33 @@ async function main() {
     store.send();
     return places;
   }
+  let panes: PaneNow[] = [];
+  /** A window of the station by its id: how it is now, hit so far along and so high. */
+  function pane(
+    id: string,
+    stage: PaneNow["stage"],
+    hit: [number, number],
+    more: Partial<PaneNow> = {},
+  ) {
+    const door = station.plan.doors.find((d) => d.id === id)!,
+      floor = station.decks.get(door.deck)!.elevationM;
+    panes = [
+      ...panes.filter((p) => p.id !== id),
+      {
+        ...{ id, on: "review", stage, hit, from: 1, kind: "tempered" },
+        middle: [door.at[0], floor, -door.at[1]],
+        way: door.axis === "x" ? [1, 0] : [0, -1],
+        ...{ half: door.width / 2, low: 1.1, high: 3.2, atMs: Date.now() },
+        ...more,
+      },
+    ];
+    page.__kitState = { ...page.__kitState, breakingPanes: panes };
+  }
   page.__marks = {
+    pane,
+    clearPanes() {
+      page.__kitState = { ...page.__kitState, breakingPanes: (panes = []) };
+    },
     ...{ meet, add, wall },
     marks: () => marks,
     set(list: SurfaceMark[]) {

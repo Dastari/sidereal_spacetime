@@ -25,9 +25,16 @@ import {
   WIDE,
   type MarkGrid,
 } from "./grid";
+import {
+  createBreakingPanes,
+  PANE_PIECES,
+  PANES_DRAWN,
+  type PaneNow,
+} from "./panes";
 import { MARK_LAYERS, markFace } from "./looks";
 import { PLUGIN, SurfaceMarksPlugin, type MarkPictures } from "./plugin";
 
+export type { PaneNow } from "./panes";
 export const marksWanted = (
   search: string | undefined = globalThis.location?.search,
 ) => new URLSearchParams(search ?? "").get("marks") === "1";
@@ -114,14 +121,22 @@ export function createSurfaceMarks(
     /** Until when the picture changes by itself: something cools or fades. */
     busyUntil = 0,
     from = Infinity,
-    shown: { id: string; node: TransformNode }[] = [];
+    shown: { id: string; node: TransformNode }[] = [],
+    holes: { pane: PaneNow; frame: number }[] = [];
+  const panes = createBreakingPanes(scene, {
+    most: deep ? PANE_PIECES.high : PANE_PIECES.low,
+  });
   const startMs = Date.now(),
     seconds = (ms: number) => (ms - startMs) / 1000;
   shareWithScene(scene, {
-    fields: [["markState"], ["markFrames", FRAMES * 5]],
+    fields: [
+      ["markState"],
+      ["markFrames", FRAMES * 5],
+      ["markPanes", PANES_DRAWN * 2],
+    ],
     write(block, eye) {
       const count = ready ? shown.length : 0;
-      block.updateFloat4("markState", count, now, 0, 0);
+      block.updateFloat4("markState", count, now, count && holes.length, 0);
       const out = new Float32Array(FRAMES * 20);
       for (let i = 0; i < count; i++) {
         const m = shown[i]!.node.getWorldMatrix().m,
@@ -131,11 +146,22 @@ export function createSurfaceMarks(
           const [a, b, c] = [m[k * 4]!, m[k * 4 + 1]!, m[k * 4 + 2]!];
           out.set([a, b, c, a * x + b * y + c * z], (i * 5 + k) * 4);
         }
-        const box = grid!.boxes[i]!;
+        // No mark lies in a frame that only has broken panes.
+        const box = grid!.boxes[i] ?? [1, 1, 1, -1, -1, -1];
         out.set([box[0]!, box[1]!, box[2]!, frameLift(i)], (i * 5 + 3) * 4);
         out.set([box[3]!, box[4]!, box[5]!, 0], (i * 5 + 4) * 4);
       }
       block.updateFloatArray("markFrames", out);
+      const gone = new Float32Array(PANES_DRAWN * 8);
+      holes.forEach(({ pane, frame }, i) => {
+        const [x, floor, z] = pane.middle;
+        gone.set([x, floor + (pane.low + pane.high) / 2, z, frame], i * 8);
+        gone.set(
+          [...pane.way, pane.half + 0.02, (pane.high - pane.low) / 2 + 0.02],
+          i * 8 + 4,
+        );
+      });
+      block.updateFloatArray("markPanes", gone);
     },
     step: () => step,
   });
@@ -164,6 +190,7 @@ export function createSurfaceMarks(
     show(
       marks: readonly SurfaceMark[],
       nodeOf: (id: string) => TransformNode | undefined,
+      glass: readonly PaneNow[] = [],
     ) {
       const byAge = [...marks]
         .sort((a, b) => a.atMs - b.atMs || (a.id < b.id ? -1 : 1))
@@ -171,14 +198,18 @@ export function createSurfaceMarks(
       shown = [];
       from = Infinity;
       busyUntil = 0;
-      const list = [];
+      const list = [],
+        frameOf = (id: string) => {
+          const known = shown.findIndex((f) => f.id === id);
+          if (known >= 0) return known;
+          const node = nodeOf(id);
+          return !node || shown.length === FRAMES
+            ? undefined
+            : shown.push({ id, node }) - 1;
+        };
       for (const mark of byAge) {
-        let frame = shown.findIndex(({ id }) => id === mark.on);
-        if (frame < 0) {
-          const node = nodeOf(mark.on);
-          if (!node || shown.length === FRAMES) continue;
-          frame = shown.push({ id: mark.on, node }) - 1;
-        }
+        const frame = frameOf(mark.on);
+        if (frame === undefined) continue;
         const face = markFace({ ...mark, seed: seedOf(mark.id) });
         if (!face) continue;
         const coldAt = face.coolS ? seconds(mark.atMs) + face.coolS : 0,
@@ -191,9 +222,16 @@ export function createSurfaceMarks(
           normal: [mark.nx, mark.nz, -mark.ny] as const,
         });
       }
-      // A frame of which no mark is left has no box.
       grid = markGrid(list);
-      shown = shown.filter((_, i) => grid!.boxes[i]);
+      panes.show(glass, nodeOf);
+      holes = glass
+        .filter(({ stage }) => stage !== "star")
+        .sort((a, b) => b.atMs - a.atMs)
+        .slice(0, PANES_DRAWN)
+        .flatMap((pane) => {
+          const frame = frameOf(pane.on);
+          return frame === undefined ? [] : [{ pane, frame }];
+        });
       data.update(grid.texels);
       step++;
     },
@@ -216,6 +254,7 @@ export function createSurfaceMarks(
       }
       return step !== before;
     },
+    panes,
     get count() {
       return ready ? shown.length : 0;
     },
