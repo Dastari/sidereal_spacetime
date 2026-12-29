@@ -190,6 +190,7 @@ function engine(cold = false) {
     return b;
   }
   const bank: ReturnType<typeof sampleBank> = {
+    small: false,
     stored: () => false,
     hold: () => () => undefined,
     preload: vi.fn((key: string) => {

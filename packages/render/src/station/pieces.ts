@@ -113,6 +113,7 @@ export interface StationCargoBaySpec {
 export type StationPiece<Spec> = (sink: StationSink, spec: Spec) => void;
 
 export interface StationFloorSpec extends StationLookSpec {
+  mark?: import("./floor-contact").MarkFloor;
   w: number;
   d: number;
   bay: boolean;

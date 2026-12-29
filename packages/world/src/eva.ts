@@ -1223,7 +1223,7 @@ export function tryStepOut(
     : location.visitId;
   ctx.db.constructionLocation.characterId.delete(actor.id);
   if (leavingForeignVisit) {
-    finishPassengerVisit(ctx.db, visit, true);
+    finishPassengerVisit(ctx, visit, true);
     const admission = ctx.db.worldAdmission.characterId.find(actor.id);
     if (admission && admission.shipId !== visit.sourceShipId) {
       ctx.db.worldAdmission.characterId.update({
@@ -1535,7 +1535,7 @@ export function commitAboard(
       ctx.db.constructionPassengerVisit.characterId.update(visitRow);
     else ctx.db.constructionPassengerVisit.insert(visitRow);
   } else if (access?.kind === "owner" && existingVisit) {
-    finishPassengerVisit(ctx.db, existingVisit);
+    finishPassengerVisit(ctx, existingVisit);
   }
   if (existing) ctx.db.constructionLocation.characterId.update(location);
   else ctx.db.constructionLocation.insert(location);

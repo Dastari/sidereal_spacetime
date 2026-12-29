@@ -71,7 +71,7 @@ function play(
     ),
     scene = {};
   if (service) actions.readService = () => service;
-  const game = createGameUI(f.ui.canvas, scene as never, state, actions, []);
+  const game = createGameUI(f.ui.canvas, scene as never, state, actions);
   /** Frames of the picture, and what the server says twenty times a second. */
   const run = (ms: number, next: (t: number) => Partial<GameUIState>) => {
     sent.length = 0;

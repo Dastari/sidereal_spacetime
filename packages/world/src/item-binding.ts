@@ -1,3 +1,4 @@
+import { fireLoan } from "./fire-loan";
 /**
  * Binding: who may hold an item, and when it becomes theirs for good. The rule of each model and
  * quality is `bindRule` in `@sidereal/content/item-rolls`. This module stays low, so that every path
@@ -138,8 +139,10 @@ export const itemBindingProjection = t.row("OwnItemBinding", {
 export function ownItemBindings(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   return actor
-    ? [...ctx.db.itemBinding.by_character.filter(actor.id)].map((b) => ({
-        itemId: b.itemId,
-      }))
+    ? [...ctx.db.itemBinding.by_character.filter(actor.id)]
+        .filter((b) => !fireLoan(b.cause))
+        .map((b) => ({
+          itemId: b.itemId,
+        }))
     : [];
 }

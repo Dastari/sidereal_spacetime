@@ -426,7 +426,11 @@ export function createCanvasEntryUI(
       performance.now(),
       reduced() || (!!ui.phone && read().kind === "loading"),
     );
-    return layout.revision + (moving ? ":" + performance.now() : "");
+    return (
+      layout.revision +
+      (reduced() ? ":still" : "") +
+      (moving ? ":" + performance.now() : "")
+    );
   };
 
   /** One arrow-key group for the crew list. */
@@ -1139,17 +1143,19 @@ export function createCanvasEntryUI(
       bh = compact ? 34 : 42,
       gap = 12;
     const row = buttons.length * (bw + gap) - gap;
-    drawLoadBar(
+    const sweep = drawLoadBar(
       ui,
       { x: r.x, y: r.y, w: r.w, h: loadBarHeight(compact) },
       {
         fraction: now.fraction,
+        stepped: true,
         label: stopped ? "Loading stopped" : now.stuck ? label : "",
         detail: !stopped && now.stuck ? now.detail : undefined,
         stopped,
         compact,
       },
     );
+    grid?.light(sweep?.rect, ui.scale, sweep?.span ?? 0);
     if (stopped) {
       const size = compact ? 13 : 15;
       const w = compact ? r.w - row - 14 : r.w;
@@ -1353,8 +1359,8 @@ export function createCanvasEntryUI(
     if (state.kind === "character" && mode === "select")
       shownSelection = id ?? "";
     aim(l, state, id);
-    grid?.draw(reduced() ? 0 : performance.now() / 1000);
-    if (!reduced()) ui.wake(40);
+    const service = actions.readService?.();
+    grid?.draw(!reduced(), !!loading && !ui.phone && !service);
     if (actions.version && (state.kind !== "character" || mode === "select"))
       drawText(ui, "v" + actions.version, l.margin, ui.height - 24, {
         size: 14,
@@ -1362,7 +1368,6 @@ export function createCanvasEntryUI(
         tracking: 1,
       });
 
-    const service = actions.readService?.();
     if (service) {
       service.draw(ui);
       return;
