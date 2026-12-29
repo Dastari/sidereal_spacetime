@@ -287,7 +287,7 @@ function outside(options?: Parameters<typeof createStationExteriors>[1]) {
   };
 }
 
-it("leaves the outside of a station until the first picture is there", async () => {
+it("leaves the outside until the first picture when walking inside a station", async () => {
   const pieces = vi.fn(() => Promise.resolve({}));
   const { show, shell, engine } = outside({ pieces });
   expect(show("k", false)).toBe(false);
@@ -307,6 +307,76 @@ it("leaves the outside of a station until the first picture is there", async () 
   expect(shell()!.isEnabled()).toBe(true);
   expect(shell()!.visibility).toBe(1);
   engine.dispose();
+});
+
+it("builds between covered draws, then shows the whole station at the latest origin", () => {
+  const { scene, engine } = setup();
+  const camera = new FreeCamera("c", new Vector3(0, 200, 0), scene);
+  const exterior = createStationExteriors(scene, { fadeInMs: 600 });
+  const pose = { ...KEYSTONE, x: 5, y: 7, heading: 0 };
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => (now += 0.2));
+  try {
+    exterior.prepareEntry([pose], pose);
+    vi.advanceTimersToNextTimer();
+    const root = exterior.root("k")!;
+    expect(root.isEnabled()).toBe(false);
+    expect(exterior.readyForEntry(50, 100)).toBe(false);
+    vi.runAllTimers();
+    expect(root.isEnabled()).toBe(false);
+    expect(exterior.readyForEntry(50, 200)).toBe(false);
+    exterior.update(
+      [pose],
+      { x: 3, y: 2 },
+      undefined,
+      camera,
+      720,
+      pose,
+      false,
+    );
+    expect(exterior.readyForEntry(50, 300)).toBe(true);
+    expect(root.position.asArray()).toEqual([2, 0, -5]);
+    expect(root.isEnabled()).toBe(true);
+    expect(exterior.assembling("k")).toBe(false);
+    expect(scene.getMeshByName("station-exterior:shell")!.visibility).toBe(1);
+    exterior.prepareEntry([{ ...pose, planRevision: 1000001 }], pose);
+    expect(exterior.readyForEntry(50, 400)).toBe(false);
+    exterior.prepareEntry([], pose);
+    expect(exterior.readyForEntry(50, 401)).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    exterior.dispose();
+    vi.useRealTimers();
+    engine.dispose();
+  }
+});
+
+it("waits only for nearby or docked stations, never past four seconds from entry", () => {
+  const { scene, engine } = setup();
+  const pieces = vi.fn(() => new Promise<{}>(() => {}));
+  const exterior = createStationExteriors(scene, { pieces });
+  const pose = { ...KEYSTONE, x: 100000, y: 0, heading: 0 };
+  const viewer = { x: 0, y: 0 };
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    exterior.prepareEntry([pose], viewer);
+    expect(exterior.readyForEntry(10, 20)).toBe(true);
+    expect(pieces).not.toHaveBeenCalled();
+    exterior.prepareEntry([pose], viewer, pose.id);
+    vi.advanceTimersByTime(100);
+    expect(pieces).toHaveBeenCalledOnce();
+    expect(exterior.readyForEntry(10, 4009)).toBe(false);
+    expect(exterior.readyForEntry(10, 4010)).toBe(true);
+    exterior.stopLoading();
+    expect(vi.getTimerCount()).toBe(0);
+    exterior.prepareEntry([pose], pose);
+    exterior.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+    engine.dispose();
+  }
 });
 
 it("lets a station fade in for somebody in space", () => {
@@ -609,6 +679,33 @@ it.each([false, true])(
     }
   },
 );
+
+it("shares a longer frame with incoming stations up to the eight millisecond cap", () => {
+  const pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 };
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => (now += 0.25));
+  const pictures = (ms: number) => {
+    const { scene, engine } = setup();
+    const camera = new FreeCamera("c", new Vector3(0, 200, 0), scene);
+    const exterior = createStationExteriors(scene, { fadeInMs: 600 });
+    vi.spyOn(engine, "getDeltaTime").mockReturnValue(ms);
+    let frames = 0;
+    try {
+      do {
+        exterior.update([pose], pose, undefined, camera, 720);
+        frames++;
+      } while (exterior.assembling("k") && frames < 5000);
+      return frames;
+    } finally {
+      exterior.dispose();
+      engine.dispose();
+    }
+  };
+  const fast = pictures(16),
+    slow = pictures(80);
+  expect(slow).toBeLessThan(fast);
+  expect(pictures(250)).toBe(slow);
+});
 
 it("keeps late gear hidden even if the visibility row missed every transit frame", () => {
   const { scene, engine } = setup();
