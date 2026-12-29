@@ -1,5 +1,5 @@
 /**
- * The film of the marks (#3024, #3025): one player, one wall and two windows of a station, from the game's own
+ * The film of the marks (#3024, #3025): one player, one wall and one window of a station, from the game's own
  * camera and with its own shots. Everything follows from the time, so parts of it can be drawn at once.
  */
 import { inventoryDefinition } from "@sidereal/content/inventory";
@@ -15,23 +15,23 @@ interface Shot {
   weapon: "compact-pistol" | "shotgun" | "beam-rifle" | "rail-rifle";
   /** Along the wall and over the floor. */
   at: [number, number];
-  pane?: "l" | "r";
+  pane?: true;
 }
 const SHOTS: Shot[] = [
-  { t: 0.8, weapon: "compact-pistol", at: [112.4, 1.98] },
-  { t: 1.15, weapon: "compact-pistol", at: [112.72, 1.72] },
-  { t: 1.5, weapon: "compact-pistol", at: [112.34, 1.6] },
-  { t: 2.5, weapon: "shotgun", at: [113.3, 1.86] },
-  { t: 3.3, weapon: "shotgun", at: [113.42, 1.7] },
-  { t: 4.3, weapon: "rail-rifle", at: [114.2, 1.98] },
-  { t: 5.1, weapon: "beam-rifle", at: [114.55, 1.6] },
-  { t: 14.2, weapon: "compact-pistol", at: [110.85, 1.9], pane: "r" },
-  { t: 15.1, weapon: "compact-pistol", at: [110.3, 2.1], pane: "r" },
-  { t: 16.0, weapon: "compact-pistol", at: [110.6, 2.0], pane: "r" },
+  { t: 0.8, weapon: "compact-pistol", at: [86.2, 2.05] },
+  { t: 1.15, weapon: "compact-pistol", at: [86.48, 1.78] },
+  { t: 1.5, weapon: "compact-pistol", at: [86.16, 1.6] },
+  { t: 2.5, weapon: "shotgun", at: [86.98, 2.0] },
+  { t: 3.3, weapon: "shotgun", at: [87.05, 1.66] },
+  { t: 4.3, weapon: "rail-rifle", at: [87.6, 2.02] },
+  { t: 5.1, weapon: "beam-rifle", at: [87.62, 1.55] },
+  { t: 14.2, weapon: "compact-pistol", at: [89.9, 1.9], pane: true },
+  { t: 15.1, weapon: "compact-pistol", at: [89.25, 2.1], pane: true },
+  { t: 16.0, weapon: "compact-pistol", at: [89.6, 2.0], pane: true },
 ];
 /** Seconds of the film. */
 export const LONG = 25;
-const MIDDLE = { l: 105.5, r: 110.5 } as const;
+const WINDOW = { id: "promw--guns--window-l", middle: 89.5 };
 
 type Key = readonly [t: number, ...values: number[]];
 const between = (keys: readonly Key[], t: number) => {
@@ -46,59 +46,59 @@ const between = (keys: readonly Key[], t: number) => {
 /** Where the player is. */
 const WAY = [
   ...[
-    [0, 112.5, 84.6],
-    [2, 112.5, 84.6],
-    [2.4, 113.3, 84.6],
-    [3.6, 113.3, 84.6],
+    [0, 86.4, 84.7],
+    [2, 86.4, 84.7],
+    [2.4, 86.9, 84.7],
+    [3.6, 86.9, 84.7],
   ],
   ...[
-    [4.1, 114.1, 84.6],
-    [7, 114.1, 84.6],
-    [9.6, 104.5, 84.2],
+    [4.1, 87.6, 84.7],
+    [7, 87.6, 84.7],
+    [9.6, 98.5, 83.6],
   ],
   // The picture is dark here for a moment.
   ...[
-    [10.01, 104.5, 84.2],
-    [12.6, 113.3, 84.8],
-    [13.1, 113.3, 84.8],
+    [10.01, 98.5, 83.6],
+    [12.5, 87.4, 84.6],
+    [13.2, 87.4, 84.6],
   ],
   ...[
-    [13.8, 110.5, 84.8],
-    [18, 110.5, 84.8],
-    [18.7, 109.4, 86.2],
-    [19.9, 111.7, 86],
+    [13.8, 89.6, 84.6],
+    [18, 89.6, 84.6],
+    [18.8, 88.4, 86.3],
+    [20, 90.8, 86.2],
   ],
   ...[
-    [21.2, 113.2, 84.7],
-    [30, 113.2, 84.7],
+    [21.2, 90.2, 84.4],
+    [30, 90.2, 84.4],
   ],
 ] as unknown as Key[];
 /** What the camera looks at, and half the height of its picture. */
 const EYE = [
   ...[
-    [0, 113.3, 86.6, 2.7],
-    [5.4, 113.5, 86.6, 2.6],
-    [6.1, 113.5, 87.3, 1.45],
+    [0, 87.2, 86.6, 2.7],
+    [5.4, 87.3, 86.6, 2.6],
+    [6.1, 87.1, 87.3, 1.4],
   ],
   ...[
-    [7.1, 113.5, 87.3, 1.45],
-    [7.9, 112, 85.6, 5],
-    [9.6, 105.5, 85.4, 5],
+    [7.1, 87.1, 87.3, 1.4],
+    [7.9, 88.5, 85.6, 5],
+    [9.6, 97.5, 85.2, 5],
   ],
   ...[
-    [10.01, 105.5, 85.4, 5],
-    [12.4, 113.2, 86.3, 3.4],
-    [13.1, 113.2, 86.3, 3.4],
+    [10.01, 97.5, 85.2, 5],
+    [12.4, 87.6, 86.4, 3.2],
+    [13.2, 87.6, 86.4, 3.2],
   ],
   ...[
-    [13.9, 111, 86.6, 2.6],
-    [17.6, 111, 86.5, 2.5],
-    [18.6, 110.8, 86.2, 2.4],
+    [13.9, 89.4, 86.6, 2.6],
+    [17.6, 89.4, 86.5, 2.5],
+    [18.6, 89.5, 86.2, 2.4],
   ],
   ...[
-    [20.2, 111.2, 86.1, 2.5],
-    [21.6, 112, 86.5, 3.3],
-    [30, 112, 86.5, 3.3],
+    [20.2, 89.6, 86.1, 2.5],
+    [21.6, 88.4, 86.5, 3.3],
+    [30, 88.4, 86.5, 3.3],
   ],
 ] as unknown as Key[];
 /** The staff mend everything in a moment here. */
@@ -123,8 +123,8 @@ const dice = (n: number) => {
   return v - Math.floor(v);
 };
 /** Pellets of a shotgun, and the one place of everything else. */
-const places = ({ weapon, at, pane, t }: Shot) =>
-  weapon === "shotgun" && !pane
+const places = ({ weapon, at, t }: Shot) =>
+  weapon === "shotgun"
     ? Array.from({ length: 8 }, (_, i) => {
         const a = i * 2.4 + dice(t + i) * 0.8,
           r = 0.3 * Math.sqrt((i + 0.4) / 8);
@@ -152,10 +152,7 @@ export function film(stage: Stage) {
         crewItemId: inventoryDefinition(own.weapon).crewItemId ?? null,
         mode: own.weapon === "shotgun" ? "pellets" : "beam",
         shotSequence: BigInt(fired.length),
-        points: (own.weapon === "shotgun" && own.pane
-          ? places({ ...own, pane: undefined })
-          : places(own)
-        ).map(([x, z]) => [x, WALL, 1, z] as const),
+        points: places(own).map(([x, z]) => [x, WALL, 1, z] as const),
         ...{ originX: px, originY: py, landX: own.at[0], landY: WALL },
         ...{ detonated: false, blastRadiusM: 0 },
         ...{ reloadSequence: 0n, stunSequence: 0n },
@@ -188,38 +185,21 @@ export function film(stage: Stage) {
           );
     stage.give({ surfaceMarks: marks });
     stage.clearPanes();
-    if (t < MENDED.to)
-      for (const side of ["l", "r"] as const) {
-        const hits = fired.filter((s) => s.pane === side),
-          hit = hits.at(-1);
-        if (!hit) continue;
-        const at: [number, number] = [hit.at[0] - MIDDLE[side], hit.at[1]];
-        // A shotgun does in two shots what a pistol does in three.
-        const stages =
-          side === "l"
-            ? (["cracked", "broken"] as const)
-            : (["star", "cracked", "broken"] as const);
-        stage.pane(
-          `promw--armour--window-${side}`,
-          stages[hits.length - 1]!,
-          at,
-          {
-            atMs: base + hit.t * 1000,
-            kind: side === "l" ? "laminated" : "tempered",
-          },
-        );
-        if (stages[hits.length - 1] === "star")
-          marks.push({
-            ...{
-              id: `pane${side}`,
-              on: "review",
-              material: "glass",
-              weaponId: hit.weapon,
-            },
-            ...{ x: hit.at[0], y: 87.97, z: hit.at[1], nx: 0, ny: -1, nz: 0 },
-            ...{ hits: 1, atMs: base + hit.t * 1000, expiresMs: 0 },
-          });
-      }
+    const hits = fired.filter((s) => s.pane),
+      hit = hits.at(-1);
+    if (hit && t < MENDED.to) {
+      const how = (["star", "cracked", "broken"] as const)[hits.length - 1]!,
+        atMs = base + hit.t * 1000;
+      stage.pane(WINDOW.id, how, [hit.at[0] - WINDOW.middle, hit.at[1]], {
+        atMs,
+      });
+      if (how === "star")
+        marks.push({
+          ...{ id: "pane", on: "review", material: "glass" },
+          ...{ weaponId: hit.weapon, x: hit.at[0], y: 87.97, z: hit.at[1] },
+          ...{ nx: 0, ny: -1, nz: 0, hits: 1, atMs, expiresMs: 0 },
+        });
+    }
     stage.give({ surfaceMarks: [...marks] });
   }
   return {
