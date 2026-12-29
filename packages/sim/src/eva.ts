@@ -481,7 +481,7 @@ function beyond(
 
 /** Test the path, not just its end. The body can inherit much more than
  * hold speed, and the closest side after a crossing can be the far side. */
-function firstContact(
+export function firstContact(
   model: EvaShipModel,
   from: P2,
   to: P2,

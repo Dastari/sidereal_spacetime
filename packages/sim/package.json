@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./surface-damage": "./src/surface-damage.ts",
     "./autopilot": "./src/autopilot.ts",
     "./steps": "./src/steps.ts",
     "./carry-load": "./src/carry-load.ts",
@@ -292,6 +293,7 @@
     "./tractor-beam": "./src/tractor-beam.ts",
     "./salvage": "./src/salvage.ts",
     "./salvage-projector": "./src/salvage-projector.ts",
+    "./salvage-route": "./src/salvage-route.ts",
     "./salvage-drone": "./src/salvage-drone.ts",
     "./ship-mounts": "./src/ship-mounts.ts",
     "./mount-draw": "./src/mount-draw.ts",

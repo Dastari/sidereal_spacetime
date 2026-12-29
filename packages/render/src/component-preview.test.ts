@@ -1,4 +1,9 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import type { Scene } from "@babylonjs/core/scene";
+import {
+  createComponentPreview,
+  prepareComponentPreview,
+} from "./component-preview";
 import { componentRaster, drawComponent } from "./component-preview-raster";
 
 test("a picture shows the front of a piece, and what stands behind its glass", () => {
@@ -132,4 +137,61 @@ test("the worker keeps the geometry while a part moves, changes tint and gets a 
     ],
   });
   expect(red(clear)).toBe(0);
+});
+
+test("a warm portrait worker discards the last selection and ignores a late reply", () => {
+  const postMessage = vi.fn(),
+    terminate = vi.fn(),
+    putImageData = vi.fn();
+  const start = vi.fn();
+  let finish!: () => void;
+  class WorkerStub {
+    constructor() {
+      start();
+    }
+    postMessage = postMessage;
+    terminate = terminate;
+    onmessage?: (e: unknown) => void;
+  }
+  const scene = {
+    onDisposeObservable: { addOnce: (f: () => void) => (finish = f) },
+  } as unknown as Scene;
+  vi.stubGlobal("Worker", WorkerStub);
+  vi.stubGlobal("document", {
+    createElement: () => ({ getContext: () => ({ putImageData }) }),
+  });
+  vi.stubGlobal("ImageData", class {});
+  try {
+    prepareComponentPreview(scene);
+    expect(start).toHaveBeenCalledTimes(1);
+    const make = () =>
+      createComponentPreview(scene, {
+        positions: new Float32Array(9),
+        colors: new Float32Array(9),
+        revision: 0,
+      });
+    const first = make();
+    first.read(vi.fn());
+    first.dispose();
+    expect(postMessage).toHaveBeenNthCalledWith(2, null);
+    const next = make();
+    next.read(vi.fn());
+    expect(start).toHaveBeenCalledTimes(1);
+    const reply = (i: number) =>
+      (postMessage.mock.contexts[i] as WorkerStub).onmessage!({
+        data: {
+          selection: postMessage.mock.calls[i]![0].selection,
+          pixels: new Uint8ClampedArray(4),
+        },
+      });
+    reply(0);
+    expect(putImageData).not.toHaveBeenCalled();
+    reply(2);
+    expect(putImageData).toHaveBeenCalledOnce();
+    next.dispose();
+    finish();
+    expect(terminate).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

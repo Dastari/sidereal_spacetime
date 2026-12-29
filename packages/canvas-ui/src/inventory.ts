@@ -826,7 +826,12 @@ export function createInventoryUI(
   ui: CanvasUI,
   actions: InventoryActions,
   cosmetics?: CharacterCosmetics,
-  options?: { bounds?: () => Rect | undefined; hideHotbar?: boolean },
+  options?: {
+    bounds?: () => Rect | undefined;
+    hideHotbar?: boolean;
+    share?: (id: string, name: string) => void;
+    chatOpen?: () => boolean;
+  },
 ) {
   const stack = new WindowStack(ui);
   // WindowStack leaves a 16px bottom margin. Keep a 4px gap above the hotbar.
@@ -1070,6 +1075,14 @@ export function createInventoryUI(
           !c.takeOnly &&
           !c.placementId?.startsWith("ground:"),
       );
+  }
+  function linkShortcut(state: InventoryState, item: InventoryItem) {
+    return (
+      options?.share &&
+      !item.equipmentSlot &&
+      isCarried(state, item) &&
+      (!openTransferContainer() || options.chatOpen?.())
+    );
   }
   function quickTransfer(item: InventoryItem) {
     if (!current) return;
@@ -1669,7 +1682,9 @@ export function createInventoryUI(
     hit.disabled = current?.pending;
     hit.action = (event) => {
       if (current?.pending) return;
-      if (event?.shiftKey) quickTransfer(item);
+      if (event?.shiftKey && current && linkShortcut(current.state, item))
+        options?.share?.(item.id, definition(item)!.name);
+      else if (event?.shiftKey) quickTransfer(item);
       else select(item, box, event?.x, event?.y);
     };
     hit.actionsOnActivate = true;
@@ -3142,7 +3157,9 @@ export function createInventoryUI(
                 { hint: { mouse: "right" }, label: "Actions" },
                 {
                   hint: ["Shift", { mouse: "left" }],
-                  label: "Quick transfer",
+                  label: linkShortcut(state, item)
+                    ? "Link in chat"
+                    : "Quick transfer",
                 },
               ],
     });
@@ -3415,6 +3432,13 @@ export function createInventoryUI(
               },
             },
       );
+    if (options?.share && carried && !item.equipmentSlot)
+      entries.push({
+        id: "link-item",
+        icon: "link",
+        label: "Link in chat",
+        action: () => options.share?.(item.id, d.name),
+      });
     if (!item.equipmentSlot || openTransferContainer())
       entries.push({
         id: "transfer-item",

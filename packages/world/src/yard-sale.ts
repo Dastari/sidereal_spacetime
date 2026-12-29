@@ -1,3 +1,6 @@
+import { keepFreight } from "./station-freight";
+import { deleteEmptySalvageContainer } from "./salvage";
+import { BATTLE_MARKS } from "@sidereal/content/battle-marks";
 import { fittedExtinguisher } from "@sidereal/sim/ship-fire";
 import { noteShot } from "./ship-shots-told";
 import { REPAIRS } from "@sidereal/content/industry-core";
@@ -74,6 +77,11 @@ function ownShipsAt({ db }: Reader, actor: Actor, stationId: string) {
 function leftAboard({ db }: Reader, shipId: string): string[] {
   // Rounds in guns and magazines go to the Freight exchange.
   const rounds = new Set(ammoBoxes(db, shipId).values());
+  const waiting = new Set(
+    [...db.salvageContainer.by_ship.filter(shipId)]
+      .filter((p) => p.id.startsWith("floor:"))
+      .map((p) => p.containerId),
+  );
   const boxes = new Map(
     [
       ...[...db.inventoryContainer.by_ship.filter(shipId)].filter(
@@ -85,7 +93,7 @@ function leftAboard({ db }: Reader, shipId: string): string[] {
   );
   return [...boxes.values()]
     .flatMap((box) => {
-      if (rounds.has(box.id)) return [];
+      if (rounds.has(box.id) || waiting.has(box.id)) return [];
       const socket = db.inventoryContainerScope.containerId.find(
         box.id,
       )?.placedObjectId;
@@ -156,23 +164,25 @@ function saleProblem(
 /** A vessel as the yard counts it: its design, and what its material and whole parts are worth. */
 export function used({ db }: Reader, shipId: string) {
   const binding = shipPrefabBinding(db, shipId);
-  return (
-    binding && {
-      ...{ binding },
-      ship: usedShip(
-        binding.doc,
-        binding.catalog,
-        {
-          voxels: [...db.shipVoxelDamage.by_ship.filter(shipId)],
-          components: [...db.shipComponentDamage.by_ship.filter(shipId)],
-        },
-        [...db.shipCargoContainer.by_ship.filter(shipId)].flatMap(
-          ({ sizeClass }) => cargoContainerSpec(sizeClass)?.sizeClass ?? [],
-        ),
-        REPAIRS,
+  if (!binding) return;
+  const voxels = [...db.shipVoxelDamage.by_ship.filter(shipId)];
+  const components = [...db.shipComponentDamage.by_ship.filter(shipId)];
+  let paneGlass = 0;
+  for (const row of db.surfaceDamage?.by_ship.filter(shipId) ?? [])
+    paneGlass += row.panes.length * BATTLE_MARKS.glass;
+  return {
+    binding,
+    damaged: !!(voxels.length || components.length || paneGlass),
+    ship: usedShip(
+      binding.doc,
+      binding.catalog,
+      { voxels, components, paneGlass },
+      [...db.shipCargoContainer.by_ship.filter(shipId)].flatMap(
+        ({ sizeClass }) => cargoContainerSpec(sizeClass)?.sizeClass ?? [],
       ),
-    }
-  );
+      REPAIRS,
+    ),
+  };
 }
 
 /** The player's ships at this station, for the counter of the yard: what each is worth to it, or why
@@ -193,9 +203,7 @@ export function ownYardOffers(ctx: ReadContext) {
             credits: ctx.db.shipIssue?.shipId.find(shipId)
               ? 0n
               : BigInt(its.ship.credits),
-            damaged:
-              !![...ctx.db.shipVoxelDamage.by_ship.filter(shipId)].length ||
-              !![...ctx.db.shipComponentDamage.by_ship.filter(shipId)].length,
+            damaged: its.damaged,
             crates: [...ctx.db.shipCargoContainer.by_ship.filter(shipId)]
               .length,
             refusal: saleProblem(ctx, actor, stationId, shipId) ?? "",
@@ -237,6 +245,33 @@ export function sellShipToYard(
   if (credits < expectedCredits) fail(SHOP_REFUSAL_TEXT["price-changed"]);
   if (credits < 1n) fail(SHOP_REFUSAL_TEXT["no-purse"]);
 
+  // Only plain, unbound parcels can be staged. Like rounds, they
+  // follow the seller to this station's exchange, exactly once.
+  for (const pile of [...db.salvageContainer.by_ship.filter(shipId)]) {
+    if (!pile.id.startsWith("floor:")) continue;
+    for (const item of [
+      ...db.inventoryItem.by_container.filter(pile.containerId),
+    ]) {
+      const quantity = item.quantity ?? 1;
+      const made =
+        db.inventoryItemPin.itemId.find(item.id)?.source ===
+        CRAFTED_ITEM_SOURCE;
+      keepFreight(
+        ctx,
+        actor,
+        stationId,
+        item.definitionId,
+        "common",
+        quantity,
+        Infinity,
+        made ? quantity : 0,
+        item.grade ?? 1,
+      );
+      removeItem(ctx, item.id);
+    }
+    db.salvageIntake.salvageId.delete(pile.id);
+    deleteEmptySalvageContainer(ctx, pile.id);
+  }
   const { goods, crafted } = ownGoodsOn(ctx, shipId, binding);
   keepFromShip(ctx, actor, stationId, goods, crafted);
 

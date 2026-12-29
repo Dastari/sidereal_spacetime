@@ -454,6 +454,7 @@ import OwnCharacterVitalsRow from "./own_character_vitals_table";
 import OwnCharacterWalletRow from "./own_character_wallet_table";
 import OwnCharactersRow from "./own_characters_table";
 import OwnChatRow from "./own_chat_table";
+import OwnChatLinksRow from "./own_chat_links_table";
 import OwnCombatRow from "./own_combat_table";
 import OwnCombatActionRow from "./own_combat_action_table";
 import OwnCombatImpactRow from "./own_combat_impact_table";
@@ -683,6 +684,7 @@ import VisibleStationPurseRow from "./visible_station_purse_table";
 import VisibleStationSectionsRow from "./visible_station_sections_table";
 import VisibleStationShopsRow from "./visible_station_shops_table";
 import VisibleStationsRow from "./visible_stations_table";
+import VisibleSurfaceDamageRow from "./visible_surface_damage_table";
 import VisibleTractorBeamLinksRow from "./visible_tractor_beam_links_table";
 import VisibleTradeNewsRow from "./visible_trade_news_table";
 import VisibleTransitGatesRow from "./visible_transit_gates_table";
@@ -1043,6 +1045,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnChatRow),
+  ownChatLinks: __table({
+    name: 'own_chat_links',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnChatLinksRow),
   ownCombat: __table({
     name: 'own_combat',
     indexes: [
@@ -2646,6 +2655,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleStationsRow),
+  visibleSurfaceDamage: __table({
+    name: 'visible_surface_damage',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleSurfaceDamageRow),
   visibleTractorBeamLinks: __table({
     name: 'visible_tractor_beam_links',
     indexes: [

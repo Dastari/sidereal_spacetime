@@ -1,3 +1,4 @@
+import { clearSurfaceDamage } from "./surface-damage";
 import { layoutOf } from "./factory-floor-space";
 import { walksOf } from "@sidereal/sim/factory-overhead";
 import type { StationRect } from "@sidereal/content/station-plan";
@@ -473,6 +474,7 @@ export function refitInstance(
     spawnX: plan.spawn.positionM[0],
     spawnY: plan.spawn.positionM[1],
   };
+  clearSurfaceDamage(ctx.db, instance.id);
   saveInstance(ctx, nextInstance);
   if (ctx.db.shipSystemsState?.shipId.find(instance.id))
     markShipSystemsDirty(ctx, instance.id, "refit");

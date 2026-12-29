@@ -308,6 +308,20 @@ export function resolveShipLocalCargoPlacement(
 
   const instance = ctx.db.constructionInstance?.id.find(args.shipId);
   if (instance && deck) {
+    // A stopped transfer leaves a real parcel here until collected by hand.
+    for (const row of ctx.db.salvageContainer?.by_ship?.filter(args.shipId) ??
+      []) {
+      if (row.deckId !== deck.id || !row.id.startsWith("floor:")) continue;
+      const xs = projected.polygonM.map(([x]) => x - row.x),
+        ys = projected.polygonM.map(([, y]) => y - row.y);
+      if (
+        Math.min(...xs) < 0.5 &&
+        Math.max(...xs) > -0.5 &&
+        Math.min(...ys) < 0.5 &&
+        Math.max(...ys) > -0.5
+      )
+        fail("Move the loose freight off this part of the deck first.");
+    }
     for (const line of ctx.db.factoryLine?.by_instance.filter(instance.id) ??
       []) {
       if (line.deckId !== args.deckId) continue;

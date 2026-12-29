@@ -109,7 +109,7 @@ export const shipRailCharge = table(
   },
 );
 
-// One-shot local laser buffer. Device identity prevents a refit inheriting charge.
+// One-shot buffer for lasers, railguns and plasma. Device identity prevents a refit inheriting charge.
 export const shipWeaponCharge = table(
   { name: "ship_weapon_charge" },
   {

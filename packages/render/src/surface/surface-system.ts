@@ -6,7 +6,7 @@ import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { Scene } from "@babylonjs/core/scene";
 import { surfacesWanted } from "./open-surfaces";
 import { afterStudioPrefilter } from "../studio-prefilter";
-import { loadRelief, RELIEF_WAIT } from "./relief-file";
+import { loadRelief } from "./relief-file";
 import {
   SURFACE_TIERS,
   surfaceMaterial,
@@ -16,7 +16,7 @@ import {
 
 export { surfacesWanted } from "./open-surfaces";
 
-const systems = new WeakMap<Scene, Promise<SurfaceSystem | undefined>>();
+const systems = new WeakMap<Scene, SurfaceSystem>();
 export type SurfaceSystem = ReturnType<typeof build>;
 
 /** How long a closed world may stay for the light tables of its materials, in milliseconds. */
@@ -34,11 +34,31 @@ function whenLit(scene: Scene, then: () => void) {
   afterStudioPrefilter(scene, look);
 }
 
-function build(scene: Scene, store: SurfaceStore, tier: SurfaceTier) {
+function build(scene: Scene, tier: SurfaceTier, load: typeof loadRelief) {
+  const { relief, fine } = SURFACE_TIERS[tier],
+    store = new SurfaceStore(scene, relief),
+    stop = new AbortController();
   let shared: ReturnType<typeof surfaceMaterial> | undefined,
     closed = false,
-    leaving = false;
-  const free = () => {
+    leaving = false,
+    asked = false;
+  /** The relief comes when it comes: nobody waits for it. */
+  const sharpen = () => {
+      if (asked || closed) return;
+      asked = true;
+      load(relief, stop.signal).then(
+        (picture) => {
+          if (!closed) store.fill(picture);
+        },
+        (error) => {
+          if (closed) return;
+          console.warn("The surfaces stay without their fine relief", error);
+          // The next ship asks again.
+          asked = false;
+        },
+      );
+    },
+    free = () => {
       shared?.dispose();
       store.dispose();
     },
@@ -46,6 +66,7 @@ function build(scene: Scene, store: SurfaceStore, tier: SurfaceTier) {
     dispose = () => {
       if (closed) return;
       closed = true;
+      stop.abort(Error("The world is closed"));
       systems.delete(scene);
       whenLit(scene, free);
     },
@@ -59,8 +80,14 @@ function build(scene: Scene, store: SurfaceStore, tier: SurfaceTier) {
     });
   };
   scene.onDisposeObservable.addOnce(dispose);
+  // Without fine relief its file holds only the marks of use, and clean ships have none.
+  if (!fine) store.onUsed = sharpen;
   return {
     store,
+    /** For each ship that opens: a file that did not come is asked for again. */
+    open: () => {
+      if (fine || store.isUsed) sharpen();
+    },
     /** A copy with lamps of its own. Whoever asks for it lets go of it. */
     make: (skin?: (material: PBRMaterial) => unknown) =>
       surfaceMaterial(
@@ -78,49 +105,26 @@ function build(scene: Scene, store: SurfaceStore, tier: SurfaceTier) {
 }
 
 /**
- * Nothing when it is switched off, when its file does not arrive in time or is a wrong one, when this machine cannot
- * hold it, or when the world is closed meanwhile: then the materials of today stay. It never fails and never waits
- * longer than `wait`, for a loading screen stands before it.
+ * Nothing when it is switched off or when this machine cannot hold its pictures: then the materials of today stay. It
+ * waits for no file, for a loading screen stands before it. Until the relief is there each surface has the mean of it.
  */
 export function surfaceSystem(
   scene: Scene,
   tier: SurfaceTier = "high",
   load = loadRelief,
   wanted = surfacesWanted(),
-  wait = RELIEF_WAIT,
-): Promise<SurfaceSystem | undefined> {
-  if (!wanted || scene.isDisposed) return Promise.resolve(undefined);
+): SurfaceSystem | undefined {
+  if (!wanted || scene.isDisposed) return undefined;
   let system = systems.get(scene);
   if (!system) {
-    const stop = new AbortController(),
-      late = setTimeout(
-        () => stop.abort(Error("The relief picture takes too long")),
-        wait,
-      ),
-      leaving = scene.onDisposeObservable.addOnce(() =>
-        stop.abort(Error("The world is closed")),
-      );
-    system = new Promise<Awaited<ReturnType<typeof loadRelief>>>(
-      (done, failed) => {
-        // Whatever the loader does with it, nobody waits longer.
-        stop.signal.addEventListener("abort", () => failed(stop.signal.reason));
-        load(SURFACE_TIERS[tier].relief, stop.signal).then(done, failed);
-      },
-    )
-      .then(({ layers, size }) => {
-        if (scene.isDisposed) throw Error("The world is closed");
-        return build(scene, new SurfaceStore(scene, layers, size), tier);
-      })
-      .catch((error) => {
-        if (!scene.isDisposed)
-          console.warn("The materials of today stay", error);
-        return undefined;
-      })
-      .finally(() => {
-        clearTimeout(late);
-        leaving.remove();
-      });
+    try {
+      system = build(scene, tier, load);
+    } catch (error) {
+      console.warn("The materials of today stay", error);
+      return undefined;
+    }
     systems.set(scene, system);
   }
+  system.open();
   return system;
 }

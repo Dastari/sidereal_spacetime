@@ -6,6 +6,20 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 
+/** Lamps of sensors, engines, guns, shields, instruments and stores follow the state of their own machine. */
+export const drivesItsLamps = ({ metadata }: AbstractMesh) =>
+  !!(
+    metadata?.sensorLamp ||
+    metadata?.driveSource ||
+    metadata?.gunLamp ||
+    metadata?.shieldLamp ||
+    metadata?.instrumentLamp ||
+    metadata?.chargeLamp
+  );
+/** The other lamps and screens: they go out with the part they stand on. */
+export const restsWithPart = (mesh: AbstractMesh) =>
+  !drivesItsLamps(mesh) &&
+  /^(emit_[abcgw]|scr_|SR_tex_bridge_scr)/.test(mesh.material?.name ?? "");
 type Range = { object: string; indexStart: number; indexCount: number };
 interface Lamp {
   mesh: Mesh;

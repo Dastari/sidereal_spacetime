@@ -20,6 +20,7 @@ import { SENSOR_PING } from "@sidereal/content/economy-private";
 import { remembers } from "./ship-place";
 import {
   orderOf,
+  isPulseSlot,
   burnerOf,
   ensureRunId,
   sameRow,
@@ -260,7 +261,7 @@ const chargeSteps = (energyJ: number, capacityJ: number, steps: number) =>
     : (Math.max(1, Math.round((energyJ / capacityJ) * steps)) / steps) *
       capacityJ;
 /** What the cards, the lamps on the batteries and the helm show of a ship's stores. `now` writes a
- * change at once; otherwise it waits for the ship's own tick of the second. */
+ * change at once; otherwise it waits for the ship's own tick, twice a second for a capacitor bank. */
 export function savePowerMeter(
   db: object,
   shipId: string,
@@ -279,11 +280,17 @@ export function savePowerMeter(
     RunningDb;
   if (!shipPowerMeter || !shipRunningOrder) return;
   const id = ensureRunId(db as RunningDb, shipId);
-  if (
-    !now &&
-    !stepStarts(tick * STEP_MICROS, 1_000_000n, BigInt(id % 20) * STEP_MICROS)
-  )
-    return;
+  if (!now) {
+    const period = stores.some((s) => s.reserve) ? 10 : 20;
+    if (
+      !stepStarts(
+        tick * STEP_MICROS,
+        BigInt(period) * STEP_MICROS,
+        BigInt(id % period) * STEP_MICROS,
+      )
+    )
+      return;
+  }
   const signal = measure(),
     totalJ = fourDigits(grid.energyJ),
     generationW = fourDigits(grid.generationW),
@@ -343,10 +350,11 @@ export function shownPower(db: ReadDb, shipId: string) {
   if (!remembers(db)) return undefined;
   const order = orderOf(db, shipId),
     row = order?.runId ? db.shipPowerMeter?.id.find(order.runId) : undefined;
-  if (!order || !row || row.energyJ.length !== order.stores.length)
-    return undefined;
+  if (!order || !row) return undefined;
+  const stores = order.stores.filter((id) => !isPulseSlot(id));
+  if (row.energyJ.length !== stores.length) return undefined;
   return new Map(
-    order.stores.map((id, i) => [
+    stores.map((id, i) => [
       id,
       { energyJ: row.energyJ[i]!, flowW: row.flowW[i] ?? 0 },
     ]),

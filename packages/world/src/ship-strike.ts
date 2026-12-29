@@ -1,3 +1,4 @@
+import { hullHit } from "./surface-damage";
 import { ignitePart } from "./ship-fire";
 import { shipIdentifies } from "./space-witness";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
@@ -221,6 +222,15 @@ export function applyShipStrike(
     !selected && physical > 0 && !isOwnStation(ctx.db, victimId)
       ? strikeHull(ctx, victimId, other, point, physical, outward, !!aim)
       : undefined;
+  if (physical > 0 && !isOwnStation(ctx.db, victimId))
+    hullHit(
+      ctx,
+      victimId,
+      point,
+      kind,
+      outward,
+      aim && onHull ? hullSurfaceAt(other.eva, point) : undefined,
+    );
   const penetration = structure?.penetration ?? physical;
   const cause = {
     causationId,

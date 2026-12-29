@@ -207,8 +207,12 @@ test("the fire key lights the ship up and shoots only after the warning", () => 
   t.fly(20, 0);
   expect(t.fire()).toBe("Weapons are cold");
   t.fly(RUNNING_DARK.coldS * 20, 0);
+  // The cold lock is over, but the first pulse was interrupted by running dark.
+  expect(t.fire()).toBe("Rail charging");
+  expect(shots()).toBeUndefined();
+  t.fly(200, 0);
   expect(t.fire()).toBe("");
-  expect(shots()).toBeDefined();
+  expect(shots()).toMatchObject({ active: true });
 }, 120_000);
 
 test("Run Cold fills the store at half the speed, and mastered it has the guns ready at once", () => {

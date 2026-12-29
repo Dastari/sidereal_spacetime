@@ -1,5 +1,9 @@
+import { dropIntake } from "./salvage-intake";
 import { atShipConsole, mayAboard } from "./ship-crew-access";
 import { consumeInputControl } from "./input-control";
+import { economyFactors } from "@sidereal/content/economy-factors";
+import { PULSE_FALLBACK, PULSE_UNBANKED } from "@sidereal/content/pulse-power";
+import { devicesOf, pendingPulses } from "./ship-running";
 import { prefabPowerReady } from "./ship-power";
 import { noteShot, shotOf } from "./ship-shots-told";
 import { powerSignal } from "./shown-figures";
@@ -846,7 +850,34 @@ export function resolve(
   const charge = shot.energyPerShotJ
     ? ctx.db.shipWeaponCharge.key.find(key)
     : undefined;
-  if (shot.energyPerShotJ > (charge?.energyJ ?? 0)) return "Laser charging";
+  // A rail may wind up during the last part of the refill. Only release spends the pulse.
+  const filling =
+    lead && charge && !charge.energyJ
+      ? pendingPulses(ctx.db, shipId)?.get(charge.deviceId)
+      : 0;
+  const missing = shot.energyPerShotJ - (filling || charge?.energyJ || 0);
+  if (lead && missing > 0) {
+    const normal =
+      (component.power.activeKw - component.power.idleKw) * shot.chargeMs;
+    const maximum = normal * (over === "fast" ? ABILITY_RULES.overRate : 1);
+    if (missing > maximum) return "Rail charging";
+    // Don't announce a wind-up that an empty bank cannot finish. Check the
+    // installed stores only in the interval when the bank can make a difference.
+    const banks = devicesOf(ctx.db, shipId).filter((d) =>
+      d.definition.includes("/capacitor."),
+    );
+    const rate =
+      (banks.length ? PULSE_FALLBACK : PULSE_UNBANKED).read(economyFactors()) /
+      100;
+    const stored = banks.reduce((n, d) => n + d.energyJ, 0);
+    if (missing > Math.max(normal * rate, stored)) return "Rail charging";
+  }
+  if (!lead && missing > 0)
+    return chargeMicros
+      ? "Rail charging"
+      : component.kind === "plasma-turret"
+        ? "Plasma charging"
+        : "Laser charging";
   const previous = ctx.db.shipMountTrace.key.find(key);
   if (
     previous &&
@@ -1015,6 +1046,7 @@ export function resolve(
       });
     }
   } else if (droneHit) {
+    dropIntake(ctx, droneHit.salvageId);
     ctx.db.shipSalvageDrone.salvageId.delete(droneHit.salvageId);
     const id = ctx.newUuidV4().toString();
     ownOrdnance(ctx, id, shipId);

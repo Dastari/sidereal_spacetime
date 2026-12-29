@@ -24,7 +24,7 @@ const nameOf = (theme: ScreenTheme) =>
 const said = (): PlayerLine[] =>
   (
     [
-      ["say", "Aisha", "The lift is free again.", false],
+      ["say", "Aisha", "Try Brace.", false],
       ["radio", "Milo", "Two ore haulers left the belt.", false],
       ["ship", "You", "Fuel is in, we can go.", true],
       ["whisper", "Aisha", "Wait for me at berth 2.", false],
@@ -32,6 +32,8 @@ const said = (): PlayerLine[] =>
     ] as const
   ).map(([channel, name, body, own], i) => ({
     ...{ id: `line-${i}`, channel, name, body, own, speaker: "" },
+    links:
+      i === 0 ? [{ kind: "skill", id: "brace", start: 4, end: 9 }] : undefined,
     sentMicros: BigInt(1.76e15 + i * 6e7),
   }));
 

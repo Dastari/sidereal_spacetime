@@ -48,6 +48,7 @@ export const PATCH_KIT_DEFINITION_ID = "patch-kit";
 export interface ConsumePatchKitsArgs {
   actor: Pick<CharacterRow, "id" | "owner" | "shipId">;
   count: number;
+  material?: "glass";
   reason: string;
   causationId: string;
   /** Ship context for repair bay stock & ship crates (defaults to actor.shipId when not on a station deck). */
@@ -92,13 +93,17 @@ function isCarriedByActor(ctx: Context, actorId: string, item: ItemRow) {
   return isCarriedContainer(ctx, actorId, item.containerId);
 }
 
-function carriedPatchKits(ctx: Context, actorId: string): ItemRow[] {
+function carriedPatchKits(
+  ctx: Context,
+  actorId: string,
+  material: string,
+): ItemRow[] {
   if (!ctx.db.inventoryItem) return [];
   if (ctx.db.inventoryItem.by_character) {
     return [...ctx.db.inventoryItem.by_character.filter(actorId)]
       .filter(
         (item) =>
-          item.definitionId === PATCH_KIT_DEFINITION_ID &&
+          item.definitionId === material &&
           isCarriedByActor(ctx, actorId, item) &&
           !isTestCopy(ctx, item.id),
       )
@@ -123,7 +128,7 @@ function carriedPatchKits(ctx: Context, actorId: string): ItemRow[] {
       continue;
     for (const item of ctx.db.inventoryItem.by_container.filter(container.id)) {
       if (
-        item.definitionId === PATCH_KIT_DEFINITION_ID &&
+        item.definitionId === material &&
         item.characterId === actorId &&
         !item.equipmentSlot &&
         !isTestCopy(ctx, item.id)
@@ -241,7 +246,7 @@ function accessibleCrates(
     const kits = itemsInContainer(ctx, containerId)
       .filter(
         (item) =>
-          item.definitionId === PATCH_KIT_DEFINITION_ID &&
+          item.definitionId === (args.material ?? PATCH_KIT_DEFINITION_ID) &&
           !item.equipmentSlot &&
           !isTestCopy(ctx, item.id),
       )
@@ -324,11 +329,17 @@ export function consumePatchKits(
   const cause = { causationId, actorId: actor.id };
 
   // 1. Carried bag / pockets (smallest stack first so cells free cleanly).
-  const bagItems = carriedPatchKits(ctx, actor.id);
+  const bagItems = carriedPatchKits(
+    ctx,
+    actor.id,
+    args.material ?? PATCH_KIT_DEFINITION_ID,
+  );
   const bagTotal = bagItems.reduce((sum, i) => sum + (i.quantity ?? 1), 0);
 
   // 2. Ship repair bay stock.
-  const stockSources = accessibleRepairBayStock(ctx, args, now);
+  const stockSources = args.material
+    ? []
+    : accessibleRepairBayStock(ctx, args, now);
   const stockTotal = stockSources.reduce((sum, s) => sum + s.available, 0);
 
   // 3. Accessible crates.
@@ -340,6 +351,8 @@ export function consumePatchKits(
 
   const totalAvailable = bagTotal + stockTotal + crateTotal;
   if (totalAvailable < count) {
+    if (args.material)
+      throw new SenderError(`Need ${count} glass to replace this pane`);
     const shipId = args.shipId ?? actor.shipId;
     const elsewhere =
       ctx.db.shipCargoContainer?.by_ship &&
