@@ -13,6 +13,16 @@ export const fullGlowBlurScenes = new WeakSet<Scene>();
 export class ShipGlowLayer extends GlowLayer {
   constructor(scene: Scene, options: Partial<IGlowLayerOptions>) {
     super("prefab-ship-glow", scene, options);
+    // In render-once mode Babylon checks every submesh in the list and
+    // again in the draw. Our single-submesh proxies use the stock mask
+    // shader, which retries a missing effect by resetting the refresh counter.
+    // Keep the full test for prewarming and other owners.
+    const check = this.mainTexture.customIsReadyFunction!;
+    this.mainTexture.customIsReadyFunction = (mesh, rate, warm) =>
+      (!warm &&
+        mesh.metadata?.glowOccluder === true &&
+        mesh.subMeshes?.length === 1) ||
+      check(mesh, rate, warm);
     const engine = scene.getEngine();
     let left = 1,
       right = 0;
