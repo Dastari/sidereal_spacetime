@@ -306,6 +306,245 @@ function counted(
 /** Sounds are left out: nobody waits for them. */
 export const isGameFile = (path: string) =>
   /^\/(?:assets|reviewed-planets|reviewed-stars)\//.test(path);
+/** Runtime files whose bytes are reused across the character stage and the world.
+ * Program bundles (.js/.css/.map) are left to the browser's module/HTTP cache. */
+export const isCacheableGameFile = (path: string) =>
+  isGameFile(path) && !/\.(?:js|mjs|css|map)$/i.test(path);
+export const isSoundFile = (path: string) => /^\/(?:audio|music)\//.test(path);
+
+export interface CachedAsset {
+  readonly bytes: Uint8Array;
+  readonly contentType: string;
+  readonly status: number;
+  readonly statusText: string;
+  text?: string;
+}
+
+const DEFAULT_CACHE_BYTES = 64 * 1024 * 1024;
+const SOUND_CACHE_BYTES = 32 * 1024 * 1024;
+
+function abortError(reason?: unknown) {
+  if (reason !== undefined) return reason;
+  return typeof DOMException !== "undefined"
+    ? new DOMException("Aborted", "AbortError")
+    : new Error("Aborted");
+}
+
+function decodeText(asset: CachedAsset) {
+  return (asset.text ??= new TextDecoder().decode(asset.bytes));
+}
+
+function hasHeader(headers: HeadersInit | undefined, name: string): boolean {
+  if (!headers) return false;
+  const target = name.toLowerCase();
+  if (headers instanceof Headers) return headers.has(target);
+  if (Array.isArray(headers))
+    return headers.some(([k]) => k.toLowerCase() === target);
+  return Object.keys(headers).some((k) => k.toLowerCase() === target);
+}
+
+/**
+ * Bounded in-memory byte cache with in-flight request deduplication.
+ * Shared across `fetchAhead`, `window.fetch`, and Babylon's `XMLHttpRequest`
+ * so the character stage and the world fetch and decode shared files once.
+ */
+export function createAssetByteCache(maxBytes = DEFAULT_CACHE_BYTES) {
+  const entries = new Map<string, CachedAsset>();
+  const inFlight = new Map<
+    string,
+    {
+      promise: Promise<CachedAsset>;
+      waiters: number;
+      abort: AbortController;
+    }
+  >();
+  let totalBytes = 0;
+  const maxEntryBytes = Math.floor(maxBytes / 4);
+
+  const touch = (key: string, asset: CachedAsset) => {
+    entries.delete(key);
+    entries.set(key, asset);
+  };
+  const store = (key: string, asset: CachedAsset) => {
+    const size = asset.bytes.byteLength;
+    if (asset.status < 200 || asset.status >= 300 || size > maxEntryBytes)
+      return;
+    const prev = entries.get(key);
+    if (prev) {
+      totalBytes -= prev.bytes.byteLength;
+      entries.delete(key);
+    }
+    while (totalBytes + size > maxBytes && entries.size > 0) {
+      const oldest = entries.keys().next().value!;
+      totalBytes -= entries.get(oldest)!.bytes.byteLength;
+      entries.delete(oldest);
+    }
+    entries.set(key, asset);
+    totalBytes += size;
+  };
+
+  return {
+    get(key: string): CachedAsset | undefined {
+      const hit = entries.get(key);
+      if (hit) touch(key, hit);
+      return hit;
+    },
+    get bytes() {
+      return totalBytes;
+    },
+    get size() {
+      return entries.size;
+    },
+    clear() {
+      entries.clear();
+      totalBytes = 0;
+    },
+    load(
+      key: string,
+      fetcher: (signal: AbortSignal) => Promise<CachedAsset>,
+      signal?: AbortSignal | null,
+    ): Promise<CachedAsset> {
+      if (signal?.aborted) return Promise.reject(abortError(signal.reason));
+      const hit = entries.get(key);
+      if (hit) {
+        touch(key, hit);
+        return Promise.resolve(hit);
+      }
+      let pending = inFlight.get(key);
+      if (!pending) {
+        const abort = new AbortController();
+        const entry = {
+          waiters: 0,
+          abort,
+          promise: fetcher(abort.signal).then(
+            (asset) => {
+              if (inFlight.get(key) === entry) inFlight.delete(key);
+              store(key, asset);
+              return asset;
+            },
+            (error) => {
+              if (inFlight.get(key) === entry) inFlight.delete(key);
+              throw error;
+            },
+          ),
+        };
+        inFlight.set(key, entry);
+        pending = entry;
+      }
+      pending.waiters++;
+      const current = pending;
+      if (!signal) {
+        return current.promise.finally(() => {
+          current.waiters = Math.max(0, current.waiters - 1);
+        });
+      }
+      return new Promise<CachedAsset>((resolve, reject) => {
+        let settled = false;
+        const release = () => {
+          signal.removeEventListener("abort", onAbort);
+          current.waiters = Math.max(0, current.waiters - 1);
+        };
+        const onAbort = () => {
+          if (settled) return;
+          settled = true;
+          release();
+          if (current.waiters === 0 && inFlight.get(key) === current) {
+            inFlight.delete(key);
+            current.abort.abort(signal.reason);
+          }
+          reject(abortError(signal.reason));
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
+        current.promise.then(
+          (asset) => {
+            if (settled) return;
+            settled = true;
+            release();
+            resolve(asset);
+          },
+          (error) => {
+            if (settled) return;
+            settled = true;
+            release();
+            reject(error);
+          },
+        );
+      });
+    },
+  };
+}
+
+export function responseFromAsset(asset: CachedAsset): Response {
+  const headers = asset.contentType
+    ? { "content-type": asset.contentType }
+    : undefined;
+  const copyBuffer = () => {
+    const copy = new Uint8Array(asset.bytes.byteLength);
+    copy.set(asset.bytes);
+    return copy.buffer;
+  };
+  const response =
+    typeof Response !== "undefined"
+      ? new Response(asset.bytes.slice(), {
+          status: asset.status,
+          statusText: asset.statusText,
+          headers,
+        })
+      : ({
+          ok: asset.status >= 200 && asset.status < 300,
+          status: asset.status,
+          statusText: asset.statusText,
+          headers: {
+            get: (name: string) =>
+              name.toLowerCase() === "content-type"
+                ? asset.contentType || null
+                : null,
+          },
+        } as unknown as Response);
+  const text = async () => decodeText(asset);
+  return Object.assign(response, {
+    arrayBuffer: async () => copyBuffer(),
+    blob: async () =>
+      new Blob([copyBuffer()], { type: asset.contentType || "" }),
+    text,
+    json: async () => JSON.parse(decodeText(asset)) as unknown,
+  });
+}
+
+async function readStreamedBytes(
+  url: string,
+  response: Response,
+  countProgress: boolean,
+): Promise<Uint8Array> {
+  if (!response.body || !countProgress)
+    return new Uint8Array(await response.arrayBuffer());
+  const reader = response.body.getReader(),
+    parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    downloads.progress(url, (size += value.length));
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    all.set(part, at);
+    at += part.length;
+  }
+  return all;
+}
+
+const gameAssetCache = createAssetByteCache(DEFAULT_CACHE_BYTES);
+const soundAssetCache = createAssetByteCache(SOUND_CACHE_BYTES);
+
+/** Clears the in-memory asset and sound byte caches (used by tests). */
+export function clearAssetCache() {
+  gameAssetCache.clear();
+  soundAssetCache.clear();
+}
+
 let installed = false;
 /** Puts every file the page loads through `downloads`. Once, before the first one. */
 export function installAssetDownloads() {
@@ -315,13 +554,95 @@ export function installAssetDownloads() {
   globalThis.siderealPart = (part) =>
     untilItArrives(`part ${parts++}`, part, partLost);
   const load = window.fetch.bind(window);
+
+  const fetchGameAsset = async (
+    url: string,
+    init: RequestInit | undefined,
+    signal: AbortSignal,
+  ): Promise<CachedAsset> => {
+    const ask = async () => {
+      const response = await load(url, { ...init, signal });
+      if (isPassing(response.status)) throw new NotNow(response);
+      return response;
+    };
+    downloads.begin(url);
+    try {
+      const asset = await untilItArrives(
+        url,
+        async () => {
+          const response = await ask();
+          const bytes = await readStreamedBytes(url, response, response.ok);
+          return {
+            bytes,
+            contentType: response.headers.get("content-type") ?? "",
+            status: response.status,
+            statusText: response.statusText,
+          };
+        },
+        lineBroke,
+        signal,
+      );
+      if (asset.status < 200 || asset.status >= 300) downloads.fail(url);
+      return asset;
+    } catch (error) {
+      if (signal.aborted) downloads.end(url);
+      else downloads.fail(url);
+      if (error instanceof NotNow) {
+        const bytes = new Uint8Array(
+          await error.response.arrayBuffer().catch(() => new ArrayBuffer(0)),
+        );
+        return {
+          bytes,
+          contentType: error.response.headers.get("content-type") ?? "",
+          status: error.response.status,
+          statusText: error.response.statusText,
+        };
+      }
+      throw error;
+    }
+  };
+
+  const fetchSoundAsset = async (
+    url: string,
+    init: RequestInit | undefined,
+    signal: AbortSignal,
+  ): Promise<CachedAsset> => {
+    const response = await load(url, { ...init, signal });
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    return {
+      bytes,
+      contentType: response.headers.get("content-type") ?? "",
+      status: response.status,
+      statusText: response.statusText,
+    };
+  };
+
   window.fetch = async (input, init) => {
-    if (
-      typeof input !== "string" ||
-      !isGameFile(input) ||
-      (init?.method ?? "GET") !== "GET"
-    )
-      return load(input, init);
+    const method = (init?.method ?? "GET").toUpperCase();
+    if (typeof input !== "string" || method !== "GET") return load(input, init);
+    const bypassCache =
+      init?.cache === "no-store" ||
+      init?.cache === "reload" ||
+      !!init?.body ||
+      hasHeader(init?.headers, "range");
+    if (isCacheableGameFile(input) && !bypassCache) {
+      const url = downloads.address(input);
+      const asset = await gameAssetCache.load(
+        url,
+        (signal) => fetchGameAsset(url, init, signal),
+        init?.signal,
+      );
+      return responseFromAsset(asset);
+    }
+    if (isSoundFile(input) && !bypassCache) {
+      const asset = await soundAssetCache.load(
+        input,
+        (signal) => fetchSoundAsset(input, init, signal),
+        init?.signal,
+      );
+      return responseFromAsset(asset);
+    }
+    if (!isGameFile(input)) return load(input, init);
     const url = downloads.address(input);
     const ask = async () => {
       const response = await load(url, init);
@@ -340,6 +661,170 @@ export function installAssetDownloads() {
       throw error;
     }
   };
+
+  // Share the same in-memory byte cache with Babylon's XMLHttpRequest loader
+  // (HDRCubeTexture, SceneLoader, FileTools) so files fetched once by the
+  // character stage or prefetch are never requested a second time by the world.
+  if (typeof XMLHttpRequest !== "undefined") {
+    interface XhrMeta {
+      method: string;
+      url: string;
+      async: boolean;
+      hasRange: boolean;
+      abort?: AbortController;
+    }
+    const meta = new WeakMap<XMLHttpRequest, XhrMeta>();
+    const proto = XMLHttpRequest.prototype;
+    const origOpen = proto.open;
+    const origSetHeader = proto.setRequestHeader;
+    const origSend = proto.send;
+    const origAbort = proto.abort;
+    proto.open = function (
+      this: XMLHttpRequest,
+      method: string,
+      url: string | URL,
+      async: boolean = true,
+      username?: string | null,
+      password?: string | null,
+    ) {
+      meta.set(this, {
+        method: method.toUpperCase(),
+        url: typeof url === "string" ? url : url.href,
+        async: async !== false,
+        hasRange: false,
+      });
+      return origOpen.call(
+        this,
+        method,
+        url as string,
+        async,
+        username ?? null,
+        password ?? null,
+      );
+    };
+    proto.setRequestHeader = function (
+      this: XMLHttpRequest,
+      name: string,
+      value: string,
+    ) {
+      const info = meta.get(this);
+      if (info && name.toLowerCase() === "range") info.hasRange = true;
+      return origSetHeader.call(this, name, value);
+    };
+    proto.abort = function (this: XMLHttpRequest) {
+      const info = meta.get(this);
+      if (info?.abort) {
+        info.abort.abort();
+        info.abort = undefined;
+        return;
+      }
+      return origAbort.call(this);
+    };
+    proto.send = function (
+      this: XMLHttpRequest,
+      body?: Document | XMLHttpRequestBodyInit | null,
+    ) {
+      const info = meta.get(this);
+      const responseType = this.responseType;
+      const supportedType =
+        responseType === "" ||
+        responseType === "text" ||
+        responseType === "arraybuffer" ||
+        responseType === "blob";
+      if (
+        !info ||
+        info.method !== "GET" ||
+        !info.async ||
+        body ||
+        info.hasRange ||
+        !supportedType
+      )
+        return origSend.call(this, body);
+      let sameOriginPath: string | undefined;
+      try {
+        const parsed = new URL(info.url, location.href);
+        if (parsed.origin === location.origin)
+          sameOriginPath = parsed.pathname + parsed.search;
+      } catch {
+        // Leave non-URL inputs to the native XHR.
+      }
+      if (
+        !sameOriginPath ||
+        !isCacheableGameFile(sameOriginPath.split("?")[0]!)
+      )
+        return origSend.call(this, body);
+      const resolvedUrl = downloads.address(sameOriginPath);
+      const ctrl = new AbortController();
+      info.abort = ctrl;
+      const xhr = this;
+      const setProp = (prop: string, value: unknown) => {
+        Object.defineProperty(xhr, prop, {
+          configurable: true,
+          get: () => value,
+        });
+      };
+      void gameAssetCache
+        .load(
+          resolvedUrl,
+          (signal) => fetchGameAsset(resolvedUrl, undefined, signal),
+          ctrl.signal,
+        )
+        .then(
+          (asset) => {
+            if (ctrl.signal.aborted) return;
+            info.abort = undefined;
+            const fullUrl = new URL(resolvedUrl, location.href).href;
+            const copy = new Uint8Array(asset.bytes.byteLength);
+            copy.set(asset.bytes);
+            const resp =
+              responseType === "arraybuffer"
+                ? copy.buffer
+                : responseType === "blob"
+                  ? new Blob([copy.buffer], { type: asset.contentType || "" })
+                  : decodeText(asset);
+            setProp("readyState", 4);
+            setProp("status", asset.status);
+            setProp("statusText", asset.statusText);
+            setProp("responseURL", fullUrl);
+            setProp("response", resp);
+            if (responseType === "" || responseType === "text")
+              setProp("responseText", resp);
+            xhr.getResponseHeader = (name: string) => {
+              const lower = name.toLowerCase();
+              if (lower === "content-type") return asset.contentType || null;
+              if (lower === "content-length")
+                return String(asset.bytes.byteLength);
+              return null;
+            };
+            xhr.dispatchEvent(new Event("readystatechange"));
+            xhr.dispatchEvent(
+              new ProgressEvent("load", {
+                loaded: asset.bytes.byteLength,
+                total: asset.bytes.byteLength,
+                lengthComputable: true,
+              }),
+            );
+            xhr.dispatchEvent(
+              new ProgressEvent("loadend", {
+                loaded: asset.bytes.byteLength,
+                total: asset.bytes.byteLength,
+                lengthComputable: true,
+              }),
+            );
+          },
+          () => {
+            info.abort = undefined;
+            setProp("readyState", 4);
+            setProp("status", 0);
+            xhr.dispatchEvent(new Event("readystatechange"));
+            xhr.dispatchEvent(
+              new ProgressEvent(ctrl.signal.aborted ? "abort" : "error"),
+            );
+            xhr.dispatchEvent(new ProgressEvent("loadend"));
+          },
+        );
+    };
+  }
   if (typeof PerformanceObserver === "undefined") return;
   new PerformanceObserver((entries) => {
     for (const entry of entries.getEntries() as PerformanceResourceTiming[]) {
