@@ -69,6 +69,7 @@ import {
 import { transformPoint } from "@sidereal/content/ship-layout";
 import { operation, receipt, requireGrant } from "./construction";
 import { logicOpeningStates } from "./ship-logic";
+import { shipPlan } from "./ship-parts-kept";
 import { touchShipAtmosphere } from "./airlock-field";
 import { wakeShipAir } from "./ship-rest";
 import { recordDoorChange } from "./lifecycle";
@@ -80,7 +81,7 @@ const REVIEW_DURATION_SECONDS = 1,
   MAX_MOVING_DOORS = 256;
 // Walking and nearby interactions use the same immutable plan. Keep its
 // decoded origin with the static collision mesh, never the live door or cargo state.
-const baseCache = deckGeometryCache<{
+type BaseCacheEntry = {
   source: string;
   base: CompiledDeckCollision;
   origin?: readonly [number, number];
@@ -92,7 +93,10 @@ const baseCache = deckGeometryCache<{
   };
   /** What is solid with the doors, crates and machines of `now`, as it was last asked for. */
   solid?: { now: string; frame: DeckCollisionFrame };
-}>((row) => row.source.length);
+};
+const baseCache = deckGeometryCache<BaseCacheEntry>(
+  (row) => row.source.length,
+);
 /** Drop cached deck collision (tests: fixtures mint the same instance ids for different ships). */
 export function clearConstructionCollisionCache() {
   baseCache.clear();
@@ -349,23 +353,57 @@ export function constructionCollision(
     };
     if (!previewFurnishings) baseCache.set(key, cached);
   }
+  return resolveCollisionFromBase(ctx, instance.id, deckId, cached);
+}
+
+/** Active-ship fast path: look up `baseCache` via the short `constructionFlightBinding`
+ * row before decoding the full 56 KB `constructionInstance` document (#616). */
+export function constructionCollisionForShip(
+  ctx: Pick<ReadContext, "db">,
+  shipId: string,
+  deckId: string,
+): DeckCollisionFrame | undefined {
+  const flight = ctx.db.constructionFlightBinding?.shipId.find(shipId);
+  if (flight?.lifecycle === "active") {
+    const furnishing = furnishingState(ctx.db, shipId);
+    const key =
+      shipId +
+      ":" +
+      flight.instanceRevision +
+      ":" +
+      deckId +
+      ":" +
+      furnishing.revision;
+    const cached = baseCache.get(key);
+    if (cached) return resolveCollisionFromBase(ctx, shipId, deckId, cached);
+  }
+  const instance = shipPlan(ctx.db, shipId);
+  return instance ? constructionCollision(ctx, instance, deckId) : undefined;
+}
+
+function resolveCollisionFromBase(
+  ctx: Pick<ReadContext, "db">,
+  instanceId: string,
+  deckId: string,
+  cached: BaseCacheEntry,
+): DeckCollisionFrame {
   const { base, origin, prefab } = cached;
-  const drive = prefab && ctx.db.shipJumpDrive?.shipId.find(instance.id),
+  const drive = prefab && ctx.db.shipJumpDrive?.shipId.find(instanceId),
     tank = drive?.installed ? drive.tankSize : undefined,
-    crates = shipCratesOn(ctx, instance.id, deckId),
-    lines = factoryObstacles(ctx, instance.id, deckId);
+    crates = shipCratesOn(ctx, instanceId, deckId),
+    lines = factoryObstacles(ctx, instanceId, deckId);
   const doors = [...ctx.db.constructionDoor.by_deck.filter(deckId)].filter(
-    (d) => d.instanceId === instance.id,
+    (d) => d.instanceId === instanceId,
   );
   const native = new Set(doors.map((d) => d.id));
   // Prefab ships: doors actuated by ship logic (wiki Systems/Ship Logic) are walls while closed.
   const logic = logicOpeningStates(
     ctx.db,
-    instance.id,
+    instanceId,
     new Set(base.openings.map((o) => o.id).filter((id) => !native.has(id))),
   );
-  const broken = openGaps(ctx.db, instance.id, deckId);
-  const carriers = cargoCarriersOn(ctx, instance.id, deckId);
+  const broken = openGaps(ctx.db, instanceId, deckId);
+  const carriers = cargoCarriersOn(ctx, instanceId, deckId);
   // Crates on carriers are only in review ships: with them everything is worked out each time.
   const now = carriers.length
     ? ""

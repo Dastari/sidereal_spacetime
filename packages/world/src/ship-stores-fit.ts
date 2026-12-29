@@ -63,7 +63,10 @@ import {
   insertShipStock,
   type PlannedStockItem,
 } from "./ship-cargo-operator";
-import { placeKeptForBeam } from "./cargo-in-beam";
+import {
+  floorGoodsBlockedByPolygons,
+  placeKeptForBeam,
+} from "./cargo-in-beam";
 import { shipPrefabBinding } from "./ship-logic";
 import {
   archiveJson,
@@ -564,7 +567,22 @@ export function* crateCorners(
         for (const y of steps(rect[1]!, rect[3]! - height))
           for (const x of steps(rect[0]!, rect[2]! - width)) {
             if (
-              placeKeptForBeam(ctx.db, shipId, deckId, { x, y, width, height })
+              placeKeptForBeam(ctx.db, shipId, deckId, {
+                x,
+                y,
+                width,
+                height,
+              }) ||
+              floorGoodsBlockedByPolygons(ctx.db, shipId, deckId, [
+                projectCargoFootprintToShipLocal({
+                  x,
+                  y,
+                  width,
+                  height,
+                  quarterTurns,
+                  prefabOriginM: prefabOrigin(doc),
+                }).polygonM,
+              ])
             )
               continue;
             yield { stack, corner: [x, y] as const };

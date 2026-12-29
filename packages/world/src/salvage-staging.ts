@@ -15,7 +15,7 @@ import type { InnerDoor } from "@sidereal/sim/salvage-route";
 import type { P2 } from "@sidereal/sim/eva";
 import type world from "./index";
 import type { ShipPrefabBinding } from "./ship-logic";
-import { constructionCollision } from "./construction-doors";
+import { constructionCollisionForShip } from "./construction-doors";
 import { placeKeptForBeam } from "./cargo-in-beam";
 import { holdsBoundItem } from "./item-binding";
 import { numberSetting } from "./salvage-doorway";
@@ -80,23 +80,29 @@ export function looseParcel(ctx: Context, id: string) {
   );
 }
 
-function deckFrame(ctx: Context, shipId: string) {
-  const instance = ctx.db.constructionInstance.id.find(shipId);
+export function deckFrame(ctx: Context, shipId: string) {
   const deck = [...ctx.db.constructionDeck.by_instance.filter(shipId)].find(
     (d) => d.sourceDeckId === PREFAB_DECK_ID,
   );
-  if (instance && deck) return constructionCollision(ctx, instance, deck.id);
+  if (deck) return constructionCollisionForShip(ctx, shipId, deck.id);
 }
 
 // A raised load can pass above the cargo grid. Machinery and walls still
 // block it. Use the same deck snapshot as crew collision, including refits.
+// Cache per DeckCollisionFrame so bounding boxes and walk lattices stay warm.
 const fixed = ({ id }: { id: string }) => !id.startsWith("ship-cargo:");
+const raisedFrames = new WeakMap<DeckCollisionFrame, DeckCollisionFrame>();
 function aboveCargo(frame: DeckCollisionFrame) {
-  return {
-    ...frame,
-    obstacles: frame.obstacles.filter(fixed),
-    segments: frame.segments.filter(fixed),
-  };
+  let cached = raisedFrames.get(frame);
+  if (!cached) {
+    cached = {
+      ...frame,
+      obstacles: frame.obstacles.filter(fixed),
+      segments: frame.segments.filter(fixed),
+    };
+    raisedFrames.set(frame, cached);
+  }
+  return cached;
 }
 
 const parcelRadius = 0.25;
@@ -151,9 +157,82 @@ export function insidePath(
   from: P2,
   way: InnerDoor[],
   dest: P2,
+  knownFrame?: DeckCollisionFrame,
 ) {
-  const frame = deckFrame(ctx, shipId);
+  const frame = knownFrame ?? deckFrame(ctx, shipId);
   return frame && freightPath(aboveCargo(frame), from, way, dest);
+}
+
+type ChamberSpots = {
+  clear: readonly FloorPlace[];
+  anyEmpty: boolean;
+};
+const chamberSpotCache = new WeakMap<
+  DeckCollisionFrame,
+  Map<string, ChamberSpots>
+>();
+
+function staticChamberSpots(
+  frame: DeckCollisionFrame,
+  b: ShipPrefabBinding,
+  chamber: LogicChamber,
+): ChamberSpots {
+  let byRoom = chamberSpotCache.get(frame);
+  if (!byRoom) {
+    byRoom = new Map();
+    chamberSpotCache.set(frame, byRoom);
+  }
+  const existing = byRoom.get(chamber.room);
+  if (existing) return existing;
+  const { shipId } = b;
+  const { deckId } = frame;
+  const [ox, oy] = prefabOrigin(b.doc);
+  const grid = prefabCargoGrids(b.doc).find(
+    (g) => g.room === chamber.room,
+  )?.rect;
+  const [x0, y0, x1, y1] = grid
+    ? [oy - grid[3], grid[0] - ox, oy - grid[1], grid[2] - ox]
+    : chamber.bounds;
+  const all: P2[] = [];
+  for (let u = x0 + 0.5; u <= x1 - 0.5; u++)
+    for (let v = y0 + 0.5; v <= y1 - 0.5; v++) all.push([u, v]);
+  // A fitted drive can cover the whole grid. Look for a row alongside
+  // either end, still inside this chamber, one lattice unit off the casing.
+  const drive =
+    grid && frame.obstacles.find((o) => o.id === "jump-drive:drive");
+  if (drive) {
+    const ys = drive.vertices.map((p) => p[1]),
+      gap = 0.5 + 1 / 16;
+    for (const v of [Math.min(...ys) - gap, Math.max(...ys) + gap]) {
+      if (v - 0.5 < chamber.bounds[1] || v + 0.5 > chamber.bounds[3]) continue;
+      for (let u = x0 + 0.5; u <= x1 - 0.5; u++) all.push([u, v]);
+    }
+  }
+  const clear: FloorPlace[] = [];
+  for (const at of all) {
+    if (
+      b.logic?.doors.some((d) => inDoorway(d, at, 0.5)) ||
+      !canOccupyDeck(frame, { shipId, deckId, position: at }, 0.5)
+    )
+      continue;
+    const [u, v] = at;
+    clear.push({ at, x: v + ox - 0.5, y: oy - u - 0.5, deckId });
+  }
+  let anyEmpty = clear.length > 0;
+  if (!anyEmpty) {
+    const empty = aboveCargo(frame);
+    for (const at of all)
+      if (
+        !b.logic?.doors.some((d) => inDoorway(d, at, 0.5)) &&
+        canOccupyDeck(empty, { shipId, deckId, position: at }, 0.5)
+      ) {
+        anyEmpty = true;
+        break;
+      }
+  }
+  const result: ChamberSpots = { clear, anyEmpty };
+  byRoom.set(chamber.room, result);
+  return result;
 }
 
 /** A movable obstruction (undefined) can clear. If even the empty
@@ -163,69 +242,47 @@ export function floorPlace(
   b: ShipPrefabBinding,
   chamber: LogicChamber,
   check?: FloorPlace,
+  knownFrame?: DeckCollisionFrame,
 ): FloorPlace | null | undefined {
   const { shipId } = b,
     { db } = ctx;
-  const frame = deckFrame(ctx, shipId);
+  const frame = knownFrame ?? deckFrame(ctx, shipId);
   if (!frame) return;
   const { deckId } = frame;
-  const [ox, oy] = prefabOrigin(b.doc);
   const cargo = [...db.salvageContainer.by_ship.filter(shipId)].filter(
     (p) => p.deckId === deckId,
   );
   const crew = [...db.character.by_ship.filter(shipId)].filter(
     (c) => c.connected && !db.evaBody.characterId.find(c.id),
   );
-  const free = (at: P2) => {
-    const [u, v] = at,
-      x = v + ox - 0.5,
-      y = oy - u - 0.5;
+  const dynamicFree = (place: FloorPlace) => {
+    const [u, v] = place.at;
+    return (
+      !cargo.some((c) => Math.abs(c.x - u) < 1 && Math.abs(c.y - v) < 1) &&
+      !crew.some((c) => Math.hypot(c.localX - u, c.localY - v) < 0.8) &&
+      !placeKeptForBeam(
+        db,
+        shipId,
+        deckId,
+        { x: place.x, y: place.y, width: 1, height: 1 },
+        check,
+      )
+    );
+  };
+  if (check) {
+    if (check.deckId !== deckId) return undefined;
+    const [u, v] = check.at;
     if (
-      b.logic?.doors.some((d) => inDoorway(d, at, 0.5)) ||
-      cargo.some((c) => Math.abs(c.x - u) < 1 && Math.abs(c.y - v) < 1) ||
-      crew.some((c) => Math.hypot(c.localX - u, c.localY - v) < 0.8) ||
+      b.logic?.doors.some((d) => inDoorway(d, check.at, 0.5)) ||
       !canOccupyDeck(frame, { shipId, deckId, position: [u, v] }, 0.5) ||
-      placeKeptForBeam(db, shipId, deckId, { x, y, width: 1, height: 1 }, check)
-    )
-      return;
-    return { at, x, y, deckId };
-  };
-  if (check) return check.deckId === deckId ? free(check.at) : undefined;
-  const grid = prefabCargoGrids(b.doc).find(
-    (g) => g.room === chamber.room,
-  )?.rect;
-  const [x0, y0, x1, y1] = grid
-    ? [oy - grid[3], grid[0] - ox, oy - grid[1], grid[2] - ox]
-    : chamber.bounds;
-  const positions = function* () {
-    for (let u = x0 + 0.5; u <= x1 - 0.5; u++)
-      for (let v = y0 + 0.5; v <= y1 - 0.5; v++) {
-        yield [u, v] as P2;
-      }
-    // A fitted drive can cover the whole grid. Look for a row alongside
-    // either end, still inside this chamber, one lattice unit off the casing.
-    const drive =
-      grid && frame.obstacles.find((o) => o.id === "jump-drive:drive");
-    if (!drive) return;
-    const ys = drive.vertices.map((p) => p[1]),
-      gap = 0.5 + 1 / 16;
-    for (const v of [Math.min(...ys) - gap, Math.max(...ys) + gap]) {
-      if (v - 0.5 < chamber.bounds[1] || v + 0.5 > chamber.bounds[3]) continue;
-      for (let u = x0 + 0.5; u <= x1 - 0.5; u++) yield [u, v] as P2;
-    }
-  };
-  for (const at of positions()) {
-    const place = free(at);
-    if (place) return place;
-  }
-  // Ignore moveable cargo on this second pass, retaining the drive,
-  // tank, deck walls and other installed machinery.
-  const empty = aboveCargo(frame);
-  for (const at of positions())
-    if (
-      !b.logic?.doors.some((d) => inDoorway(d, at, 0.5)) &&
-      canOccupyDeck(empty, { shipId, deckId, position: at }, 0.5)
+      !dynamicFree(check)
     )
       return undefined;
-  return null;
+    return check;
+  }
+  const spots = staticChamberSpots(frame, b, chamber);
+  for (const place of spots.clear) {
+    if (dynamicFree(place)) return place;
+  }
+  return spots.anyEmpty ? undefined : null;
 }

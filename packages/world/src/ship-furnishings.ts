@@ -7,6 +7,10 @@ import {
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import { requireGame } from "./auth";
+import {
+  FLOOR_GOODS_WAITING,
+  floorGoodsBlockedOnFrame,
+} from "./cargo-in-beam";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import {
   furnishingState,
@@ -328,6 +332,11 @@ export function editShipFurnishing(
   if (crew.length > 128)
     fail("Furnishing edit crew validation budget exceeded");
   const newSockets = prefabCargoSockets(doc, 0, catalog, overrides);
+  if (
+    args.action !== "delete" &&
+    floorGoodsBlockedOnFrame(ctx.db, instance.id, visit.deckId, after)
+  )
+    fail(FLOOR_GOODS_WAITING);
   if (args.action !== "snap")
     qualify(() =>
       validateFurnishingPlacement(

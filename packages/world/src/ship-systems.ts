@@ -39,6 +39,7 @@ import { isShipCrew } from "./ship-crew-access";
 import { isDark } from "./ship-power-level";
 import { visibleShipIds, type SharedViewContext } from "./shared-world-views";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
+import { shipPrefabBinding } from "./ship-logic";
 import { recordLifecycleEvent } from "./lifecycle";
 import { persistedMountSlotsOf } from "./ship-mounts";
 import {
@@ -260,16 +261,14 @@ export function shipSystemsAvailabilityOf(
   const db = ctx.db;
   const row = db.shipSystemsState.shipId.find(shipId);
   if (!row || db.shipSystemsDirty.shipId.find(shipId)) return undefined;
-  const instance = db.constructionInstance.id.find(shipId);
-  if (!instance || instance.revision !== row.instanceRevision) return undefined;
+  const binding = shipPrefabBinding(db, shipId);
+  if (!binding || binding.revision !== row.instanceRevision) return undefined;
   const key = `${shipId}:${row.inputHash}:${mode}`;
   const cached = availability.get(key);
   if (cached) return cached;
-  const binding = prefabBindingOf(instance);
-  if (!binding) return undefined;
   const compiled = compilePrefabShipSystems(
     binding.doc,
-    binding.catalog,
+    binding.catalog.revision,
     conditionsOf(db, shipId),
     persistedTopologyOf(db, shipId),
   );

@@ -893,6 +893,50 @@ export function prefabWalkRoute(
 
 /** Route against a resolved deck, including fitted machinery. A server caller
  * can use a coarser lattice and limit the search to a short local detour. */
+type WalkLattice = {
+  x0: number;
+  y0: number;
+  nx: number;
+  ny: number;
+  /** 0 = unknown, 1 = blocked, 2 = free */
+  cells: Uint8Array;
+};
+const walkLattices = new WeakMap<DeckCollisionFrame, Map<string, WalkLattice>>();
+
+function walkLatticeFor(
+  frame: DeckCollisionFrame,
+  radiusM: number,
+  step: number,
+): WalkLattice {
+  let bySpec = walkLattices.get(frame);
+  if (!bySpec) {
+    bySpec = new Map();
+    walkLattices.set(frame, bySpec);
+  }
+  const key = `${radiusM}:${step}`;
+  let lattice = bySpec.get(key);
+  if (!lattice) {
+    let minX = Infinity,
+      maxX = -Infinity,
+      minY = Infinity,
+      maxY = -Infinity;
+    for (const poly of frame.floors)
+      for (const [x, y] of poly) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    const x0 = Math.floor(minX / step) * step;
+    const y0 = Math.floor(minY / step) * step;
+    const nx = Math.ceil((maxX - x0) / step) + 1;
+    const ny = Math.ceil((maxY - y0) / step) + 1;
+    lattice = { x0, y0, nx, ny, cells: new Uint8Array(nx * ny) };
+    bySpec.set(key, lattice);
+  }
+  return lattice;
+}
+
 export function walkRouteOnDeck(
   frame: DeckCollisionFrame,
   from: readonly [number, number],
@@ -925,24 +969,17 @@ export function walkRouteOnDeck(
   if (!canOccupyDeck(frame, loc(to), radiusM))
     throw Error("Route goal is not a standing position");
   if (clear(from, to)) return [[to[0], to[1]]];
-  const xs = frame.floors.flat().map((p) => p[0]);
-  const ys = frame.floors.flat().map((p) => p[1]);
-  const x0 = Math.floor(Math.min(...xs) / step) * step;
-  const y0 = Math.floor(Math.min(...ys) / step) * step;
-  const nx = Math.ceil((Math.max(...xs) - x0) / step) + 1;
-  const ny = Math.ceil((Math.max(...ys) - y0) / step) + 1;
+  const { x0, y0, nx, ny, cells } = walkLatticeFor(frame, radiusM, step);
   const at = (i: number): [number, number] => [
     x0 + (i % nx) * step,
     y0 + Math.floor(i / nx) * step,
   ];
-  const free = new Map<number, boolean>();
   const isFree = (i: number) => {
-    let f = free.get(i);
-    if (f === undefined) {
-      f = canOccupyDeck(frame, loc(at(i)), pad);
-      free.set(i, f);
-    }
-    return f;
+    const cached = cells[i];
+    if (cached) return cached === 2;
+    const ok = canOccupyDeck(frame, loc(at(i)), pad);
+    cells[i] = ok ? 2 : 1;
+    return ok;
   };
   const nearest = (p: readonly [number, number]) => {
     const cx = Math.round((p[0] - x0) / step);
