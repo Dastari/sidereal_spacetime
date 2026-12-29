@@ -232,6 +232,7 @@ export interface ExteriorWorkerRequest {
 }
 
 export type ExteriorWorkerMessage =
+  | { kind: "progress"; id: number }
   | { kind: "quickFar"; id: number; data: ExteriorQuickFarResult }
   | { kind: "near"; id: number; data: ExteriorNearResult }
   | { kind: "far"; id: number; data: ExteriorFarResult }
@@ -331,6 +332,7 @@ export function buildExteriorPackedCore(
     roofItems: readonly StationRoofItem[];
     farParts?: (sink: StationSink, plan: StationPlan) => void;
     onNear?: (near: ExteriorNearResult) => void;
+    onProgress?: () => void;
   },
 ): { near: ExteriorNearResult; far: ExteriorFarResult } {
   const { plan } = station;
@@ -705,6 +707,7 @@ export function buildExteriorPackedCore(
     }
   }
   for (const [row, part] of shells) {
+    options.onProgress?.();
     const pad = padWalls.get(row);
     if (pad) {
       const lamps = [...part.lamps, ...pad.full.lamps, ...scenery.lamps];
@@ -751,6 +754,7 @@ export function buildExteriorPackedCore(
       pushFar(packed);
     });
   }
+  options.onProgress?.();
   lit(scenery);
   if (scenery.triangles) {
     scenery.packPartsCompact(0, OUTSIDE_PART_M, true).forEach((packed, i) => {
@@ -831,8 +835,15 @@ export function buildExteriorPackedCore(
         lit(sink);
       },
     );
-    const farGeom = finishSteps(farGen);
+    let step = farGen.next();
+    while (!step.done) {
+      options.onProgress?.();
+      step = farGen.next();
+    }
+    const farGeom = step.value;
+    options.onProgress?.();
     far = farGeom?.packCompact(true);
+    options.onProgress?.();
     if (clonedApart.length > 1) joined = joinPackedMeshes(clonedApart, true);
   }
   return { near, far: { far, joined } };

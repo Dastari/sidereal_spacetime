@@ -12,8 +12,10 @@ import type {
   ExteriorWorkerRequest,
 } from "./exterior-build";
 
-/** Maximum time without any progress message for an active build before terminating the worker. */
-export const WORKER_STALL_TIMEOUT_MS = 10_000;
+/** Maximum silence without any progress or heartbeat message for an active build before terminating the worker. */
+export const WORKER_STALL_TIMEOUT_MS = 60_000;
+
+const isTabHidden = () => typeof document !== "undefined" && !!document.hidden;
 
 export interface ExteriorWorkerCallbacks {
   onQuickFar(data: ExteriorQuickFarResult): void;
@@ -26,7 +28,7 @@ export interface ExteriorWorkerCallbacks {
 export interface ExteriorWorkerClientOptions {
   /** Custom worker factory for tests. */
   createWorker?: () => Worker;
-  /** Milliseconds without progress before marking the worker broken and falling back. */
+  /** Milliseconds of silence without progress before marking the worker broken and falling back. */
   timeoutMs?: number;
 }
 
@@ -50,6 +52,7 @@ export function createExteriorWorkerClient(
   let broken = !options.createWorker && typeof Worker === "undefined";
   let nextId = 0;
   let disposed = false;
+  let hiddenAt: number | undefined;
   const active = new Map<number, ActiveBuild>();
 
   function clearTimer(entry: ActiveBuild) {
@@ -59,7 +62,33 @@ export function createExteriorWorkerClient(
     }
   }
 
+  function syncVisibility(nowMs = performance.now()): boolean {
+    if (isTabHidden()) {
+      if (active.size && hiddenAt === undefined) {
+        hiddenAt = nowMs;
+        for (const entry of active.values()) clearTimer(entry);
+      }
+      return true;
+    }
+    if (hiddenAt !== undefined) {
+      const pausedMs = Math.max(0, nowMs - hiddenAt);
+      hiddenAt = undefined;
+      for (const [id, entry] of active) {
+        entry.lastProgressMs += pausedMs;
+        armTimer(id, entry, nowMs, false);
+      }
+    }
+    return false;
+  }
+
+  const onVisibility = () => {
+    if (!disposed && !broken) syncVisibility();
+  };
+  if (typeof document !== "undefined")
+    document.addEventListener("visibilitychange", onVisibility);
+
   function failAll(reason: string) {
+    hiddenAt = undefined;
     const pending = [...active.values()];
     active.clear();
     for (const entry of pending) clearTimer(entry);
@@ -73,14 +102,52 @@ export function createExteriorWorkerClient(
     failAll(reason);
   }
 
-  function armTimer(id: number, entry: ActiveBuild) {
+  function armTimer(
+    id: number,
+    entry: ActiveBuild,
+    nowMs = performance.now(),
+    reset = true,
+  ) {
     clearTimer(entry);
-    entry.lastProgressMs = performance.now();
+    if (reset) entry.lastProgressMs = nowMs;
     if (timeoutMs <= 0 || !Number.isFinite(timeoutMs)) return;
+    if (isTabHidden()) {
+      hiddenAt ??= nowMs;
+      return;
+    }
+    const waitMs = Math.max(
+      1,
+      timeoutMs - Math.max(0, nowMs - entry.lastProgressMs),
+    );
     entry.timer = setTimeout(() => {
+      entry.timer = undefined;
       if (disposed || !active.has(id)) return;
-      failBroken("Station exterior worker timed out without progress");
-    }, timeoutMs);
+      checkStalls();
+    }, waitMs);
+  }
+
+  function touchAll(nowMs: number) {
+    for (const [id, entry] of active) armTimer(id, entry, nowMs, true);
+  }
+
+  function checkStalls(nowMs = performance.now()) {
+    if (
+      disposed ||
+      broken ||
+      !active.size ||
+      timeoutMs <= 0 ||
+      !Number.isFinite(timeoutMs)
+    ) {
+      hiddenAt = undefined;
+      return;
+    }
+    if (syncVisibility(nowMs)) return;
+    for (const entry of active.values()) {
+      if (nowMs - entry.lastProgressMs >= timeoutMs) {
+        failBroken("Station exterior worker timed out without progress");
+        return;
+      }
+    }
   }
 
   function ensureWorker(): Worker | undefined {
@@ -89,27 +156,37 @@ export function createExteriorWorkerClient(
     try {
       worker = makeWorker();
       worker.onmessage = ({ data }: MessageEvent<ExteriorWorkerMessage>) => {
+        const nowMs = performance.now();
+        syncVisibility(nowMs);
+        if (data.kind === "progress") {
+          if (active.has(data.id)) touchAll(nowMs);
+          return;
+        }
         const entry = active.get(data.id);
         if (!entry) return;
         if (data.kind === "quickFar") {
-          armTimer(data.id, entry);
+          touchAll(nowMs);
           entry.callbacks.onQuickFar(data.data);
         } else if (data.kind === "near") {
-          armTimer(data.id, entry);
+          touchAll(nowMs);
           entry.callbacks.onNear(data.data);
         } else if (data.kind === "far") {
           clearTimer(entry);
           active.delete(data.id);
+          if (!active.size) hiddenAt = undefined;
+          else touchAll(nowMs);
           entry.callbacks.onFar(data.data);
         } else if (data.kind === "assetError") {
           clearTimer(entry);
           active.delete(data.id);
+          if (!active.size) hiddenAt = undefined;
           if (entry.callbacks.onAssetError)
             entry.callbacks.onAssetError(data.urls, data.message, data.kit);
           else entry.callbacks.onError(data.message);
         } else if (data.kind === "error") {
           clearTimer(entry);
           active.delete(data.id);
+          if (!active.size) hiddenAt = undefined;
           entry.callbacks.onError(data.message);
         }
       };
@@ -131,16 +208,7 @@ export function createExteriorWorkerClient(
       return !disposed && !broken;
     },
     /** Checks active builds against `nowMs` so stalled workers fail over even when timers are throttled or simulated. */
-    checkStalls(nowMs = performance.now()) {
-      if (disposed || broken || timeoutMs <= 0 || !Number.isFinite(timeoutMs))
-        return;
-      for (const entry of active.values()) {
-        if (nowMs - entry.lastProgressMs >= timeoutMs) {
-          failBroken("Station exterior worker timed out without progress");
-          return;
-        }
-      }
-    },
+    checkStalls,
     start(
       request: Omit<ExteriorWorkerRequest, "id">,
       callbacks: ExteriorWorkerCallbacks,
@@ -148,17 +216,19 @@ export function createExteriorWorkerClient(
       const w = ensureWorker();
       if (!w) return undefined;
       const id = ++nextId;
+      const nowMs = performance.now();
       const entry: ActiveBuild = {
         callbacks,
-        lastProgressMs: performance.now(),
+        lastProgressMs: nowMs,
       };
       active.set(id, entry);
-      armTimer(id, entry);
+      armTimer(id, entry, nowMs, true);
       try {
         w.postMessage({ kind: "build", request: { ...request, id } });
       } catch (err) {
         clearTimer(entry);
         active.delete(id);
+        if (!active.size) hiddenAt = undefined;
         failBroken(
           err instanceof Error
             ? err.message
@@ -171,6 +241,7 @@ export function createExteriorWorkerClient(
         if (!cur) return;
         clearTimer(cur);
         active.delete(id);
+        if (!active.size) hiddenAt = undefined;
         try {
           worker?.postMessage({ kind: "cancel", id });
         } catch {
@@ -180,6 +251,9 @@ export function createExteriorWorkerClient(
     },
     dispose() {
       disposed = true;
+      hiddenAt = undefined;
+      if (typeof document !== "undefined")
+        document.removeEventListener("visibilitychange", onVisibility);
       for (const entry of active.values()) clearTimer(entry);
       active.clear();
       worker?.terminate();
