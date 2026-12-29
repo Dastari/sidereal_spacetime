@@ -853,6 +853,7 @@ export function spaceTips(input: {
     out.push({
       id: `panel:${button.deviceId}`,
       name: "Hull button",
+      facingBody: true,
       box: panelBox(
         worldToShip(
           ship,
@@ -872,6 +873,7 @@ export function spaceTips(input: {
       name: hatch.name,
       box: boxAt(...worldToShip(ship, [hatch.x, hatch.y]), 0.6, 0, 2.2),
       speaks: true,
+      facingBody: true,
       offers: [
         {
           id: "airlock",
