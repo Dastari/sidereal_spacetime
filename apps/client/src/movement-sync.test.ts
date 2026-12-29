@@ -189,6 +189,10 @@ function makeFixture(overrides: Partial<MovementSyncContext> = {}) {
     visibleStationBatteries: table([]),
     visibleStationMachines: table([]),
     visibleStationCranes: table([]),
+    ownScreenFeeds: table([]),
+    visibleScreenPeople: table([]),
+    visibleScreenLooks: table([]),
+    ownStationMaps: table([], "stationId"),
     visibleSalvageContainers: table([], "id"),
     ownConstructionInstances: table([]),
     ownPassengerVisit: table([]),
@@ -288,7 +292,10 @@ function makeFixture(overrides: Partial<MovementSyncContext> = {}) {
     sharedSystemId: "sys-1",
     stationHere: undefined,
     stationVisit: undefined,
+    stationNow: undefined,
     stationRoom: undefined,
+    placeLook: "plain",
+    windowColours: true,
     stationWayLit: undefined,
     onStationWays: false,
     lawStage: "",
@@ -484,5 +491,71 @@ describe("createMovementSync", () => {
     f.drones[0] = { ...f.drones[0]!, notice: "" };
     f.characters[0] = { ...f.characters[0]!, shipId: "station-1" };
     expect(sync.tryHandle(new Set(["ownCharacters"]))).toBe(false);
+  });
+
+  it("handles station sprint tables (doors, maps, screen feeds, quiet crew/drone churn) directly and falls back on drone alerts", () => {
+    const sync = createMovementSync();
+    const f = makeFixture({
+      seated: false,
+      stationHere: {
+        stationId: "keystone",
+        name: "Keystone",
+        factionId: "federation",
+        planId: "keystone",
+        planRevision: 1,
+        x: 0,
+        y: 0,
+        heading: 0,
+      } as unknown as MovementSyncContext["stationHere"],
+      stationVisit: {
+        characterId: "char-1",
+        stationId: "keystone",
+        deck: 2,
+        z: 0,
+        returnShipId: "ship-1",
+        linkId: "",
+      } as unknown as MovementSyncContext["stationVisit"],
+    });
+    sync.capture(f.ctx);
+
+    // Map discovery + security camera feeds + door updates + new quiet crew/drone in sight
+    f.crew.push({
+      ...f.crew[0]!,
+      characterId: "char-3",
+      name: "Passerby",
+      localX: 12,
+      localY: 14,
+    });
+    f.drones.push({
+      ...f.drones[0]!,
+      id: "drone-2",
+      x: 20,
+      y: 20,
+      notice: "",
+      signal: "",
+      shotSequence: 0,
+    });
+    expect(
+      sync.tryHandle(
+        new Set([
+          "ownStationMaps",
+          "ownScreenFeeds",
+          "visibleScreenPeople",
+          "currentInteriorCrew",
+          "visibleCrewPresentation",
+          "visibleDrones",
+        ]),
+      ),
+    ).toBe(true);
+    expect(f.sceneState.current.drones?.length).toBe(2);
+
+    // Alerting drone entering sight must fall back to App immediately!
+    f.drones.push({
+      ...f.drones[0]!,
+      id: "drone-3",
+      notice: "Stop",
+      signal: "warn",
+    });
+    expect(sync.tryHandle(new Set(["visibleDrones"]))).toBe(false);
   });
 });

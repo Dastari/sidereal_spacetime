@@ -5,9 +5,12 @@ import { HELM_REACH_M } from "@sidereal/sim/construction-pilot";
 import type { FlightEnvelope } from "@sidereal/sim/ifcs";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import type { SpaceRegion } from "@sidereal/sim/space-background";
-import { visitDeckId } from "@sidereal/sim/station-structure";
+import { visitDeckId, type CompiledStation } from "@sidereal/sim/station-structure";
+import { placeTheme } from "@sidereal/content/world-screens";
+import { windowLooks } from "@sidereal/canvas-ui/screens";
 import type { stancesOf } from "./crew-stance";
 import type { logicModelOfDocument } from "./eva";
+import { stationScreensView } from "./station-screens";
 import { airlockReadout } from "./airlock-readout";
 import {
   routeLine,
@@ -61,7 +64,15 @@ export const MOVEMENT_FAST_TABLES: ReadonlySet<string> = new Set([
   "ownShips",
   "ownCharacters",
   "currentInteriorCrew",
+  "visibleCrewPresentation",
   "visibleDrones",
+  "visibleStationDoors",
+  "visibleStationLifts",
+  "visibleStationGates",
+  "ownStationMaps",
+  "ownScreenFeeds",
+  "visibleScreenPeople",
+  "visibleScreenLooks",
   "ownShipPropellant",
   "ownAfterburner",
   "ownAuthoredFlightActuators",
@@ -141,7 +152,10 @@ export interface MovementSyncContext {
         ? T
         : never)
     | undefined;
+  stationNow: CompiledStation | undefined;
   stationRoom: string | undefined;
+  placeLook: string;
+  windowColours: boolean;
   stationWayLit: StationGuide | undefined;
   onStationWays: boolean;
   lawStage: string | undefined;
@@ -399,13 +413,23 @@ function snapshotDrones(db: DbConnection["db"]): Map<string, DroneStructure> {
 function dronesMotionOnly(
   db: DbConnection["db"],
   prev: Map<string, DroneStructure>,
+  allowQuietMembershipChange: boolean,
 ): boolean {
   let count = 0;
   for (const row of db.visibleDrones.iter()) {
     count++;
     const old = prev.get(row.id);
+    if (!old) {
+      if (
+        !allowQuietMembershipChange ||
+        row.notice !== "" ||
+        row.signal !== "" ||
+        row.shotSequence !== 0
+      )
+        return false;
+      continue;
+    }
     if (
-      !old ||
       old.droneType !== row.droneType ||
       old.level !== row.level ||
       old.deck !== row.deck ||
@@ -425,7 +449,16 @@ function dronesMotionOnly(
     )
       return false;
   }
-  return count === prev.size;
+  if (count !== prev.size) {
+    if (!allowQuietMembershipChange) return false;
+    const present = new Set<string>();
+    for (const row of db.visibleDrones.iter()) present.add(row.id);
+    for (const [id, old] of prev) {
+      if (!present.has(id) && (old.notice !== "" || old.signal !== ""))
+        return false;
+    }
+  }
+  return true;
 }
 
 function hasAnyRow(table: { iter(): Iterable<unknown> } | undefined): boolean {
@@ -487,17 +520,39 @@ export function createMovementSync() {
     const { db } = c;
     const shipChanged = tables.has("ownShips");
     const charChanged = tables.has("ownCharacters");
-    const crewChanged = tables.has("currentInteriorCrew");
+    const crewChanged =
+      tables.has("currentInteriorCrew") ||
+      tables.has("visibleCrewPresentation");
     const droneChanged = tables.has("visibleDrones");
+    const stationWaysTableChanged =
+      tables.has("visibleStationDoors") ||
+      tables.has("visibleStationLifts") ||
+      tables.has("visibleStationGates");
+    const screenFeedChanged =
+      tables.has("ownScreenFeeds") ||
+      tables.has("visibleScreenPeople") ||
+      tables.has("visibleScreenLooks");
     const propChanged = tables.has("ownShipPropellant");
     const burnerChanged = tables.has("ownAfterburner");
     const actuatorChanged = tables.has("ownAuthoredFlightActuators");
     const shieldChanged = tables.has("ownShipShields");
 
+    const onStation = Boolean(ctx.stationHere && ctx.stationVisit);
     if (shipChanged && !shipsMotionOnly(db, shipsSnap)) return false;
     if (charChanged && !charactersMotionOnly(db, charsSnap)) return false;
-    if (crewChanged && !crewMotionOnly(db, crewSnap)) return false;
-    if (droneChanged && !dronesMotionOnly(db, dronesSnap)) return false;
+    // On a station, crew entering/leaving sight while sprinting room-to-room
+    // only affects scene crewmates, hangar panel and lazy tips.
+    if (
+      tables.has("currentInteriorCrew") &&
+      !onStation &&
+      !crewMotionOnly(db, crewSnap)
+    )
+      return false;
+    if (tables.has("visibleCrewPresentation") && !onStation) return false;
+    if (droneChanged && !dronesMotionOnly(db, dronesSnap, onStation))
+      return false;
+    if (stationWaysTableChanged && !onStation) return false;
+    if (screenFeedChanged && !onStation) return false;
 
     const prevActor = ctx.live.current.actor ?? ctx.actor;
     if (!prevActor || !prevActor.connected) return false;
@@ -518,7 +573,12 @@ export function createMovementSync() {
 
     const selectedTarget = readTargetId(ctx.selectedObject);
     if (
-      (actorMoved || actorSprintChanged || crewChanged || droneChanged) &&
+      (actorMoved ||
+        actorSprintChanged ||
+        crewChanged ||
+        droneChanged ||
+        stationWaysTableChanged ||
+        screenFeedChanged) &&
       ctx.selectedObject &&
       !selectedTarget
     )
@@ -830,22 +890,27 @@ export function createMovementSync() {
       soundDirty = true;
     }
 
-    // 6. Own character walk / sprint
-    if (actorMoved || actorSprintChanged) {
-      const boarding = boardingAhead(db, ctx.lastInside, ctx.seenInside);
-      if ((boarding?.key ?? "") !== ctx.boardingKey) return false;
+    // 6. Own character walk / sprint (or station doors/lifts/gates opening while sprinting)
+    if (actorMoved || actorSprintChanged || stationWaysTableChanged) {
+      let ownWork = nextScene.work;
+      if (actorMoved || actorSprintChanged) {
+        const boarding = boardingAhead(db, ctx.lastInside, ctx.seenInside);
+        if ((boarding?.key ?? "") !== ctx.boardingKey) return false;
 
-      // Check handsBusy / lastingWork state transition
-      const ownWork = ctx.handsBusy.read(
-        ctx.deckHere ? { x: nextActor.localX, y: nextActor.localY } : undefined,
-        !!ctx.servicePanel || ctx.isGuiBlocked(),
-        lockWorkOf([...db.ownLockPanel.iter()][0]),
-        ctx.works.get(nextActor.id) as Parameters<
-          ReturnType<typeof createCrewWork>["read"]
-        >[3],
-      );
-      const nextLastingWork = !!ownWork && !isShortWork(ownWork.kind);
-      if (nextLastingWork !== ctx.lastingWork) return false;
+        // Check handsBusy / lastingWork state transition
+        ownWork = ctx.handsBusy.read(
+          ctx.deckHere
+            ? { x: nextActor.localX, y: nextActor.localY }
+            : undefined,
+          !!ctx.servicePanel || ctx.isGuiBlocked(),
+          lockWorkOf([...db.ownLockPanel.iter()][0]),
+          ctx.works.get(nextActor.id) as Parameters<
+            ReturnType<typeof createCrewWork>["read"]
+          >[3],
+        );
+        const nextLastingWork = !!ownWork && !isShortWork(ownWork.kind);
+        if (nextLastingWork !== ctx.lastingWork) return false;
+      }
 
       if (ctx.stationHere && ctx.stationVisit) {
         const stationHereNow = ctx.stationHere;
@@ -857,7 +922,29 @@ export function createMovementSync() {
           y: nextActor.localY,
         };
         const nextRoom = stationRoomHere(nextSpot);
-        if (nextRoom !== ctx.stationRoom) return false;
+        if (nextRoom !== ctx.stationRoom) {
+          if (
+            ctx.stationWayLit &&
+            (!nextRoom || nextRoom === ctx.stationWayLit.to)
+          )
+            return false;
+          ctx.stationRoom = nextRoom;
+          if (ctx.stationNow) {
+            const nextLook = placeTheme(
+              ctx.stationNow.plan,
+              nextRoom ? ctx.stationNow.rooms.get(nextRoom) : undefined,
+            );
+            if (nextLook !== ctx.placeLook) {
+              ctx.placeLook = nextLook;
+              nextUi = {
+                ...nextUi,
+                windowLooks: ctx.windowColours
+                  ? windowLooks(nextLook)
+                  : undefined,
+              };
+            }
+          }
+        }
 
         const spotWithFoot: StationSpot = {
           ...nextSpot,
@@ -1143,8 +1230,23 @@ export function createMovementSync() {
         ...nextScene,
         drones: [...db.visibleDrones.iter()],
       };
+      if (onStation) dronesSnap = snapshotDrones(db);
       sceneDirty = true;
       soundDirty = true;
+    }
+
+    // 9. Station security camera feeds & people on screen
+    if (screenFeedChanged && ctx.deliverInterior && ctx.stationVisit) {
+      nextScene = {
+        ...nextScene,
+        ...stationScreensView(db),
+      };
+      sceneDirty = true;
+      tipsDirty = true;
+    }
+
+    if (onStation && tables.has("currentInteriorCrew")) {
+      crewSnap = snapshotCrew(db);
     }
 
     // Commit direct updates synchronously to live refs, renderer, audio and CanvasUI.
