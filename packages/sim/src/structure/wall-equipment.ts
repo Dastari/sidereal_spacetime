@@ -18,7 +18,8 @@ function bay(
   slot: StructureSlot = "metal",
 ): { u: Range; v: Range } {
   const w = Math.min(b - a, wide),
-    m = Math.round((a + b - w) / 2);
+    // One that fills its place ends where that does; others sit on whole texels.
+    m = w === b - a ? a : Math.round((a + b - w) / 2);
   for (const [u, v] of [
     [a, m],
     [m + w, b],
@@ -56,7 +57,8 @@ function bay(
   return { u: [m + 2, m + w - 2], v: [z0 + 2, z1 - 2] };
 }
 /** One piece of equipment that belongs to the room: a screen, a clock, gauges,
- * switches, or the red fire extinguisher. It stands out by less than a texel. */
+ * or switches. It stands out by less than a texel. Never an extinguisher: those are
+ * real, see `fire-holders.ts`. */
 export function equipment(pen: Pen, [a, b]: Range, z: Range, kind: WallKind) {
   if (kind === "mirror" || kind === "hooks") return niche(pen, [a, b], z, kind);
   if (
@@ -75,8 +77,8 @@ export function equipment(pen: Pen, [a, b]: Range, z: Range, kind: WallKind) {
       pen,
       [a, b],
       z,
-      { screen: 26, clock: 16, gauge: 24, switches: 20, red: 12 }[kind],
-      kind === "red" || kind === "clock" ? "secondary" : "metal",
+      { screen: 26, clock: 16, gauge: 24, switches: 20 }[kind],
+      kind === "clock" ? "secondary" : "metal",
     ),
     m = (u0 + u1) / 2,
     c = (v0 + v1) / 2,
@@ -99,15 +101,17 @@ export function equipment(pen: Pen, [a, b]: Range, z: Range, kind: WallKind) {
       soft: [0.4, 0.4],
       shade: 2.4,
     });
-    // A curve of bars, a line of text and one warm lamp.
-    [3, 5, 4, 7, ...(u1 - u0 > 18 ? [6] : [])].forEach((h, k) =>
-      face(
-        "emit_a",
-        box([u0 + 2 + k * 2, u0 + 3.3 + k * 2], [v0 + 2, v0 + 2 + h]),
-        [1.8, 1.9],
-        flat,
-      ),
-    );
+    // A curve of bars, a line of text and one warm lamp. On a narrow plate fewer bars.
+    [3, 5, 4, 7, 6]
+      .slice(0, u1 - u0 > 18 ? 5 : Math.min(4, Math.floor((u1 - u0 - 3.9) / 2)))
+      .forEach((h, k) =>
+        face(
+          "emit_a",
+          box([u0 + 2 + k * 2, u0 + 3.3 + k * 2], [v0 + 2, v0 + 2 + h]),
+          [1.8, 1.9],
+          flat,
+        ),
+      );
     if (u1 - u0 > 18)
       for (const [k, w] of [6, 4, 5].entries())
         face(
@@ -160,7 +164,11 @@ export function equipment(pen: Pen, [a, b]: Range, z: Range, kind: WallKind) {
     }
     face("accent", round(m, c, 0.6), [2.3, 2.5], flat);
   } else if (kind === "gauge") {
-    for (const [k, x] of [u0 + 4.6, u1 - 4.6].entries()) {
+    // Two side by side, where there is room for them.
+    for (const [k, x] of (u1 - u0 > 17
+      ? [u0 + 4.6, u1 - 4.6]
+      : [m]
+    ).entries()) {
       face("trim", round(x, v1 - 4.8, 4.2), [1, 2.2], { soft: [0.5, 0.5] });
       face("primary", round(x, v1 - 4.8, 3.2), [2.2, 2.3], {
         ...flat,
@@ -181,13 +189,14 @@ export function equipment(pen: Pen, [a, b]: Range, z: Range, kind: WallKind) {
     }
     // The pipe they measure.
     face("accent", box([u0, u1], [v0, v0 + 2]), [1, 2.6], { soft: [0.6, 0.8] });
-  } else if (kind === "switches") {
+  } else {
     face("primary", octagon([u0, u1], [v0, v1], 1), [1, 1.8], {
       soft: [0.4, 0.4],
       shade: 0.9,
     });
-    for (let k = 0; k < 4; k++) {
-      const x = u0 + 2 + k * 3.2;
+    const n = Math.min(4, Math.floor((u1 - u0 - 2) / 3.2));
+    for (let k = 0; k < n; k++) {
+      const x = m - 1.6 * n + 0.7 + k * 3.2;
       face("dark", box([x, x + 1.8], [v0 + 1.5, v0 + 6]), [1.8, 1.9], flat);
       face(
         k === 2 ? "accent" : "metal",
@@ -205,22 +214,6 @@ export function equipment(pen: Pen, [a, b]: Range, z: Range, kind: WallKind) {
         flat,
       );
     }
-  } else {
-    // Bottle, valve and hose on a dark back.
-    const across = 1.7,
-      ring = (r: number) =>
-        octagon([m - r, m + r], [across - r, across + r], r * 0.586),
-      up = (slot: StructureSlot, r: number, v: Range, look: Look = {}) =>
-        pen.prism("wall.equipment", "paint", slot, "up", ring(r), v, {
-          skip: "<",
-          ...look,
-        });
-    up("accent", 1.25, [v0 + 0.5, v0 + 8], { soft: [0.45, 0.7], shade: 1.25 });
-    up("primary", 1.28, [v0 + 3, v0 + 5]);
-    up("metal", 0.5, [v0 + 8, v0 + 9.5]);
-    face("dark", box([m - 1.6, m + 2.2], [v0 + 9.3, v0 + 10.4]), [1.2, 2.2], {
-      shade: 2,
-    });
   }
 }
 /** Large pieces that make a room one that people live in. */
@@ -861,18 +854,18 @@ export function service(pen: Pen, along: Range, z: Range, seed: string) {
 const DRESSED: Record<string, readonly WallKind[]> = {
     bridge: ["monitors", "switches", "monitors", "screen"],
     lounge: ["shelf", "poster", "shelf", "clock", "poster", "screen"],
-    galley: ["shelf", "clock", "shelf", "poster", "red"],
+    galley: ["shelf", "clock", "shelf", "poster", "switches"],
     quarters: ["shelf", "poster", "clock", "shelf"],
     medbay: ["medicine", "monitors", "shelf", "screen"],
     hydro: ["gauge", "shelf", "switches"],
-    corridor: ["poster", "red", "screen", "switches", "shelf"],
-    airlock: ["hooks", "red", "switches", "screen"],
-    cell: ["screen", "red"],
-    armory: ["arms", "red", "arms", "screen"],
+    corridor: ["poster", "gauge", "screen", "switches", "shelf"],
+    airlock: ["hooks", "gauge", "switches", "screen"],
+    cell: ["screen", "clock"],
+    armory: ["arms", "gauge", "arms", "screen"],
     washroom: ["mirror", "poster", "shelf"],
-    suits: ["hooks", "gauge", "hooks", "red"],
+    suits: ["hooks", "gauge", "hooks", "switches"],
   },
-  WORKS: readonly WallKind[] = ["gauge", "red", "switches", "shelf"],
+  WORKS: readonly WallKind[] = ["gauge", "screen", "switches", "shelf"],
   /** What says at the first look what a room is for. It takes the free plate that the
    * camera sees best, and there also a narrow one beside a door. */
   TRADE: Record<string, WallKind> = {
@@ -885,7 +878,7 @@ const DRESSED: Record<string, readonly WallKind[]> = {
   };
 /** From this width on a plate can wear something, texels: a narrow thing, or any. */
 export const NARROW_PLATE = 9;
-const WIDE_PLATE = 16;
+const WIDE_PLATE = 15;
 /** What hangs on the plates of a room: never the same twice in a row, and nothing
  * behind something high that stands against the wall. Every third one stays plain. */
 export function wallEquipment(
@@ -896,8 +889,8 @@ export function wallEquipment(
   rooms.forEach(({ id, use = "", works, rect }, nth) => {
     const hidden = ({ at: [x, y], w }: WallPlate) =>
         buttons.some(
-          ({ room, at }) =>
-            room === id && Math.hypot(at[0] - x, at[1] - y) < w / 32 + 0.15,
+          ({ room, at, half = 0.15 }) =>
+            room === id && Math.hypot(at[0] - x, at[1] - y) < w / 32 + half,
         ) ||
         stands.some(
           ([x0, y0, x1, y1]) =>

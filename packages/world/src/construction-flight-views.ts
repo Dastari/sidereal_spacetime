@@ -1,3 +1,4 @@
+import { mayAboard } from "./ship-crew-access";
 import { rememberedAccess } from "./access-marks";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { shownThrottles } from "./shown-figures";
@@ -209,9 +210,15 @@ export function ownAuthoredFlights(ctx: FlightViewContext) {
   const visit = ctx.db.constructionLocation.characterId.find(a.id),
     admission = ctx.db.worldAdmission.characterId.find(a.id),
     seat = ctx.db.constructionPilotSeat.characterId.find(a.id),
-    admitted = hasAcceptedAuthoredFlight(ctx, a);
+    delegated =
+      !bindings.some((b) => b.shipId === a.shipId) &&
+      mayAboard(ctx as Parameters<typeof mayAboard>[0], a.id, a.shipId, "fly"),
+    admitted = delegated || hasAcceptedAuthoredFlight(ctx, a);
+  const visiting =
+    delegated && ctx.db.constructionFlightBinding.shipId.find(a.shipId);
+  if (visiting) bindings.push(visiting);
   return bindings
-    .filter((b) => b.owner.isEqual(ctx.sender))
+    .filter((b) => b === visiting || b.owner.isEqual(ctx.sender))
     .map((b) => {
       const s = ctx.db.station.id.find(b.stationId),
         i = ctx.db.constructionInstance.id.find(b.shipId);
@@ -234,7 +241,7 @@ export function ownAuthoredFlights(ctx: FlightViewContext) {
           b.lifecycle === "active" &&
           s?.shipId === b.shipId &&
           s.operational &&
-          i?.owner.isEqual(ctx.sender) &&
+          i?.owner.isEqual(b.owner) &&
           i.revision === b.instanceRevision
         ),
         flightAdmitted: admitted && a.shipId === b.shipId,

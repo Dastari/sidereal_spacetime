@@ -87,6 +87,7 @@ function fixture() {
     character: table("id", { by_owner: "owner" }),
     constructionInstance: table("id"),
     constructionPassengerVisit: table("characterId"),
+    constructionPassengerGrant: table("id"),
     gameShipAccess: table("shipId"),
     shipInventoryGrant: table("id", { by_grantee: "granteeOwner" }),
     shipComponentDamage: table("id", { by_ship: "shipId" }),
@@ -351,7 +352,9 @@ test("views: owner reads summary and report; crew aboard reads summary; outsider
   db.character.insert({ id: "owner-c", owner: OWNER, shipId: "wren-view" });
   db.character.insert({ id: "guest-c", owner: GUEST, shipId: "wren-view" });
   db.character.insert({ id: "stranger-c", owner: STRANGER, shipId: "jackal" });
+  db.constructionPassengerGrant.insert({ id: "pass", rights: 0 });
   db.constructionPassengerVisit.insert({
+    grantId: "pass",
     characterId: "guest-c",
     shipId: "wren-view",
   });

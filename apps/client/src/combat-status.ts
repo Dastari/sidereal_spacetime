@@ -66,6 +66,8 @@ export function combatNote(
   /** The weapon instance, so its pinned revision (X-2) names mode and reach. */
   weaponItemId?: string,
 ): string | undefined {
+  if (weaponDefinitionId === "fire-extinguisher")
+    return "Hold fire to spray · Reload with distilled water";
   if (weaponDefinitionId) {
     const weapon = weaponDefinitionOf({
       id: weaponItemId,

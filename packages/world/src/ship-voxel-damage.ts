@@ -1,3 +1,4 @@
+import { mayAboard } from "./ship-crew-access";
 import { REPAIRS } from "@sidereal/content/industry-core";
 /**
  * Server authority for 1/16 m voxel ship structure damage & repair (issue #188).
@@ -291,6 +292,17 @@ export function repairStand(
       visit?.shipId === shipId);
   if (!ownsShip && !occupiesShip)
     throw new SenderError("Ship ownership or occupancy required to repair");
+  if (
+    !ownsShip &&
+    !mayAboard(
+      { db: ctx.db, sender: owner },
+      actor.id,
+      shipId,
+      "repair",
+      ctx.timestamp.microsSinceUnixEpoch,
+    )
+  )
+    throw new SenderError("Machine and repair access required");
   if (!eva) {
     if (!occupiesShip)
       throw new SenderError("Stand aboard or EVA near the ship to repair");

@@ -7,6 +7,7 @@ import {
   placeMount,
   prefabCargoGrids,
   placeMountTile,
+  prefabOrigin,
   roomFinish,
   volumeGeometry,
   prefabPilotChair,
@@ -26,6 +27,7 @@ import { withCockpit } from "./cockpit";
 import type { StructureInput, StructureMount } from "./build";
 import type { StructureStairs, StructureStrut } from "./landing";
 import { LOGIC_PANEL_HEIGHT_M } from "../ship-logic-model";
+import { fireHolders } from "../fire-holders";
 import { balanced, standsHere, strutPlaces } from "./landing-places";
 import { frameOf } from "./pen";
 
@@ -279,6 +281,7 @@ function buildShipInput(
     geoms = [...doc.volumes]
       .sort((a, b) => place(a) - place(b))
       .map(volumeGeometry),
+    [ox, oy] = prefabOrigin(doc),
     interior = deriveInterior(doc, deck, catalog),
     isCell = (id: string) =>
       interior.sockets.some(
@@ -496,13 +499,33 @@ function buildShipInput(
       }))
       .filter(inside),
     mounts,
-    buttons: (doc.logic?.devices ?? []).flatMap((device) => {
-      if (device.kind !== "button") return [];
-      const place = logicWallPlacement(doc, device, catalog);
-      return "error" in place || place.side !== "interior" || !place.room
+    buttons: [
+      ...(doc.logic?.devices ?? []).flatMap((device) => {
+        if (device.kind !== "button") return [];
+        const place = logicWallPlacement(doc, device, catalog);
+        return "error" in place || place.side !== "interior" || !place.room
+          ? []
+          : [
+              {
+                room: place.room,
+                at: [place.surface[0], place.surface[1]] as Pt2,
+              },
+            ];
+      }),
+      ...(deck
         ? []
-        : [{ room: place.room, at: [place.surface[0], place.surface[1]] }];
-    }),
+        : fireHolders(
+            doc,
+            catalog,
+            // A guest still learns the rooms: what hangs in one must not change with the next.
+            doc.rooms.some(({ id }) => id.startsWith("unseen-")),
+          )
+      ).map(({ room, centreM: [x, ahead] }) => ({
+        room,
+        at: [ahead + ox, oy - x] as Pt2,
+        half: 0.3,
+      })),
+    ],
     grids: prefabCargoGrids(doc, deck).map(({ rect }) => [...rect]),
     stands: [
       ...stands,

@@ -2403,6 +2403,9 @@ describe("EVA authority gaps slice 1: physical EVA boarding for granted passenge
     ctx.db.constructionPassengerGrant.insert({
       id: "grant-guest",
       shipId: "wren",
+      rights: 1,
+      oneVisit: true,
+      accepted: false,
       owner,
       granteeId: "guest",
       granteeOwner: other,
@@ -2474,6 +2477,26 @@ describe("EVA authority gaps slice 1: physical EVA boarding for granted passenge
       visitId: "v-guest",
       deckId: "kite-deck",
     });
+    // Repairing the hull does not consume a trip. Re-enter through the
+    // same open hatch without a new offer or a second accept action.
+    expect(
+      ctx.db.constructionPassengerGrant.id.find("grant-guest"),
+    ).toMatchObject({ accepted: true, oneVisit: true });
+    ctx.db.evaBody.characterId.update({
+      ...evaAgain,
+      localX: lock.hatch[0] + 0.8,
+      localY: lock.hatch[1],
+    });
+    for (let i = 0; i < 80 && ctx.db.evaBody.characterId.find("guest"); i++) {
+      input("guest", { dx: -1 });
+      tick();
+    }
+    expect(
+      ctx.db.constructionPassengerVisit.characterId.find("guest"),
+    ).toMatchObject({ grantId: "grant-guest", shipId: "wren" });
+    expect(acceptedPassengerAccess(as(other), "guest", now).walkDeck).toBe(
+      true,
+    );
   });
 });
 

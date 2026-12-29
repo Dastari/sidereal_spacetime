@@ -1,3 +1,4 @@
+import { vaultSeconds } from "@sidereal/sim/vault";
 import {
   glassCue,
   glassRate,
@@ -125,6 +126,8 @@ function battery(id: string): SoundCue {
     : "cannon";
 }
 type Feedback = Battle & {
+  fireRoom?: string;
+  spraying?: boolean;
   dialogue?: boolean;
   repair?: import("./ship-trouble").OwnHandRepairRow;
   /** Unset or true: the player is in the world. False: it loads behind a menu. */
@@ -369,11 +372,44 @@ export function createWorldSound(audio: Audio = gameAudio) {
     );
     shipRoom = plan.acoustics.hear(room, s.localX, s.localY, doors, plan.shut);
   }
+  function surfaceAt(
+    s: SceneState,
+    x: number,
+    y: number,
+    deck?: number,
+    wall = false,
+  ) {
+    if (s.eva) return "steel";
+    if (s.stationWays)
+      return onStation.surface(x, y, deck, wall) ?? "deckplate";
+    return cabin?.surface(x, y, wall) ?? (wall ? "enamel" : "deckplate");
+  }
+  function underfoot(s: SceneState) {
+    return !s.eva && s.stationWays && onStation.onStair()
+      ? "grating"
+      : surfaceAt(s, s.localX, s.localY);
+  }
+  function foot(
+    surface: string,
+    running = false,
+    landing = false,
+    bare = false,
+    wet = false,
+  ) {
+    return {
+      surface,
+      wet,
+      object: bare ? "skin" : "rubber",
+      running,
+      kg: landing ? 55 : 6,
+      speedMps: landing ? 3 : running ? 2.3 : 1.4,
+    };
+  }
   /** Everybody the server shows walks audibly; whom it hides stays silent. */
   function stepsOfOthers(s: SceneState) {
     const steps: {
       id: string;
-      carpet: boolean;
+      contact: ReturnType<typeof foot>;
       place: WeaponPlace;
       loud: number;
     }[] = [];
@@ -392,7 +428,18 @@ export function createWorldSound(audio: Audio = gameAudio) {
         if (place.distance < STEPS_HEARD_M)
           steps.push({
             id: c.id,
-            carpet: !!cabin?.carpet(c.localX, c.localY),
+            contact: foot(
+              surfaceAt(s, c.localX, c.localY, onStation.deckAt(c.elevation)),
+              c.sprinting,
+              false,
+              false,
+              !!s.stationWays &&
+                onStation.wet(
+                  c.localX,
+                  c.localY,
+                  onStation.deckAt(c.elevation),
+                ),
+            ),
             place,
             loud: c.sprinting ? 0.75 : 0.5 * (c.crouched ? CROUCHED_STEP : 1),
           });
@@ -401,7 +448,8 @@ export function createWorldSound(audio: Audio = gameAudio) {
     }
     for (const id of walkers.keys()) if (!here.has(id)) walkers.delete(id);
     steps.sort((a, b) => a.place.distance - b.place.distance);
-    for (const { id, carpet, place, loud } of steps.slice(0, STEPS_AT_ONCE))
+    for (const { id, contact, place, loud } of steps.slice(0, STEPS_AT_ONCE)) {
+      const carpet = contact.surface === "carpet";
       play(
         carpet ? "soft-carpet" : "step",
         ((carpet ? 0.84 : 1) * loud) / (1 + place.distance / 4),
@@ -411,8 +459,10 @@ export function createWorldSound(audio: Audio = gameAudio) {
         {
           muffle: place.muffle,
           who: id,
+          contact,
         },
       );
+    }
   }
   /** Someone else's round going past the listener. */
   function passing(
@@ -666,6 +716,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       loops,
       soon,
       ...floor,
+      contactFloor: !s.dead && (s.interior || s.eva) ? underfoot(s) : undefined,
       surroundings:
         s.dead || s.eva
           ? undefined
@@ -1130,6 +1181,9 @@ export function createWorldSound(audio: Audio = gameAudio) {
       }
     }
     // Only the listener’s accepted readings can raise these warnings.
+    if (meta.fireRoom && meta.fireRoom !== before.fireRoom)
+      play("alarm-air", 1, 0, 0, 0.8);
+    if (meta.spraying && !before.spraying) play("air-loss", 0.42, 0, 0, 1.35);
     if (meta.detected && !before.detected) play("alarm-detected", 0.91);
     if (meta.lowAir && before.lowAir === false) play("alarm-air", 1);
     if (
@@ -1196,8 +1250,52 @@ export function createWorldSound(audio: Audio = gameAudio) {
       }
     }
     if (s.interior && !s.eva && !s.dead && !s.seated) {
-      if (s.vault && !prev.vault) play("vault", 0.68);
-      else if (
+      // A new ground row alone could just be an item entering sight.
+      const dropped = (before.mass ?? 0) - (meta.mass ?? Infinity);
+      if (dropped > 0 && prev.groundItems && s.groundItems) {
+        const item = s.groundItems.find(
+          (g) =>
+            g.reachable && !prev.groundItems!.some((old) => old.id === g.id),
+        );
+        if (item)
+          play("item", 0.6, panOf(s, item.localX, item.localY), 0, 1, {
+            contact: {
+              surface: surfaceAt(
+                s,
+                item.localX,
+                item.localY,
+                onStation.deckAt(item.elevationM ?? 0),
+              ),
+              object: "shell",
+              wet:
+                !!s.stationWays &&
+                onStation.wet(
+                  item.localX,
+                  item.localY,
+                  onStation.deckAt(item.elevationM ?? 0),
+                ),
+              kg: dropped,
+              speedMps: 3,
+            },
+          });
+      }
+      // The server commits the destination immediately and keeps the vault row
+      // after touchdown. A second vault can replace it without ever clearing it.
+      if (s.vault && s.vault.at !== prev.vault?.at) {
+        const { over } = s.vault;
+        play("vault", 0.68, 0, 0, 1, {
+          contact: foot(surfaceAt(s, over.fromX, over.fromY), over.quick),
+        });
+        play("land", 0.76, 0, vaultSeconds(over), 1, {
+          contact: foot(
+            surfaceAt(s, over.toX, over.toY),
+            false,
+            true,
+            false,
+            !!s.stationWays && onStation.wet(over.toX, over.toY),
+          ),
+        });
+      } else if (
         !s.vault &&
         !prev.vault &&
         meta.crouched !== before.crouched &&
@@ -1395,8 +1493,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
     if (
       !s.dead &&
       !s.seated &&
-      !s.vault &&
-      !prev.vault &&
+      (!s.vault || s.vault.at === prev.vault?.at) &&
       ((s.interior && prev.interior) || eva?.walking) &&
       delta < 2
     ) {
@@ -1410,19 +1507,35 @@ export function createWorldSound(audio: Audio = gameAudio) {
         play("ladder-hand", 0.4, 0, 0.16);
       } else if (stride >= length) {
         stride %= length;
-        const carpet = !eva && cabin?.carpet(s.localX, s.localY);
+        const surface = underfoot(s),
+          carpet = surface === "carpet";
         if (!eva && onStation.loosePlates() && ++plateStep % 4 === 0)
           play("port-plate", 0.42, 0, 0.035);
         play(
           eva
             ? "magboot"
-            : onStation.onStair()
+            : surface === "grating"
               ? "grating"
               : carpet
                 ? "soft-carpet"
                 : "step",
           (carpet ? 0.53 : 0.63) *
             (s.sprinting ? 0.88 / 0.63 : s.crouched ? CROUCHED_STEP : 1),
+          0,
+          0,
+          1,
+          {
+            contact: eva
+              ? { surface, object: "steel", kg: 8, speedMps: 1.4 }
+              : foot(
+                  surface,
+                  s.sprinting,
+                  false,
+                  !!s.crewAppearance?.equippedComponents &&
+                    !s.crewAppearance.equippedComponents.boots,
+                  !!s.stationWays && onStation.wet(s.localX, s.localY),
+                ),
+          },
         );
       }
     } else stride = 0;
@@ -1456,7 +1569,21 @@ export function createWorldSound(audio: Audio = gameAudio) {
         return;
       case "impact":
         audio.weapon(
-          { ...base, kind: "impact", surface: e.surface },
+          {
+            ...base,
+            kind: "impact",
+            surface: e.surface,
+            material: e.material,
+            ...((e.material === "floor" || e.material === "wall") && {
+              surfaceId: surfaceAt(
+                s,
+                e.x,
+                e.y,
+                undefined,
+                e.material === "wall",
+              ),
+            }),
+          },
           placeOf(s, e.x, e.y, ON_WALL),
         );
         return;

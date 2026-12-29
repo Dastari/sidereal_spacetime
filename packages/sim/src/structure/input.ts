@@ -105,8 +105,9 @@ export interface StructureInput {
   mounts: StructureMount[];
   /** Where things stand on the floor, metres: walls behind them stay plain. */
   stands?: [number, number, number, number][];
-  /** Buttons of locks on the walls of a room: nothing hangs behind them. */
-  buttons?: { room: string; at: Pt2 }[];
+  /** Buttons of locks and holders of extinguishers on the walls of a room: nothing hangs
+   * behind them. `half`: half as wide, metres. */
+  buttons?: { room: string; at: Pt2; half?: number }[];
   /** Where goods are lashed down, metres. The deck there has a striped edge of its own. */
   grids?: [number, number, number, number][];
   /** What it stands on, see `landing.ts`. */
@@ -176,7 +177,6 @@ export type WallKind =
   | "clock"
   | "gauge"
   | "switches"
-  | "red"
   /** A niche with a warm lamp: plants, boxes and books, or tools. */
   | "shelf"
   | "poster"

@@ -398,6 +398,8 @@ describe("Wren revision 4+ layout (unchanged in r5-r7; r8 adds the suit locker)"
       "hold/cargo.standard.medium",
       "hold/shipyard.equipment.wall-locker",
       "fuel/fuel-tank.canister",
+      "helm/extinguisher-holder",
+      "engine/extinguisher-holder",
     ]);
   });
 

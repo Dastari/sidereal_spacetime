@@ -1,3 +1,4 @@
+import { mayAboard } from "./ship-crew-access";
 import {
   courseError,
   AUTO_TRANSIT_DISTANCE,
@@ -5,7 +6,8 @@ import {
 } from "@sidereal/sim/supercruise";
 import { straightCruise } from "@sidereal/sim/ifcs";
 import { MAX_SPACE_COORDINATE_METERS } from "@sidereal/sim/spatial-cells";
-import { activeCharacterFor } from "./active-character";
+import { activeCharacterFor, activeCharacterIdFor } from "./active-character";
+import { SHIP_RIGHT } from "@sidereal/sim/passenger-admission";
 import { characterPlace } from "./character-place-tables";
 import { characterSight } from "./character-sight-tables";
 import { characterCargoReach } from "./character-cargo-reach-tables";
@@ -621,6 +623,8 @@ import * as abilities from "./abilities";
 import * as droneForeman from "./drone-foreman";
 import { effectsOf, ventedUntil } from "./ability-state";
 import * as medkits from "./medkit-use";
+import { roomFire, fireSpray, fireSceneProjection } from "./ship-fire-tables";
+import * as fires from "./ship-fire";
 import { handRepair, handRepairEnd } from "./hand-repair-tables";
 import { workAtFieldBench } from "./field-bench";
 import * as handRepairs from "./hand-repair";
@@ -1565,6 +1569,8 @@ const db = schema(
     ...abilityTables,
     shipWound,
     shipWoundDue,
+    roomFire,
+    fireSpray,
     handRepair,
     handRepairEnd,
     stationShopStock,
@@ -1854,13 +1860,29 @@ export const ownShips = db.view(
 export const ownStations = db.view(
   { name: "own_stations", public: true },
   t.array(station.rowType),
-  (ctx) =>
-    !auth.canReadGame(ctx)
-      ? []
-      : [...ctx.db.ship.by_owner.filter(ctx.sender)].flatMap((s) => {
-          const seat = ctx.db.station.shipId.find(s.id);
-          return seat ? [seat] : [];
-        }),
+  (ctx) => {
+    if (!auth.canReadGame(ctx)) return [];
+    const ships = [...ctx.db.ship.by_owner.filter(ctx.sender)].map((s) => s.id);
+    // Keep this view independent of every step an owner or ordinary guest
+    // takes. Only a pilot pass needs the full admission and pose check.
+    const id = activeCharacterIdFor(ctx.db, ctx.sender);
+    const visit = id && ctx.db.constructionPassengerVisit.characterId.find(id);
+    const grant =
+      visit && ctx.db.constructionPassengerGrant.id.find(visit.grantId);
+    if (
+      id &&
+      visit &&
+      grant &&
+      grant.rights & SHIP_RIGHT.fly &&
+      !ships.includes(visit.shipId) &&
+      mayAboard(ctx, id, visit.shipId, "fly")
+    )
+      ships.push(visit.shipId);
+    return ships.flatMap((id) => {
+      const seat = ctx.db.station.shipId.find(id);
+      return seat ? [seat] : [];
+    });
+  },
 );
 export const ownEditReceipts = db.view(
   { name: "own_edit_receipts", public: true },
@@ -1933,6 +1955,7 @@ function leaveGame(ctx: StepContext, logout: boolean) {
   trials.dropDraftFlight(ctx);
   inputControl.disconnectInputControl(ctx);
   if (lastDisconnected(ctx, logout)) {
+    if (logout) passengers.endOwnerVisits(ctx);
     const actor = activeCharacterFor(ctx.db, ctx.sender);
     if (actor?.connected) shipBuildQueueOps.pauseHandWork(ctx, actor);
     trades.leaveTrade(ctx);
@@ -1979,7 +2002,16 @@ export const setSupercruise = db.reducer(
       throw new SenderError("Take helm control first");
     const shipId = actor.shipId;
     const station = ctx.db.station.shipId.find(shipId);
-    if (station?.occupantId !== actor.id)
+    if (
+      station?.occupantId !== actor.id ||
+      !mayAboard(
+        ctx,
+        actor.id,
+        shipId,
+        "fly",
+        ctx.timestamp.microsSinceUnixEpoch,
+      )
+    )
       throw new SenderError("Occupy the helm first");
     endShipAutopilot(ctx.db, shipId, "Manual control");
     const current = ctx.db.shipTransit.shipId.find(shipId);
@@ -2181,6 +2213,13 @@ export const setAfterburner = db.reducer(
     }
     if (
       ctx.db.station.shipId.find(actor.shipId)?.occupantId !== actor.id ||
+      !mayAboard(
+        ctx,
+        actor.id,
+        actor.shipId,
+        "fly",
+        ctx.timestamp.microsSinceUnixEpoch,
+      ) ||
       combatDamage.isDead(ctx, actor.id)
     )
       throw new SenderError("Occupy the helm first");
@@ -2956,6 +2995,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     );
     combat.stepCombat(ctx);
     compartmentPressure.stepShipAtmospheres(ctx);
+    if (ctx.db.roomFire.count() || ctx.db.fireSpray.count())
+      fires.stepFires(ctx, previous?.last);
     stepStruck(ctx);
     combatDamage.stepDamage(ctx);
     hazards.stepShipHazards(ctx, previous?.last);
@@ -4242,6 +4283,24 @@ export const cycleShipVent = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(compartmentPressure.cycleShipVent)),
+);
+export const ownFireAlarms = db.view(
+  { name: "own_fire_alarms", public: true },
+  t.array(t.row("FireAlarm", { name: t.string().primaryKey() })),
+  auth.gameView(fires.ownFireAlarms),
+);
+export const visibleFireScene = db.view(
+  { name: "visible_fire_scene", public: true },
+  t.array(fireSceneProjection),
+  auth.gameView(fires.visibleFireScene),
+);
+export const startFireHere = db.reducer(
+  {},
+  auth.gameAction(alive(fires.startFireHere)),
+);
+export const sprayExtinguisher = db.reducer(
+  { itemId: t.string(), expectedRevision: t.u64(), aimAngle: t.f64() },
+  auth.gameAction(alive(fires.sprayExtinguisher)),
 );
 export const ownShipAtmosphere = db.view(
   { name: "own_ship_atmosphere", public: true },
@@ -5912,6 +5971,19 @@ export const ownAuthoredFlightActuators = db.view(
   auth.gameView(readAuthoredFlightActuators),
 );
 
+export const setShipRights = db.reducer(
+  {
+    shipId: t.string(),
+    granteeId: t.string(),
+    grantId: t.string(),
+    expectedRevision: t.u64(),
+    rights: t.u8(),
+    oneVisit: t.bool(),
+    endWithOwner: t.bool(),
+    operationId: t.string(),
+  },
+  passengers.setShipRights,
+);
 export const grantShipPassenger = db.reducer(
   {
     shipId: t.string(),

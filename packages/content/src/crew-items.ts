@@ -388,6 +388,33 @@ const QUANTUM_CANISTER: CrewItemDefinition = {
     view: "side",
   },
 };
+/** Fire extinguishers (#3000), hung from one hand like the med kit. Spraying takes both hands:
+ * `crew/extinguisher-hold.ts`. Its own node carries the horn, so the sockets here only say it has them. */
+export const EXTINGUISHER_ITEMS = [
+  ["fire-extinguisher", "Fire Extinguisher"],
+  ["fire-extinguisher-old", "Battered Fire Extinguisher"],
+] as const;
+const FIRE_EXTINGUISHERS = EXTINGUISHER_ITEMS.map(
+  ([id, name]): CrewItemDefinition => {
+    const held = R001_ITEMS.find((i) => i.id === "medkit")!,
+      { grip } = held.sockets;
+    return {
+      ...held,
+      id,
+      name,
+      label: name.toUpperCase(),
+      subLabel: "FIRE",
+      category: "tool",
+      twoHanded: true,
+      references: [],
+      fx: {},
+      sockets: { grip, muzzle: grip, support: grip },
+      parts: [],
+      itemAnimations: [],
+      grid: { width: 2, height: 3, view: "side" },
+    };
+  },
+);
 export const CREW_ITEMS: readonly CrewItemDefinition[] = [
   ...R001_ITEMS,
   ...OWN_GUNS,
@@ -415,6 +442,7 @@ export const CREW_ITEMS: readonly CrewItemDefinition[] = [
     };
   }),
   QUANTUM_CANISTER,
+  ...FIRE_EXTINGUISHERS,
 ];
 export const CREW_ITEM_FX: readonly CrewItemFxDefinition[] =
   CREW_ITEM_CATALOG.fx;

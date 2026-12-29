@@ -257,6 +257,7 @@ export function noteStationHit(
   ctx: Context,
   contactId: string,
   shipId: string,
+  operator?: string,
 ) {
   const { db } = ctx,
     table = db.stationCaution;
@@ -283,7 +284,7 @@ export function noteStationHit(
     return;
   if (struck) {
     if (!shipIdentifies(ctx, contactId, shipId)) return;
-    captainSawHit(ctx, contactId, shipId);
+    captainSawHit(ctx, contactId, shipId, operator);
     const id = JSON.stringify([stationId, contactId, shipId]);
     if (!db.shipWitness.id.find(id))
       db.shipWitness.insert({

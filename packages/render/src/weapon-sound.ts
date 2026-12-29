@@ -1,3 +1,5 @@
+import type { HitMaterial } from "@sidereal/content/weapon-feel";
+import type { MaterialContact, MaterialSounds } from "./material-sound";
 import { voiceLimit, weaponRank as rank, suitCutoff } from "./sound-engine";
 import {
   splitProfile,
@@ -25,7 +27,13 @@ export type WeaponCue = {
   | { kind: "shot" }
   | { kind: "pass" }
   | { kind: "blast" }
-  | { kind: "impact"; surface: Surface }
+  | {
+      kind: "impact";
+      surface: Surface;
+      material?: HitMaterial;
+      surfaceId?: string;
+      contact?: MaterialContact;
+    }
   | { kind: "part"; part: WeaponPart; seconds?: number; soft?: boolean }
 );
 export type WeaponPlace = {
@@ -89,6 +97,7 @@ export function createWeaponSound(
   random: () => number = Math.random,
   bank = sampleBank(ctx),
   blast?: (when: number, metres: number, obstruction?: number) => void,
+  contacts?: () => MaterialSounds | undefined,
 ) {
   let disposed = false;
   let space: Space = "interior";
@@ -389,7 +398,12 @@ export function createWeaponSound(
       !bank.get(path(name + ".room"))
     )
       void bank.preload(path(name + ".room"), false, "play");
-    if (!bank.get(path(name))) {
+    const layers = contacts?.()?.weapon(
+      cue,
+      WEAPON_VOICES - voices.size,
+      space === "vacuum",
+    );
+    if (!layers && !bank.get(path(name))) {
       void bank.preload(path(name), false, "play");
       return;
     }
@@ -406,7 +420,13 @@ export function createWeaponSound(
     };
     const near = 1 / (1 + d / 7);
     const { weight, cylinder } = weaponSoundProfile(id);
-    if (cue.kind === "impact")
+    if (layers) {
+      for (const layer of layers)
+        start(layer, place, "impact", near * layer.gain, {
+          ...base,
+          rate: layer.rate,
+        });
+    } else if (cue.kind === "impact")
       start(
         sound(name),
         place,

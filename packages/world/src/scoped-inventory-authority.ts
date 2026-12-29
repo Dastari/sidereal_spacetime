@@ -1,3 +1,7 @@
+import { EXTINGUISHER } from "@sidereal/sim/ship-fire";
+import { fireLoan } from "./fire-loan";
+import { checkBottleMove, emergencyHolders } from "./fire-holder-access";
+import { mayAboard } from "./ship-crew-access";
 import { needRoomFor, onShipsOf } from "./player-shares";
 import { mayInspect, rememberTaking } from "./station-lockers";
 import { propertyAllows } from "./station-lock-rights";
@@ -244,6 +248,7 @@ export function readCargoBase(
   ctx: ReadContext,
   nowMicros = 0n,
   options?: {
+    allowFireHolders?: boolean;
     skipRackReach?: boolean;
     skipSlotPolicy?: boolean;
     actorOverride?: NonNullable<ReturnType<typeof actorFor>>;
@@ -317,12 +322,21 @@ export function readCargoBase(
     };
   };
   let guest: boolean | undefined;
+  let holders: Set<string> | undefined;
   /** The right to the cargo of a friend's ship leaves the suit lockers to its owner. */
   const clothesOfOwner = (shipId: string, containerId: string) =>
-    (guest ??= isGuestShip(ctx, shipId)) &&
-    (isSuitLocker(ctx, containerId) ||
-      !currentActor() ||
-      !propertyAllows(ctx, shipId, "storage", containerId, currentActor()!));
+    holders
+      ? !holders.has(containerId)
+      : (guest ??= isGuestShip(ctx, shipId)) &&
+        (isSuitLocker(ctx, containerId) ||
+          !currentActor() ||
+          !propertyAllows(
+            ctx,
+            shipId,
+            "storage",
+            containerId,
+            currentActor()!,
+          ));
   /** On a station, or at its guns on a spacewalk. */
   const atStation = () => onStation() ?? outside();
   const stationOf = (instanceId: string) =>
@@ -735,6 +749,30 @@ export function readCargoBase(
               revoked: g.revoked,
             }))
         : [];
+      const visit =
+        a && ctx.db.constructionPassengerVisit?.characterId.find(a.id);
+      const pass =
+        visit && ctx.db.constructionPassengerGrant.id.find(visit.grantId);
+      if (
+        a &&
+        pass &&
+        !inventoryGrants.some((g) => g.resourceId === pass.shipId)
+      ) {
+        // Only the two scoped storage reducers and their views opt in. No ground,
+        // liquid, trade or machine reader receives this limited permission.
+        const cargo =
+          pass.rights && mayAboard(ctx, a.id, pass.shipId, "cargo", nowMicros);
+        if (!cargo && options?.allowFireHolders)
+          holders = emergencyHolders(ctx, a.id, pass.shipId, nowMicros);
+        if (cargo || holders?.size)
+          inventoryGrants.push({
+            principal,
+            resourceId: pass.shipId,
+            capability: "inventory.transfer",
+            expiresMicros: pass.expiresMicros,
+            revoked: false,
+          });
+      }
       return [...constructionGrants, ...inventoryGrants];
     },
     acceptedCrewVisit: (visitId) => {
@@ -775,6 +813,12 @@ export function readCargoBase(
     },
     rootForContainer: (id) => {
       const m = ctx.db.inventoryContainerScope.containerId.find(id);
+      if (
+        holders &&
+        m?.rootKind === "instance" &&
+        !holders.has(m.rootContainerId)
+      )
+        return;
       return m?.lifecycle === "active" && m.rootKind !== "legacy-private"
         ? m.rootContainerId
         : undefined;
@@ -826,6 +870,19 @@ function buildCargoRepo(
       const old = ctx.db.inventoryItem.id.find(item.id),
         m = ctx.db.inventoryItemMembership.itemId.find(item.id);
       if (!old || !m) fail("Inventory item changed");
+      if (
+        mover &&
+        old.definitionId === EXTINGUISHER &&
+        item.containerId !== old.containerId
+      )
+        checkBottleMove(
+          ctx,
+          mover,
+          item.id,
+          old.containerId,
+          item.containerId,
+          item.equippedByCharacterId,
+        );
       const moved = {
         ...old,
         containerId: item.containerId,
@@ -956,7 +1013,12 @@ export function writeScopedReceipt(
   });
 }
 export function moveScopedCargo(ctx: Context, request: ScopedTransferRequest) {
-  const reader = readCargo(ctx, ctx.timestamp.microsSinceUnixEpoch);
+  const reader = withCargoCarrierApproaches(
+    ctx,
+    readCargoBase(ctx, ctx.timestamp.microsSinceUnixEpoch, {
+      allowFireHolders: true,
+    }),
+  );
   const body = activeCharacterFor(ctx.db, ctx.sender),
     mover = body?.id;
   const definitionId = ctx.db.inventoryItem.id.find(
@@ -976,7 +1038,14 @@ export function moveScopedCargo(ctx: Context, request: ScopedTransferRequest) {
     isRackContainer(reader.rootForContainer(containerId) ?? "")
       ? ""
       : aboard(containerId);
-  if (mover)
+  const loan =
+    definitionId === EXTINGUISHER &&
+    ctx.db.itemBinding.itemId.find(request.itemId);
+  const returning =
+    loan &&
+    loan.characterId === mover &&
+    fireLoan(loan.cause) === request.destinationContainerId;
+  if (mover && !returning)
     requireBoundMove(
       ctx,
       mover,
@@ -1071,7 +1140,12 @@ export function exchangeSuitLocker(ctx: Context, request: SuitLockerRequest) {
 function executeScopedEquip(ctx: Context, request: ScopedEquipIntent) {
   if (request.sourceContainerId.startsWith("secure:"))
     fail("Move it into your pack first");
-  const reader = readCargo(ctx, ctx.timestamp.microsSinceUnixEpoch);
+  const reader = withCargoCarrierApproaches(
+    ctx,
+    readCargoBase(ctx, ctx.timestamp.microsSinceUnixEpoch, {
+      allowFireHolders: true,
+    }),
+  );
   const actor = actorFor(ctx);
   const repo = buildCargoRepo(ctx, reader, actor?.id, request.operationId);
   const pocketsId = actor
@@ -1531,6 +1605,7 @@ function inspectRememberedRoots(
   if (!rootIds.length) return { containers: [], items: [] };
   const reader = steady(
       readCargoBase(ctx, 0n, {
+        allowFireHolders: true,
         skipRackReach: true,
         skipSlotPolicy: true,
         instanceOverride: preloadedInstance,
@@ -1557,6 +1632,7 @@ function inspectCandidateRoots(
       ctx,
       steady(
         readCargoBase(ctx, 0n, {
+          allowFireHolders: true,
           skipSlotPolicy: true,
           instanceOverride: preloadedInstance,
         }),
@@ -1584,6 +1660,7 @@ export function reachableCargoContainers(ctx: ReadContext) {
     if (!reach.rootIds.length) return [];
     const reader = steady(
         readCargoBase(ctx, 0n, {
+          allowFireHolders: true,
           skipRackReach: true,
           skipSlotPolicy: true,
           instanceOverride: reach.preloadedInstance,
@@ -1600,6 +1677,7 @@ export function reachableCargoContainers(ctx: ReadContext) {
       ctx,
       steady(
         readCargoBase(ctx, 0n, {
+          allowFireHolders: true,
           skipSlotPolicy: true,
           instanceOverride: reach.preloadedInstance,
         }),
@@ -1645,6 +1723,7 @@ export function reachableCargoSlotPolicies(ctx: ReadContext) {
     if (!policyRoots.length) return [];
     const reader = steady(
         readCargoBase(ctx, 0n, {
+          allowFireHolders: true,
           skipRackReach: true,
           skipSlotPolicy: true,
           instanceOverride: reach.preloadedInstance,
@@ -1670,6 +1749,7 @@ export function reachableCargoSlotPolicies(ctx: ReadContext) {
         ctx,
         steady(
           readCargoBase(ctx, 0n, {
+            allowFireHolders: true,
             skipSlotPolicy: true,
             instanceOverride: reach.preloadedInstance,
           }),

@@ -22,7 +22,6 @@ import type { PlayerControls } from "./input/controls";
 import type { Rect } from "./layout";
 import { drawShipRearm, rearmHeight } from "./ship-rearm";
 import { palette, type CanvasUI } from "./toolkit";
-import { createSelect } from "./kit/choices/select";
 import { createWindowManager } from "./window-manager";
 
 export const MENU_TABS = [
@@ -46,6 +45,7 @@ const tabIcons: Record<MenuTab, KitIcon> = {
 };
 const serviceIcons: Readonly<Record<string, KitIcon>> = {
   "ship-systems": "gauge",
+  "ship-rights": "users",
   "inventory-operations": "backpack",
   cargo: "crate",
   quests: "task-list",
@@ -90,9 +90,6 @@ export interface SystemMenuProps {
     readonly setChatter?: (on: boolean) => void;
     readonly ideas?: boolean;
     readonly setIdeas?: (on: boolean) => void;
-    readonly vistas: readonly { id: string; name: string }[];
-    readonly vista: string;
-    readonly setVista: (id: string) => void;
     readonly scale: number;
     readonly setScale: (scale: number) => void;
     /** Every component of the interface, for developers. */
@@ -151,7 +148,6 @@ export function createSystemMenu(ui: CanvasUI) {
   let tab: MenuTab = "Controls";
   const manager = createWindowManager(ui);
   const keys = createControlsMenu(ui);
-  const vista = createSelect(ui, "vista");
   const pages = createScrollArea(ui, "menu-page", { label: "menu page" });
   const list = createScrollArea(ui, "menu-list", { label: "menu tabs" });
   const editor = createEntryEditor(ui, () => ui.invalidate(), {
@@ -340,25 +336,6 @@ export function createSystemMenu(ui: CanvasUI) {
           change: d.setIdeas,
         },
       );
-    y += drawSettingRow(
-      ui,
-      "vista",
-      { ...r, y },
-      {
-        label: "Space vista",
-        description: "The background sky.",
-        controlWidth: 240,
-        control: (box) =>
-          vista.draw(box, {
-            label: "Space vista",
-            options: d.vistas.map((v) => ({ value: v.id, label: v.name })),
-            value:
-              (d.vistas.find((v) => v.id === d.vista) ?? d.vistas[0])?.id ??
-              null,
-            change: d.setVista,
-          }),
-      },
-    );
     const { openKit } = d;
     if (openKit && !ui.phone)
       y += drawSettingRow(

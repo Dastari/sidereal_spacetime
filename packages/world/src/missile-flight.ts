@@ -82,6 +82,7 @@ export function spawnMissiles(
   payload: Payload,
   aimM?: number,
   locked?: Contact,
+  operator?: string,
 ) {
   const n = weapon.projectilesPerShot;
   const flights = ctx.db.shipMissileFlight,
@@ -123,7 +124,7 @@ export function spawnMissiles(
   for (let i = 0; i < n; i++) {
     const lane = (i - (n - 1) / 2) * 0.16;
     const id = ctx.newUuidV4().toString();
-    ownOrdnance(ctx, id, source.shipId);
+    ownOrdnance(ctx, id, source.shipId, operator);
     due.insert({
       id,
       shipId: source.shipId,
@@ -374,6 +375,7 @@ function detonate(
               ]
             : local
         : undefined;
+    const operator = ctx.db.shipOrdnanceOwner?.id.find(row.id)?.operator;
     const strike = isStationContact(ship.shipId)
       ? applyStationStrike(
           ctx,
@@ -394,9 +396,11 @@ function detonate(
           "missile:" + row.id + ":" + ship.shipId,
           outward,
           aim,
+          operator,
         );
     if (typeof strike === "string") continue;
-    if (!("wreck" in strike)) noteStationHit(ctx, ship.shipId, row.shipId);
+    if (!("wreck" in strike))
+      noteStationHit(ctx, ship.shipId, row.shipId, operator);
     if (ship === contact.victim) offset = strike.offsetM;
     damage += strike.damage;
     if (strike.damage > 0) field.guidance.delete(ship.shipId);
@@ -414,8 +418,13 @@ function detonate(
 }
 
 /** Whoever is aboard this ship may know that it is theirs. */
-export function ownOrdnance({ db }: Context, id: string, shipId: string) {
-  db.shipOrdnanceOwner?.insert({ id, shipId });
+export function ownOrdnance(
+  { db }: Context,
+  id: string,
+  shipId: string,
+  operator = "",
+) {
+  db.shipOrdnanceOwner?.insert({ id, shipId, operator });
 }
 const forget = ({ db }: Context, id: string) =>
   void db.shipOrdnanceOwner?.id.delete(id);

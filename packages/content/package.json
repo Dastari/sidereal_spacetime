@@ -13,6 +13,7 @@
     "./material-grades": "./src/material-grades.ts",
     "./material-stock": "./src/material-stock.ts",
     "./surface-materials": "./src/surface-materials.ts",
+    "./surface-parts": "./src/surface-parts.ts",
     "./surface-wear": "./src/surface-wear.ts",
     "./test-every": "./src/test-every.ts",
     "./test-measured": "./src/test-measured.ts",

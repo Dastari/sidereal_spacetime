@@ -1485,7 +1485,7 @@ export function stepShipPower(
   }
   if (instruments)
     for (const shipId of current)
-      sampleInstruments(ctx.db, shipId, tick, instruments.get(shipId));
+      sampleInstruments(ctx, shipId, tick, instruments.get(shipId));
   // The shared stamp must never vouch for a ship this step did not solve, such as one
   // that left the island. The count keeps the normal step from decoding every row again.
   if (ctx.db.shipPowerState.count() !== BigInt(current.size))

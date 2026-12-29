@@ -116,6 +116,7 @@ import {
 } from "./ground-items";
 import {
   createObjectOnScreenCache,
+  pickProjected,
   createScreenBounds,
   type SceneBox,
   type ScreenRect,
@@ -123,6 +124,7 @@ import {
 import { isMassive } from "@sidereal/sim/rock-carving";
 import { createMagazineStock } from "./magazine-stock";
 import { createCabinLife } from "./cabin-life";
+import { createRoomFire } from "./room-fire";
 import { createShipCupboards } from "./ship-cupboards";
 import { createShipRacks } from "./ship-racks";
 import { createShipCargo, type ShipCargoPlacement } from "./ship-cargo";
@@ -295,6 +297,7 @@ import {
   type AirCacheState,
   type ShipWakeState,
 } from "./space-finds";
+import { createTurningPointer } from "./turning-pointer";
 import {
   createShipSkillFx,
   type ShipCueState,
@@ -657,6 +660,8 @@ export type SceneState = {
   /** Voxel crew: the r001 item in the authoritative hand (its inventory definition's crewItemId);
    * null = empty hand, omitted = follow the cosmetic weapon (previews). */
   heldItem?: string | null;
+  /** What is left in a held extinguisher, 0 to 1. */
+  heldCharge?: { amount: number; broken?: boolean };
   /** The local character's id (combat actions of this body drive the local crew). */
   selfCharacterId?: string;
   /** Moments of handheld weapon effects, for sound. */
@@ -872,6 +877,8 @@ export interface WorldOptions {
       | undefined;
     /** `visible_ship_lamps`: front lights and spot lights that shine, the player's own ship as well. */
     lamps?: () => ReadonlyMap<string, ShipLampState>;
+    /** Fires, their marks, the holders of extinguishers and who sprays (`visible_fire_scene`). */
+    fireScene?: () => readonly import("@sidereal/sim/ship-fire").FireSceneRow[];
     /** Where the pilot points the spot light now, ship-local, while it is on. Once a frame. */
     aimSpot?: (heading: number) => void;
     /** Other players' ships from the accepted `visible_ship_*` views (exterior only). */
@@ -2186,7 +2193,11 @@ async function buildWorld(
         shipLamps.hasHalo,
       );
     const lit = shipLamps.update(
-      [...lampSources.lamps(shownLamps(lamps)), ...carriedLamps()],
+      [
+        ...lampSources.lamps(shownLamps(lamps)),
+        ...carriedLamps(),
+        ...roomFire.lamps(),
+      ],
       function* () {
         yield* lampSources.hulls(ships);
         yield* environment.lampRocks(rocks);
@@ -2489,7 +2500,11 @@ async function buildWorld(
       pickStore: factoryScene.pickStore,
       model: factoryScene.beltOrCrateModel,
     },
-    blocked: selectionBlocked,
+    // Aiming blocks clicks, but a door under the crosshair can still offer E.
+    blocked: () =>
+      state.combat?.active
+        ? !!options.blocksCameraInput?.()
+        : selectionBlocked(),
     aiming: () =>
       !!state.combat?.active && !(options.blocksCameraInput?.() ?? false),
     ...objectAsks,
@@ -3022,6 +3037,7 @@ async function buildWorld(
   let drag:
     | { id: number; x: number; y: number; moved: boolean; turns: boolean }
     | undefined;
+  const turningPointer = createTurningPointer(canvas);
   const viewTurns = () => state.interior || !!state.eva || !!focusedBodyId;
   const turnView = (dx: number, dy: number) => {
     if (focusedBodyId) observation.drag(dx, dy);
@@ -3044,6 +3060,7 @@ async function buildWorld(
       moved: false,
       turns: viewTurns(),
     };
+    if (drag.turns) turningPointer.press();
     canvas.setPointerCapture(e.pointerId);
   };
   const move = (e: PointerEvent) => {
@@ -3054,6 +3071,7 @@ async function buildWorld(
       drag.moved = true;
       return;
     }
+    turningPointer.hide();
     turnView(e.clientX - drag.x, e.clientY - drag.y);
     drag = { ...drag, x: e.clientX, y: e.clientY, moved: true };
   };
@@ -3062,6 +3080,7 @@ async function buildWorld(
       return;
     const held = drag;
     drag = undefined;
+    turningPointer.show();
     if (canvas.hasPointerCapture(held.id))
       canvas.releasePointerCapture(held.id);
     if (
@@ -3222,6 +3241,37 @@ async function buildWorld(
         })
       : undefined;
   let cabinLife = mountCabinLife();
+  /** What burns on the deck the player stands on. */
+  const fireRows = () => {
+    const rows = options.sharedWorld?.fireScene?.(),
+      here = options.station?.id ?? options.construction?.instanceId;
+    return rows?.filter(
+      (row) =>
+        (row.stationId || row.shipId) === here &&
+        (!row.deckId || row.deckId === state.constructionDeckId),
+    );
+  };
+  const selfId = () => state.selfCharacterId ?? "self";
+  const sprays = (characterId: string) =>
+    !!fireRows()?.some(
+      (row) => row.kind === "spray" && row.characterId === characterId,
+    );
+  /** The end of the horn in somebody's hands. */
+  const hornOf = (characterId: string) =>
+    (characterId === selfId()
+      ? heldItem?.muzzle()
+      : remoteCrew?.muzzleOf(characterId)
+    )?.position;
+  const roomFire = createRoomFire(
+    scene,
+    // Not the vessel itself: that one is another after boarding.
+    shipRoot,
+    () => walkingElevation,
+    () => {
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+    },
+  );
   /** The own character and the crewmates in sight. Ship metres. */
   const bodiesOnDeck = () => [
     ...(state.eva ? [] : [{ x: displayed.localX, y: displayed.localY }]),
@@ -3888,7 +3938,7 @@ async function buildWorld(
           : movementHeading === undefined
             ? undefined
             : movementHeading + avatar.rotation.y,
-        combat: !over && (state.combat?.active ?? false),
+        combat: !over && ((state.combat?.active ?? false) || sprays(selfId())),
         crouching:
           ((!!state.crouched && !state.combat?.active) || !!state.kneeling) &&
           !eva,
@@ -4082,8 +4132,9 @@ async function buildWorld(
     // Drawn only: undone right after the render, so picking and the aim sent never see it.
     feelSettings.reducedMotion = state.reducedMotion ?? false;
     feelSettings.reducedFlash = state.reducedFlash;
-    if (cabinShown || stationVessel)
-      tornMachines?.(dt, [displayed.localX, displayed.localY]);
+    if ((cabinShown || stationVessel) && !state.practice)
+      if (cabinShown || stationVessel)
+        tornMachines?.(dt, [displayed.localX, displayed.localY]);
     const kicked =
       !options.onFrameCamera && !!combatFx?.cameraKick(dt, viewKick);
     const jolted =
@@ -4335,6 +4386,39 @@ async function buildWorld(
           bodies: cabinShown && vesselPresented ? bodiesOnDeck() : undefined,
           shows: (x, y) => roomShown(x, y, false),
           power: (prefabView?.unlitRooms?.() ?? 0) < 0.5,
+          still: !!state.reducedMotion,
+        },
+        dt,
+      )
+    ) {
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+    }
+    const burning = cabinShown || stationVessel ? fireRows() : undefined;
+    const { heldCharge } = state;
+    heldItem?.setExtinguisher(
+      sprays(selfId()),
+      heldCharge?.amount,
+      heldCharge?.broken,
+    );
+    remoteCrew?.setSprays(
+      new Set(
+        burning?.flatMap((row) =>
+          row.kind === "spray" ? [row.characterId] : [],
+        ),
+      ),
+    );
+    if (
+      roomFire.update(
+        {
+          rows: vesselPresented ? burning : undefined,
+          shows: (x, y) => roomShown(x, y, false),
+          wall: wallAhead,
+          stands: () => acceptedWalkFrame(0)?.obstacles ?? [],
+          me: state.eva
+            ? undefined
+            : { x: displayed.localX, y: displayed.localY },
+          muzzle: hornOf,
           still: !!state.reducedMotion,
         },
         dt,
@@ -4958,9 +5042,11 @@ async function buildWorld(
       },
       new Set(state.salvageDrones?.map(({ salvageId }) => salvageId)),
     );
+    // In the tunnel the place the ship left is not around it any more (#3043).
+    const left = jumpNow()?.phase === "travel";
     spaceFinds.update(
-      state.airCaches ?? [],
-      state.shipWakes ?? [],
+      left ? [] : (state.airCaches ?? []),
+      left ? [] : (state.shipWakes ?? []),
       displayed,
       pixelsPerM(),
     );
@@ -5266,6 +5352,12 @@ async function buildWorld(
       void prepareDrawsAhead(
         scene,
         damageSamples,
+        () => !scene.isDisposed,
+        "ship-bank",
+      );
+      void prepareDrawsAhead(
+        scene,
+        roomFire.prepare(),
         () => !scene.isDisposed,
         "ship-bank",
       );
@@ -5916,7 +6008,41 @@ async function buildWorld(
       scene.resetCachedMaterial();
     },
   });
+  const bodyScreen = (rect: DOMRect) => {
+    const w = engine.getRenderWidth(),
+      h = engine.getRenderHeight();
+    const p = Vector3.Project(
+      avatar.getAbsolutePosition(),
+      Matrix.Identity(),
+      scene.getTransformMatrix(),
+      camera.viewport.toGlobal(w, h),
+    );
+    return [
+      rect.left + (p.x / w) * rect.width,
+      rect.top + (p.y / h) * rect.height,
+    ] as const;
+  };
   return {
+    /** CSS pixels from the displayed body, with the same camera that projected it. */
+    evaPointer(x: number, y: number) {
+      if (
+        state.eva?.phase !== "free" ||
+        focusedBodyId ||
+        freeCamera ||
+        drag?.turns
+      )
+        return;
+      const rect = canvas.getBoundingClientRect();
+      if (x < rect.left || y < rect.top || x >= rect.right || y >= rect.bottom)
+        return;
+      const [cx, cy] = bodyScreen(rect);
+      return {
+        right: x - cx,
+        up: cy - y,
+        alpha: camera.alpha,
+        beta: camera.beta,
+      };
+    },
     updateFurnishings,
     /** The same ship with more of its rooms known (#493). It is built out of view, and the ship on
      * screen stays until the other can take its place. */
@@ -6168,21 +6294,7 @@ async function buildWorld(
         /** Screen-to-ship mapping angle (camera azimuth + ship heading), review drivers only. */
         screenAngle: camera.alpha + state.heading,
         /** The own body's position on screen (CSS pixels in the canvas), review drivers only. */
-        bodyScreen: (() => {
-          const rect = canvas.getBoundingClientRect();
-          const w = engine.getRenderWidth(),
-            h = engine.getRenderHeight();
-          const p = Vector3.Project(
-            avatar.getAbsolutePosition(),
-            Matrix.Identity(),
-            scene.getTransformMatrix(),
-            camera.viewport.toGlobal(w, h),
-          );
-          return [
-            rect.left + (p.x / w) * rect.width,
-            rect.top + (p.y / h) * rect.height,
-          ];
-        })(),
+        bodyScreen: bodyScreen(canvas.getBoundingClientRect()),
         bodies: evaCrew?.diagnostics() ?? [],
         tetherCount: evaTethers.count,
       };
@@ -6577,31 +6689,29 @@ async function buildWorld(
         return [{ x: p.x, y: p.y, dx, dy, status, distance }];
       });
     },
-    /** Which of these things is under the pointer. In space, where the own ship is drawn as one
-     * of many and its parts cannot be picked. */
+    /** Small controls and loose objects without a pickable mesh of their own. */
     pointedAt<T extends { id: string; box: SceneBox; part?: boolean }>(
       things: readonly T[],
+      previous?: string,
     ): T | undefined {
-      if (!pointerClient || focusedBodyId) return;
+      if (!pointerClient || focusedBodyId || drag?.turns || !things.length)
+        return;
       const rect = canvas.getBoundingClientRect(),
         x = pointerClient.x - rect.left,
         y = pointerClient.y - rect.top;
-      let best: T | undefined,
-        least = Infinity;
-      for (const thing of things) {
-        const box = this.objectOnScreen(thing).object;
+      return pickProjected(things, x, y, previous, (thing) => {
+        const [x0, y0, , x1, y1] = thing.box;
         if (
-          !box ||
-          x < box.x ||
-          y < box.y ||
-          x > box.x + box.w ||
-          y > box.y + box.h
+          !state.eva &&
+          !placeShown(
+            (x0 + x1) / 2,
+            (y0 + y1) / 2,
+            arrivals.ownDeckY ?? avatar.position.y,
+          )
         )
-          continue;
-        const off = Math.hypot(x - box.x - box.w / 2, y - box.y - box.h / 2);
-        if (off < least) [best, least] = [thing, off];
-      }
-      return best;
+          return;
+        return this.objectOnScreen(thing).object;
+      });
     },
     /** The pile under the pointer, for whoever flies a ship. */
     salvageAtPointer() {
@@ -7164,6 +7274,7 @@ async function buildWorld(
     dispose() {
       if (disposed) return;
       disposed = true;
+      roomFire.dispose();
       stopLateFurniture();
       stopLateFiles();
       interiorScope?.dispose();

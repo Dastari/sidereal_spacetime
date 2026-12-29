@@ -260,10 +260,14 @@ function seeded() {
     )
     .map((b: Row) => b.containerId);
   expect(lockers).toHaveLength(2);
-  const issuedSuits = f.db.inventoryItem.rows
+  const issuedGear = f.db.inventoryItem.rows
     .filter((i: Row) => lockers.includes(i.containerId))
     .map((i: Row) => i.id as string);
-  expect(issuedSuits).toHaveLength(8);
+  expect(issuedGear).toHaveLength(8);
+  const bottles = f.db.inventoryItem.rows
+    .filter((i: Row) => i.definitionId === "fire-extinguisher")
+    .map((i: Row) => i.id);
+  expect(bottles).toHaveLength(4);
   const stockedItem = f.db.inventoryItem.rows.find(
     (i: Row) => i.containerId === cargoGrid.id,
   ).id as string;
@@ -341,7 +345,14 @@ function seeded() {
   });
   f.db.systemMapDefinition.insert({ id: "map", json: "{}" });
   f.db.fieldAsteroid.insert({ id: "rock" });
-  return { f, a, b, personalA, stockedItem, issuedSuits };
+  return {
+    f,
+    a,
+    b,
+    personalA,
+    stockedItem,
+    issuedGear: [...issuedGear, ...bottles],
+  };
 }
 
 const counts = (f: ReturnType<typeof fixture>) => ({
@@ -514,7 +525,7 @@ test("a configured non-legacy starter prefab boards new players through the spaw
 });
 
 test("dry-run reports counts and a per-item manifest and changes nothing but its ledger row", () => {
-  const { f, stockedItem, issuedSuits } = seeded();
+  const { f, stockedItem, issuedGear } = seeded();
   const args = {
     operationId: "wipe-dry-0001",
     dryRun: true,
@@ -537,10 +548,10 @@ test("dry-run reports counts and a per-item manifest and changes nothing but its
     personalContainersPreserved: 6,
   });
   expect(summary.expectedCountsMatch).toBe(false);
-  expect(summary.deleteRows.inventoryItem).toBe(3 + issuedSuits.length);
+  expect(summary.deleteRows.inventoryItem).toBe(3 + issuedGear.length);
   // The stocked hold crate, the dropped deck crate, and per Wren the suit locker, the jetpack storage
-  // and the place at the tank.
-  expect(summary.deleteRows.inventoryContainer).toBe(2 + 2 * 3);
+  // the place at the tank and two extinguisher holders.
+  expect(summary.deleteRows.inventoryContainer).toBe(2 + 2 * 5);
   expect(summary.deleteRows.ship).toBe(2);
   expect(
     summary.archivedInventory.map((r: Row) => [r.itemId, r.reason]).sort(),
@@ -549,7 +560,7 @@ test("dry-run reports counts and a per-item manifest and changes nothing but its
       ["cargo-item", "ship-cargo-container"],
       ["crate-item", "ground-drop-on-ship-deck"],
       [stockedItem, "ship-cargo-container"],
-      ...issuedSuits.map((id: string) => [id, "ship-cargo-container"]),
+      ...issuedGear.map((id: string) => [id, "ship-cargo-container"]),
     ].sort(),
   );
   expect(summary.starterPrefabId).toBe("");
@@ -622,7 +633,7 @@ test("operator counts only orphan ship state, then archives once, with no names 
 });
 
 test("apply refuses a legacy starter or stale counts, then wipes all ships and preserves characters, personal kit and map", () => {
-  const { f, a, personalA, stockedItem, issuedSuits } = seeded();
+  const { f, a, personalA, stockedItem, issuedGear } = seeded();
   f.as(SHIP_OPERATOR);
   const expected = {
     expectedShips: 2,
@@ -712,7 +723,7 @@ test("apply refuses a legacy starter or stale counts, then wipes all ships and p
     .map((r: Row) => JSON.parse(r.rowJson).id)
     .sort();
   expect(archivedItems).toEqual(
-    ["cargo-item", "crate-item", stockedItem, ...issuedSuits].sort(),
+    ["cargo-item", "crate-item", stockedItem, ...issuedGear].sort(),
   );
   expect(archived.filter((r: Row) => r.tableName === "ship")).toHaveLength(2);
   expect(

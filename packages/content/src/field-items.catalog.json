@@ -3484,6 +3484,50 @@
       "families": {},
       "fixedGlow": true,
       "status": "proposed, awaiting owner review"
+    },
+    "item.fire_extinguisher": {
+      "class": "carry",
+      "two_handed": false,
+      "holster": "belt",
+      "files": {
+        "lod0": {
+          "file": "field/fire_extinguisher.glb",
+          "sha256": "31a61c8e3e07012e67254a7767dc720aed5157684452880a4b861a2dcc882926",
+          "bytes": 132636,
+          "tris": 3813
+        },
+        "lod1": {
+          "file": "field/fire_extinguisher.lod1.glb",
+          "sha256": "c636a69bcf1df7eeb7138dfa173475f48de15189f0c9f1dec72caa8caa9f577f",
+          "bytes": 78040,
+          "tris": 1481
+        }
+      },
+      "palette": {},
+      "families": {},
+      "fixedGlow": true
+    },
+    "item.fire_extinguisher_old": {
+      "class": "carry",
+      "two_handed": false,
+      "holster": "belt",
+      "files": {
+        "lod0": {
+          "file": "field/fire_extinguisher_old.glb",
+          "sha256": "f2a8ace013e25483fd82655386d90da93c086406c93f0e6bc8f18b17b2f979cc",
+          "bytes": 141024,
+          "tris": 4039
+        },
+        "lod1": {
+          "file": "field/fire_extinguisher_old.lod1.glb",
+          "sha256": "3f9d9a6671cf525c17f8d695feb7d9990eed330736ec8cb42c67db100dd66411",
+          "bytes": 85508,
+          "tris": 1638
+        }
+      },
+      "palette": {},
+      "families": {},
+      "fixedGlow": true
     }
   }
 }

@@ -59,6 +59,12 @@ const shelves = (
 });
 /** By the design of the furniture. */
 export const FITTED_STORAGE: Readonly<Record<string, DisplayFixturePreset>> = {
+  "extinguisher-holder": {
+    ...buildPlacesPolicy("extinguisher-holder", [
+      [{ width: 2, height: 3, allowedTags: ["extinguisher"] }],
+    ]),
+    maxMassKg: 5,
+  },
   [GUN_LOCKER_DESIGN]: GUN_LOCKER_RACK,
   "cabin.locker.suit": buildSuitLockerPolicy("suit-locker-open"),
   "cabin.cold-store": shelves(

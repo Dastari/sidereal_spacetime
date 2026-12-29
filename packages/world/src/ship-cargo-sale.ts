@@ -1,3 +1,4 @@
+import { mayAboard } from "./ship-crew-access";
 import { SHOP_TERMS } from "@sidereal/content/shop-economy";
 /**
  * Selling straight out of a docked ship (#1241). A shop takes goods from the containers on the cargo
@@ -47,7 +48,7 @@ function fail(message: string): never {
   throw new SenderError(message);
 }
 
-/** Only the owner sells the cargo of a ship: the money goes to whoever sells. */
+/** Owned hulls only. Rights to sell cargo never authorize refits or contracts. */
 export const ownShipsHere = (
   ctx: Pick<ReadContext, "db">,
   actor: ReturnType<typeof connectedActor>,
@@ -56,6 +57,18 @@ export const ownShipsHere = (
   dockedShips(ctx, stationId).filter((id) =>
     ctx.db.ship.id.find(id)?.owner.isEqual(actor.owner),
   );
+
+/** Deliberately separate from ownShipsHere, also used by contracts and refits. */
+export function saleShipsHere(
+  ctx: ReadContext,
+  actor: ReturnType<typeof connectedActor>,
+  stationId: string,
+  now?: bigint,
+) {
+  return dockedShips(ctx, stationId).filter((id) =>
+    mayAboard(ctx, actor.id, id, "sell", now),
+  );
+}
 
 /** What the shops pay for one of these, or why they never buy it. */
 function worthOf(
@@ -79,7 +92,7 @@ export function ownCargoResaleOffers(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor) return [];
   const defs = itemDefinitions(ctx);
-  return ownShipsHere(ctx, actor, seen.place.stationId).flatMap((shipId) => {
+  return saleShipsHere(ctx, actor, seen.place.stationId).flatMap((shipId) => {
     const offers = (container: Container, refusal: string) =>
       [...ctx.db.inventoryItem.by_container.filter(container.id)].flatMap(
         (item) => {
@@ -131,7 +144,12 @@ export function sellShipCargo(
   requireOpen(ctx, place, shop);
 
   const item = db.inventoryItem.id.find(itemId);
-  const ships = ownShipsHere(ctx, actor, place.stationId);
+  const ships = saleShipsHere(
+    ctx,
+    actor,
+    place.stationId,
+    ctx.timestamp.microsSinceUnixEpoch,
+  );
   const at = (find: (shipId: string) => Container | undefined) => {
     for (const shipId of ships) {
       const container = find(shipId);
@@ -179,7 +197,13 @@ export function sellShipCargo(
   if (shopPurse(ctx, place.stationId, now) < credits)
     fail(SHOP_REFUSAL_TEXT["no-purse"]);
 
-  const access = resolveContainerAccess(ctx, actor, source.container.id, now);
+  const access = resolveContainerAccess(
+    ctx,
+    actor,
+    source.container.id,
+    now,
+    "sell",
+  );
   const cause = { causationId: receipt.id, actorId: actor.id };
   // Shops never buy what stacks, so this is always a whole item.
   for (const own of [...db.inventoryContainer.by_parent_item.filter(item.id)]) {

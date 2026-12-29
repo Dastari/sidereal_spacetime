@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -6,6 +6,7 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import "@babylonjs/core/Materials/standardMaterial";
 import { Scene } from "@babylonjs/core/scene";
+import { createWebGPUPipelinePrewarm } from "./webgpu-pipeline-prewarm";
 import {
   createTargetView,
   holdsPile,
@@ -145,5 +146,51 @@ it("shows the outside of a station that the scene hides from a ship in its hanga
   expect(drawn).toEqual([true]);
   // The game's own picture never has it.
   expect(outside.isEnabled()).toBe(false);
+  engine.dispose();
+});
+
+it("opens the card before preparing the picture and only waits for its first draw", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    camera = new ArcRotateCamera("game", 0, 1, 20, Vector3.Zero(), scene),
+    gate = CreateBox("gate", {}, scene),
+    box = { x: 0, y: 0, w: 60, h: 40 },
+    view = createTargetView(scene, camera, () => ({
+      x: 0,
+      y: 0,
+      z: 0,
+      radius: 5,
+    })),
+    prewarm = createWebGPUPipelinePrewarm(scene);
+  Object.defineProperty(engine, "isStencilEnable", { value: true });
+  engine.getRenderingCanvasClientRect = () =>
+    ({ width: 512, height: 256 }) as DOMRect;
+  Object.assign(prewarm, { supported: true });
+  const ready = vi.spyOn(prewarm, "ensureTargetReady").mockReturnValue(false);
+
+  expect(view.show("space:gate:a", box, box)).toBe(true);
+  expect(scene.getCameraByName("target-view")).toBeNull();
+  view.frame(0);
+  expect(ready.mock.calls[0]![0][0]).toBe(gate);
+  const picture = ready.mock.calls[0]![1];
+  expect(picture.renderTarget?._generateStencilBuffer).toBe(true);
+  expect(scene.customRenderTargets).toHaveLength(0);
+  expect(gate.isEnabled()).toBe(true);
+
+  ready.mockReturnValue(true);
+  view.frame(16);
+  expect(scene.customRenderTargets[0]).toBe(picture);
+  ready.mockReturnValue(false);
+  view.frame(1200);
+  expect(ready).toHaveBeenCalledTimes(2);
+  expect(scene.customRenderTargets[0]).toBe(picture);
+
+  view.show("space:gate:b", box, box);
+  view.frame(1216);
+  expect(scene.customRenderTargets).toHaveLength(0);
+  view.hide();
+  view.frame(1232);
+  expect(scene.getCameraByName("target-view")).toBeNull();
+  prewarm.dispose();
   engine.dispose();
 });

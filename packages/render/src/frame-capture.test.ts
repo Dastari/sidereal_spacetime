@@ -69,3 +69,43 @@ it("says what the interface painted for during the recording, not before it", ()
     vi.useRealTimers();
   }
 });
+
+it("keeps recent uninstrumented frames separate, even across consecutive recordings", () => {
+  vi.useFakeTimers();
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const instrument = new SceneInstrumentation(scene);
+  const capture = createFrameCapture(scene, () => {});
+  try {
+    vi.advanceTimersByTime(5000);
+    const now = performance.now();
+    for (let n = 122; n > 0; n--)
+      capture.record(now - n * 10, n > 120 ? 90 : 8, 2, 6);
+    capture.start(instrument, () => undefined);
+    capture.record(performance.now(), 15, 4, 11);
+    vi.advanceTimersByTime(10000);
+    expect(JSON.parse(capture.json()!)).toMatchObject({
+      frames: 1,
+      metrics: { cpuMs: { mean: 15 } },
+      beforeCapture: {
+        frames: 120,
+        fps: 100,
+        intervalMs: { samples: 119, mean: 10 },
+        betweenFramesMs: { samples: 119, mean: 2 },
+        cpuMs: { mean: 8 },
+        updateMs: { mean: 2 },
+      },
+    });
+    capture.record(performance.now(), 8, 2, 6);
+    vi.advanceTimersByTime(3000);
+    capture.record(performance.now(), 8, 2, 6);
+    capture.start(instrument, () => undefined);
+    vi.advanceTimersByTime(10000);
+    expect(JSON.parse(capture.json()!).beforeCapture).toBeNull();
+  } finally {
+    capture.dispose();
+    instrument.dispose();
+    engine.dispose();
+    vi.useRealTimers();
+  }
+});

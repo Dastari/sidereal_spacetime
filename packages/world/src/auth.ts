@@ -1,3 +1,4 @@
+import { ownerPresenceChanged } from "./construction-passenger-session";
 import { waitForPlace, holdPlace } from "./player-line";
 import { placedContext, saveCharacter } from "./character-place";
 import { recoverConstructionPilotAuthority } from "./construction-pilot-authority";
@@ -76,6 +77,7 @@ export function registerSession(ctx: Context) {
     ctx.db.authSession.connectionId.update(row);
   else ctx.db.authSession.insert(row);
   syncGameReadAccess(ctx.db, ctx.sender);
+  if (row.game) ownerPresenceChanged(ctx, ctx.sender, true);
 }
 /** HTTP calls carry the original provider JWT in Authorization. The host verifies
  * that JWT; the module never accepts client-parsed claims or a requested expiry.
@@ -125,6 +127,7 @@ export function bindGameSession(ctx: Context, args: { connectionId: string }) {
     ctx.db.authSession.connectionId.update(row);
   else ctx.db.authSession.insert(row);
   syncGameReadAccess(ctx.db, ctx.sender);
+  if (row.game) ownerPresenceChanged(ctx, ctx.sender, true);
 }
 export function canReadGame(ctx: ReadContext): boolean {
   // Ships may pin registry-composed component catalogues (X-3b): load them before any read.
@@ -184,6 +187,7 @@ export function clearOwner(
   owner: Identity,
   reason: "disconnect" | "auth-loss" = "auth-loss",
 ) {
+  ownerPresenceChanged(ctx, owner, false);
   endDeveloper(ctx, owner);
   for (const actor of ctx.db.character.by_owner.filter(owner)) {
     if (ctx.db.constructionPilotSeat.characterId.find(actor.id))

@@ -22,6 +22,7 @@ export const lessonKeys = (at: {
   readonly deck: boolean;
   /** Floating outside in a suit. */
   readonly outside?: boolean;
+  readonly mouse?: boolean;
   /** The autopilot can fly to what is selected: what its key does. */
   readonly fly?: string;
   /** No station has been asked yet, and one can be called. */
@@ -55,7 +56,16 @@ export const lessonKeys = (at: {
           ]
         : [
             [["forward", "left", "back", "right"], at.outside ? "Fly" : "Walk"],
-            [["interact"], at.outside ? "Go in at a hatch" : "Use"],
+            [
+              ["interact"],
+              at.mouse
+                ? at.outside
+                  ? "Point at the hatch"
+                  : "Point and use"
+                : at.outside
+                  ? "Go in at a hatch"
+                  : "Use",
+            ],
           ];
 
 /** Changes when the tracker or the notice has to be painted again, also while nothing else happens. */

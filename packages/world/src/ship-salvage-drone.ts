@@ -1,3 +1,4 @@
+import { mayAboard } from "./ship-crew-access";
 /**
  * Ship drone bays collecting scrap and wreck piles in space (#1034).
  *
@@ -133,7 +134,7 @@ export function collectSalvageByDrone(
   ctx: Context,
   { shipId, salvageId }: { shipId: string; salvageId: string },
 ) {
-  const actor = pilot(ctx, shipId),
+  const actor = pilot(ctx, shipId, "cargo"),
     now = ctx.timestamp.microsSinceUnixEpoch,
     drones = ctx.db.shipSalvageDrone,
     binding = shipPrefabBinding(ctx.db, shipId),
@@ -276,7 +277,17 @@ export function stepShipSalvageDrones(ctx: Context) {
       bay =
         binding &&
         salvageDroneBays(binding.doc).find((b) => b.mountId === mountId);
+    const operator = ctx.db.character.id.find(job.characterId);
     if (
+      !operator?.connected ||
+      operator.shipId !== shipId ||
+      !mayAboard(
+        { db: ctx.db, sender: operator.owner },
+        operator.id,
+        shipId,
+        "cargo",
+        now,
+      ) ||
       !pose ||
       !pile ||
       pile.shipId ||

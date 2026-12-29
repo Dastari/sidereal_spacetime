@@ -5,12 +5,14 @@ vi.mock("spacetimedb/server", async () =>
 const seen = vi.hoisted(() => ({
   pilot: true,
   ship: { shipId: "ship", x: 0, y: 0, vx: 0, vy: 0 },
+  ignite: vi.fn(),
   wear: vi.fn(),
   hurt: vi.fn(),
   strikes: undefined as any,
   rocks: [] as any[],
   roll: 0,
 }));
+vi.mock("./ship-fire", () => ({ ignitePart: seen.ignite }));
 vi.mock("./crew-radiation", () => ({
   radiationStep: () => ({ outside: vi.fn(), aboard: vi.fn(), finish: vi.fn() }),
 }));
@@ -240,6 +242,12 @@ describe("lightning", () => {
       ["ship", "mount:gun", 200 * 0.15],
     ]);
     expect(w.db.shipDisruption.rows.has("ship|gun")).toBe(true);
+    expect(seen.ignite).toHaveBeenCalledWith(
+      expect.anything(),
+      "ship",
+      "mount:gun",
+      "short",
+    );
   });
   test("a big rock beside the ship catches it", () => {
     const w = world();

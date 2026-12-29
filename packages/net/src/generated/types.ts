@@ -1555,6 +1555,10 @@ export const ConstructionPassengerGrant = __t.object("ConstructionPassengerGrant
   instanceRevision: __t.u64(),
   expiresMicros: __t.u64(),
   revision: __t.u64(),
+  rights: __t.u8(),
+  oneVisit: __t.bool(),
+  accepted: __t.bool(),
+  endWithOwner: __t.bool(),
 });
 export type ConstructionPassengerGrant = __Infer<typeof ConstructionPassengerGrant>;
 
@@ -2680,6 +2684,44 @@ export const FieldWork = __t.object("FieldWork", {
   finishMicros: __t.u64(),
 });
 export type FieldWork = __Infer<typeof FieldWork>;
+
+export const FireAlarm = __t.object("FireAlarm", {
+  name: __t.string(),
+});
+export type FireAlarm = __Infer<typeof FireAlarm>;
+
+export const FireScene = __t.object("FireScene", {
+  id: __t.string(),
+  amount: __t.f64(),
+  variant: __t.string(),
+  kind: __t.string(),
+  stationId: __t.string(),
+  shipId: __t.string(),
+  deckId: __t.string(),
+  roomId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  strength: __t.f64(),
+  dx: __t.f64(),
+  dy: __t.f64(),
+  characterId: __t.string(),
+});
+export type FireScene = __Infer<typeof FireScene>;
+
+export const FireSpray = __t.object("FireSpray", {
+  id: __t.string(),
+  shipId: __t.string(),
+  deckId: __t.string(),
+  roomId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  strength: __t.f64(),
+  dx: __t.f64(),
+  dy: __t.f64(),
+  characterId: __t.string(),
+  untilMicros: __t.u64(),
+});
+export type FireSpray = __Infer<typeof FireSpray>;
 
 export const FlightCall = __t.object("FlightCall", {
   shipId: __t.string(),
@@ -3807,6 +3849,9 @@ export type OwnExposure = __Infer<typeof OwnExposure>;
 export const OwnFactions = __t.object("OwnFactions", {});
 export type OwnFactions = __Infer<typeof OwnFactions>;
 
+export const OwnFireAlarms = __t.object("OwnFireAlarms", {});
+export type OwnFireAlarms = __Infer<typeof OwnFireAlarms>;
+
 export const OwnFlightCalls = __t.object("OwnFlightCalls", {});
 export type OwnFlightCalls = __Infer<typeof OwnFlightCalls>;
 
@@ -4716,6 +4761,15 @@ export const PassengerAdmission = __t.object("PassengerAdmission", {
   expiresMicros: __t.u64(),
   revision: __t.u64(),
   issuedByYou: __t.bool(),
+  rights: __t.u8(),
+  oneVisit: __t.bool(),
+  endWithOwner: __t.bool(),
+  accepted: __t.bool(),
+  person: __t.string(),
+  shipName: __t.string(),
+  duty: __t.string(),
+  pilotName: __t.string(),
+  gunnerNames: __t.array(__t.string()),
 });
 export type PassengerAdmission = __Infer<typeof PassengerAdmission>;
 
@@ -5059,6 +5113,21 @@ export const RoomEffects = __t.object("RoomEffects", {
   pass: __t.string(),
 });
 export type RoomEffects = __Infer<typeof RoomEffects>;
+
+export const RoomFire = __t.object("RoomFire", {
+  id: __t.string(),
+  shipId: __t.string(),
+  deckId: __t.string(),
+  roomId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  strength: __t.f64(),
+  age: __t.f64(),
+  absent: __t.f64(),
+  spread: __t.bool(),
+  updatedMicros: __t.u64(),
+});
+export type RoomFire = __Infer<typeof RoomFire>;
 
 export const RoomLooks = __t.object("RoomLooks", {
   pass: __t.string(),
@@ -6495,6 +6564,7 @@ export type ShipOrdnanceImpact = __Infer<typeof ShipOrdnanceImpact>;
 export const ShipOrdnanceOwner = __t.object("ShipOrdnanceOwner", {
   id: __t.string(),
   shipId: __t.string(),
+  operator: __t.string(),
 });
 export type ShipOrdnanceOwner = __Infer<typeof ShipOrdnanceOwner>;
 
@@ -9005,6 +9075,9 @@ export type VisibleFactoryLine = __Infer<typeof VisibleFactoryLine>;
 
 export const VisibleFactoryLines = __t.object("VisibleFactoryLines", {});
 export type VisibleFactoryLines = __Infer<typeof VisibleFactoryLines>;
+
+export const VisibleFireScene = __t.object("VisibleFireScene", {});
+export type VisibleFireScene = __Infer<typeof VisibleFireScene>;
 
 export const VisibleGroundItem = __t.object("VisibleGroundItem", {
   id: __t.string(),

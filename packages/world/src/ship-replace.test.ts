@@ -629,7 +629,7 @@ test(
 );
 
 test(
-  "actual cross-prefab Wren to authored Wayfarer install is active with eleven empty usable inventories",
+  "actual cross-prefab Wren to authored Wayfarer install is active with eleven empty stores and two emergency cylinders",
   HEAVY,
   () => {
     const { f, args, shipId, deckId } = sourceShip();
@@ -650,7 +650,7 @@ test(
     const bindings = f.db.instanceInventoryBinding.rows.filter(
       (r: Row) => r.instanceId === shipId,
     );
-    expect(bindings).toHaveLength(11);
+    expect(bindings).toHaveLength(13);
     for (const binding of bindings) {
       expect(binding.deckId).toBe(deckId);
       expect(
@@ -660,7 +660,9 @@ test(
         f.db.inventoryItem.rows.filter(
           (r: Row) => r.containerId === binding.containerId,
         ),
-      ).toHaveLength(0);
+      ).toHaveLength(
+        binding.placedObjectId.endsWith("/extinguisher-holder") ? 1 : 0,
+      );
     }
   },
 );

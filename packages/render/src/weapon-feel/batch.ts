@@ -460,7 +460,7 @@ function barGeometry() {
   return { positions, normals, indices };
 }
 
-function createInstanced(
+export function createInstanced(
   scene: Scene,
   parent: TransformNode,
   name: string,

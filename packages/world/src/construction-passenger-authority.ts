@@ -1,8 +1,25 @@
+import {
+  freshPassengerGrantId,
+  NO_TRIP_DEADLINE,
+} from "./construction-passenger-session";
+import { SHIP_RIGHT, validShipRights } from "@sidereal/sim/passenger-admission";
+import {
+  constructionPilotRepository,
+  recoverConstructionPilotAuthority,
+} from "./construction-pilot-authority";
+import { releaseConstructionSeat } from "./construction-interactions";
+import { endShipAutopilot } from "./ship-autopilot-order";
+import {
+  acceptedPassengerAccess,
+  finishPassengerVisit,
+  endOtherTrips,
+} from "./construction-passenger-access";
 import { needRoomFor, onShipsOf } from "./player-shares";
 import { stepStarts } from "./world-clock";
+import { freeDeckSpot } from "./character-death";
 import { saveCharacter } from "./character-place";
 import { activeCharacterFor } from "./active-character";
-import { acceptedPassengerAccess } from "./construction-passenger-access";
+
 import {
   SenderError,
   type Infer,
@@ -95,7 +112,10 @@ function requireStanding(ctx: Context, characterId: string, shipId: string) {
 }
 function clearControls(ctx: Context, characterId: string) {
   const input = ctx.db.input.characterId.find(characterId);
-  if (input)
+  if (
+    input &&
+    (input.throttle || input.turn || input.sprint || input.dx || input.dy)
+  )
     ctx.db.input.characterId.update({
       ...input,
       throttle: 0,
@@ -146,7 +166,18 @@ export function grantShipPassenger(
     kind: "grant-passenger",
     ...args,
   });
-  if (op.old) return;
+  if (!op.old) issuePass(ctx, args, op);
+}
+
+function issuePass(
+  ctx: Context,
+  args: Parameters<typeof grantShipPassenger>[1] & {
+    rights?: number;
+    oneVisit?: boolean;
+    endWithOwner?: boolean;
+  },
+  op: ReturnType<typeof operation>,
+) {
   const i = ctx.db.constructionInstance.id.find(args.shipId),
     b = ctx.db.constructionFlightBinding.shipId.find(args.shipId),
     s = ctx.db.ship.id.find(args.shipId),
@@ -195,7 +226,7 @@ export function grantShipPassenger(
     if (old.granteeId === g.id)
       throw new SenderError("Revoke the existing passenger admission first");
   }
-  const id = ctx.newUuidV4().toString();
+  const id = freshPassengerGrantId(ctx);
   ctx.db.constructionPassengerGrant.insert({
     id,
     shipId: i.id,
@@ -204,13 +235,157 @@ export function grantShipPassenger(
     granteeOwner: g.owner,
     deckId: b.deckId,
     instanceRevision: i.revision,
-    expiresMicros:
-      ctx.timestamp.microsSinceUnixEpoch +
-      BigInt(args.durationSeconds) * 1_000_000n,
+    rights: args.rights ?? 0,
+    oneVisit: args.oneVisit ?? false,
+    endWithOwner: args.endWithOwner ?? false,
+    accepted: false,
+    expiresMicros: args.rights
+      ? NO_TRIP_DEADLINE
+      : ctx.timestamp.microsSinceUnixEpoch +
+        BigInt(args.durationSeconds) * 1_000_000n,
     revision: 1n,
   });
   receipt(ctx, op, id, 1n);
 }
+function releaseHelm(ctx: Context, v: Visit) {
+  const order = ctx.db.shipAutopilot?.shipId.find(v.shipId);
+  if (order?.active && order.orderedBy === v.characterId)
+    endShipAutopilot(ctx.db, v.shipId, "Pilot access ended");
+  const seat = ctx.db.constructionPilotSeat.characterId.find(v.characterId);
+  if (seat?.shipId !== v.shipId) return;
+  return recoverConstructionPilotAuthority(ctx, v.characterId, "grant-loss");
+}
+
+/** An empty grant id means create. Changes compare both id and revision, so a
+ * late request cannot restore a revoked invitation or change its replacement. */
+export function setShipRights(
+  ctx: Context,
+  args: {
+    shipId: string;
+    granteeId: string;
+    grantId: string;
+    expectedRevision: bigint;
+    rights: number;
+    oneVisit: boolean;
+    endWithOwner: boolean;
+    operationId: string;
+  },
+) {
+  requireGame(ctx);
+  if (args.endWithOwner && !args.oneVisit)
+    throw new SenderError("Only a visit can end at sign-out");
+  if (!validShipRights(args.rights))
+    throw new SenderError("Choose boarding and valid ship rights");
+  const op = operation(ctx, args.operationId, {
+    kind: "rights",
+    shipId: args.shipId,
+    granteeId: args.granteeId,
+    grantId: args.grantId,
+    expectedRevision: args.expectedRevision,
+    rights: args.rights,
+    oneVisit: args.oneVisit,
+    endWithOwner: args.endWithOwner,
+    operationId: args.operationId,
+  });
+  if (op.old) return;
+  const ship = ctx.db.ship.id.find(args.shipId),
+    i = ctx.db.constructionInstance.id.find(args.shipId),
+    b = ctx.db.constructionFlightBinding.shipId.find(args.shipId);
+  if (
+    !ship?.owner.isEqual(ctx.sender) ||
+    !i?.owner.isEqual(ctx.sender) ||
+    !b?.owner.isEqual(ctx.sender) ||
+    b.lifecycle !== "active" ||
+    !shipFeatureQualified("passengers", i, ctx.db)
+  )
+    throw new SenderError("Owned active ship required");
+  if (!args.grantId && !args.expectedRevision) {
+    let granteeId = args.granteeId;
+    if (granteeId.startsWith("chat:")) {
+      const line = ctx.db.chatLine.id.find(granteeId.slice(5));
+      if (
+        !line ||
+        line.reader !== actor(ctx).id ||
+        line.channel === "system" ||
+        line.expires <= ctx.timestamp.microsSinceUnixEpoch
+      )
+        throw new SenderError("Choose a current conversation");
+      granteeId = line.peer;
+    }
+    issuePass(
+      ctx,
+      {
+        ...args,
+        granteeId,
+        expectedInstanceRevision: i.revision,
+        expectedFlightRevision: b.revision,
+        durationSeconds: 1,
+      },
+      op,
+    );
+    return;
+  }
+  const g = ctx.db.constructionPassengerGrant.id.find(args.grantId);
+  if (
+    !g ||
+    !g.owner.isEqual(ctx.sender) ||
+    g.shipId !== ship.id ||
+    g.granteeId !== args.granteeId ||
+    g.revision !== args.expectedRevision ||
+    g.instanceRevision !== i.revision ||
+    g.expiresMicros <= ctx.timestamp.microsSinceUnixEpoch ||
+    !ctx.db.character.id.find(g.granteeId)?.owner.isEqual(g.granteeOwner)
+  )
+    throw new SenderError("Current passenger invitation required");
+  if (
+    g.rights === args.rights &&
+    g.oneVisit === args.oneVisit &&
+    g.endWithOwner === args.endWithOwner
+  )
+    return;
+  const revision = g.revision + 1n;
+  const visit = ctx.db.constructionPassengerVisit.characterId.find(g.granteeId);
+  const aboard =
+    visit?.grantId === g.id &&
+    visit.grantRevision === g.revision &&
+    !visit.recoveryReason;
+  if (aboard) {
+    if (
+      g.rights & SHIP_RIGHT.fly &&
+      !(args.rights & SHIP_RIGHT.fly) &&
+      releaseHelm(ctx, visit) === "pending"
+    ) {
+      // A blocked aisle must not let a former pilot reserve the helm forever.
+      // Transfer directly back to the proven origin if there is no safe exit.
+      ctx.db.constructionPassengerGrant.id.update({
+        ...g,
+        rights: args.rights,
+        oneVisit: args.oneVisit,
+        endWithOwner: args.endWithOwner,
+        revision,
+      });
+      recover(ctx, visit);
+      receipt(ctx, op, g.id, revision);
+      return;
+    }
+    ctx.db.constructionPassengerVisit.characterId.update({
+      ...visit,
+      grantRevision: revision,
+      revision: visit.revision + 1n,
+    });
+  }
+  ctx.db.constructionPassengerGrant.id.update({
+    ...g,
+    rights: args.rights,
+    oneVisit: args.oneVisit,
+    endWithOwner: args.endWithOwner,
+    accepted: aboard || g.accepted,
+    expiresMicros: NO_TRIP_DEADLINE,
+    revision,
+  });
+  receipt(ctx, op, g.id, revision);
+}
+
 export function boardShipPassenger(
   ctx: Context,
   args: {
@@ -358,6 +533,9 @@ export function boardShipPassenger(
   if (ctx.db.constructionFlightCompiled.shipId.find(i.id)?.status !== "ready")
     throw new SenderError("Passenger destination flight definition is invalid");
   const visitId = ctx.newUuidV4().toString();
+  endOtherTrips(ctx.db, a, g.id);
+  if (g.rights && !g.accepted)
+    ctx.db.constructionPassengerGrant.id.update({ ...g, accepted: true });
   ctx.db.constructionPassengerVisit.insert({
     characterId: a.id,
     owner: ctx.sender,
@@ -435,11 +613,23 @@ function preparePassengerReturn(ctx: Context, v: Visit) {
     m.shipId !== v.shipId ||
     m.revision !== v.admissionRevision ||
     i.revision !== v.sourceInstanceRevision ||
-    i.blueprintSha256 !== v.sourceSha256 ||
-    motion.systemId !== v.sourceSystemId
+    i.blueprintSha256 !== v.sourceSha256
   )
     throw new SenderError("Original passenger return relation changed");
-  requireStanding(ctx, a.id, a.shipId);
+  const repo = constructionPilotRepository(ctx, a.id);
+  const pilot = repo.seat(a.id);
+  const station =
+    pilot?.recoveryRequested && pilot.shipId === v.shipId
+      ? repo.station(pilot.stationId)
+      : undefined;
+  const seat = ctx.db.couchSeat.characterId.find(a.id);
+  const binding =
+    seat && ctx.db.constructionInteractionBinding.objectId.find(seat.objectId);
+  const transferringPilot = station && station.occupantId === a.id;
+  const transferringSeat =
+    binding?.recoveryRequested && binding.instanceId === v.shipId;
+  if (!transferringPilot && !transferringSeat)
+    requireStanding(ctx, a.id, a.shipId);
   const location = {
     ...l,
     instanceId: i.id,
@@ -453,11 +643,16 @@ function preparePassengerReturn(ctx: Context, v: Visit) {
     systemId: motion.systemId,
     revision: m.revision + 1n,
   };
+  const spot =
+    freeDeckSpot(ctx, a, i, d, location, [v.sourceX, v.sourceY]) ??
+    freeDeckSpot(ctx, a, i, d, location, [i.spawnX, i.spawnY]);
+  if (!spot)
+    throw new SenderError("Original passenger return position is obstructed");
   const candidate = {
     ...a,
     shipId: i.id,
-    localX: v.sourceX,
-    localY: v.sourceY,
+    localX: spot.x,
+    localY: spot.y,
     sprinting: false,
   };
   if (
@@ -479,23 +674,36 @@ function preparePassengerReturn(ctx: Context, v: Visit) {
     }).walkDeck
   )
     throw new SenderError("Original passenger return access changed");
-  const frame = constructionCollision(ctx, i, d.id);
-  if (
-    !canOccupyDeck(
-      frame,
-      { shipId: i.id, deckId: d.id, position: [v.sourceX, v.sourceY] },
-      0.3,
-    ) ||
-    !availablePoint(ctx, i.id, d.id, a.id, v.sourceX, v.sourceY)
-  )
-    throw new SenderError("Original passenger return position is obstructed");
-  standingSupport({ actor: candidate, location, instance: i, deck: d });
   return () => {
+    // Vacate a blocked seat only in the transaction that actually moves the
+    // passenger onto a supported floor. No intermediate, unsupported pose.
+    if (transferringPilot) {
+      repo.updateStation({
+        ...station,
+        occupantId: undefined,
+        revision: station.revision + 1n,
+      });
+      repo.deleteSeat(a.id);
+    }
+    if (transferringSeat) {
+      ctx.db.couchSeat.characterId.delete(a.id);
+      ctx.db.constructionInteractionBinding.objectId.update({
+        ...binding,
+        recoveryRequested: false,
+        recoveryReason: "",
+      });
+      const obj = ctx.db.interactionObject.id.find(binding.objectId);
+      if (obj)
+        ctx.db.interactionObject.id.update({
+          ...obj,
+          revision: obj.revision + 1n,
+        });
+    }
     ctx.db.constructionLocation.characterId.update(location);
     ctx.db.worldAdmission.characterId.update(admission);
     commitFlightCharacter(ctx, candidate, (row) => saveCharacter(ctx, row));
     clearControls(ctx, a.id);
-    ctx.db.constructionPassengerVisit.characterId.delete(a.id);
+    finishPassengerVisit(ctx, v);
   };
 }
 export function returnShipPassenger(
@@ -520,11 +728,12 @@ export function returnShipPassenger(
     v.revision !== args.expectedRevision
   )
     throw new SenderError("Current passenger visit revision required");
+  freeSeat(ctx, v);
   preparePassengerReturn(ctx, v)();
   receipt(ctx, op, v.visitId, v.revision + 1n);
 }
 /**
- * Stepping ashore ends the passenger visit, just as an EVA exit does. Keep
+ * Stepping ashore ends deck access but leaves the trip open. Keep
  * the station's system until the shuttle actually goes to the visitor's
  * ship. Old saves can still have both visits, even after a pass expired.
  */
@@ -560,11 +769,47 @@ export function settlePassengerAshore(ctx: Context, characterId: string) {
     shipId: v.sourceShipId,
     revision: admission.revision + 1n,
   });
-  db.constructionPassengerVisit.characterId.delete(characterId);
+  finishPassengerVisit(ctx, v, true);
   return true;
 }
 
+function freeSeat(ctx: Context, v: Visit) {
+  releaseHelm(ctx, v);
+  if (ctx.db.couchSeat.characterId.find(v.characterId))
+    releaseConstructionSeat(ctx, v.characterId, "grant-loss");
+}
+/** Recheck the current pass on entry, before the next expiry tick. A jump
+ * moves the whole admission, including a disconnected passenger. A refit or
+ * another crew member can still have occupied the old standing point. */
+export function resumePassenger(ctx: Context, characterId: string) {
+  const { db } = ctx;
+  const v = db.constructionPassengerVisit.characterId.find(characterId);
+  if (!v) return;
+  if (
+    !acceptedPassengerAccess(
+      ctx,
+      characterId,
+      ctx.timestamp.microsSinceUnixEpoch,
+    ).walkDeck
+  )
+    return recover(ctx, v);
+  const a = db.character.id.find(characterId)!,
+    i = db.constructionInstance.id.find(v.shipId)!,
+    d = db.constructionDeck.id.find(v.deckId)!,
+    location = db.constructionLocation.characterId.find(characterId)!;
+  const spot =
+    freeDeckSpot(ctx, a, i, d, location, [a.localX, a.localY]) ??
+    freeDeckSpot(ctx, a, i, d, location, [i.spawnX, i.spawnY]);
+  if (!spot) return recover(ctx, v);
+  if (spot.x !== a.localX || spot.y !== a.localY)
+    commitFlightCharacter(
+      ctx,
+      { ...a, localX: spot.x, localY: spot.y, sprinting: false },
+      (row) => saveCharacter(ctx, row),
+    );
+}
 function recover(ctx: Context, v: Visit) {
+  freeSeat(ctx, v);
   if (settlePassengerAshore(ctx, v.characterId)) return;
   let commit: () => void;
   try {
@@ -584,6 +829,20 @@ function recover(ctx: Context, v: Visit) {
   }
   // Mutation failures propagate so the reducer transaction rolls back.
   commit();
+}
+/** Explicit owner sign-out only. A guest's disconnect releases their
+ * controls through clearOwner, but leaves their place aboard intact. */
+export function endOwnerVisits(ctx: Context) {
+  for (const g of [
+    ...ctx.db.constructionPassengerGrant.by_owner.filter(ctx.sender),
+  ]) {
+    if (g.endWithOwner && g.oneVisit) withdrawPass(ctx, g);
+  }
+}
+function withdrawPass(ctx: Context, g: { id: string; granteeId: string }) {
+  ctx.db.constructionPassengerGrant.id.delete(g.id);
+  const v = ctx.db.constructionPassengerVisit.characterId.find(g.granteeId);
+  if (v?.grantId === g.id) recover(ctx, v);
 }
 export function revokeShipPassenger(
   ctx: Context,
@@ -606,9 +865,7 @@ export function revokeShipPassenger(
     throw new SenderError(
       "Current owned passenger admission revision required",
     );
-  ctx.db.constructionPassengerGrant.id.delete(g.id);
-  const v = ctx.db.constructionPassengerVisit.characterId.find(g.granteeId);
-  if (v?.grantId === g.id) recover(ctx, v);
+  withdrawPass(ctx, g);
   receipt(ctx, op, g.id, g.revision + 1n);
 }
 /** Four times a second. Recover at most eight bodies at once. Revocation denies access immediately even when recovery is blocked. */
@@ -630,11 +887,12 @@ export function expireShipPassengers(ctx: Context) {
       (!g ||
         g.revision !== v.grantRevision ||
         v.recoveryReason ||
-        !acceptedPassengerAccess(
-          { ...ctx, sender: v.owner },
-          v.characterId,
-          now,
-        ).walkDeck) &&
+        (ctx.db.character.id.find(v.characterId)?.connected !== false &&
+          !acceptedPassengerAccess(
+            { ...ctx, sender: v.owner },
+            v.characterId,
+            now,
+          ).walkDeck)) &&
       v.retryAfterMicros <= now
     ) {
       recover(ctx, v);

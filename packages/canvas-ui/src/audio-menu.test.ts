@@ -7,7 +7,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("changes storm output without touching mute or any level", () => {
+it("switches the ringing without touching mute or any level", () => {
   const mix: AudioMix = {
     master: 0.7,
     music: 0.2,
@@ -21,12 +21,6 @@ it("changes storm output without touching mute or any level", () => {
     w: 880,
     h: 600,
   });
-  f.click("audio-output-headphones");
-  f.click("audio-output-surround");
-  expect(change.mock.calls).toEqual([
-    [{ output: "headphones" }],
-    [{ output: "surround" }],
-  ]);
   f.click("audio-ringing");
   expect(change).toHaveBeenLastCalledWith({ ringing: false });
   expect(mix.muted).toBe(true);

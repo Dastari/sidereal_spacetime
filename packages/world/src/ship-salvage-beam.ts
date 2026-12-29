@@ -1,3 +1,4 @@
+import { mayAboard } from "./ship-crew-access";
 /**
  * The tractor projector of a ship brings a pile into its hold (#981). The way takes a few seconds,
  * by the distance. Nothing is written while it lasts: the pile stays where it is until it arrives,
@@ -103,7 +104,7 @@ export function collectSalvage(
   ctx: Context,
   { shipId, salvageId }: { shipId: string; salvageId: string },
 ) {
-  const actor = pilot(ctx, shipId),
+  const actor = pilot(ctx, shipId, "cargo"),
     now = ctx.timestamp.microsSinceUnixEpoch,
     beams = ctx.db.shipSalvageBeam,
     binding = shipPrefabBinding(ctx.db, shipId),
@@ -166,7 +167,17 @@ export function stepShipSalvageBeams(ctx: Context) {
       pose = shipMotionOf(ctx.db, shipId),
       pile = ctx.db.salvageContainer.id.find(salvageId),
       projector = binding && pullsFrom(ctx, binding, mountId);
+    const operator = ctx.db.character.id.find(beam.characterId);
     if (
+      !operator?.connected ||
+      operator.shipId !== shipId ||
+      !mayAboard(
+        { db: ctx.db, sender: operator.owner },
+        operator.id,
+        shipId,
+        "cargo",
+        now,
+      ) ||
       !pose ||
       !pile ||
       !projector ||

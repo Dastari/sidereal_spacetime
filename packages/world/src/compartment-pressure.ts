@@ -137,7 +137,9 @@ function zero(n: number) {
   return Math.round(n * 1e9) / 1e9 + 0;
 }
 
-function compartmentGeometry(binding: ShipPrefabBinding): CompartmentGeometry {
+export function compartmentGeometry(
+  binding: ShipPrefabBinding,
+): CompartmentGeometry {
   const cached = geometryCache.get(binding.doc);
   if (cached) return cached;
   const [ox, oy] = prefabOrigin(binding.doc);
@@ -352,7 +354,7 @@ function directShipBreaches(
  * - Automatic proximity interior doors with an aboard character within `AUTO_DOOR_APPROACH_M`
  * - Breached interior partition holes
  */
-function openAirLinks(
+export function openAirLinks(
   db: ReadContext["db"],
   binding: ShipPrefabBinding,
   geo: CompartmentGeometry,

@@ -1,3 +1,4 @@
+import { mayAboard } from "./ship-crew-access";
 import { DRONE_ITEM_ID } from "@sidereal/content/drone-rules";
 import { prefabShipSystemsInput } from "@sidereal/sim/prefab-ship-systems";
 import { requireItemLevel, rollOf } from "./item-gear";
@@ -355,10 +356,16 @@ function ownBay(ctx: Context, deviceId: string, expectedRevision: bigint) {
     !actor?.connected ||
     actor.shipId !== device.shipId ||
     db.evaBody.characterId.find(actor.id) ||
-    !db.ship.id.find(device.shipId)?.owner.isEqual(sender) ||
+    !mayAboard(
+      ctx,
+      actor.id,
+      device.shipId,
+      "machines",
+      ctx.timestamp.microsSinceUnixEpoch,
+    ) ||
     (row && (row.shipId !== device.shipId || row.mountId !== device.mountId))
   )
-    throw new SenderError("Current ship owner aboard required");
+    throw new SenderError("Machine and repair access required");
   if ((row?.revision ?? 0n) !== expectedRevision)
     throw new SenderError("Repair bay settings changed");
   const save = (change: { enabled?: boolean }, edit?: (s: State) => void) => {
@@ -503,17 +510,30 @@ export function transferRepairStock(
       args.y,
     ],
     (a) => {
-      const { db, sender } = ctx;
+      const { db } = ctx;
       const device = db.shipPowerDevice.id.find(args.deviceId);
       if (
         !device ||
         !repairBaySize(device.definition) ||
         !a.actor.shipId ||
         device.shipId !== a.actor.shipId ||
-        !db.ship.id.find(device.shipId)?.owner.isEqual(sender)
+        !mayAboard(
+          ctx,
+          a.actor.id,
+          device.shipId,
+          "machines",
+          ctx.timestamp.microsSinceUnixEpoch,
+        ) ||
+        !mayAboard(
+          ctx,
+          a.actor.id,
+          device.shipId,
+          "cargo",
+          ctx.timestamp.microsSinceUnixEpoch,
+        )
       )
         throw new SenderError(
-          "Current ship owner aboard with installed repair bay required",
+          "Cargo and machine access aboard a ship with a repair bay required",
         );
       const canReach = createReachChecker(
         ctx,
@@ -804,7 +824,7 @@ export function ownRepairBays(ctx: Read) {
   if (
     !actor?.connected ||
     !actor.shipId ||
-    !ctx.db.ship.id.find(actor.shipId)?.owner.isEqual(ctx.sender)
+    !mayAboard(ctx, actor.id, actor.shipId, "machines")
   )
     return [];
   const devices = [

@@ -41,6 +41,7 @@ export interface DeveloperDoor {
 }
 
 const callsOf = (c: DbConnection): DeveloperCalls => ({
+  startFireHere: () => c.reducers.startFireHere({}),
   visitor: (visitor) => c.reducers.developerVisitor({ visitor }),
   enter: () => c.reducers.enterDeveloper({}),
   leave: () => c.reducers.leaveDeveloper({}),

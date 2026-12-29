@@ -1359,3 +1359,32 @@ it("keeps the star and the private radiation notice with the occupied hull", () 
   tick.starMoment(sun);
   expect(update.mock.lastCall).toEqual([]);
 });
+
+it("times one landing per accepted vault even when a later vault replaces the row", () => {
+  const play = vi.fn(),
+    tick = createWorldSound({ ...createGameAudio(), play, update: vi.fn() });
+  const over = {
+    fromX: 0,
+    fromY: 0,
+    toX: 2,
+    toY: 0,
+    quick: true,
+    nearM: 0.3,
+    farM: 1.3,
+    heightM: 1,
+    highNearM: 0.3,
+    highFarM: 1.3,
+  };
+  const s = { ...deck, selfCharacterId: "me" };
+  tick(s, { cruise: false });
+  for (const at of [1n, 1n, 2n])
+    tick({ ...s, vault: { at, over } }, { cruise: false });
+  tick(s, { cruise: false });
+  expect(play.mock.calls.map(([cue]) => cue)).toEqual([
+    "vault",
+    "land",
+    "vault",
+    "land",
+  ]);
+  expect(play.mock.calls[1][3]).toBeCloseTo(0.6);
+});
