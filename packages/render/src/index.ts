@@ -397,6 +397,7 @@ import {
   type StationPersonSeen,
   type StationPose,
 } from "./station/exterior";
+import { markSceneOpened } from "./station/build-budget";
 import { FADE_IN_MS } from "./station/fade";
 import type { StationInput } from "./station/station-view";
 import type { BerthNow } from "@sidereal/content/station-berth-board";
@@ -1484,6 +1485,7 @@ async function buildWorld(
     paintSets: stationFurnishPaintSets(),
     glow: stationGlow,
     fadeInMs: FADE_IN_MS,
+    worker: true,
     onError(error) {
       console.warn("station exterior unavailable", error);
       for (const url of STATION_KIT_URLS)
@@ -3149,6 +3151,9 @@ async function buildWorld(
   ];
   const arrivals = createRosterArrivals();
   let firstFrame = true;
+  /** Hard cap for waiting on an in-sight station at entry; never keeps a player out. */
+  const ENTRY_STATION_LIMIT_MS = 4500;
+  let stationCoverSince: number | undefined;
   const pipelineHistory = visiblePipelines(scene, () =>
     firstFrame || options.isPresentationSuspended?.() || scene.isDisposed
       ? undefined
@@ -4404,6 +4409,11 @@ async function buildWorld(
       environment.prepareArrival(undefined, performance.now() + 1, fogMotion);
       remoteShips?.prepareNearest(displayed, until);
     }
+    const stationCover =
+      firstFrame &&
+      !pad?.inside &&
+      !state.awaitingInterior &&
+      (vesselPresented || !options.station);
     if (
       stationExteriors.update(
         // Under a closed hatch the hangar is the room we are loading.
@@ -4433,6 +4443,7 @@ async function buildWorld(
           !!jumpNow() ||
           state.transitSpeed !== undefined,
         preview?.stations,
+        stationCover,
       ) ||
       dronesChanged ||
       watchChanged ||
@@ -4585,8 +4596,11 @@ async function buildWorld(
     }
     if (
       docks.update(
-        // Like the outside of the station, its docks wait for the first picture, unless the player is at one.
-        firstFrame && !docksNow?.viewer && !stationVessel
+        // Build the nearby station's docks under the loading cover once its exterior is uploaded.
+        firstFrame &&
+          !docksNow?.viewer &&
+          !stationVessel &&
+          (!docksNow || stationExteriors.assembling(docksNow.stationId))
           ? undefined
           : (docksNow ?? stagedDock),
         displayed,
@@ -4855,6 +4869,14 @@ async function buildWorld(
       loadProgress.begin("finish");
       loadProgress.advance("finish", waiting.part, undefined, waiting.parts);
     }
+    const entryStationsReady = (() => {
+      const list = state.stations ?? [];
+      if (!list.length || pad?.inside || options.station) return true;
+      if (stationExteriors.entryReady(list, viewerPoint(), undefined))
+        return true;
+      stationCoverSince ??= frameStarted;
+      return frameStarted - stationCoverSince >= ENTRY_STATION_LIMIT_MS;
+    })();
     if (prepareEva && initialStateApplied && !crewOutfit?.pending) {
       // The uniform can arrive after the initial readiness pass, already
       // under cabin lights. Give it the real exterior lights in small steps.
@@ -4865,10 +4887,12 @@ async function buildWorld(
       !crewOutfit?.pending &&
       // Not before the rooms in view stand.
       (stationVessel?.station.settled() ?? true) &&
+      entryStationsReady &&
       firstFrameGate.open(performance.now()) &&
       !assetFailure
     ) {
       firstFrame = false;
+      markSceneOpened(scene, frameStarted);
       quietAt = performance.now() + QUIET_MS;
       appearances.settle();
       loadProgress.end("finish");
@@ -4938,6 +4962,11 @@ async function buildWorld(
           debugOverlays: debugFeatures.overlaySnapshot(),
           localLightBudget: localLights.snapshot(),
           planetBuild: environment.planetBuildSnapshot(),
+          stationExteriorsReady: stationExteriors.entryReady(
+            state.stations ?? [],
+            viewerPoint(),
+            options.station?.id,
+          ),
         }
       : undefined;
   };
