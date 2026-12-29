@@ -56,28 +56,15 @@ const picture = (texture: BaseTexture | null | undefined) =>
   texture && texture.getClassName() !== "RawTexture" ? texture : undefined;
 
 /** The print on some faces of a mesh. Its pictures come later: `changed` tells when. */
-export function facePrint(
-  mesh: Mesh,
-  vertices: readonly number[],
-  changed: () => void,
-): FacePrint | undefined {
+export function facePrint(mesh: Mesh, changed: () => void) {
   const material = mesh.material as Printed | null,
     paint = picture(material?.albedoTexture ?? material?.diffuseTexture),
     glow = picture(material?.emissiveTexture),
-    map = paint ?? glow,
-    from =
-      map && mesh.getVerticesData(map.coordinatesIndex === 1 ? "uv2" : "uv");
-  if (!material || !from) return;
-  const m = map.getTextureMatrix()?.m,
-    uv = new Float32Array(vertices.length * 2);
-  for (const [i, vertex] of vertices.entries()) {
-    const u = from[vertex * 2]!,
-      v = from[vertex * 2 + 1]!;
-    uv[i * 2] = m ? u * m[0]! + v * m[4]! + m[8]! : u;
-    uv[i * 2 + 1] = m ? u * m[1]! + v * m[5]! + m[9]! : v;
-  }
-  const print: FacePrint = {
-    uv,
+    map = paint ?? glow;
+  if (!material || !map) return;
+  const kind = map.coordinatesIndex === 1 ? "uv2" : "uv";
+  if (!mesh.isVerticesDataPresent(kind)) return;
+  const print: Omit<FacePrint, "uv"> = {
     cutOut: !!paint?.hasAlpha && !!material.transparencyMode,
   };
   for (const [kind, texture] of [
@@ -90,7 +77,7 @@ export function facePrint(
         print[kind] = image;
         changed();
       });
-  return print;
+  return { kind, matrix: map.getTextureMatrix()?.m, print };
 }
 
 /** Where the picture has this place: the first of its four numbers. */

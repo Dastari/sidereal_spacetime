@@ -367,10 +367,36 @@ export function createObjectDetailsUI(
     return h;
   }
   function drawPicture(r: Rect, state: ObjectDetailsState) {
-    if (drawLive(r, state)) return;
-    const image =
-      actions.preview?.(state.placementId, invalidate) ??
-      (state.image ? bitmap(state.image) : undefined);
+    if (measuring || drawLive(r, state)) return;
+    if (seen && (r.y + r.h <= seen.y || r.y >= seen.y + seen.h)) return;
+    const id = "object-details-image";
+    const refresh = () => ui.repaint(id, 0, r);
+    const preview = actions.preview?.(state.placementId, refresh);
+    if (preview) {
+      // The portrait has transparent margins. Leave the bevel outside
+      // the repaint, using the spare space on the letterboxed axis.
+      const wide = r.w / r.h > preview.width / preview.height;
+      const dx = wide ? 8 : 2,
+        dy = wide ? 2 : 8;
+      const y = Math.max(r.y + dy, seen?.y ?? r.y);
+      const bottom = Math.min(
+        r.y + r.h - dy,
+        seen ? seen.y + seen.h : Infinity,
+      );
+      if (bottom <= y) return;
+      ui.piece(
+        id,
+        () => {
+          drawImage(ui, id, r, {
+            image: actions.preview?.(state.placementId, refresh) ?? preview,
+            alt: state.name,
+          });
+        },
+        { x: r.x + dx, y, w: r.w - 2 * dx, h: bottom - y },
+      );
+      return;
+    }
+    const image = state.image ? bitmap(state.image) : undefined;
     const failed = !state.image || failedImages.has(state.image);
     if (!image && failed && state.schematic) {
       drawSurface(ui, r, { kind: "inset" });
