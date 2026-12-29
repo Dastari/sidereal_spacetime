@@ -434,7 +434,10 @@ test("saveInstance bumps revision when documentJson changes with equal hash, and
   expect(documentReads).toBe(0);
 
   // Mutate documentJson to a different prefab while keeping revision and blueprintSha256 equal.
-  saveInstance({ db }, { ...baseRow, documentJson: JSON.stringify(wayfarerDoc) });
+  saveInstance(
+    { db },
+    { ...baseRow, documentJson: JSON.stringify(wayfarerDoc) },
+  );
   // saveInstance automatically raised revision and synced constructionInstanceHead.
   expect(rawInstances.id.find(baseRow.id)!.revision).toBe(2n);
   expect(heads.id.find(baseRow.id)!.revision).toBe(2n);

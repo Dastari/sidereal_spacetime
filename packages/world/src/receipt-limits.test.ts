@@ -303,9 +303,9 @@ test("replaying expired receipts on all 4 age-pruned tables is rejected by revis
     1_000_000n;
   sweepAll(ventExpiry);
   expect([...db.compartmentVentReceipt.iter()]).toHaveLength(0);
-  expect(() =>
-    run((ctx) => worldModule.cycleShipVent(ctx, ventArgs)),
-  ).toThrow(/revision conflict/i);
+  expect(() => run((ctx) => worldModule.cycleShipVent(ctx, ventArgs))).toThrow(
+    /revision conflict/i,
+  );
   expect(db.prefabCompartmentAtmosphere.id.find(atmId)!.revision).toBe(
     atmRevAfter,
   );
