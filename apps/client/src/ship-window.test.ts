@@ -40,11 +40,11 @@ test("the owner and the crew read every part of the ship, a stranger reads none"
 
 test("a ship without power has one trouble, and a part that is gone cannot be switched", () => {
   const entry = {
-    tone: "danger",
+    tone: "danger" as const,
     state: "No power",
     missing: ["No power arrives on its power line"],
     on: true,
-  } as const;
+  };
   expect(partState(entry, 1, false, true).tone).toBe("off");
   expect(partState(entry, 1, false).tone).toBe("danger");
   expect(partState(entry, 0.4, false, true).tone).toBe("danger");
