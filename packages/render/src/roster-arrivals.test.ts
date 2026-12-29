@@ -244,3 +244,42 @@ it("only draws the local foot ring once the pilot reaches the deck, even on a sl
     engine.dispose();
   }
 });
+
+it("keeps the prepared landing dark until entry and uses its column exactly once", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const arrivals = createRosterArrivals();
+  try {
+    const root = new TransformNode("person", scene);
+    const { column } = arrivals.prepareOwn({ root });
+    expect(arrivals.prepareOwn({ root }).column).toBe(column);
+    expect(column.isEnabled()).toBe(false);
+    expect(arrivals.active).toBe(false);
+    arrivals.own();
+    const now = ENTRY_BEAM_MS * 3;
+    arrivals.draw(
+      now,
+      () => ({ root }),
+      () => {
+        expect(column.isEnabled()).toBe(true);
+        expect(scene.meshes).toHaveLength(1);
+        expect(root.scaling.y).toBeLessThan(1);
+      },
+    );
+    expect(root.scaling.y).toBe(1);
+    arrivals.draw(
+      now + ENTRY_BEAM_MS,
+      () => ({ root }),
+      () => {},
+    );
+    expect(column.isDisposed()).toBe(true);
+    const seated = arrivals.prepareOwn({ root, seated: true });
+    expect(seated.fixed).toBe(true);
+    arrivals.clear();
+    expect(seated.column.isDisposed()).toBe(true);
+  } finally {
+    arrivals.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+});
