@@ -209,6 +209,8 @@ export function createStudyCrewOutfit(
   let appearance: CrewAppearance = {};
   let paletteKey = "";
   let hairState = "stand";
+  const isGone = () =>
+    disposed || scene.isDisposed || crew.root.isDisposed() || !!crew.disposed;
   /** The helmet whose wearer's face has been seen. Its hair stays loaded, for the next time. */
   let opened: string | undefined;
   let seated = false;
@@ -270,7 +272,7 @@ export function createStudyCrewOutfit(
   const leaving = new Set<string>();
   let covering = false;
   const changed = () => {
-    if (disposed) return;
+    if (isGone()) return;
     fitHeadwear();
     // Owned clothing stays intact until covering equipment has actually loaded.
     active
@@ -350,7 +352,7 @@ export function createStudyCrewOutfit(
     pending++;
     void load(file.file)
       .then(async (container) => {
-        if (disposed || generations.get(slot) !== generation) {
+        if (isGone() || generations.get(slot) !== generation) {
           container.dispose();
           return;
         }
@@ -385,145 +387,164 @@ export function createStudyCrewOutfit(
         const initial = garmentPalette(appearance, request.id, request.palette);
         repaint(initial);
         paintCheckBand(request.id, meshes);
+        if (isGone() || generations.get(slot) !== generation) {
+          container.dispose();
+          return;
+        }
         const unattach = crew.attachPart(container);
-        const registry = studyMaterials(
-          container.materials,
-          initial,
-          part.families,
-        );
-        const covers = request.regions
-          ? part.covers.filter((region) => request.regions!.includes(region))
-          : [...part.covers];
-        covers.push(...(part.covers_by_mode?.[request.mode ?? "full"] ?? []));
-        // Staged crew can be hidden until entry completes. Preserve only each part’s own flag.
-        const enabled = meshes.map((mesh) => mesh.isEnabled(false));
-        const prewarm = getWebGPUPipelinePrewarm(scene);
-        if (prewarm?.supported && scene.getFrameId() > 0) {
-          // Keep the previous part visible while WebGPU compiles the new part's
-          // main-pass and shadow-map pipelines asynchronously (e.g. @seated hair at helm).
-          for (const mesh of meshes) mesh.setEnabled(false);
-          options.onChange?.();
-          for (const mesh of meshes) mesh.isReady(true);
-          prewarm.enqueueShadowCasters(meshes, "eva");
-          const deadline = performance.now() + PREWARM_WAIT_MS;
-          for (let wait = 0; wait < PREWARM_WAIT_FRAMES; wait++) {
-            const mainReady = prewarm.ensureMeshReady(meshes, "eva");
-            const shadowsSettled = prewarm.pendingForTag("eva").total === 0;
-            const remainingMs = deadline - performance.now();
-            if ((mainReady && shadowsSettled) || remainingMs <= 0) break;
-            await new Promise<void>((resolve) => {
-              let done = false;
-              const finish = () => {
-                if (done) return;
-                done = true;
-                clearTimeout(timer);
-                if (prewarmCancels.get(slot) === finish) {
-                  prewarmCancels.delete(slot);
-                }
-                resolve();
-              };
-              const timer = setTimeout(finish, remainingMs);
-              prewarmCancels.set(slot, finish);
-              void framePassed(scene).then(finish);
-            });
-            if (disposed || generations.get(slot) !== generation) {
+        let committed = false;
+        try {
+          const registry = studyMaterials(
+            container.materials,
+            initial,
+            part.families,
+          );
+          const covers = request.regions
+            ? part.covers.filter((region) => request.regions!.includes(region))
+            : [...part.covers];
+          covers.push(...(part.covers_by_mode?.[request.mode ?? "full"] ?? []));
+          // Staged crew can be hidden until entry completes. Preserve only each part’s own flag.
+          const enabled = meshes.map((mesh) => mesh.isEnabled(false));
+          const prewarm = getWebGPUPipelinePrewarm(scene);
+          if (prewarm?.supported && scene.getFrameId() > 0) {
+            // Keep the previous part visible while WebGPU compiles the new part's
+            // main-pass and shadow-map pipelines asynchronously (e.g. @seated hair at helm).
+            for (const mesh of meshes) mesh.setEnabled(false);
+            options.onChange?.();
+            for (const mesh of meshes) mesh.isReady(true);
+            prewarm.enqueueShadowCasters(meshes, "eva");
+            const deadline = performance.now() + PREWARM_WAIT_MS;
+            for (let wait = 0; wait < PREWARM_WAIT_FRAMES; wait++) {
+              const mainReady = prewarm.ensureMeshReady(meshes, "eva");
+              const shadowsSettled = prewarm.pendingForTag("eva").total === 0;
+              const remainingMs = deadline - performance.now();
+              if ((mainReady && shadowsSettled) || remainingMs <= 0) break;
+              await new Promise<void>((resolve) => {
+                let done = false;
+                const finish = () => {
+                  if (done) return;
+                  done = true;
+                  clearTimeout(timer);
+                  if (prewarmCancels.get(slot) === finish) {
+                    prewarmCancels.delete(slot);
+                  }
+                  resolve();
+                };
+                const timer = setTimeout(finish, remainingMs);
+                prewarmCancels.set(slot, finish);
+                void framePassed(scene).then(finish);
+              });
+              if (isGone() || generations.get(slot) !== generation) {
+                unattach();
+                return;
+              }
+              if (performance.now() >= deadline) break;
+            }
+            if (isGone() || generations.get(slot) !== generation) {
               unattach();
               return;
             }
-            if (performance.now() >= deadline) break;
+            for (let i = 0; i < meshes.length; i++) {
+              meshes[i]!.setEnabled(enabled[i]!);
+            }
           }
-          for (let i = 0; i < meshes.length; i++) {
-            meshes[i]!.setEnabled(enabled[i]!);
+          if (isGone() || generations.get(slot) !== generation) {
+            unattach();
+            return;
           }
-        }
-        if (paletteKey !== initialPaletteKey) {
-          const latest = garmentPalette(
-            appearance,
-            request.id,
-            request.palette,
-          );
-          registry.setPalette(latest);
-          repaint(latest);
-        }
-        active.get(slot)?.dispose();
-        const garmentRegions =
-          slot === "uniform"
-            ? meshes.map((mesh) =>
-                mesh instanceof Mesh
-                  ? partitionCrewTriangles(mesh, true)
-                  : undefined,
-              )
-            : [];
-        let occlusionKey = "";
-        const visor =
-          part.visor &&
-          createVisorMotion(scene, container.skeletons[0], part.visor, {
-            onFrame: options.onFrame,
-            onSettled: changed,
-          });
-        // Put on, or come into view: shown as it is, without a move.
-        visor?.set(!!appearance.visorOpen, true);
-        const attachment = {
-          visor,
-          motion: createArmorMotion(container),
-          id: request.id,
-          covers,
-          pack: slot === "back" ? fitStudyPack(meshes) : undefined,
-          fitHair:
-            slot === "hair" &&
-            (request.mode === "full" || request.mode === "cap")
-              ? fitStudyHair(meshes, request.id)
-              : undefined,
-          widen: slot === "neck" ? fitNeckwear(meshes) : undefined,
-          recolor() {
-            const palette = garmentPalette(
+          if (paletteKey !== initialPaletteKey) {
+            const latest = garmentPalette(
               appearance,
               request.id,
               request.palette,
             );
-            registry.setPalette(palette);
-            repaint(palette);
-          },
-          stow(on: boolean) {
-            meshes.forEach((mesh, i) => mesh.setEnabled(!on && enabled[i]));
-          },
-          occlude(regions: ReadonlySet<string>) {
-            const key = [...regions].sort().join(",");
-            if (key === occlusionKey) return;
-            occlusionKey = key;
-            meshes.forEach((mesh, i) => {
-              const buckets = garmentRegions[i];
-              if (!(mesh instanceof Mesh) || !buckets) return;
-              mesh.makeGeometryUnique();
-              const indices = [...buckets]
-                .filter(([region]) => !regions.has(region))
-                .flatMap(([, bucket]) => bucket);
-              mesh.setIndices(indices);
-              mesh.setEnabled(enabled[i] && indices.length > 0);
-            });
-          },
-          dispose() {
-            visor?.dispose();
-            unattach();
-          },
-        };
-        // Equipped back gear stays loaded and authoritative while its visual is
-        // stowed against a chair. A late load must honor the current seat state.
-        if (slot === "back") attachment.stow(seated);
-        active.set(slot, attachment);
-        if (slot === "helmet") {
-          for (const under of leaving) {
-            active.get(under)?.dispose();
-            active.delete(under);
+            registry.setPalette(latest);
+            repaint(latest);
           }
-          leaving.clear();
+          active.get(slot)?.dispose();
+          const garmentRegions =
+            slot === "uniform"
+              ? meshes.map((mesh) =>
+                  mesh instanceof Mesh
+                    ? partitionCrewTriangles(mesh, true)
+                    : undefined,
+                )
+              : [];
+          let occlusionKey = "";
+          const visor =
+            part.visor &&
+            createVisorMotion(scene, container.skeletons[0], part.visor, {
+              onFrame: options.onFrame,
+              onSettled: changed,
+            });
+          // Put on, or come into view: shown as it is, without a move.
+          visor?.set(!!appearance.visorOpen, true);
+          const attachment = {
+            visor,
+            motion: createArmorMotion(container),
+            id: request.id,
+            covers,
+            pack: slot === "back" ? fitStudyPack(meshes) : undefined,
+            fitHair:
+              slot === "hair" &&
+              (request.mode === "full" || request.mode === "cap")
+                ? fitStudyHair(meshes, request.id)
+                : undefined,
+            widen: slot === "neck" ? fitNeckwear(meshes) : undefined,
+            recolor() {
+              const palette = garmentPalette(
+                appearance,
+                request.id,
+                request.palette,
+              );
+              registry.setPalette(palette);
+              repaint(palette);
+            },
+            stow(on: boolean) {
+              meshes.forEach((mesh, i) => mesh.setEnabled(!on && enabled[i]));
+            },
+            occlude(regions: ReadonlySet<string>) {
+              const key = [...regions].sort().join(",");
+              if (key === occlusionKey) return;
+              occlusionKey = key;
+              meshes.forEach((mesh, i) => {
+                const buckets = garmentRegions[i];
+                if (!(mesh instanceof Mesh) || !buckets) return;
+                mesh.makeGeometryUnique();
+                const indices = [...buckets]
+                  .filter(([region]) => !regions.has(region))
+                  .flatMap(([, bucket]) => bucket);
+                mesh.setIndices(indices);
+                mesh.setEnabled(enabled[i] && indices.length > 0);
+              });
+            },
+            dispose() {
+              visor?.dispose();
+              unattach();
+            },
+          };
+          // Equipped back gear stays loaded and authoritative while its visual is
+          // stowed against a chair. A late load must honor the current seat state.
+          if (slot === "back") attachment.stow(seated);
+          active.set(slot, attachment);
+          committed = true;
+          if (slot === "helmet") {
+            for (const under of leaving) {
+              active.get(under)?.dispose();
+              active.delete(under);
+            }
+            leaving.clear();
+          }
+          changed();
+          attachment.motion?.captureLights();
+          attachment.motion?.play("equip");
+        } catch (error) {
+          if (!committed) unattach();
+          throw error;
         }
-        changed();
-        attachment.motion?.captureLights();
-        attachment.motion?.play("equip");
       })
       .catch((error) => {
-        if (disposed || generations.get(slot) !== generation) return;
+        if (isGone() || generations.get(slot) !== generation) return;
         // An obsolete old outfit must not survive a rejected new request or hide base fallback.
         active.get(slot)?.dispose();
         active.delete(slot);
@@ -533,7 +554,7 @@ export function createStudyCrewOutfit(
         lateFiles.ask(
           flightlineUrl(file.file) ?? crewStudyUrl(file.file),
           () => {
-            if (disposed || generations.get(slot) !== generation) return;
+            if (isGone() || generations.get(slot) !== generation) return;
             wanted.delete(slot);
             sync(slot, request, female, false);
           },
@@ -544,7 +565,7 @@ export function createStudyCrewOutfit(
       });
   }
   function apply(next: CrewAppearance) {
-    if (disposed) return;
+    if (isGone()) return;
     // The first known state is no move.
     const visorMoves =
       appearance.visorOpen !== undefined &&
@@ -754,7 +775,7 @@ export function createStudyCrewOutfit(
         }
         void sheets.pending
           .then(({ atlas, image }) => {
-            if (disposed || generation !== faceGeneration) return;
+            if (isGone() || generation !== faceGeneration) return;
             // Full and low scalp meshes share a face material per body.
             // A saved face shape is independent of the head it sits on.
             const material = crew.root
@@ -798,7 +819,7 @@ export function createStudyCrewOutfit(
             options.onChange?.();
           })
           .catch((error) => {
-            if (disposed || generation !== faceGeneration) return;
+            if (isGone() || generation !== faceGeneration) return;
             faceKey = "";
             sheets = undefined;
             console.warn("Crew study face unavailable", error);
@@ -813,7 +834,7 @@ export function createStudyCrewOutfit(
   let candidateState = "stand";
   let heldFor = 0;
   const observer = scene.onBeforeRenderObservable.add(() => {
-    if (!crew.root.isEnabled() || crew.posePaused) return;
+    if (isGone() || !crew.root.isEnabled() || crew.posePaused) return;
     const clips = crew.activeClips;
     const dt = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
     for (const { motion } of active.values())
@@ -856,7 +877,12 @@ export function createStudyCrewOutfit(
     }
   });
   const hairObserver = scene.onAfterAnimationsObservable.add(() => {
-    if (hairState === "stand" || !crew.root.isEnabled() || crew.posePaused)
+    if (
+      isGone() ||
+      hairState === "stand" ||
+      !crew.root.isEnabled() ||
+      crew.posePaused
+    )
       return;
     for (const { joint, q, p } of rests)
       if (joint) {
@@ -864,6 +890,40 @@ export function createStudyCrewOutfit(
         if (p) joint.position.copyFrom(p);
       }
   });
+  // A body that is gone already calls `dispose` at once, before these are given.
+  let offCrewDispose: (() => void) | undefined;
+  let rootDisposeObserver: ReturnType<
+    typeof crew.root.onDisposeObservable.addOnce
+  > = null;
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    offCrewDispose?.();
+    if (!crew.root.isDisposed()) {
+      crew.root.onDisposeObservable.remove(rootDisposeObserver);
+    }
+    for (const [slot, gen] of generations) generations.set(slot, gen + 1);
+    for (const cancel of [...prewarmCancels.values()]) cancel();
+    prewarmCancels.clear();
+    faceGeneration++;
+    if (!scene.isDisposed) {
+      scene.onBeforeRenderObservable.remove(observer);
+      scene.onAfterAnimationsObservable.remove(hairObserver);
+    }
+    for (const part of active.values()) part.dispose();
+    active.clear();
+    wanted.clear();
+    leaving.clear();
+    if (!scene.isDisposed && !crew.root.isDisposed() && !crew.disposed) {
+      crew.setHairMotion(undefined, false);
+      crew.setStudyCoverage([]);
+      crew.setHeadCut(false);
+      crew.setHiddenRegions([]);
+    }
+  }
+  offCrewDispose = crew.onDispose?.(dispose);
+  if (!disposed)
+    rootDisposeObserver = crew.root.onDisposeObservable.addOnce(dispose);
   return {
     apply,
     get pending() {
@@ -889,20 +949,6 @@ export function createStudyCrewOutfit(
     get hairState() {
       return hairState;
     },
-    dispose() {
-      if (disposed) return;
-      disposed = true;
-      for (const cancel of [...prewarmCancels.values()]) cancel();
-      prewarmCancels.clear();
-      faceGeneration++;
-      scene.onBeforeRenderObservable.remove(observer);
-      scene.onAfterAnimationsObservable.remove(hairObserver);
-      for (const part of active.values()) part.dispose();
-      active.clear();
-      crew.setHairMotion(undefined, false);
-      crew.setStudyCoverage([]);
-      crew.setHeadCut(false);
-      crew.setHiddenRegions([]);
-    },
+    dispose,
   };
 }
