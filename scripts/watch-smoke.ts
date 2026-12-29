@@ -345,7 +345,7 @@ async function parkSmoke(
     ).includes(shipId);
   const addTag = () =>
     sql(
-      `INSERT INTO ship_ordnance_owner (id,ship_id) VALUES ('removed-${op}','${shipId}')`,
+      `INSERT INTO ship_ordnance_owner (id,ship_id,operator) VALUES ('removed-${op}','${shipId}','')`,
     );
   if (!state()) add();
   addTag();
