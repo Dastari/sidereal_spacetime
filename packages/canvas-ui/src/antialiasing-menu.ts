@@ -41,6 +41,8 @@ export function drawAntialiasingMenu(
   r: Pick<Rect, "x" | "y" | "w">,
   controls?: AntialiasingControls,
   base?: AntialiasingSettings,
+  /** WebGPU always takes four samples, so there is nothing to choose. */
+  fixedSamples = false,
 ) {
   const state = controls?.state;
   const mode = state?.requested.mode ?? "off";
@@ -78,6 +80,7 @@ export function drawAntialiasingMenu(
         }),
     },
   );
+  if (fixedSamples) return y - r.y;
   y += drawSettingRow(
     ui,
     "graphics-aa-samples",
