@@ -228,7 +228,9 @@ async function prefabOwner(prefabId: string) {
 /** What stands in the rooms. Every ship also has a place for a canister at its tank. */
 const storages = (f: any): any =>
   f.db.instanceInventoryBinding.rows.filter(
-    (b: Row) => !b.placedObjectId.endsWith("fuel-tank.canister"),
+    (b: Row) =>
+      !b.placedObjectId.endsWith("fuel-tank.canister") &&
+      !b.placedObjectId.endsWith("/extinguisher-holder"),
   );
 const crateBinding = (f: ReturnType<typeof fixture>) =>
   storages(f).find((b: Row) =>
@@ -376,7 +378,9 @@ test("live r3 Wren instances expose the same storage socket keys (in-place upgra
   expect(
     prefabCargoSockets(prefabById("fed.s.wren")!, 0).map((s) => s.key),
   ).toEqual([
-    ...sockets.filter((s) => !s.mountId).map((s) => s.key),
+    ...sockets
+      .filter((s) => !s.mountId && s.designId !== "extinguisher-holder")
+      .map((s) => s.key),
     WREN_SUIT_LOCKER_SOCKET,
   ]);
   expect(sockets[1].centreM).toEqual([2.15, -1.7]);
@@ -430,7 +434,7 @@ test("only the deployment operator can stock ship cargo; game identities are ref
       ),
     ).toThrow("Deployment operator required");
   }
-  // Only the suit locker the Wren was issued with is bound.
+  // The suit locker is the only general storage beside the safety and fuel fittings.
   expect(storages(f).map((b: Row) => b.placedObjectId)).toEqual([
     expect.stringMatching(/:hold\/shipyard\.equipment\.wall-locker$/),
   ]);

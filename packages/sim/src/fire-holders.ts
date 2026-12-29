@@ -1,6 +1,8 @@
 import {
   deriveInterior,
+  prefabCargoGrids,
   prefabOrigin,
+  prefabPilotChair,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
@@ -10,21 +12,23 @@ import { canOccupyDeck } from "./construction-collision";
 import { prefabWalkFrame } from "./prefab-construction";
 import { FIRE_HOLDER } from "./ship-fire";
 
-const cached = new WeakMap<ShipPrefabDocumentV1, PrefabCargoSocket[]>();
+/** The deck camera begins behind the ship, a little to port: metres that a holder may hang
+ * further away to show its face, not its back. */
+const SEEN = { aft: 0, port: 1, starboard: 5, fore: 6 };
 /** Only whole opaque wall metres, clear of the swing/slide of a door, with
  * space for the bottle and a standing person. Keys survive a refit. */
 export function fireHolders(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
 ) {
-  const known = cached.get(doc);
-  if (known) return known;
   const out: PrefabCargoSocket[] = [];
   const interior = deriveInterior(doc, 0, catalog),
     parts = prefabShipObjects(doc, catalog);
   const [ox, oy] = prefabOrigin(doc);
   const local = (x: number, y: number): [number, number] => [oy - y, x - ox];
   const candidates: PrefabCargoSocket[] = [];
+  const tight = new Set<PrefabCargoSocket>();
+  const grids = prefabCargoGrids(doc);
   // The original authored deck has no grammar edges. Its long partition
   // boxes face the corridor on either side.
   for (const wall of parts.filter(
@@ -63,8 +67,13 @@ export function fireHolders(
     }
   }
   const compact = doc.id.includes(".xs.") || doc.id.endsWith(".shuttle-plan");
+  // On narrow decks the console blocks the whole path into the nose.
+  const chair = compact && prefabPilotChair(doc, catalog);
   const frame = compact ? prefabWalkFrame(doc, catalog) : undefined;
-  for (const edge of [...interior.partitions, ...interior.exteriorWalls]) {
+  // Both authored hull profiles share the same interior partitions.
+  for (const edge of candidates.length
+    ? []
+    : [...interior.partitions, ...interior.exteriorWalls]) {
     if (edge.type !== "wall.full") continue;
     const [x0, y0] = edge.a,
       [x1, y1] = edge.b;
@@ -72,6 +81,7 @@ export function fireHolders(
       continue;
     const x = (x0 + x1) / 2,
       y = (y0 + y1) / 2;
+    if (chair && x > chair.at[0] + 0.5) continue;
     for (const side of [-1, 1]) {
       const dx = x0 === x1 ? side : 0,
         dy = y0 === y1 ? side : 0;
@@ -84,6 +94,16 @@ export function fireHolders(
           y + dy * 0.5 < r.rect[3],
       );
       if (!room || !edge.rooms.includes(room.id)) continue;
+      if (
+        grids.some(
+          ({ rect: [l, b, r, t] }) =>
+            x + dx * 0.85 > l - 0.35 &&
+            x + dx * 0.85 < r + 0.35 &&
+            y + dy * 0.85 > b - 0.35 &&
+            y + dy * 0.85 < t + 0.35,
+        )
+      )
+        continue;
       const clear = (d: number, r: number) =>
         parts.every(
           (p) =>
@@ -111,7 +131,7 @@ export function fireHolders(
                 Math.min(d.a[1], d.b[1]) - y,
                 y - Math.max(d.a[1], d.b[1]),
               ),
-            ) < (compact ? 0.45 : 0.8),
+            ) < 0.45,
         )
       )
         continue;
@@ -128,6 +148,8 @@ export function fireHolders(
           ),
         ),
       });
+      // Prefer a full metre to turn around with the cylinder.
+      if (!compact && !clear(0.86, 0.56)) tight.add(candidates.at(-1)!);
     }
   }
   for (const key of ["helm", "engine"]) {
@@ -144,7 +166,9 @@ export function fireHolders(
       : [0, key === "helm" ? 100 : -100];
     const score = (s: PrefabCargoSocket) =>
       Math.hypot(s.centreM[0] - tx, s.centreM[1] - ty) +
-      (s.room === target?.room ? 0 : 4);
+      SEEN[s.facing] +
+      (tight.has(s) ? 5 : 0) +
+      (s.room === target?.room ? 0 : 9);
     const best = candidates
       .filter((s) =>
         out.every(
@@ -169,6 +193,5 @@ export function fireHolders(
       );
     if (best) out.push({ ...best, key: key + "/" + FIRE_HOLDER });
   }
-  cached.set(doc, out);
   return out;
 }
