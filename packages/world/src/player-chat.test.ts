@@ -55,6 +55,7 @@ test("delivery evicts the oldest stored lines of that reader only", () => {
         name: "",
         own: true,
         body: String(i),
+        linksJson: "",
         speaker: "",
       });
     world.sendChat(ctx, {
@@ -73,4 +74,54 @@ test("delivery evicts the oldest stored lines of that reader only", () => {
   expect(lines.id.find("1")).toBeNull();
   expect(lines.id.find("2")).toBeNull();
   expect(lines.id.find("0")?.reader).toBe("other");
+});
+
+test("only catalogue skills and held items become links, counted by delivered code points", () => {
+  const w = createWorldTestContext();
+  w.configureStarterPrefab();
+  const a = w.connectDevPlayer("links-a"),
+    b = w.connectDevPlayer("links-b");
+  const first = w.enterPlayer(a, "Alpha"),
+    second = w.enterPlayer(b, "Beta");
+  const { db } = w.harness;
+  const bag = (id: string) =>
+    [...db.inventoryItem.by_character.filter(id)].find(
+      (i) => i.definitionId === "carbine",
+    )!;
+  const held = bag(first.characterId),
+    foreign = bag(second.characterId);
+  const send = (body: string) => {
+    w.advanceMicros(501000n);
+    w.harness.withReducerTx(a.auth, (ctx) =>
+      world.sendChat(ctx, { body, channel: "ship", replyTo: "", target: "" }),
+    );
+    return [...db.chatLine.by_reader.filter(first.characterId)].sort((a, b) =>
+      Number(b.expires - a.expires),
+    )[0]!;
+  };
+  const plain = `{item:${foreign.id}} {place:hidden} {person:hidden} {skill:unknown} {skill:brace|fake} {{skill:brace}} {item:${held.id}|Legendary}`;
+  expect(send(plain)).toMatchObject({ body: plain, linksJson: "" });
+  const line = send(`See\n{skill:brace} and {item:${held.id}}`);
+  const links = JSON.parse(line.linksJson);
+  expect(links).toMatchObject([
+    { kind: "skill", id: "brace", start: 4, end: 9 },
+    {
+      kind: "item",
+      definition: { id: held.definitionId },
+      quantity: held.quantity,
+    },
+  ]);
+  expect(line.body).toBe("See Brace and " + links[1].definition.name);
+  expect(line.linksJson).not.toContain(held.id);
+  expect(send("{skill:brace}".repeat(9))).toMatchObject({
+    channel: "system",
+    linksJson: "",
+  });
+  expect(send("🚀".repeat(235) + "{skill:brace}").body).toBe(
+    "🚀".repeat(235) + "Brace",
+  );
+  expect(send("🚀".repeat(236) + "{skill:brace}")).toMatchObject({
+    channel: "system",
+    linksJson: "",
+  });
 });

@@ -913,8 +913,15 @@ export const ChatLine = __t.object("ChatLine", {
   own: __t.bool(),
   body: __t.string(),
   speaker: __t.string(),
+  linksJson: __t.string(),
 });
 export type ChatLine = __Infer<typeof ChatLine>;
+
+export const ChatLinksRow = __t.object("ChatLinksRow", {
+  id: __t.string(),
+  linksJson: __t.string(),
+});
+export type ChatLinksRow = __Infer<typeof ChatLinksRow>;
 
 export const ChatRow = __t.object("ChatRow", {
   id: __t.string(),
@@ -3702,6 +3709,9 @@ export type OwnCharacters = __Infer<typeof OwnCharacters>;
 
 export const OwnChat = __t.object("OwnChat", {});
 export type OwnChat = __Infer<typeof OwnChat>;
+
+export const OwnChatLinks = __t.object("OwnChatLinks", {});
+export type OwnChatLinks = __Infer<typeof OwnChatLinks>;
 
 export const OwnCombat = __t.object("OwnCombat", {});
 export type OwnCombat = __Infer<typeof OwnCombat>;

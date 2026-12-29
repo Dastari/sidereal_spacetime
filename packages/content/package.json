@@ -26,6 +26,7 @@
     "./field-bench": "./src/field-bench.ts",
     "./taking-apart": "./src/taking-apart.ts",
     "./recycling": "./src/recycling.ts",
+    "./chat-links": "./src/chat-links.ts",
     "./item-rolls": "./src/item-rolls.ts",
     "./item-effects": "./src/item-effects.ts",
     "./uniques": "./src/uniques.ts",
