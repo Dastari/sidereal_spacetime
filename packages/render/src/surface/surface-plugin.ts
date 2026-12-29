@@ -51,13 +51,20 @@ export interface SurfaceState {
   burnt: number;
   frost: number;
 }
-const PARTS = 1024,
+/** How many parts and colours all ships and stations of a scene can have together. Whoever gets none keeps the
+ * materials of today. */
+export const SURFACE_PARTS = 1024,
+  SURFACE_COLOUR_PLACES = 254;
+const PARTS = SURFACE_PARTS,
   COLOURS = 256,
   /** The last two places of a palette row say where the ship or station lies. */
-  FREE = COLOURS - 2,
+  FREE = SURFACE_COLOUR_PLACES,
   /** Ships and stations at the same time: each has a row of the palette and a layer of drawn wear. */
   PAINTS = 8,
   half = (values: number[]) => Uint16Array.from(values, ToHalfFloat);
+
+const within = (i: number, end: number) =>
+  Number.isInteger(i) && i >= 0 && i < end;
 
 /** The rows of the list as numbers for the shader. */
 export function surfaceTable() {
@@ -100,82 +107,109 @@ export class SurfaceStore {
   private readonly marks = new Uint8Array(PARTS * 2 * 4);
   private readonly drawn = new Uint8Array(WEAR_SIZE ** 2 * 4 * PAINTS);
   private readonly known = new Map<string, number>();
+  private readonly taken = new Uint8Array(PARTS);
+  /** Throws when this machine cannot hold the pictures, and leaves nothing behind then. */
   constructor(
     readonly scene: Scene,
     layers: Uint8Array,
     size: number,
   ) {
-    const list = (
-      data: Uint8Array | Uint16Array,
-      w: number,
-      h: number,
-      type: number,
-    ) =>
-      new RawTexture(
-        ...([
-          data,
-          w,
-          h,
-          Constants.TEXTUREFORMAT_RGBA,
-          scene,
-          false,
-          false,
-        ] as const),
-        ...([Texture.NEAREST_SAMPLINGMODE, type] as const),
+    const caps = scene.getEngine().getCaps(),
+      before = scene.textures.length,
+      keep = <T extends BaseTexture>(t: T) => {
+        if (!t.getInternalTexture()) throw Error("A picture was not made");
+        return t;
+      };
+    if (
+      !caps.textureHalfFloat ||
+      caps.texture2DArrayMaxLayerCount < LAYERS.length
+    )
+      throw Error("This graphics card has no half floats or too few layers");
+    try {
+      const list = (
+        data: Uint8Array | Uint16Array,
+        w: number,
+        h: number,
+        type: number,
+      ) =>
+        keep(
+          new RawTexture(
+            ...([
+              data,
+              w,
+              h,
+              Constants.TEXTUREFORMAT_RGBA,
+              scene,
+              false,
+              false,
+            ] as const),
+            ...([Texture.NEAREST_SAMPLINGMODE, type] as const),
+          ),
+        );
+      this.table = list(
+        half(surfaceTable()),
+        8,
+        SURFACE_MATERIALS.length,
+        Constants.TEXTURETYPE_HALF_FLOAT,
       );
-    this.table = list(
-      half(surfaceTable()),
-      8,
-      SURFACE_MATERIALS.length,
-      Constants.TEXTURETYPE_HALF_FLOAT,
-    );
-    this.palette = list(
-      half([...this.colours]),
-      COLOURS,
-      PAINTS,
-      Constants.TEXTURETYPE_HALF_FLOAT,
-    );
-    this.state = list(
-      this.marks,
-      PARTS * 2,
-      1,
-      Constants.TEXTURETYPE_UNSIGNED_BYTE,
-    );
-    this.relief = new RawTexture2DArray(
-      ...([
-        layers,
-        size,
-        size,
-        LAYERS.length,
-        Constants.TEXTUREFORMAT_RGBA,
-      ] as const),
-      ...([scene, true, false, Texture.TRILINEAR_SAMPLINGMODE] as const),
-    );
-    this.relief.anisotropicFilteringLevel = 8;
-    this.wear = new RawTexture2DArray(
-      ...([
-        this.drawn,
-        WEAR_SIZE,
-        WEAR_SIZE,
+      this.palette = list(
+        half([...this.colours]),
+        COLOURS,
         PAINTS,
-        Constants.TEXTUREFORMAT_RGBA,
-      ] as const),
-      ...([scene, false, false, Texture.BILINEAR_SAMPLINGMODE] as const),
-    );
-    this.wear.wrapU = this.wear.wrapV = Texture.CLAMP_ADDRESSMODE;
-    for (let paint = 0; paint < PAINTS; paint++) this.place(paint, 0);
-    this.relief.wrapU = this.relief.wrapV = Texture.WRAP_ADDRESSMODE;
+        Constants.TEXTURETYPE_HALF_FLOAT,
+      );
+      this.state = list(
+        this.marks,
+        PARTS * 2,
+        1,
+        Constants.TEXTURETYPE_UNSIGNED_BYTE,
+      );
+      const relief = keep(
+        new RawTexture2DArray(
+          ...([
+            layers,
+            size,
+            size,
+            LAYERS.length,
+            Constants.TEXTUREFORMAT_RGBA,
+          ] as const),
+          ...([scene, true, false, Texture.TRILINEAR_SAMPLINGMODE] as const),
+        ),
+      );
+      relief.anisotropicFilteringLevel = 8;
+      this.relief = relief;
+      this.wear = keep(
+        new RawTexture2DArray(
+          ...([
+            this.drawn,
+            WEAR_SIZE,
+            WEAR_SIZE,
+            PAINTS,
+            Constants.TEXTUREFORMAT_RGBA,
+          ] as const),
+          ...([scene, false, false, Texture.BILINEAR_SAMPLINGMODE] as const),
+        ),
+      );
+      this.wear.wrapU = this.wear.wrapV = Texture.CLAMP_ADDRESSMODE;
+      for (let paint = 0; paint < PAINTS; paint++) this.place(paint, 0);
+      this.relief.wrapU = this.relief.wrapV = Texture.WRAP_ADDRESSMODE;
+    } catch (error) {
+      // The one that failed is in this list too.
+      for (const t of scene.textures.slice(before)) t.dispose();
+      throw error;
+    }
   }
-  /** The place of a linear colour in the palette; new ones are added. */
+  /** The place of a linear colour in the palette; new ones are added. Nothing when all places are taken. */
   colour(rgb: readonly number[]) {
+    // Steps that the eye cannot tell apart, near black too, where the dark blues of the ships lie close together.
     const key = rgb
       .slice(0, 3)
-      .map((x) => x.toFixed(3))
+      .map((x) => Math.round(Math.sqrt(Math.max(0, x)) * 2000))
       .join();
     let at = this.known.get(key);
     if (at === undefined) {
+      if (this.known.size >= FREE) return undefined;
       at = this.known.size;
-      if (at >= FREE) throw Error("The palette is full");
       this.known.set(key, at);
       for (let paint = 0; paint < PAINTS; paint++) this.repaint(paint, at, rgb);
     }
@@ -183,13 +217,33 @@ export class SurfaceStore {
   }
   /** Another colour for everything that uses this place of the palette: a few bytes, no mesh. */
   repaint(paint: number, at: number, rgb: readonly number[]) {
+    if (!within(paint, PAINTS) || !within(at, FREE)) return;
     this.colours.set(
       [rgb[0]!, rgb[1]!, rgb[2]!, 1],
       (paint * COLOURS + at) * 4,
     );
   }
+  /** So many parts beside each other, for a ship or station: the first of them, or nothing when they do not fit.
+   * They look new until `set` says otherwise. */
+  takeParts(count: number) {
+    let free = 0;
+    // Part 0 is everything that never gets a state.
+    for (let i = 1; i < PARTS; i++) {
+      free = this.taken[i] ? 0 : free + 1;
+      if (free < count) continue;
+      const first = i - count + 1;
+      this.taken.fill(1, first, i + 1);
+      return first;
+    }
+    return undefined;
+  }
+  freeParts(first: number, count: number) {
+    this.taken.fill(0, first, first + count);
+    this.marks.fill(0, first * 8, (first + count) * 8);
+  }
   /** A ship or station: the height of its deck in its own metres, and the wear drawn for it, if any. */
   place(paint: number, floor: number, wear?: WearMap) {
+    if (!within(paint, PAINTS)) return;
     const at = (paint * COLOURS + FREE) * 4;
     this.colours.set(
       wear
@@ -204,6 +258,7 @@ export class SurfaceStore {
   }
   private redrawn = false;
   set(part: number, state: Partial<SurfaceState>) {
+    if (!within(part, PARTS)) return;
     const {
       worn = 0,
       rust = 0,
@@ -305,7 +360,8 @@ export class SurfacePlugin extends MaterialPluginBase {
     textures.push(table, state, palette, relief, wear);
   }
   override isReadyForSubMesh() {
-    return this.store.relief.isReady();
+    const { table, state, palette, relief, wear } = this.store;
+    return [table, state, palette, relief, wear].every((t) => t.isReady());
   }
   override bindForSubMesh(buffer: UniformBuffer) {
     const { table, state, palette, relief, wear } = this.store;

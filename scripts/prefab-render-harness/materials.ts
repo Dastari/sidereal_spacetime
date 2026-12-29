@@ -306,6 +306,7 @@ async function start() {
     }),
     placed = (m: AbstractMesh) =>
       m.metadata.authoredStudy.placementRanges as Placement[],
+    colourAt = (rgb: readonly number[]) => store.colour(rgb) ?? 0,
     template = plain.find((m) => m.material!.name === "trim")!,
     old = template.material as PBRMaterial,
     parts = new Map<string, number>(),
@@ -365,8 +366,8 @@ async function start() {
           material: surfaceRow(id),
         },
         ...{
-          first: store.colour(c),
-          second: store.colour(lift),
+          first: colourAt(c),
+          second: colourAt(lift),
           part: partOf(r.object),
         },
       };
@@ -629,8 +630,8 @@ async function start() {
               ...block(at, size, 0.014),
               ...{
                 material: surfaceRow(id),
-                first: store.colour(c),
-                second: store.colour(c2),
+                first: colourAt(c),
+                second: colourAt(c2),
                 part: partOf(part),
               },
             });

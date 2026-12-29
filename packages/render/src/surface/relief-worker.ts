@@ -1,18 +1,32 @@
 import { reliefLayer, reliefPictures, type Relief } from "./relief-file";
 
-async function unpack(file: ArrayBuffer): Promise<Relief> {
-  const { size, pictures } = reliefPictures(file),
-    bytes = size * size * 4,
+interface Job {
+  file: ArrayBuffer;
+  size: number;
+}
+async function unpack({ file, size }: Job): Promise<Relief> {
+  const pictures = reliefPictures(file, size),
+    // These are numbers, not colours: the browser must not correct them.
+    open = async (picture: Uint8Array<ArrayBuffer>) => {
+      const image = await createImageBitmap(
+        new Blob([picture], { type: "image/webp" }),
+        { colorSpaceConversion: "none", premultiplyAlpha: "none" },
+      );
+      if (image.width === 2 * size && image.height === 2 * size) return image;
+      image.close();
+      throw Error(
+        "A layer of the relief file has another size than its head says",
+      );
+    };
+  // Nothing large is made before the first picture turns out to be what the head promises.
+  let image = await open(pictures[0]!);
+  const bytes = size * size * 4,
     layers = new Uint8Array(bytes * pictures.length),
     pen = new OffscreenCanvas(2 * size, 2 * size).getContext("2d", {
       willReadFrequently: true,
     })!;
-  for (const [i, picture] of pictures.entries()) {
-    // These are numbers, not colours: the browser must not correct them.
-    const image = await createImageBitmap(
-      new Blob([picture], { type: "image/webp" }),
-      { colorSpaceConversion: "none", premultiplyAlpha: "none" },
-    );
+  for (let i = 0; i < pictures.length; i++) {
+    if (i) image = await open(pictures[i]!);
     pen.drawImage(image, 0, 0);
     image.close();
     const { data } = pen.getImageData(0, 0, 2 * size, 2 * size);
@@ -20,7 +34,7 @@ async function unpack(file: ArrayBuffer): Promise<Relief> {
   }
   return { size, layers };
 }
-self.onmessage = ({ data }: MessageEvent<ArrayBuffer>) =>
+self.onmessage = ({ data }: MessageEvent<Job>) =>
   unpack(data).then(
     (relief) => self.postMessage(relief, { transfer: [relief.layers.buffer] }),
     (error) => self.postMessage(String(error)),
