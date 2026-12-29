@@ -311,11 +311,13 @@ export function capacitorBlock(
     15,
     palette.muted,
   );
-  say(ui, flowWords(cap), x + w, y, 15, palette.text, {
-    align: "right",
-    width: w * 0.55,
-    least: 12,
-  });
+  // "Full" stands above already.
+  if (cap.time || cap.share < 0.995)
+    say(ui, flowWords(cap), x + w, y, 15, palette.text, {
+      align: "right",
+      width: w * 0.55,
+      least: 12,
+    });
   y += 32;
   if (cap.draws.length) {
     y += heading(ui, "Draws from it", x, y, w);

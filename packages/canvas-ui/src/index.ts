@@ -2656,12 +2656,6 @@ export function createGameUI(
           run: fromMenu(action),
         })),
       ...command(
-        ...(["ship-systems", "Ship systems", "gauge"] as const),
-        hasShipSystems()
-          ? () => actions.openService?.("ship-systems")
-          : undefined,
-      ),
-      ...command(
         ...(["ship", "Ship", "ship"] as const),
         hasShipSystems() && state.flightTelemetry ? openShip : undefined,
       ),
