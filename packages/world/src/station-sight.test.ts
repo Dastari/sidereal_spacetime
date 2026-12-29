@@ -859,7 +859,8 @@ test("whoever keeps coming and going makes only the passes of a few void (#1858)
     seenBy = (...a: Parameters<typeof roomRows>) =>
       roomRows(...a).map((row) => row.characterId);
   const before = people.map(passOf);
-  for (const person of people) expect(seenBy(person)).toHaveLength(people.length);
+  for (const person of people)
+    expect(seenBy(person)).toHaveLength(people.length);
   expect(new Set(before).size).toBe(1);
   put(people[0]!.id, "factory");
   // Their own old pass is dead at once, and nobody else's list shows them.
