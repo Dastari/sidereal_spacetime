@@ -1,117 +1,81 @@
-import type { MenuTab, SystemMenuProps } from "../system-menu";
+import { SETTINGS_PAGES, PAGE_ICONS } from "../settings/pages";
+import type { SettingsPage } from "../settings/pages";
+import type { MenuPage, SystemMenuProps } from "../system-menu";
 import type { CanvasUI } from "../toolkit";
 import type { Rect } from "../layout";
 import type { KitIcon } from "../kit/display/icon";
+import { drawButton } from "../kit/display/button";
 import { thumbButton } from "../kit/phone/thumb";
 import { frame } from "../kit/phone/frame";
 import { local, scrollState, scrollView } from "../kit/overlays/parts";
+import { rect } from "./play";
 
-type Section = "Home" | "Settings" | MenuTab;
-const state = (ui: CanvasUI) =>
-  local(ui, "phone-home", () => ({
-    section: "Home" as Section,
-    scroll: scrollState(),
-  }));
-export function menuParent(section: Section): Section | undefined {
-  if (section === "Home") return;
-  if (section === "Settings" || section === "Vessel") return "Home";
-  return "Settings";
+export interface MenuNav {
+  readonly page: MenuPage;
+  readonly show: (page: MenuPage | "Settings") => void;
+  readonly choose: (page: SettingsPage) => void;
+  readonly back: () => void;
+  readonly draw: (area: Rect) => void;
+  /** Puts the page back to the usual. Nothing to put back: undefined. */
+  readonly reset: () => (() => void) | undefined;
 }
-function go(ui: CanvasUI, section: Section) {
-  const menu = state(ui);
-  menu.section = section;
-  menu.scroll.offset = 0;
-  ui.focus = "";
-  ui.invalidate();
-}
-export function backMenu(ui: CanvasUI) {
-  const parent = menuParent(state(ui).section);
-  if (!parent) return false;
-  go(ui, parent);
-  return true;
-}
-export function menu(
-  ui: CanvasUI,
-  p: SystemMenuProps,
-  icons: Record<MenuTab, KitIcon>,
-  select: (tab: MenuTab) => void,
-  draw: (r: Rect) => void,
-) {
-  const nav = state(ui),
-    title = nav.section;
-  const page = frame(
+/** All windows as signs for the thumb, and behind the last of them the settings. */
+export function menu(ui: CanvasUI, p: SystemMenuProps, nav: MenuNav) {
+  if (nav.page === "Home" && p.commands) return home(ui, p, nav);
+  if (nav.page === "Ship")
+    return nav.draw(frame(ui, { id: "system-menu", title: "Ship" }, nav.back));
+  const back = nav.page === "Account" ? undefined : nav.reset();
+  const a = frame(
     ui,
-    { id: "system-menu", title: title === "Vessel" ? "Ship" : title },
-    () => {
-      if (!backMenu(ui)) p.close();
-    },
-  );
-  if (title !== "Home" && title !== "Settings") return draw(page);
-  type Tile = [string, string, KitIcon, () => void, boolean?];
-  const entries: Tile[] = [];
-  function tab(name: MenuTab) {
-    entries.push([
-      "tab-" + name,
-      name === "Vessel" ? "Ship" : name,
-      icons[name],
-      () => {
-        select(name);
-        go(ui, name);
+    {
+      ...{ id: "system-menu", title: "Settings" },
+      headerAction: back && {
+        ...{ id: "settings-reset", label: "Reset page", compactLabel: "Reset" },
+        onActivate() {
+          back();
+          ui.invalidate();
+        },
       },
-    ]);
-  }
-  const service = (id: string, icon: KitIcon) => {
-    const found = p.vessel.services.find((s) => s.id === id);
-    if (found && p.vessel.open)
-      entries.push([
-        "open-" + id,
-        found.label,
-        icon,
-        () => p.vessel.open?.(id),
-      ]);
-  };
-  if (title === "Home") {
-    const command = (id: string) => {
-      const choice = p.commands.find((c) => c.id === "open-" + id);
-      if (choice && !choice.disabled)
-        entries.push([
-          choice.id,
-          choice.label,
-          choice.icon,
-          choice.run,
-          choice.selected,
-        ]);
-    };
-    command("inventory");
-    command("chart");
-    service("quests", "task-list");
-    command("character");
-    command("ship");
-    tab("Vessel");
-    service("ship-systems", "bolt");
-    command("skills");
-    command("factions");
-    entries.push([
-      "phone-settings",
-      "Settings",
-      "settings",
-      () => go(ui, "Settings"),
-    ]);
-    command("view");
-    command("combat");
-  } else {
-    for (const item of [
-      "Controls",
-      "Display",
-      "Graphics",
-      "Audio",
-      "Crew",
-      "Account",
-    ] as const)
-      tab(item);
-    service("developer", "settings");
-    entries.push(["camera", "Reset camera", "camera", p.resetCamera]);
-  }
+    },
+    nav.back,
+  );
+  const tall = a.h > a.w,
+    gap = tall ? 6 : 4,
+    side = Math.min(164, a.w * 0.3),
+    w = tall ? (a.w + gap) / 3 - gap : side,
+    h = tall ? 48 : Math.min(48, (a.h + gap) / SETTINGS_PAGES.length - gap);
+  SETTINGS_PAGES.forEach((id, i) =>
+    drawButton(
+      ui,
+      "tab-" + id,
+      id,
+      tall
+        ? rect(
+            a.x + (i % 3) * (w + gap),
+            a.y + Math.floor(i / 3) * (h + gap),
+            w,
+            h,
+          )
+        : rect(a.x, a.y + i * (h + gap), w, h),
+      () => nav.choose(id),
+      {
+        icon: w >= 118 ? PAGE_ICONS[id] : undefined,
+        align: w >= 118 ? "start" : "center",
+        ...{ selected: id === nav.page, fontSize: 16, a11y: { role: "tab" } },
+      },
+    ),
+  );
+  const top = tall ? 2 * (h + gap) + 8 : 0,
+    left = tall ? 0 : side + 20;
+  nav.draw(rect(a.x + left, a.y + top, a.w - left, a.h - top));
+}
+function home(ui: CanvasUI, p: SystemMenuProps, nav: MenuNav) {
+  const page = frame(ui, { id: "system-menu", title: "Menu" }, nav.back);
+  type Tile = [string, string, KitIcon, () => void, boolean?];
+  const entries: Tile[] = [
+    ...p.commands!.map((c): Tile => [c.id, c.label, c.icon, c.run, c.selected]),
+    ["phone-settings", "Settings", "settings", () => nav.show("Settings")],
+  ];
   const columns = page.w < 376 ? 2 : page.w >= 570 ? 5 : page.w >= 460 ? 4 : 3,
     rows = Math.ceil(entries.length / columns),
     gap = 10;
@@ -122,7 +86,8 @@ export function menu(
       Math.floor((page.h - (rows - 1) * gap) / rows),
     ),
   );
-  scrollView(ui, "home-tiles", page, nav.scroll, (r) => {
+  const scroll = local(ui, "phone-home", scrollState);
+  scrollView(ui, "home-tiles", page, scroll, (r) => {
     const w = (r.w + gap) / columns - gap;
     entries.forEach(([id, label, icon, act, selected], i) => {
       const box = {

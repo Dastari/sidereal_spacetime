@@ -14,7 +14,6 @@ it("keeps chat and menu below the assignment notice and yields to the deck", () 
     modelStatus: "",
     seated: false,
     interior: false,
-    receipts: 0,
     pending: false,
     reducedMotion: false,
     reducedFlash: false,

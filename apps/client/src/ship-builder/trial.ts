@@ -112,7 +112,6 @@ export function trialHelm(
       shipName: name,
       seated: true,
       interior: false,
-      receipts: 0,
       pending: false,
       destinations: [],
       reducedMotion: bench.ui.reducedMotion(),

@@ -1,6 +1,9 @@
 import { drawSpecimens, type KitPage } from "../gallery-page";
 import { fighter, inventoryRow, plates } from "./gallery-data";
+import { drawButton } from "../display/button";
+import { drawSettingList } from "../forms/setting-list";
 import { drawSectionTitle } from "./dialog";
+import { drawEdgeSheet } from "./edge-sheet";
 import { createPaneLayout, drawSplitPane, type PaneNode } from "./panes";
 import { colors, meter, plate, prose, textRight } from "./parts";
 import { createSectionDrawer, createSidebar } from "./sidebar";
@@ -678,4 +681,91 @@ const layouts: KitPage = {
   },
 };
 
-export const navigationPages: readonly KitPage[] = [tabs, bars, layouts];
+/** The page at the right edge of the picture, with every kind of row a page of settings has. */
+const edge: KitPage = {
+  id: "edge-sheet",
+  title: "Edge sheet and settings",
+  create(ui) {
+    let page = "display",
+      open = true,
+      light = 100,
+      size = "1",
+      labels = true;
+    const again = () => {
+      light = 100;
+      size = "1";
+      labels = true;
+    };
+    return ({ area }) => {
+      const r = { ...area, h: 560 };
+      if (!open) {
+        const w = Math.min(200, r.w);
+        drawButton(
+          ui,
+          "edge-open",
+          "Open the sheet",
+          { ...r, w, h: 38 },
+          () => {
+            open = true;
+          },
+        );
+        return r.h;
+      }
+      const sheet = drawEdgeSheet(
+        ui,
+        "edge",
+        {
+          title: "Settings",
+          close: () => (open = false),
+          footer: true,
+          tabs: {
+            items: [
+              { id: "display", label: "Display" },
+              { id: "own", label: "Own mix" },
+            ],
+            value: page,
+            change: (id) => (page = id),
+          },
+        },
+        r,
+      );
+      drawSettingList(ui, sheet.page, [
+        { kind: "head", label: "Picture" },
+        {
+          ...{ kind: "slider", id: "edge-light", label: "Brightness" },
+          ...{ value: light, min: 50, max: 150 },
+          reset: light === 100 ? undefined : () => (light = 100),
+          change: (v: number) => (light = v),
+        },
+        {
+          ...{ kind: "choice", id: "edge-size", label: "Interface size" },
+          note: page === "own" ? "Own mix." : undefined,
+          value: page === "own" ? "" : size,
+          options: ["1", "1.25", "1.5"].map((value) => ({
+            ...{ value, label: Number(value) * 100 + "%" },
+          })),
+          change: (v: string) => (size = v),
+        },
+        {
+          ...{ kind: "switch", id: "edge-labels", label: "Loot labels" },
+          ...{ note: "Names over things on the floor.", on: labels },
+          change: (on: boolean) => (labels = on),
+        },
+        {
+          ...{ kind: "switch", id: "edge-glow", label: "Glow", on: false },
+          ...{ blocked: "Not available on this device.", change: () => {} },
+        },
+        { kind: "head", label: "Quality" },
+        {
+          ...{ kind: "press", id: "edge-find", label: "Not sure?" },
+          ...{ note: "A short test picks one.", text: "Find the best" },
+          run: again,
+        },
+      ]);
+      drawButton(ui, "edge-reset", "Reset", { ...sheet.footer, w: 160 }, again);
+      return r.h;
+    };
+  },
+};
+
+export const navigationPages: readonly KitPage[] = [tabs, bars, layouts, edge];

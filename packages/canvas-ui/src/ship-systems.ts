@@ -190,6 +190,8 @@ export function createShipSystemsWindow(
     close: () => void;
     inspect: () => void;
     rights?: () => void;
+    /** Cargo, name and the other services: the page of the ship in the menu. */
+    services?: () => void;
     map?: () => SystemsMap | undefined;
     press?: (deviceId: string) => void;
     power: (id: string, connected: boolean) => void;
@@ -994,17 +996,31 @@ export function createShipSystemsWindow(
               : ui.phone && ui.width < 500 && state.fuel?.hasTank
                 ? "Ship"
                 : "Ship systems",
-          headerAction:
-            ui.phone && !fueling && state.ready && state.fuel?.hasTank
-              ? {
-                  id: "systems-refuel",
-                  label: "Refuel",
-                  onActivate: () => {
-                    fueling = true;
-                    ui.invalidate();
+          headerActions: [
+            ...(ui.phone && !fueling && state.ready && state.fuel?.hasTank
+              ? [
+                  {
+                    id: "systems-refuel",
+                    label: "Refuel",
+                    onActivate: () => {
+                      fueling = true;
+                      ui.invalidate();
+                    },
                   },
-                }
-              : undefined,
+                ]
+              : []),
+            // The list of the phone has them beside this window.
+            ...(actions.services && !ui.phone
+              ? [
+                  {
+                    id: "systems-services",
+                    label: "Cargo, name and services",
+                    compactLabel: "Services",
+                    onActivate: actions.services,
+                  },
+                ]
+              : []),
+          ],
           icon: (ui, r, color) => drawIcon(ui, r, "gauge", { color }),
           rect,
           minimumWidth: 320,

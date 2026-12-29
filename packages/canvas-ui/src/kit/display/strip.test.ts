@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kitFixture } from "../test-fixture";
 import * as popover from "../overlays/popover";
-import { drawStripCells, drawStripProgress, type StripCell } from "./strip";
+import {
+  drawStripCells,
+  drawStripProgress,
+  type StripCell,
+  stripCellWidth,
+} from "./strip";
 
 let kit: ReturnType<typeof kitFixture>;
 beforeEach(() => (kit = kitFixture(600, 200)));
@@ -38,6 +43,13 @@ it("says every state in words too, and presses only what can be done", () => {
   expect(end).toBe(hits[3]!.rect.x + hits[3]!.rect.w);
   kit.click("on");
   expect(run).toHaveBeenCalledTimes(1);
+});
+
+it("gives a large sign more room", () => {
+  const cell = cells[0]!;
+  expect(stripCellWidth(kit.ui, { ...cell, large: true })).toBeGreaterThan(
+    stripCellWidth(kit.ui, cell),
+  );
 });
 
 it("draws the bar of the time that is left, and only its rail without one", () => {

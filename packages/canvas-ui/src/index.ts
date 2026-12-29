@@ -42,8 +42,20 @@ export type {
   ShipWindowPart,
   ShipWindowReading,
 } from "./ship-window";
-import type { AudioMix } from "./audio-menu";
-import { createSystemMenu } from "./system-menu";
+import type { AudioMix } from "./settings/pages";
+import {
+  createSystemMenu,
+  type MenuCommand,
+  type MenuPage,
+} from "./system-menu";
+import type { SettingsProps } from "./settings/pages";
+import {
+  savedLabels,
+  savedScale,
+  saveLabels,
+  saveScale,
+} from "./settings/saved";
+import { shipServices } from "./settings/ship-page";
 import { createOnScreenKeyboard } from "./kit/forms/on-screen-keyboard";
 import type { ActionId } from "./input/actions";
 import {
@@ -74,7 +86,6 @@ export {
   type ActionId,
   type Situation,
 } from "./input/actions";
-export { MENU_TABS, type MenuTab } from "./system-menu";
 import {
   createFactionWindow,
   type Factions,
@@ -180,7 +191,6 @@ import {
   SHIP_TROUBLE_W,
   type ShipTroubleState,
 } from "./ship-trouble";
-import { logicalUiScale } from "@sidereal/ui/theme";
 import { createKitGalleryWindow } from "./kit/gallery-window";
 import { onboardingCopy } from "./onboarding-copy";
 import { COMBAT_CURSOR } from "./combat-cursor";
@@ -202,7 +212,13 @@ import {
   type QualityControls,
   type Preset,
 } from "@sidereal/render/render-quality";
-import { flightButtons, topHudLayout } from "./system-menu-layout";
+import {
+  createWindowRow,
+  placeWindowRow,
+  windowCells,
+  type WindowRowActions,
+  type WindowRowNews,
+} from "./window-row";
 import { shipSpeed, drawHelmStrip, helmStripRect } from "./helm-strip";
 import {
   drawStripCells,
@@ -338,7 +354,7 @@ import { drawInputHint, hintWidth, hintWords } from "./kit/display/input-hint";
 import { actionText, drawText, textWidth, nameText } from "./kit/display/text";
 import { bannerHeight, drawBanner } from "./kit/overlays/toast";
 import { freePlace } from "./free-place";
-import { applyQuality } from "./graphics-quality";
+import { applyQuality } from "./settings/options";
 import { gameMessages } from "./game-messages";
 import {
   drawMessage,
@@ -542,9 +558,9 @@ export type GameUIState = {
   /** Damage of the ship around the player, worst first, and the repair going on. */
   shipTrouble?: ShipTroubleState;
   accountKind?: "oidc" | "development";
-  /** Account tab: signed-in name, status line and whether a character transfer applies. */
+  /** Account page: signed-in name, status line and whether a character transfer applies. */
   account?: { name: string; note: string; transfer: boolean };
-  /** Vessel tab: canvas ship service windows currently available. */
+  /** The page of the ship: canvas ship service windows currently available. */
   vesselServices?: readonly MenuService[];
   /** True when the server grants this account developer/admin rights. */
   isAdmin?: boolean;
@@ -552,6 +568,8 @@ export type GameUIState = {
   characterAppearance?: CrewAppearance;
   biography?: () => import("./entry-background").SheetBiography | undefined;
   audio?: AudioMix;
+  /** What the sliders of the sound go back to. */
+  audioUsual?: AudioMix;
   graphics?: GraphicsSettings;
   antialiasing?: AntialiasingSnapshot;
   localLightLimit?: LocalLightLimit;
@@ -658,14 +676,11 @@ export type GameUIState = {
   speed?: number;
   heading?: number;
   mass?: number;
-  thrust?: number;
   x?: number;
   y?: number;
   /** Somebody on a spacewalk is here, not where their ship is: the marks at the edge point and
    * count from here. */
   floating?: { x: number; y: number };
-  revision?: string;
-  receipts: number;
   pending: boolean;
   reducedMotion: boolean;
   /** Signal lights hold still and gunfire is dimmer. */
@@ -814,7 +829,6 @@ export type GameUIActions = FireActions &
     audio?: (patch: Partial<AudioMix>) => void;
     sound?: (cue: "open" | "close" | "click" | "scan") => void;
     graphics?: (patch: Partial<GraphicsSettings>) => void;
-    graphicsReset?: () => void;
     antialiasing?: (patch: Partial<AntialiasingSettings>) => void;
     readAntialiasing?: () => AntialiasingSnapshot | undefined;
     readRenderBackend?: () => RenderBackendSnapshot | undefined;
@@ -1157,13 +1171,24 @@ export function createGameUI(
   let state = initial,
     menu = false;
   const systemMenu = createSystemMenu(ui);
+  const windowRow = createWindowRow(ui);
+  ui.scale = savedScale();
   let inspectingDestination = false;
   let chosenDestination = "",
     selectedDestination = "",
     navExpanded = false,
     destinationPage = 0;
-  let showGroundLabels = true;
-  const flightInfo = createShipWindow(ui, () => currentActions.shipWindow);
+  let showGroundLabels = savedLabels();
+  const setLabels = (on: boolean) => {
+    showGroundLabels = on;
+    saveLabels(on);
+    ui.invalidate();
+  };
+  const flightInfo = createShipWindow(
+    ui,
+    () => currentActions.shipWindow,
+    () => openMenu("Ship"),
+  );
   const networkInfo = createNetworkDiagnostics(ui, (enabled) =>
     currentActions.diagnostics?.(enabled),
   );
@@ -1209,6 +1234,10 @@ export function createGameUI(
   const hasShipSystems = () =>
     !!actions.openService &&
     state.vesselServices?.some((service) => service.id === "ship-systems");
+  /** The ship with all its parts. Where nobody may read them, or not yet, the list of its systems. */
+  const openShip = () => {
+    if (!flightInfo.toggle(state)) actions.openService?.("ship-systems");
+  };
   const toggleNavigation = () => {
     navVisible = !navVisible;
     actions.sound?.(navVisible ? "scan" : "close");
@@ -1219,7 +1248,7 @@ export function createGameUI(
     state.hasActor &&
     state.status === "ready" &&
     shipHudContext(state.interior, state.eva, !!state.shipHud) &&
-    (!menu || systemMenu.tab === "Vessel") &&
+    (!menu || systemMenu.page === "Ship") &&
     !inventory?.isOpen() &&
     !tactical.open &&
     state.shipHud?.rearm;
@@ -1292,7 +1321,11 @@ export function createGameUI(
       !tactical.open
     )
       return flightInfo.toggle(state);
-    if (flightInfo.open) return false;
+    if (flightInfo.open) {
+      if (!on("systems")) return false;
+      flightInfo.close();
+      return true;
+    }
     if (skills.open) {
       if (!on("skills")) return false;
       skills.close();
@@ -1392,7 +1425,7 @@ export function createGameUI(
       state.status === "ready" &&
       hasShipSystems()
     ) {
-      actions.openService?.("ship-systems");
+      openShip();
       return true;
     }
     if (
@@ -1460,8 +1493,7 @@ export function createGameUI(
       return true;
     }
     if (on("labels") && state.hasActor && !menu) {
-      showGroundLabels = !showGroundLabels;
-      ui.invalidate();
+      setLabels(!showGroundLabels);
       return true;
     }
     if (code === "F3") {
@@ -1555,6 +1587,7 @@ export function createGameUI(
     skills.open ||
     tactical.open ||
     menu ||
+    windowRow.reaching ||
     ui.blocked();
   const windowOpen = () =>
     !!inventory?.isOpen() || blocksChat() || !!ui.phone?.accessOpen(ui, state);
@@ -1583,7 +1616,7 @@ export function createGameUI(
   };
   controls.toInterface = ({ id }) => {
     if (id === "menu") {
-      ui.escape();
+      back(controls.device === "gamepad");
       ui.invalidate();
       return true;
     }
@@ -1713,7 +1746,8 @@ export function createGameUI(
       onAccept: () => currentActions.practice?.leave(),
     });
   };
-  ui.escape = () => {
+  /** One step back. With nothing open: the settings, or for a controller the row of windows. */
+  const back = (reach: boolean) => {
     if (chat?.open()) return chat.close();
     if (currentActions.practice) return askLeave();
     if (sceneOverlay.key("Escape")) return change();
@@ -1729,13 +1763,13 @@ export function createGameUI(
     }
     if (kitGallery.isOpen()) {
       kitGallery.close();
-      menu = true;
       return change();
     }
     if (!menu && actions.closeService?.()) return change();
     // Back to the stick. What is selected stays selected.
     if (targetFocused) return change();
-    if (menu && ui.phone?.backMenu(ui)) return;
+    if (menu && systemMenu.back()) return;
+    if (windowRow.leave()) return;
     if (menu) menu = false;
     else if (state.trade && trading()) tradeWindow.leave(state.trade);
     else if (inventory?.isOpen()) inventory.close();
@@ -1749,14 +1783,26 @@ export function createGameUI(
       return actions.cancelMedkit();
     else if (state.shipTrouble?.work && actions.cancelShipRepair)
       return actions.cancelShipRepair();
-    else menu = !menu;
+    else if (reach && windowRow.reach()) return actions.sound?.("open");
+    else {
+      systemMenu.show("Home");
+      menu = true;
+    }
     actions.sound?.(menu ? "open" : "close");
+    change();
+  };
+  ui.escape = () => back(false);
+  const openMenu = (page: MenuPage | "Settings") => {
+    systemMenu.show(page);
+    menu = true;
+    actions.sound?.("open");
     change();
   };
   const setMenu = () => {
     if (currentActions.practice) return askLeave();
-    menu = !menu;
-    actions.sound?.(menu ? "open" : "close");
+    if (!menu) return openMenu("Home");
+    menu = false;
+    actions.sound?.("close");
     ui.focus = "";
     change();
   };
@@ -2134,11 +2180,15 @@ export function createGameUI(
   const incoming = () => state.shipHud && incomingAlarm(state.shipHud);
   const showAlarm = (...places: AlarmPlace[]) => {
     const alarm = incoming();
-    alarmPlaces = places;
     if (!alarm) {
       alarmAt = 0;
       return undefined;
     }
+    // Between the ship and the row of windows there may be too little room.
+    const wide = places.filter(
+      (at) => alarmRect(ui, alarm, at).w <= (at.most ?? Infinity),
+    );
+    alarmPlaces = wide.length ? wide : places;
     ui.piece(ALARM, () => {
       const at = alarmPlaces[(alarmAt = alarmPlace(alarm))];
       if (at) drawAlarm(ui, at, alarm, alarmBeat());
@@ -2541,185 +2591,189 @@ export function createGameUI(
     !inventory?.isOpen()
       ? state.airlock
       : undefined;
-  const drawSystemMenu = () => {
-    const antialiasing =
-      currentActions.readAntialiasing?.() ?? state.antialiasing;
-    const backend = currentActions.readRenderBackend?.();
-    lastGraphicsAntialiasing = antialiasing;
-    lastGraphicsBackend = backend;
-    const windows = !!inventory && !!state.inventory && state.connected;
+  const serviceOffered = (id: string) =>
+    !!actions.openService && !!state.vesselServices?.some((s) => s.id === id);
+  const progressNews = () => {
+    const progress = progressState();
+    return progress && progressSummary(progress);
+  };
+  /** The windows of the player that can be opened now, for the row and for the list of the phone. */
+  const windowActions = (): WindowRowActions => {
+    const bag = !!inventory && !!state.inventory && state.connected;
+    return !state.hasActor
+      ? {}
+      : {
+          quests: serviceOffered("quests")
+            ? () => actions.openService?.("quests")
+            : undefined,
+          map:
+            state.connected && state.tactical
+              ? () => {
+                  if (!actions.stationMap?.toggle()) tactical.show(state);
+                }
+              : undefined,
+          inventory: bag ? () => inventory?.toggle("inventory") : undefined,
+          character: bag ? () => inventory?.toggle("character") : undefined,
+          skills: progressState() ? skills.show : undefined,
+          ship: hasShipSystems()
+            ? openShip
+            : shipServices(state.vesselServices ?? []).length
+              ? () => openMenu("Ship")
+              : undefined,
+          factions: factionState() ? factions.show : undefined,
+        };
+  };
+  const windowNews = (): WindowRowNews => {
+    const progress = progressNews();
+    return {
+      ready: state.connected
+        ? (currentActions.quests?.() ?? []).filter((q) => q.ready).length
+        : 0,
+      points: progress?.free,
+      level: progress?.level,
+    };
+  };
+  /** The first page of the phone: every window and what else has no sign on the screen. */
+  const menuCommands = (): MenuCommand[] => {
     const command = (
       id: string,
       label: string,
       icon: KitIcon,
-      hint: InputHint,
-      available: boolean,
-      run: () => void,
+      run: (() => void) | undefined,
       selected?: boolean,
-    ) => ({
-      id: "open-" + id,
-      label,
-      icon,
-      hint,
-      selected,
-      disabled: !state.hasActor || !available,
-      run: fromMenu(run),
-    });
-    systemMenu.draw({
-      close: setMenu,
-      sound: () => actions.sound?.("click"),
-      commands: [
-        ...(ui.phone
-          ? [
-              command(
-                "skills",
-                "Skills",
-                "rank",
-                { action: "skills" },
-                !!progressState(),
-                () => skills.show(),
-              ),
-              command(
-                "factions",
-                "Factions",
-                "flag",
-                { action: "factions" },
-                !!factionState(),
-                () => factions.show(),
-              ),
-            ]
-          : []),
-        command(
-          "ship",
-          "My ship",
-          "thruster",
-          { key: "F2" },
-          !!currentActions.shipWindow && !!state.flightTelemetry,
-          () => flightInfo.toggle(state),
-        ),
-        command(
-          "character",
-          "Character",
-          "user",
-          { action: "character" },
-          windows,
-          () => inventory?.toggle("character"),
-        ),
-        command(
-          "inventory",
-          "Inventory",
-          "backpack",
-          { action: "inventory" },
-          windows,
-          () => inventory?.toggle("inventory"),
-        ),
-        command(
-          "map",
-          "Navigation",
-          "compass",
-          { action: "navigation" },
-          state.connected,
-          () => (navVisible = !navVisible),
-          navVisible,
-        ),
-        command(
-          "chart",
-          "Map",
-          "map-pin",
-          { action: "map" },
-          state.connected && !!state.tactical,
-          () => {
-            if (!actions.stationMap?.toggle()) tactical.show(state);
+    ): MenuCommand[] =>
+      run
+        ? [{ id: "open-" + id, label, icon, selected, run: fromMenu(run) }]
+        : [];
+    const actor = state.hasActor;
+    return [
+      ...windowCells(windowActions(), windowNews())
+        .filter(({ id }) => id !== "window-ship")
+        .map(({ id, label, icon, text, action }) => ({
+          id: id.replace("window-", "open-"),
+          label: text ? `${label} · ${text}` : label,
+          icon: icon!,
+          run: fromMenu(action),
+        })),
+      ...command(
+        ...(["ship-systems", "Ship systems", "gauge"] as const),
+        hasShipSystems()
+          ? () => actions.openService?.("ship-systems")
+          : undefined,
+      ),
+      ...command(
+        ...(["ship", "Ship", "ship"] as const),
+        hasShipSystems() && state.flightTelemetry ? openShip : undefined,
+      ),
+      {
+        ...{ id: "open-ship-services", label: "Services", icon: "crate" },
+        run: () => systemMenu.show("Ship"),
+      },
+      ...command(
+        ...(["navigation", "Navigation", "compass"] as const),
+        actor && state.connected ? () => (navVisible = !navVisible) : undefined,
+        navVisible,
+      ),
+      ...command(
+        ...(["view", state.interior ? "Outside view" : "Deck view"] as const),
+        state.interior ? "ship" : "layers",
+        actor && !state.eva ? actions.view : undefined,
+      ),
+      ...command(
+        ...(["combat", "Combat mode", "crosshair"] as const),
+        actor && actions.combat ? () => actions.combat?.() : undefined,
+        state.combat?.enabled,
+      ),
+    ];
+  };
+  /** The same settings as before the game, where they are kept in this browser. */
+  const settingsProps = (): SettingsProps => {
+    const antialiasing =
+      currentActions.readAntialiasing?.() ?? state.antialiasing;
+    lastGraphicsAntialiasing = antialiasing;
+    const choice = <T>(
+      value: T | undefined,
+      set: ((value: T) => void) | undefined,
+    ) => (set && value !== undefined ? { value, set } : undefined);
+    return {
+      display: {
+        picture: { value: state.graphics, set: actions.graphics },
+        scale: {
+          value: ui.scale,
+          set(value) {
+            ui.scale = saveScale(value);
+            change();
           },
-        ),
-        command(
-          "combat",
-          "Combat mode",
-          "crosshair",
-          { action: "combat" },
-          !!actions.combat,
-          () => actions.combat?.(),
-          state.combat?.enabled,
-        ),
-        command(
-          "view",
-          state.interior ? "Outside view" : "Deck view",
-          state.interior ? "ship" : "layers",
-          { action: "view" },
-          !state.eva,
-          actions.view,
-        ),
-        command(
-          "labels",
-          "Loot labels",
-          "tag",
-          { action: "labels" },
-          true,
-          () => (showGroundLabels = !showGroundLabels),
-          showGroundLabels,
-        ),
-      ],
+        },
+        looks: choice(!!state.windowLooks, actions.windowLooks),
+        labels: choice(showGroundLabels, setLabels),
+        chatter: choice(state.chatter, actions.chatter),
+        ideas: choice(state.ideas, actions.ideas),
+      },
+      graphics: {
+        quality: () => currentActions.readQuality?.(),
+        lights: state.localLightLimit,
+        setLights: actions.localLightLimit,
+        smoothing:
+          antialiasing && actions.antialiasing
+            ? { state: antialiasing, set: actions.antialiasing }
+            : undefined,
+      },
+      sound: {
+        ...{ mix: state.audio, usual: state.audioUsual, set: actions.audio },
+      },
+      comfort: {
+        motion: { value: state.reducedMotion, set: actions.motion },
+        flash: { value: state.reducedFlash, set: actions.flash },
+        effects: choice(state.effectAmount, actions.effectAmount),
+      },
+      account: {
+        name: state.account?.name,
+        kind:
+          state.accountKind === "oidc"
+            ? "Dastari account"
+            : "Development identity (this browser only)",
+        note: state.account?.note,
+        transferShown: !!state.account?.transfer,
+        transfer: actions.openService ? openService("account") : undefined,
+        changeCharacter: actions.changeCharacter
+          ? fromMenu(() => actions.changeCharacter?.())
+          : undefined,
+        developer: serviceOffered("developer")
+          ? openService("developer")
+          : undefined,
+        signOut: actions.signOut
+          ? fromMenu(() => actions.signOut?.())
+          : undefined,
+      },
+    };
+  };
+  const drawSystemMenu = () =>
+    systemMenu.draw({
+      ...settingsProps(),
+      close: setMenu,
+      click: () => actions.sound?.("click"),
+      commands: ui.phone ? menuCommands() : undefined,
       controls,
       resetCamera() {
         inspectingDestination = false;
         actions.camera();
         change();
       },
-      display: {
-        reducedMotion: state.reducedMotion,
-        motion: actions.motion,
-        reducedFlash: state.reducedFlash,
-        flash: actions.flash,
-        effectAmount: state.effectAmount,
-        setEffectAmount: actions.effectAmount,
-        chatter: state.chatter,
-        setChatter: actions.chatter,
-        looks: !!state.windowLooks,
-        setLooks: actions.windowLooks,
-        ideas: state.ideas,
-        setIdeas: actions.ideas,
-        scale: ui.scale,
-        setScale(value) {
-          ui.scale = logicalUiScale(value);
-          change();
-        },
-        openKit: !state.isAdmin
-          ? undefined
-          : () => {
-              menu = false;
-              kitGallery.open();
-              change();
-            },
-      },
-      graphics: [
-        state.graphics,
-        actions.graphics,
-        actions.graphicsReset,
-        state.localLightLimit,
-        actions.localLightLimit,
-        antialiasing && actions.antialiasing
-          ? { state: antialiasing, set: actions.antialiasing }
-          : undefined,
-        backend && actions.renderBackend && actions.applyRenderBackend
+      view:
+        state.hasActor && !state.eva
           ? {
-              state: backend,
-              set: actions.renderBackend,
-              apply: actions.applyRenderBackend,
+              label: state.interior ? "Outside view" : "Deck view",
+              run: fromMenu(actions.view),
             }
           : undefined,
-        systemMenu.tab === "Graphics"
-          ? currentActions.readQuality?.()
-          : undefined,
-      ],
-      audio: { mix: state.audio, set: actions.audio },
-      vessel: {
+      ship: {
         services: state.vesselServices ?? [],
         open: actions.openService
           ? (id: string) => openService(id)()
           : undefined,
-        rearm: (systemMenu.tab === "Vessel" && rearmState()) || undefined,
+        rearm: (systemMenu.page === "Ship" && rearmState()) || undefined,
         sendRearm: !state.pending && actions.rearmShip ? sendRearm : undefined,
-        name: state.shipName,
         visiting: !!state.stationAboard,
         draft: shipDraft,
         setDraft(value) {
@@ -2734,67 +2788,8 @@ export function createGameUI(
           shipDraft === state.shipName ||
           shipDraft.trim().length < 2,
         pending: state.pending,
-        // Read only while the Vessel page shows.
-        get facts() {
-          return [
-            {
-              label: "Mass",
-              value:
-                state.mass === undefined
-                  ? undefined
-                  : num(state.mass / 1000) + " t",
-            },
-            {
-              label: "Main engines",
-              value:
-                state.thrust === undefined
-                  ? undefined
-                  : num(state.thrust / 1000) + " kN",
-            },
-            {
-              label: "Position",
-              value:
-                state.x === undefined || state.y === undefined
-                  ? undefined
-                  : num(state.x) + ", " + num(state.y) + " m",
-            },
-            ...(state.isAdmin
-              ? [
-                  { label: "Revision", value: state.revision },
-                  {
-                    label: "Saved edit receipts",
-                    value: String(state.receipts),
-                  },
-                ]
-              : []),
-          ];
-        },
-      },
-      crew: {
-        look: appearance,
-        change(patch) {
-          appearance = { ...appearance, ...patch };
-          customize();
-        },
-      },
-      account: {
-        name: state.account?.name ?? "",
-        kind:
-          state.accountKind === "oidc"
-            ? "Dastari account"
-            : "Development identity (this browser only)",
-        note: state.account?.note ?? "",
-        transferShown: !!state.account?.transfer,
-        transfer: actions.openService ? openService("account") : undefined,
-        changeCharacter: actions.changeCharacter
-          ? fromMenu(() => actions.changeCharacter?.())
-          : undefined,
-        signOut: actions.signOut
-          ? fromMenu(() => actions.signOut?.())
-          : undefined,
       },
     });
-  };
   /** Where the last paint put the readings, so ground labels stay clear. */
   let hudReadings: Rect | undefined;
   const beaconWords = () =>
@@ -3374,14 +3369,17 @@ export function createGameUI(
       touch.draw();
       let said: readonly Rect[] = [];
       const page = state.seated ? ui.phone.helm : ui.phone.foot,
+        windows = windowActions(),
         play: Parameters<typeof page>[0] = {
           ui,
           state,
           controls,
           actions: currentActions,
           menu: setMenu,
-          map: () => {
-            if (!currentActions.stationMap?.toggle()) tactical.show(state);
+          map: windows.map,
+          quests: windows.quests && {
+            open: windows.quests,
+            ready: windowNews().ready ?? 0,
           },
           tip: tipNow(),
           say: ({ x, y, w, h }, extra) => {
@@ -3485,26 +3483,8 @@ export function createGameUI(
       state.eva,
       !!state.shipHud,
     );
-    const progress = progressState() && progressSummary(progressState()!);
     /** On a wide screen and a tablet nothing that stands at the edge has a panel. */
     const open = showsRings(ui);
-    const menuWidth = narrow ? 44 : 104;
-    const levelLabel =
-      progress &&
-      `${narrow ? "Lv" : "Level"} ${progress.level}` +
-        // Points that wait to be spent: a star alone says that to nobody.
-        (progress.free && !narrow ? ` · +${progress.free}` : "");
-    const levelIcon = progress?.free ? ("star" as const) : undefined;
-    const buttonWidths = levelLabel
-      ? [
-          Math.max(
-            narrow ? 76 : 104,
-            buttonWidth(ui, levelLabel, { icon: levelIcon, size: "lg" }),
-          ),
-          menuWidth,
-        ]
-      : [menuWidth];
-    const topHud = topHudLayout(w, buttonWidths, touching() ? 44 : 40);
     const helm =
       shipContext &&
       state.hasActor &&
@@ -3513,10 +3493,11 @@ export function createGameUI(
       !inventory?.isOpen()
         ? shipActionRects(w, h, touching() || tablet(), open)
         : undefined;
+    const news = windowNews(),
+      progress = progressNews();
+    const pages = windowCells(windowActions(), news),
+      { form, ...topHud } = placeWindowRow(ui, pages, helm?.navigation);
     if (helm && state.shipHud) {
-      topHud.buttons = flightButtons(topHud, w, helm.navigation);
-      topHud.vessel = helm.navigation;
-      topHud.bottom = helm.navigation.y + helm.navigation.h;
       // Its words and its bar change with the flight: they are painted alone.
       ui.piece(HELM, () =>
         drawHelmStrip(
@@ -3527,10 +3508,6 @@ export function createGameUI(
           {
             cruise: atHelm() ? actions.cruise : undefined,
             supercruise: atHelm() ? actions.supercruise : undefined,
-            map:
-              state.tactical && state.connected
-                ? () => tactical.show(state)
-                : undefined,
             pilotActive: state.tactical?.active,
             autopilot:
               atHelm() &&
@@ -3546,10 +3523,6 @@ export function createGameUI(
                 : "The autopilot is not ready.",
             comms: canCall() ? toggleComms : undefined,
             commsOpen: comms.isOpen(),
-            systems: hasShipSystems()
-              ? () => actions.openService?.("ship-systems")
-              : undefined,
-            factions: factionState() ? factions.show : undefined,
             navigationOpen: navVisible,
             navigation: toggleNavigation,
           },
@@ -3565,8 +3538,8 @@ export function createGameUI(
           open,
         ),
       );
-    } else if (!menu || (!narrow && h >= 500)) {
-      // On a small screen the menu covers the name, which would show through.
+    } else if (!ui.phone && (!menu || (!narrow && h >= 500))) {
+      // On a small screen the menu covers the name, which would show through, as any page of a phone does.
       const { vessel } = topHud;
       const zone =
         (state.autopilot && `Autopilot · ${state.autopilot}`) ??
@@ -3607,9 +3580,8 @@ export function createGameUI(
       }
     }
     const { vessel } = topHud;
-    const menuButton = topHud.buttons.at(-1)!;
     // Where the free part of the top row ends.
-    const [firstButton] = topHud.buttons;
+    const [firstButton, menuButton] = topHud.buttons as [Rect, Rect];
     const underButtons = Math.max(...topHud.buttons.map((b) => b.y + b.h));
     const zoneLeft = vessel.x + vessel.w + 12;
     const zoneSpace = firstButton.x - zoneLeft - 12;
@@ -3644,70 +3616,14 @@ export function createGameUI(
           shout,
         );
     const messageTop = Math.max(topHud.bottom + 8, messages.bottom + 8);
-    const skillsNote =
-      progress &&
-      `Skills. Level ${progress.level}` +
-        (progress.free ? `. Points to spend: ${progress.free}` : "");
-    const inStrip = (open || !narrow) && firstButton.y === menuButton.y;
-    if (inStrip) {
-      const row = {
-          ...firstButton,
-          w: menuButton.x + menuButton.w - firstButton.x,
-        },
-        cell = (rect: Rect, more: StripCell) =>
-          drawStripCells(
-            ui,
-            { ...rect, x: rect.x + 3, y: rect.y + 1, h: rect.h - 2 },
-            [more],
-            0,
-            [rect.w - 6],
-          );
-      const cells = () => {
-        if (progress) {
-          cell(firstButton, {
-            ...{ id: "skills", label: skillsNote!, text: levelLabel },
-            ...{ icon: levelIcon, quiet: !progress.free },
-            action: skills.show,
-          });
-          if (!open)
-            drawStripRule(ui, menuButton.x - 2, row.y + row.h / 2 - 9, 18);
-        }
-        cell(menuButton, {
-          ...{ id: "menu", label: "Menu", icon: "menu" },
-          text: narrow ? undefined : "Menu",
-          ...{ quiet: true, state: menu ? "on" : "off", action: setMenu },
-        });
-      };
-      if (open) onPicture(ui, row, cells, 0.5);
-      else {
-        drawPlate(ui, row);
-        cells();
-      }
-    } else {
-      if (progress) {
-        // On a phone in flight there is room only for a star under Menu.
-        if (firstButton.w <= 44)
-          drawIconButton(
-            ui,
-            "skills",
-            "star",
-            skillsNote!,
-            firstButton,
-            skills.show,
-            { variant: progress.free ? "primary" : "secondary", quiet: true },
-          );
-        else
-          drawButton(ui, "skills", levelLabel!, firstButton, skills.show, {
-            icon: levelIcon,
-            description: skillsNote,
-          });
-      }
-      drawIconButton(ui, "menu", "menu", "Menu", menuButton, setMenu, {
-        variant: "secondary",
-        selected: menu,
-        quiet: true,
+    // A page over the picture has the player: the row comes back with the game.
+    if (menu || inventory?.isOpen() || actions.readService?.())
+      windowRow.hide();
+    else
+      windowRow.draw(pages, form, firstButton, menuButton, setMenu, {
+        onPlate: !open,
+        leave: !!currentActions.practice,
       });
-    }
     let held: { part: number; low: boolean } | undefined;
     // A medkit in use takes the weapon panel's place: the hands are busy.
     const medkit = showStatus && !!medkitPanel(state.inventory?.medkit);
@@ -5032,10 +4948,10 @@ export function createGameUI(
     if (menu) {
       const underneath = ui.hits.length;
       drawSystemMenu();
-      if (systemMenu.tab === "Graphics" && !graphicsTimer)
+      if (systemMenu.page === "Graphics" && !graphicsTimer)
         graphicsTimer = setTimeout(() => {
           graphicsTimer = undefined;
-          if (menu && systemMenu.tab === "Graphics") ui.invalidate();
+          if (menu && systemMenu.page === "Graphics") ui.invalidate();
         }, 500);
       // The menu owns focus and pointer input. The HUD below stays visible.
       ui.hits.splice(0, underneath);
@@ -5065,6 +4981,7 @@ export function createGameUI(
         state.vesselServices?.some((s) => s.id === "eva-suit")
           ? openService("eva-suit")
           : undefined,
+      openWallet: serviceOffered("wallet") ? openService("wallet") : undefined,
       progress: progress ?? undefined,
       openSkills: () => {
         inventory?.close();
@@ -5525,7 +5442,7 @@ export function createGameUI(
           next.status === "ready" &&
           activeActions.qualityHint?.() !== lastQualityHint) ||
         (menu &&
-          systemMenu.tab === "Graphics" &&
+          systemMenu.page === "Graphics" &&
           (!visualStateEqual(
             lastGraphicsAntialiasing,
             activeActions.readAntialiasing?.() ?? next.antialiasing,
@@ -5623,6 +5540,25 @@ export function createGameUI(
       menu = false;
       change();
       return true;
+    },
+    /** A page of the menu, for a window that leads there. */
+    openMenu,
+    /** Tools of the developer mode that work over the game. */
+    openTool(id: "kit" | "flight" | "network" | "renderer") {
+      if (id === "kit") void kitGallery.open();
+      else if (id === "renderer") {
+        if (!diagnostics.isOpen()) diagnostics.toggle();
+      } else {
+        const info = id === "flight" ? flightInfo : networkInfo;
+        if (!info.open) info.toggle(state);
+      }
+      change();
+    },
+    /** The pages before the game changed what this browser keeps. */
+    settingsChanged() {
+      ui.scale = savedScale();
+      showGroundLabels = savedLabels();
+      change();
     },
     /** The map of space. */
     openChart: () => tactical.show(state),

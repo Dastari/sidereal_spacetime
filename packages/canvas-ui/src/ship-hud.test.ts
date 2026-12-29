@@ -111,28 +111,28 @@ test("leaves room for the ship name and icon above every navigation key", () => 
     const { ui } = kitFixture(w, h);
     const { navigation: r } = shipActionRects(w, h);
     drawHelmStrip(ui, r, "Teal", ship, {});
-    expect(ui.hits.length).toBe(8);
+    expect(ui.hits.length).toBe(5);
     for (const { rect } of ui.hits) {
       expect(rect.y).toBeGreaterThan(r.y + 5 + 21);
       expect(rect.y + rect.h).toBeLessThanOrEqual(r.y + r.h);
     }
   }
 });
-test("ship actions without a helm only offer navigation and installed services", () => {
+test("ship actions without a helm only offer navigation and calls", () => {
   const navigation = vi.fn(),
-    systems = vi.fn(),
+    comms = vi.fn(),
     cruise = vi.fn();
   const { ui } = paint(
     { ...ship, cruiseAvailable: false },
-    { cruise, navigation, systems },
+    { cruise, navigation, comms },
   );
   expect(ui.hits.filter((h) => !h.disabled).map((h) => h.id)).toEqual([
+    "ship-comms",
     "ship-navigation",
-    "ship-systems",
   ]);
   for (const h of ui.hits) h.action?.();
   expect(navigation).toHaveBeenCalledOnce();
-  expect(systems).toHaveBeenCalledOnce();
+  expect(comms).toHaveBeenCalledOnce();
   expect(cruise).not.toHaveBeenCalled();
 });
 test("deliberate keyboard cruise activation returns focus to gameplay before sending intent", () => {
@@ -215,7 +215,7 @@ const fire = {
     missiles: i === 1 ? 1 : 0,
   })),
 };
-test("eight flight actions and eight weapons controls fit their respective panels across viewport widths", () => {
+test("five flight actions and eight weapons controls fit their respective panels across viewport widths", () => {
   for (const width of [320, 370, 500, 515, 560, 710, 1280, 1920]) {
     const { ui, text, rects } = paint(
       { ...ship, fire, cruiseActive: true, cruiseSpeed: 1300.5 },
@@ -229,33 +229,26 @@ test("eight flight actions and eight weapons controls fit their respective panel
     );
     expect(rects.weapons.x + rects.weapons.w / 2).toBe(width / 2);
     expect(rects.weapons.y + rects.weapons.h).toBe(710);
-    expect(ui.hits).toHaveLength(16);
-    expect(ui.hits.slice(0, 8).map((h) => h.id)).toEqual(
-      [
-        "cruise",
-        "supercruise",
-        "autopilot",
-        "comms",
-        "map",
-        "navigation",
-        "systems",
-        "factions",
-      ].map((x) => "ship-" + x),
+    expect(ui.hits).toHaveLength(13);
+    expect(ui.hits.slice(0, 5).map((h) => h.id)).toEqual(
+      ["cruise", "supercruise", "autopilot", "comms", "navigation"].map(
+        (x) => "ship-" + x,
+      ),
     );
-    expect(ui.hits.slice(8).map((h) => h.id)).toEqual([
+    expect(ui.hits.slice(5).map((h) => h.id)).toEqual([
       ...fire.groups.map((g) => "fire-group-" + g.number),
       "ship-defense",
       "ship-dark",
     ]);
     expect(ui.hits.map((h) => h.label.split(" · ")[0]).join("")).toBe(
-      "XQP/MNYF123456TG",
+      "XQP/N123456TG",
     );
     const labels = text.mock.calls.map(([label]) => label);
     expect(labels).toEqual(
       expect.arrayContaining([
         "BASTION",
         // Where a cell is too narrow for both, the icon stays and the key goes.
-        ...(width < 420 ? [] : "XQPMNYF".split("")),
+        ...(width < 420 ? [] : "XQPN".split("")),
         ...(width < 420 ? [] : "123456TG".split("")),
         "Cruise",
         "1.3 km/s",
@@ -263,8 +256,8 @@ test("eight flight actions and eight weapons controls fit their respective panel
     );
     expect(labels.join(" ")).not.toMatch(/shots|reload|Space|LMB|cancels/i);
     for (const [panel, hits] of [
-      [rects.navigation, ui.hits.slice(0, 8)],
-      [rects.weapons, ui.hits.slice(8)],
+      [rects.navigation, ui.hits.slice(0, 5)],
+      [rects.weapons, ui.hits.slice(5)],
     ] as const) {
       let end = panel.x;
       for (const { rect } of hits) {
@@ -369,10 +362,8 @@ test("the flight panel mirrors cruise and autopilot state and opens each action"
   const actions = {
     cruise: vi.fn(),
     autopilot: vi.fn(),
-    map: vi.fn(),
+    comms: vi.fn(),
     navigation: vi.fn(),
-    systems: vi.fn(),
-    factions: vi.fn(),
   };
   const { hit, text } = paint(
     {
@@ -383,11 +374,11 @@ test("the flight panel mirrors cruise and autopilot state and opens each action"
   );
   expect(hit("cruise").label).toContain("active");
   expect(hit("autopilot").label).toContain("active");
-  expect(hit("factions").label).toContain("F · Factions");
+  expect(hit("comms").label).toContain("/ · Comms");
   expect(text.mock.calls.map(([v]) => v)).toEqual(
     expect.arrayContaining(["KEYSTONE", "1 min left"]),
   );
-  expect(hit("systems").label).toContain("Y · Ship systems");
+  expect(hit("navigation").label).toContain("N · Destinations");
   for (const [name, action] of Object.entries(actions)) {
     hit(name).action?.();
     expect(action).toHaveBeenCalledOnce();

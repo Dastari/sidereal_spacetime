@@ -6347,19 +6347,6 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       graphics.set(patch);
     },
-    resetGraphicsSettings() {
-      fastSnapshot?.invalidate();
-      flightActiveSet.invalidate();
-      invalidateStaticMaterials(scene);
-      graphics.reset();
-      aaFrame = scene.getFrameId();
-      antialiasing.reset();
-      worldPipelinePrewarm.invalidateTarget();
-      localLights.reset();
-      applyRenderQuality({ ...RENDER_QUALITY_DEFAULTS }, true);
-      if (backendPreference.snapshot().requested !== "auto")
-        backendPreference.set("auto");
-    },
     getLocalLightBudget() {
       return localLights.snapshot();
     },

@@ -263,23 +263,14 @@ it.each([320, 390])(
     f.ui.draw = () => helm(p);
     f.paint();
     expect(words).toEqual(
-      expect.arrayContaining([
-        "41%",
-        ...(width === 320 ? ["95%", "↓"] : ["95%↓"]),
-        "55%",
-        "10%",
-      ]),
+      expect.arrayContaining(["41%", ...["95%", "↓"], "55%", "10%"]),
     );
     words.length = 0;
     grid.demandW = 50000;
     grid.capacitors = { percent: 15, direction: 1 };
     f.paint();
     expect(words).toEqual(
-      expect.arrayContaining([
-        "100%",
-        "Low",
-        ...(width === 320 ? ["15%", "↑"] : ["15%↑"]),
-      ]),
+      expect.arrayContaining(["100%", "Low", ...["15%", "↑"]]),
     );
   },
 );

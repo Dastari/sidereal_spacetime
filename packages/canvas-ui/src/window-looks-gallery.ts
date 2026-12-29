@@ -56,29 +56,25 @@ function create(ui: CanvasUI) {
         shown = "Bag";
         ui.invalidate();
       },
-      commands: [],
       resetCamera: nothing,
       controls,
       display: {
-        ...{ reducedMotion: false, motion: nothing, reducedFlash: false },
-        flash: nothing,
-        ...{ scale: ui.scale, setScale: nothing, chatter: true },
-        setChatter: nothing,
-        looks: look === "Colours",
-        setLooks(on) {
-          look = on ? "Colours" : "Frames";
-          ui.invalidate();
+        scale: { value: ui.scale, set: nothing },
+        chatter: { value: true, set: nothing },
+        looks: {
+          value: look === "Colours",
+          set(on) {
+            look = on ? "Colours" : "Frames";
+            ui.invalidate();
+          },
         },
       },
-      graphics: [undefined, undefined, undefined],
-      vessel: {
-        ...{ services: [], name: "Wren", draft: "", setDraft: nothing },
-        ...{ rename: nothing, pending: false, facts: [] },
+      ...{ graphics: {}, sound: {} },
+      comfort: {
+        motion: { value: false, set: nothing },
+        flash: { value: false, set: nothing },
       },
-      crew: { look: {}, change: nothing },
-      account: {
-        ...{ name: "Pilot", kind: "Guest", note: "", transferShown: false },
-      },
+      account: { name: "Pilot", kind: "Guest" },
     });
   return (frame: KitPageFrame) => {
     const { area, viewport } = frame;

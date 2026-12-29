@@ -82,7 +82,15 @@ import {
   type LifecycleCause,
 } from "./lifecycle";
 import { createRoll, forgetRoll } from "./item-rolls";
-import { bindPickedUp, holdsBoundItem, requireBoundMove } from "./item-binding";
+import {
+  bindPickedUp,
+  crateBindings,
+  holdsBoundItem,
+  requireBoundMove,
+} from "./item-binding";
+import { landFreight } from "./crew-carry";
+import { hasCrateSpace } from "./ship-stores-fit";
+import { containerContentsMassKg } from "./tractor-beam";
 import { spaceObserver } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
@@ -325,8 +333,17 @@ function carriedMassKg(
 }
 
 /** What everything in a pile weighs. */
-export const pileMassKg = (ctx: Context, pile: SalvageRow) =>
-  containerMassKg(ctx, itemDefinitions(ctx), pile.containerId);
+export function pileMassKg(ctx: Context, pile: SalvageRow) {
+  if (pile.id.startsWith("load:")) {
+    const crate = ctx.db.shipCargoContainer.id.find(pile.containerId),
+      contents = containerContentsMassKg(ctx, pile.containerId);
+    return (
+      (crate ? cargoContainerSpec(crate.sizeClass)!.tareMassKg : 0) +
+      (contents.ok ? contents.massKg : Infinity)
+    );
+  }
+  return containerMassKg(ctx, itemDefinitions(ctx), pile.containerId);
+}
 
 /** The body of a player holds nothing, and a wreck can be emptied: nobody is told of those. */
 export function holdsLoot(ctx: Pick<ReadContext, "db">, containerId: string) {
@@ -667,7 +684,12 @@ export function layScrap(
   let nearest = SAME_PLACE_M;
   for (const row of ctx.db.salvageContainer.by_system.filter(from.systemId)) {
     const apart = Math.hypot(row.x - from.x, row.y - from.y);
-    if (row.shipId || row.kind === "corpse" || row.expiresMicros <= now)
+    if (
+      row.id.startsWith("load:") ||
+      row.shipId ||
+      row.kind === "corpse" ||
+      row.expiresMicros <= now
+    )
       continue;
     if (apart <= nearest) [pile, nearest] = [row, apart];
   }
@@ -1418,7 +1440,17 @@ function fillStacks(
 
 /** Accept even a partial stack. An ammunition rack can still take rounds from a wreck. */
 export function holdRefusal(ctx: Context, pile: SalvageRow, shipId: string) {
+  if (pile.id.startsWith("load:crate:")) {
+    if (crateBindings(ctx, pile.containerId).length)
+      return "Only the owner can catch this crate by hand";
+    const crate = ctx.db.shipCargoContainer.id.find(pile.containerId),
+      spec = crate && cargoContainerSpec(crate.sizeClass);
+    return spec && hasCrateSpace(ctx, shipId, spec.sizeClass)
+      ? undefined
+      : HOLD_REFUSAL.space;
+  }
   const holds = shipHolds(ctx, shipId);
+  if (pile.id.startsWith("load:item:") && holds.length) return;
   if (!holds.length) return HOLD_REFUSAL.missing;
   const magazines = new Set(
     holds.filter(
@@ -1468,6 +1500,17 @@ export function collectPile(
   const pile = ctx.db.salvageContainer.id.find(salvageId);
   if (!pile) return { moved: 0, done: true };
   const holds = shipHolds(ctx, shipId);
+  if (pile.id.startsWith("load:")) {
+    if (maxItems <= 0) return { moved: 0, done: false };
+    if (
+      crateBindings(ctx, pile.containerId).length ||
+      !landFreight(ctx, shipId, pile.containerId, holds[0]?.id)
+    )
+      return { moved: 0, done: true };
+    unregisterSalvageExpiry(ctx, salvageId);
+    ctx.db.salvageContainer.id.delete(salvageId);
+    return { moved: 1, done: true };
+  }
   let moved = 0;
   for (const item of itemsInContainer(ctx, pile.containerId)) {
     if (item.characterId || holdsBoundItem(ctx, item.id)) continue;
@@ -1776,7 +1819,7 @@ export function deleteEmptySalvageContainer(
   salvageId: string,
 ): boolean {
   const row = ctx.db.salvageContainer.id.find(salvageId);
-  if (!row) return false;
+  if (!row || row.id.startsWith("load:")) return false;
   if (itemsInContainer(ctx, row.containerId).length > 0) return false;
   if (ctx.db.inventoryContainerScope?.containerId.find(row.containerId))
     ctx.db.inventoryContainerScope.containerId.delete(row.containerId);
@@ -1818,6 +1861,7 @@ export function lootSalvageItem(ctx: Context, args: LootSalvageItemArgs) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const stored = ctx.db.salvageContainer.id.find(args.salvageId);
   if (!stored) fail("Salvage container not found");
+  if (stored.id.startsWith("load:")) fail("Catch the load first");
   const hatch = hatchFreight(ctx.db, stored);
   if (hatch && !spaceObserver(ctx)?.sees(hatch)) fail("Freight out of sight");
   const salvage = hatch ?? stored;
@@ -2203,7 +2247,11 @@ function salvageInSpace(ctx: ReadContext) {
         if (row.shipId !== "" || row.systemId !== origin.admitted.systemId)
           continue;
         try {
-          if (near(row) && origin.sees(row) && holdsLoot(ctx, row.containerId))
+          if (
+            near(row) &&
+            origin.sees(row) &&
+            (row.id.startsWith("load:") || holdsLoot(ctx, row.containerId))
+          )
             found.push(row);
         } catch {
           continue;
@@ -2229,7 +2277,10 @@ export function visibleSalvageItems(ctx: ReadContext) {
   if (!piles.length) return [];
   const at = eva ?? { x: actor.localX, y: actor.localY },
     containers = piles
-      .filter((row) => isSalvageReachable(at, row, !!eva))
+      .filter(
+        (row) =>
+          !row.id.startsWith("load:") && isSalvageReachable(at, row, !!eva),
+      )
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   if (containers.length === 0) return [];
 

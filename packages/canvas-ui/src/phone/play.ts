@@ -23,7 +23,9 @@ export type Play = {
   controls: PlayerControls;
   actions: GameUIActions;
   menu: () => void;
-  map: () => void;
+  map?: () => void;
+  /** `ready`: so many can be handed in. */
+  quests?: { open: () => void; ready: number };
   tip?: ObjectTipState;
   quick?: (i: number) => InventoryItem | undefined;
   /** Draws the message of the moment there. Nothing to say: false. */
@@ -33,6 +35,11 @@ export type Play = {
   /** Draws what the followed quest asks for next there, while there is nothing to say. */
   goal?: (area: Rect) => void;
 };
+/** The three signs at the top right with their gaps: quests, map and menu. */
+export const SIGNS = 168;
+/** The narrowest phones have no room for three beside the readings: the menu has the quests first. */
+const threeSigns = (a: Rect) => a.w >= 320;
+const signsWidth = (a: Rect) => (threeSigns(a) ? SIGNS : SIGNS - 58);
 export const rect = (x: number, y: number, w: number, h = w): Rect => ({
   x,
   y,
@@ -141,7 +148,7 @@ export function instruments(p: Play, own: Own, readings: readonly Reading[]) {
   const { ui, state } = p,
     a = room(ui),
     right = a.x + a.w,
-    width = Math.min(252, a.w - 110),
+    width = Math.min(252, a.w - signsWidth(a)),
     tight = readings.length >= 4 && width < 210,
     ring = tight ? 44 : 58,
     x = a.x + ring + 6,
@@ -215,9 +222,24 @@ export function instruments(p: Play, own: Own, readings: readonly Reading[]) {
     for (let cut = 1; cut < PIECES; cut++)
       c.fillRect(at + (long * cut) / PIECES - 1, a.y + 34, 2, 4);
   });
-  if (state.tactical)
+  const ready = p.quests?.ready,
+    three = !!p.quests && threeSigns(a);
+  if (three)
+    thumbSign(
+      ...([ui, "quests", "task-list"] as const),
+      ready ? `Quests, ${ready} can be handed in` : "Quests",
+      ...([rect(right - 164, a.y, 48), p.quests!.open] as const),
+    );
+  if (p.map)
     thumbSign(ui, "map", "star-map", "Map", rect(right - 106, a.y, 48), p.map);
   thumbSign(ui, "menu", "menu", "Menu", rect(right - 48, a.y, 48), p.menu);
+  if (ready) {
+    const c = ui.ctx;
+    c.beginPath();
+    c.arc(right - (three ? 126 : 10), a.y + 11, 5, 0, Math.PI * 2);
+    c.fillStyle = palette.green;
+    c.fill();
+  }
   return a;
 }
 export function press(controls: PlayerControls, id: ActionId) {
@@ -236,12 +258,16 @@ export function trigger(p: Play, r: Rect) {
   );
 }
 
+/** Whether the speed can be read there. An upright phone has messages in that row too. */
+export const speedShown = (a: Rect, speed: Rect) =>
+  speed.w >= (a.h > a.w ? 118 : 84);
 export function speedRect(a: Rect, onTop = false) {
   const tall = a.h > a.w;
   return rect(
     a.x + (tall ? 102 : 262),
     a.y + (onTop ? 129 : tall ? 63 : 3),
-    Math.min(206, tall ? a.w - 186 : a.w - 460),
+    // Sideways the seat stands between it and the signs.
+    Math.min(206, tall ? a.w - 186 : a.w - 270 - SIGNS - 72),
     42,
   );
 }
@@ -271,9 +297,9 @@ export function zones(
   const speed = speedRect(a, stripOnTop(ui, a));
   return [
     ownPlace(ui),
-    ...(seated && speed.w >= 118 ? [speed] : []),
+    ...(seated && speedShown(a, speed) ? [speed] : []),
     ...(eva ? [driftRect(a)] : []),
-    rect(a.x, a.y, Math.min(252, a.w - 110), 50),
+    rect(a.x, a.y, Math.min(252, a.w - signsWidth(a)), 50),
     chatRect(ui, seated),
     pads(a, leftHanded, touchSize).stickZone,
   ];

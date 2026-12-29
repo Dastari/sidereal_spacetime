@@ -68,6 +68,11 @@ export function accountPage(
   const reserved = s.development ? 130 : 66;
   const top = Math.max(a.y + 54, b - reserved - 142),
     h = b - reserved - top;
+  if (actions.settings)
+    drawIconButton(
+      ...([ui, "settings", "settings", "Settings"] as const),
+      ...([rect(a.x + a.w - 48, a.y, 48), actions.settings] as const),
+    );
   ui.canvas.setAttribute("aria-description", title + ". " + note);
   drawPlate(ui, rect(x, top, w, h), { passive: true, opacity: 0.96 });
   drawText(ui, title, x + 16, top + 10, { size: 23, width: w - 32 });
@@ -235,6 +240,7 @@ export function rosterPage(
     create: () => void;
 
     signOut: () => void;
+    settings?: () => void;
 
     waiting: boolean;
     quality?: string;
@@ -269,6 +275,11 @@ export function rosterPage(
     p.signOut,
     { disabled: !!state.busy },
   );
+  if (p.settings)
+    drawIconButton(
+      ...([ui, "settings", "settings", "Settings"] as const),
+      ...([rect(right - 104, a.y, 48), p.settings] as const),
+    );
   const message = state.error || p.quality;
   if (message) list.h -= 28;
 

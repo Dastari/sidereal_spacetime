@@ -36,6 +36,8 @@ export function createShipWindow(
   ui: CanvasUI,
   /** Subscriptions and pictures exist only while it is open. */
   source: () => OpenShipWindow | undefined,
+  /** Cargo, name and the other services: the page of the ship in the menu. */
+  services?: () => void,
 ) {
   let open = false,
     view = newState(),
@@ -203,6 +205,17 @@ export function createShipWindow(
               ? ("error" as const)
               : undefined,
         })),
+        headerActions: services && [
+          {
+            id: "ship-services",
+            label: "Cargo, name and services",
+            compactLabel: "Services",
+            onActivate() {
+              close();
+              services();
+            },
+          },
+        ],
         tab: view.tab,
         change: (tab) => go({ tab: tab as ShipTab, details: false }),
         body: (r) => {

@@ -66,6 +66,11 @@ const finishes: readonly [Finish, string][] = [
   ["glow", "Glow and bloom"],
   ["fogDots", "Soft shapes in fog"],
 ];
+const FOG_KINDS = [
+  { value: "auto", label: "By place" },
+  { value: "streaks", label: "Streaks" },
+  { value: "smoke", label: "Smoke" },
+] as const;
 const ID = "diagnostics";
 const known = (v: number | undefined, unit: string, digits = 2) =>
   v === undefined ? undefined : `${v.toFixed(digits)}\u00a0${unit}`;
@@ -415,6 +420,25 @@ export function createDiagnosticsUI(
             ui.invalidate();
           }),
       );
+    drawText(ui, "Kind of fog", at.x, at.y + 6, { size: 15 });
+    at.y += 30;
+    drawSegmented(
+      ui,
+      "diagnostics-fog",
+      { x: at.x, y: at.y, w: at.w, h: 36 },
+      {
+        label: "Kind of fog",
+        options: FOG_KINDS,
+        value: quality.fogKind,
+        disabled: !setQuality,
+        change(fogKind) {
+          quality = { ...quality, fogKind };
+          setQuality?.({ fogKind });
+          ui.invalidate();
+        },
+      },
+    );
+    at.y += 46;
     drawText(ui, "Render scale", at.x, at.y + 6, { size: 15 });
     at.y += 30;
     drawSegmented(

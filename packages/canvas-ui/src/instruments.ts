@@ -9,7 +9,10 @@ import { drawCard, drawText, iconPainter, type KitIcon } from "./kit/display";
 import { drawTabs, type NavItem } from "./kit/overlays/tabs";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
-import { createWindowManager } from "./window-manager";
+import {
+  createWindowManager,
+  type ManagedWindowHeaderAction,
+} from "./window-manager";
 
 /** One card of readings: values, a chart of the last minute, or a drawing. */
 export interface Instrument {
@@ -33,6 +36,7 @@ export interface InstrumentPage {
   /** A page that fills the window with its own content. */
   readonly body?: (r: Rect) => void;
   readonly note?: string;
+  readonly headerActions?: readonly ManagedWindowHeaderAction[];
   /** Shown at the end of the row under the cards. */
   readonly reading?: { readonly text: string; readonly color: string };
 }
@@ -202,6 +206,7 @@ export function createInstrumentWindow(
           id,
           look: options.look,
           title: p.title,
+          headerActions: p.headerActions,
           icon: iconPainter(p.icon),
           rect: { x: (ui.width - w) / 2, y: (ui.height - h) / 2, w, h },
           minimumWidth: 320,
