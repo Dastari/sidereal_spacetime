@@ -17,6 +17,7 @@ import {
   wornOutfitKey,
   type WornSheetCache,
 } from "./outfit-cache";
+import { chargePeopleBudget } from "./people-budget";
 import { peopleWorkerFor } from "./people-worker-client";
 import {
   BARE_CLOTH_SLOTS,
@@ -31,6 +32,11 @@ type Crew = Pick<
 >;
 type WearLook = Pick<
   CrewAppearance,
+  | "outfit"
+  | "bodyStyle"
+  | "armor"
+  | "helmet"
+  | "visorOpen"
   | "bodyType"
   | "equippedComponents"
   | "dyes"
@@ -214,13 +220,17 @@ export async function wearClothesAsync(
   );
   const cached = cache?.getWorn(cacheKey);
   if (cached && cached.length === eligible.length) {
+    const startApply = performance.now();
     for (let i = 0; i < eligible.length; i++) {
       applyCachedSheet(eligible[i]!.mesh, cached[i]!);
     }
+    chargePeopleBudget(scene, startApply);
     return false;
   }
 
+  const startExtract = performance.now();
   const job = extractJobInput(eligible, covers, wear, look);
+  chargePeopleBudget(scene, startExtract);
   if (!job) return false;
 
   const worker = peopleWorkerFor(scene);
@@ -228,14 +238,19 @@ export async function wearClothesAsync(
   if (worker?.usesWorker) {
     result = await worker.wear(job);
     if (isCancelled() || scene.isDisposed) return true;
-    // If the worker crashed mid-flight (its transferred input buffers are now
-    // detached), re-extract cleanly and finish on the main thread.
+    // If the worker failed mid-flight (its transferred input buffers are now
+    // detached), re-extract cleanly from the still-live meshes and finish on
+    // the main thread so no person ever stands undressed.
     if (!result) {
+      const startFallback = performance.now();
       const retry = extractJobInput(eligible, covers, wear, look);
       if (retry) result = runWearClothesCore(retry);
+      chargePeopleBudget(scene, startFallback);
     }
   } else {
+    const startRun = performance.now();
     result = runWearClothesCore(job);
+    chargePeopleBudget(scene, startRun);
   }
   if (
     !result ||
@@ -245,8 +260,10 @@ export async function wearClothesAsync(
   )
     return true;
   cache?.setWorn(cacheKey, result);
+  const startApply = performance.now();
   for (let i = 0; i < eligible.length; i++) {
     applyCachedSheet(eligible[i]!.mesh, result[i]!);
   }
+  chargePeopleBudget(scene, startApply);
   return true;
 }

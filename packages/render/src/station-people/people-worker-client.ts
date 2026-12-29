@@ -1,12 +1,18 @@
 /**
  * Main-thread client for `people-worker.ts` (#3074).
  *
- * Keeps one lazy module worker per scene, transfers typed-array buffers without
- * copying, and falls back transparently to running the exact same pure core
- * functions on the main thread when Workers are unavailable or fail.
+ * - Keeps one lazy module worker per desktop scene (never spawned on Low
+ *   quality or coarse-pointer phones).
+ * - Resolves every dispatched job through one `settle()` path exactly once:
+ *   on `postMessage` throw, `onerror`, `onmessageerror`, `{ kind: "error" }`,
+ *   or timeout, the job resolves `undefined` so the caller completes the exact
+ *   same job on the main thread from its intact data.
+ * - Pauses timeouts while `document.hidden` is true (matching
+ *   `exterior-worker-client.ts`) and cleans up all listeners/observers on
+ *   station exit or scene disposal.
  */
 import type { Scene } from "@babylonjs/core/scene";
-import { loadSimplifier } from "../screen-detail";
+import { loadSimplifier, simplifyAttributeMesh } from "../mesh-simplify";
 import {
   collectRawPartTransfers,
   mergeLivingPartsCore,
@@ -15,13 +21,12 @@ import {
   type SimplifyFn,
   type StillMergeJobInput,
 } from "./body-merge-core";
-import {
-  packIndices,
-  type LivingBodyCacheEntry,
-  type StaticMeshDataCache,
-  type StillBodyCacheEntry,
-  type WornSheetCache,
+import type {
+  LivingBodyCacheEntry,
+  StillBodyCacheEntry,
+  WornSheetCache,
 } from "./outfit-cache";
+import { isLowPowerPeopleTier } from "./people-budget";
 import type {
   PeopleWorkerRequest,
   PeopleWorkerResponse,
@@ -34,74 +39,24 @@ import {
 
 const WORKER_TIMEOUT_MS = 20_000;
 
+const isTabHidden = () => typeof document !== "undefined" && !!document.hidden;
+
 interface PendingJob {
-  resolve: (value: unknown) => void;
-  fallback: () => Promise<unknown>;
-  timer: ReturnType<typeof setTimeout>;
+  readonly id: number;
+  readonly resolve: (value: unknown) => void;
+  timer?: ReturnType<typeof setTimeout>;
+  startedMs: number;
+  settled: boolean;
 }
 
-async function mainThreadSimplify(): Promise<SimplifyFn | undefined> {
+/** Shared main-thread simplify function (identical rule to `people-worker.ts` and `screen-detail.ts`). */
+export async function createMainThreadSimplify(): Promise<
+  SimplifyFn | undefined
+> {
   const tool = await loadSimplifier();
   if (!tool) return undefined;
-  return (
-    indices,
-    positions,
-    normals,
-    colors,
-    wanted,
-  ): StaticMeshDataCache | undefined => {
-    if (indices.length <= wanted) return undefined;
-    const count = positions.length / 3;
-    const looks = new Float32Array(count * 6);
-    for (let i = 0; i < count; i++) {
-      for (let k = 0; k < 3; k++) {
-        looks[i * 6 + k] = normals[i * 3 + k]!;
-        looks[i * 6 + 3 + k] = colors[i * 4 + k]!;
-      }
-    }
-    const [kept] = tool.simplifyWithAttributes(
-      indices,
-      positions,
-      3,
-      looks,
-      6,
-      [0.15, 0.15, 0.15, 0.6, 0.6, 0.6],
-      null,
-      wanted,
-      0.05,
-      ["Permissive", "Prune"],
-    );
-    const to = new Int32Array(count).fill(-1);
-    const order: number[] = [];
-    const mapped = new Uint32Array(kept.length);
-    for (let i = 0; i < kept.length; i++) {
-      const v = kept[i]!;
-      if (to[v]! < 0) to[v] = order.push(v) - 1;
-      mapped[i] = to[v]!;
-    }
-    const outPositions = new Float32Array(order.length * 3);
-    const outNormals = new Float32Array(order.length * 3);
-    const outColors = new Float32Array(order.length * 4);
-    for (let i = 0; i < order.length; i++) {
-      const src = order[i]!;
-      outPositions[i * 3] = positions[src * 3]!;
-      outPositions[i * 3 + 1] = positions[src * 3 + 1]!;
-      outPositions[i * 3 + 2] = positions[src * 3 + 2]!;
-      outNormals[i * 3] = normals[src * 3]!;
-      outNormals[i * 3 + 1] = normals[src * 3 + 1]!;
-      outNormals[i * 3 + 2] = normals[src * 3 + 2]!;
-      outColors[i * 4] = colors[src * 4]!;
-      outColors[i * 4 + 1] = colors[src * 4 + 1]!;
-      outColors[i * 4 + 2] = colors[src * 4 + 2]!;
-      outColors[i * 4 + 3] = colors[src * 4 + 3]!;
-    }
-    return {
-      positions: outPositions,
-      normals: outNormals,
-      colors: outColors,
-      indices: packIndices(mapped, order.length),
-    };
-  };
+  return (indices, positions, normals, colors, wanted) =>
+    simplifyAttributeMesh(tool, indices, positions, normals, colors, wanted);
 }
 
 export interface PeopleWorkerClientOptions {
@@ -123,19 +78,86 @@ export function createPeopleWorkerClient(
   let broken = !options.createWorker && typeof Worker === "undefined";
   let disposed = false;
   let nextId = 1;
+  let hiddenAt: number | undefined;
   const pending = new Map<number, PendingJob>();
+
+  function clearTimer(job: PendingJob) {
+    if (job.timer !== undefined) {
+      clearTimeout(job.timer);
+      job.timer = undefined;
+    }
+  }
+
+  /** Single exit point: guarantees every pending job resolves at most once. */
+  function settle(id: number, value: unknown) {
+    const job = pending.get(id);
+    if (!job || job.settled) return;
+    job.settled = true;
+    pending.delete(id);
+    clearTimer(job);
+    if (!pending.size) hiddenAt = undefined;
+    job.resolve(value);
+  }
+
+  function armTimer(job: PendingJob, nowMs = performance.now()) {
+    clearTimer(job);
+    if (
+      disposed ||
+      job.settled ||
+      timeoutMs <= 0 ||
+      !Number.isFinite(timeoutMs)
+    )
+      return;
+    if (isTabHidden()) {
+      hiddenAt ??= nowMs;
+      return;
+    }
+    const elapsed = Math.max(0, nowMs - job.startedMs);
+    const waitMs = Math.max(1, timeoutMs - elapsed);
+    job.timer = setTimeout(() => {
+      job.timer = undefined;
+      if (disposed || job.settled) return;
+      if (syncVisibility()) return;
+      if (performance.now() - job.startedMs >= timeoutMs) {
+        failWorker();
+      } else {
+        armTimer(job);
+      }
+    }, waitMs);
+  }
+
+  function syncVisibility(nowMs = performance.now()): boolean {
+    if (isTabHidden()) {
+      if (pending.size && hiddenAt === undefined) {
+        hiddenAt = nowMs;
+        for (const job of pending.values()) clearTimer(job);
+      }
+      return true;
+    }
+    if (hiddenAt !== undefined) {
+      const pausedMs = Math.max(0, nowMs - hiddenAt);
+      hiddenAt = undefined;
+      for (const job of pending.values()) {
+        job.startedMs += pausedMs;
+        armTimer(job, nowMs);
+      }
+    }
+    return false;
+  }
+
+  const onVisibility = () => {
+    if (!disposed && !broken) syncVisibility();
+  };
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", onVisibility);
+  }
 
   function failWorker() {
     broken = true;
+    hiddenAt = undefined;
     worker?.terminate();
     worker = undefined;
-    const jobs = [...pending.values()];
-    pending.clear();
-    for (const job of jobs) {
-      clearTimeout(job.timer);
-      if (disposed) job.resolve(undefined);
-      else void job.fallback().then(job.resolve);
-    }
+    for (const id of [...pending.keys()]) settle(id, undefined);
   }
 
   function ensureWorker(): Worker | undefined {
@@ -151,14 +173,11 @@ export function createPeopleWorkerClient(
     worker = created;
     created.onmessage = ({ data }: MessageEvent<PeopleWorkerResponse>) => {
       if (disposed || worker !== created) return;
-      const job = pending.get(data.id);
-      if (!job) return;
-      pending.delete(data.id);
-      clearTimeout(job.timer);
+      if (!data || typeof data.id !== "number") return;
       if (data.kind === "error") {
-        void job.fallback().then(job.resolve);
+        settle(data.id, undefined);
       } else {
-        job.resolve(data.result);
+        settle(data.id, data.result);
       }
     };
     created.onerror = () => {
@@ -173,27 +192,24 @@ export function createPeopleWorkerClient(
   function dispatch<T>(
     buildMsg: (id: number) => PeopleWorkerRequest,
     transfer: Transferable[],
-    fallback: () => Promise<T>,
   ): Promise<T | undefined> {
     if (disposed) return Promise.resolve(undefined);
     const w = ensureWorker();
-    if (!w) return fallback();
+    if (!w) return Promise.resolve(undefined);
     const id = nextId++;
     return new Promise<T | undefined>((resolve) => {
-      const timer = setTimeout(() => {
-        if (!pending.has(id)) return;
-        failWorker();
-      }, timeoutMs);
-      pending.set(id, {
+      const job: PendingJob = {
+        id,
         resolve: resolve as (v: unknown) => void,
-        fallback,
-        timer,
-      });
+        startedMs: performance.now(),
+        settled: false,
+      };
+      pending.set(id, job);
+      armTimer(job, job.startedMs);
       try {
         w.postMessage(buildMsg(id), transfer);
       } catch {
-        pending.delete(id);
-        clearTimeout(timer);
+        // Leave `id` in `pending` so `failWorker()` resolves it cleanly via `settle`.
         failWorker();
       }
     });
@@ -206,18 +222,12 @@ export function createPeopleWorkerClient(
     wear(
       input: WornClothesJobInput,
     ): Promise<readonly WornSheetCache[] | undefined> {
-      // If we have a live worker, keep a zero-copy transfer list; fallback only
-      // runs if the worker fails before posting or is absent.
       const w = ensureWorker();
       if (!w) return Promise.resolve(runWearClothesCore(input));
       const transfer = collectWornInputTransfers(input);
-      // Note: once buffers are transferred, they are detached on the main thread,
-      // so the fallback returns undefined if a worker crashes mid-flight (the
-      // caller falls back gracefully without corrupting buffers).
-      return dispatch<readonly WornSheetCache[] | undefined>(
+      return dispatch<readonly WornSheetCache[]>(
         (id) => ({ id, kind: "wear", input }),
         transfer,
-        async () => undefined,
       );
     },
     mergeLiving(
@@ -226,10 +236,9 @@ export function createPeopleWorkerClient(
       const w = ensureWorker();
       if (!w) return Promise.resolve(mergeLivingPartsCore(parts));
       const transfer = collectRawPartTransfers(parts);
-      return dispatch<LivingBodyCacheEntry | undefined>(
+      return dispatch<LivingBodyCacheEntry>(
         (id) => ({ id, kind: "mergeLiving", parts }),
         transfer,
-        async () => undefined,
       );
     },
     mergeStill(
@@ -239,7 +248,9 @@ export function createPeopleWorkerClient(
       if (!w) {
         return (async () => {
           const simplify =
-            input.farTriangles > 0 ? await mainThreadSimplify() : undefined;
+            input.farTriangles > 0
+              ? await createMainThreadSimplify()
+              : undefined;
           return mergeStillPartsCore(input, simplify);
         })();
       }
@@ -248,20 +259,19 @@ export function createPeopleWorkerClient(
         input.facePlates,
         input.facePicture?.rgba,
       );
-      return dispatch<StillBodyCacheEntry | undefined>(
+      return dispatch<StillBodyCacheEntry>(
         (id) => ({ id, kind: "mergeStill", input }),
         transfer,
-        async () => undefined,
       );
     },
     dispose() {
       if (disposed) return;
       disposed = true;
-      for (const job of pending.values()) {
-        clearTimeout(job.timer);
-        job.resolve(undefined);
+      hiddenAt = undefined;
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibility);
       }
-      pending.clear();
+      for (const id of [...pending.keys()]) settle(id, undefined);
       worker?.terminate();
       worker = undefined;
     },
@@ -271,19 +281,48 @@ export function createPeopleWorkerClient(
 export type PeopleWorkerClient = ReturnType<typeof createPeopleWorkerClient>;
 
 const sceneWorkers = new WeakMap<Scene, PeopleWorkerClient>();
+const sceneWorkerFactories = new WeakMap<Scene, PeopleWorkerClientOptions>();
+const disposeHooked = new WeakSet<Scene>();
 
+/** Test hook: installs a custom worker factory/timeout for a scene. */
+export function setScenePeopleWorkerOptions(
+  scene: Scene,
+  options?: PeopleWorkerClientOptions,
+) {
+  disposePeopleWorkerFor(scene);
+  if (options) sceneWorkerFactories.set(scene, options);
+  else sceneWorkerFactories.delete(scene);
+}
+
+/**
+ * Returns the scene's people worker client, or `undefined` on Low quality /
+ * coarse-pointer phones (unless a test explicitly injected a worker factory).
+ */
 export function peopleWorkerFor(
   scene: Scene | undefined,
 ): PeopleWorkerClient | undefined {
   if (!scene || scene.isDisposed) return undefined;
+  const custom = sceneWorkerFactories.get(scene);
+  if (!custom && isLowPowerPeopleTier(scene)) return undefined;
   let client = sceneWorkers.get(scene);
   if (!client) {
-    client = createPeopleWorkerClient();
+    client = createPeopleWorkerClient(custom);
     sceneWorkers.set(scene, client);
-    scene.onDisposeObservable.addOnce(() => {
-      client?.dispose();
-      sceneWorkers.delete(scene);
-    });
+    if (!disposeHooked.has(scene)) {
+      disposeHooked.add(scene);
+      scene.onDisposeObservable.addOnce(() => {
+        disposePeopleWorkerFor(scene);
+      });
+    }
   }
   return client;
+}
+
+/** Terminates the scene's worker and cleans up its listeners (called on station exit or scene disposal). */
+export function disposePeopleWorkerFor(scene: Scene | undefined) {
+  if (!scene) return;
+  const client = sceneWorkers.get(scene);
+  if (!client) return;
+  sceneWorkers.delete(scene);
+  client.dispose();
 }

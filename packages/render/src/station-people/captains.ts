@@ -1,5 +1,5 @@
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { type NpcProfile, npcProfile } from "@sidereal/content/npcs";
+import { npcProfile } from "@sidereal/content/npcs";
 import type { StationView } from "../station/station-view";
 import type { createShopKeepers } from "../station-shops/keeper";
 import type { StationPeople } from "./people";
@@ -33,26 +33,16 @@ export function attachCaptains(
     string,
     {
       spot: CaptainSpot;
-      look: NpcProfile["look"];
       body?: TransformNode;
       off: () => void;
       room: TransformNode;
     }
   >();
-  let gone = false;
-  function releaseBody(
-    body: TransformNode | undefined,
-    look: NpcProfile["look"],
-  ) {
-    if (!body || body.isDisposed()) return;
-    if (!gone && bodies.parkStill) bodies.parkStill(body, look);
-    else body.dispose();
-  }
   function remove(id: string) {
     const old = here.get(id);
     if (!old) return;
     old.off();
-    releaseBody(old.body, old.look);
+    old.body?.dispose();
     here.delete(id);
     const index = staff.findIndex((p) => p.id === id);
     if (index !== -1) staff.splice(index, 1);
@@ -89,7 +79,7 @@ export function attachCaptains(
           still: () => here.get(id)?.body,
           wake: (wanted) => bodies.wake(npc.look, wanted),
         });
-        here.set(id, { spot, look: npc.look, off, room });
+        here.set(id, { spot, off, room });
         staff.push({
           id,
           npc: id,
@@ -103,10 +93,8 @@ export function attachCaptains(
         void bodies.pose(id, npc.look).then((body) => {
           const one = here.get(id);
           if (!body) return;
-          if (!one || one.off !== off || room.isDisposed()) {
-            releaseBody(body, npc.look);
-            return;
-          }
+          if (!one || one.off !== off || room.isDisposed())
+            return body.dispose();
           body.parent = room;
           body.position.set(x, 0, -y);
           body.rotation.y = Math.PI;
@@ -115,7 +103,6 @@ export function attachCaptains(
       }
     },
     dispose() {
-      gone = true;
       for (const id of here.keys()) remove(id);
     },
   };

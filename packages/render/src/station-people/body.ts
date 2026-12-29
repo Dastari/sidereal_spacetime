@@ -17,13 +17,16 @@ import type { VoxelCrewUse } from "../crew/crew-use";
 import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { dress, type Finishes, painted } from "../station-shops/bake";
 import {
+  hashFloats,
   livingBodyKey,
   outfitCacheFor,
   packFloat32,
   packIndices,
   type LivingBodyCacheEntry,
+  type PersonLookKeyInput,
   type SkinnedPartCache,
 } from "./outfit-cache";
+import { chargePeopleBudget } from "./people-budget";
 import type { RawPartInput } from "./body-merge-core";
 import { peopleWorkerFor } from "./people-worker-client";
 import {
@@ -45,8 +48,6 @@ export interface Fitted {
   crew: Awaited<ReturnType<typeof createVoxelCrewVisual>>;
   body: readonly Mesh[];
   leave(): void;
-  /** Disposes temporary outfit meshes, materials, textures and observers once merged. */
-  dropOutfit?(): void;
 }
 export interface Post {
   counter?: { topM: number; gapM: number };
@@ -144,18 +145,7 @@ function buildLivingFromParts(
     mesh.alwaysSelectAsActiveMesh = true;
     drawn.push(mesh);
   }
-  if (fitted.dropOutfit && (merged.lit || merged.glow)) {
-    fitted.dropOutfit();
-    const kept = new Set<unknown>(drawn);
-    for (const mesh of crew.root.getChildMeshes(false)) {
-      if (!kept.has(mesh) && !mesh.isDisposed()) {
-        mesh.layerMask = 0;
-        mesh.setEnabled(false);
-      }
-    }
-  }
   for (const mesh of drawn) {
-    mesh.setEnabled(true);
     mesh.layerMask = options?.hidden ? 0 : 0x0fffffff;
     dress(mesh);
   }
@@ -168,10 +158,15 @@ function buildLivingFromParts(
   );
 }
 
+function mergeableSignature(mesh: Mesh): string {
+  return `${mesh.name}|${mesh.getTotalVertices()}|${mesh.getTotalIndices()}|${materialSignature(mesh)}|${hashFloats(mesh.getVerticesData("color"))}`;
+}
+
 /**
  * Asynchronous `livingBody`: checks the shared skinned-body cache first, then
  * offloads painting, normal/winding verification and part merging to
- * `people-worker.ts` using transferable typed arrays.
+ * `people-worker.ts` using transferable typed arrays. On any worker failure,
+ * completes on the main thread from the intact `fitted` rig.
  */
 export async function livingBodyAsync(
   scene: Scene,
@@ -180,10 +175,11 @@ export async function livingBodyAsync(
   finishes: Finishes,
   options?: {
     hidden?: boolean;
-    cacheKey?: string;
+    look?: PersonLookKeyInput;
     isCancelled?: () => boolean;
   },
 ): Promise<LivingBody | undefined> {
+  const startPrep = performance.now();
   const { body } = fitted;
   const drawnFaces: Mesh[] = [];
   const mergeable: { mesh: Mesh; sig: string }[] = [];
@@ -197,19 +193,22 @@ export async function livingBodyAsync(
     }
     mergeable.push({
       mesh,
-      sig: `${mesh.name}|${mesh.getTotalVertices()}|${mesh.getTotalIndices()}|${materialSignature(mesh)}`,
+      sig: mergeableSignature(mesh),
     });
   }
   mergeable.sort((a, b) => (a.sig < b.sig ? -1 : a.sig > b.sig ? 1 : 0));
 
-  const cache = options?.cacheKey ? outfitCacheFor(scene) : undefined;
+  const cache = options?.look ? outfitCacheFor(scene) : undefined;
   const cacheKey =
-    cache && options?.cacheKey && mergeable.length
-      ? livingBodyKey([options.cacheKey, ...mergeable.map((m) => m.sig)])
+    cache && options?.look && mergeable.length
+      ? livingBodyKey(
+          options.look,
+          mergeable.map((m) => m.sig),
+        )
       : undefined;
   const cached = cacheKey ? cache?.getLiving(cacheKey) : undefined;
   if (cached) {
-    return buildLivingFromParts(
+    const built = buildLivingFromParts(
       scene,
       stage,
       fitted,
@@ -219,6 +218,8 @@ export async function livingBodyAsync(
       cached,
       options,
     );
+    chargePeopleBudget(scene, startPrep);
+    return built;
   }
 
   const rawParts: RawPartInput[] = [];
@@ -243,6 +244,7 @@ export async function livingBodyAsync(
       matricesWeights: packFloat32(data.matricesWeights),
     });
   }
+  chargePeopleBudget(scene, startPrep);
 
   const worker = peopleWorkerFor(scene);
   let merged: LivingBodyCacheEntry | undefined;
@@ -253,8 +255,10 @@ export async function livingBodyAsync(
         return undefined;
     }
     if (!merged) {
-      // Fallback to synchronous `livingBody` if worker is unavailable or failed.
-      return livingBody(scene, stage, fitted, finishes, options);
+      const startFallback = performance.now();
+      const built = livingBody(scene, stage, fitted, finishes, options);
+      chargePeopleBudget(scene, startFallback);
+      return built;
     }
     if (cacheKey && (merged.lit || merged.glow)) {
       cache?.setLiving(cacheKey, merged);
@@ -262,7 +266,8 @@ export async function livingBodyAsync(
   } else {
     merged = {};
   }
-  return buildLivingFromParts(
+  const startApply = performance.now();
+  const built = buildLivingFromParts(
     scene,
     stage,
     fitted,
@@ -272,14 +277,16 @@ export async function livingBodyAsync(
     merged,
     options,
   );
+  chargePeopleBudget(scene, startApply);
+  return built;
 }
 
 export function livingBody(
   scene: Scene,
   stage: TransformNode,
-  { crew, body, leave, dropOutfit }: Fitted,
+  { crew, body, leave }: Fitted,
   finishes: Finishes,
-  options?: { hidden?: boolean; cacheKey?: string },
+  options?: { hidden?: boolean; look?: PersonLookKeyInput },
 ) {
   const drawn: Mesh[] = [];
   const mergeable: { mesh: Mesh; sig: string }[] = [];
@@ -294,15 +301,18 @@ export function livingBody(
     }
     mergeable.push({
       mesh,
-      sig: `${mesh.name}|${mesh.getTotalVertices()}|${mesh.getTotalIndices()}|${materialSignature(mesh)}`,
+      sig: mergeableSignature(mesh),
     });
   }
   mergeable.sort((a, b) => (a.sig < b.sig ? -1 : a.sig > b.sig ? 1 : 0));
 
-  const cache = options?.cacheKey ? outfitCacheFor(scene) : undefined;
+  const cache = options?.look ? outfitCacheFor(scene) : undefined;
   const cacheKey =
-    cache && options?.cacheKey && mergeable.length
-      ? livingBodyKey([options.cacheKey, ...mergeable.map((m) => m.sig)])
+    cache && options?.look && mergeable.length
+      ? livingBodyKey(
+          options.look,
+          mergeable.map((m) => m.sig),
+        )
       : undefined;
   const cached = cacheKey ? cache?.getLiving(cacheKey) : undefined;
 
@@ -363,18 +373,7 @@ export function livingBody(
       cache?.setLiving(cacheKey, entry as LivingBodyCacheEntry);
     }
   }
-  if (dropOutfit && drawn.some((m) => m.name.startsWith("station-person:"))) {
-    dropOutfit();
-    const kept = new Set<unknown>(drawn);
-    for (const mesh of crew.root.getChildMeshes(false)) {
-      if (!kept.has(mesh) && !mesh.isDisposed()) {
-        mesh.layerMask = 0;
-        mesh.setEnabled(false);
-      }
-    }
-  }
   for (const mesh of drawn) {
-    mesh.setEnabled(true);
     mesh.layerMask = options?.hidden ? 0 : 0x0fffffff;
     dress(mesh);
   }
@@ -479,39 +478,6 @@ function attachLivingControls(
       for (const mesh of drawn)
         if (!mesh.isDisposed()) mesh.layerMask |= 0x0fffffff;
     },
-    /** Parks this moving body out of the scene graph with animations and props asleep. */
-    park() {
-      if (scene.isDisposed || stage.isDisposed()) return;
-      talk.stop();
-      crew.face.setLook(0);
-      crew.face.setExpression(null);
-      for (const mesh of props.values())
-        if (!mesh.isDisposed()) mesh.setEnabled(false);
-      crew.root.position.setAll(0);
-      crew.root.rotation.set(0, HOME, 0);
-      stage.parent = null;
-      stage.setEnabled(false);
-      crew.root.setEnabled(false);
-      settling = 2;
-      gestures = 0;
-    },
-    /** Restores a parked moving body for reuse at a new post or revisit. */
-    reset() {
-      if (scene.isDisposed || stage.isDisposed()) return;
-      settling = 2;
-      gestures = 0;
-      talk.stop();
-      crew.face.setLook(0);
-      crew.face.setExpression(null);
-      crew.root.position.setAll(0);
-      crew.root.rotation.set(0, HOME, 0);
-      stage.setEnabled(true);
-      crew.root.setEnabled(true);
-      for (const mesh of drawn)
-        if (!mesh.isDisposed()) mesh.layerMask = 0x0fffffff;
-    },
-    /** Optional hook attached by `createShopKeepers` to return this body to the reuse stock. */
-    recycle: undefined as (() => void) | undefined,
     /** Above the head, in the world. */
     crown: (to: Vector3) =>
       to

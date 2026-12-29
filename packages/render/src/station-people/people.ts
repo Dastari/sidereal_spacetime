@@ -217,8 +217,7 @@ export function createStationPeople(
 
   function sleep(one: One) {
     if (!one.body) return false;
-    if (one.body.recycle) one.body.recycle();
-    else one.body.dispose();
+    one.body.dispose();
     one.body = undefined;
     if (!one.on) one.spot.still()?.setEnabled(true);
     return true;
@@ -243,11 +242,7 @@ export function createStationPeople(
       .finally(() => (one.waking = false));
     const still = one.spot.still();
     if (!body) return;
-    if (!still || !wanted()) {
-      if (body.recycle) body.recycle();
-      else body.dispose();
-      return;
-    }
+    if (!still || !wanted()) return body.dispose();
     still.setEnabled(false);
     one.mind.rest();
     one.body = body;

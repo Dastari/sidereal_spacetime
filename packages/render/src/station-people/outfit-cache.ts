@@ -2,22 +2,19 @@
  * Bounded per-scene cache for worked-out station people outfits (#3074).
  *
  * Stores pure CPU typed arrays only (never Babylon Mesh/Texture/Material objects)
- * under one shared LRU byte limit so:
- * - two people with the same clothes, body, wear and colours share the worked-out
- *   worn-clothes geometry without running `wearClothes` twice;
- * - waking a person who was already dressed still reuses their worn-clothes geometry
- *   and merged skinned buffers;
- * - revisiting a room or repeating a visitor stop/shop figure rebuilds the still
- *   body directly from cached geometry without creating a temporary crew rig.
+ * under one shared LRU byte limit (32 MiB desktop, 8 MiB Low quality / phones),
+ * cleared on station exit or scene disposal.
  */
 import type { Scene } from "@babylonjs/core/scene";
-import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { ClothesWear } from "@sidereal/content/station-wardrobe";
 import type { CrewAppearance } from "../crew/appearance";
 import type { VoxelCrewUse } from "../crew/crew-use";
+import { isLowPowerPeopleTier } from "./people-budget";
 
-/** Default total byte cap across all cached outfit buffers in one scene. */
+/** Desktop byte cap across all cached outfit buffers in one scene. */
 export const DEFAULT_OUTFIT_CACHE_BYTES = 32 * 1024 * 1024;
+/** Low-quality and phone byte cap across all cached outfit buffers in one scene. */
+export const LOW_POWER_OUTFIT_CACHE_BYTES = 8 * 1024 * 1024;
 
 export type IndexArray = Uint16Array | Uint32Array;
 
@@ -63,10 +60,13 @@ export interface StaticMeshDataCache {
 
 export interface StillPartCache {
   readonly kind: "lit" | "glow";
-  readonly near: StaticMeshDataCache;
-  readonly far?: StaticMeshDataCache;
-  readonly minimum?: readonly [number, number, number];
-  readonly maximum?: readonly [number, number, number];
+  /** Combined `[near..., far...]` buffers when `hasFar` is true, else `near` only. */
+  readonly mesh: StaticMeshDataCache;
+  readonly hasFar: boolean;
+  readonly nearVertices: number;
+  readonly nearIndices: number;
+  readonly nearMin: readonly [number, number, number];
+  readonly nearMax: readonly [number, number, number];
 }
 
 export interface StillBodyCacheEntry {
@@ -149,64 +149,18 @@ function sortedObject(
   return out;
 }
 
+export type PersonLookKeyInput = CrewAppearance & {
+  wear?: ClothesWear;
+  figure?: true;
+};
+
 /**
- * Canonical key for `wearClothes` results.
- * Preserves `equippedComponents` key order because `dice()` hashes its JSON string.
- * Includes `skin` only when `wear.holes` paints skin-coloured holes; `bareArm`
- * only edits base-body indices, so different skin tones still share the entry.
+ * Single canonical appearance key shared by still and living body caches.
+ * Includes every visual field of `CrewAppearance` (including `outfit`,
+ * `visorOpen`, `lamps`, `dyes`, `wear`, face features) and preserves
+ * `equippedComponents` key order because `dice()` hashes its JSON string.
  */
-export function wornOutfitKey(
-  look: Pick<
-    CrewAppearance,
-    | "bodyType"
-    | "equippedComponents"
-    | "dyes"
-    | "skin"
-    | "suit"
-    | "trim"
-    | "insignia"
-    | "accent"
-    | "light"
-    | "visor"
-    | "civilianBase"
-  >,
-  wear: ClothesWear,
-  covers: readonly string[],
-  sheetSignatures: readonly string[],
-): string {
-  return JSON.stringify([
-    look.bodyType ?? "",
-    look.equippedComponents ?? {},
-    sortedObject(look.dyes),
-    look.suit ?? "",
-    look.trim ?? "",
-    look.insignia ?? "",
-    look.accent ?? "",
-    look.light ?? "",
-    look.visor ?? "",
-    !!look.civilianBase,
-    wear.dirt,
-    wear.patches ?? 0,
-    wear.holes ?? 0,
-    wear.bareArm ?? "",
-    wear.cloth ?? [],
-    wear.holes ? (look.skin ?? "") : "",
-    wear.bareArm ? [...covers].sort() : [],
-    sheetSignatures,
-  ]);
-}
-
-/** Canonical key for a merged living-body skinned mesh pair (`lit` + `glow`). */
-export function livingBodyKey(meshSignatures: readonly string[]): string {
-  return JSON.stringify(meshSignatures);
-}
-
-/** Canonical key for a baked still body (`pose` / `wear`), including face, seat and sleep state. */
-export function stillBodyKey(
-  look: CrewAppearance & { wear?: ClothesWear; figure?: true },
-  seat?: VoxelCrewUse,
-  asleep = false,
-): string {
+export function personLookKey(look: PersonLookKeyInput): string {
   return JSON.stringify([
     look.headArtRevision ?? "",
     look.outfit ?? "",
@@ -216,7 +170,9 @@ export function stillBodyKey(
     look.backpack ?? null,
     look.backpackStyle ?? "",
     look.weapon ?? "",
+    look.weaponFixture ?? null,
     !!look.visorOpen,
+    look.lamps ? [...look.lamps].sort() : [],
     look.expression ?? "",
     look.bodyType ?? "",
     look.skin ?? "",
@@ -246,6 +202,81 @@ export function stillBodyKey(
           look.wear.cloth ?? [],
         ]
       : null,
+  ]);
+}
+
+/**
+ * Canonical key for `wearClothes` results.
+ * Includes `skin` only when `wear.holes` paints skin-coloured holes; `bareArm`
+ * only edits base-body indices, so different skin tones still share the entry.
+ */
+export function wornOutfitKey(
+  look: Pick<
+    CrewAppearance,
+    | "outfit"
+    | "bodyStyle"
+    | "armor"
+    | "helmet"
+    | "visorOpen"
+    | "bodyType"
+    | "equippedComponents"
+    | "dyes"
+    | "skin"
+    | "suit"
+    | "trim"
+    | "insignia"
+    | "accent"
+    | "light"
+    | "visor"
+    | "civilianBase"
+  >,
+  wear: ClothesWear,
+  covers: readonly string[],
+  sheetSignatures: readonly string[],
+): string {
+  return JSON.stringify([
+    look.outfit ?? "",
+    look.bodyStyle ?? "",
+    look.armor ?? "",
+    look.helmet ?? "",
+    !!look.visorOpen,
+    look.bodyType ?? "",
+    look.equippedComponents ?? {},
+    sortedObject(look.dyes),
+    look.suit ?? "",
+    look.trim ?? "",
+    look.insignia ?? "",
+    look.accent ?? "",
+    look.light ?? "",
+    look.visor ?? "",
+    !!look.civilianBase,
+    wear.dirt,
+    wear.patches ?? 0,
+    wear.holes ?? 0,
+    wear.bareArm ?? "",
+    wear.cloth ?? [],
+    wear.holes ? (look.skin ?? "") : "",
+    wear.bareArm ? [...covers].sort() : [],
+    sheetSignatures,
+  ]);
+}
+
+/** Canonical key for a merged living-body skinned mesh pair (`lit` + `glow`). */
+export function livingBodyKey(
+  look: PersonLookKeyInput,
+  meshSignatures: readonly string[],
+): string {
+  return JSON.stringify([personLookKey(look), meshSignatures]);
+}
+
+/** Canonical key for a baked still body (`pose`), including seat and sleep state. */
+export function stillBodyKey(
+  look: PersonLookKeyInput,
+  seat?: VoxelCrewUse,
+  asleep = false,
+): string {
+  return JSON.stringify([
+    personLookKey(look),
     seat ? sortedObject(seat as unknown as Record<string, unknown>) : null,
     !!asleep,
   ]);
@@ -294,13 +325,9 @@ function staticBytes(data: StaticMeshDataCache | undefined): number {
 function stillBytes(entry: StillBodyCacheEntry): number {
   let bytes = 0;
   for (const part of entry.parts) {
-    bytes += staticBytes(part.near) + staticBytes(part.far);
+    bytes += staticBytes(part.mesh);
   }
   return bytes;
-}
-
-export function boundsTuple(v: Vector3): readonly [number, number, number] {
-  return [v.x, v.y, v.z];
 }
 
 export function createOutfitCache(maxBytes = DEFAULT_OUTFIT_CACHE_BYTES) {
@@ -395,20 +422,35 @@ export function createOutfitCache(maxBytes = DEFAULT_OUTFIT_CACHE_BYTES) {
 export type StationOutfitCache = ReturnType<typeof createOutfitCache>;
 
 const sceneCaches = new WeakMap<Scene, StationOutfitCache>();
+const disposeHooked = new WeakSet<Scene>();
 
-/** Returns the shared bounded outfit cache for a scene, cleared on scene disposal. */
+/** Returns the shared bounded outfit cache for a scene (8 MiB on low quality / phones). */
 export function outfitCacheFor(
   scene: Scene | undefined,
 ): StationOutfitCache | undefined {
   if (!scene || scene.isDisposed) return undefined;
   let cache = sceneCaches.get(scene);
   if (!cache) {
-    cache = createOutfitCache();
+    const cap = isLowPowerPeopleTier(scene)
+      ? LOW_POWER_OUTFIT_CACHE_BYTES
+      : DEFAULT_OUTFIT_CACHE_BYTES;
+    cache = createOutfitCache(cap);
     sceneCaches.set(scene, cache);
-    scene.onDisposeObservable.addOnce(() => {
-      cache?.clear();
-      sceneCaches.delete(scene);
-    });
+    if (!disposeHooked.has(scene)) {
+      disposeHooked.add(scene);
+      scene.onDisposeObservable.addOnce(() => {
+        disposeOutfitCacheFor(scene);
+      });
+    }
   }
   return cache;
+}
+
+/** Empties and removes the scene's outfit cache (called on station exit or scene disposal). */
+export function disposeOutfitCacheFor(scene: Scene | undefined) {
+  if (!scene) return;
+  const cache = sceneCaches.get(scene);
+  if (!cache) return;
+  sceneCaches.delete(scene);
+  cache.clear();
 }

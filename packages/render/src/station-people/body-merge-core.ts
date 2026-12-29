@@ -1,8 +1,10 @@
 /**
- * Pure numeric body-part painting, normal/winding verification, merging, face
- * baking and far-LOD simplification for station people (#3074).
- * Free of Babylon Scene/Mesh imports so it runs identically in `people-worker.ts`
- * and on the main thread as fallback.
+ * Single pure numeric implementation of body-part painting, normal/winding
+ * verification, merging, face-plate painting and far-LOD pre-concatenation
+ * (#3074).
+ *
+ * Free of Babylon Scene/Mesh imports so `bake.ts`, `painted-face.ts`,
+ * `people-worker.ts`, and main-thread fallbacks all run the exact same code.
  */
 import {
   packIndices,
@@ -18,14 +20,14 @@ export interface RawPartInput {
   readonly kind: "lit" | "glow";
   readonly tint: readonly [number, number, number];
   readonly glows: boolean;
-  readonly positions: Float32Array;
-  readonly normals: Float32Array | null;
-  readonly colors: Float32Array | null;
-  readonly indices: IndexArray;
+  readonly positions: ArrayLike<number>;
+  readonly normals: ArrayLike<number> | null;
+  readonly colors: ArrayLike<number> | null;
+  readonly indices: ArrayLike<number>;
   readonly matricesIndices?: Float32Array;
   readonly matricesWeights?: Float32Array;
   /** 16-float column-major Babylon matrix, or undefined for identity. */
-  readonly matrix?: Float32Array;
+  readonly matrix?: ArrayLike<number>;
 }
 
 export interface RawFacePlateInput {
@@ -57,7 +59,7 @@ export type SimplifyFn = (
   targetIndices: number,
 ) => StaticMeshDataCache | undefined;
 
-interface PaintedBuffer {
+export interface PaintedBuffer {
   kind: "lit" | "glow";
   positions: Float64Array;
   normals: Float64Array;
@@ -68,7 +70,7 @@ interface PaintedBuffer {
 }
 
 /** Matches `VertexData.ComputeNormals` in Babylon.js. */
-function computeNormals(
+export function computeNormals(
   positions: ArrayLike<number>,
   indices: ArrayLike<number>,
 ): Float64Array {
@@ -118,7 +120,7 @@ function transformPart(
   positions: Float64Array,
   normals: Float64Array | null,
   indices: Uint32Array,
-  m: Float32Array,
+  m: ArrayLike<number>,
 ) {
   const m0 = m[0]!,
     m1 = m[1]!,
@@ -169,8 +171,8 @@ function transformPart(
   }
 }
 
-/** Matches `painted()` in `packages/render/src/station-shops/bake.ts`. */
-function paintPart(input: RawPartInput): PaintedBuffer {
+/** Single shared rule for painting vertex colours, transforming, and verifying outward winding. */
+export function paintPart(input: RawPartInput): PaintedBuffer {
   const count = input.positions.length / 3;
   const own = input.glows ? null : input.colors;
   const colors = new Float32Array(count * 4);
@@ -220,118 +222,15 @@ function paintPart(input: RawPartInput): PaintedBuffer {
   };
 }
 
-function mergeSkinnedGroup(
-  parts: readonly PaintedBuffer[],
-): SkinnedPartCache | undefined {
-  if (!parts.length) return undefined;
-  let totalVerts = 0;
-  let totalIndices = 0;
-  for (const p of parts) {
-    totalVerts += p.positions.length / 3;
-    totalIndices += p.indices.length;
-  }
-  const positions = new Float32Array(totalVerts * 3);
-  const normals = new Float32Array(totalVerts * 3);
-  const colors = new Float32Array(totalVerts * 4);
-  const matricesIndices = new Float32Array(totalVerts * 4);
-  const matricesWeights = new Float32Array(totalVerts * 4);
-  const indices =
-    totalVerts > 65535
-      ? new Uint32Array(totalIndices)
-      : new Uint16Array(totalIndices);
-  let vOff = 0;
-  let iOff = 0;
-  for (const p of parts) {
-    const vCount = p.positions.length / 3;
-    positions.set(p.positions, vOff * 3);
-    normals.set(p.normals, vOff * 3);
-    colors.set(p.colors, vOff * 4);
-    if (p.matricesIndices) matricesIndices.set(p.matricesIndices, vOff * 4);
-    if (p.matricesWeights) matricesWeights.set(p.matricesWeights, vOff * 4);
-    for (let i = 0; i < p.indices.length; i++) {
-      indices[iOff + i] = p.indices[i]! + vOff;
-    }
-    vOff += vCount;
-    iOff += p.indices.length;
-  }
-  return {
-    positions,
-    normals,
-    colors,
-    matricesIndices,
-    matricesWeights,
-    indices,
-  };
-}
-
-function mergeStaticBuffers(
-  parts: readonly PaintedBuffer[],
-): StaticMeshDataCache | undefined {
-  if (!parts.length) return undefined;
-  let totalVerts = 0;
-  let totalIndices = 0;
-  for (const p of parts) {
-    totalVerts += p.positions.length / 3;
-    totalIndices += p.indices.length;
-  }
-  const positions = new Float32Array(totalVerts * 3);
-  const normals = new Float32Array(totalVerts * 3);
-  const colors = new Float32Array(totalVerts * 4);
-  const indices =
-    totalVerts > 65535
-      ? new Uint32Array(totalIndices)
-      : new Uint16Array(totalIndices);
-  let vOff = 0;
-  let iOff = 0;
-  for (const p of parts) {
-    const vCount = p.positions.length / 3;
-    positions.set(p.positions, vOff * 3);
-    normals.set(p.normals, vOff * 3);
-    colors.set(p.colors, vOff * 4);
-    for (let i = 0; i < p.indices.length; i++) {
-      indices[iOff + i] = p.indices[i]! + vOff;
-    }
-    vOff += vCount;
-    iOff += p.indices.length;
-  }
-  return { positions, normals, colors, indices };
-}
-
-function concatStatic(
-  a: StaticMeshDataCache,
-  b: StaticMeshDataCache,
-): StaticMeshDataCache {
-  const va = a.positions.length / 3;
-  const vb = b.positions.length / 3;
-  const totalV = va + vb;
-  const positions = new Float32Array(totalV * 3);
-  positions.set(a.positions, 0);
-  positions.set(b.positions, va * 3);
-  const normals = new Float32Array(totalV * 3);
-  normals.set(a.normals, 0);
-  normals.set(b.normals, va * 3);
-  const colors = new Float32Array(totalV * 4);
-  colors.set(a.colors, 0);
-  colors.set(b.colors, va * 4);
-  const indices =
-    totalV > 65535
-      ? new Uint32Array(a.indices.length + b.indices.length)
-      : new Uint16Array(a.indices.length + b.indices.length);
-  indices.set(a.indices, 0);
-  for (let i = 0; i < b.indices.length; i++) {
-    indices[a.indices.length + i] = b.indices[i]! + va;
-  }
-  return { positions, normals, colors, indices };
-}
-
-/** Matches `paintedFace()` in `packages/render/src/station-shops/painted-face.ts`. */
-function paintFacePlate(
-  plate: RawFacePlateInput,
+/** Single shared rule for subdividing a face plate into vertex-coloured blocks. */
+export function paintFacePlateGeometry(
+  from: ArrayLike<number>,
+  normals: ArrayLike<number>,
+  uvs: ArrayLike<number>,
   size: number,
   rgba: Uint8Array,
   lighter: number,
-): RawPartInput {
-  const { positions: from, normals, uvs } = plate;
+): StaticMeshDataCache {
   const at = (x: number, y: number) => (y * size + x) * 4;
   const differs = (a: number, b: number) =>
     rgba[a] !== rgba[b] ||
@@ -415,14 +314,172 @@ function paintFacePlate(
     }
   }
   return {
-    kind: "lit",
-    tint: plate.tint,
-    glows: plate.glows,
     positions: Float32Array.from(outPositions),
     normals: Float32Array.from(outNormals),
     colors: Float32Array.from(outColors),
     indices: packIndices(outIndices, outPositions.length / 3),
-    matrix: plate.matrix,
+  };
+}
+
+function mergeSkinnedGroup(
+  parts: readonly PaintedBuffer[],
+): SkinnedPartCache | undefined {
+  if (!parts.length) return undefined;
+  let totalVerts = 0;
+  let totalIndices = 0;
+  for (const p of parts) {
+    totalVerts += p.positions.length / 3;
+    totalIndices += p.indices.length;
+  }
+  const positions = new Float32Array(totalVerts * 3);
+  const normals = new Float32Array(totalVerts * 3);
+  const colors = new Float32Array(totalVerts * 4);
+  const matricesIndices = new Float32Array(totalVerts * 4);
+  const matricesWeights = new Float32Array(totalVerts * 4);
+  const indices =
+    totalVerts > 65535
+      ? new Uint32Array(totalIndices)
+      : new Uint16Array(totalIndices);
+  let vOff = 0;
+  let iOff = 0;
+  for (const p of parts) {
+    const vCount = p.positions.length / 3;
+    positions.set(p.positions, vOff * 3);
+    normals.set(p.normals, vOff * 3);
+    colors.set(p.colors, vOff * 4);
+    if (p.matricesIndices) matricesIndices.set(p.matricesIndices, vOff * 4);
+    if (p.matricesWeights) matricesWeights.set(p.matricesWeights, vOff * 4);
+    for (let i = 0; i < p.indices.length; i++) {
+      indices[iOff + i] = p.indices[i]! + vOff;
+    }
+    vOff += vCount;
+    iOff += p.indices.length;
+  }
+  return {
+    positions,
+    normals,
+    colors,
+    matricesIndices,
+    matricesWeights,
+    indices,
+  };
+}
+
+function mergeStaticBuffers(
+  parts: readonly PaintedBuffer[],
+): StaticMeshDataCache | undefined {
+  if (!parts.length) return undefined;
+  let totalVerts = 0;
+  let totalIndices = 0;
+  for (const p of parts) {
+    totalVerts += p.positions.length / 3;
+    totalIndices += p.indices.length;
+  }
+  const positions = new Float32Array(totalVerts * 3);
+  const normals = new Float32Array(totalVerts * 3);
+  const colors = new Float32Array(totalVerts * 4);
+  const indices =
+    totalVerts > 65535
+      ? new Uint32Array(totalIndices)
+      : new Uint16Array(totalIndices);
+  let vOff = 0;
+  let iOff = 0;
+  for (const p of parts) {
+    const vCount = p.positions.length / 3;
+    positions.set(p.positions, vOff * 3);
+    normals.set(p.normals, vOff * 3);
+    colors.set(p.colors, vOff * 4);
+    for (let i = 0; i < p.indices.length; i++) {
+      indices[iOff + i] = p.indices[i]! + vOff;
+    }
+    vOff += vCount;
+    iOff += p.indices.length;
+  }
+  return { positions, normals, colors, indices };
+}
+
+export function concatStatic(
+  a: StaticMeshDataCache,
+  b: StaticMeshDataCache,
+): StaticMeshDataCache {
+  const va = a.positions.length / 3;
+  const vb = b.positions.length / 3;
+  const totalV = va + vb;
+  const positions = new Float32Array(totalV * 3);
+  positions.set(a.positions, 0);
+  positions.set(b.positions, va * 3);
+  const normals = new Float32Array(totalV * 3);
+  normals.set(a.normals, 0);
+  normals.set(b.normals, va * 3);
+  const colors = new Float32Array(totalV * 4);
+  colors.set(a.colors, 0);
+  colors.set(b.colors, va * 4);
+  const indices =
+    totalV > 65535
+      ? new Uint32Array(a.indices.length + b.indices.length)
+      : new Uint16Array(a.indices.length + b.indices.length);
+  indices.set(a.indices, 0);
+  for (let i = 0; i < b.indices.length; i++) {
+    indices[a.indices.length + i] = b.indices[i]! + va;
+  }
+  return { positions, normals, colors, indices };
+}
+
+export function computeBounds(positions: ArrayLike<number>): {
+  min: readonly [number, number, number];
+  max: readonly [number, number, number];
+} {
+  let minX = Infinity,
+    minY = Infinity,
+    minZ = Infinity;
+  let maxX = -Infinity,
+    maxY = -Infinity,
+    maxZ = -Infinity;
+  for (let i = 0; i < positions.length; i += 3) {
+    const x = positions[i]!,
+      y = positions[i + 1]!,
+      z = positions[i + 2]!;
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (z < minZ) minZ = z;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+    if (z > maxZ) maxZ = z;
+  }
+  if (!Number.isFinite(minX)) {
+    return { min: [0, 0, 0], max: [0, 0, 0] };
+  }
+  return { min: [minX, minY, minZ], max: [maxX, maxY, maxZ] };
+}
+
+/** Builds a single `StillPartCache` with `[near..., far...]` pre-concatenated so GPU upload happens once. */
+export function buildStillPartCache(
+  kind: "lit" | "glow",
+  finalNear: StaticMeshDataCache,
+  finalFar?: StaticMeshDataCache,
+): StillPartCache {
+  const { min, max } = computeBounds(finalNear.positions);
+  const nearVertices = finalNear.positions.length / 3;
+  const nearIndices = finalNear.indices.length;
+  if (finalFar) {
+    return {
+      kind,
+      mesh: concatStatic(finalNear, finalFar),
+      hasFar: true,
+      nearVertices,
+      nearIndices,
+      nearMin: min,
+      nearMax: max,
+    };
+  }
+  return {
+    kind,
+    mesh: finalNear,
+    hasFar: false,
+    nearVertices,
+    nearIndices,
+    nearMin: min,
+    nearMax: max,
   };
 }
 
@@ -443,7 +500,7 @@ export function mergeLivingPartsCore(
   };
 }
 
-/** Paints, merges, simplifies (optional) and attaches faces for a baked still body. */
+/** Paints, merges, simplifies (optional), attaches faces, and pre-concatenates near+far for a still body. */
 export function mergeStillPartsCore(
   input: StillMergeJobInput,
   simplify?: SimplifyFn,
@@ -459,13 +516,27 @@ export function mergeStillPartsCore(
   let faceMerged: StaticMeshDataCache | undefined;
   if (input.facePlates.length) {
     const faceBuffers = input.facePlates.map((plate) => {
-      const raw = input.facePicture
-        ? paintFacePlate(
-            plate,
-            input.facePicture.size,
-            input.facePicture.rgba,
-            input.facePicture.lighter,
-          )
+      const raw: RawPartInput = input.facePicture
+        ? (() => {
+            const built = paintFacePlateGeometry(
+              plate.positions,
+              plate.normals,
+              plate.uvs,
+              input.facePicture.size,
+              input.facePicture.rgba,
+              input.facePicture.lighter,
+            );
+            return {
+              kind: "lit" as const,
+              tint: plate.tint,
+              glows: plate.glows,
+              positions: built.positions,
+              normals: built.normals,
+              colors: built.colors,
+              indices: built.indices,
+              matrix: plate.matrix,
+            };
+          })()
         : {
             kind: "lit" as const,
             tint: plate.tint,
@@ -507,11 +578,7 @@ export function mergeStillPartsCore(
       kind === "lit" && faceMerged ? concatStatic(merged, faceMerged) : merged;
     const finalFar =
       kind === "lit" && faceMerged && far ? concatStatic(far, faceMerged) : far;
-    outParts.push({
-      kind,
-      near: finalNear,
-      ...(finalFar ? { far: finalFar } : {}),
-    });
+    outParts.push(buildStillPartCache(kind, finalNear, finalFar));
   }
   return { parts: outParts };
 }
@@ -530,13 +597,16 @@ export function collectRawPartTransfers(
     }
   };
   for (const p of parts) {
-    add(p.positions.buffer);
-    add(p.normals?.buffer);
-    add(p.colors?.buffer);
-    add(p.indices.buffer);
+    if ("buffer" in p.positions) add((p.positions as Float32Array).buffer);
+    if (p.normals && "buffer" in p.normals)
+      add((p.normals as Float32Array).buffer);
+    if (p.colors && "buffer" in p.colors)
+      add((p.colors as Float32Array).buffer);
+    if ("buffer" in p.indices) add((p.indices as IndexArray).buffer);
     add(p.matricesIndices?.buffer);
     add(p.matricesWeights?.buffer);
-    add(p.matrix?.buffer);
+    if (p.matrix && "buffer" in p.matrix)
+      add((p.matrix as Float32Array).buffer);
   }
   for (const fp of facePlates) {
     add(fp.positions.buffer);
@@ -584,16 +654,10 @@ export function collectStillOutputTransfers(
     }
   };
   for (const part of entry.parts) {
-    add(part.near.positions.buffer);
-    add(part.near.normals.buffer);
-    add(part.near.colors.buffer);
-    add(part.near.indices.buffer);
-    if (part.far) {
-      add(part.far.positions.buffer);
-      add(part.far.normals.buffer);
-      add(part.far.colors.buffer);
-      add(part.far.indices.buffer);
-    }
+    add(part.mesh.positions.buffer);
+    add(part.mesh.normals.buffer);
+    add(part.mesh.colors.buffer);
+    add(part.mesh.indices.buffer);
   }
   return out;
 }

@@ -14,11 +14,11 @@ import {
   visitorGate,
   visitorNow,
 } from "@sidereal/sim/station-visitors";
-import type { VoxelCrewUse } from "../crew/crew-use";
 import { stationSeatPresentation } from "../crew/seat-presentation";
 import type { createShopKeepers } from "../station-shops/keeper";
 import type { StationView } from "../station/station-view";
 import type { PersonSpot, StationPeople } from "./people";
+import { canPreparePeopleAhead } from "./people-budget";
 
 /** Visitors mind their own business, metres. */
 const NOTICE_M = 3.2,
@@ -29,9 +29,7 @@ const NOTICE_M = 3.2,
   /** From the gate through the collar until the hull of the ship hides them, metres. */
   ABOARD_M = 8,
   /** The stop of somebody who waits at the gate to leave. */
-  LEAVING = 1000,
-  /** Park still bodies out of unseen rooms before the room node lingers out (10 s). */
-  STILL_PARK_MS = 5000;
+  LEAVING = 1000;
 
 export function attachStationVisitors(
   scene: Scene,
@@ -39,7 +37,7 @@ export function attachStationVisitors(
   people: Pick<StationPeople, "add"> &
     Partial<Pick<StationPeople, "away" | "aheadPriority">>,
   bodies: Pick<ReturnType<typeof createShopKeepers>, "pose" | "wake"> &
-    Partial<Pick<ReturnType<typeof createShopKeepers>, "parkStill">>,
+    Partial<Pick<ReturnType<typeof createShopKeepers>, "isBusy">>,
   /** Is a ship fast at this gate? */
   docked: (berthId: string) => boolean = () => false,
 ) {
@@ -79,9 +77,6 @@ export function attachStationVisitors(
         left: false,
         /** The stop that the still body is made for, or is being made for. */
         posed: -1,
-        posedSeat: undefined as VoxelCrewUse | undefined,
-        unseenSince: undefined as number | undefined,
-        parked: false,
       },
     ];
   });
@@ -89,37 +84,21 @@ export function attachStationVisitors(
   let gone = false,
     lastMs = 0;
 
-  function releaseStill(
-    one: One,
-    node: TransformNode | undefined,
-    seat: VoxelCrewUse | undefined,
-  ) {
-    if (!node || node.isDisposed()) return;
-    if (!gone && bodies.parkStill) {
-      bodies.parkStill(node, one.spot.npc.look, seat, false);
-    } else {
-      node.dispose();
-    }
-  }
-
   function undress(one: One) {
-    const { still, posedSeat } = one;
+    const { still } = one;
     one.posed = -1;
-    one.posedSeat = undefined;
-    one.unseenSince = undefined;
     one.still = undefined;
-    releaseStill(one, still, posedSeat);
+    still?.dispose();
     return !!still;
   }
   async function dress(one: One, stop: number, priority = 0) {
     one.posed = stop;
     const { spot } = one,
-      seat = spot.post.seat,
       room = one.anchor,
       node = await bodies.pose(
         `station-post:${one.id}`,
         spot.npc.look,
-        seat,
+        spot.post.seat,
         undefined,
         {
           priority,
@@ -134,15 +113,10 @@ export function attachStationVisitors(
     // They went on, or their room went, while they dressed.
     if (gone || one.posed !== stop || !one.anchor || one.anchor.isDisposed()) {
       if (one.posed === stop) one.posed = -1;
-      releaseStill(one, node, seat);
-      return;
+      return node.dispose();
     }
     node.parent = one.anchor;
     one.still = node;
-    one.posedSeat = seat;
-    one.unseenSince = rooms.visible.has(spot.room)
-      ? undefined
-      : performance.now();
   }
   /** Moves the anchor along. Undefined while the room is not built. */
   function anchor(one: One) {
@@ -177,6 +151,7 @@ export function attachStationVisitors(
       let changed = false;
       const stepM = (Math.max(0, sharedMs - lastMs) / 1000) * VISITOR_WALK_M_S;
       lastMs = sharedMs;
+      let aheadStarted = false;
       for (const one of list) {
         if (out || people.away?.(one.spot.npc.id)) {
           one.left = true;
@@ -245,7 +220,6 @@ export function attachStationVisitors(
           spot.room = "";
           free.walks = false;
           free.stop = -1;
-          one.parked = false;
           changed = undress(one) || changed;
           one.anchor?.dispose();
           one.anchor = undefined;
@@ -263,7 +237,6 @@ export function attachStationVisitors(
             station.roomAt(now.deck, now.x, now.y)?.id ||
             spot.room ||
             (station.roomAt(gate.deck, gate.x, gate.y)?.id ?? "");
-          one.parked = false;
           changed = undress(one) || changed;
           anchor(one);
           continue;
@@ -283,29 +256,26 @@ export function attachStationVisitors(
                   ?.use
               : undefined,
           };
-          one.parked = false;
           undress(one);
         }
         const node = anchor(one);
         const isVisible = rooms.visible.has(place.room);
-        if (isVisible) one.parked = false;
-        if (one.still && !one.still.isDisposed()) {
+        if (node && one.posed < 0) {
           if (isVisible) {
-            one.unseenSince = undefined;
-          } else if (bodies.parkStill) {
-            const nowMs = performance.now();
-            if (one.unseenSince === undefined) one.unseenSince = nowMs;
-            else if (nowMs - one.unseenSince >= STILL_PARK_MS) {
-              undress(one);
-              one.parked = true;
-            }
+            const priority =
+              people.aheadPriority?.(place.deck, [place.x, place.y], true) ?? 1;
+            void dress(one, now.stop, priority);
+          } else if (
+            !aheadStarted &&
+            canPreparePeopleAhead(scene) &&
+            !bodies.isBusy?.()
+          ) {
+            aheadStarted = true;
+            const priority =
+              people.aheadPriority?.(place.deck, [place.x, place.y], false) ??
+              100;
+            void dress(one, now.stop, priority);
           }
-        }
-        if (node && one.posed < 0 && (isVisible || !one.parked)) {
-          const priority =
-            people.aheadPriority?.(place.deck, [place.x, place.y], isVisible) ??
-            (isVisible ? 1 : 100);
-          void dress(one, now.stop, priority);
         }
         spot.wakeM =
           !one.still ||
