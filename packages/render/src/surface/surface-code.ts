@@ -36,7 +36,12 @@ export const SURFACE_GLOBALS = [
   "surfShade",
 ];
 /** The same, as colours. */
-export const SURFACE_COLOURS = ["surfSheen"];
+export const SURFACE_COLOURS = ["surfSheen", "surfGlow"];
+
+/** The first number of a corner that is a lamp: the next two are its place among the lamps of its ship. */
+export const LAMP_ROW = 255;
+/** Lamps of one ship with a colour of their own. Each has two places in the palette, behind the colours. */
+export const SURFACE_LAMPS = 512;
 
 export const FUNCTIONS = `
 FN V4 surfRow(I column, I row) { return FETCH(surfaceTable, column, row); }
@@ -92,6 +97,7 @@ FN F surfRoom(V3 r, V3 p, F tall, F rough) {
 export const BEFORE_LIGHTS = `
 {
   I row=INT(IN(vSurfKeys).x+0.5);
+  F isLamp=step(LAMP_ROW-0.5,IN(vSurfKeys).x); if (isLamp>0.5) { row=0; }
   I part=INT(IN(vSurfNormal).w+0.5);
   I paint=INT(IN(vSurfKeys).w+0.5);
   V4 look=surfRow(0,row); V4 build=surfRow(1,row); V4 kind=surfRow(2,row);
@@ -383,6 +389,18 @@ export const BEFORE_LIGHTS = `
   F slant=1.0-clamp(dot(bentN,eyeW),0.0,1.0);
   surfSheen=surfSheen+V3(0.86,0.92,1.0)*(water*gleam*(0.03+0.48*slant*slant*slant));
   surfStudio=studio*shadeDeep; surfGlint=glint*shadeDeep;
+  surfGlow=V3(0.0,0.0,0.0);
+#ifndef SURFACE_SKIN
+  // A lamp or a screen is smooth and shines: its lens, how rough it is, its light, and how high its bar stands.
+  if (isLamp>0.5) {
+    I at=256+2*(INT(IN(vSurfKeys).y+0.5)+256*INT(IN(vSurfKeys).z+0.5));
+    V4 lens=FETCH(surfacePalette,at,paint); V4 glow=FETCH(surfacePalette,at+1,paint);
+    normalW=smoothN; surfaceAlbedo=lens.rgb;
+    surfMetal=0.0; surfRough=lens.a; surfF0=0.034967; surfIor=1.46;
+    surfStudio=1.0; surfGlint=1.0; surfShade=1.0; surfSheen=V3(0.0,0.0,0.0);
+    surfGlow=glow.rgb*step(IN(vSurfPlace).w,glow.a);
+  }
+#endif
 }
 `;
 
@@ -432,6 +450,7 @@ export function surfaceCode(source: string, gpu: boolean) {
       .replace(/DDX\(/g, gpu ? "dpdx(" : "dFdx(")
       .replace(/DDY\(/g, gpu ? "dpdy(" : "dFdy(")
       .replace(/FAR_BORDER/g, n(FAR_BORDER))
+      .replace(/LAMP_ROW/g, n(LAMP_ROW))
       .replace(/FIRST_MARK/g, layer("masks"))
       .replace(/STATE_ROW/g, String(STATE_ROW))
       .replace(/PLACE_A/g, "254")

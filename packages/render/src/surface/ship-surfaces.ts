@@ -2,6 +2,7 @@
  * (#2969) The solid parts of one ship in the one material. It hands out the numbers that the corners of its meshes carry,
  * one copy of the material for each group of lamps, and keeps how each part is doing.
  */
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import {
@@ -9,6 +10,8 @@ import {
   surfaceRow,
 } from "@sidereal/content/surface-materials";
 import { shipSurface, structureSurface } from "@sidereal/content/surface-parts";
+import { applySurfaceFinish } from "../molded-plastic";
+import type { Playback } from "../orbital-motion";
 import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "../pbr-light-budget";
 import {
   putKeys,
@@ -16,6 +19,7 @@ import {
   SurfaceBatch,
   type SurfaceShape,
 } from "./surface-batch";
+import { joinLamps } from "./lamp-batch";
 import { surfaceOf } from "./open-surfaces";
 import type { SurfaceState } from "./surface-plugin";
 import type { SurfaceSystem } from "./surface-system";
@@ -226,6 +230,34 @@ export class ShipSurfaces {
     }
     return m;
   }
+  /** The same for its lamps: they shine by the palette (`shine`), and mirror nothing of the studio in a room. */
+  lampMaterial(family: string, like: PBRMaterial) {
+    const key = "lamps:" + family;
+    let m = this.materials.get(key);
+    if (!m) {
+      m = this.system.make();
+      m.name = "surface:lamps";
+      applySurfaceFinish(m, "emissive");
+      m.enableSpecularAntiAliasing = like.enableSpecularAntiAliasing;
+      m.environmentIntensity = like.environmentIntensity;
+      m.backFaceCulling = like.backFaceCulling;
+      m.twoSidedLighting = like.twoSidedLighting;
+      setPbrLightBudget(m, GAME_PBR_LIGHT_LIMIT);
+      this.materials.set(key, m);
+    }
+    return m;
+  }
+  /** A place for one lamp, and back. */
+  lamp() {
+    return this.closed ? undefined : this.store.takeLamp(this.paint);
+  }
+  freeLamp(at: number) {
+    // Its row may be another ship's by now.
+    if (!this.closed) this.store.freeLamp(this.paint, at);
+  }
+  shine(at: number, look: ArrayLike<number>) {
+    if (!this.closed) this.store.shine(this.paint, at, look);
+  }
   /** Other colours for the paints of a mesh, four bytes a corner. */
   tint(
     mesh: Mesh,
@@ -247,6 +279,14 @@ export class ShipSurfaces {
     if (changed) putKeys(mesh, keys);
     this.system.store.send();
   }
+  /** The paint of each corner, for whoever draws a part by itself. Nothing where the corners carry their own. */
+  paintOf({ spans, keys }: SurfaceMesh) {
+    if (!spans.length) return undefined;
+    const paint = new Float32Array(keys.length);
+    for (let at = 0; at < keys.length; at += 4)
+      paint.set(this.store.colourAt(this.paint, keys[at + 1]!), at);
+    return paint;
+  }
   /** What happened to a part, from what the server says about it. Nothing: it looks new again. */
   state(name: string, state: Partial<SurfaceState> = {}) {
     const at = this.parts.get(name);
@@ -263,6 +303,10 @@ export class ShipSurfaces {
       this.lost.set(name, now);
       this.state(name, wounds(now));
     }
+  }
+  /** The lamps among these meshes that stand still, in one mesh or a few. */
+  joinLamps(...of: [readonly AbstractMesh[], Playback?]) {
+    return joinLamps(this, ...of);
   }
   /** One of its views is gone: the places of parts that no mesh has any more are free for others. */
   private tidy() {

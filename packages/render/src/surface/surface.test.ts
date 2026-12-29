@@ -23,6 +23,8 @@ import {
   shrinkLayer,
 } from "./relief-file";
 import { ShipSurfaces } from "./ship-surfaces";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { selectionPose } from "../component-preview";
 import { surfaceOf, surfaceTier } from "./open-surfaces";
 import { tintShipPaint } from "../prefab-ship/ship-palette";
 import { surfaceSystem, surfacesWanted } from "./surface-system";
@@ -252,8 +254,12 @@ describe("one material system", () => {
       held = (store as unknown as { held: Uint8Array }).held,
       frame = () => scene.onBeforeRenderObservable.notifyObservers(scene);
     expect([...held.slice(0, 4)]).toEqual(RELIEF_MEANS[0]);
-    const sent = vi.spyOn(store.palette, "update");
+    const sent = vi.fn();
+    Object.assign(engine, { updateTextureData: sent });
+    frame();
+    sent.mockClear();
     store.colour(0, [1, 0, 0]);
+    frame();
     frame();
     expect(sent).toHaveBeenCalledOnce();
 
@@ -458,6 +464,16 @@ describe("one material system", () => {
     );
     ship.damage(new Map());
     expect(marks.slice(gun, gun + 8)).toEqual(new Uint8Array(8));
+
+    // The small picture of a part in its card gets the paint, as the material has none.
+    const [part] = selectionPose(
+      [{ mesh, vertices: mesh.getIndices()! }],
+      new TransformNode("root", scene),
+      false,
+    ).geometry();
+    expect([...part!.paint!.data.subarray(32, 36)]).toEqual(
+      [0.1, 0.1, 0.2, 1].map((x) => expect.closeTo(x, 5)),
+    );
 
     const before = keys[33];
     expect(

@@ -13,6 +13,7 @@ import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { RawTexture2DArray } from "@babylonjs/core/Materials/Textures/rawTexture2DArray";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
+import type { Engine } from "@babylonjs/core/Engines/engine";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { ToHalfFloat } from "@babylonjs/core/Misc/textureTools";
 import type { Scene } from "@babylonjs/core/scene";
@@ -35,6 +36,7 @@ import {
   surfaceCode,
   SURFACE_COLOURS,
   SURFACE_GLOBALS,
+  SURFACE_LAMPS,
   SURFACE_VARYINGS,
 } from "./surface-code";
 
@@ -72,6 +74,7 @@ export const SURFACE_PARTS = 4 * STATE_ROW,
   SURFACE_COLOUR_PLACES = 254;
 const PARTS = SURFACE_PARTS,
   COLOURS = 256,
+  WIDTH = COLOURS + 2 * SURFACE_LAMPS,
   /** The last two places of a palette row say where the ship or station lies. */
   FREE = SURFACE_COLOUR_PLACES,
   /** Ships and stations at the same time: each has a row of the palette and a layer of drawn wear. */
@@ -171,6 +174,14 @@ export class SurfaceStore {
   readonly state: RawTexture;
   readonly wear: RawTexture2DArray;
   private readonly colours = new Float32Array(COLOURS * PAINTS * 4).fill(1);
+  /** What the graphics card has: the colours, and behind them the lamps. */
+  private readonly halves = new Uint16Array(WIDTH * PAINTS * 4);
+  /** From, to: the columns of each row that changed. */
+  private readonly changed = Array.from({ length: PAINTS }, () => [WIDTH, 0]);
+  private readonly lamps = Array.from(
+    { length: PAINTS },
+    () => new Uint8Array(SURFACE_LAMPS),
+  );
   private readonly marks = new Uint8Array(PARTS * 2 * 4);
   private readonly drawn = new Uint8Array(WEAR_SIZE ** 2 * 4 * PAINTS);
   /** The relief as it is on the graphics card. Babylon brings it back from here when the card was lost. */
@@ -230,8 +241,8 @@ export class SurfaceStore {
         Constants.TEXTURETYPE_HALF_FLOAT,
       );
       this.palette = list(
-        half([...this.colours]),
-        COLOURS,
+        this.halves,
+        WIDTH,
         PAINTS,
         Constants.TEXTURETYPE_HALF_FLOAT,
       );
@@ -306,6 +317,7 @@ export class SurfaceStore {
     if (!within(paint, PAINTS) || !this.painted[paint]) return;
     this.painted[paint] = 0;
     this.known[paint]!.clear();
+    this.lamps[paint]!.fill(0);
     this.place(paint, 0);
   }
   /** The place of a linear colour in a row; new ones are added. Nothing when all places are taken. */
@@ -345,11 +357,38 @@ export class SurfaceStore {
   /** Another colour for everything that uses this place of the palette: a few bytes, no mesh. */
   repaint(paint: number, at: number, rgb: readonly number[]) {
     if (!within(paint, PAINTS) || !within(at, FREE)) return;
-    this.repainted = true;
-    this.colours.set(
-      [rgb[0]!, rgb[1]!, rgb[2]!, 1],
-      (paint * COLOURS + at) * 4,
-    );
+    const colour = [rgb[0]!, rgb[1]!, rgb[2]!, 1];
+    this.colours.set(colour, (paint * COLOURS + at) * 4);
+    this.write(paint, at, colour);
+  }
+  /** The linear colour at a place of the palette. */
+  colourAt(paint: number, at: number) {
+    const from = (paint * COLOURS + at) * 4;
+    return this.colours.subarray(from, from + 4);
+  }
+  private write(paint: number, column: number, values: ArrayLike<number>) {
+    const at = (paint * WIDTH + column) * 4,
+      span = this.changed[paint]!;
+    for (let i = 0; i < values.length; i++)
+      this.halves[at + i] = ToHalfFloat(values[i]!);
+    span[0] = Math.min(span[0]!, column);
+    span[1] = Math.max(span[1]!, column + values.length / 4);
+  }
+  /** A place for a lamp in the row of a ship. Nothing when all are taken. */
+  takeLamp(paint: number) {
+    const at = this.lamps[paint]?.indexOf(0) ?? -1;
+    if (at < 0) return undefined;
+    this.lamps[paint]![at] = 1;
+    return at;
+  }
+  freeLamp(paint: number, at: number) {
+    if (within(paint, PAINTS) && within(at, SURFACE_LAMPS))
+      this.lamps[paint]![at] = 0;
+  }
+  /** Eight numbers: the linear colour of its lens and how rough it is, its light, and how high its bar stands. */
+  shine(paint: number, at: number, look: ArrayLike<number>) {
+    if (within(paint, PAINTS) && this.lamps[paint]![at])
+      this.write(paint, COLOURS + 2 * at, look);
   }
   /** A place for the state of one part, which looks new until `set` says otherwise. When all are taken it is 0, the
    * place of everything that never gets a state: no part ever shows what happened to another. */
@@ -368,15 +407,14 @@ export class SurfaceStore {
   /** A ship or station: the height of its deck in its own metres, and the wear drawn for it, if any. */
   place(paint: number, floor: number, wear?: WearMap) {
     if (!within(paint, PAINTS)) return;
-    const at = (paint * COLOURS + FREE) * 4;
-    this.colours.set(
+    this.write(
+      paint,
+      FREE,
       wear
         ? [wear.x, wear.z, 1 / (WEAR_SIZE * wear.stepM), 1, floor, 0, 0, 0]
         : [0, 0, 0, 0, floor, 0, 0, 0],
-      at,
     );
     const size = WEAR_SIZE ** 2 * 4;
-    this.repainted = true;
     if (wear) this.drawn.set(wear.points, paint * size);
     else if (this.worn.has(paint))
       this.drawn.fill(0, paint * size, (paint + 1) * size);
@@ -389,7 +427,6 @@ export class SurfaceStore {
   /** Rows with drawn wear. */
   private readonly worn = new Set<number>();
   private redrawn = false;
-  private repainted = false;
   private marked = false;
   set(part: number, state: Partial<SurfaceState>) {
     if (!within(part, PARTS) || !part) return;
@@ -420,9 +457,23 @@ export class SurfaceStore {
   }
   /** Brings what changed to the graphics card. Every picture asks for it, so nobody else has to. */
   send() {
-    if (this.repainted) this.palette.update(half([...this.colours]));
+    const palette = this.palette.getInternalTexture();
+    this.changed.forEach((span, row) => {
+      const [from, to] = span as [number, number];
+      if (to <= from) return;
+      span[0] = WIDTH;
+      span[1] = 0;
+      if (!palette) return;
+      const start = row * WIDTH * 4;
+      // All three engines have it; only their common type does not say so.
+      (this.scene.getEngine() as Engine).updateTextureData(
+        palette,
+        this.halves.subarray(start + from * 4, start + to * 4),
+        ...([from, row, to - from, 1] as const),
+      );
+    });
     if (this.marked) this.state.update(this.marks);
-    this.repainted = this.marked = false;
+    this.marked = false;
     if (this.redrawn) this.wear.update(this.drawn);
     this.redrawn = false;
   }
@@ -609,6 +660,7 @@ export class SurfacePlugin extends MaterialPluginBase {
 #ifdef CABIN_BOUNCE
         surfLamps+=${gpu ? "fragmentInputs." : ""}vCabinLight.rgb;
 #endif
+        finalEmissive+=surfGlow;
         finalRadianceScaled+=surfSheen*dot(surfLamps,${gpu ? "vec3f" : "vec3"}(0.3,0.6,0.1));
 #ifdef REFLECTION
         finalIrradiance*=surfStudio; finalRadianceScaled*=surfStudio;
@@ -623,7 +675,7 @@ export class SurfacePlugin extends MaterialPluginBase {
   }
 }
 
-/** The one material of a scene. Lamps and glass keep their own for now, see the wiki page. */
+/** The one material of a scene. Glass, and lamps that move, keep their own for now, see the wiki page. */
 export function surfaceMaterial(
   store: SurfaceStore,
   tier: SurfaceTier = "high",

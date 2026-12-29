@@ -635,9 +635,15 @@ export async function loadPrefabShipPresentation(
       const proxies = glowBatches.proxies;
       const children = view.root.getChildMeshes();
       const meshes: AbstractMesh[] = [];
+      /** Lit like the others, but the glow is made of their sources. */
+      const joinedLamps: AbstractMesh[] = [];
       for (let i = 0; i < children.length; i++) {
         const mesh = children[i];
-        if (!mesh.metadata?.drivePalette && !proxies.includes(mesh as Mesh))
+        if (mesh.metadata?.lampJoin) joinedLamps.push(mesh);
+        else if (
+          !mesh.metadata?.drivePalette &&
+          !proxies.includes(mesh as Mesh)
+        )
           meshes.push(mesh);
       }
       const viewEmissive = view.emissiveMeshes();
@@ -660,7 +666,7 @@ export async function loadPrefabShipPresentation(
       adaptedMeshes = meshes;
       warmBank = undefined;
 
-      light(meshes);
+      light([...meshes, ...joinedLamps]);
       const emissive = new Set<AbstractMesh>(viewEmissive);
       // Admit emissive meshes from inactive authored banks up front so switching
       // views (e.g. Wayfarer deck <-> flight) never invalidates cached glow masks.
