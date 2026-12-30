@@ -105,6 +105,7 @@ import {
   laneLamp,
   gateBoard,
   gateLights,
+  holdLabel,
 } from "./lane-gates";
 
 export type { PadNow } from "./pad";
@@ -375,12 +376,12 @@ export function stationLights(plan: StationPlan) {
   const oneWay = (id: string) => !!plan.lanes.find((l) => l.id === id)?.oneWay;
   for (const lamp of laneLamps(plan))
     add(
-      flat(GlowShape.Lamp, lamp.at, lamp.big ? 4.4 : 2.8, LANE_UP_M + 0.9),
+      flat(GlowShape.Lamp, lamp.at, 2.2, LANE_UP_M + 0.9),
       colorOf(lamp.laneId),
       1,
       { kind: "lamp", lamp, oneWay: oneWay(lamp.laneId) },
     );
-  // Chevrons say which way a lane runs. On a lane for both ways they point in.
+  // Chevrons say which way a lane runs. On a two-way lane they turn for departures.
   for (const lane of litLanes(plan)) {
     const total = lineLength(lane.points),
       count = Math.max(1, Math.round((total - 40) / 48));
@@ -388,12 +389,12 @@ export function stationLights(plan: StationPlan) {
       const s = 46 + ((total - 60) * i) / count,
         { at, dir } = pointAlong(lane.points, s);
       add(
-        flat(GlowShape.Chevron, at, 4.2, LANE_UP_M + 0.2, dir),
+        flat(GlowShape.Chevron, at, 3, LANE_UP_M + 0.2, dir),
         colorOf(lane.id),
         0.55,
         {
           kind: "lamp",
-          lamp: { at, s, big: true, laneId: lane.id, berthId: "" },
+          lamp: { at, s, laneId: lane.id, berthId: "" },
           oneWay: lane.oneWay,
         },
       );
@@ -413,13 +414,13 @@ export function stationLights(plan: StationPlan) {
       0.55,
       {
         kind: "lamp",
-        lamp: { at, s, big: true, laneId: route.lane.id, berthId: id },
+        lamp: { at, s, laneId: route.lane.id, berthId: id },
         oneWay: route.lane.oneWay,
       },
     );
   }
   for (const { at, up, laneId, berthId } of berthLamps(plan))
-    add(flat(GlowShape.Lamp, at, 3.2, up + 0.2), colorOf(laneId), 1, {
+    add(flat(GlowShape.Lamp, at, 2.4, up + 0.2), colorOf(laneId), 1, {
       kind: "berth",
       berthId,
     });
@@ -556,7 +557,8 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
     plan.districts.find(
       ({ id }) => id === plan.lanes.find((l) => l.id === laneId)?.district,
     );
-  for (const gate of laneGates(plan))
+  const gates = laneGates(plan);
+  for (const gate of gates)
     add(
       {
         text: `GATE ${gate.letter}`,
@@ -568,7 +570,15 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
     );
   for (const ring of holdRings(plan))
     add(
-      { text: "HOLD", at: ring.at, up: LANE_UP_M + 0.3, height: 6.5 },
+      {
+        text: "HOLD",
+        at: holdLabel(
+          ring.at,
+          gates.find((gate) => gate.laneId === ring.lane),
+        ),
+        up: LANE_UP_M + 0.3,
+        height: 6.5,
+      },
       district(ring.lane)?.color ?? PALE,
     );
   const onLanes = marks.length;
@@ -801,14 +811,14 @@ function createStation(
       hatches.push({ berth, view });
       yield;
     }
-    // What the lamps beside collars, gates and hangars stand on.
+    // Pad lamps stand on posts. Collar lamps sit on the porch lid.
     const lamps = new TransformNode("station-berth-lamps", scene);
     lamps.parent = beside;
     const posts: BerthPart[] = [];
     for (const [i, { berthId, at }] of berthLamps(plan).entries()) {
       const berth = plan.berths.find(({ id }) => id === berthId)!,
         { along, out } = berthFrame(plan, berth);
-      if (berth.kind === "cargo") continue;
+      if (berth.kind !== "pad") continue;
       const back: StationPoint = [at[0] - out[0] * 0.3, at[1] - out[1] * 0.3],
         node = berthNode(`berth-lamp-${i}`, scene, lamps, {
           at: back,
@@ -850,9 +860,16 @@ function createStation(
   function signal(state: StationDockingState) {
     const signals = laneSignals(plan, state.traffic, state.viewer);
     for (const light of lights) {
-      if (light.kind === "lamp")
+      if (light.kind === "lamp") {
         Object.assign(light, lampSignal(light.lamp, signals, light.oneWay));
-      else if (light.kind === "berth")
+        if (glow.shape(light.quad) === GlowShape.Chevron)
+          glow.reshape(
+            light.quad,
+            GlowShape.Chevron,
+            light.signal === "outbound" &&
+              (!light.oneWay || !!light.lamp.berthId),
+          );
+      } else if (light.kind === "berth")
         light.signal = signals.berths.get(light.berthId) ?? "idle";
       else if (light.kind !== "steady" && light.kind !== "hatch") {
         const { laneId } = light,
@@ -950,6 +967,16 @@ function createStation(
         }
         const color =
           light.signal === "idle" ? light.idle : SIGNAL[light.signal];
+        // Only a pilot following this route sees its arrows. Keep the unused
+        // housings dark and leave stop/wait signals to the heads and rings.
+        if (
+          light.kind === "lamp" &&
+          light.signal !== "inbound" &&
+          light.signal !== "outbound"
+        ) {
+          glow.set(light.quad, color, 0);
+          continue;
+        }
         // Gates and berths show one steady signal: green, amber, red or white.
         const level =
           light.kind === "steady" ||
@@ -959,8 +986,8 @@ function createStation(
             ? 1
             : Math.max(
                 lampLevel(light.signal, light.run, seconds, reduced),
-                // The sign of a gate is read at a glance, also while it swells and fades.
-                light.kind === "gate" ? 0.4 : 0,
+                // Gate signs and hold rings stay legible through the pulse.
+                light.kind === "gate" || light.kind === "ring" ? 0.4 : 0,
               );
         // The hangars beside the one where somebody stands are not drawn: no field hangs there.
         const seen =

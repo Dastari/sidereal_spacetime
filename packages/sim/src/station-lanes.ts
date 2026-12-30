@@ -134,15 +134,12 @@ export interface LaneLamp {
   at: StationPoint;
   /** Distance along the lane, or along the way to the berth (m). */
   s: number;
-  /** Every third lamp is a large one. */
-  big: boolean;
   laneId: string;
   /** Set for lamps on the way from the lane to this berth. */
   berthId: string;
 }
 export const LANE_LAMPS = {
-  stepM: 9,
-  spurStepM: 6,
+  stepM: 12,
   spurHalfM: 6,
   /** Distance of a gate and its hold ring from the lane's open end (m). */
   gateM: 28,
@@ -151,10 +148,9 @@ export const LANE_LAMPS = {
 function rows(
   points: readonly StationPoint[],
   half: number,
-  step: number,
 ): Omit<LaneLamp, "laneId" | "berthId">[] {
   const total = lineLength(points),
-    count = Math.max(1, Math.round(total / step));
+    count = Math.max(1, Math.round(total / LANE_LAMPS.stepM));
   const lamps: Omit<LaneLamp, "laneId" | "berthId">[] = [];
   for (let i = 0; i <= count; i++) {
     const s = (total * i) / count;
@@ -170,14 +166,16 @@ function rows(
       lamps.push({
         at: [at[0] - dir[1] * side * reach, at[1] + dir[0] * side * reach],
         s,
-        big: i % 3 === 0,
       });
   }
   return lamps;
 }
-/** Lanes and berths with rows of lamps: the large cargo bays and the lane that leads to them. */
+/** Only open bays and pads get rows. Some plans also set the flag on collars
+ * like Nelcynda T2, where the lane width is clearance for a side-on ship. */
+const hasApproachLights = (berth: StationBerth) =>
+  berth.approachLights && berthOpensToSpace(berth.kind);
 export const litBerths = (plan: StationPlan) =>
-  shipBerths(plan).filter(({ approachLights }) => approachLights);
+  shipBerths(plan).filter(hasApproachLights);
 export const litLanes = (plan: StationPlan) =>
   plan.lanes.filter(({ id }) =>
     litBerths(plan).some(({ lane }) => lane === id),
@@ -185,7 +183,7 @@ export const litLanes = (plan: StationPlan) =>
 export function laneLamps(plan: StationPlan): LaneLamp[] {
   return [
     ...litLanes(plan).flatMap((lane) =>
-      rows(lane.points, lane.width / 2, LANE_LAMPS.stepM)
+      rows(lane.points, lane.width / 2)
         // At a tight bend the inner row would stand in the other leg.
         .filter(
           ({ at }) =>
@@ -199,7 +197,7 @@ export function laneLamps(plan: StationPlan): LaneLamp[] {
       const { spur, lane } = route;
       const total = lineLength(spur);
       return (
-        rows(spur, LANE_LAMPS.spurHalfM, LANE_LAMPS.spurStepM)
+        rows(spur, LANE_LAMPS.spurHalfM)
           // The lane's own rows already mark the first part.
           .filter(({ s }) => s > lane.width / 2 + 1 || total < lane.width)
           .map((lamp) => ({ ...lamp, laneId: lane.id, berthId: id }))
@@ -215,8 +213,13 @@ export function berthLamps(plan: StationPlan) {
   return shipBerths(plan).flatMap((berth) => {
     const f = berthFrame(plan, berth),
       pier = berth.kind === "cargo" ? PIER : undefined,
-      half = berthHalfM(plan, berth) + (pier ? pier.widthM / 2 : 0),
-      out = pier?.outM ?? 0.6;
+      // The station roof hides lamps against the wall in the overhead view.
+      // Put the pair on the outer corners of the fixed porch lid (3.02 m high).
+      porch = !berthOpensToSpace(berth.kind),
+      half = porch
+        ? berthHalfM(plan, berth) - 0.4
+        : berthHalfM(plan, berth) + (pier ? pier.widthM / 2 : 0),
+      out = porch ? STATION_DOCKING.porchDepthM - 0.5 : (pier?.outM ?? 0.6);
     return [-1, 1].map((side) => ({
       berthId: berth.id,
       laneId: berth.lane,
@@ -224,13 +227,13 @@ export function berthLamps(plan: StationPlan) {
         f.at[0] + f.along[0] * half * side + f.out[0] * out,
         f.at[1] + f.along[1] * half * side + f.out[1] * out,
       ] as StationPoint,
-      up: pier?.topM ?? 1.4,
+      up: porch ? 3.02 : (pier?.topM ?? 1.4),
     }));
   });
 }
 /** Half the width of a berth's frame along the wall (m). */
 export function berthHalfM(plan: StationPlan, berth: StationBerth) {
-  if (!berthOpensToSpace(berth.kind)) return STATION_DOCKING.porchHalfM + 1;
+  if (!berthOpensToSpace(berth.kind)) return STATION_DOCKING.porchHalfM;
   const [x0, y0, x1, y1] = plan.rooms.find(({ id }) => id === berth.room)!.rect;
   return (
     (Math.abs(berth.normal[0]) > 0.5 ? y1 - y0 : x1 - x0) / 2 -
@@ -462,7 +465,7 @@ export function approachAdvice(
   const route = berthRoute(plan, viewer.berthId);
   const berth = shipBerths(plan).find(({ id }) => id === viewer.berthId);
   if (!route || !berth) return say("lane", "Fly to your berth.");
-  const lit = !!berth.approachLights,
+  const lit = hasApproachLights(berth),
     // The ship flies into a room of the station.
     inside = berth.kind === "pad";
   if (viewer.phase === "clamping")

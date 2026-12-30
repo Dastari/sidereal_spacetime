@@ -1,5 +1,8 @@
 import { expect, it, describe } from "vitest";
-import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
+import {
+  KEYSTONE_PLAN as plan,
+  NELCYNDA_PLAN,
+} from "@sidereal/content/station-plan";
 import { prefabById } from "@sidereal/content/prefabs";
 import { prefabComponentCatalogFor } from "./prefab-catalog";
 import { prefabEvaModel } from "./eva";
@@ -102,16 +105,49 @@ describe("lamps", () => {
     for (const berth of shipBerths(plan)) {
       const own = frames.filter((l) => l.berthId === berth.id);
       expect(own).toHaveLength(2);
-      // On top of the piers of a cargo bay, 6.4 m high; else in the frame.
-      const cargo = berth.kind === "cargo";
-      expect(own.every(({ up }) => (cargo ? up > 6.4 : up < 2))).toBe(true);
+      const [height, depth] =
+        berth.kind === "cargo"
+          ? [6.5, 1.1]
+          : berth.kind === "pad"
+            ? [1.4, 0.6]
+            : [3.02, 2.5];
+      expect(own.every(({ up }) => up === height)).toBe(true);
       for (const { at } of own)
         expect(
           Math.abs((at[0] - berth.at[0]) * berth.normal[0]) +
             Math.abs((at[1] - berth.at[1]) * berth.normal[1]),
           berth.id,
-        ).toBeCloseTo(cargo ? 1.1 : 0.6);
+        ).toBeCloseTo(depth);
     }
+  });
+  it("marks the T2 porch without outlining its XL clearance or changing the gate", () => {
+    const port = NELCYNDA_PLAN;
+    const ship = profileOf("fed.l.bastion");
+    expect(gateFor(port, "T2", ship)).toMatchObject({
+      laneId: "liners",
+      at: [282, 82],
+      halfM: 44,
+    });
+    expect(berthRoute(port, "T2")!.inbound).toEqual([
+      [310, 82],
+      [135, 82],
+      [69, 82],
+    ]);
+    expect(laneLamps(port).some((l) => l.laneId === "liners")).toBe(false);
+    const pair = berthLamps(port).filter((l) => l.berthId === "T2");
+    expect(pair.map((l) => l.at)).toEqual(
+      expect.arrayContaining([
+        [57.5, 80.4],
+        [57.5, 83.6],
+      ]),
+    );
+    const advice = approachAdvice(
+      port,
+      { phase: "assigned", berthId: "T2" },
+      fitOf("T2", ship, port),
+      { x: 225, y: 82, heading: 0, vx: -10, vy: 0, omega: 0 },
+    );
+    expect(advice.text).toBe("Fly down the lane to T2.");
   });
   it("run green to your bay only", () => {
     const signals = laneSignals(plan, none, {

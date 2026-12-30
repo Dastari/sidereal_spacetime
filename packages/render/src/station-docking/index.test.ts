@@ -33,7 +33,13 @@ import {
   stationLights,
   type StationDockingState,
 } from "./index";
-import { LANE_UP_M, gatePieces, lampMatrices } from "./lane-gates";
+import {
+  LANE_UP_M,
+  gateBoard,
+  gatePieces,
+  holdLabel,
+  lampMatrices,
+} from "./lane-gates";
 
 const kit = createStationKit(
   ["structure", "docks"].flatMap((group) => {
@@ -393,13 +399,72 @@ it("shows a ship on its way to a collar only the two lamps of its frame and the 
       .levels()
       .filter((l) => l.signal === signal)
       .map(({ kind }) => kind);
-  // On each head of the gate the sign and its halo, and the line across the lane.
+  // The sign and its halo on each head. The girder stays dark.
   expect(shown("inbound")).toEqual([
     "berth",
     "berth",
-    ...Array.from({ length: 5 }, () => "gate"),
+    ...Array.from({ length: 4 }, () => "gate"),
   ]);
   expect(shown("closed")).toEqual(["berth", "berth"]);
+});
+
+it("lights only the assigned approach and keeps Nelcynda's T2 warnings local", () => {
+  const plan = NELCYNDA_PLAN;
+  const { lights } = stationLights(plan);
+  const view = createStationDockingView(scene, () => Promise.resolve(kit));
+  const show = (phase: string, berthId: string) => {
+    view.update(
+      state({
+        plan,
+        viewer: { phase, berthId },
+        traffic: { taken: new Set(["T2"]), closed: new Set() },
+      }),
+      origin,
+      0,
+      true,
+    );
+    return view.levels();
+  };
+  expect(
+    lights.some((l) => l.kind === "lamp" && l.lamp.laneId === "liners"),
+  ).toBe(false);
+  for (const [phase, signal] of [
+    ["assigned", "inbound"],
+    ["departing", "outbound"],
+  ] as const) {
+    const shown = show(phase, "T2");
+    expect(shown.filter((l) => l.kind === "lamp" && l.level > 0)).toEqual([]);
+    expect(
+      shown.filter(
+        (l) => l.kind === "berth" && l.signal === signal && l.level > 0,
+      ),
+    ).toHaveLength(2);
+  }
+  const pad = show("assigned", "P1");
+  const rows = lights.flatMap((l, i) =>
+    l.kind === "lamp" && pad[i]!.level > 0 ? [l.lamp.laneId] : [],
+  );
+  expect(new Set(rows)).toEqual(new Set(["west"]));
+  expect(
+    pad.filter(
+      (l) => l.kind === "berth" && l.signal === "closed" && l.level > 0,
+    ),
+  ).toHaveLength(2);
+  const wait = show("hold", "");
+  expect(
+    wait.some((l) => l.kind === "ring" && l.signal === "hold" && l.level > 0),
+  ).toBe(true);
+  expect(wait.filter((l) => l.kind === "lamp" && l.level > 0)).toEqual([]);
+});
+
+it("keeps the F4 hold label clear of the board without moving the waiting point", () => {
+  const gate = laneGates(NELCYNDA_PLAN).find((g) => g.laneId === "liners")!;
+  const ring = holdRings(NELCYNDA_PLAN).find((r) => r.lane === gate.laneId)!;
+  const label = holdLabel(ring.at, gate);
+  expect(ring.at).toEqual([290, 142]);
+  expect(label[1] - gateBoard(gate).at[1]).toBeGreaterThan(10);
+  expect(label[1] - ring.at[1]).toBeLessThan(6);
+  expect(holdLabel([100, 142], gate)).toEqual([100, 142]);
 });
 
 it("leaves the way through a gate free, and connects its parts", () => {
