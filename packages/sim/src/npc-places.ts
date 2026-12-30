@@ -1,13 +1,16 @@
 /** Where the people of a station stand that one can talk with, for whoever sees or meets them: behind
  * a counter, or at a post. Who has a round comes and goes, and nobody has business with them. */
 import { npcsIn } from "@sidereal/content/npcs";
-import {
-  DESK_REACH_M,
-  shopLayout,
-} from "@sidereal/content/station-shop-layout";
+import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { stationShop } from "@sidereal/content/station-shops";
 import { stationPostPlace, stationPosts } from "./station-posts";
-import { wingToStation, type CompiledStation } from "./station-structure";
+import { stationWallTest, type WallTest } from "./station-sight";
+import {
+  stationOpeningAlwaysOpen,
+  wingToStation,
+  type CompiledStation,
+  type CompiledStationDeck,
+} from "./station-structure";
 
 export interface NpcPlace {
   /** Of `npcProfile`. */
@@ -21,11 +24,26 @@ export interface NpcPlace {
   rooms: readonly string[];
   x: number;
   y: number;
+  blocksTalk: WallTest;
   /** One metre ahead of them. */
   faces: readonly [number, number];
   /** Where customers stand along the counter, which may be longer than a voice carries. For somebody
    * at a post: where they stand themselves, or before their bar. */
   desks: readonly (readonly [number, number])[];
+}
+// Voices carry across the open counter, even though the furniture blocks feet.
+// A room served by a long counter may also share a solid wall with the shop.
+const barriers = new WeakMap<CompiledStationDeck, WallTest>();
+function talkBarriers(deck: CompiledStationDeck): WallTest {
+  let test = barriers.get(deck);
+  if (!test) {
+    test = stationWallTest([
+      ...deck.walls.filter((w) => w.kind === "wall" || w.kind === "hull"),
+      ...deck.openings.filter((o) => !stationOpeningAlwaysOpen(o.kind)),
+    ]);
+    barriers.set(deck, test);
+  }
+  return test;
 }
 const places = new WeakMap<CompiledStation, ReadonlyMap<string, NpcPlace>>();
 export function npcPlaces(
@@ -52,6 +70,7 @@ export function npcPlaces(
           pieceId: post.id,
           deck,
           rooms: [room],
+          blocksTalk: talkBarriers(station.decks.get(deck)!),
           x,
           y,
           faces: [x - Math.sin(facing), y + Math.cos(facing)],
@@ -72,6 +91,7 @@ export function npcPlaces(
         pieceId: piece.id,
         deck: layout.deck,
         rooms: layout.rooms,
+        blocksTalk: talkBarriers(station.decks.get(layout.deck)!),
         x,
         y,
         faces: wingToStation(wing, [
@@ -88,6 +108,8 @@ export function npcPlaces(
   return found;
 }
 
+/** Includes seats across the widest bar. Desk and display reach stay separate. */
+export const TALK_START_M = 3.5;
 /** How far one may walk from somebody during a talk (metres). */
 export const TALK_LEAVE_M = 4;
 interface Spot {
@@ -96,15 +118,14 @@ interface Spot {
   y: number;
   room?: string;
 }
-const atCounter = (npc: NpcPlace, at: Spot, reachM: number) =>
-  npc.desks.some(([x, y]) => Math.hypot(at.x - x, at.y - y) <= reachM);
-/** From wherever their goods are sold, along the whole counter. */
-export const canStartTalk = (npc: NpcPlace, at: Spot) =>
+const withinVoice = (npc: NpcPlace, at: Spot, metres: number) =>
   at.deck === npc.deck &&
   npc.rooms.includes(at.room ?? "") &&
-  atCounter(npc, at, DESK_REACH_M);
+  Math.hypot(at.x - npc.x, at.y - npc.y) <= metres &&
+  !npc.blocksTalk(at.x, at.y, npc.x, npc.y);
+
+export const canStartTalk = (npc: NpcPlace, at: Spot) =>
+  withinVoice(npc, at, TALK_START_M);
 /** A small step back does not end it. */
 export const canGoOnTalking = (npc: NpcPlace, at: Spot) =>
-  at.deck === npc.deck &&
-  (Math.hypot(at.x - npc.x, at.y - npc.y) <= TALK_LEAVE_M ||
-    atCounter(npc, at, DESK_REACH_M + 0.5));
+  withinVoice(npc, at, TALK_LEAVE_M);

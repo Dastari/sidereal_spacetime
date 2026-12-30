@@ -9,7 +9,12 @@ import { stationPlaceOf } from "./station-visit";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { stepCaptains } from "./captains";
 import { visibleCaptains } from "./captain-places";
-import { startTalk, chooseDialogue, ownDialogue } from "./rules/dialogues";
+import {
+  startTalk,
+  chooseDialogue,
+  ownDialogue,
+  stepTalks,
+} from "./rules/dialogues";
 
 test("a visit shows only the room, a captain can tell their history without naming a restricted port", () => {
   const w = createWorldTestContext();
@@ -73,6 +78,9 @@ test("a visit shows only the room, a captain can tell their history without nami
     ctx.db.merchantCaptain.id.update({ ...row, stage: "flight", quantity: 1 });
   });
   expect(run(visibleCaptains)).toEqual([]);
+  run((ctx) => stepTalks(ctx, "tumbe"));
+  expect(run(ownDialogue)).toEqual([]);
+  expect(() => run((ctx) => startTalk(ctx, { npcId }))).toThrow("closer");
   const sold = () =>
     run((ctx) =>
       competingSale(ctx, "tumbe", "outpost-trader", "glass", characterId),
