@@ -21,7 +21,12 @@ import type { DeckCollisionFrame } from "./construction-collision";
 import { prefabEvaModel } from "./eva";
 import { hatchBehind } from "./station-airlock";
 import { berthPassages, withBerthPassages } from "./station-berth-floor";
-import { berthFrame, fitBerth, shipDockProfile } from "./station-docking";
+import {
+  berthFrame,
+  collarFloor,
+  fitBerth,
+  shipDockProfile,
+} from "./station-docking";
 import { stationDeckFrame } from "./station-walk";
 import {
   PINNED_STATION_PLANS,
@@ -236,7 +241,10 @@ it.each(berths)(
                 stationDeckFrame(station, "s", deck, passages)!,
                 pad
                   ? roomBox(station, room)
-                  : boxOf([frame.at, [pose.x, pose.y]]),
+                  : boxOf([
+                      ...collarFloor(frame, fit).flat(),
+                      [pose.x, pose.y],
+                    ]),
               )),
             );
           }

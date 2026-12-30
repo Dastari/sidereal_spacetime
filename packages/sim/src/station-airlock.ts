@@ -289,7 +289,9 @@ export function hatchBehind(
   if (at.deck !== stationDockDeck(plan)) return;
   return stationHatches(plan).find((hatch) => {
     const { side, out } = hatchOffsets(berthFrame(plan, hatch), [at.x, at.y]);
-    return Math.abs(side) <= 4 && out > -0.3 && out <= WALKWAY_M;
+    // A liner avoiding a gun arm can use the full slide of its gate.
+    const reach = hatch.kind === "gate" ? STATION_DOCKING.collarShiftM : 4;
+    return Math.abs(side) <= reach && out > -0.3 && out <= WALKWAY_M;
   });
 }
 /** Stands for the chamber in lists of rooms: people behind the same hatch see each other. */

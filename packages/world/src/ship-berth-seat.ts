@@ -72,9 +72,13 @@ export function reseatInBerth(
   const hullChanged =
     JSON.stringify(before.volumes) !== JSON.stringify(after.volumes);
   if (claim) {
-    // On a pad also an engine or a gun moves the middle of the ship.
+    // An engine or a side gun can change the clearance even on the same hull.
+    const faceMounts = (doc: ShipPrefabDocumentV1) =>
+      JSON.stringify(doc.mounts.filter((m) => m.attach === "face"));
     const refit =
-      hullChanged || claim.kind === "pad"
+      hullChanged ||
+      claim.kind === "pad" ||
+      faceMounts(before) !== faceMounts(after)
         ? berthFitAfter(db, S, after, catalog)
         : undefined;
     if (refit) {

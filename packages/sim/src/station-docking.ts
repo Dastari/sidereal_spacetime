@@ -12,6 +12,10 @@ import {
   type StationPoint,
   type StationRect,
 } from "@sidereal/content/station-plan";
+import {
+  STATION_ARM_HALF_M,
+  STATION_ARM_HEAD_M,
+} from "@sidereal/content/station-services";
 import { LANDING_PAD, landsOnPads } from "@sidereal/content/landing-pads";
 import { segmentDistance } from "./cargo-carrier-collision";
 import type { EvaEntry, EvaShipModel } from "./eva";
@@ -31,6 +35,12 @@ export const STATION_DOCKING = {
   absentMicros: 30_000_000n,
   /** Ships waiting for a berth at one station. */
   holdLimit: 16,
+  /** Outer armour in kit-r001/docks.glb. Both levels of detail fit within
+   * 6.530 m of a gun centre, 3.744 m of a pylon and 1.564 m of a strut axis. The EVA
+   * and shot colliders are smaller than the visible fittings. */
+  gunPlatformM: Math.max(STATION_ARM_HEAD_M, 6.6),
+  pylonPlatformM: 3.8,
+  strutHalfM: Math.max(STATION_ARM_HALF_M, 1.6),
   /** Clear space kept between ships at neighbouring berths, per ship (m). */
   slotClearanceM: 1,
   /** The collar slides along the wall by at most this much to keep a ship in its own slot (m). */
@@ -138,7 +148,7 @@ export interface ShipDockProfile {
   shipClass: ShipClass;
   /** Hull outline points in the ship frame. */
   hull: readonly StationPoint[];
-  /** The ends of engines, guns and all else that stands out from the hull. Only pads count them. */
+  /** The ends of engines, guns and all else that stands out from the hull. */
   outside?: readonly StationPoint[];
   airlocks: readonly Pick<EvaEntry, "id" | "hatch" | "normal">[];
   /** Doors large enough for crates. Only a cargo bay asks for one. */
@@ -342,7 +352,8 @@ export function fitBerth(
   if (berth.kind === "pad" && !landsOnPads(ship.shipClass))
     return { ok: false, code: "collars-only" };
   if (size > max) return { ok: false, code: "too-big" };
-  if (berth.kind === "cargo") return fitCargo(plan, berth, ship);
+  if (berth.kind === "cargo")
+    return checkFixedApproach(plan, berth, ship, fitCargo(plan, berth, ship));
   // One small ship must never take the only place a large one can use. A pad is free again at once.
   if (berth.kind !== "pad" && max >= CLASS_RANK.L && size < CLASS_RANK.L)
     return { ok: false, code: "kept-for-large" };
@@ -350,8 +361,112 @@ export function fitBerth(
     return { ok: false, code: "no-airlock" };
   const f = berthFrame(plan, berth);
   return berth.kind === "pad"
-    ? fitPad(plan, berth, f, ship)
+    ? checkFixedApproach(plan, berth, ship, fitPad(plan, berth, f, ship))
     : fitCollar(plan, berth, f, ship);
+}
+
+/** A pad or a cargo bay has one fixed target, with no sliding collar. */
+function checkFixedApproach(
+  plan: StationPlan,
+  berth: StationBerth,
+  ship: ShipDockProfile,
+  result: BerthFitResult,
+): BerthFitResult {
+  if (!result.ok || !plan.outside?.some((item) => item.mount)) return result;
+  const f = berthFrame(plan, berth),
+    pose = result.fit.pose;
+  const points = [...ship.hull, ...(ship.outside ?? [])].map(
+    (p): StationPoint => {
+      const q = rotate(p, pose.heading);
+      return [dot(q, f.along), dot(q, f.out)];
+    },
+  );
+  return clearApproach(plan, { ...f, at: [pose.x, pose.y] }, points, 0, 0, 0, 0)
+    ? result
+    : { ok: false, code: "no-room" };
+}
+
+/** In the berth frame, an arm blocks a strip of possible door positions. Project the
+ * whole ship (including spaces between outline points) against the platform and
+ * strut. Only use separating directions that stay clear as the ship moves out:
+ * the same gap then holds throughout a straight approach and push-off. */
+function clearApproach(
+  plan: StationPlan,
+  f: BerthFrame,
+  points: readonly StationPoint[],
+  minShift: number,
+  maxShift: number,
+  minOut: number,
+  maxOut: number,
+) {
+  if (minShift > maxShift || minOut > maxOut) return;
+  const nearest = Math.max(minShift, Math.min(maxShift, 0));
+  const candidates = [nearest];
+  // Each solid needs at least one separating line: along * shift + out * extension >= gap.
+  const solids: { along: number; out: number; gap: number }[][] = [];
+  const local = (p: StationPoint): StationPoint => {
+    const d: StationPoint = [p[0] - f.at[0], p[1] - f.at[1]];
+    return [dot(d, f.along), dot(d, f.out)];
+  };
+  function avoid(a: StationPoint, b: StationPoint, radius: number) {
+    const axes: StationPoint[] = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [1, 1],
+      [-1, 1],
+    ];
+    // The normal of a sloping strut also separates a tapered stern from the arm.
+    if (a[0] !== b[0]) {
+      const sign = Math.sign(b[0] - a[0]);
+      axes.push([(a[1] - b[1]) * sign, (b[0] - a[0]) * sign]);
+    }
+    const lines = [];
+    for (const axis of axes) {
+      const [along, out] = axis;
+      let edge = Infinity;
+      for (const p of points) edge = Math.min(edge, dot(p, axis));
+      const gap =
+        Math.max(dot(a, axis), dot(b, axis)) -
+        edge +
+        (radius + STATION_DOCKING.slotClearanceM) * Math.hypot(along, out);
+      if (along * (along > 0 ? minShift : maxShift) + out * minOut >= gap)
+        return;
+      lines.push({ along, out, gap });
+    }
+    solids.push(lines);
+    // At full extension the nearest safe shift is either the original
+    // shift or the boundary of one of these blocked intervals.
+    for (const { along, out, gap } of lines) {
+      if (!along) continue;
+      const shift = (gap - out * maxOut) / along;
+      if (shift >= minShift && shift <= maxShift) candidates.push(shift);
+    }
+  }
+  for (const item of plan.outside ?? []) {
+    if (!item.mount) continue; // Roof guns and traffic markers do not stand in space.
+    const at = local(item.at);
+    if (item.kind === "turret") avoid(at, at, STATION_DOCKING.gunPlatformM);
+    if (item.kind === "shield-pylon")
+      avoid(at, at, STATION_DOCKING.pylonPlatformM);
+    avoid(at, local(item.mount), STATION_DOCKING.strutHalfM);
+  }
+  for (const shiftM of candidates.sort((a, b) => Math.abs(a) - Math.abs(b))) {
+    let collarM = minOut;
+    for (const lines of solids) {
+      let need = Infinity;
+      for (const { along, out, gap } of lines) {
+        const remaining = gap - along * shiftM;
+        if (remaining <= 1e-8) {
+          need = 0;
+          break;
+        }
+        if (out > 0) need = Math.min(need, remaining / out);
+      }
+      collarM = Math.max(collarM, need);
+    }
+    if (collarM <= maxOut + 1e-8) return { shiftM, collarM };
+  }
 }
 
 function fitCollar(
@@ -372,16 +487,34 @@ function fitCollar(
     let lo = 0,
       hi = 0,
       bulge = 0;
-    for (const p of ship.hull) {
+    const points: StationPoint[] = [];
+    const project = (p: StationPoint) => {
       const q = rotate([p[0] - lock.hatch[0], p[1] - lock.hatch[1]], heading);
-      lo = Math.min(lo, dot(q, f.along));
-      hi = Math.max(hi, dot(q, f.along));
-      bulge = Math.max(bulge, -dot(q, f.out));
+      const along = dot(q, f.along),
+        out = dot(q, f.out);
+      points.push([along, out]);
+      bulge = Math.max(bulge, -out);
+      return along;
+    };
+    // Slots are allocated by hull length. Projections beyond the stern still
+    // have to clear the wall and everything standing off it.
+    for (const p of ship.hull) {
+      const along = project(p);
+      lo = Math.min(lo, along);
+      hi = Math.max(hi, along);
     }
-    if (hi - lo > 2 * half) continue;
-    const shiftM = Math.max(-half - lo, Math.min(half - hi, 0));
-    const collarM = Math.max(D.collarMinM, bulge + D.wallClearanceM);
-    if (Math.abs(shiftM) > D.collarShiftM || collarM > D.collarMaxM) continue;
+    for (const p of ship.outside ?? []) project(p);
+    const clear = clearApproach(
+      plan,
+      f,
+      points,
+      Math.max(-D.collarShiftM, -half - lo),
+      Math.min(D.collarShiftM, half - hi),
+      Math.max(D.collarMinM, bulge + D.wallClearanceM),
+      D.collarMaxM,
+    );
+    if (!clear) continue;
+    const { shiftM, collarM } = clear;
     if (best && Math.abs(best.shiftM) <= Math.abs(shiftM)) continue;
     const door = from(f, shiftM, collarM);
     const hatch = rotate(lock.hatch, heading);

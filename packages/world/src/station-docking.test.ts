@@ -60,7 +60,7 @@ import {
   fitBerth,
   shipBerths,
 } from "@sidereal/sim/station-docking";
-import { FED_WREN_PIN } from "./prefab-ship-pins";
+import { FED_WREN_PIN, SHIP_PLAN_PINS } from "./prefab-ship-pins";
 import { FEDERATION_FLEET_PINS } from "./faction-fleet-pins";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import {
@@ -71,6 +71,7 @@ import {
 } from "./ship-logic";
 import { CREW_WARDROBE, EVA_SUIT_SET } from "@sidereal/content/crew-wardrobe";
 import { ATTACKER_BERTH_TEXT } from "@sidereal/sim/station-defence";
+import { reseatInBerth } from "./ship-berth-seat";
 import { isShipClamped, shipDockingProfile } from "./station-berths";
 import {
   cancelStationBerth,
@@ -146,6 +147,19 @@ const LARGE = {
     prefabConstructionDocument(
       PREFAB_SHIPS.find((ship) => ship.id === kestrel.prefabId)!,
       prefabComponentCatalogFor(kestrel.catalogRevision),
+    ),
+  ),
+};
+const bastion = SHIP_PLAN_PINS.find(
+  (p) => p.prefabId === "fed.l.bastion-plan",
+)!;
+const BASTION = {
+  pin: bastion,
+  revision: 4n,
+  documentJson: JSON.stringify(
+    prefabConstructionDocument(
+      prefabById(bastion.prefabId)!,
+      prefabComponentCatalogFor(bastion.catalogRevision),
     ),
   ),
 };
@@ -480,6 +494,49 @@ describe("station berths", () => {
   let f: Fixture;
   beforeEach(() => {
     f = fixture();
+  });
+
+  it("rechecks the Bastion's L1 reservation before the clamps commit the pose (#2990)", () => {
+    const who = f.install(1, poseAt("L1", 5, BASTION), BASTION);
+    f.ask(who, "L1");
+    const { toX, toY, shiftM, collarM } = f.claim(who);
+    expect(shiftM).toBeGreaterThan(0);
+    // A saved reservation made by the old hull-only fitter.
+    f.db.stationBerthClaim.shipId.update({
+      ...f.claim(who),
+      toX: 236,
+      toY: 125,
+      shiftM: 0,
+      collarM: 6,
+    });
+    f.run(20);
+    expect(f.claim(who)).toMatchObject({
+      phase: "docked",
+      toX,
+      toY,
+      shiftM,
+      collarM,
+      collarOut: true,
+      doorOpened: true,
+    });
+    expect(f.at(who).x).toBeCloseTo(toX, 5);
+    expect(f.at(who).y).toBeCloseTo(toY, 5);
+  });
+
+  it("reseats the ship and collar for a change of engines alone", () => {
+    const who = dock(f, 1, "L1", BASTION);
+    const { doc, catalog } = shipPrefabBinding(f.db, who.shipId)!;
+    const stripped = {
+      ...doc,
+      mounts: doc.mounts.filter(
+        (m) => m.attach !== "face" || m.normal !== "aft",
+      ),
+    };
+    const original = f.claim(who);
+    reseatInBerth(f.context(who.owner), who.shipId, doc, stripped, catalog);
+    const next = f.claim(who);
+    expect(next.collarM).toBeLessThan(original.collarM);
+    expect(f.at(who).x).toBeCloseTo(next.toX, 5);
   });
 
   it("docks a ship however many are parked at the station", () => {

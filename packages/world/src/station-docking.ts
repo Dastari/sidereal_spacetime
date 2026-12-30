@@ -846,7 +846,15 @@ function stepClaim(
         fromVy: ship.vy,
         fromHeading: ship.heading,
         fromOmega: ship.omega,
-        moveSeconds: clampMove(ship, target).seconds,
+        // A reservation may predate a change to the ship or the berth fit.
+        // Clamp to the pose we just validated, with the matching bridge.
+        entryId: fit.entryId,
+        toX: fit.pose.x,
+        toY: fit.pose.y,
+        toHeading: fit.pose.heading,
+        collarM: fit.collarM,
+        shiftM: fit.shiftM,
+        moveSeconds: clampMove(ship, fit.pose).seconds,
       });
       return;
     }
