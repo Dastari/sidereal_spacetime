@@ -1,4 +1,5 @@
 import { openGaps } from "./surface-damage-tables";
+import { headMarkOf, headMatches } from "./construction-instance-head";
 import { withWindowSills } from "@sidereal/sim/surface-damage";
 import { inSomeonesArms } from "./cargo-in-beam";
 import { deckGeometryCache } from "./deck-geometry-cache";
@@ -213,26 +214,49 @@ function safePrefabJumpBinding(
 }
 const originCache = deckGeometryCache<{
   source: string;
+  revision?: bigint;
+  blueprintId?: string;
+  blueprintSha256?: string;
+  partsMark?: bigint;
   origin?: readonly [number, number];
 }>((row) => row.source.length);
 /** Prefab origin of an instance's stored plan, or undefined. The plan is a large text that changes
  * only at a refit, and walking asks for it at every step, so it is read once per text. */
 export function instancePrefabOrigin(instance: {
   id: string;
+  revision?: bigint;
   documentJson: string;
+  blueprintId?: string;
+  blueprintSha256?: string;
 }) {
   let cached = originCache.get(instance.id);
-  if (cached?.source !== instance.documentJson) {
+  const headMatched =
+    !!cached &&
+    instance.revision !== undefined &&
+    cached.revision === instance.revision &&
+    headMatches(cached, instance);
+  const sourceMatched =
+    !headMatched && !!cached && cached.source === instance.documentJson;
+  if (sourceMatched) cached!.partsMark = headMarkOf(instance);
+  if (!headMatched && !sourceMatched) {
+    const source = instance.documentJson;
     let origin: readonly [number, number] | undefined;
     try {
-      origin = safePrefabOrigin(JSON.parse(instance.documentJson));
+      origin = safePrefabOrigin(JSON.parse(source));
     } catch {
       origin = undefined;
     }
-    cached = { source: instance.documentJson, origin };
+    cached = {
+      source,
+      revision: instance.revision,
+      blueprintId: instance.blueprintId,
+      blueprintSha256: instance.blueprintSha256,
+      partsMark: headMarkOf(instance),
+      origin,
+    };
     originCache.set(instance.id, cached);
   }
-  return cached.origin;
+  return cached!.origin;
 }
 
 export function shipCargoContainerCollision(

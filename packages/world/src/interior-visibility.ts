@@ -1,4 +1,5 @@
 import { openGaps } from "./surface-damage-tables";
+import { headMarkOf, headMatches } from "./construction-instance-head";
 import { deckGeometryCache } from "./deck-geometry-cache";
 import { activeCharacterFor } from "./active-character";
 /**
@@ -25,7 +26,11 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
-import { initialLogicStates, readLogicState } from "@sidereal/sim/ship-logic";
+import {
+  initialLogicStates,
+  readLogicState,
+  type LogicDeviceState,
+} from "@sidereal/sim/ship-logic";
 import {
   shipLogicModel,
   type ShipLogicModel,
@@ -53,6 +58,7 @@ interface InstanceLike {
   readonly revision: bigint;
   readonly documentJson: string;
   readonly idMapJson?: string;
+  readonly blueprintId?: string;
   readonly blueprintSha256?: string;
 }
 
@@ -71,10 +77,14 @@ interface ActorLike {
 interface CompiledDeckVisibilityEntry {
   readonly documentJson: string;
   readonly idMapJson: string;
+  readonly blueprintId?: string;
+  readonly blueprintSha256?: string;
+  partsMark?: bigint;
   readonly broken: readonly string[];
   readonly deckIndex: number;
   readonly graph: DeckVisibilityGraph | null;
   readonly logic: ShipLogicModel | null;
+  readonly initialLogic: ReadonlyMap<string, LogicDeviceState> | null;
   readonly roomSourceToInstance: ReadonlyMap<string, string>;
   readonly doorInstanceToAliases: ReadonlyMap<string, readonly string[]>;
   readonly doorSourceToInstance: ReadonlyMap<string, string>;
@@ -85,6 +95,9 @@ interface CompiledDeckVisibilityEntry {
     readonly x: number;
     readonly y: number;
   }[];
+  readonly prefabDoorIds: ReadonlySet<string>;
+  readonly ownerFullRooms: ReadonlySet<string>;
+  readonly ownerFullPortals: ReadonlySet<string>;
 }
 
 const MAX_DOOR_SCAN = 512;
@@ -147,21 +160,30 @@ function parseIdMapJson(idMapJson: string): ParsedIdMappings {
 function compileEntryForDeck(
   instance: Pick<
     InstanceLike,
-    "id" | "revision" | "documentJson" | "idMapJson"
+    | "id"
+    | "revision"
+    | "documentJson"
+    | "idMapJson"
+    | "blueprintId"
+    | "blueprintSha256"
   >,
   deck: DeckLike,
   broken: readonly string[] = [],
 ): CompiledDeckVisibilityEntry {
-  const idMapJson = instance.idMapJson ?? "";
   const cacheKey =
     `${instance.id}:${instance.revision}:${deck.id}` +
     (broken.length ? JSON.stringify(broken) : "");
   const cached = visibilityGraphCache.get(cacheKey);
+  if (cached && headMatches(cached, instance)) {
+    return cached;
+  }
+  const idMapJson = instance.idMapJson ?? "";
   if (
     cached &&
     cached.documentJson === instance.documentJson &&
     cached.idMapJson === idMapJson
   ) {
+    cached.partsMark = headMarkOf(instance);
     return cached;
   }
 
@@ -347,15 +369,22 @@ function compileEntryForDeck(
   const entry: CompiledDeckVisibilityEntry = {
     documentJson: instance.documentJson,
     idMapJson,
+    blueprintId: instance.blueprintId,
+    blueprintSha256: instance.blueprintSha256,
+    partsMark: headMarkOf(instance),
     deckIndex,
     broken,
     graph,
     logic,
+    initialLogic: logic ? initialLogicStates(logic.graph) : null,
     roomSourceToInstance,
     doorInstanceToAliases,
     doorSourceToInstance,
     knownPortalIds,
     prefabDoors,
+    prefabDoorIds: new Set(prefabDoors.map((d) => d.id)),
+    ownerFullRooms: new Set(graph?.rooms.map((r) => r.roomId) ?? []),
+    ownerFullPortals: new Set(graph?.portals.map((p) => p.id) ?? []),
   };
   visibilityGraphCache.set(cacheKey, entry);
   return entry;
@@ -368,7 +397,12 @@ function compileEntryForDeck(
 export function deckVisibilityGraphFor(
   instance: Pick<
     InstanceLike,
-    "id" | "revision" | "documentJson" | "idMapJson"
+    | "id"
+    | "revision"
+    | "documentJson"
+    | "idMapJson"
+    | "blueprintId"
+    | "blueprintSha256"
   >,
   deck: DeckLike,
 ): DeckVisibilityGraph | null {
@@ -403,7 +437,7 @@ function openDoorsOf(
   deck: DeckLike,
   /** The automatic doors this body holds open. */
   bodyId: string,
-  own: () => readonly string[],
+  own: () => Iterable<string>,
 ): Set<string> {
   const openDoorIds = new Set<string>();
   for (const id of entry.broken) openDoorIds.add("pane:" + id);
@@ -424,7 +458,7 @@ function openDoorsOf(
   // Prefab ship-logic interior doors (e.g. Wren's airlock inner door `d-hold`) feed
   // visibility when not explicitly overridden by a `constructionDoor` row.
   if (entry.deckIndex === 0 && entry.logic && db.shipLogicState?.key) {
-    const initial = initialLogicStates(entry.logic.graph);
+    const initial = entry.initialLogic!;
     for (const door of entry.logic.doors) {
       if (door.exterior) continue;
       const overridden =
@@ -448,13 +482,15 @@ function openDoorsOf(
 
   // Every other prefab door has no state of its own. Its leaves slide open for whoever stands
   // near, so the same bodies open the view. Rows are read only when such a door exists.
-  const automatic = new Set(
-    entry.prefabDoors.map((d) => d.id).filter((id) => !explicitDoors.has(id)),
-  );
-  if (automatic.size) {
+  const hasAutomatic =
+    entry.prefabDoors.length > 0 &&
+    (explicitDoors.size === 0 ||
+      entry.prefabDoors.some((d) => !explicitDoors.has(d.id)));
+  if (hasAutomatic) {
     const hold = (ids: Iterable<string>) => {
       for (const id of ids)
-        if (automatic.has(id)) addIdWithVariants(openDoorIds, id, entry);
+        if (entry.prefabDoorIds.has(id) && !explicitDoors.has(id))
+          addIdWithVariants(openDoorIds, id, entry);
     };
     hold(own());
     if (db.constructionLocation?.by_instance && db.character?.id) {
@@ -497,7 +533,9 @@ const planOf = (instance: InstanceLike) =>
 const OWNER_KEY = "owner";
 const openDoorsKey = (ids: ReadonlySet<string>) => [...ids].sort().join("|");
 const jsonIds = (ids: Iterable<string>) => JSON.stringify([...ids].sort());
-const readIds = (json: string) => new Set<string>(JSON.parse(json) as string[]);
+const EMPTY_IDS: ReadonlySet<string> = new Set();
+const readIds = (json: string): ReadonlySet<string> =>
+  json === "[]" ? EMPTY_IDS : new Set<string>(JSON.parse(json) as string[]);
 
 /** What `character_sight` should say about a body. Undefined where rooms mean nothing. */
 export function sightOf(
@@ -566,13 +604,17 @@ function rememberedVisibility(
 ): InteriorVisibilityResult {
   const visibleRoomIds = readIds(row.visibleRoomsJson),
     visiblePortalIds = readIds(row.visiblePortalsJson);
-  const aliases = new Set(
-    graph.portals.flatMap((p) =>
-      p.sourceId !== undefined && visiblePortalIds.has(p.id)
-        ? [p.sourceId]
-        : [],
-    ),
-  );
+  let aliases: Set<string> | undefined;
+  const portalAliases = () => {
+    if (!aliases) {
+      aliases = new Set<string>();
+      for (const p of graph.portals) {
+        if (p.sourceId !== undefined && visiblePortalIds.has(p.id))
+          aliases.add(p.sourceId);
+      }
+    }
+    return aliases;
+  };
   return {
     mode: "visitor_scoped",
     observerRoomIds: readIds(row.observerJson),
@@ -580,7 +622,7 @@ function rememberedVisibility(
     visiblePortalIds,
     isRoomVisible: (roomId) => visibleRoomIds.has(roomId),
     isPortalVisible: (portalId) =>
-      visiblePortalIds.has(portalId) || aliases.has(portalId),
+      visiblePortalIds.has(portalId) || portalAliases().has(portalId),
     isPointVisible(x, y) {
       if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
       const rooms = roomIdsAtPoint(graph, x, y);
@@ -633,12 +675,13 @@ export function resolveInteriorVisibility(
   if (mode === "owner_full") {
     if (row)
       return {
-        ...computeInteriorVisibility(graph, {
-          observerX: NaN,
-          observerY: NaN,
-          mode,
-        }),
+        mode,
         observerRoomIds: readIds(row.observerJson),
+        visibleRoomIds: entry.ownerFullRooms,
+        visiblePortalIds: entry.ownerFullPortals,
+        isPointVisible: () => true,
+        isRoomVisible: () => true,
+        isPortalVisible: () => true,
       };
     return computeInteriorVisibility(graph, {
       observerX: actor.localX,
@@ -655,7 +698,7 @@ export function resolveInteriorVisibility(
     actor.id,
     () =>
       row
-        ? [...readIds(row.nearDoorsJson)]
+        ? readIds(row.nearDoorsJson)
         : nearDoors(entry, actor.localX, actor.localY),
   );
   const exact = () =>
@@ -680,11 +723,16 @@ export function isBodyVisible(
   deck: DeckLike,
 ): boolean {
   if (visibility.mode === "owner_full") return true;
-  const row = sightRow(ctx.db, body.id, instance, deck),
-    rooms = row ? [...readIds(row.roomsJson)] : [];
-  return rooms.length
-    ? rooms.some((roomId) => visibility.isRoomVisible(roomId))
-    : visibility.isPointVisible(body.localX, body.localY);
+  const row = sightRow(ctx.db, body.id, instance, deck);
+  if (row) {
+    const rooms = readIds(row.roomsJson);
+    if (rooms.size > 0) {
+      for (const roomId of rooms)
+        if (visibility.isRoomVisible(roomId)) return true;
+      return false;
+    }
+  }
+  return visibility.isPointVisible(body.localX, body.localY);
 }
 
 /** Check whether a room/compartment identifier (instance ID, `room-*`, or bare prefab room ID) is visible. */

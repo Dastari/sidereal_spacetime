@@ -76,11 +76,18 @@ export function visibleCrewPresentation(ctx: Context) {
   const visible = bodiesToTell(ctx, "looks");
   if (!visible) return [];
   const defs = itemDefinitions(ctx);
+  const occupants = new Map<string, string | null>();
+  const occupantOf = (shipId: string) => {
+    if (occupants.has(shipId)) return occupants.get(shipId) ?? null;
+    const found = ctx.db.station.shipId.find(shipId)?.occupantId ?? null;
+    occupants.set(shipId, found);
+    return found;
+  };
   return visible.bodies
     .filter(({ body }) => body.id !== visible.actor.id)
     .map(({ body, location }) => ({
       deckId: location.deckId,
-      ...lookOf(ctx, body, defs, location.deckId),
+      ...lookOf(ctx, body, defs, location.deckId, occupantOf),
     }));
 }
 /** For the lists of a crew: somebody on a station has a finished row (crew-looks.ts). Whoever asks has
@@ -90,10 +97,13 @@ export function lookOf(
   body: { id: string; shipId: string },
   defs: ReturnType<typeof itemDefinitions>,
   deckId: string,
+  occupantOf?: (shipId: string) => string | null,
 ) {
   const row = ctx.db.crewLook?.characterId.find(body.id);
   const cached = row?.shipId === body.shipId;
-  const look = cached ? row : bodyPresentation(ctx, body, defs);
+  const look = cached
+    ? row
+    : bodyPresentation(ctx, body, defs, undefined, occupantOf);
   if (!look.shotSequence) return look;
   // An impact has no deck of its own. Its matching action is refreshed with the look.
   const action = cached
@@ -112,33 +122,64 @@ export function bodyPresentation(
   defs: ReturnType<typeof itemDefinitions>,
   /** What they look like and wear, when somebody knows it. */
   dressed?: { appearanceJson: string; equipmentJson: string },
+  occupantOf?: (shipId: string) => string | null,
 ) {
   const vitals = ctx.db.characterVitals.characterId.find(body.id),
     dead = vitals?.state === "dead" || vitals?.state === "downed";
   const seated =
     !!ctx.db.couchSeat.characterId.find(body.id) ||
     !!ctx.db.constructionPilotSeat.characterId.find(body.id) ||
-    ctx.db.station.shipId.find(body.shipId)?.occupantId === body.id;
+    (occupantOf
+      ? occupantOf(body.shipId)
+      : ctx.db.station.shipId.find(body.shipId)?.occupantId) === body.id;
   const aim = ctx.db.combatAim.characterId.find(body.id),
     aimActive = !!aim?.active && !dead && !seated;
   const shot = ctx.db.combatImpact.characterId.find(body.id),
     // An impact recorded aboard another ship is not in this deck's frame.
     sameShip = !!shot && shot.shipId === body.shipId;
-  const wears = () => {
-    const worn = visibleEquipment(
-      ctx.db.inventoryItem.by_character.filter(body.id),
-      defs.find,
-      ctx.db,
-    );
-    return JSON.stringify(
-      wearsRescueSuit(ctx, body.id) ? inRescueSuit(worn) : worn,
-    );
-  };
+  let appearanceJson: string;
+  let equipmentJson: string;
+  if (dressed) {
+    appearanceJson = dressed.appearanceJson;
+    equipmentJson = dressed.equipmentJson;
+  } else {
+    const rescue = wearsRescueSuit(ctx, body.id);
+    const suit = ctx.db.evaSuit?.characterId.find(body.id);
+    const lampWorn: { helmet?: string; hand?: string } = {};
+    const out: Record<string, string> = {};
+    for (const item of ctx.db.inventoryItem.by_character.filter(body.id)) {
+      if (!item.equipmentSlot) continue;
+      if (item.equipmentSlot === "helmet" || item.equipmentSlot === "hand")
+        lampWorn[item.equipmentSlot] = item.definitionId;
+      const definition = defs.find(item);
+      if (definition?.equipSlot === item.equipmentSlot) {
+        out[item.equipmentSlot] = definition.id;
+        const look = item.equipmentSlot === "hand" && itemLookKey(ctx.db, item);
+        if (look) out[HAND_LOOK] = look;
+      }
+    }
+    equipmentJson = JSON.stringify(rescue ? inRescueSuit(out) : out);
+    const lamp =
+      !!suit?.lamp &&
+      bodyLamps(rescue ? inRescueSuit(lampWorn) : lampWorn).length > 0;
+    const cosmetics =
+      ctx.db.characterAppearance.characterId.find(body.id)?.appearanceJson ??
+      "{}";
+    const visorOpen = suit?.helmetSealed === false && !rescue;
+    appearanceJson =
+      !visorOpen && !lamp
+        ? cosmetics
+        : JSON.stringify({
+            ...JSON.parse(cosmetics),
+            ...(visorOpen && { visorOpen }),
+            ...(lamp && { lamp }),
+          });
+  }
   return {
     characterId: body.id,
     shipId: body.shipId,
-    appearanceJson: dressed?.appearanceJson ?? visibleAppearance(ctx, body.id),
-    equipmentJson: dressed?.equipmentJson ?? wears(),
+    appearanceJson,
+    equipmentJson,
     dead,
     seated,
     aimActive,

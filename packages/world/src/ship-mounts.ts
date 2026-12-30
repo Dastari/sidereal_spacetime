@@ -131,8 +131,9 @@ export function ownShipMountSlots(ctx: ReadContext) {
     return [];
   const rows = [];
   for (const shipId of readableMountShipIds(ctx)) {
-    const guest = guestSight(ctx, shipId);
+    let guest: ReturnType<typeof guestSight> | null = null;
     for (const slot of ctx.db.shipMountSlot.by_ship.filter(shipId)) {
+      if (guest === null) guest = guestSight(ctx, shipId);
       if (guest && !guest.mount(`mount:${slot.mountId}`)) continue;
       rows.push({
         key: slot.key,

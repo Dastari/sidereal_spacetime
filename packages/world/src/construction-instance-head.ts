@@ -46,15 +46,16 @@ export function insertInstance(ctx: { db: object }, row: Instance) {
   return saved;
 }
 /** The one way to change it. Guarantees `revision` advances whenever `documentJson`
- * changes without a new `blueprintSha256`, so view caches keyed by `(id, revision)`
- * and `(blueprintId, blueprintSha256)` never serve a stale document. */
+ * or `idMapJson` changes without a new `blueprintSha256`, so view caches keyed by
+ * `(id, revision)` and `(blueprintId, blueprintSha256)` never serve a stale document. */
 export function saveInstance(ctx: { db: object }, row: Instance) {
   noteShipParts(ctx.db, row.id);
   const db = ctx.db as HeadDb;
   const prev = db.constructionInstance.id.find(row.id);
   const next =
     prev &&
-    prev.documentJson !== row.documentJson &&
+    (prev.documentJson !== row.documentJson ||
+      prev.idMapJson !== row.idMapJson) &&
     prev.revision === row.revision &&
     prev.blueprintSha256 === row.blueprintSha256
       ? { ...row, revision: row.revision + 1n }
@@ -72,11 +73,47 @@ export function fillInstanceHeads(db: HeadDb) {
   for (const row of db.constructionInstance.iter()) syncHead(db, row);
 }
 
+const HEADED_INSTANCE = Symbol("headedInstance");
+const HEADED_MARK = Symbol("headedInstanceMark");
+/** True when `row` is a view-scoped `constructionInstanceHead` proxy whose
+ * `(revision, blueprintId, blueprintSha256)` is kept in lockstep by `saveInstance`. */
+export function isHeadedInstance(row: object | null | undefined): boolean {
+  return !!row && HEADED_INSTANCE in row;
+}
+/** Current `parts|<id>` viewMark for a headed view instance (subscribes the view to
+ * both reducer writes and `checkShipParts`'s 1-second manual-SQL edit detector). */
+export function headMarkOf(row: object | null | undefined): bigint | undefined {
+  if (!row || !(HEADED_MARK in row)) return undefined;
+  return (row as { [HEADED_MARK]: () => bigint | undefined })[HEADED_MARK]();
+}
+/** Warm cache match for headed view instances without decoding `documentJson`/`idMapJson` across the ABI. */
+export function headMatches(
+  cached:
+    | { blueprintId?: string; blueprintSha256?: string; partsMark?: bigint }
+    | undefined,
+  instance: { blueprintId?: string; blueprintSha256?: string },
+): boolean {
+  if (!cached || !isHeadedInstance(instance) || !instance.blueprintSha256)
+    return false;
+  const mark = headMarkOf(instance);
+  return (
+    mark !== undefined &&
+    cached.partsMark === mark &&
+    cached.blueprintId === instance.blueprintId &&
+    cached.blueprintSha256 === instance.blueprintSha256
+  );
+}
+
 /** The whole row, whose plan is read only when somebody asks for it. */
 function headedInstance(db: HeadDb, head: Head): Instance {
   let row: Instance | null | undefined;
   const exact = () => (row ??= shipPlan(db, head.id));
   return Object.defineProperties({ ...head } as Instance, {
+    [HEADED_INSTANCE]: { value: true },
+    [HEADED_MARK]: {
+      value: () =>
+        (db as Partial<Db>).viewMark?.id.find("parts|" + head.id)?.mark,
+    },
     // Enumerable on purpose: a view that copies the row gets a true copy.
     documentJson: {
       enumerable: true,

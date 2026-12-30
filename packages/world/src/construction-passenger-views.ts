@@ -353,7 +353,7 @@ const support = createConstructionStandingSupport();
  * locations, so other decks' moving character rows do not invalidate this deck's crew.
  * Shared by every crew projection so they can never disagree about who is visible.
  */
-export function visibleInteriorBodies(ctx: Context) {
+export function visibleInteriorBodies(ctx: Context, needSupport = true) {
   const a = currentActor(ctx),
     onStation = a && visibleStationBodies(ctx, a);
   if (onStation) return onStation;
@@ -374,6 +374,7 @@ export function visibleInteriorBodies(ctx: Context) {
   const visibility = instance.owner.isEqual(ctx.sender)
     ? undefined
     : resolveInteriorVisibility(ctx, a, instance, deck);
+  const deckElevationValid = Number.isFinite(deck.elevation);
   const bodies = [];
   for (const location of ctx.db.constructionLocation.by_instance.filter(
     instance.id,
@@ -388,6 +389,14 @@ export function visibleInteriorBodies(ctx: Context) {
       !isBodyVisible(ctx, visibility, body, instance, deck)
     )
       continue;
+    if (!needSupport && !location.gantryVisit) {
+      const placed =
+        (body as { placed?: boolean }).placed ??
+        (Number.isFinite(body.localX) && Number.isFinite(body.localY));
+      if (!placed || !deckElevationValid) continue;
+      bodies.push({ body, location, standingElevationM: 0 });
+      continue;
+    }
     try {
       const standingElevationM = support({
         actor: supportedBody(body, location.gantryVisit),
@@ -427,8 +436,8 @@ function visibleStationBodies(
 /** The bodies of `visibleInteriorBodies` and, from space, the people behind the
  * open glass of a station nearby. Those belong to another place: their `shipId`
  * is the station. For drawing people only, never for reach, aim or items. */
-export function visibleBodiesToDraw(ctx: Context) {
-  const inside = visibleInteriorBodies(ctx),
+export function visibleBodiesToDraw(ctx: Context, needSupport = true) {
+  const inside = visibleInteriorBodies(ctx, needSupport),
     actor = inside?.actor ?? currentActor(ctx);
   if (!actor) return undefined;
   const outside = stationPeopleSeenFromSpace(ctx);
@@ -521,8 +530,8 @@ export function bodiesToTell(
   const outlook = stationOutlook(ctx, true);
   if (!outlook)
     return what === "looks"
-      ? visibleBodiesToDraw(ctx)
-      : visibleInteriorBodies(ctx);
+      ? visibleBodiesToDraw(ctx, false)
+      : visibleInteriorBodies(ctx, false);
   const { actor, place } = outlook,
     { stationId } = place;
   const bodies: {

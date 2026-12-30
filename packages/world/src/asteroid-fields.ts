@@ -46,7 +46,8 @@ import {
   sightPastGiants,
   type GiantReadDb,
 } from "./giant-asteroids";
-import { placedCellOf } from "./ship-place";
+import { placedCellOf, remembers } from "./ship-place";
+import { markNow } from "./view-marks";
 import {
   cutRockPiece,
   findRockPiece,
@@ -160,6 +161,7 @@ const reachesPlane = ({ field, bounds }: CompiledFieldEntry) =>
   (bounds.minH <= ROCK_BANDS.hullM && bounds.maxH >= -ROCK_BANDS.hullM);
 
 interface CompiledSystemFields {
+  mark?: bigint;
   readonly tuning: string;
   readonly revision: bigint;
   readonly documentJson: string;
@@ -230,14 +232,26 @@ function readFields(
   db: FieldReadDb,
   systemId: string,
 ): CompiledSystemFields | undefined {
+  const cached = FIELD_CACHE.get(systemId),
+    clear = keepClear(db, systemId),
+    tuning = fieldTuning();
+  const mark = remembers(db)
+    ? markNow(db, "system-scape|" + systemId)
+    : undefined;
+  if (
+    cached &&
+    mark !== undefined &&
+    cached.mark === mark &&
+    cached.tuning === tuning &&
+    cached.clear.key === clear.key
+  ) {
+    return cached;
+  }
   const row = db.systemMapDefinition?.id.find(systemId);
   if (!row) {
     FIELD_CACHE.delete(systemId);
     return undefined;
   }
-  const cached = FIELD_CACHE.get(systemId),
-    clear = keepClear(db, systemId),
-    tuning = fieldTuning();
   if (
     cached &&
     cached.tuning === tuning &&
@@ -245,6 +259,7 @@ function readFields(
     cached.documentJson === row.documentJson &&
     cached.clear.key === clear.key
   ) {
+    if (mark !== undefined) cached.mark = mark;
     return cached;
   }
   let doc: SystemMapDocument;
@@ -295,6 +310,7 @@ function readFields(
   }
   let ambience: ReturnType<typeof prepareFogDensity> | undefined;
   const compiled: CompiledSystemFields = {
+    mark,
     legacy,
     fogAt(p) {
       ambience ??= prepareFogDensity(spaceRegion(doc));
