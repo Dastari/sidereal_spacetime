@@ -649,6 +649,8 @@ export type SceneState = {
   /** Launchers that are not full. */
   loadedTubes?: readonly LoadedTubes[];
   shieldImpacts?: readonly ShieldImpactEvent[];
+  /** The field of the own ship stands: what streams past goes round it. */
+  shieldUp?: boolean;
   /** Lightning that goes for ships in view (`visible_ship_lightning`). */
   shipLightning?: readonly ShipStrike[];
   /** Sensor pings that run now (`visible_sensor_pings`), and the ships that are marked as enemies. */
@@ -1353,8 +1355,12 @@ async function buildWorld(
       { area } = environment as {
         area?: { ambience: { effects: readonly ScreenEffect[] } };
       },
-      place = area?.ambience.effects ?? [];
-    return place.length ? [...own, ...place] : own;
+      place = area?.ambience.effects ?? [],
+      dose = environment.radiation?.dose;
+    if (!dose) return place.length ? [...own, ...place] : own;
+    // The sensors of the ship take it as it is; walls keep most of it out, a visor hardly anything.
+    const strength = dose * (state.eva ? 1.3 : state.interior ? 0.36 : 1);
+    return [...own, ...place, { name: "radiation" as const, strength }];
   };
   /** Set with the first picture. */
   const quietBuild = createQuietBuild(scene),
@@ -4746,6 +4752,7 @@ async function buildWorld(
           : beyondNow(),
       quiet: performance.now() >= quietAt,
       heading: displayed.heading,
+      shield: state.shieldUp,
       x: displayed.x,
       y: displayed.y,
       vx: (state.vx ?? 0) + (stretched?.dust.x ?? 0),
@@ -5017,6 +5024,7 @@ async function buildWorld(
         storm: renderQuality.effects
           ? stormInterference(area, displayed)
           : undefined,
+        rays: environment.radiation,
         amount: state.screenEffectAmount,
         atOnce: state.screenEffectsAtOnce,
         calm: state.reducedFlash || state.reducedMotion,
