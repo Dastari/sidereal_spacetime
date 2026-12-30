@@ -12,6 +12,10 @@ on:
         type: choice
         options: [all, traffic, port, routes, fights, atrium, door, space, mixed, hall, battle]
         default: all
+      heartbeat:
+        description: Use the game input transmitter for port and routes, including overlapping heartbeats
+        type: boolean
+        default: false
       helm:
         description: Count helm input age and consumption in the throwaway server
         type: boolean
@@ -33,7 +37,7 @@ on:
         type: boolean
         default: false
 concurrency:
-  group: crowd-${{ inputs.helm }}-${{ github.ref }}-${{ inputs.scene }}-${{ inputs.shared }}-${{ inputs.phases }}-${{ inputs.paths }}-${{ inputs.base }}
+  group: crowd-${{ inputs.heartbeat }}-${{ inputs.helm }}-${{ github.ref }}-${{ inputs.scene }}-${{ inputs.shared }}-${{ inputs.phases }}-${{ inputs.paths }}-${{ inputs.base }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -60,6 +64,7 @@ jobs:
         env:
           PLAYERS: ${{ matrix.players || (matrix.scene == 'hall' && 20 || 12) }}
           SCENE: ${{ matrix.scene }}
+          CROWD_HEARTBEAT: ${{ inputs.heartbeat }}
           CROWD_HELM: ${{ inputs.helm }}
           CROWD_PHASES: ${{ inputs.phases }}
           CROWD_PATHS: ${{ inputs.paths }}

@@ -1,4 +1,9 @@
 /** One measured minute after admission. Aggregate results only. */
+import {
+  createIntentTransmitter,
+  type MovementIntent,
+} from "../apps/client/src/intent-transmitter";
+import { movementProbe } from "./crowd-input";
 import { atriumLanes, trafficPlan } from "./crowd-traffic";
 import { crewSight } from "../packages/net/src/crew-sight";
 import { shipSight } from "../packages/net/src/ship-sight";
@@ -149,6 +154,7 @@ type Player = Awaited<ReturnType<typeof connect>>;
 const throughDoor = scene === "door" ? [129, 131, 134, 135] : [];
 const battle = scene === "battle";
 const traffic = trafficPlan(scene!, n);
+const heartbeat = process.env.CROWD_HEARTBEAT === "true" && !!traffic;
 const walkers =
   traffic?.walkers ??
   (scene === "space" || battle ? 0 : scene === "mixed" ? n / 2 : n);
@@ -409,6 +415,9 @@ async function run(players: Player[], waiting = 0) {
     otherRefusals: 0,
     replies: 0,
   };
+  let maxPending = 0,
+    pendingAtCutoff = 0,
+    stalledClients = 0;
   const acceptedPilots = new Set<number>();
   const start = performance.now();
   const moving = players.map(async ({ c, actor }, i) => {
@@ -417,9 +426,9 @@ async function run(players: Player[], waiting = 0) {
       crossing = i >= n - throughDoor.length,
       mid = crossing ? 60 : actor().localY,
       reachM = crossing ? 5 : traffic ? 0.7 : 1;
-    let sent = 0,
-      accepted = false,
-      moved = false;
+    let moved = false,
+      pending = 0;
+    const response = movementProbe();
     const sample = motion.player();
     const seen = () => {
       if (done) return;
@@ -428,14 +437,12 @@ async function run(players: Player[], waiting = 0) {
         periods[i] =
           periods[i]! |
           (1 << Math.min(3, Math.floor((performance.now() - start) / 15000)));
-      if (!accepted) return;
-      const delay = performance.now() - sent;
+      const delay = response.movement(performance.now());
+      if (delay === undefined) return;
       responseMs.push(delay);
       worst = Math.max(worst, delay);
       if (pilot) helm.replies++;
       replies++;
-      sent = 0;
-      accepted = false;
     };
     if (pilot) {
       c.db.visibleShipMotion.onDelete((_ctx, row) => {
@@ -454,42 +461,70 @@ async function run(players: Player[], waiting = 0) {
         }
       });
     await sleep(i % 100);
-    let sign = 1;
-    while (!done) {
-      if (Math.abs(actor().localY - mid) > reachM)
-        sign = actor().localY > mid ? -1 : 1;
-      const now = performance.now();
-      if (!sent) sent = now;
+    const send = async (intent: MovementIntent) => {
+      if (done) return;
+      const settle = response.sent(performance.now());
+      maxPending = Math.max(maxPending, ++pending);
       if (pilot) helm.sent++;
       inputs++;
       try {
-        await c.reducers.setIntent({
-          sequence: nextSequence(c),
-          // In a fight to and fro, so that the ring keeps its shape.
-          throttle: battle ? sway() : pilot ? 0.45 : 0,
-          turn: pilot && !battle ? 0.2 : 0,
-          dx: 0,
-          dy: pilot ? 0 : sign * 0.65,
-          sprint: false,
-        });
-        // Only count a changed position after a reducer reply. One outstanding
-        // probe per player, never reset its clock on a heartbeat.
+        await c.reducers.setIntent({ ...intent, sequence: nextSequence(c) });
+        if (done) return;
+        settle(true);
         if (pilot) {
           helm.accepted++;
           acceptedPilots.add(i);
         }
-        if (sent) accepted = true;
       } catch (error) {
-        if (!accepted) sent = 0;
+        if (done) return;
+        settle(false);
         if (String(error).includes("power state is stale")) {
           stalePower++;
           if (pilot) helm.stalePower++;
         } else if (pilot) helm.otherRefusals++;
         refused++;
+        // Preserve the transmitter's own stale-power retry and backoff.
+        if (heartbeat) throw error;
+      } finally {
+        if (!done) pending--;
       }
-      await sleep(Math.max(0, 100 - (performance.now() - now)));
+    };
+    const transmitter = heartbeat
+      ? createIntentTransmitter<DbConnection>({
+          now: () => performance.now(),
+          send: (_, intent) => send(intent),
+          onError: () => {}, // Refusals are counted at the reducer boundary above.
+          onStalled: () => {
+            stalledClients++;
+          },
+        })
+      : undefined;
+    let sign = 1;
+    while (!done) {
+      if (Math.abs(actor().localY - mid) > reachM)
+        sign = actor().localY > mid ? -1 : 1;
+      const now = performance.now();
+      const intent = {
+        // In a fight to and fro, so that the ring keeps its shape.
+        throttle: battle ? sway() : pilot ? 0.45 : 0,
+        turn: pilot && !battle ? 0.2 : 0,
+        dx: 0,
+        dy: pilot ? 0 : sign * 0.65,
+        sprint: false,
+      };
+      if (transmitter) {
+        // App.tsx samples held controls every 50 ms. The production
+        // transmitter decides whether to send, retry or defer this offer.
+        transmitter.offer(c, intent, pilot);
+        await sleep(50);
+      } else {
+        await send(intent);
+        await sleep(Math.max(0, 100 - (performance.now() - now)));
+      }
     }
-    if (sent) oldestPending = Math.max(oldestPending, end - sent);
+    transmitter?.dispose();
+    pendingAtCutoff += pending;
+    oldestPending = Math.max(oldestPending, response.age(end));
     return moved;
   });
   await sleep(60000);
@@ -554,6 +589,10 @@ async function run(players: Player[], waiting = 0) {
     scene,
     waiting,
     ...(traffic && {
+      inputMode: heartbeat ? "client" : "serial",
+      maxPending,
+      pendingAtCutoff,
+      stalledClients,
       ports: traffic.sites.length,
       helmSent: helm.sent,
       helmAccepted: helm.accepted,
@@ -715,7 +754,8 @@ async function run(players: Player[], waiting = 0) {
   const incomplete =
     failed ||
     (traffic &&
-      (sustained !== n ||
+      (stalledClients > 0 ||
+        sustained !== n ||
         !firefights?.length ||
         firefights.reduce((sum, f) => sum + f.shooters, 0) !==
           traffic.fighters)) ||
