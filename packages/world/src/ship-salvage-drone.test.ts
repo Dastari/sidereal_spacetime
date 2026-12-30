@@ -23,6 +23,9 @@ import {
 import { FED_BASTION_PIN, SHIP_PLAN_PINS } from "./prefab-ship-pins";
 import { addCargoCrate, addGridCrate } from "./grid-storage-test-fixture";
 import { stepShipSalvageBeams } from "./ship-salvage-beam";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
+import { readConstructionFlightInput } from "./construction-flight-input";
 import { floatFreight } from "./carry-freight";
 import { placeCrate } from "./station-cargo";
 import {
@@ -61,7 +64,7 @@ function seat(
 
 test.each(["beam", "drone"])(
   "%s recovers empty and loaded hatch crates intact with cargo doors on or off",
-  { timeout: 60000 },
+  { timeout: 120000 },
   (collector) => {
     const drone = collector === "drone",
       w = createWorldTestContext(),
@@ -73,7 +76,7 @@ test.each(["beam", "drone"])(
         : SHIP_PLAN_PINS.find((p) => p.prefabId === "fed.l.bastion-plan")!,
     );
     const pilot = w.connectDevPlayer("freight-" + collector);
-    const { shipId } = w.enterPlayer(pilot, "Freight");
+    const { shipId, characterId } = w.enterPlayer(pilot, "Freight");
     const session = drone
       ? w.upgradeBastionToRepairBay(pilot, shipId, "freight-bay").session
       : pilot;
@@ -83,50 +86,81 @@ test.each(["beam", "drone"])(
       withEconomyFactors(
         { "setting:salvage-route:enabled": { price: enabled ? 2 : 1 } },
         () => {
-          // Reverse the order to try both with no crate and with an
-          // existing crate beyond the cargo door.
+          // Recover both an empty and a full crate, then a wrapped item.
           for (const firstFull of [false, true]) {
             for (const crate of [
               ...db.shipCargoContainer.by_ship.filter(shipId),
             ]) {
               for (const item of [
                 ...db.inventoryItem.by_container.filter(crate.id),
-              ])
+              ]) {
                 db.inventoryItem.id.delete(item.id);
+                db.inventoryItemMembership.itemId.delete(item.id);
+              }
               db.shipCargoContainer.id.delete(crate.id);
               db.inventoryContainerScope.containerId.delete(crate.id);
               db.inventoryContainer.id.delete(crate.id);
             }
-            for (const full of [firstFull, !firstFull]) {
-              const id = "freight-" + enabled + "-" + full;
-              addGridCrate(db, shipId, id);
-              if (full)
+            for (const full of [firstFull, !firstFull, undefined]) {
+              const wrapped = full === undefined;
+              const id =
+                "freight-" +
+                enabled +
+                "-" +
+                (wrapped ? "item" : full ? "loaded" : "empty");
+              if (wrapped) {
+                const root = db.inventoryContainer.id.find(
+                  "freight-" + enabled + "-loaded",
+                )!;
+                db.inventoryContainer.insert({
+                  ...root,
+                  id,
+                  shipId: "",
+                  characterId,
+                });
+                db.storageBinding.insert({
+                  id: characterId + ":ground:" + id,
+                  characterId,
+                  containerId: id,
+                  placementId: "ground:" + id + "-item",
+                });
+              } else addGridCrate(db, shipId, id);
+              if (full || wrapped)
                 db.inventoryItem.insert({
                   id: id + "-item",
-                  definitionId: "iron-ingot",
+                  definitionId: wrapped ? "iron-ore" : "iron-ingot",
                   containerId: id,
                   quantity: 3,
                   grade: 1,
-                  characterId: "",
+                  characterId: wrapped ? characterId : "",
                   equipmentSlot: "",
                   x: 0,
                   y: 0,
                   rotated: false,
                 });
               const before = [...db.inventoryItem.by_container.filter(id)];
+              for (const item of before)
+                db.inventoryItemMembership.insert({
+                  itemId: item.id,
+                  containerId: id,
+                  rootContainerId: id,
+                  rootCharacterId: item.characterId,
+                  revision: 1n,
+                });
               const salvageId = harness.withReducerTx(w.operatorAuth, (ctx) => {
                 const at = ctx.db.shipWorldMotion.shipId.find(shipId)!;
-                placeCrate(ctx, ctx.db.shipCargoContainer.id.find(id)!, {
-                  shipId: "",
-                  deckId: "",
-                  x: 0,
-                  y: 0,
-                  quarterTurns: 0,
-                  baseZM: 0,
-                  centre: [0, 0],
-                  access: [0, 0, 0],
-                  open: false,
-                });
+                if (!wrapped)
+                  placeCrate(ctx, ctx.db.shipCargoContainer.id.find(id)!, {
+                    shipId: "",
+                    deckId: "",
+                    x: 0,
+                    y: 0,
+                    quarterTurns: 3,
+                    baseZM: 0,
+                    centre: [0, 0],
+                    access: [0, 0, 0],
+                    open: false,
+                  });
                 floatFreight(
                   ctx,
                   {
@@ -136,7 +170,7 @@ test.each(["beam", "drone"])(
                     heading: 0,
                   } as Parameters<typeof floatFreight>[1],
                   {
-                    kind: "crate",
+                    kind: wrapped ? "item" : "crate",
                     look: "cargo-crate-small",
                     subjectId: id,
                   } as Parameters<typeof floatFreight>[2],
@@ -145,7 +179,11 @@ test.each(["beam", "drone"])(
                   (p) => p.containerId === id,
                 )!.id;
               });
-              expect(salvageId).toMatch(/^load:crate:/);
+              // Recompile the flight mass changed by taking the crate off the ship.
+              w.stepWorldTicks(1);
+              expect(salvageId).toMatch(
+                wrapped ? /^load:item:/ : /^load:crate:/,
+              );
               harness.withReducerTx(session.auth, (ctx) =>
                 (drone
                   ? worldModule.collectSalvageByDrone
@@ -162,7 +200,94 @@ test.each(["beam", "drone"])(
                 w.operatorAuth,
                 drone ? stepShipSalvageDrones : stepShipSalvageBeams,
               );
+              let finish;
+              for (
+                let i = 0;
+                enabled && i < 90 && db.salvageIntake.salvageId.find(salvageId);
+                i++
+              ) {
+                const route = db.salvageIntake.salvageId.find(salvageId)!;
+                const path = JSON.parse(route.path);
+                if (path.phase === "inside") {
+                  finish = path.points.at(-1);
+                }
+                w.stepShipPowerTicks(1, 500_000n);
+                harness.withReducerTx(w.operatorAuth, (ctx) => {
+                  stepSalvageDoors(ctx);
+                  stepShipLogic(ctx);
+                  (drone ? stepShipSalvageDrones : stepShipSalvageBeams)(ctx);
+                });
+              }
+              const receipt = latestSalvageReceipt(
+                db.shipMiningNotice.shipId.find(shipId)?.message,
+              );
+              expect(receipt).toMatchObject({
+                salvageId,
+                method: collector,
+                outcome: "success",
+              });
+              expect(db.salvageContainer.id.find(salvageId)).toBeNull();
+              expect(
+                db.salvageExpirySchedule.salvageId.find(salvageId),
+              ).toBeNull();
+              const payload = harness.withReducerTx(w.operatorAuth, (ctx) =>
+                readConstructionFlightInput(ctx, shipId).cargo.filter((c) =>
+                  c.containerId.startsWith("freight-"),
+                ),
+              );
+              const count = wrapped || full !== firstFull ? 2 : 1;
+              expect(payload).toHaveLength(count);
+              expect(payload.reduce((sum, c) => sum + c.massKg, 0)).toBeCloseTo(
+                count * cargoContainerSpec("cargo-crate-small")!.tareMassKg +
+                  (full || count === 2
+                    ? 3 * inventoryDefinition("iron-ingot").massKg
+                    : 0) +
+                  (wrapped ? 3 * inventoryDefinition("iron-ore").massKg : 0),
+              );
+              if (wrapped) {
+                const dest = receipt!.items![0].containerId;
+                expect(receipt!.landed).toBeUndefined();
+                expect(db.inventoryItem.id.find(id + "-item")).toMatchObject({
+                  characterId: "",
+                  containerId: dest,
+                  quantity: 3,
+                });
+                expect(
+                  db.inventoryItemMembership.itemId.find(id + "-item")
+                    ?.rootContainerId,
+                ).toBe(dest);
+                expect(db.storageBinding.containerId.find(id)).toBeNull();
+                expect(db.inventoryContainer.id.find(id)).toBeNull();
+                const root = db.inventoryContainer.id.find(dest)!;
+                if (
+                  enabled &&
+                  shipPrefabBinding(db, shipId)!.eva.entries.length
+                )
+                  expect(finish).toMatchObject({
+                    x: root.localX,
+                    y: root.localY,
+                    h: db.shipCargoContainer.id.find(dest)!.baseZM + 1,
+                  });
+                w.stepWorldTicks(1);
+                continue;
+              }
+              expect(receipt!.landed).toMatchObject({
+                kind: "crate",
+                containerId: id,
+                itemCount: before.length,
+              });
               expect(db.shipCargoContainer.id.find(id)?.shipId).toBe(shipId);
+              const landed = db.shipCargoContainer.id.find(id)!;
+              expect(landed.quarterTurns).toBe(3);
+              const root = db.inventoryContainer.id.find(id)!;
+              if (enabled && shipPrefabBinding(db, shipId)!.eva.entries.length)
+                expect(finish).toMatchObject({
+                  x: root.localX,
+                  y: root.localY,
+                  h: landed.baseZM,
+                });
+              if (full !== firstFull) expect(landed.baseZM).toBe(1);
+              w.stepWorldTicks(1);
               expect(db.inventoryContainer.id.find(id)?.shipId).toBe(shipId);
               expect(
                 db.inventoryContainerScope.containerId.find(id)?.instanceId,
@@ -170,16 +295,6 @@ test.each(["beam", "drone"])(
               expect([...db.inventoryItem.by_container.filter(id)]).toEqual(
                 before,
               );
-              expect(db.salvageContainer.id.find(salvageId)).toBeNull();
-              expect(
-                db.salvageExpirySchedule.salvageId.find(salvageId),
-              ).toBeNull();
-              if (full === firstFull && !drone)
-                db.shipCargoContainer.id.update({
-                  ...db.shipCargoContainer.id.find(id)!,
-                  x: 12,
-                  y: -2,
-                });
             }
           }
         },
