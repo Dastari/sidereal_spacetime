@@ -69,7 +69,33 @@ export function lockRows(
   panel: LockPanel,
   choose?: (action: string) => void,
   pending = false,
-) {
+): number {
+  // On a short, wide phone the whole bypass decision fits beside access.
+  // Keep each method together with its equipment, cost and risks.
+  if (ui.phone && area.w >= 680 && panel.actions.includes("Bypass")) {
+    const tools = (action: string) =>
+      ["Bypass", "Automatic", "Cut"].includes(action);
+    const left = panel.actions.filter((a) => !tools(a));
+    if (left.length) {
+      const w = (area.w - 24) / 2;
+      return Math.max(
+        lockRows(
+          ui,
+          { ...area, w },
+          { ...panel, actions: left },
+          choose,
+          pending,
+        ),
+        lockRows(
+          ui,
+          { ...area, x: area.x + w + 24, w },
+          { ...panel, actions: panel.actions.filter(tools) },
+          choose,
+          pending,
+        ),
+      );
+    }
+  }
   const { x, w } = area;
   const phone = !!ui.phone;
   const size = phone ? 16 : 15,
@@ -98,7 +124,10 @@ export function lockRows(
     const bypass = heading === "Bypass";
     const shared = bypass && panel.advice?.find((a) => a.action === actions[0]);
     if (shared && shared.requirement) {
-      note(shared.requirement, palette.text);
+      const [equipment, ...conditions] = shared.requirement.split("\n");
+      note(equipment, shared.enabled ? palette.green : palette.text);
+      note(conditions.join("\n"), palette.muted);
+      y += 3;
       note(shared.warning, palette.gold);
       y += 5;
     }
@@ -106,8 +135,11 @@ export function lockRows(
       const advice = panel.advice?.find((a) => a.action === action);
       const enabled = advice?.enabled ?? true;
       const label = words[action] ?? action;
-      const detail =
-        advice?.detail ?? (action === "Pulse" ? "Press only on NOW" : "");
+      if (action === "Pulse") {
+        note("Press Pulse only on NOW.", palette.text);
+        y += 6;
+      }
+      const detail = advice?.detail ?? "";
       const warning = bypass ? "" : (advice?.warning ?? "");
       const side = !!(detail || warning);
       const width = side ? labelW : w,

@@ -6,6 +6,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { LOCK_ITEMS } from "@sidereal/content/lock-items";
 import { SKILL_RANKS, EXPERIENCE } from "@sidereal/content/progression";
 import { skillProgress } from "@sidereal/sim/progression";
 import { lockRules as rules } from "@sidereal/content/station-panels";
@@ -43,17 +44,15 @@ export const lockSteps = (grade: number) => grade + 1;
 export const workDuration = (steps: number, cut: boolean, rank: number) =>
   steps * (cut ? rules.cutMs : rules.autoMs) * (1 - rank * rules.speedBonus);
 export const canAlarm = (grade: number) => grade >= 3;
+const cutters = ["plasma-cutter", "utility-cutter"];
+const equipment = new Set([...LOCK_ITEMS.map(([id]) => id), ...cutters]);
 export function ratedTool(
   id: string,
   grade: number,
   cut: boolean,
   vaultCard: boolean,
 ) {
-  if (cut)
-    return (
-      ["plasma-cutter", "utility-cutter"].includes(id) &&
-      grade <= rules.cutGrade
-    );
+  if (cut) return cutters.includes(id) && grade <= rules.cutGrade;
   return id === "bypass-tool"
     ? grade <= 2
     : id === "precision-bypass" && (grade <= 4 || vaultCard);
@@ -88,7 +87,7 @@ function wear(ctx: Context, id: string) {
   else ctx.db.lockWear.insert({ itemId: id, uses });
 }
 export function lockItems(ctx: Context, actor: Actor) {
-  return carriedItems(ctx.db, actor.id, () => true).filter(
+  return carriedItems(ctx.db, actor.id, (id) => equipment.has(id)).filter(
     (i) => !isTestCopy(ctx, i.id),
   );
 }

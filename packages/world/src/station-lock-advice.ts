@@ -60,7 +60,7 @@ export function lockAdvice(
     !allowed && (pass === "bypass" || pass === "paired")
       ? house
         ? "You may be challenged if seen."
-        : "Illegal if used without permission · Guards may intervene."
+        : "Illegal use · Guards may intervene if seen."
       : "";
   const broken =
     !lock.property && kind === "door" && !!ctx.db.brokenLock?.id.find(target);
@@ -134,18 +134,18 @@ export function lockAdvice(
         );
       case "Copy card": {
         const missing = [
-          !old && "hold a valid key card",
-          !blank && "carry an unused card",
+          !old && "valid key card in hand",
+          !blank && "spare blank card",
           !copier
-            ? "carry a card copier"
-            : !uses(copier.id) && "replace worn copier",
+            ? "card copier"
+            : !uses(copier.id) && "working copier (worn out)",
         ]
           .filter(Boolean)
           .join(" · ");
         return row(
           !missing,
           missing
-            ? missing[0].toUpperCase() + missing.slice(1)
+            ? "Need " + missing
             : "Cards + copier ready · Up to " + life(rules.copySeconds),
         );
       }
@@ -160,7 +160,9 @@ export function lockAdvice(
           ? (held.definitionId === "precision-bypass"
               ? "Precision bypass tool"
               : "Bypass tool") +
-            (left ? " held · " + left + " uses left" : " worn out")
+            (left
+              ? " held · " + left + (left === 1 ? " use left" : " uses left")
+              : " worn out")
           : grade <= 2
             ? "Hold a bypass tool or precision bypass tool"
             : "Hold a precision bypass tool";
@@ -172,7 +174,7 @@ export function lockAdvice(
           tool,
           "No skill or perk needed · Engineering " + rank,
           "Training speeds work, widens pulses and cuts noise.",
-          "Stay close, powered and equipped · 1 use per start",
+          "Stay close, tool in hand. Power loss stops work.",
         ]
           .filter(Boolean)
           .join("\n");
@@ -183,12 +185,12 @@ export function lockAdvice(
             ? steps +
                 " pulses · " +
                 seconds(pulseWindow(training)) +
-                " each. Early or missed pulses end work." +
+                " each. Miss or tap early and you fail." +
                 (canAlarm(grade) && !house
-                  ? " May trigger an alarm if heard or monitored."
+                  ? " Alarm possible if heard or monitored."
                   : "")
             : seconds(workDuration(steps, false, training)) + " · No pulses",
-          risk,
+          "1 use · " + risk,
           requirement,
         );
       }
@@ -214,7 +216,9 @@ export function lockAdvice(
             : (allowed && !house
                 ? "Permitted · Loud, may draw guards."
                 : risk + " Loud.") +
-                " Stay close and hold cutter. Costs 1 use and breaks the lock.",
+                " Stay close and hold cutter. Costs 1 use and breaks the lock. Engineering " +
+                rank +
+                " · Training speeds cutting. No perk required.",
         );
       }
       case "Repair":
