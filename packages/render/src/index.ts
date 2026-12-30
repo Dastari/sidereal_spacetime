@@ -7176,6 +7176,44 @@ async function buildWorld(
         ),
       };
     },
+    /** Project an own-ship wound through the displayed helm camera, in CSS pixels. */
+    dronePoint(
+      [x, y, z]: readonly [number, number, number],
+      box: { x: number; y: number; w: number; h: number },
+    ) {
+      if (
+        !state.seated ||
+        state.interior ||
+        state.eva ||
+        state.dead ||
+        focusedBodyId ||
+        environment.jumpCovers ||
+        !vesselPresented
+      )
+        return;
+      const at = Vector3.TransformCoordinates(
+        new Vector3(x, z, -y),
+        shipRoot.getWorldMatrix(),
+      );
+      const point = pointOnScreen(at);
+      // Avoid a mesh sight query for every damaged cell outside the drag.
+      if (
+        !point ||
+        point.x < box.x ||
+        point.x > box.x + box.w ||
+        point.y < box.y ||
+        point.y > box.y + box.h
+      )
+        return;
+      const direction = at.subtract(camera.globalPosition),
+        distance = direction.length();
+      if (
+        spaceSight(camera.globalPosition, direction.normalize(), distance).at <
+        distance - 0.25
+      )
+        return;
+      return point;
+    },
     /** Screen frames of tracked contacts, from the pose drawn this frame. */
     targetFrames(tracks: readonly SpaceTrack[]) {
       if (focusedBodyId) return;

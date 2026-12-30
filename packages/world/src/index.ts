@@ -987,6 +987,7 @@ import {
   shipSalvageDrone,
   visibleShipSalvageDroneProjection,
 } from "./salvage-tables";
+import * as derelicts from "./derelict-salvage";
 import * as salvage from "./salvage";
 import { dropScrap } from "./scrap";
 import {
@@ -1413,6 +1414,7 @@ const db = schema(
     shipSalvageBeam,
     salvageIntake,
     salvageDoor,
+    derelictOrders: derelicts.derelictOrders,
     shipSalvageDrone,
     shipPickupQueue,
     stationConveyorLane,
@@ -1671,6 +1673,7 @@ const db = schema(
   {
     env: {
       [SHOP_TEST_PLAN_ENV_KEY]: t.option(t.string()),
+      SIDEREAL_TEST_REPAIR_STOCK: t.option(t.string()),
       [OPERATOR_IDENTITY_ENV_KEY]: t.option(t.string()),
     },
   },
@@ -3686,6 +3689,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     crewCarryRules.stepCarried(ctx);
     dropScrap(ctx);
     stepShipSalvageBeams(ctx);
+    derelicts.stepDerelictOrders(ctx);
     stepShipSalvageDrones(ctx);
     pickups.stepShipPickups(ctx);
     mining.stepShipMiningBeams(ctx);
@@ -7451,6 +7455,18 @@ export const startNewShip = db.reducer(
   auth.gameAction(alive(shipBuildNew.startNewShip)),
 );
 /** Additive (#986): repair damaged/destroyed hull sections and components via the same drone build queue. */
+export const orderDroneRepairs = db.reducer(
+  {
+    shipId: t.string(),
+    operationId: t.string(),
+    damageIds: t.array(t.string()),
+  },
+  auth.gameAction(alive(shipBuildQueueOps.orderDroneRepairs)),
+);
+export const orderDerelictSalvage = db.reducer(
+  { shipId: t.string(), targets: t.array(t.string()) },
+  auth.gameAction(alive(derelicts.orderDerelictSalvage)),
+);
 export const startShipRepairQueue = db.reducer(
   {
     shipId: t.string(),

@@ -58,6 +58,7 @@ import {
   openBenchRepair,
   stationRepairOffer,
 } from "./station-repair";
+import { droneSelection, type DroneBox } from "./drone-box";
 import { queueRepairBays } from "./ship-builder/queue-bays";
 import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
@@ -7902,6 +7903,45 @@ export default function App({
                     ),
                   cancelShipRepair: () =>
                     void mend((c) => c.reducers.cancelHandRepair({})),
+                  ...{
+                    droneBox: (box: DroneBox) => {
+                      const { ship, prefabShip, ready, uiState } = live.current;
+                      const c = connection.current,
+                        scene = view.current;
+                      if (
+                        !ready ||
+                        !c?.isActive ||
+                        !ship ||
+                        !prefabShip ||
+                        !scene ||
+                        !uiState.seated
+                      )
+                        return;
+                      const { damageIds, targets } = droneSelection(
+                        box,
+                        element,
+                        scene,
+                        c.db,
+                        ship.id,
+                        prefabShip,
+                      );
+                      if (damageIds.length)
+                        void mend(() =>
+                          c.reducers.orderDroneRepairs({
+                            shipId: ship.id,
+                            operationId: createOperationId(),
+                            damageIds,
+                          }),
+                        );
+                      if (targets.length)
+                        void mend(() =>
+                          c.reducers.orderDerelictSalvage({
+                            shipId: ship.id,
+                            targets,
+                          }),
+                        );
+                    },
+                  },
                   repairDrones: (order) => {
                     const c = connection.current,
                       shipId = live.current.ship?.id;
