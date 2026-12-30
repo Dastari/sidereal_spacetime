@@ -2,6 +2,8 @@
  * The moving leaves of a ship whose structure is built from layers (issue #509).
  * The leaves are the ones the rules draw; when and how fast they open, how far they
  * go and where they vanish into the wall is as on every other ship (`doors.ts`).
+ * A door one tile wide has one leaf, which slides to the side the plan has room for or
+ * lifts (`door-leaves.ts`).
  * All leaves are thin instances of one box: three draws for the doors of the rooms,
  * panes included. Those stand in the light of their room, like its walls.
  */
@@ -63,7 +65,10 @@ interface Board {
   thick: number;
   y: number;
   high: number;
-  side: -1 | 1;
+  /** Where it goes along the frame, and how far, metres; 0 across means up. */
+  side: -1 | 0 | 1;
+  /** Which way its picture looks: to the edge that leads. */
+  way: -1 | 1;
   /** Which mesh draws it. */
   as: "leaf" | "slab" | "pane" | "gate" | "hatch";
   colour: [number, number, number];
@@ -79,7 +84,15 @@ interface Door {
   spec: PrefabDoorSpec;
   open: number;
   /** By view; made when first shown. */
-  boards: Partial<Record<View, { list: Board[]; half: number }>>;
+  boards: Partial<Record<View, Leaves>>;
+}
+interface Leaves {
+  list: Board[];
+  /** Half of the way through. */
+  half: number;
+  /** How far a leaf goes until it is gone, and where one that lifts ends. */
+  travel: number;
+  top: number;
 }
 
 /** In flight only the hull leaves are used. Interior wall-button placement
@@ -141,6 +154,8 @@ export function createStructureDoors(
       boards: {},
     })),
     materials: PBRMaterial[] = [];
+  /** Place of the picture of a mesh in the detail maps: corner and size. */
+  const pictures = new Map<Mesh, readonly [number, number, number, number]>();
   const box = (name: string, glass: boolean, tile?: string) => {
     const mesh = CreateBox(
         `prefab-doors:${doc.id}:${name}`,
@@ -168,7 +183,19 @@ export function createStructureDoors(
         false,
         2,
       );
-      const skin = new ShipSkin(material);
+      pictures.set(mesh, [
+        place[0] + place[2] * 0.01,
+        place[1] + place[3] * 0.01,
+        place[2] * 0.98,
+        place[3] * 0.98,
+      ]);
+      const skin = new ShipSkin(
+        material,
+        undefined,
+        undefined,
+        undefined,
+        true,
+      );
       skin.dark.splice(0, 3, ...paint.hull.dark.map((v) => v + 0.008));
       skin.second.splice(0, 3, ...paint.hull.accent);
     }
@@ -239,6 +266,7 @@ export function createStructureDoors(
       else byDoor.set(id, [layer]);
     }
     for (const door of doors) {
+      const { slide, along } = door.spec;
       const list = (byDoor.get(door.spec.id) ?? []).map((layer): Board => {
         const { frame, points, from, to, part } = layer,
           us = points.map((p) => p[0] / TEXELS),
@@ -270,7 +298,14 @@ export function createStructureDoors(
           across = (from + to) / 2 / TEXELS,
           c = Math.cos(frame.turn),
           s = Math.sin(frame.turn),
-          u = (u0 + u1) / 2;
+          u = (u0 + u1) / 2,
+          // The frame of the other side runs the other way.
+          side =
+            slide === undefined
+              ? u < middle
+                ? -1
+                : 1
+              : slide && (c * along[1] - s * along[0] > 0 ? slide : -slide);
         rememberDoorPose(meshes[as], door.spec.id, pose, colour);
         return {
           frame,
@@ -280,7 +315,8 @@ export function createStructureDoors(
           thick: (to - from) / TEXELS,
           y: (v0 + v1) / 2,
           high: v1 - v0,
-          side: (u0 + u1) / 2 < middle ? -1 : 1,
+          side: side as Board["side"],
+          way: side > 0 ? -1 : 1,
           as,
           pose,
           colour,
@@ -297,9 +333,14 @@ export function createStructureDoors(
           ),
         };
       });
+      const half = Math.max(0, ...list.flatMap(({ u }) => u.map(Math.abs))),
+        top = Math.max(0, ...list.map(({ y, high }) => y + high / 2)),
+        foot = Math.min(top, ...list.map(({ y, high }) => y - high / 2));
       door.boards[view] = {
         list,
-        half: Math.max(0, ...list.flatMap(({ u }) => u.map(Math.abs))),
+        ...{ half, top },
+        travel:
+          slide === undefined ? half : slide === 0 ? top - foot : 2 * half,
       };
     }
   }
@@ -313,36 +354,59 @@ export function createStructureDoors(
       spec.exterior || (view === "deck" && (!shown || shown(...spec.center)))
     );
   }
-  function place(board: Board, half: number, open: number) {
-    // Into the wall beside it: what has passed the jamb is not drawn.
-    const by = board.side * open * half,
-      u0 = Math.max(-half, board.u[0] + by),
+  /** Factor and shift of the picture of a board, see `ShipSkin`. */
+  const cut = new Float32Array(4);
+  function place(
+    board: Board,
+    { half, travel, top }: Leaves,
+    open: number,
+    picture?: readonly [number, number, number, number],
+  ) {
+    // Into the wall beside it or over it: what has passed the frame is not drawn.
+    const by = board.side * open * travel,
+      from = board.u[0] + by,
+      wide = board.u[1] - board.u[0],
+      u0 = Math.max(-half, from),
       u1 = Math.min(half, board.u[1] + by),
-      { frame, across, middle } = board,
+      z0 = board.y - board.high / 2 + (board.side ? 0 : open * travel),
+      high = Math.min(board.high, top - z0),
+      { frame, across, middle, way } = board,
       c = Math.cos(frame.turn),
       s = Math.sin(frame.turn);
-    if (u1 - u0 <= 1e-6) return false;
+    if (u1 - u0 <= 1e-6 || high <= 1e-6) return false;
     const u = middle + (u0 + u1) / 2,
       x = frame.x + u * c - across * s,
       y = frame.y + u * s + across * c,
-      w = u1 - u0,
-      // The two leaves face each other: half a turn.
-      way = -board.side;
+      w = u1 - u0;
     // prettier-ignore
     Matrix.FromValuesToRef(
       -s * w * way, 0, -c * w * way, 0,
-      0, board.high, 0, 0,
+      0, high, 0, 0,
       c * board.thick * way, 0, -s * board.thick * way, 0,
-      oy - y, board.y, ox - x, 1,
+      oy - y, z0 + high / 2, ox - x, 1,
       board.pose,
     );
+    if (picture) {
+      const [x0, y0, across, up] = picture,
+        // The part of the picture that shows, counted along the box.
+        start = (way > 0 ? u0 - from : from + wide - u1) / wide,
+        part = w / wide,
+        low = high / board.high;
+      cut[0] = part;
+      cut[1] = low;
+      cut[2] = x0 * (1 - part) + across * start;
+      cut[3] = y0 * (1 - low);
+    }
     return true;
   }
   function rebuild() {
     readBoards(view);
     const matrices = new Map<Mesh, number[]>(all.map((mesh) => [mesh, []])),
       colours = new Map<Mesh, number[]>(all.map((mesh) => [mesh, []])),
-      lights = new Map<Mesh, number[]>([...indoors].map((mesh) => [mesh, []]));
+      lights = new Map<Mesh, number[]>([...indoors].map((mesh) => [mesh, []])),
+      cuts = new Map<Mesh, number[]>(
+        [...pictures.keys()].map((mesh) => [mesh, []]),
+      );
     for (const { boards } of doors)
       for (const { list } of Object.values(boards))
         for (const board of list) {
@@ -351,10 +415,11 @@ export function createStructureDoors(
         }
     for (const { spec, open, boards } of doors) {
       if (!visible(spec)) continue;
-      const { list, half } = boards[view]!;
-      for (const board of list) {
+      const leaves = boards[view]!;
+      for (const board of leaves.list) {
         const mesh = meshes[board.as];
-        if (!place(board, half, open)) continue;
+        if (!place(board, leaves, open, pictures.get(mesh))) continue;
+        cuts.get(mesh)?.push(...cut);
         const to = matrices.get(mesh)!;
         board.slot = to.length / 16;
         board.pose.copyToArray(to, to.length);
@@ -382,6 +447,14 @@ export function createStructureDoors(
         4,
         false,
       );
+      const shows = cuts.get(mesh);
+      if (shows)
+        mesh.thinInstanceSetBuffer(
+          "skinWindow",
+          new Float32Array(shows),
+          4,
+          false,
+        );
       const light = options.controls && lights.get(mesh);
       if (light)
         mesh.thinInstanceSetBuffer(
@@ -407,13 +480,17 @@ export function createStructureDoors(
     const spans = new Map<Mesh, { first: number; last: number }>();
     for (const { spec, boards, open } of moving) {
       if (!visible(spec)) continue;
-      const { list, half } = boards[view]!;
-      for (const board of list) {
-        const { slot } = board;
-        if (place(board, half, open) !== (slot !== undefined)) return rebuild();
+      const leaves = boards[view]!;
+      for (const board of leaves.list) {
+        const { slot } = board,
+          mesh = meshes[board.as],
+          picture = pictures.get(mesh);
+        if (place(board, leaves, open, picture) !== (slot !== undefined))
+          return rebuild();
         if (slot === undefined) continue;
-        const mesh = meshes[board.as];
         mesh.thinInstanceSetMatrixAt(slot, board.pose, false);
+        if (picture)
+          mesh.thinInstanceSetAttributeAt("skinWindow", slot, [...cut], false);
         const span = spans.get(mesh);
         if (span) {
           span.first = Math.min(span.first, slot);
@@ -423,6 +500,12 @@ export function createStructureDoors(
     }
     for (const [mesh, { first, last }] of spans) {
       mesh.thinInstancePartialBufferUpdate("matrix", last - first + 1, first);
+      if (pictures.has(mesh))
+        mesh.thinInstancePartialBufferUpdate(
+          "skinWindow",
+          last - first + 1,
+          first,
+        );
       mesh.thinInstanceRefreshBoundingInfo();
     }
     poseHoods();

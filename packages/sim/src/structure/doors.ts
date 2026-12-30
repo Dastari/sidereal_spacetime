@@ -1,12 +1,12 @@
 /** Doors between rooms, and those that lead outside. */
-import { TEXELS } from "./layers";
+import { TEXELS, type StructureSlot } from "./layers";
 import {
   type StructureDoor,
   type StructureInput,
   type BuiltStructure,
   type Range,
 } from "./input";
-import { Pen, EDGE, lengthOf, frameOf, behind, FACE } from "./pen";
+import { Pen, EDGE, lengthOf, frameOf, behind, FACE, type Look } from "./pen";
 
 /** A door as high as its wall, one or two tiles wide. */
 export function doorway(
@@ -120,6 +120,15 @@ export function doorway(
       [floor, floor + 0.3],
       { soft: [0.3, 0.2], skip: "<", shade: 0.8, hide: [0] },
     );
+    if (door.slide !== undefined) {
+      singleLeaf(pen, [jamb, w - jamb], [floor, wall], {
+        // Seen from the other side, left and right change places.
+        slide: side ? -door.slide : door.slide,
+        open: doorsOpen,
+        seals: door.seals,
+      });
+      continue;
+    }
     // Each leaf slides into the wall beside it.
     const leaf = w / 2 - jamb,
       open = leaf * doorsOpen;
@@ -222,6 +231,151 @@ export function doorway(
       );
     }
   }
+}
+/** One side of the leaf of a door one tile wide: one window, one handle at the edge
+ * that leads, and stripes on a door that seals. */
+function singleLeaf(
+  pen: Pen,
+  [from, to]: Range,
+  [floor, wall]: Range,
+  {
+    slide,
+    open,
+    seals,
+  }: { slide: number; open: number; seals: StructureDoor["seals"] },
+) {
+  const w = to - from,
+    top = wall - 1,
+    lifts = !slide,
+    board = (
+      part: string,
+      slot: StructureSlot,
+      /** From the edge that leads, or from the left of a leaf that lifts. */
+      [d0, d1]: Range,
+      across: Range,
+      [z0, z1]: Range,
+      look: Look = {},
+    ) => {
+      const [u0, u1] = slide < 0 ? [to - d1, to - d0] : [from + d0, from + d1],
+        by = open * w * slide,
+        up = lifts ? open * (top - floor) : 0;
+      // What has passed the frame is not drawn.
+      pen.box(
+        part,
+        "leaf",
+        slot,
+        "across",
+        [Math.max(from, u0 + by), Math.min(to, u1 + by)],
+        across,
+        [z0 + up, Math.min(top, z1 + up)],
+        { skip: "<", ...look },
+      );
+    },
+    /** The window, clear of the handle. */
+    pane: Range = lifts
+      ? [w / 2 - 3, w / 2 + 3]
+      : [4.6, Math.min(9.9, w - 1.6)],
+    /** A blast door has only a slit. */
+    [z0, z1]: Range = [floor + (seals === "blast" ? 19.5 : 15), wall - 6];
+  board("door.leaf", "primary", [0, w], [0, 0.8], [floor, wall - 1.5], {
+    soft: [0.3, 0.3],
+    shade: 0.96,
+    skin: "leaf",
+  });
+  board(
+    "door.leaf.stripe",
+    "accent",
+    [0, w],
+    [0.8, 1.1],
+    [floor + 9, floor + 11],
+  );
+  for (const [along, up] of [
+    [
+      [pane[0] - 0.8, pane[1] + 0.8],
+      [z0 - 0.9, z0],
+    ],
+    [
+      [pane[0] - 0.8, pane[1] + 0.8],
+      [z1, z1 + 0.9],
+    ],
+    [
+      [pane[0] - 0.8, pane[0]],
+      [z0, z1],
+    ],
+    [
+      [pane[1], pane[1] + 0.8],
+      [z0, z1],
+    ],
+  ] as [Range, Range][])
+    board("door.leaf.frame", "secondary", along, [0.8, 1.5], up);
+  board("door.leaf.pane", "glass", pane, [0.8, 0.95], [z0, z1], {
+    skip: "<|",
+  });
+  // Light that falls on the glass.
+  board(
+    "door.leaf.glint",
+    "glass",
+    [pane[0] + 0.5, pane[0] + 1.1],
+    [0.95, 1],
+    [z0 + 0.5, z1 - 0.5],
+    { skip: "<|", shade: 3 },
+  );
+  // The seal of the edge that leads, and the handle beside it.
+  const m = w / 2,
+    [plate, bar]: [[Range, Range], [Range, Range]] = lifts
+      ? [
+          [
+            [m - 2.6, m + 2.6],
+            [floor + 3.2, floor + 5.6],
+          ],
+          [
+            [m - 1.9, m + 1.9],
+            [floor + 4, floor + 4.8],
+          ],
+        ]
+      : [
+          [
+            [1.3, 3.1],
+            [floor + 12.2, floor + 18.6],
+          ],
+          [
+            [1.8, 2.6],
+            [floor + 13, floor + 17.8],
+          ],
+        ];
+  board(
+    "door.leaf.edge",
+    "dark",
+    lifts ? [0, w] : [0, 0.7],
+    [0, 1.2],
+    lifts ? [floor, floor + 0.7] : [floor, top],
+  );
+  board("door.leaf.lock", "dark", plate[0], [0.8, 1.2], plate[1]);
+  board("door.leaf.handle", "metal", bar[0], [1.2, 1.85], bar[1], {
+    shade: 1.3,
+  });
+  if (!seals) return;
+  // Stripes under the band: behind this door the air or a fight may be another one.
+  const stripes: Range = [floor + 6.3, floor + 8.3],
+    start = lifts ? 0 : 0.7,
+    one = (w - start) / 9;
+  board("door.leaf.warning", "dark", [start, w], [0.8, 0.95], stripes);
+  for (let k = 1; k < 9; k += 2)
+    board(
+      "door.leaf.warning",
+      "trim",
+      [start + k * one, start + (k + 1) * one],
+      [0.95, 1.1],
+      stripes,
+    );
+  if (seals === "blast")
+    board(
+      "door.leaf.bolt",
+      "metal",
+      [pane[0] - 0.8, pane[1] + 0.8],
+      [0.8, 1.6],
+      [floor + 13.4, floor + 15.6],
+    );
 }
 /** A door to the outside. Its leaves are called `gate`, to tell them from those of
  * a room door: they move by their own rules and wear the paint of the hull. */

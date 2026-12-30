@@ -1,6 +1,7 @@
 /** Plain rooms, edges and doors: what the structure rules are fed with. A station
  * plan can feed them as well as a ship.
  */
+import type { DoorSlide } from "@sidereal/content/door-leaves";
 import { type CockpitKind, type House, type Nose } from "./cockpit";
 import { type Hood } from "./hood";
 import { type StructureStairs, type StructureStrut } from "./landing";
@@ -36,6 +37,11 @@ export interface StructureDoor {
   a: Pt2;
   b: Pt2;
   rooms: [string | null, string | null];
+  /** It is one tile wide and has one leaf, which goes into the wall behind `a` (-1) or
+   * `b` (1), or up (0). Without it two leaves part in the middle. */
+  slide?: DoorSlide;
+  /** It holds air or a fight back, and says so on its single leaf. */
+  seals?: "air" | "blast";
 }
 export interface StructureVolume {
   id: string;
