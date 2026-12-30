@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { kitFixture } from "../kit/test-fixture";
+import * as phoneLayout from "../phone";
+import { kitFixture, touchScreen } from "../kit/test-fixture";
 import type { LeadView } from "./knowledge";
 import { createQuestLog, type QuestLogView, type QuestView } from "./quest-log";
 import { drawNextStep } from "./next-step";
@@ -371,4 +372,46 @@ it("follows, stops and chooses on the screen itself, and lets clicks through wit
   kit.click("tracker-eye-b");
   expect(follow.mock.calls).toEqual([["a"], ["b"]]);
   expect(choose).toHaveBeenCalledWith("a");
+});
+
+it("keeps hand-in instructions and the countdown in phone detail with a long location", () => {
+  touchScreen();
+  const phone = kitFixture(360, 640),
+    log = createQuestLog(() => view, act);
+  phone.ui.phone = phoneLayout;
+  phone.ui.phonePage = true;
+  phone.ui.ctx.fillText = (word) => void words.push(word);
+  view = {
+    ...view,
+    quests: [
+      quest("patrol", {
+        ready: true,
+        leftS: 37,
+        place: "The supplies counter at the far end of the freight concourse",
+        station: "Keystone",
+        steps: [{ text: "Fly the patrol", done: true, of: 4 }],
+      }),
+    ],
+  };
+  phone.ui.draw = () => log.draw(phone.ui);
+  phone.paint();
+  phone.click("quest-row-patrol");
+  words = [];
+  phone.paint();
+  expect(phone.has("quest-row-patrol")).toBe(false);
+  expect(words).toEqual(
+    expect.arrayContaining([
+      "0:37 left",
+      "Report to GORAN",
+      "4 / 4",
+      "Rewards",
+    ]),
+  );
+  expect(phone.find("quest-show").rect.h).toBeGreaterThanOrEqual(44);
+  phone.click("quest-show");
+  expect(act.show).toHaveBeenCalledWith("patrol");
+  log.close();
+  phone.paint();
+  expect(phone.has("quest-row-patrol")).toBe(true);
+  expect(act.close).not.toHaveBeenCalled();
 });

@@ -57,3 +57,36 @@ it("says what Chits are where they are first offered, and nothing about credits 
   expect(seen.join(" ")).toContain("Chits are the thanks of Orion Crest");
   expect(chits).toBeGreaterThan(plain);
 });
+
+it("measures every wrapped objective and keeps the last line inside the scroll extent", () => {
+  const kit = kitFixture(320, 568),
+    words: string[] = [],
+    q: QuestOfferView = {
+      name: "Patrol around the station and the wharf",
+      level: 3,
+      steps: [
+        "Go to the freight counter beside the first landing pad and ask the clerk for the signed delivery form",
+      ],
+      summary: "Return to the quartermaster.",
+      reward: {
+        money: [{ currency: "credits", amount: 450 }],
+        experience: 120,
+        items: [],
+      },
+    };
+  let bottom = 0;
+  kit.ui.ctx.fillText = (line, _x, y) => {
+    words.push(line);
+    bottom = Math.max(bottom, y);
+  };
+  const w = 204;
+  kit.ui.draw = () =>
+    drawQuestOffer(kit.ui, "offer", { x: 0, y: 0, w, h: 0 }, q);
+  kit.paint();
+  expect(words.join(" ")).toContain(q.steps[0]);
+  expect(words).toContain("120 XP");
+  expect(questOfferHeight(kit.ui, q, w)).toBeGreaterThan(bottom);
+  expect(questOfferHeight(kit.ui, q, w)).toBeGreaterThan(
+    questOfferHeight(kit.ui, q, 540),
+  );
+});

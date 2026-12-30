@@ -1,21 +1,20 @@
-import { uiTheme } from "@sidereal/ui/theme";
 import { healthColor } from "../eva-reserves";
 import { drawFactionEmblem } from "../faction-emblem";
-import { drawGlassMedia, type GlassMediaSource } from "../glass-media";
+import type { GlassMediaSource } from "../glass-media";
 import { drawMeterBar } from "../kit/charts/meters";
 import { drawIconButton } from "../kit/display/button";
 import { drawIcon } from "../kit/display/icon";
 import { drawInputHint, hintWidth } from "../kit/display/input-hint";
-import { drawHoloFrame } from "../kit/display/stage";
+import { interaction, plate, press } from "../kit/overlays/parts";
+import { drawPortrait } from "../kit/display/stage";
 import {
-  alpha,
-  chamfer,
+  drawSeparator,
   clampLines,
   drawText,
   nameText,
   textWidth,
 } from "../kit/display/text";
-import { createScrollArea } from "../kit/data/scroll-area";
+import { createScrollArea, GUTTER } from "../kit/data/scroll-area";
 import type { Rect } from "../layout";
 import { type CanvasUI, palette } from "../toolkit";
 import {
@@ -41,7 +40,7 @@ const PACE = 52;
 const EDGE = 16,
   PAD = 16,
   TEXT = 20;
-const GAP = 8;
+const GAP = 4;
 
 export interface TalkLayout {
   readonly panel: Rect;
@@ -70,15 +69,15 @@ export function talkLayout(
   },
 ): TalkLayout {
   const beside = p.status ? p.status.x + p.status.w + 14 : EDGE,
-    wide = screen.w - beside - EDGE >= 900,
+    wide = screen.w - beside - EDGE >= 900 && screen.h >= 420,
     noChoices = p.choices === 0;
   if (wide) {
     const w = Math.min(1180, screen.w - beside - EDGE),
       row = Math.max(
-        34,
+        38,
         Math.min(
           44,
-          Math.floor((screen.h * 0.34 - 60) / Math.max(4, p.choices)) - GAP,
+          Math.floor((screen.h * 0.38 - 60) / Math.max(4, p.choices)) - GAP,
         ),
       ),
       rows = p.choices > 0 ? p.choices * (row + GAP) - GAP : 0,
@@ -101,25 +100,28 @@ export function talkLayout(
       x = Math.max(beside, Math.min((screen.w - w) / 2, screen.w - EDGE - w)),
       panel = { x, y: screen.h - EDGE + 6 - h, w, h },
       faceW = noChoices && !p.offer && h < 210 ? 150 : 186,
-      plateH = noChoices && !p.offer && h < 210 ? 46 : 52,
-      faceLift = noChoices && !p.offer && h < 210 ? 24 : 34,
+      plateH = 50,
+      // Keep a stable head-and-shoulders crop even for a long, scrolling offer.
+      faceH = Math.min(Math.round(faceW * 1.28), h - plateH - 34),
+      faceY = panel.y + PAD,
+      cropW = Math.min(faceW, Math.round(faceH * 1.25)),
       left = panel.x + 14 + faceW + 20,
       inner = panel.x + panel.w - PAD - left,
-      choiceW = noChoices ? 0 : Math.round(Math.min(470, inner * 0.5)),
-      textTop = noChoices && !p.offer ? panel.y + 30 : panel.y + 42,
-      textW = noChoices ? inner - 48 : inner - choiceW - 22;
+      choiceW = noChoices ? 0 : Math.round(Math.min(450, inner * 0.48)),
+      textTop = panel.y + 42,
+      textW = noChoices ? inner - 12 : inner - choiceW - 22;
     return {
       panel,
       face: {
-        x: panel.x + 14,
-        y: panel.y - faceLift,
-        w: faceW,
-        h: Math.max(96, h - (plateH - faceLift + 16)),
+        x: panel.x + 14 + (faceW - cropW) / 2,
+        y: faceY,
+        w: cropW,
+        h: faceH,
       },
       plate: {
-        x: panel.x + 8,
-        y: panel.y + h - plateH - 10,
-        w: faceW + 12,
+        x: panel.x + 14,
+        y: faceY + faceH + 8,
+        w: faceW,
         h: plateH,
       },
       text: {
@@ -142,7 +144,7 @@ export function talkLayout(
   const w = screen.w - 2 * Math.min(EDGE, 8),
     low = screen.h < 520,
     // Two columns on a phone that lies flat, one on a phone that stands up.
-    side = !noChoices && low && w >= 600,
+    side = !noChoices && w >= 600 && (low || p.choices >= 5),
     face = low ? 66 : 84,
     row = low ? 34 : 42,
     rows = p.choices > 0 ? p.choices * (row + 6) - 6 : 0,
@@ -160,6 +162,7 @@ export function talkLayout(
         : 12 + face + 10 + textH + (rows > 0 ? 10 + rows : 0) + 12,
     ),
     panel = { x: (screen.w - w) / 2, y: screen.h - 8 - h, w, h },
+    choicesH = Math.min(rows, side ? h - 60 : Math.max(row, h - face - 112)),
     choiceW = noChoices ? 0 : side ? Math.round(w * 0.46) : w - 24,
     leftW = side ? w - choiceW - 36 : w - 24;
   return {
@@ -177,13 +180,13 @@ export function talkLayout(
       w: leftW,
       h: side
         ? h - face - 34
-        : Math.max(44, h - face - (rows > 0 ? 44 + rows : 34)),
+        : Math.max(44, h - face - (rows > 0 ? 44 + choicesH : 34)),
     },
     choices: {
       x: panel.x + w - 12 - choiceW,
-      y: side ? panel.y + 48 : panel.y + h - 12 - rows,
+      y: side ? panel.y + 48 : panel.y + h - 12 - choicesH,
       w: choiceW,
-      h: choiceW > 0 ? (side ? h - 60 : rows) : 0,
+      h: choicesH,
     },
     stacked: !side,
     compact: true,
@@ -200,49 +203,31 @@ export function drawTalkChoice(
   index: number,
   p: { readonly selected: boolean; readonly blocked: boolean; press(): void },
 ) {
-  const c = ui.ctx,
-    look = CHOICE_LOOK[choice.kind],
+  const look = CHOICE_LOOK[choice.kind],
     off = !!choice.locked || p.blocked,
-    lit = !off && (p.selected || ui.hover === id || ui.focus === id),
-    tint = choice.locked ? palette.muted : look.color;
-  c.save();
-  chamfer(ui, r, 8);
-  c.fillStyle = alpha(uiTheme.surface.inset, 0.92);
-  c.fill();
-  if (lit || !off) {
-    const wash = c.createLinearGradient(r.x, 0, r.x + r.w, 0);
-    wash.addColorStop(0, alpha(tint, lit ? 0.5 : 0.18));
-    wash.addColorStop(lit ? 1 : 0.55, alpha(tint, lit ? 0.12 : 0));
-    c.fillStyle = wash;
-    c.fill();
-  }
-  c.strokeStyle = lit ? tint : alpha(tint, choice.locked ? 0.35 : 0.6);
-  c.lineWidth = lit ? 2 : 1;
-  if (lit) {
-    c.shadowColor = tint;
-    c.shadowBlur = 10;
-  }
-  c.stroke();
-  c.restore();
-  // The mark in a disc of its own colour, so that kinds are told apart at a glance.
-  const d = r.h - 10,
-    cx = r.x + 9 + d / 2,
-    cy = r.y + r.h / 2;
-  c.save();
-  c.beginPath();
-  c.arc(cx, cy, d / 2, 0, Math.PI * 2);
-  c.fillStyle = alpha(tint, lit ? 0.95 : choice.locked ? 0.12 : 0.24);
-  c.fill();
-  c.strokeStyle = alpha(tint, choice.locked ? 0.4 : 0.9);
-  c.lineWidth = 1.2;
-  c.stroke();
-  c.restore();
-  const m = Math.round(d * 0.62);
+    selected = p.selected && !off,
+    reward = choice.hint === "reward",
+    tint = off
+      ? palette.muted
+      : reward
+        ? palette.gold
+        : choice.kind === "quest"
+          ? palette.blue
+          : look.color,
+    cy = r.y + r.h / 2,
+    m = r.h >= 44 ? 22 : 19;
+  // The same flat rows as Inspect. Keep the meaning in the glyph and hint,
+  // so only the active answer needs a ground.
+  plate(ui, r, {
+    ...interaction(ui, id, off),
+    selected,
+    tone: choice.kind === "threat" ? tint : undefined,
+  });
   drawIcon(
     ui,
-    { x: cx - m / 2, y: cy - m / 2, w: m, h: m },
+    { x: r.x + 12, y: cy - m / 2, w: m, h: m },
     choice.locked ? "lock" : look.icon,
-    { color: lit ? uiTheme.surface.inset : tint },
+    { color: tint },
   );
   let right = r.x + r.w - 10;
   if (ui.pointerType !== "touch" && index < 9) {
@@ -269,11 +254,11 @@ export function drawTalkChoice(
     });
     right -= 8;
   }
-  const x = r.x + d + 20,
+  const x = r.x + m + 22,
     w = right - x,
-    main = r.h >= 40 ? 17 : 16;
+    main = r.h >= 44 ? 18 : 17;
   if (choice.locked) {
-    const small = Math.min(13, r.h / 3);
+    const small = Math.min(14, Math.floor(r.h / 3));
     drawText(ui, choice.text, x, cy - main * 0.5 - small * 0.62, {
       size: main - 1,
       least: 14,
@@ -300,22 +285,31 @@ export function drawTalkChoice(
         line,
         x,
         cy - (lines.length * (size + 2)) / 2 + i * (size + 2),
-        { size, color: lit ? "#ffffff" : palette.text, width: w },
+        { size, color: off ? palette.muted : palette.text, width: w },
       ),
     );
   }
-  ui.hits.push({
+  const hint = choice.hint && HINT_LOOK[choice.hint];
+  press(
+    ui,
     id,
-    rect: r,
-    label: `${index + 1}. ${choice.text}${choice.locked ? `. Not possible: ${choice.locked}` : ""}`,
-    disabled: off,
-    action: p.press,
-    a11y: {
+    r,
+    {
       role: "button",
       label: choice.text,
-      description: choice.hint ? HINT_LOOK[choice.hint].word : look.word,
+      description:
+        choice.locked ??
+        (hint
+          ? [hint.word, choice.hintText].filter(Boolean).join(" ")
+          : look.word),
+      disabled: off,
+      selected,
     },
-  });
+    p.press,
+    {
+      label: `${index + 1}. ${choice.text}${choice.locked ? `. Not possible: ${choice.locked}` : ""}`,
+    },
+  );
 }
 
 export interface TalkWindowOptions {
@@ -358,6 +352,8 @@ export function createTalkWindow(
     selected = 0,
     past: ReturnType<typeof createScrollArea> | undefined,
     body: ReturnType<typeof createScrollArea> | undefined,
+    replies: ReturnType<typeof createScrollArea> | undefined,
+    reveal = true,
     laid:
       | { key: string; w: number; size: number; layout: LinkTextLayout }
       | undefined,
@@ -375,7 +371,8 @@ export function createTalkWindow(
     if (selected < 0) selected = view.choices.findIndex((c) => !c.locked);
     history = false;
     letters = plainText(view.parts).length;
-    body = undefined;
+    body = replies = undefined;
+    reveal = true;
   }
   const shown = () => (all ? Infinity : ((now() - since) / 1000) * PACE);
   const typing = () => shown() < letters;
@@ -387,83 +384,47 @@ export function createTalkWindow(
   };
 
   function drawFace(ui: CanvasUI, view: TalkView, l: TalkLayout) {
-    const c = ui.ctx,
-      color = view.faction?.color ?? palette.blue,
-      r = l.face;
-    c.save();
-    chamfer(ui, r, 12, 0);
-    c.clip();
-    const back = c.createLinearGradient(0, r.y, 0, r.y + r.h);
-    back.addColorStop(0, "#0b2a55");
-    back.addColorStop(1, "#04102a");
-    c.fillStyle = back;
-    c.fillRect(r.x, r.y, r.w, r.h);
-    const glow = c.createRadialGradient(
-      r.x + r.w / 2,
-      r.y + r.h * 0.42,
-      4,
-      r.x + r.w / 2,
-      r.y + r.h * 0.42,
-      r.w * 0.75,
-    );
-    glow.addColorStop(0, alpha(color, 0.55));
-    glow.addColorStop(1, alpha(color, 0));
-    c.fillStyle = glow;
-    c.fillRect(r.x, r.y, r.w, r.h);
-    c.fillStyle = alpha(color, 0.1);
-    for (let y = r.y + 3; y < r.y + r.h; y += 5) c.fillRect(r.x, y, r.w, 1);
-    const face = options.portrait(r, typing() ? shown() : Infinity, view);
+    const face = options.portrait(l.face, typing() ? shown() : Infinity, view);
     waiting = face.status === "pending";
-    drawGlassMedia(ui, r, face);
-    c.restore();
-    drawHoloFrame(ui, r);
+    drawPortrait(ui, l.face, face);
     const p = l.plate,
-      mark = view.faction ? 24 : 0,
-      size = l.stacked || p.h < 50 ? 17 : 18;
-    if (!l.stacked && l.plate.w < 260) {
-      c.save();
-      chamfer(ui, p, 8, 0);
-      c.fillStyle = alpha(uiTheme.surface.inset, 0.97);
-      c.fill();
-      c.strokeStyle = color;
-      c.lineWidth = 1.5;
-      c.stroke();
-      c.fillStyle = color;
-      c.fillRect(p.x, p.y + 10, 3, p.h - 20);
-      c.restore();
-    }
-    drawText(ui, view.name, p.x + 12, p.y + 8, {
+      color = view.faction?.color ?? palette.blue,
+      mark = view.faction ? 28 : 0,
+      size = l.compact ? 20 : 22,
+      x = p.x + (l.compact && l.stacked ? 6 : 0),
+      w = p.x + p.w - x;
+    drawText(ui, view.name, x, p.y + 2, {
       name: true,
       size,
       least: 14,
-      width: p.w - 20 - (ui.phone ? 0 : mark),
+      width: w,
     });
-    drawText(ui, view.role, p.x + 12, p.y + 30, {
-      size: 14,
+    drawText(ui, view.role, x, p.y + 27, {
+      size: 16,
       least: 12,
-      color: view.faction ? color : palette.blue,
-      width: p.w - 20 - mark,
+      color,
+      width: w - mark,
     });
+    if (view.faction)
+      drawFactionEmblem(
+        ui,
+        { x: x + w - 26, y: p.y + 21, w: 26, h: 26 },
+        view.faction.emblem,
+        color,
+      );
     const life = l.compact ? options.life?.() : undefined;
     if (life !== undefined) {
-      const y = p.y + 58;
-      drawIcon(ui, { x: p.x + 11, y: y - 5, w: 15, h: 15 }, "heart", {
+      const y = p.y + 57;
+      drawIcon(ui, { x, y: y - 5, w: 15, h: 15 }, "heart", {
         color: healthColor(life),
       });
       drawMeterBar(
         ui,
-        { x: p.x + 32, y, w: Math.max(40, p.w - 50), h: 5 },
+        { x: x + 20, y, w: w - 20, h: 5 },
         life,
         healthColor(life),
       );
     }
-    if (view.faction)
-      drawFactionEmblem(
-        ui,
-        { x: p.x + p.w - 36, y: p.y + (p.h - 27) / 2, w: 27, h: 27 },
-        view.faction.emblem,
-        color,
-      );
   }
 
   function drawBody(ui: CanvasUI, view: TalkView, l: TalkLayout) {
@@ -508,21 +469,26 @@ export function createTalkWindow(
       return;
     }
     const size = r.h < 90 ? 16 : r.h < 170 ? 18 : TEXT;
-    if (laid?.key !== view.key || laid.w !== r.w || laid.size !== size)
+    if (laid?.key !== view.key || laid.w !== r.w || laid.size !== size) {
       laid = {
         key: view.key,
         w: r.w,
         size,
         layout: layoutLinkText(ui, view.parts, r.w - 12, size),
       };
+    }
     const { layout } = laid,
       h = linkTextHeight(layout);
-    if (h <= r.h) drawLinkText(ui, "talk", layout, r.x + 4, r.y + 4, shown());
+    if (h + 8 <= r.h)
+      drawLinkText(ui, "talk", layout, r.x + 4, r.y + 4, shown());
     else {
       body ??= createScrollArea(ui, "talk-text", { label: "What they say" });
+      if (layout.width > r.w - 12 - GUTTER)
+        laid.layout = layoutLinkText(ui, view.parts, r.w - 12 - GUTTER, size);
+      const wrapped = laid.layout;
       body.draw(r, (v) => {
-        drawLinkText(ui, "talk", layout, v.x + 4, v.y + 4, shown());
-        return { h: h + 8 };
+        drawLinkText(ui, "talk", wrapped, v.x + 4, v.y + 4, shown());
+        return { h: linkTextHeight(wrapped) + 8 };
       });
     }
   }
@@ -550,6 +516,7 @@ export function createTalkWindow(
           const next = (selected + i * by + i * many) % many;
           if (view.choices[next]!.locked) continue;
           selected = next;
+          reveal = true;
           break;
         }
         return true;
@@ -642,63 +609,79 @@ export function createTalkWindow(
         },
       );
       rect = l.panel;
-      const c = ui.ctx,
-        r = l.panel;
+      const r = l.panel;
       ui.panel(r, true, view.faction?.color);
       drawFace(ui, view, l);
-      if (!l.stacked) {
+      if (!l.compact) {
         const head = history
-          ? "What was said"
-          : view.offer
-            ? "Quest offer"
-            : "";
-        if (head)
-          drawText(ui, head, l.text.x + 4, r.y + 14, {
-            size: 16,
-            color: palette.blue,
-          });
-        if (typing() && ui.pointerType !== "touch") {
+            ? "What was said"
+            : view.offer
+              ? "Quest offer"
+              : view.faction?.name,
+          left = l.text.x + 4;
+        let end = l.text.x + l.text.w - (l.choices.w ? 4 : 82);
+        if (typing() && !history && ui.pointerType !== "touch") {
           const w = hintWidth(ui, "Space", 20),
-            // In the head line: at the bottom it lay over the last step of an offer.
-            x = l.text.x + l.text.w - w - 8 - textWidth(ui, "Show all", 14) - 4,
+            x = end - w - 8 - textWidth(ui, "Show all", 14),
             y = r.y + 12;
           drawInputHint(ui, x, y, "Space", { size: 20 });
           drawText(ui, "Show all", x + w + 8, y + 3, {
             size: 14,
             color: palette.muted,
           });
+          end = x - 12;
         }
-        if (l.choices.w > 0) {
-          c.fillStyle = alpha(palette.line, 0.6);
-          c.fillRect(l.choices.x - 12, l.choices.y, 1, l.choices.h);
-        }
+        if (head && (view.connected || l.choices.w))
+          drawText(ui, head, left, r.y + 14, {
+            size: 16,
+            width: end - left,
+            color: history || view.offer ? palette.blue : view.faction?.color,
+          });
+        if (l.choices.w > 0)
+          drawSeparator(
+            ui,
+            { x: l.choices.x - 12, y: r.y + 12, w: 1, h: r.h - 24 },
+            { vertical: true },
+          );
       }
       // A key or a controller reaches the answers first, then the links, then the head line.
       const blocked = view.pending || !view.connected,
-        step = l.stacked || ui.height < 520 ? 6 : GAP;
-      view.choices.forEach((choice, i) =>
-        drawTalkChoice(
-          ui,
-          `talk-choice-${choice.n}`,
-          {
-            x: l.choices.x,
-            y: l.choices.y + i * (l.row + step),
+        gap = l.compact ? 6 : GAP,
+        pitch = l.row + gap,
+        height = view.choices.length * pitch - gap;
+      const answers = (area: Pick<Rect, "x" | "y" | "w">) => {
+        view.choices.forEach((choice, i) =>
+          drawTalkChoice(
+            ui,
+            `talk-choice-${choice.n}`,
+            {
+              x: area.x,
+              y: area.y + i * pitch,
+              w: area.w,
+              h: l.row,
+            },
+            choice,
+            i,
+            {
+              selected: i === selected,
+              blocked,
+              press: () => choose(view, i),
+            },
+          ),
+        );
+      };
+      if (height > l.choices.h) {
+        replies ??= createScrollArea(ui, "talk-answers", { label: "Replies" });
+        replies.draw(l.choices, answers, { h: height });
+        if (reveal && selected >= 0)
+          replies.scrollIntoView({
+            x: 0,
+            y: selected * pitch,
             w: l.choices.w,
             h: l.row,
-          },
-          choice,
-          i,
-          {
-            selected:
-              i === selected &&
-              !ui.hits.some(
-                (h) => h.id.startsWith("talk-choice-") && ui.hover === h.id,
-              ),
-            blocked,
-            press: () => choose(view, i),
-          },
-        ),
-      );
+          });
+      } else answers(l.choices);
+      reveal = false;
       // A press anywhere on the words shows them all.
       if (typing() && !history)
         ui.hits.push({
@@ -723,6 +706,7 @@ export function createTalkWindow(
         "Leave",
         { x: right, y: top, w: small, h: small },
         actions.leave,
+        { part: "close" },
       );
       right -= small + 8;
       if (view.choices.length > 0 || view.history.length > 0) {
@@ -736,15 +720,15 @@ export function createTalkWindow(
             history = !history;
             ui.invalidate();
           },
-          { selected: history },
+          { selected: history, part: "arrow" },
         );
       }
       if (!view.connected)
         drawText(
           ui,
           "Offline",
-          l.choices.w > 0 ? l.choices.x : l.text.x,
-          r.y + 15,
+          l.stacked ? r.x + r.w - 88 : l.choices.w > 0 ? l.choices.x : l.text.x,
+          r.y + (l.stacked ? 52 : 15),
           {
             size: 14,
             color: palette.red,
