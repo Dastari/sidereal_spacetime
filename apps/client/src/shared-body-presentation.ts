@@ -11,19 +11,18 @@ const names = new Map<string, string>(
   [...SHARED_SYSTEM_SEED.bodies, ...NAMED_BODIES].map((b) => [b.id, b.key]),
 );
 type Presented = ReturnType<typeof presentBody>;
-/** The last answer for the picture, while what it was made of stays. */
-const last = new WeakMap<
-  SharedWorldStore,
-  { from: object[]; bodies: Presented[]; sizes: object }
->();
+type BodyFrame = {
+  from: object[];
+  bodies: Presented[];
+  sizes: object;
+  admission: Snapshot["admission"];
+};
+const last = new WeakMap<SharedWorldStore, BodyFrame>();
 // Navigation consumes immutable table snapshots. Never reuse its poses for
 // the renderer, which samples between server updates even for unchanged rows.
 const navigation = new WeakMap<
   SharedWorldStore,
-  Pick<Snapshot, "bodyDescription" | "bodyMotion" | "admission"> & {
-    bodies: Presented[];
-    sizes: object;
-  }
+  BodyFrame & Pick<Snapshot, "bodyDescription" | "bodyMotion">
 >();
 /** The seed supplies display keys only. Scenic skins and depth are display-only. Motion comes from the
  * authorized projection and accepted/interpolated motion, never seed positions. */
@@ -37,61 +36,66 @@ export function sharedBodyPresentation(
   if (!admission) return [];
   const descriptions = snapshot.bodyDescription,
     sizes = bodySizeRevision();
-  if (!interpolate) {
-    const saved = navigation.get(store);
-    if (
-      saved &&
-      saved.bodyDescription === descriptions &&
-      saved.bodyMotion === snapshot.bodyMotion &&
-      saved.admission === snapshot.admission &&
-      saved.sizes === sizes
-    )
-      return saved.bodies;
-  }
-  let motionById: Map<string, (typeof snapshot.bodyMotion)[number]> | undefined;
-  if (!interpolate && snapshot.bodyMotion.length > 0) {
-    motionById = new Map();
-    for (let i = 0; i < snapshot.bodyMotion.length; i++) {
-      const row = snapshot.bodyMotion[i]!;
-      motionById.set(row.bodyId, row);
-    }
-  }
-  const drawn = interpolate ? last.get(store) : undefined,
-    kept = drawn?.sizes === sizes ? drawn : undefined,
+  const saved = interpolate ? undefined : navigation.get(store);
+  if (
+    saved &&
+    saved.bodyDescription === descriptions &&
+    saved.bodyMotion === snapshot.bodyMotion &&
+    saved.admission === snapshot.admission &&
+    saved.sizes === sizes
+  )
+    return saved.bodies;
+  const frame = interpolate ? last.get(store) : saved,
+    kept =
+      frame?.sizes === sizes && frame.admission === snapshot.admission
+        ? frame
+        : undefined,
     from: object[] = [],
     bodies: Presented[] = [];
   let same = true;
+  // SharedWorldStore publishes both tables in bodyId order. Walk them
+  // together even if a description or its motion has yet to arrive.
+  const motions = snapshot.bodyMotion;
+  let cursor = 0;
   for (const description of descriptions) {
+    const id = description.bodyId;
+    if (!interpolate) {
+      while (cursor < motions.length && motions[cursor]!.bodyId < id) cursor++;
+      if (motions[cursor]?.bodyId !== id) continue;
+    }
     const motion = interpolate
-      ? store.sampleBody(description.bodyId, nowMs)
-      : motionById?.get(description.bodyId);
+      ? store.sampleBody(id, nowMs)
+      : motions[cursor++];
     if (!motion || motion.systemId !== admission.systemId) continue;
     const at = from.length;
-    if (kept?.from[at] === description && kept.from[at + 1] === motion)
-      bodies.push(kept.bodies[bodies.length]!);
+    const previous =
+      kept?.from[at] === description ? kept.bodies[bodies.length] : undefined;
+    if (previous && kept?.from[at + 1] === motion) bodies.push(previous);
     else {
       same = false;
-      bodies.push(presentBody(description, motion));
+      bodies.push(presentBody(previous ?? bodyDetails(description), motion));
     }
     from.push(description, motion);
   }
-  if (kept && same && kept.from.length === from.length) return kept.bodies;
-  if (interpolate) last.set(store, { from, bodies, sizes });
-  else
+  const result =
+    kept && same && kept.from.length === from.length ? kept.bodies : bodies;
+  if (interpolate) {
+    if (result !== kept?.bodies)
+      last.set(store, { from, bodies, sizes, admission: snapshot.admission });
+  } else {
     navigation.set(store, {
       bodyDescription: descriptions,
       bodyMotion: snapshot.bodyMotion,
       admission: snapshot.admission,
-      bodies,
+      from,
+      bodies: result,
       sizes,
     });
-  return bodies;
+  }
+  return result;
 }
 type Snapshot = ReturnType<SharedWorldStore["getSnapshot"]>;
-function presentBody(
-  description: Snapshot["bodyDescription"][number],
-  motion: Snapshot["bodyMotion"][number],
-) {
+function bodyDetails(description: Snapshot["bodyDescription"][number]) {
   const name = description.name?.trim();
   return {
     id: description.bodyId,
@@ -105,6 +109,16 @@ function presentBody(
     ...(description.starJson
       ? { star: JSON.parse(description.starJson) as StarTraits }
       : {}),
+  };
+}
+// Copy the static fields of an unchanged description, replacing the entire
+// pose. A previous frame may still be in use by the chart or renderer.
+function presentBody(
+  details: ReturnType<typeof bodyDetails>,
+  motion: Snapshot["bodyMotion"][number],
+) {
+  return {
+    ...details,
     x: motion.x,
     y: motion.y,
     vx: motion.vx,
