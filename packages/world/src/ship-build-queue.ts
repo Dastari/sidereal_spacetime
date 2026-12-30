@@ -32,6 +32,7 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import type { Bill } from "@sidereal/content/industry-core";
+import { cargoStackLimit, INVENTORY_LIMITS } from "@sidereal/sim/inventory";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { missingMaterialGuidance } from "@sidereal/content/item-sources";
 import {
@@ -113,7 +114,11 @@ import {
 import { shipRoomStamp } from "@sidereal/content/ship-room-stamps";
 import { activeCharacterFor } from "./active-character";
 import { touchShipAtmosphere } from "./airlock-field";
-import { connectedActor, standingCrates } from "./cargo-containers";
+import {
+  connectedActor,
+  standingCrates,
+  nestedMassOfItem,
+} from "./cargo-containers";
 import { invalidateShipVoxelBreaches } from "./compartment-pressure";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import {
@@ -1329,7 +1334,14 @@ const originMark = (definitionId: string, source = "") => {
 export function planContainerReturn(
   ctx: Pick<ReadContext, "db">,
   defs: ReturnType<typeof itemDefinitions>,
-  containers: readonly { id: string; isShip: boolean }[],
+  containers: readonly {
+    id: string;
+    isShip: boolean;
+    /** An empty crate in a dry run, before its placement and UUID exist. */
+    emptyGrid?: { width: number; height: number; maxMassKg: number };
+    /** Existing cargo, with the grid dimensions an upgrade will restore. */
+    restoredGrid?: { width: number; height: number; maxMassKg: number };
+  }[],
   bill: Readonly<Bill>,
   /** The stacks it may join. */
   joins: (itemId: string) => boolean = () => true,
@@ -1338,9 +1350,17 @@ export function planContainerReturn(
 ):
   | { ok: true; ops: PlannedReturnOp[] }
   | { ok: false; definitionId: string; missing: number; reason: string } {
-  const sim = containers.map(({ id, isShip }) => {
-    const c = ctx.db.inventoryContainer.id.find(id)!;
-    const rawItems = [...ctx.db.inventoryItem.by_container.filter(id)];
+  const sim = containers.map(({ id, isShip, emptyGrid, restoredGrid }) => {
+    const c =
+      emptyGrid ?? restoredGrid ?? ctx.db.inventoryContainer.id.find(id)!;
+    const crate =
+      isShip && !emptyGrid && ctx.db.shipCargoContainer?.id.find(id);
+    const cargo =
+      !!emptyGrid ||
+      (!!crate && cargoContainerSpec(crate.sizeClass)?.freightKind === "dry");
+    const rawItems = emptyGrid
+      ? []
+      : [...ctx.db.inventoryItem.by_container.filter(id)];
     const boxes: { x: number; y: number; w: number; h: number }[] = [];
     const stacks: {
       id: string;
@@ -1356,6 +1376,8 @@ export function planContainerReturn(
       boxes.push({ x: item.x, y: item.y, w, h });
       const qty = item.quantity ?? 1;
       usedMassKg += (d?.massKg ?? 0) * qty;
+      if (cargo && (d?.storage || d?.reservoir))
+        usedMassKg += nestedMassOfItem(ctx, defs, item.id);
       if (!item.equipmentSlot && (item.grade ?? 1) === 1 && joins(item.id)) {
         stacks.push({
           id: item.id,
@@ -1371,6 +1393,14 @@ export function planContainerReturn(
     return {
       id,
       isShip,
+      cargo,
+      itemCount:
+        cargo && !emptyGrid && ctx.db.inventoryItemMembership?.by_root
+          ? Math.max(
+              rawItems.length,
+              [...ctx.db.inventoryItemMembership.by_root.filter(id)].length,
+            )
+          : rawItems.length,
       width: c.width,
       height: c.height,
       maxMassKg: c.maxMassKg > 0 ? c.maxMassKg : Infinity,
@@ -1391,7 +1421,6 @@ export function planContainerReturn(
     let left = total;
     if (left <= 0) continue;
     const def = defs.preview(definitionId);
-    const maxStack = def.maxStack ?? 1;
     const unitMass = def.massKg ?? 0;
     const massCapFor = (c: (typeof sim)[number], want: number) => {
       if (unitMass <= 0 || !Number.isFinite(c.maxMassKg)) return want;
@@ -1402,6 +1431,7 @@ export function planContainerReturn(
     // 1. Stack onto existing stacks first.
     for (const c of sim) {
       if (left <= 0) break;
+      const maxStack = c.cargo ? cargoStackLimit(def) : (def.maxStack ?? 1);
       for (const stack of c.stacks) {
         if (left <= 0) break;
         if (
@@ -1430,7 +1460,8 @@ export function planContainerReturn(
     // 2. Place remaining units as new stacks in genuinely free grid slots.
     for (const c of sim) {
       if (left <= 0) break;
-      while (left > 0) {
+      const maxStack = c.cargo ? cargoStackLimit(def) : (def.maxStack ?? 1);
+      while (left > 0 && c.itemCount < INVENTORY_LIMITS.items) {
         const units = massCapFor(c, Math.min(left, maxStack));
         if (units <= 0) break;
         const slot = findGridSlot(
@@ -1444,6 +1475,7 @@ export function planContainerReturn(
         const w = slot.rotated ? def.height : def.width;
         const h = slot.rotated ? def.width : def.height;
         c.boxes.push({ x: slot.x, y: slot.y, w, h });
+        c.itemCount++;
         c.usedMassKg += units * unitMass;
         ops.push({
           kind: "insert",

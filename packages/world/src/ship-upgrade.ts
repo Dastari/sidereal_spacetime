@@ -1,4 +1,5 @@
 import { rebindSurfaces } from "./surface-damage";
+import { restoreAmmoGrid } from "./ammo-cargo";
 import { fitFirstCrate } from "./first-cargo";
 import {
   isFixedCrateSocket,
@@ -1790,6 +1791,10 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
   const op = args.operationId;
   const sequence = { next: 0 };
   const mapBefore = archiveJson(mapRowCounts(ctx.db));
+  // The chosen dry run was checked against the persisted layout. Restore
+  // dry roots before taking the identity/position baseline for the reinstall.
+  for (const pc of plan.summary.placedCargo)
+    restoreAmmoGrid(ctx, pc.containerId);
   const inventoryBefore = shipInventory(ctx, S);
   const transfers = new Map(
     [...ctx.db.salvageIntake.by_ship.filter(S)]

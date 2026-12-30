@@ -47,6 +47,7 @@ import {
   writeDebris,
   type Debris,
 } from "@sidereal/content/salvage-debris";
+import { cargoStackLimit } from "@sidereal/sim/inventory";
 import { AMMO_MAGAZINE_KIND } from "@sidereal/sim/ship-ammo-store";
 import { isPlayerCargoSizeClass } from "@sidereal/content/cargo-containers";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
@@ -1274,6 +1275,15 @@ function roomFor(
   const cargoRow = ctx.db.shipCargoContainer?.id.find(dest.id);
   const defs = ctx.db.contentDefinition ? itemDefinitions(ctx) : undefined;
   const def = defs?.find(item);
+  if (
+    def &&
+    (item.quantity ?? 1) > (def.maxStack ?? 1) &&
+    !ctx.db.inventoryContainerSlotPolicy?.containerId.find(dest.id) &&
+    (!cargoRow ||
+      cargoContainerSpec(cargoRow.sizeClass)?.freightKind !== "dry" ||
+      (item.quantity ?? 1) > cargoStackLimit(def))
+  )
+    return { refusal: "Item stack exceeds the destination limit" };
   const itemW = def?.width ?? 1;
   const itemH = def?.height ?? 1;
   const nested = itemNestedContentsMassKg(ctx, item.id);
@@ -1605,6 +1615,11 @@ function openStacks(
   const policy = row && parseContainerSlotPolicy(row.policyJson, dest);
   if (row && !policy) return [];
   if (policy) most = Math.min(most, policy.maxQuantityPerSlot);
+  else {
+    const crate = ctx.db.shipCargoContainer?.id.find(dest.id);
+    if (crate && cargoContainerSpec(crate.sizeClass)?.freightKind === "dry")
+      most = cargoStackLimit(def);
+  }
   const accepts = (stack: ItemRow) => {
     if (!policy) return true;
     const { width, height } = itemDims(defs, stack);

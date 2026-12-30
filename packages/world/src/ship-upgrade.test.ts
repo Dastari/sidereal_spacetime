@@ -57,6 +57,9 @@ import {
   constructionCollision,
 } from "./construction-doors";
 import { crateOnGrid } from "./ship-stores-fit";
+import { layOutOldOrdnance } from "./old-ordnance";
+import { consumeShipStores, looseRounds } from "./ship-manifest";
+import { planContainerReturn, putGoods } from "./ship-build-queue";
 import { gridStorageOf } from "./grid-storage";
 import {
   AMMO_MAGAZINE_KIND,
@@ -106,6 +109,7 @@ import {
   upgradePrefabShip,
 } from "./ship-upgrade";
 import {
+  buildPlacesPolicy,
   buildSuitLockerPolicy,
   planSlotPolicyStock,
 } from "@sidereal/sim/inventory-slot-policy";
@@ -689,6 +693,11 @@ test(
     const crate = f.db.shipCargoContainer.rows.find(
       (c: Row) => c.label === "Own crate",
     )!;
+    // A second crate already aboard is from a previous magazine upgrade.
+    const legacy = oldShellCrate(f, shipId);
+    const originalIds = [...f.db.inventoryItem.by_container.filter(legacy)].map(
+      (i) => i.id,
+    );
     const owner = f.db.character.id.find(characterId);
     f.db.character.id.update({ ...owner, shipId: "station", localX: 5 });
     f.db.shipFurnishingState.insert({
@@ -747,6 +756,23 @@ test(
     const { account, rounds } = summary("apply");
     expect(account.after).toEqual(account.before);
     expect(rounds.newCrates.length).toBeGreaterThan(0);
+    expect(
+      f.db.inventoryContainerSlotPolicy.containerId.find(legacy),
+    ).toBeUndefined();
+    for (const id of originalIds)
+      expect(f.db.inventoryItem.id.find(id).containerId).toBe(legacy);
+    for (const { crate, container } of gridStorageOf(f.ctx.db, shipId)) {
+      const spec = cargoContainerSpec(crate.sizeClass)!;
+      if (spec.freightKind !== "dry") continue;
+      expect(
+        f.db.inventoryContainerSlotPolicy.containerId.find(crate.id),
+      ).toBeUndefined();
+      expect(container).toMatchObject({
+        width: spec.gridWidth,
+        height: spec.gridHeight,
+        maxMassKg: spec.maxMassKg,
+      });
+    }
     expect(
       f.db.inventoryItem.rows.some((i: Row) => i.containerId === crate.id),
     ).toBe(true);
@@ -2283,46 +2309,165 @@ function fleetShip(pin: PinnedPrefabShip, owned = true, paint = false) {
   };
 }
 
+// Persist the actual pre-#3235 format: a small crate reduced to two 3x2
+// shell places across and two down, with the final two columns inaccessible.
+function oldShellCrate(f: ReturnType<typeof fixture>, shipId: string) {
+  const { ctx, db } = f;
+  const id = crateOnGrid(ctx, shipId, [
+    { sizeClass: "cargo-crate-small", label: "Ammunition crate" },
+  ])!;
+  const place = {
+    width: 3,
+    height: 2,
+    allowedTags: [
+      "pd-20mm",
+      "ac-30mm",
+      "flak-40mm",
+      "cannon-60mm",
+      "rail-slug",
+    ].map((k) => "ship-ammo." + k),
+  };
+  const { policy, width, height } = buildPlacesPolicy(AMMO_MAGAZINE_KIND, [
+    [place, place],
+    [place, place],
+  ]);
+  const root = { ...db.inventoryContainer.id.find(id), width, height };
+  db.inventoryContainer.id.update(root);
+  db.inventoryContainerSlotPolicy.insert({
+    containerId: id,
+    instanceId: shipId,
+    fixtureKind: AMMO_MAGAZINE_KIND,
+    policyJson: JSON.stringify({ ...policy, maxKgPerSlot: 200 }),
+    revision: 1n,
+  });
+  const scope = db.inventoryContainerScope.containerId.find(id);
+  db.inventoryContainerScope.containerId.update({ ...scope, revision: 7n });
+  insertShipStock(ctx, itemDefinitions(ctx), root, scope, [
+    {
+      definitionId: "ship-ammo-pd-20mm",
+      quantity: 1667,
+      x: 0,
+      y: 0,
+      rotated: false,
+    },
+    {
+      definitionId: "ship-ammo-ac-30mm",
+      quantity: 400,
+      x: 3,
+      y: 0,
+      rotated: false,
+    },
+  ]);
+  return id;
+}
+
 test(
-  "a current ship with only ammunition racks gets freight space once, without a reinstall",
+  "startup restores full grids in place, preserving dense stacks, seals, access and on-grid supply",
+  HEAVY,
+  () => {
+    const { f, shipId, actor } = fleetShip(FED_WREN_PLAN_PIN);
+    const { db, ctx } = f;
+    const id = oldShellCrate(f, shipId);
+    const crate = db.shipCargoContainer.id.find(id);
+    const scope = db.inventoryContainerScope.containerId.find(id);
+    const ammo = "ship-ammo-pd-20mm";
+    expect(looseRounds(ctx.db, shipId).get(ammo)).toBe(1667);
+    db.stationHaul.insert({ id: "sealed", containerId: id });
+    const skip = [
+      "inventoryContainer",
+      "inventoryContainerScope",
+      "shipCargoContainer",
+      "inventoryContainerSlotPolicy",
+    ];
+    const unchanged = f.snapshot(skip);
+    layOutOldOrdnance(ctx);
+    expect(f.snapshot(skip)).toBe(unchanged);
+    expect(
+      db.inventoryContainerSlotPolicy.containerId.find(id),
+    ).toBeUndefined();
+    expect(db.inventoryContainer.id.find(id)).toMatchObject({
+      width: 8,
+      height: 4,
+      maxMassKg: 600,
+    });
+    expect(db.inventoryContainerScope.containerId.find(id)).toEqual({
+      ...scope,
+      revision: 8n,
+    });
+    expect(db.shipCargoContainer.id.find(id)).toEqual({
+      ...crate,
+      revision: 8n,
+      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
+    const migrated = f.snapshot();
+    layOutOldOrdnance(ctx);
+    expect(f.snapshot()).toBe(migrated);
+    expect(looseRounds(ctx.db, shipId).get(ammo)).toBeUndefined();
+    expect(() => consumeShipStores(ctx, shipId, ammo, 1)).toThrow(
+      /Insufficient/,
+    );
+    db.stationHaul.id.delete("sealed");
+    const placed = db.shipCargoContainer.id.find(id);
+    db.shipCargoContainer.id.update({ ...placed, x: 999 });
+    expect(looseRounds(ctx.db, shipId).get(ammo)).toBeUndefined();
+    expect(() => consumeShipStores(ctx, shipId, ammo, 1)).toThrow(
+      /Insufficient/,
+    );
+    db.shipCargoContainer.id.update(placed);
+    expect(looseRounds(ctx.db, shipId).get(ammo)).toBe(1667);
+
+    const fit = (bill: Record<string, number>) =>
+      planContainerReturn(
+        ctx,
+        itemDefinitions(ctx),
+        [{ id, isShip: true }],
+        bill,
+      );
+    const mixed = fit({ "iron-ingot": 1, "ship-ammo-ac-30mm": 100 });
+    expect(mixed.ok).toBe(true);
+    if (!mixed.ok) throw Error(mixed.reason);
+    expect(mixed.ops).toMatchObject([
+      { kind: "insert", definitionId: "iron-ingot", x: 6, y: 0 },
+      { kind: "merge", add: 100 },
+    ]);
+    putGoods(ctx, actor, shipId, mixed.ops);
+    expect(looseRounds(ctx.db, shipId).get("ship-ammo-ac-30mm")).toBe(500);
+    const before = f.snapshot();
+    expect(fit({ "ship-ammo-torpedo-hvy": 1 }).ok).toBe(false);
+    expect(fit({ [ammo]: 1667 }).ok).toBe(false);
+    expect(f.snapshot()).toBe(before);
+    consumeShipStores(ctx, shipId, ammo, 1);
+    expect(looseRounds(ctx.db, shipId).get(ammo)).toBe(1666);
+    expect(looseRounds(ctx.db, shipId).get("ship-ammo-ac-30mm")).toBe(500);
+  },
+);
+
+test(
+  "a current ship counts a loaded legacy crate once, even before the first ordnance tick",
   HEAVY,
   () => {
     const { f, shipId, args, plan } = fleetShip(FED_WREN_PLAN_PIN);
     const { db, ctx } = f;
-    const rackId = crateOnGrid(ctx, shipId, [
-      { sizeClass: "cargo-crate-small", label: "Ammunition crate" },
-    ])!;
-    const rack = db.shipCargoContainer.id.find(rackId);
-    expect(rack).toBeDefined();
-    db.inventoryContainerSlotPolicy.insert({
-      containerId: rackId,
-      instanceId: shipId,
-      fixtureKind: AMMO_MAGAZINE_KIND,
-      policyJson: "{}",
-      revision: 1n,
-    });
+    const id = oldShellCrate(f, shipId);
     const before = f.snapshot();
     expect(plan().action).toBe("crate");
     expect(f.snapshot()).toBe(before);
     requestNewest(ctx, args);
-    expect(db.shipCargoContainer.id.find(rackId)).toEqual(rack);
     expect(db.constructionInstance.id.find(shipId).revision).toBe(1n);
-    const freight = gridStorageOf(ctx.db, shipId).filter(
-      ({ crate }) =>
-        !db.inventoryContainerSlotPolicy.containerId.find(crate.id),
-    );
-    expect(freight).toHaveLength(1);
-    const id = freight[0]!.crate.id;
-    expect(db.inventoryContainerScope.containerId.find(id).lifecycle).toBe(
-      "active",
-    );
-    db.shipCargoContainer.id.delete(id);
-    db.inventoryContainer.id.delete(id);
-    db.inventoryContainerScope.containerId.delete(id);
-    const removed = f.snapshot();
+    expect(gridStorageOf(ctx.db, shipId).map(({ crate }) => crate.id)).toEqual([
+      id,
+    ]);
+    expect(
+      db.inventoryContainerSlotPolicy.containerId.find(id),
+    ).toBeUndefined();
+    expect(db.shipCargoReceipt.id.find("first-crate:" + shipId)).toMatchObject({
+      containerId: id,
+      revision: 8n,
+    });
     expect(plan().action).toBe("current");
+    const current = f.snapshot();
     requestNewest(ctx, { ...args, operationId: "later-release" });
-    expect(f.snapshot()).toBe(removed);
+    expect(f.snapshot()).toBe(current);
   },
 );
 

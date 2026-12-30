@@ -1,6 +1,6 @@
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import { bodyLamps } from "@sidereal/content/body-lamps";
-import { crateNames } from "@sidereal/sim/cargo-containers";
+import { cargoContainerSpec, crateNames } from "@sidereal/sim/cargo-containers";
 import { placedName } from "./container-selection";
 import { readSlotPolicy } from "./cargo-slot-policy";
 import type { DbConnection } from "@sidereal/net";
@@ -40,10 +40,16 @@ export function inventoryView(
       : [],
   );
   // Only enrich already reachable roots. A placement alone never grants access.
-  const names =
+  const placements =
     connection && cargo.some((c) => !c.parentItemId && c.kind === "grid")
-      ? crateNames(connection.db.ownShipCargoContainers.iter())
+      ? [...connection.db.ownShipCargoContainers.iter()]
       : undefined;
+  const names = placements && crateNames(placements);
+  const dry = new Set(
+    placements
+      ?.filter((c) => cargoContainerSpec(c.sizeClass)?.freightKind === "dry")
+      .map((c) => c.id),
+  );
   const piles = ready && connection ? openPiles(connection.db) : [],
     salvage = new Set(piles.map((pile) => pile.containerId));
   return {
@@ -75,6 +81,7 @@ export function inventoryView(
               slotPolicy: readSlotPolicy(policies.get(container.id), container),
               placementId: container.placedObjectId,
               scopedCargo: true,
+              dryCargo: !container.parentItemId && dry.has(container.id),
               carried: false,
             })),
             ...piles.map(pileContainer),

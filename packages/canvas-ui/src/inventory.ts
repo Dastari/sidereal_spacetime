@@ -132,7 +132,11 @@ import {
   UNAVAILABLE,
 } from "./inventory-slots";
 import { isCompatibleAmmoItem } from "@sidereal/content/weapon-ammunition";
-import { inventoryMass, stackLimit } from "@sidereal/sim/inventory";
+import {
+  inventoryMass,
+  denseShells,
+  stackLimit,
+} from "@sidereal/sim/inventory";
 import { CanvasUI, palette, type GridNavigation } from "./toolkit";
 import { itemRarity, rarityLabel } from "./item-frame";
 import {
@@ -190,6 +194,7 @@ export interface InventoryContainer {
   slotFilter?: (x: number, y: number) => SlotFilter | undefined;
   /** Includes nested cargo grids whose own placement ID is empty. */
   scopedCargo?: boolean;
+  dryCargo?: boolean;
   /** Salvage or floor loot: items can only be taken out, never stored back in. */
   takeOnly?: boolean;
   salvageKind?: "corpse" | "ship_wreck";
@@ -397,6 +402,8 @@ export function stackPart(
   if (
     (d?.maxStack ?? 1) <= 1 ||
     (!gradedMaterial(item.definitionId) &&
+      !denseShells(source, item.definitionId) &&
+      !denseShells(container, item.definitionId) &&
       !(source?.slotPolicy?.maxKgPerSlot || container.slotPolicy?.maxKgPerSlot))
   )
     return undefined;
