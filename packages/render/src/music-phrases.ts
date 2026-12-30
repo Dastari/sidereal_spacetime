@@ -16,7 +16,6 @@ export class PhrasePlayer extends Player {
     private limit: number,
     private read: (signal: AbortSignal) => Promise<ArrayBuffer>,
     private trim: number,
-    private theme: boolean,
   ) {
     super(ctx, output, url, limit);
   }
@@ -38,15 +37,12 @@ export class PhrasePlayer extends Player {
     const parts = new Player(ctx, mix, this.url, this.limit);
     let timer: ReturnType<typeof setInterval> | undefined;
     let stopped = false;
-    const blend = (time: number, on: boolean, wrap = false) => {
+    const blend = (time: number, on: boolean) => {
       for (const [param, target] of [
         [recorded, on ? 0 : 1],
         [mix.gain, on ? this.trim : 0],
       ] as const) {
-        if (wrap) {
-          // Anchor the end fade so it cannot interpolate from the opening.
-          param.setValueAtTime(param === recorded ? 0 : this.trim, time);
-        } else if (typeof param.cancelAndHoldAtTime === "function") {
+        if (typeof param.cancelAndHoldAtTime === "function") {
           param.cancelAndHoldAtTime(time);
         } else {
           // Firefox has no cancelAndHoldAtTime. Entries start from a stable
@@ -71,10 +67,8 @@ export class PhrasePlayer extends Player {
       close();
       return;
     }
-    const origin = at - (options.from ?? 0);
-    let pass = 0;
+    const epoch = at - (options.from ?? 0);
     const start = async (performance: Performance) => {
-      const epoch = origin + pass * this.period;
       const from = performance.start + Math.max(0, ctx.currentTime - epoch);
       // Soundplan chooses the alternate takes only when the next pass
       // enters its lookahead. Never load all takes at fight start.
@@ -90,27 +84,14 @@ export class PhrasePlayer extends Player {
         at: when,
         from: offset,
         intensity: 1,
-        repeat: !this.theme && options.repeat,
+        repeat: options.repeat,
       });
       blend(when, true);
-      if (this.theme && options.repeat) {
-        // The authored count-in sits outside the 130.8 s recording loop.
-        // Cross the wrap on the recording while the next opening decodes.
-        blend(epoch + this.period - 0.12, false, true);
-      }
       timer = setInterval(() => {
         if (parts.missed) {
           clearInterval(timer);
           blend(ctx.currentTime, false);
           setTimeout(close, 150);
-        } else if (
-          this.theme &&
-          options.repeat &&
-          ctx.currentTime >= epoch + this.period
-        ) {
-          clearInterval(timer);
-          pass = Math.floor((ctx.currentTime - origin) / this.period);
-          void start(performance).catch(close);
         }
       }, 100);
     };

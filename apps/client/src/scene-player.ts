@@ -131,7 +131,7 @@ export function createScenePlayer(host: ScenePlayerHost) {
       active.scene.music === undefined &&
       !active.scene.cues.some((c) => c.kind === "music" && c.atMs <= elapsedMs);
     if (!state.ended)
-      applyMusic(state.music ?? (noScore ? "06-theme-finale-v02b" : undefined));
+      applyMusic(state.music ?? (noScore ? "finale-foundry-29" : undefined));
     if (state.ended) {
       const ended = active;
       if (ended.local) {
