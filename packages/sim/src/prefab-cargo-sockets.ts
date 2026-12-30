@@ -252,6 +252,7 @@ export function prefabCargoSockets(
     const base = `${s.room}/${s.designId}`;
     const n = seen.get(base) ?? 0;
     seen.set(base, n + 1);
+    if (offset?.deleted) continue;
     const cx = s.at[0] + s.size[0] / 2 + (offset?.dx ?? 0),
       cy = s.at[1] + s.size[1] / 2 + (offset?.dy ?? 0),
       wide = PLAN_NORMAL[s.facing][0] ? s.size[1] : s.size[0];

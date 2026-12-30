@@ -27,7 +27,6 @@ import {
 
 const locker = "shipyard.equipment.wall-locker";
 const bench = "cabin.workbench";
-const crate = "cargo.standard.medium";
 
 const OUTLINE: Pt[] = [
   [0, -5],
@@ -51,7 +50,7 @@ const OUTLINE: Pt[] = [
 ];
 export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "ind.m.mule-plan",
-  revision: 6,
+  revision: 7,
   name: "Mule",
   description:
     "Mining hauler: ore comes in on one side, goods leave on the other, and the crew eats by the window between.",
@@ -159,17 +158,6 @@ export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
   ],
   fixtures: [
     ...commandPost([26, -0.5]),
-    fixture("crate-1", crate, [5.3, -7.7], "fore"),
-    fixture("crate-2", crate, [5.3, -6.7], "fore"),
-    fixture("crate-3", crate, [5.3, -5.7], "fore"),
-    fixture("crate-4", crate, [11.8, -7.7], "aft"),
-    fixture("crate-5", crate, [11.8, -6.7], "aft"),
-    fixture("crate-6", crate, [5.3, 4.8], "fore"),
-    fixture("crate-7", crate, [5.3, 5.8], "fore"),
-    fixture("crate-8", crate, [5.3, 6.8], "fore"),
-    fixture("crate-9", crate, [11.8, 5.6], "aft"),
-    fixture("crate-10", crate, [11.8, 6.6], "aft"),
-    fixture("crate-11", crate, [11.8, 4.6], "aft"),
     fixture("bench-1", bench, [13.2, -4.8], "fore"),
     fixture("bench-2", bench, [13.2, -2.2], "fore"),
     fixture("locker-1", locker, [15.3, -1.7], "starboard"),

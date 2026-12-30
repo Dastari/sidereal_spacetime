@@ -287,6 +287,7 @@ export function resolveShipLocalCargoPlacement(
       sizeClass: string;
       baseZM?: number;
     }[];
+    extraIgnoreObstacleIds?: readonly string[];
   },
 ): {
   centreM: readonly [number, number];
@@ -351,13 +352,16 @@ export function resolveShipLocalCargoPlacement(
         }
       }
     }
-    const ignoreObstacleIds = verticallyDisjointCargoObstacleIds({
-      containerId: args.containerId,
-      deckId: args.deckId,
-      baseZM: args.baseZM,
-      heightM: args.heightM,
-      existing: args.existingOnDeck,
-    });
+    const ignoreObstacleIds = [
+      ...verticallyDisjointCargoObstacleIds({
+        containerId: args.containerId,
+        deckId: args.deckId,
+        baseZM: args.baseZM,
+        heightM: args.heightM,
+        existing: args.existingOnDeck,
+      }),
+      ...(args.extraIgnoreObstacleIds ?? []),
+    ];
     const deckValidation = validateCargoDeckPlacement({
       containerId: args.containerId,
       ignoreObstacleIds,

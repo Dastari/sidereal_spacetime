@@ -686,7 +686,9 @@ export function Inspector({
           <SelectField
             label="Design"
             value={f.design}
-            options={PREFAB_FIXTURE_DESIGNS.map((d) => ({
+            options={PREFAB_FIXTURE_DESIGNS.filter(
+              (d) => d !== "cargo.standard.medium" || d === f.design,
+            ).map((d) => ({
               value: d,
               label: FIXTURE_DESIGN_LABELS[d],
             }))}

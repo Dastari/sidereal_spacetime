@@ -311,6 +311,7 @@ export function pieceMaterialBill(
   catalog: PrefabComponentCatalog,
 ): Bill {
   if (kind === "furniture") {
+    if (what.startsWith("cargo.")) return {};
     const [w, d, h] = fixtureDesignTexels(what as PrefabFixtureDesign);
     return { ...STRUCTURE_MATERIALS.furniture((w * d * h) / 16 ** 3, what) };
   }

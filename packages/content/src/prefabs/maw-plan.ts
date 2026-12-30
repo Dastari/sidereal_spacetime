@@ -51,7 +51,7 @@ const OUTLINE: Pt[] = [
 ];
 export const MAW_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "rj.l.maw-plan",
-  revision: 3,
+  revision: 4,
   name: "Maw",
   description:
     "Carrier raider that eats wrecks: the hold opens between its jaws.",
@@ -281,8 +281,6 @@ export const MAW_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("cell-bed-c", "cabin.cell.bed", [9, -8.8], "port"),
     fixture("cell-bed-b", "cabin.cell.bed", [10.8, -8.8], "port"),
     fixture("cell-toilet", "cabin.cell.toilet", [7.2, -5.9], "fore"),
-    fixture("loot-a", "cargo.standard.medium", [19.2, 2.8], "starboard"),
-    fixture("loot-b", "cargo.standard.medium", [20.25, 2.8], "starboard"),
     fixture("hangar-bench", "cabin.bench.2", [22, 3.3], "starboard"),
     fixture("work-table", "cabin.table", [26.5, -6.5], "fore"),
     fixture("work-stool-a", "cabin.stool", [25.9, -6.25], "fore"),

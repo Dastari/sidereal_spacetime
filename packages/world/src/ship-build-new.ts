@@ -60,7 +60,7 @@ import { homeBerth, NO_BUILD_ROOM, type HomeBerth } from "./home-yard";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { coupleAtStation, shipsActivelyDocked } from "./eva-docking";
 import { fitPartBoxes } from "./boxed-part";
-import { fitFirstCrate } from "./first-cargo";
+import { fitFirstCrate, issueStarterSmallCrates } from "./first-cargo";
 import { takeLot } from "./goods-origin";
 import { connectedActor } from "./cargo-containers";
 import { builtShipCatalog, currentComponentCatalog } from "./component-catalog";
@@ -474,6 +474,7 @@ function launch(
   );
   settleGuns(ctx, shipId, newShipOrder(design, catalog), catalog);
   fitFirstCrate(ctx, shipId);
+  issueStarterSmallCrates(ctx, shipId);
   publishExterior(ctx, shipId, design);
   if (berth) {
     const { stationEntryId, entryId } = berth;

@@ -52,6 +52,7 @@ import {
   resolveShipLocalCargoPlacement,
 } from "./cargo-containers";
 import { constructionCollision } from "./construction-doors";
+import { waysAround } from "./crate-ways";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
 import { itemDefinitions } from "./item-definitions";
@@ -270,6 +271,7 @@ function tryStack(
   deckId: string,
   stack: Stack,
   corner: P2,
+  open?: ReturnType<typeof waysAround>,
 ): CargoRow[] | string {
   const rows: CargoRow[] = [];
   const undo = (reason: string) => {
@@ -321,6 +323,18 @@ function tryStack(
     } catch (error) {
       if (!(error instanceof SenderError)) throw error;
       return undo(error.message);
+    }
+    if (open && check.baseZM === 0) {
+      const binding = shipPrefabBinding(ctx.db, instance.id);
+      const { polygonM } = projectCargoFootprintToShipLocal({
+        x,
+        y,
+        width,
+        height,
+        quarterTurns: stack.quarterTurns,
+        prefabOriginM: binding ? prefabOrigin(binding.doc) : undefined,
+      });
+      if (!open(polygonM)) return undo("Would block a door or passage");
     }
     before ??= usableNow(ctx, instance, deckId);
     const id = ctx.newUuidV4().toString();
@@ -478,6 +492,8 @@ export function crateOnGrid(
   pieces: readonly Piece[],
   onCrates = false,
   preferHold = false,
+  preferredRooms?: readonly string[],
+  checkWays = false,
 ): string | undefined {
   const instance = ctx.db.constructionInstance.id.find(shipId),
     binding = instance && shipPrefabBinding(ctx.db, shipId),
@@ -499,6 +515,13 @@ export function crateOnGrid(
         return fit?.tank && !fit.hasNativeDrive ? [fit.drive, fit.tank] : [];
       })
     : [];
+  const holds = preferredRooms?.length
+    ? preferredRooms
+    : preferHold
+      ? binding.eva.entries.filter((e) => !e.airlock).map((e) => e.room)
+      : [];
+  const open = checkWays ? waysAround(ctx, instance, deck.id, "") : undefined;
+  const fallback: { stack: Stack; corner: P2 }[] = [];
   for (const { stack, corner } of crateCorners(
     ctx,
     shipId,
@@ -506,9 +529,7 @@ export function crateOnGrid(
     binding.doc,
     pieces,
     onCrates,
-    preferHold
-      ? binding.eva.entries.filter((e) => !e.airlock).map((e) => e.room)
-      : [],
+    holds,
   )) {
     if (reserved.length) {
       const [x, y] = corner;
@@ -520,10 +541,19 @@ export function crateOnGrid(
         reserved.some((area) =>
           planRectsOverlap(area, [x, y, x + width, y + height]),
         )
-      )
+      ) {
+        fallback.push({ stack, corner });
         continue;
+      }
     }
-    const rows = tryStack(ctx, instance, deck.id, stack, corner);
+    const rows = tryStack(ctx, instance, deck.id, stack, corner, open);
+    if (typeof rows === "string") continue;
+    commitPiece(ctx, instance, rows[0]!, itemDefinitions(ctx));
+    markShipFlightDirty(ctx, shipId);
+    return rows[0]!.id;
+  }
+  for (const { stack, corner } of fallback) {
+    const rows = tryStack(ctx, instance, deck.id, stack, corner, open);
     if (typeof rows === "string") continue;
     commitPiece(ctx, instance, rows[0]!, itemDefinitions(ctx));
     markShipFlightDirty(ctx, shipId);

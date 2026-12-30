@@ -28,7 +28,6 @@ import {
 const locker = "shipyard.equipment.wall-locker";
 const bed = "shipyard.equipment.medical-bed";
 const bench = "cabin.workbench";
-const crate = "cargo.standard.medium";
 
 const OUTLINE: Pt[] = [
   [0, -5],
@@ -42,7 +41,7 @@ const OUTLINE: Pt[] = [
 ];
 export const CREST_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.m.crest-plan",
-  revision: 5,
+  revision: 6,
   name: "Orion Crest",
   description:
     "Corvette built on one line of sight: from the command seat you see the core turn at the far end of the way.",
@@ -83,7 +82,7 @@ export const CREST_PLAN: ShipPrefabDocumentV1 = prefab({
       room("shop", "WORKSHOP", "workshop", [8, -5, 11, -1]),
       {
         ...room("hold", "CARGO", "cargo", [11, -5, 16, -1]),
-        cargoGrid: [12, -4, 14.5, -2] as [number, number, number, number],
+        cargoGrid: [12, -4, 15, -2] as [number, number, number, number],
       },
       room("lock", "AIRLOCK", "airlock", [16, -5, 20, -1]),
       room("cells", "QUARTERS", "quarters", [5, 1, 9, 5]),
@@ -163,7 +162,6 @@ export const CREST_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("cabinet-1", locker, [7.05, -1.7], "starboard"),
     fixture("bench-1", bench, [8.2, -3.95], "fore"),
     fixture("tools", locker, [8.2, -4.75], "fore"),
-    fixture("crate-1", crate, [14.8, -3.9], "aft"),
     fixture("locker-1", locker, [7.65, 1.2], "port"),
     fixture("suits-1", "cabin.locker.suit", [19.3, -3.9], "aft"),
     fixture("suits-2", "cabin.locker.suit", [16.2, -3.9], "fore"),

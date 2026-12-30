@@ -5,6 +5,7 @@
  */
 import type { DbConnection } from "@sidereal/net";
 import type { EvaTetherSceneState } from "@sidereal/render";
+import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import {
   cargoContainerSpec,
   cargoFootprintForRotation,
@@ -158,6 +159,42 @@ export function carriedCrate(db: DbConnection["db"]) {
   );
 }
 
+/** Total mass of disclosed items inside a crate (0 when empty; undefined if contents not disclosed). */
+export function knownCrateContentsMassKg(
+  db: DbConnection["db"],
+  crateId: string,
+): number | undefined {
+  const containers = db.ownReachableCargoContainers;
+  const items = db.ownReachableCargoItems;
+  if (!items) return undefined;
+  const disclosed =
+    !containers || [...containers.iter()].some((c) => c.id === crateId);
+  let massKg = 0;
+  let sawAny = false;
+  for (const item of items.iter()) {
+    const root =
+      (item as { rootContainerId?: string }).rootContainerId ??
+      item.containerId;
+    if (root !== crateId && item.containerId !== crateId) continue;
+    sawAny = true;
+    const def = itemDefinitionOf(item);
+    if (def) massKg += def.massKg * Math.max(1, item.quantity);
+  }
+  return disclosed || sawAny ? massKg : undefined;
+}
+
+/** True when another crate rests directly on top of `crateId` on `shipId`. */
+export function isCrateStackedAbove(
+  db: DbConnection["db"],
+  shipId: string,
+  crateId: string,
+): boolean {
+  const crates = [...(db.ownShipCargoContainers?.iter() ?? [])].filter(
+    (c) => c.shipId === shipId,
+  );
+  return findStackedCargoAbove(crateId, crates).length > 0;
+}
+
 /** Build tooltip offers (and refusal lines) for a ship cargo crate. */
 export function crateTractorOffers(input: {
   db: DbConnection["db"];
@@ -250,7 +287,8 @@ export function crateTractorOffers(input: {
     quarterTurns: crate.quarterTurns,
     prefabOriginM: shipPlan(db, shipId)?.origin,
   });
-  const massKg = spec?.tareMassKg ?? 100;
+  const contentsMassKg = knownCrateContentsMassKg(db, crateId) ?? 0;
+  const massKg = (spec?.tareMassKg ?? 100) + contentsMassKg;
   const actorPos = { x: actor?.localX ?? 0, y: actor?.localY ?? 0, z: 0 };
   const check = evaluateTractorEngage(
     actorPos,
