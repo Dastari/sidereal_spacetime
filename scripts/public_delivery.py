@@ -15,7 +15,7 @@ def read(path):
 
 def files(folder):
     # Keep the hashes of older releases, which had fewer files, verifiable.
-    return FILES + tuple(name for name in ('public_game_gateway.mjs', 'public_status.mjs') if (folder / name).exists())
+    return FILES + tuple(name for name in ('public_game_gateway.mjs', 'public_status.mjs', 'public_roadmap.mjs') if (folder / name).exists())
 
 
 def digest(folder):

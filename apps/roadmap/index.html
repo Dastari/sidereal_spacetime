@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Development roadmap · Sidereal</title>
+    <meta name="theme-color" content="#07141e" />
+    <link rel="icon" href="/brand/northstar-light.svg" />
+    <link rel="stylesheet" href="/roadmap/roadmap.css" />
+    <script type="module" src="/roadmap/roadmap.js"></script>
+  </head>
+  <body>
+    <header>
+      <a href="/" title="Sidereal home"
+        ><img alt="Sidereal" src="/roadmap/logo.svg" width="160" height="31"
+      /></a>
+      <nav aria-label="Roadmap views">
+        <button data-view="releases"><i data-icon="layers"></i>Releases</button>
+        <button data-view="kanban"><i data-icon="board"></i>Kanban</button>
+        <button data-view="tracker"><i data-icon="list"></i>Tracker</button>
+      </nav>
+      <a
+        class="external"
+        href="https://github.com/Dastari/sidereal_spacetime"
+        target="_blank"
+        rel="noopener"
+        >GitHub <i data-icon="external"></i
+      ></a>
+    </header>
+    <main>
+      <div class="hero">
+        <div class="sky" aria-hidden="true">
+          <div class="planet"></div>
+          <div class="moon"></div>
+          <svg viewBox="0 0 1000 240" fill="none">
+            <g transform="rotate(-14 535 140)" stroke="#a2e7ff">
+              <ellipse cx="535" cy="140" rx="443" ry="78" opacity=".38" />
+              <ellipse
+                cx="535"
+                cy="140"
+                rx="490"
+                ry="98"
+                opacity=".24"
+                stroke-dasharray="3 6"
+              />
+              <circle cx="212" cy="193" r="3" fill="white" />
+              <circle cx="212" cy="193" r="9" opacity=".45" />
+              <circle cx="888" cy="187" r="3" fill="white" />
+            </g>
+          </svg>
+        </div>
+        <h1>Development roadmap</h1>
+        <div class="status">
+          <span id="current">Connecting to release archive…</span
+          ><span id="stamp"></span>
+        </div>
+      </div>
+      <section aria-label="Filters" class="filters">
+        <label class="search"
+          ><i data-icon="search"></i
+          ><input
+            type="search"
+            id="q"
+            aria-label="Search"
+            placeholder="Search titles, issues or PRs"
+            autocomplete="off"
+        /></label>
+        <button
+          id="filter-toggle"
+          aria-expanded="false"
+          aria-controls="filter-options"
+        >
+          <i data-icon="filter"></i>Filters
+        </button>
+        <div id="filter-options">
+          <select id="version" aria-label="Release"></select>
+          <select id="type" aria-label="Type">
+            <option value="">All types</option>
+            <option>Feature</option>
+            <option>Enhancement</option>
+            <option>Bug</option>
+            <option>Performance</option>
+            <option>Other</option>
+          </select>
+          <select id="agent" aria-label="Agent"></select>
+          <button id="reset">Reset</button>
+        </div>
+        <div class="spacer"></div>
+        <button id="expand"></button>
+        <div id="arrows">
+          <button aria-label="Newer releases" id="newer">
+            <i data-icon="left"></i></button
+          ><button aria-label="Older releases" id="older">
+            <i data-icon="right"></i>
+          </button>
+        </div>
+      </section>
+      <div id="content" aria-busy="true"></div>
+      <footer>
+        <span id="count" role="status"></span
+        ><button id="about"><i data-icon="info"></i>Guide</button>
+      </footer>
+    </main>
+    <dialog aria-labelledby="dialog-title">
+      <form method="dialog">
+        <button aria-label="Close"><i data-icon="close"></i></button>
+      </form>
+      <div id="details"></div>
+    </dialog>
+  </body>
+</html>
