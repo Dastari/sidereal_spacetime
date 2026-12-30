@@ -864,6 +864,10 @@ function lockFixture() {
   const f = fixture(prefabById("rj.m.marauder")!);
   const source = { shipId, x: 0, y: 0, heading: 0, systemId: "home" };
   const target = { ...source, shipId: "target", x: -7, y: 110 };
+  // Only the launcher has a solved power grid in this fixture. An EMP
+  // hitting a contact must never invalidate the launcher's power row.
+  f.ctx.db.shipPowerState.shipId.find = (id: string) =>
+    id === shipId ? f.power : undefined;
   f.ctx.db.contacts = [source, target];
   return { ...f, source, target };
 }

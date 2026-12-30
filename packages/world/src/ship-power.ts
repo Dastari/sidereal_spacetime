@@ -2473,8 +2473,11 @@ export function availableJumpDrivePowerKw(
     }
   } else if (
     (db as Partial<Db>).shipPowerClock &&
-    (db as Partial<Db>).shipSystemsState
+    (db as Partial<Db>).shipSystemsState &&
+    !shipPowerExpired(ctx, shipId)
   ) {
+    // Only an otherwise valid, powered solve that aged out can be
+    // recalculated below. Never use stale supply to authorize charging.
     return 0;
   }
 
