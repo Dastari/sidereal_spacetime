@@ -435,7 +435,10 @@ import {
   presses,
   type AlertCell,
 } from "./alert-strip";
-import { createRest, drawBarTitle } from "./bar";
+import { createRest, drawBarTitle, type BarBadge } from "./bar";
+import type { RingTimer } from "./kit/display/ring-timer";
+export type { BarBadge };
+export type { BatterySlot } from "./fire-control";
 import { drawYou, showsBeside, showsYou, youRect } from "./you";
 import type { RenderDiagnostics } from "@sidereal/render/diagnostics";
 import { contains, destinationBearing, overlaps, type Rect } from "./layout";
@@ -1040,6 +1043,7 @@ export function createGameUI(
     if (knownKeys.use(id)) change();
   };
   ui.reducedMotion = () => state.reducedMotion;
+  ui.reducedFlash = () => state.reducedFlash || state.reducedMotion;
   ui.beforePadButton = () => currentActions.beforePadButton?.();
   const liveInventoryActions = askBeforeBinding(
     ui,
@@ -3769,7 +3773,7 @@ export function createGameUI(
         onPlate: !open,
         leave: !!currentActions.practice,
       });
-    let held: { part: number; low: boolean } | undefined;
+    let held: { part: number; low: boolean; timer?: RingTimer } | undefined;
     // A medkit in use takes the weapon panel's place: the hands are busy.
     const medkit = showStatus && !!medkitPanel(state.inventory?.medkit);
     const showCombat =
@@ -4388,6 +4392,13 @@ export function createGameUI(
           ? {
               part: reading.ratio,
               low: waiting || reading.ratio <= 0.25,
+              timer:
+                reading.reloading && state.combat.reload
+                  ? {
+                      startedAt: state.combat.reload.startedAt,
+                      readyAt: state.combat.reload.until,
+                    }
+                  : undefined,
             }
           : undefined;
       } else {
@@ -5188,7 +5199,12 @@ export function createGameUI(
                   !!aimed ||
                     !!state.markerTarget?.vitals ||
                     !!ship.incomingMissiles ||
-                    !!ship.dark?.row?.dark,
+                    !!ship.dark?.row?.dark ||
+                    !!(ship.ping?.timer && ship.ping.timer.readyAt > ui.now) ||
+                    !!(ship.dark?.timer && ship.dark.timer.readyAt > ui.now) ||
+                    !!ship.fire?.groups.some(
+                      (g) => g.timer && g.timer.readyAt > ui.now,
+                    ),
                 ),
                 skills: helmAbilityPlaces(ui, abilities(), use),
               }

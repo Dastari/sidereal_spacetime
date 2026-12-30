@@ -4314,6 +4314,7 @@ export type OwnSensorPing = __Infer<typeof OwnSensorPing>;
 
 export const OwnSensorPingStatus = __t.object("OwnSensorPingStatus", {
   shipId: __t.string(),
+  startMicros: __t.u64(),
   readyMicros: __t.u64(),
   reason: __t.string(),
 });

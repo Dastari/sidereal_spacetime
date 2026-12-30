@@ -1,6 +1,13 @@
 import type { Rect } from "../../layout";
 import type { CanvasUI } from "../../toolkit";
+import { drawBarBadge, type BarBadge } from "../../bar";
 import { drawIcon, type KitIcon } from "../display/icon";
+import {
+  drawRingTimerArc,
+  drawRingTimerLabel,
+  sampleRingTimer,
+  type RingTimer,
+} from "../display/ring-timer";
 import { alpha, drawText, nameLines, textWidth } from "../display/text";
 import { palette } from "../../toolkit";
 import { uiTheme } from "@sidereal/ui/theme";
@@ -73,11 +80,21 @@ function drawThumb(
     middle = r.y + d / 2 - (inside && label ? 8 : 0),
     down = !!options.pressed || ui.isDown(id),
     lit = !!options.selected || (ui.keyboard && ui.focus === id),
-    side = d * (inside ? 0.44 : 0.52);
+    side = d * (inside ? 0.44 : 0.52),
+    timerState = sampleRingTimer(ui, id, options.timer),
+    waiting = timerState.phase === "waiting";
   drawThumbGlass(ui, disc, {
     ...{ on: lit, down },
-    color: options.danger ? palette.red : undefined,
+    color: options.danger
+      ? palette.red
+      : options.badge?.tone === "empty"
+        ? palette.red
+        : undefined,
   });
+  if (timerState.phase !== "idle")
+    drawRingTimerArc(ui, x, r.y + d / 2, d / 2, timerState);
+  c.save();
+  if (waiting) c.globalAlpha *= 0.28;
   if (options.picture)
     options.picture({
       ...disc,
@@ -93,6 +110,15 @@ function drawThumb(
       icon,
       { color: lit || down || options.danger ? palette.text : palette.blue },
     );
+  c.restore();
+  if (waiting) {
+    drawRingTimerLabel(ui, x, middle, d / 2, timerState);
+    ui.wake(timerState.wakeMs);
+  } else if (timerState.phase === "done") {
+    ui.wake(timerState.wakeMs);
+  }
+  if (options.badge)
+    drawBarBadge(ui, x, r.y + d - (inside ? 6 : 4), d - 2, options.badge);
   if (!label) return;
   if (!inside) {
     // Its own shadow, for a white floor.
@@ -193,6 +219,9 @@ export function thumbButton(
     danger?: boolean;
     selected?: boolean;
     pressed?: boolean;
+    disabled?: boolean;
+    timer?: RingTimer;
+    badge?: BarBadge;
     /** A name stands on two lines rather than cut. */
     name?: boolean;
   } = {},

@@ -1,7 +1,9 @@
+import type { BarBadge } from "./bar";
 import { drawMeterBar } from "./kit/charts/meters";
 import { drawReticle, reticleTone, type Reticle } from "./targeting";
 import { drawButton } from "./kit/display/button";
 import { drawPlate, drawValueTag, onPicture } from "./kit/display/hud";
+import type { RingTimer } from "./kit/display/ring-timer";
 import {
   drawStripCell,
   drawStripRule,
@@ -13,7 +15,17 @@ import type { Rect } from "./layout";
 import type { LinePen } from "./line-pen";
 import { palette, type CanvasUI } from "./toolkit";
 
-export type BatterySlot = { number: number; guns: number; missiles: number };
+export type BatterySlot = {
+  number: number;
+  guns: number;
+  missiles: number;
+  /** Compact readout on the button (loaded rounds, tubes ready/total, capacitor %, ∞). */
+  badge?: BarBadge;
+  /** Server-derived recharge / reload span until the next weapon in the group can fire. */
+  timer?: RingTimer;
+  /** Full group summary for the tooltip (loaded, spares aboard, multi-weapon timers). */
+  detail?: string;
+};
 type P = { x: number; y: number };
 export type FireCone = {
   origin: P;
