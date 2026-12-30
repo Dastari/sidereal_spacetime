@@ -1,8 +1,16 @@
+import { starRadiation, type StarTraits } from "@sidereal/content/stars";
 import { cruiseSpeed, meets } from "@sidereal/sim/autopilot";
 import type { FlightEnvelope } from "@sidereal/sim/ifcs";
+import { onPlane } from "@sidereal/sim/rock-bands";
 import { letGoPoint, letGoSeconds, warnedWay } from "@sidereal/sim/supercruise";
 
 type Point = { x: number; y: number };
+
+/** Only a radiating star ends a supercruise field by itself; planets and moons are scenery. */
+export const bodyEndsSupercruise = (
+  body: { kind: string; appearance?: string; star?: StarTraits } | undefined,
+) =>
+  !!body && body.kind === "star" && !!starRadiation(body.appearance, body.star);
 
 /** Switched off by the owner on 2026-12-27: it jumped while the ship moved and its sign was not
  * understood. The code stays for a better version. A rock in the way is still marked. */
@@ -26,11 +34,11 @@ export function letGoMark(
   }: {
     /** The running field, if any. */
     field?: { speed: number; ending: string };
-    /** The waypoint or what is selected. A planet ends the field by itself. */
+    /** The waypoint or what is selected. A radiating star ends the field by itself. */
     goal?: Point;
     /** The ordinary picture and the separate warning from the flight computer. */
     rockDistanceM?: number;
-    rocks?: Iterable<Point & { radius: number }>;
+    rocks?: Iterable<Point & { radius: number; height?: number }>;
     /** Of the ship itself. */
     radiusM?: number;
     /** Mark in ordinary flight where the ship would stop. */
@@ -49,8 +57,11 @@ export function letGoMark(
         lines: [`Rock in the way · ${rockDistanceM} m`],
       };
     const way = warnedWay(ship, ceiling, envelope)!;
-    for (const { x, y, radius } of rocks)
-      if (meets(ship, way, { x, y, radius: radius + radiusM }) !== undefined)
+    for (const { x, y, radius, height = 0 } of rocks)
+      if (
+        onPlane({ height, radius }) &&
+        meets(ship, way, { x, y, radius: radius + radiusM }) !== undefined
+      )
         return {
           ...{ ...at, label: "Stops", alert: true },
           lines: ["Rock in the way"],

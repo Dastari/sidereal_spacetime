@@ -44,7 +44,7 @@ import { flushSync } from "react-dom";
 import { chartView } from "./chart-view";
 import { targetWindowChoice } from "./target-window-choice";
 import { openOwnStationService, ownStationHere } from "./own-station-service";
-import { letGoMark } from "./let-go";
+import { bodyEndsSupercruise, letGoMark } from "./let-go";
 import { planOf } from "./station-plan";
 import { courseTo, goalPlaces, placeAt, placesOf } from "./places";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
@@ -4198,7 +4198,15 @@ export default function App({
             goal:
               autopilot.waypoint?.scope === routeScope
                 ? autopilot.waypoint
-                : selectedTarget?.kind !== "body" && contactKey
+                : contactKey &&
+                    !(
+                      selectedTarget?.kind === "body" &&
+                      bodyEndsSupercruise(
+                        systemPlaces.bodies.find(
+                          (b) => b.id === selectedTarget.id,
+                        ),
+                      )
+                    )
                   ? targetAt(c!.db, contactKey, observer!, systemPlaces)
                   : undefined,
             rocks: c?.db.nearbyFieldAsteroids.iter(),

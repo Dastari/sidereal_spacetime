@@ -194,14 +194,16 @@ function aboard(ctx: Context, shipId: string) {
 const radiusOf = (db: Context["db"], shipId: string) =>
   shipPrefabBinding(db, shipId)?.eva.radiusM ?? 30;
 /** Everything solid that stands still and that the owner knows of, and the radiation of stars. Planets
- * are scenery. */
+ * are scenery. A hazard that already holds the ship is ignored so the ship flies directly toward its target. */
 function inTheWay(
   db: Context["db"],
   systemId: string,
   shipId: string,
   /** The station it flies into, if any. */
   exceptStation?: string,
-  /** Where it is and where it wants to: an area that holds one of them cannot be flown round. */
+  /** Where the ship is now: a radiating star that already holds it is not avoided or pushed out of. */
+  ship?: { x: number; y: number },
+  /** Where it is and where it wants to: a harmful area that holds one of them cannot be flown round. */
   ends: readonly { x: number; y: number }[] = [],
 ): (RouteObstacle & SolidPlace)[] {
   const owner = db.ship.id.find(shipId)?.owner;
@@ -241,8 +243,14 @@ function inTheWay(
       ownStationKnownTo(db, station.shipId, owner)
     )
       add(station.motion, ownStationRadiusM(db, station.shipId));
+  // Explicit rule (#3169): when the ship is already inside a radiating star, do not detour around
+  // it, push the goal out of it, or back out to its nearest edge; take the direct route toward the
+  // destination while still avoiding real solids and unrelated hazards ahead.
   for (const { x, y, reachM } of radiatingStars(db, systemId))
-    found.push({ x, y, hullM: reachM, radius: own + reachM });
+    if (!ship || Math.hypot(ship.x - x, ship.y - y) > reachM)
+      found.push({ x, y, hullM: reachM, radius: own + reachM });
+  // Same rule for continuous harmful zones: any zone already containing the ship (or its goal) is
+  // skipped, while unrelated harmful zones ahead remain obstacles.
   if (ends.length)
     for (const { x, y, radius } of harmfulAreas(db, systemId, ends))
       found.push({ x, y, hullM: radius, radius: own + radius });
@@ -369,7 +377,7 @@ function placeToStop(
     own = radiusOf(db, shipId),
     visible = sightPastGiants(db, systemId, () => ship, true),
     solid: SolidPlace[] = [
-      ...inTheWay(db, systemId, shipId),
+      ...inTheWay(db, systemId, shipId, undefined, ship),
       ...keptFree(db, systemId, shipId),
       ...fieldRocksAlong(
         ...([db, systemId, wanted, wanted, own + 100] as const),
@@ -794,6 +802,7 @@ export function autopilotStep(
           solid = inTheWay(
             ...([db, ship.systemId, shipId] as const),
             lock?.stationId ?? dock.split("/")[0],
+            ship,
           ),
           way = lock
             ? lockSteering(ctx, order, ship, definition, solid)
@@ -901,7 +910,7 @@ export function autopilotStep(
           ],
           ahead = near(goal),
           solid = [
-            ...inTheWay(db, systemId, shipId, undefined, [ship, goal]),
+            ...inTheWay(db, systemId, shipId, undefined, ship, [ship, goal]),
             ...ahead,
           ],
           gate = gateAhead(db, systemId, shipId, goal),
@@ -943,12 +952,15 @@ export function autopilotStep(
           if (order!.reason !== reason) order = save({ ...order!, reason });
         }
         const { legX, legY } = order!;
+        // A leg stays as it is until it is flown or no longer needed. The last one to a gate is flown
+        // to its end, so that the bow points at the light.
+        const keep =
+          legX !== undefined &&
+          Math.hypot(legX - ship.x, legY! - ship.y) > AUTOPILOT.legM &&
+          // A ship that moves would switch the way round it on and off: it has to be well clear.
+          Boolean(next || gate || routeLeg(ship, goal, ships.map(wider)));
         // The leg itself may lead into a rock or a ship that was not in sight before.
-        const leg =
-            legX !== undefined &&
-            Math.hypot(legX - ship.x, legY! - ship.y) > AUTOPILOT.legM
-              ? { x: legX, y: legY! }
-              : next,
+        const leg = keep ? { x: legX!, y: legY! } : next,
           round = leg && routeLeg(ship, leg, near(leg));
         if (round) {
           // A ship that moves shifts the way round it a little each time: no new row for that.
@@ -960,16 +972,8 @@ export function autopilotStep(
           order = save({ ...order!, legX: round.x, legY: round.y });
           return;
         }
-        // A leg stays as it is until it is flown or no longer needed. The last one to a gate is flown
-        // to its end, so that the bow points at the light.
         if (!next && legX === undefined) return;
-        if (
-          legX !== undefined &&
-          Math.hypot(legX - ship.x, legY! - ship.y) > AUTOPILOT.legM &&
-          // A ship that moves would switch the way round it on and off: it has to be well clear.
-          (next || gate || routeLeg(ship, goal, ships.map(wider)))
-        )
-          return;
+        if (keep) return;
         if (next?.x !== legX || next?.y !== legY)
           order = save({ ...order!, legX: next?.x, legY: next?.y });
       };

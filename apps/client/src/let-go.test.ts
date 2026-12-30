@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { LET_GO, TRANSIT_SPEED, transitStep } from "@sidereal/sim/supercruise";
-import { letGoMark } from "./let-go";
+import { bodyEndsSupercruise, letGoMark } from "./let-go";
 
 const envelope = {
     ...{ forward: 6, reverse: 2.5, left: 1, right: 1 },
@@ -75,4 +75,43 @@ it("marks where ordinary flight stops, also out of a slide, and a rock before it
   expect(lines(1.3)).toEqual(["Rock in the way"]);
   expect(lines(1.8)).toBeUndefined();
   expect(lines(-0.3)).toBeUndefined();
+
+  // Off-plane rocks (above or below the flight plane) cannot collide and must not warn (#3169).
+  const offPlane = {
+    x: ship.x + (stop.x - ship.x) * 0.8,
+    y: ship.y + (stop.y - ship.y) * 0.8,
+    height: -60,
+    radius: 15,
+  };
+  expect(
+    letGoMark(going(150), envelope, { rocks: [offPlane], radiusM: 20 }),
+  ).toBeUndefined();
+  expect(
+    letGoMark(going(150), envelope, {
+      rocks: [{ ...offPlane, height: 0 }],
+      radiusM: 20,
+    })?.lines,
+  ).toEqual(["Rock in the way"]);
+});
+
+it("only treats radiating stars as ending supercruise by themselves, not planets or moons (#3169)", () => {
+  expect(
+    bodyEndsSupercruise({ kind: "planet", appearance: "temperate-r001" }),
+  ).toBe(false);
+  expect(
+    bodyEndsSupercruise({ kind: "moon", appearance: "rocky-moon-r002" }),
+  ).toBe(false);
+  expect(
+    bodyEndsSupercruise({
+      kind: "star",
+      appearance: "star-yellow-r001",
+      star: { radiationM: 0 },
+    }),
+  ).toBe(false);
+  expect(
+    bodyEndsSupercruise({
+      kind: "star",
+      appearance: "star-yellow-r001",
+    }),
+  ).toBe(true);
 });
