@@ -1,12 +1,14 @@
 import { table, t } from "spacetimedb/server";
 
 /** Which vessels are stations that a player owns. Such a vessel never moves; where it stands is its
- * motion row, whose it is its access row. One for each character. */
+ * motion row, whose it is its access row. Any number per character. */
 export const ownStation = table(
   { name: "own_station", public: false },
   {
     shipId: t.string().primaryKey(),
-    characterId: t.string().unique(),
+    /** Non-unique btree index keeping the original accessor name `characterId` so
+     * upgrading from `.unique()` migrates in place without wiping rows. */
+    characterId: t.string().index("btree"),
     /** As they were called when they placed it. Here, so that the map does not follow every step of them. */
     ownerName: t.string(),
     /** Legacy yard ID. Empty on fabricated stations. */
@@ -32,14 +34,17 @@ export const visibleOwnStationProjection = t.row("VisibleOwnStation", {
 });
 /** Whom the owner has let in. Only the owner sees them. */
 export const ownStationGuestProjection = t.row("OwnStationGuest", {
-  characterId: t.string().primaryKey(),
+  id: t.string().primaryKey(),
+  shipId: t.string(),
+  characterId: t.string(),
   name: t.string(),
   /** May also use the storages and machines. */
   uses: t.bool(),
 });
-/** What the counter of the yard says about a station of one's own. */
+/** What the counter of the yard or helm says about placing or selling a station of one's own. */
 export const ownStationOfferProjection = t.row("OwnStationOffer", {
-  stationId: t.string().primaryKey(),
+  id: t.string().primaryKey(),
+  stationId: t.string(),
   systemId: t.string(),
   /** Origin of the helm preview or the yard taking a station back. */
   x: t.f64(),
@@ -48,7 +53,7 @@ export const ownStationOfferProjection = t.row("OwnStationOffer", {
   blocksJson: t.string(),
   /** Reserved for placement refusals. */
   refusal: t.string(),
-  /** Their own, when they have one, and what the yard pays for it now. */
+  /** Their own station id when selling at a yard; empty when placing a core from a helm. */
   ownId: t.string(),
   pays: t.u64(),
   /** Why it is not taken back now. */

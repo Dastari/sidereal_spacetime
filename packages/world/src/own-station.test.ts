@@ -15,10 +15,15 @@ import { ownInstances } from "./construction-instances";
 import { tryStepOut } from "./eva";
 import { createWorldTestContext } from "./module-test-harness";
 import {
+  findOwnStations,
+  ownStationBodies,
   ownStationGuests,
   ownStationKnownTo,
+  ownStationsIn,
   visibleOwnStations,
 } from "./own-station";
+import { atStationBuilder } from "./station-builder";
+import { rememberingRows } from "./step-memory";
 import { lockAhead, lockOf, lockSteering } from "./own-station-docking";
 import {
   installAnchoredStation,
@@ -50,7 +55,8 @@ const run = <T>(f: (ctx: any) => T, as = owner) =>
 const operator = <T>(f: (ctx: any) => T) =>
   world.harness.withReducerTx(world.operatorAuth, f);
 const credits = () => db().characterWallet.characterId.find(me)?.credits ?? 0n;
-const own = () => db().ownStation.characterId.find(me)?.shipId as string;
+const own = () =>
+  [...db().ownStation.characterId.filter(me)][0]?.shipId as string | undefined;
 /** Set once it is bought: nobody may read the database from outside in the middle of a transaction. */
 let home = "";
 const mine = () => home;
@@ -206,7 +212,12 @@ it("is on the map of others only after they have seen it", () => {
   forget();
   const pass = (allow: boolean) =>
     run((ctx) =>
-      worldModule.setStationGuest(ctx, { name: "Guest", uses: false, allow }),
+      worldModule.setStationGuest(ctx, {
+        shipId: mine(),
+        name: "Guest",
+        uses: false,
+        allow,
+      }),
     );
   const told = () =>
     run(ownInstances, guest).find(({ id }) => id === mine())?.documentJson;
@@ -228,13 +239,21 @@ it("lets in whom its owner names, and tells the others whose it is", () => {
     /Quiet Place belongs to Owner/,
   );
   const allow = (name: string, uses: boolean, yes = true) =>
-    run((ctx) => worldModule.setStationGuest(ctx, { name, uses, allow: yes }));
+    run((ctx) =>
+      worldModule.setStationGuest(ctx, {
+        shipId: mine(),
+        name,
+        uses,
+        allow: yes,
+      }),
+    );
   expect(() => allow("Nobody Here", true)).toThrow(/Nobody is called/);
   expect(() => allow("Owner", true)).toThrow(/your own/);
   expect(() =>
     run(
       (ctx) =>
         worldModule.setStationGuest(ctx, {
+          shipId: mine(),
           ...{ name: "Owner", uses: true, allow: true },
         }),
       guest,
@@ -242,7 +261,13 @@ it("lets in whom its owner names, and tells the others whose it is", () => {
   ).toThrow(/no station/);
   allow(" guest ", true);
   expect(run(ownStationGuests)).toEqual([
-    { characterId: them, name: "Guest", uses: true },
+    {
+      id: `${mine()}:${them}`,
+      shipId: mine(),
+      characterId: them,
+      name: "Guest",
+      uses: true,
+    },
   ]);
   allow("guest", false);
   expect(run(ownStationGuests)).toMatchObject([{ uses: false }]);
@@ -475,10 +500,198 @@ it("warns whoever hits it, and shoots back only when they go on", () => {
   world.stepWorldTicks(4);
 }, 120_000);
 
+it("lets one character own multiple stations with independent guests, alerts, building, and yard sales", () => {
+  const systemId = (shipMotionOf(db(), wren) as any).systemId;
+  const AT2 = { x: AT.x + 2_500, y: AT.y + 1_500 };
+  const second = operator((ctx) =>
+    installAnchoredStation(
+      ctx,
+      ctx.db.character.id.find(me),
+      OWN_STATION_PLAN,
+      "Far Outpost",
+      systemId,
+      AT2,
+      "second-station",
+    ),
+  );
+  // Both stations appear on the owner's map and in their open instances.
+  const myVisible = run(visibleOwnStations);
+  expect(myVisible.map((s) => s.shipId).sort()).toEqual(
+    [mine(), second].sort(),
+  );
+  expect(myVisible.every((s) => s.mine && s.welcome)).toBe(true);
+  expect(run(ownInstances).map((i) => i.id)).toEqual(
+    expect.arrayContaining([mine(), second]),
+  );
+
+  // Guest gets a pass to the first station ONLY — never to the second.
+  run((ctx) =>
+    worldModule.setStationGuest(ctx, {
+      shipId: mine(),
+      name: "Guest",
+      uses: true,
+      allow: true,
+    }),
+  );
+  expect(run(ownStationGuests)).toEqual([
+    {
+      id: `${mine()}:${them}`,
+      shipId: mine(),
+      characterId: them,
+      name: "Guest",
+      uses: true,
+    },
+  ]);
+  expect(run(visibleOwnStations, guest).map((s) => s.shipId)).toEqual([mine()]);
+  expect(run(ownInstances, guest).map((i) => i.id)).toContain(mine());
+  expect(run(ownInstances, guest).map((i) => i.id)).not.toContain(second);
+
+  // Guest cannot alter or sell either of Owner's stations, even if Guest owns a station of their own.
+  const guestStation = operator((ctx) =>
+    installAnchoredStation(
+      ctx,
+      ctx.db.character.id.find(them),
+      OWN_STATION_PLAN,
+      "Guest Place",
+      systemId,
+      { x: AT.x - 3_000, y: AT.y - 2_000 },
+      "guest-station",
+    ),
+  );
+  expect(() =>
+    run(
+      (ctx) =>
+        worldModule.setStationGuest(ctx, {
+          shipId: second,
+          name: "Guest",
+          uses: true,
+          allow: true,
+        }),
+      guest,
+    ),
+  ).toThrow(/No such station of yours/);
+  expect(() =>
+    run(
+      (ctx) =>
+        worldModule.sellOwnStation(ctx, {
+          shipId: second,
+          expectedCredits: 1n,
+          operationId: "steal-station",
+        }),
+      guest,
+    ),
+  ).toThrow(/No such station of yours/);
+  // Owner cannot alter Guest's station either.
+  expect(() =>
+    run((ctx) =>
+      worldModule.setStationGuest(ctx, {
+        shipId: guestStation,
+        name: "Owner",
+        uses: true,
+        allow: true,
+      }),
+    ),
+  ).toThrow(/No such station of yours/);
+
+  // Attack reports are tracked independently per station.
+  operator((ctx) => {
+    markStationAttack(ctx, second, theirs);
+  });
+  const attacks = run(ownStationAttacks);
+  expect(attacks.some((a) => a.shipId === mine())).toBe(true);
+  expect(attacks.some((a) => a.shipId === second)).toBe(true);
+  const secondReport = attacks.find((a) => a.shipId === second)!;
+  run((ctx) => worldModule.readStationAttack(ctx, { id: secondReport.id }));
+  expect(run(ownStationAttacks).some((a) => a.shipId === second)).toBe(false);
+  expect(run(ownStationAttacks).some((a) => a.shipId === mine())).toBe(true);
+
+  // Build console works only at the station the owner is standing in.
+  operator((ctx) => {
+    const deck2 = [...ctx.db.constructionDeck.iter()].find(
+      (d: any) => d.instanceId === second,
+    ) as any;
+    const beforeLoc = ctx.db.constructionLocation.characterId.find(me);
+    const beforeChar = ctx.db.character.id.find(me);
+    const visitRow = ctx.db.constructionLocation.characterId.find(them);
+    if (beforeLoc) ctx.db.constructionLocation.characterId.delete(me);
+    ctx.db.constructionLocation.insert({
+      ...visitRow,
+      characterId: me,
+      instanceId: second,
+      deckId: deck2.id,
+    });
+    saveCharacter(ctx, { ...beforeChar, shipId: second });
+    expect(atStationBuilder(ctx.db, me, second)).toBe(true);
+    expect(atStationBuilder(ctx.db, me, mine())).toBe(false);
+    expect(atStationBuilder(ctx.db, them, second)).toBe(false);
+    ctx.db.constructionLocation.characterId.delete(me);
+    if (beforeLoc) ctx.db.constructionLocation.insert(beforeLoc);
+    saveCharacter(ctx, beforeChar);
+  });
+
+  // At the yard, BOTH owned stations are listed with independent prices and refusals.
+  operator((ctx) => {
+    const purse = ctx.db.stationEconomy.stationId.find(YARD_STATION);
+    ctx.db.stationEconomy.stationId.update({ ...purse, purse: 500_000n });
+    const seat = ctx.db.station.shipId.find(second);
+    ctx.db.station.id.update({ ...seat, occupantId: "other" });
+  });
+  const offers = run(ownStationOffers);
+  expect(offers.map((o) => o.ownId).sort()).toEqual([mine(), second].sort());
+  const firstOffer = offers.find((o) => o.ownId === mine())!;
+  const secondOffer = offers.find((o) => o.ownId === second)!;
+  expect(firstOffer.saleRefusal).toBe("");
+  expect(secondOffer.saleRefusal).toBe("Somebody is still in Far Outpost");
+  operator((ctx) => {
+    const seat = ctx.db.station.shipId.find(second);
+    ctx.db.station.id.update({ ...seat, occupantId: undefined });
+  });
+
+  // Selling the second station leaves the first station, its guests, and its attack reports untouched.
+  const secondClear = run(ownStationOffers).find((o) => o.ownId === second)!;
+  run((ctx) =>
+    worldModule.sellOwnStation(ctx, {
+      shipId: second,
+      expectedCredits: secondClear.pays,
+      operationId: "sell-second",
+    }),
+  );
+  expect(db().ownStation.shipId.find(second)).toBeFalsy();
+  expect(db().ownStation.shipId.find(mine())).toBeTruthy();
+  expect(run(visibleOwnStations).map((s) => s.shipId)).toEqual([mine()]);
+  expect(run(ownStationGuests)).toHaveLength(1);
+  // Clean up guest's pass and guest's station before the single-station sale test below.
+  run((ctx) =>
+    worldModule.setStationGuest(ctx, {
+      shipId: mine(),
+      name: "Guest",
+      uses: false,
+      allow: false,
+    }),
+  );
+  toCounter(them);
+  const gOffer = run(ownStationOffers, guest).find(
+    (o) => o.ownId === guestStation,
+  )!;
+  run(
+    (ctx) =>
+      worldModule.sellOwnStation(ctx, {
+        shipId: guestStation,
+        expectedCredits: gOffer.pays,
+        operationId: "sell-guest-station",
+      }),
+    guest,
+  );
+}, 120_000);
+
 it("is sold with nobody in it, and what lay in it waits at the Freight exchange", () => {
   const sell = (operationId: string, expectedCredits = 1n) =>
     run((ctx) =>
-      worldModule.sellOwnStation(ctx, { operationId, expectedCredits }),
+      worldModule.sellOwnStation(ctx, {
+        shipId: mine(),
+        operationId,
+        expectedCredits,
+      }),
     );
   const [box] = operator((ctx) => storagesOn(ctx, mine()).map(({ id }) => id));
   const put = (id: string, definitionId: string, quantity: number) =>
@@ -533,4 +746,117 @@ it("is sold with nobody in it, and what lay in it waits at the Freight exchange"
   expect([...waiting.keys()].length).toBeGreaterThan(1);
   world.stepWorldTicks(20);
   expect(run(visibleOwnStations)).toEqual([]);
+}, 120_000);
+
+it("keeps 200 stations fast per step and costs players without stations nothing extra", () => {
+  const systemId = (shipMotionOf(db(), wren) as any).systemId;
+  const systems = [systemId, "bosona", "taldor", "vermilion"];
+  const movers = Array.from({ length: 20 }, (_, i) => ({
+    shipId: `mover-${i}`,
+    x: i * 100,
+    y: i * 100,
+    vx: 0,
+    vy: 0,
+    heading: 0,
+    omega: 0,
+  })) as any;
+  const measureOnce = () => {
+    let inStep10 = 0,
+      bodies = 0,
+      find = 0;
+    operator((ctx) => {
+      const t0 = performance.now();
+      for (let i = 0; i < 20; i++)
+        rememberingRows(ctx.db, () => {
+          for (let k = 0; k < 10; k++)
+            for (const _ of ownStationsIn(ctx.db, systemId)) {
+              /* consume */
+            }
+        });
+      inStep10 = (performance.now() - t0) / 20;
+      const t1 = performance.now();
+      for (let i = 0; i < 20; i++)
+        rememberingRows(ctx.db, () => {
+          ownStationBodies(ctx.db, systemId, movers);
+        });
+      bodies = (performance.now() - t1) / 20;
+      const t2 = performance.now();
+      for (let i = 0; i < 20; i++)
+        rememberingRows(ctx.db, () => {
+          findOwnStations(ctx);
+        });
+      find = (performance.now() - t2) / 20;
+    });
+    const t3 = performance.now();
+    let ownerRows = 0;
+    for (let i = 0; i < 10; i++) ownerRows = run(visibleOwnStations).length;
+    const ownerView = (performance.now() - t3) / 10;
+    const t4 = performance.now();
+    let guestRows = 0;
+    for (let i = 0; i < 10; i++)
+      guestRows = run(visibleOwnStations, guest).length;
+    const guestView = (performance.now() - t4) / 10;
+    return {
+      inStep10: +inStep10.toFixed(3),
+      bodies: +bodies.toFixed(3),
+      find: +find.toFixed(3),
+      ownerView: +ownerView.toFixed(3),
+      ownerRows,
+      guestView: +guestView.toFixed(3),
+      guestRows,
+    };
+  };
+  const zero = measureOnce();
+  expect(zero.ownerRows).toBe(0);
+  expect(zero.guestRows).toBe(0);
+  const created: string[] = [];
+  operator((ctx) => {
+    const actor = ctx.db.character.id.find(me);
+    for (let i = 0; i < 200; i++) {
+      const id = `bench-st-${i}`;
+      created.push(id);
+      ctx.db.ship.insert({
+        id,
+        name: `Bench ${i}`,
+        owner: actor.owner,
+        tick: 0n,
+        revision: 1n,
+      });
+      ctx.db.shipWorldMotion.insert({
+        shipId: id,
+        systemId: systems[i % systems.length]!,
+        x: 50_000 + (i % 20) * 2_000,
+        y: 50_000 + Math.floor(i / 20) * 2_000,
+        vx: 0,
+        vy: 0,
+        heading: 0,
+        omega: 0,
+        serverTick: 0n,
+        cellX: 0n,
+        cellY: 0n,
+        motionId: 0,
+      });
+      ctx.db.ownStation.insert({
+        shipId: id,
+        characterId: me,
+        ownerName: actor.name,
+        soldBy: "",
+        createdMicros: BigInt(i + 1),
+        padReserveSpent: false,
+      });
+    }
+  });
+  const many = measureOnce();
+  expect(many.ownerRows).toBe(200);
+  expect(many.guestRows).toBe(0);
+  expect(many.inStep10).toBeLessThan(10);
+  expect(many.bodies).toBeLessThan(10);
+  expect(many.find).toBeLessThan(10);
+  operator((ctx) => {
+    for (const id of created) {
+      ctx.db.ownStation.shipId.delete(id);
+      ctx.db.shipWorldMotion.shipId.delete(id);
+      ctx.db.ship.id.delete(id);
+    }
+  });
 }, 120_000);

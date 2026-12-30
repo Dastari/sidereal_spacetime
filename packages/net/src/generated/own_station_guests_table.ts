@@ -11,7 +11,9 @@ import {
 } from "spacetimedb";
 
 export default __t.row({
-  characterId: __t.string().primaryKey().name("character_id"),
+  id: __t.string().primaryKey(),
+  shipId: __t.string().name("ship_id"),
+  characterId: __t.string().name("character_id"),
   name: __t.string(),
   uses: __t.bool(),
 });

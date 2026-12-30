@@ -6,7 +6,7 @@ import {
   deductBrokenGlass,
 } from "./surface-damage";
 import { atStationBuilder } from "./station-builder";
-import { isOwnStation } from "./own-station";
+import { isOwnStation, ownStationsOf } from "./own-station";
 import { REPAIRS } from "@sidereal/content/industry-core";
 /**
  * Server-authoritative drone build queue for player ship edits (#986).
@@ -1695,8 +1695,13 @@ export function startShipBuildQueue(
   const receipt = checkStationReceipt(ctx, actor.id, operationId, request);
   if (receipt.replay) return;
 
-  if (home && !atStationBuilder(db, actor.id, shipId))
-    fail("Go aboard your station to build");
+  if (home && !atStationBuilder(db, actor.id, shipId)) {
+    const label =
+      ownStationsOf(db, actor.id).length > 1
+        ? (db.ship.id.find(shipId)?.name ?? "that station")
+        : "your station";
+    fail(`Go aboard ${label} to build`);
+  }
   if (db.shipBuildQueue.shipId.find(shipId))
     fail("A build queue is already running on this ship");
 
