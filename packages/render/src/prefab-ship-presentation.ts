@@ -901,7 +901,15 @@ export async function loadPrefabShipPresentation(
         for (const lamp of rooms.lamps)
           for (const { lightSources } of lamp.includedOnlyMeshes)
             if (!lightSources.includes(lamp)) lightSources.push(lamp);
-        await buildShadersAhead(rooms.meshes, pause, () => !disposed);
+        // The room and its lights are ready. A busy scene can spend every
+        // frame's shader allowance before the visitor gets a turn (#3023).
+        // Bound only the optional warm-up. The normal draw can finish it.
+        const warmUntil = performance.now() + 1000;
+        await buildShadersAhead(
+          rooms.meshes,
+          pause,
+          () => !disposed && performance.now() < warmUntil,
+        );
         return {
           drop: rooms.drop,
           show() {

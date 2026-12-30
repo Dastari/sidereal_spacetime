@@ -29,6 +29,7 @@ import {
   mergeVisitorDocument,
   splitVisitorDocument,
 } from "@sidereal/sim/visitor-document";
+import { shaderBudget } from "../shader-budget";
 import { cabinLighting } from "../cabin-lighting";
 import { createInteriorScope } from "../interior-scope";
 import { prefabBindingOf } from "../prefab-ship-interaction";
@@ -201,14 +202,14 @@ it("a guest who sees another room gets the same ship as if it was built anew, an
   expect(before.isDisposed()).toBe(true);
 }, 120_000);
 
-it("stages the airlock and its threshold paint without rebuilding either neighbour", async () => {
+async function visitorDeck(prefabId: string, first: string[]) {
   serveAssets();
   const scene = makeScene();
   configureShipBatches(scene);
   const { shellJson, rooms } = splitVisitorDocument(
     JSON.stringify(
       prefabConstructionDocument(
-        prefabById("fed.s.wren-plan")!,
+        prefabById(prefabId)!,
         defaultPrefabComponentCatalog(),
       ),
     ),
@@ -220,11 +221,9 @@ it("stages the airlock and its threshold paint without rebuilding either neighbo
         .filter((room) => ids.includes(room.roomId))
         .map((room) => room.pieces),
     );
-  const first = ["room-hall", "room-eng", "room-bridge", "room-cabin"];
   const root = new TransformNode("ship", scene);
   const place = { instanceId: "ship", deckId: PREFAB_DECK_ID };
   const current = doc(...first);
-  const revealed = doc(...first, "room-lock");
   const scope = createInteriorScope(scene, {
     ...place,
     root,
@@ -250,6 +249,16 @@ it("stages the airlock and its threshold paint without rebuilding either neighbo
     undefined,
     true,
   ))!;
+  return { scene, root, scope, frame, view, doc };
+}
+
+it("stages the airlock and its threshold paint without rebuilding either neighbour", async () => {
+  const first = ["room-hall", "room-eng", "room-bridge", "room-cabin"];
+  const { scene, root, scope, frame, view, doc } = await visitorDeck(
+    "fed.s.wren-plan",
+    first,
+  );
+  const revealed = doc(...first, "room-lock");
   const banks = () =>
     root
       .getChildTransformNodes()
@@ -289,6 +298,60 @@ it("stages the airlock and its threshold paint without rebuilding either neighbo
   expect(equipment.every((mesh) => !mesh.isDisposed())).toBe(true);
   view.dispose();
   expect(equipment.every((mesh) => mesh.isDisposed())).toBe(true);
+}, 120_000);
+
+it("opens the Wayfarer mess around a stationary guest even when every frame has compiled a shader (#3023)", async () => {
+  const first = ["room-bunks", "room-plants", "room-way"];
+  const visibleRooms = [
+    "room-way",
+    "room-plants",
+    "room-commons",
+    "room-shop",
+    "room-galley",
+    "room-lounge",
+    "room-suit",
+    "room-lock",
+  ];
+  const { scene, scope, frame, view, doc } = await visitorDeck(
+    "fed.m.wayfarer-plan",
+    first,
+  );
+  const next = doc(...first, ...visibleRooms);
+  const still = () => frame(visibleRooms, 1, 1);
+  frame(first, -2.97, -2.97);
+  expect(scope.diagnostics().drawn.sort()).toEqual([...first].sort());
+  still();
+  expect(scope.shows(1, 1)).toBe(false);
+  // Render a new frame at every yield. The onscreen scene takes the one
+  // shader slot every time, even after the room geometry has finished.
+  const engine = scene.getEngine();
+  shaderBudget(scene);
+  let tick = 0;
+  const frameId = vi.spyOn(scene, "getFrameId").mockImplementation(() => tick);
+  const clock = vi
+    .spyOn(performance, "now")
+    .mockImplementation(() => tick * 50);
+  try {
+    const staged = await view.prepareRooms!(next, "{}", async () => {
+      if (++tick > 60) throw Error("Room is still waiting for a shader slot");
+      engine.onBeforeShaderCompilationObservable.notifyObservers(engine);
+      still();
+    });
+    staged!.show();
+    scope.extend(prefabBindingOf(next)!.doc);
+    still();
+    expect(scope.shows(1, 1)).toBe(true);
+    expect(scope.shows(0, 2)).toBe(true); // owner beside the guest
+    for (let i = 0; i < 20; i++) still();
+    expect(scope.diagnostics().drawn.sort()).toEqual([...visibleRooms].sort());
+    expect(scope.diagnostics().fading).toEqual({});
+    expect(scene.getMeshByName("room-cover")).toBeTruthy();
+  } finally {
+    clock.mockRestore();
+    frameId.mockRestore();
+    scope.dispose();
+    view.dispose();
+  }
 }, 120_000);
 
 it("keeps the compiled cabin finish on an existing wall while another room arrives", () => {
