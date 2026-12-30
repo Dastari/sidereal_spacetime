@@ -1644,6 +1644,7 @@ const db = schema(
   {
     env: {
       [SHOP_TEST_PLAN_ENV_KEY]: t.option(t.string()),
+      SIDEREAL_TEST_REPAIR_STOCK: t.option(t.string()),
       [OPERATOR_IDENTITY_ENV_KEY]: t.option(t.string()),
     },
   },

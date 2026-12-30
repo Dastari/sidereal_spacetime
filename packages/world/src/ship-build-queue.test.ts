@@ -2451,6 +2451,29 @@ it("mends a ship at a berth for credits, with material off the shelves (#1442)",
   });
 }, 120_000);
 
+function gridPart(
+  definitionId: string,
+  containerId = "grid-hold",
+  characterId = "",
+) {
+  const id = "restock-" + ++ops;
+  operator((ctx) =>
+    ctx.db.inventoryItem.insert({
+      id,
+      definitionId,
+      containerId,
+      characterId,
+      x: 0,
+      y: 0,
+      rotated: false,
+      grade: 1,
+      equipmentSlot: "",
+      quantity: 1,
+    }),
+  );
+  return id;
+}
+
 it("puts in a finished machine that comes while the drones wait, and says the real time before (#1469)", () => {
   const { doc, catalog } = shipPrefabBinding(db(), S)!,
     mount = doc.mounts.find((m) => m.component === "radiator.md")!,
@@ -2484,6 +2507,26 @@ it("puts in a finished machine that comes while the drones wait, and says the re
       ctx.db.stationFreight.id.delete(row.id);
     lose(ctx);
   });
+  // Even while docked, the bay has no claim on a pack or a neighbouring ship.
+  const bag = [...db().inventoryContainer.by_character.filter(me)].find(
+    (c) => c.kind === "grid",
+  )!;
+  const personal = gridPart(part, bag.id, me);
+  const other = "other-ship-box";
+  operator((ctx) => {
+    const copy = ctx.db.inventoryContainer.id.find("grid-hold")!;
+    ctx.db.inventoryContainer.insert({
+      ...copy,
+      id: other,
+      shipId: "other-ship",
+    });
+    ctx.db.shipCargoContainer.insert({
+      ...ctx.db.shipCargoContainer.id.find("grid-hold")!,
+      id: other,
+      shipId: "other-ship",
+    });
+  });
+  const neighbour = gridPart(part, other);
   // No material: the drones wait, for the metal of a new one.
   world.harness.withReducerTx(session.auth, (ctx) =>
     worldModule.startShipRepairQueue(ctx, {
@@ -2502,13 +2545,29 @@ it("puts in a finished machine that comes while the drones wait, and says the re
   world.harness.withReducerTx(session.auth, (ctx) =>
     worldModule.resumeShipBuildQueue(ctx, { shipId: S }),
   );
+  expect(queued().status).toBe("paused_missing_material");
+  expect(db().inventoryItem.id.find(personal)).toBeTruthy();
+  expect(db().inventoryItem.id.find(neighbour)).toBeTruthy();
+  expect(freightQty(part)).toBe(1);
+  const onboard = gridPart(part);
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.resumeShipBuildQueue(ctx, { shipId: S }),
+  );
+  expect(db().inventoryItem.id.find(onboard)).toBeNull();
   expect(queued().status).toBe("active");
   const [step] = JSON.parse(queued().stepsJson);
   expect(step.materialBill).toEqual({ [part]: 1 });
   expect(lasts()).toBe(BigInt(step.durationMicros));
   expect(lasts()).toBeLessThan(fromMetal / 2n);
   finish();
-  expect(freightQty(part)).toBe(0);
+  expect(freightQty(part)).toBe(1);
+  operator((ctx) => {
+    for (const id of [personal, neighbour]) ctx.db.inventoryItem.id.delete(id);
+    ctx.db.inventoryContainer.id.delete(other);
+    ctx.db.shipCargoContainer.id.delete(other);
+    for (const row of [...ctx.db.stationFreight.by_character.filter(me)])
+      ctx.db.stationFreight.id.delete(row.id);
+  });
 
   // A ship with faster drones than those of the station: the offer counts with them.
   operator((ctx) => {
@@ -2574,6 +2633,7 @@ it("offers a marked hull at the yard and spends the reserved kit when the drone 
       Infinity,
     );
   });
+  const kit = gridPart("patch-kit");
   const before = freightQty("patch-kit");
   expect(
     world.harness.withReducerTx(session.auth, ownRepairOffer)[0],
@@ -2596,7 +2656,8 @@ it("offers a marked hull at the yard and spends the reserved kit when the drone 
   );
   expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
   expect(db().surfaceDamage.count()).toBe(0n);
-  expect(freightQty("patch-kit")).toBe(before - 1);
+  expect(freightQty("patch-kit")).toBe(before);
+  expect(db().inventoryItem.id.find(kit)).toBeNull();
 }, 120_000);
 
 it("yard drones wait for a crate in the pane and finish the same job when it moves", () => {
@@ -2622,17 +2683,7 @@ it("yard drones wait for a crate in the pane and finish the same job when it mov
       deckHits(ctx, actor, deckId, "compact-pistol", [hit, hit, hit], 0, false),
     );
   });
-  operator((ctx) =>
-    keepFreight(
-      ctx,
-      ctx.db.character.id.find(me)!,
-      STATION,
-      "glass",
-      "common",
-      1,
-      Infinity,
-    ),
-  );
+  gridPart("glass");
   world.harness.withReducerTx(session.auth, (ctx) =>
     worldModule.startShipRepairQueue(ctx, {
       shipId: S,

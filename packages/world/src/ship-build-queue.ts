@@ -170,6 +170,8 @@ import {
 import { pourInto, shipStoresOf, type ShipStores } from "./ship-power";
 import { devicesOf } from "./ship-running";
 import { pilot } from "./ship-mount-activation";
+import { currentShipPower } from "./ship-power";
+import { droneController } from "./derelict-salvage";
 import { enemyNearSalvage } from "./ship-salvage-drone";
 import { berthClaimOf } from "./station-berths";
 import { freightRow, keepFreight, takeFreight } from "./station-freight";
@@ -338,6 +340,7 @@ export function shipBayDrones(
   const fleet: DroneSpec[] = [];
   let activeKw = 0;
   for (const row of bays) {
+    if (!row.enabled) continue;
     const dev = ctx.db.shipPowerDevice.id.find(row.deviceId);
     if (
       !dev ||
@@ -1971,6 +1974,7 @@ function prepareRepair(
   actor: Actor,
   shipId: string,
   selected?: ReadonlySet<string>,
+  paidService = false,
 ) {
   const { db } = ctx;
   if (db.shipBuildQueue.shipId.find(shipId))
@@ -2005,7 +2009,7 @@ function prepareRepair(
     actor.id,
     shipId,
     stationId,
-    !stationId,
+    !paidService,
   );
   const work = repairWork(
     ctx,
@@ -2131,7 +2135,7 @@ function queueRepair(
  * Starts a unified drone repair queue on `ship_build_queue` for all damaged/destroyed hull
  * sections (`shipVoxelDamage`) and damaged/destroyed machines (`shipComponentDamage`).
  * Works both docked (station lender drones or faster onboard bay) and in space (powered onboard
- * drone bay), pulling materials from hold/crates/inventory (and station stock when docked),
+ * drone bay), pulling materials exclusively from the ship’s cargo grid,
  * pausing cleanly when under fire (`paused_combat`), and rendering through `createRepairDroneView`.
  */
 export function startShipRepairQueue(
@@ -2154,6 +2158,8 @@ export function orderDroneRepairs(
   )
     fail("Invalid damage selection");
   const actor = pilot(ctx, args.shipId, "cargo");
+  if (!currentShipPower(ctx, args.shipId)?.corePowered)
+    fail("Ship computer offline");
   return startRepairs(ctx, actor, args, new Set(args.damageIds));
 }
 
@@ -2169,7 +2175,8 @@ function startRepairs(
     "repair",
     ...(selected ? [[...selected].sort()] : []),
   ]);
-  const operationId = `ship-repair-queue:${args.operationId}`;
+  const operationId =
+    (selected ? "selected-repair:" : "ship-repair-queue:") + args.operationId;
   const receipt = checkStationReceipt(ctx, actor.id, operationId, request);
   if (receipt.replay) return;
 
@@ -2182,7 +2189,7 @@ function startRepairs(
     remainingStepsNeed(plan.steps, 0),
     true,
     isOwnStation(ctx.db, shipId),
-    !plan.stationId,
+    true,
   );
   queueRepair(ctx, actor, shipId, operationId, { ...plan, ...material });
   writeStationReceipt(ctx, {
@@ -2245,7 +2252,7 @@ export function buyShipRepair(
   const receipt = checkStationReceipt(ctx, actor.id, operationId, request);
   if (receipt.replay) return;
 
-  const plan = prepareRepair(ctx, actor, shipId);
+  const plan = prepareRepair(ctx, actor, shipId, undefined, true);
   const host = ctx.db.stationPlanHost.stationId.find(stationId);
   if (!host || plan.stationId !== stationId)
     fail("Dock at the station to have the ship repaired there");
@@ -2471,8 +2478,8 @@ export function waitForMaterial(
     return true;
   }
   {
-    const aboardOnly = !queue.stationId && !!steps[0]?.repair;
-    if (aboardOnly) liveStationId = "";
+    const aboardOnly =
+      !!steps[0]?.repair && !queue.operationId.startsWith("ship-repair-buy:");
     const availNow = availableMaterials(
       ctx,
       actor.id,
@@ -2653,6 +2660,19 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     return;
   }
   const isRepairQueue = steps.every((s) => !!s.repair);
+  if (
+    queue.operationId.startsWith("selected-repair:") &&
+    !droneController(ctx, shipId, actor)
+  ) {
+    pauseQueue(
+      ctx,
+      queue,
+      "paused_no_power",
+      "Restore computer power and control to continue",
+      now,
+    );
+    return;
+  }
   if (isRepairQueue && !queue.stationId) {
     const access = db.gameShipAccess.shipId.find(shipId);
     if (

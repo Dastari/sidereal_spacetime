@@ -1843,7 +1843,7 @@ test("installed bay escrows parts, pauses on isolation, launches once and repair
   expect(replaced[0]).toMatchObject({
     mountId: "mount:rad-a",
     revision: 0n,
-    enabled: true,
+    enabled: false,
     patches: 0,
     manufacturing: "",
     remainingMs: 0,

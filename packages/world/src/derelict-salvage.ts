@@ -39,7 +39,7 @@ export const derelictOrders = table(
   },
 );
 
-function controller(ctx: Context, shipId: string, actor: Actor) {
+export function droneController(ctx: Context, shipId: string, actor: Actor) {
   const { db } = ctx,
     seat = db.station.shipId.find(shipId),
     now = ctx.timestamp.microsSinceUnixEpoch;
@@ -132,7 +132,7 @@ export function recheckFreight(
   actor: Actor | undefined,
   pile: Pile,
 ) {
-  if (!actor || !controller(ctx, shipId, actor)) return;
+  if (!actor || !droneController(ctx, shipId, actor)) return;
   const freight = derelictFreight(ctx, shipId, actor, pile.shipId);
   return freight?.id === pile.id ? freight : undefined;
 }
@@ -174,7 +174,11 @@ function dispatch(ctx: Context, order: Order) {
     actor = db.character.id.find(characterId),
     now = ctx.timestamp.microsSinceUnixEpoch,
     report = (message: string) => noteShipMining(ctx, shipId, message, now);
-  if (!actor || !controller(ctx, shipId, actor) || unavailable(ctx, shipId)) {
+  if (
+    !actor ||
+    !droneController(ctx, shipId, actor) ||
+    unavailable(ctx, shipId)
+  ) {
     db.derelictOrders.shipId.delete(shipId);
     report("Derelict salvage cancelled — control lost");
     return;
