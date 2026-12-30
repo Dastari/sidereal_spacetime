@@ -303,6 +303,7 @@ import {
   cratesInBeams,
   berthLead,
   createDockingCommands,
+  dockingReply,
   dockingPanel,
   hangarPanelAt,
   hangarStairsFoot,
@@ -1681,11 +1682,7 @@ export default function App({
             connection,
             closeServicePanel,
             invalidate,
-            (to) =>
-              gui.current?.chatNote({
-                name: "You",
-                body: `${to}, requesting docking.`,
-              }),
+            (body) => gui.current?.chatNote({ name: "You", body }),
           );
         case "eva-suit":
           return openEvaSuitService(connection, closeServicePanel, invalidate);
@@ -5574,15 +5571,10 @@ export default function App({
       if (conn !== connection.current || connectionEpoch.current !== epoch)
         return;
       autopilot.refused();
-      if (
-        station &&
-        owner === live.current.actor?.id &&
-        !/too far away/i.test(String(e))
-      )
-        gui.current?.chatNote({
-          name: station,
-          body: e instanceof Error ? e.message : String(e),
-        });
+      if (station && owner === live.current.actor?.id) {
+        const body = dockingReply(e);
+        if (body) gui.current?.chatNote({ name: station, body });
+      }
       setError(String(e), "autopilot");
       refresh((v) => v + 1);
     });
@@ -5787,8 +5779,15 @@ export default function App({
       evaBody
     )
       return;
-    return watchDocking(c.db, actor.id, actor.shipId, (note) =>
-      gui.current?.chatNote(note),
+    return watchDocking(
+      c.db,
+      actor.id,
+      actor.shipId,
+      () => live.current.uiState.seated,
+      (note) => {
+        if (live.current.actor?.id === actor.id && connection.current === c)
+          gui.current?.chatNote(note);
+      },
     );
   }, [
     ready,

@@ -283,7 +283,9 @@ it("uses published facing collars and rechecks motion, actor authority and admis
   expect(reducers.requestShipDock).not.toHaveBeenCalled();
   expect(requested).not.toHaveBeenCalled();
   await paint().get("Request docking")();
-  expect(requested).toHaveBeenCalledExactlyOnceWith("Bravo");
+  expect(requested).toHaveBeenCalledExactlyOnceWith(
+    "Bravo, requesting docking.",
+  );
   expect(reducers.requestShipDock).toHaveBeenCalledWith({
     shipId: "a",
     targetShipId: "b",
@@ -314,6 +316,20 @@ it("a drone foreman sends the drones to the docked ship, and calls them back", a
   expect(paint().buttons).not.toContain(offer);
   await paint().get("Call back your repair drones")();
   expect(reducers.sendRepairDrones).toHaveBeenLastCalledWith({ shipId: "" });
+});
+
+it("archives only the collar replies the character sends", async () => {
+  const { data, dock, paint, requested } = setup();
+  data.ownShipDockingLinks.push(dock);
+  await paint().get("Accept")();
+  await paint().get("Decline")();
+  Object.assign(dock, { shipAId: "a", shipBId: "b" });
+  await paint().get("Cancel")();
+  expect(requested.mock.calls.flat()).toEqual([
+    "Bravo, docking accepted.",
+    "Bravo, docking declined.",
+    "Bravo, cancelling the docking request.",
+  ]);
 });
 
 it("only lets the recipient accept and deduplicates active dock links from both views", async () => {

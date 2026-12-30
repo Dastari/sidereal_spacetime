@@ -97,7 +97,11 @@ export function createChatHistory(append: (note: ChatNote) => void) {
           kind === "way" &&
           (m.icon === "radiation" || m.icon === "bolt" || m.tone === "danger")
         ) {
-          edge(m.id + m.title + m.tone, "Station", words(m));
+          edge(
+            m.id + m.title + m.tone,
+            m.icon === "radiation" ? "Ship" : "Station",
+            words(m),
+          );
         } else if (kind === "notice" && m.title) {
           if (
             m.icon === "ship" &&
@@ -105,7 +109,13 @@ export function createChatHistory(append: (note: ChatNote) => void) {
             !m.title.startsWith("Distant call")
           )
             edge(m.id, "Radio", words(m));
-          else if (m.icon === "autopilot" || m.icon === "cargo")
+          else if (
+            m.icon === "autopilot" ||
+            m.icon === "cargo" ||
+            m.icon === "battery" ||
+            m.icon === "power" ||
+            m.icon === "oxygen"
+          )
             edge(m.id, "Ship", words(m));
           else if (
             m.icon === "siren" ||

@@ -17,6 +17,7 @@ export function watchDocking(
   db: Db,
   character: string,
   ship: string,
+  pilot: () => boolean,
   record: (note: ChatNote) => void,
 ) {
   const here = (ctx: Change) => {
@@ -27,7 +28,7 @@ export function watchDocking(
   const berth = (ctx: Change, row: Berth) => {
     // The completion event comes from the shared HUD and audio transition.
     if (row.shipId !== ship || row.phase === "docked" || !here(ctx)) return;
-    const panel = dockingPanel(db, true);
+    const panel = dockingPanel(db, pilot());
     if (panel?.stationId !== row.stationId || panel.phase !== row.phase) return;
     const name = db.visibleStations.stationId.find(row.stationId)?.name;
     if (!name) return;
@@ -38,7 +39,9 @@ export function watchDocking(
       name,
       body: [
         dockingChip(panel)?.text,
-        row.phase === "hold" && `Number ${row.queue} in line.`,
+        row.phase === "hold" &&
+          !line.startsWith("Number ") &&
+          `Number ${row.queue} in line.`,
         line,
       ]
         .filter(Boolean)

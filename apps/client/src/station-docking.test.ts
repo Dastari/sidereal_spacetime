@@ -26,6 +26,7 @@ import {
   landingNotice,
   cratesInBeams,
   createDockingCommands,
+  dockingReply,
   dockingPanel,
   hatchesIntoStation,
   hangarPanelAt,
@@ -709,6 +710,14 @@ it("names the port limit in traffic control even when flying a small ship", () =
   }
 });
 
+it("keeps distance prompts and internal error prefixes out of station replies", () => {
+  expect(dockingReply(new Error("Too far away"))).toBeUndefined();
+  expect(dockingReply("Fly closer to the station first")).toBeUndefined();
+  expect(dockingReply(new Error("All berths are taken"))).toBe(
+    "All berths are taken",
+  );
+});
+
 it("logs only a real outbound request and the station's refusal, keeping transient errors", async () => {
   const record = vi.fn();
   const db = world({});
@@ -759,10 +768,13 @@ it("mirrors queue and allocation on the current ship only, without replaying sna
     links = listeners();
   Object.assign(db.ownStationBerth, station);
   Object.assign(db, { ownShipDockingLinks: links });
-  const stop = watchDocking(db, "me", "wren", record);
+  let piloting = false;
+  const stop = watchDocking(db, "me", "wren", () => piloting, record);
   const add = station.onInsert.mock.calls[0]![0],
     move = station.onUpdate.mock.calls[0]![0];
   const ctx = { event: { tag: "Transaction" } };
+  add(ctx, row);
+  piloting = true;
   add({ event: { tag: "SubscribeApplied" } }, row);
   add(ctx, { ...row, shipId: "another" });
   move(ctx, { ...row, queue: 3 }, row);

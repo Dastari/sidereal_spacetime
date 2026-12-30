@@ -3109,8 +3109,10 @@ export function createGameUI(
   const reports = (
     gain: ReturnType<typeof gainMessage.read>,
     way?: ReturnType<typeof wayShown>,
+    extra: readonly Message[] = [],
   ) => {
     const batch = messagesNow(gain);
+    batch.push(...extra);
     if (way?.form === "line") batch.push(wayMessage(way));
     if (!menu && state.hasActor && state.connected && state.status === "ready")
       chat
@@ -3227,7 +3229,7 @@ export function createGameUI(
     const way = wayShown(ui, notice),
       { line, signs } = messagesShown(
         ui,
-        [...reports(gain, way), ...extra],
+        reports(gain, way, extra),
         // Whoever shouts has the place. News wait until it is said.
         !!shout,
       ),
@@ -4350,13 +4352,11 @@ export function createGameUI(
           if (box) {
             placedBubbles.push(box);
             if (bubble.historyKey)
-              chat
-                ?.history()
-                ?.record({
-                  key: bubble.historyKey,
-                  name: bubble.name ?? "",
-                  body: bubble.text,
-                });
+              chat?.history()?.record({
+                key: bubble.historyKey,
+                name: bubble.name ?? "",
+                body: bubble.text,
+              });
           }
         }
         const star = tracked?.guide;

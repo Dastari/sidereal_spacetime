@@ -20,7 +20,7 @@ it("remembers the actual event once, not its controls or changing readings", () 
         ...gameMessages({
           notice: {
             title: "Batteries low",
-            short: "Look at Ship systems",
+            short: "Start a reactor, or dock",
             icon: "battery",
             tone: "warning",
             lines: [],
@@ -66,7 +66,7 @@ it("remembers the actual event once, not its controls or changing readings", () 
     "1 missiles incoming",
     "Helm broken · 1 m away",
     "Docking complete",
-    "Batteries low",
+    "Batteries low · Start a reactor, or dock",
     "Fuel delivered · Return to the desk",
   ]);
   history.status([]);

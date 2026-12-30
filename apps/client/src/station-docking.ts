@@ -2,6 +2,7 @@
  * The station docks as this client may see them (issue #490): lane lights and collars for the scene, and
  * the pilot's docking panel. Everything comes from accepted rows and the station plan; nothing here decides.
  */
+import { playerWords } from "./error-note";
 import { shipPlan } from "./grid-storage";
 import { brokenEquipment } from "./station-ways";
 import { landsOnPads } from "@sidereal/content/landing-pads";
@@ -967,6 +968,12 @@ export function landingNotice(
   };
 }
 
+/** Range hints stay on the controls. They aren't replies from the station. */
+export function dockingReply(error: unknown) {
+  const body = playerWords(String(error));
+  if (!/too far away|fly closer/i.test(body)) return body;
+}
+
 /** Sends the pilot's wishes, one at a time, and keeps the server's answer for the panel. */
 export function createDockingCommands(
   connection: () => DbConnection | null | undefined,
@@ -1015,11 +1022,11 @@ export function createDockingCommands(
               operationId: createOperationId(),
             });
           } catch (error) {
-            const body = error instanceof Error ? error.message : String(error);
+            const body = dockingReply(error);
             if (
+              body &&
               c === connection() &&
-              activeCharacter(c.db)?.id === near.actor.id &&
-              !/too far away/i.test(body)
+              activeCharacter(c.db)?.id === near.actor.id
             )
               record?.({ name, body });
             throw error;
