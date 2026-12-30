@@ -1,9 +1,15 @@
 import { expect, it, describe } from "vitest";
 import {
   KEYSTONE_PLAN as plan,
+  STATION_PLANS,
   type StationPoint,
 } from "@sidereal/content/station-plan";
-import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
+import { STATION_ARM_HEAD_M } from "@sidereal/content/station-services";
+import {
+  PREFAB_SHIPS,
+  SHIP_PLANS,
+  prefabById,
+} from "@sidereal/content/prefabs";
 import { prefabComponentCatalogFor } from "./prefab-catalog";
 import { prefabEvaModel, rotate, wrapAngle } from "./eva";
 import { segmentDistance } from "./cargo-carrier-collision";
@@ -71,6 +77,142 @@ describe("which berth fits", () => {
     expect(fit.pose.y + hatch[1]).toBeCloseTo(138 + fit.collarM, 5);
     const [nx, ny] = rotate(lock.normal, fit.pose.heading);
     expect([nx, ny].map((v) => Math.round(v * 1e6) / 1e6 + 0)).toEqual([0, -1]);
+  });
+
+  it("slides the Bastion away from Keystone's gun without losing its airlock (#2990)", () => {
+    const ship = profile("fed.l.bastion-plan");
+    const original = fitBerth({ ...plan, outside: [] }, "L1", ship);
+    if (!original.ok) throw Error(original.code);
+    expect(original.fit.pose).toEqual({ x: 236, y: 125, heading: Math.PI });
+    const gun = plan.outside!.find((o) => o.id === "turret-4")!;
+    const gap = (fit: BerthFit) => {
+      const tip = stationToWorld(fit.pose, [4.5, -28.25]);
+      return segmentDistance(tip, tip, gun.at, gun.at) - STATION_ARM_HEAD_M;
+    };
+    expect(gap(original.fit)).toBeCloseTo(-1.805, 3);
+    const fit = fitted("L1", ship);
+    // Even the nearest corner of the engine clears the 6.53 m outer armour.
+    const corner = stationToWorld(fit.pose, [6.5, -28.25]);
+    expect(segmentDistance(corner, corner, gun.at, gun.at)).toBeGreaterThan(
+      7.53,
+    );
+    expect(fitted("L1", ship)).toEqual(fit);
+    expect(fit.shiftM).toBeGreaterThan(0);
+    expect(fit.shiftM).toBeLessThanOrEqual(STATION_DOCKING.collarShiftM);
+    expect(fit.collarM).toBeLessThanOrEqual(STATION_DOCKING.collarMaxM);
+    const door = ship.airlocks.find((a) => a.id === fit.entryId)!;
+    const [x, y] = stationToWorld(fit.pose, door.hatch);
+    expect(x).toBeCloseTo(220 + fit.collarM, 5);
+    expect(y).toBeCloseTo(122 - fit.shiftM, 5);
+    expect(inCollar(berthFrame(plan, berthOf("L1")), fit, [x, y], 1e-5)).toBe(
+      true,
+    );
+  });
+
+  it.each(["fed.l.albatross-plan", "rj.l.maw", "au.l.cathedral-plan"])(
+    "refuses an impossible slide for %s and still offers the other gate",
+    (id) => {
+      const ship = profile(id);
+      expect(fitBerth(plan, "L1", ship)).toEqual({
+        ok: false,
+        code: "no-room",
+      });
+      expect(fitted("L2", ship).kind).toBe("gate");
+      expect(
+        assignBerth(
+          berthOffers(plan, ship, none).filter((o) => o.kind === "gate"),
+        ),
+      ).toBe("L2");
+    },
+  );
+
+  it("keeps the whole straight approach clear even when the final pose alone would fit", () => {
+    // Both long edges pass the gun between vertices. Its arm also reaches across the approach.
+    const ship: ShipDockProfile = {
+      shipClass: "L",
+      hull: [
+        [0, -12],
+        [4, -12],
+        [4, 12],
+        [0, 12],
+      ],
+      airlocks: [{ id: "door", hatch: [0, 0], normal: [-1, 0] }],
+    };
+    const blocked = structuredClone(plan);
+    const arm = blocked.outside!.find((o) => o.mount)!;
+    arm.at = [260, 122];
+    arm.mount = [260, 152];
+    expect(fitBerth(blocked, "L1", ship)).toEqual({
+      ok: false,
+      code: "no-room",
+    });
+    arm.at = [260, 92]; // The platform clears the ship. Its support still crosses the route.
+    expect(fitBerth(blocked, "L1", ship)).toEqual({
+      ok: false,
+      code: "no-room",
+    });
+    arm.mount = [220, 92];
+    expect(fitBerth(blocked, "L1", ship).ok).toBe(true);
+  });
+
+  it.each(["C1", "P2"])(
+    "rejects a fixed target at %s when a platform blocks it",
+    (berth) => {
+      const ship = profile("fed.l.bastion-plan");
+      const { pose } = fitted(berth, ship);
+      const blocked = structuredClone(plan);
+      const arm = blocked.outside!.find((item) => item.mount)!;
+      arm.kind = "shield-pylon";
+      arm.at = [pose.x, pose.y];
+      expect(fitBerth(blocked, berth, ship)).toEqual({
+        ok: false,
+        code: "no-room",
+      });
+    },
+  );
+
+  it("clears arms with every hull and projecting part on approach at every shipped berth", () => {
+    for (const doc of [...PREFAB_SHIPS, ...SHIP_PLANS]) {
+      const ship = shipDockProfile(prefabEvaModel(doc, catalog), doc.sizeClass);
+      for (const station of STATION_PLANS) {
+        const accepted = [];
+        for (const berth of shipBerths(station)) {
+          const result = fitBerth(station, berth.id, ship);
+          if (!result.ok) continue;
+          accepted.push(berth.id);
+          const { out } = berthFrame(station, berth);
+          for (const { at, mount, kind } of station.outside ?? []) {
+            if (!mount) continue;
+            let gap = Infinity;
+            for (const p of [...ship.hull, ...(ship.outside ?? [])]) {
+              const start = stationToWorld(result.fit.pose, p);
+              const end: StationPoint = [
+                start[0] + out[0] * STATION_DOCKING.clearedM,
+                start[1] + out[1] * STATION_DOCKING.clearedM,
+              ];
+              gap = Math.min(
+                gap,
+                segmentDistance(start, end, mount, at) -
+                  STATION_DOCKING.strutHalfM,
+              );
+              if (kind === "turret")
+                gap = Math.min(
+                  gap,
+                  segmentDistance(start, end, at, at) -
+                    STATION_DOCKING.gunPlatformM,
+                );
+            }
+            expect(
+              gap,
+              `${doc.id} at ${station.id}/${berth.id}`,
+            ).toBeGreaterThanOrEqual(STATION_DOCKING.slotClearanceM - 1e-5);
+          }
+        }
+        expect(accepted.length, `${doc.id} at ${station.id}`).toBeGreaterThan(
+          0,
+        );
+      }
+    }
   });
 
   it("keeps every registered ship clear of the wall and in its own slot", () => {
