@@ -47,7 +47,9 @@ test("the desk in the room is the drone console: pointing at it offers to open i
   ]);
   expect(readPageThing(desk)).toMatchObject({
     id: "console:drone-console-ready",
-    far: undefined,
+    usable: true,
+    outOfReach: false,
+    blocked: undefined,
   });
   expect(
     stationPageScreens(station).filter((p) => p.page === "switches"),

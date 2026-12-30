@@ -67,7 +67,7 @@ function deviceOffer(offer: TipOffer) {
     };
   return found && { about: about!, ...found, panel: found.panel ?? panel! };
 }
-/** The page of a nearby thing, and whether the player may use it from here. */
+/** The page of a nearby thing, keeping external reach separate from in-device blocks. */
 export function readPageThing(thing: TipObject | undefined) {
   // A device can offer its full window as well. Its physical glass has
   // priority for inspection, preserving that glass's shape and theme.
@@ -82,21 +82,28 @@ export function readPageThing(thing: TipObject | undefined) {
           : undefined,
       device = screen ? undefined : deviceOffer(offer);
     if (!screen && !device) continue;
-    const far =
-      offer.distanceM > offer.reachM
-        ? "Too far away. Go closer to use it."
-        : offer.blocked || offer.refusal
+    const outOfReach = offer.distanceM > offer.reachM,
+      blocked =
+        offer.blocked || offer.refusal
           ? offer.refusal || "It cannot be used from here."
-          : undefined;
+          : undefined,
+      usable = !outOfReach && !blocked;
     if (screen)
       return {
-        ...{ id: screen.id, panel: (offer.run as { panel: string }).panel },
-        ...{ far, place: undefined },
+        id: screen.id,
+        panel: (offer.run as { panel: string }).panel,
+        usable,
+        outOfReach,
+        blocked,
       };
     const { panel, ...shown } = device!,
-      { id, name } = thing!;
+      { id } = thing!;
     return {
-      ...{ id, panel: screenPanel(id, shown.page, panel), far },
+      id,
+      panel: screenPanel(id, shown.page, panel),
+      usable,
+      outOfReach,
+      blocked,
     };
   }
   return undefined;
@@ -367,7 +374,7 @@ export function createPageScreens(options: PageScreenOptions) {
     now &&
     (options.view()?.pageScreenDrawing(now.id) as ScreenPageHost | undefined);
   function viewOf(id: string) {
-    if (now?.id !== id) return undefined;
+    if (now?.id !== id || stand === "window") return undefined;
     let last = now.source;
     // After a new connection the page goes on with the new facts.
     const source = () => (last = now?.id === id ? now.source : last);
@@ -411,16 +418,18 @@ export function createPageScreens(options: PageScreenOptions) {
       send(
         page(),
         kind,
-        now && kind !== "leave"
+        now && stand !== "window" && kind !== "leave"
           ? options.view()?.pageScreenPoint(e, now.id)
           : undefined,
         e,
       ),
     wheel(e, by) {
-      const spot = now && options.view()?.pageScreenPoint(e, now.id);
+      if (!now || stand === "window") return;
+      const spot = options.view()?.pageScreenPoint(e, now.id);
       if (spot) page()?.input?.({ kind: "wheel", ...spot, by });
     },
-    cursor: () => page()?.cursor() ?? "default",
+    cursor: () =>
+      stand === "window" ? "default" : (page()?.cursor() ?? "default"),
   };
   const near: InputNear = {
     ...onGlass,
@@ -571,12 +580,14 @@ export function createPageScreens(options: PageScreenOptions) {
     },
     /** Where the player uses it. What comes back stands where a window would. */
     stand(how: ScreenStand): CanvasServiceView | undefined {
-      if (now && how !== stand) {
+      const changed = how !== stand;
+      if (now && changed) {
         if (how === "used") heard("screen-open", now.id);
         if (stand === "used") heard("screen-leave", now.id);
         over = false;
       }
       stand = how;
+      if (now && changed) page()?.ui?.invalidate();
       return how === "used" ? display : undefined;
     },
     /** Something on the page is new: no wait for the next look at it. */

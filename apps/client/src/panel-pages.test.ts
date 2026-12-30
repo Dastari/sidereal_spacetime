@@ -8,9 +8,14 @@ import {
 import { stationStructure } from "@sidereal/sim/station-structure";
 import {
   consoleSiblings,
+  createPageScreens,
   nearestLookedGlass,
   nextConsoleGlass,
+  pageScreenThing,
+  pageScreenTip,
+  readPageThing,
 } from "./page-screens";
+import { readObjectTip } from "./object-tip";
 import { createPanelPages } from "./panel-pages";
 import { shipPanelCameras, shipWirableCameras } from "./ship-screens";
 
@@ -161,4 +166,151 @@ test("multi-glass console helpers group sibling glasses on ships and stations an
   const decorative = keystone.find((p) => p.reachM === 0);
   expect(decorative).toBeDefined();
   expect(consoleSiblings(keystone, decorative!.id)).toEqual([]);
+});
+
+test("distant viewers see normal permitted screen output with blocked input and bottom HUD range feedback only (#3147)", () => {
+  const nelcynda = stationStructure("nelcynda", 3)!;
+  const pierMap = stationPageScreens(nelcynda).find(
+    (p) => p.room === "pier" && p.page === "map" && p.reachM > 0,
+  )!;
+  expect(pierMap).toBeDefined();
+
+  // Far away: external reach is separate from in-device blocks, HUD tip says "Too far away" and blocks execution.
+  const farTip = pageScreenTip(pierMap, { distanceM: 4.5 });
+  expect(readPageThing(farTip)).toEqual({
+    id: pierMap.id,
+    panel: `screen|${pierMap.id}|map|map`,
+    usable: false,
+    outOfReach: true,
+    blocked: undefined,
+  });
+  const farHud = readObjectTip({
+    near: [farTip],
+    object: (id) => (id === farTip.id ? farTip : undefined),
+    actor: { pose: "standing" },
+    at: { x: pierMap.at[0], y: pierMap.at[1] - 4.5 },
+    facing: 0,
+    pointer: farTip.id,
+    mode: "pointer",
+  });
+  expect(farHud?.rows).toMatchObject([
+    { id: "use-screen", allowed: false, why: "Too far away" },
+  ]);
+  expect(farHud?.commands.size).toBe(0);
+
+  // Close up: usable, HUD tip enables command and opens the screen.
+  const nearTip = pageScreenTip(pierMap, { distanceM: 1.1 });
+  expect(readPageThing(nearTip)).toEqual({
+    id: pierMap.id,
+    panel: `screen|${pierMap.id}|map|map`,
+    usable: true,
+    outOfReach: false,
+    blocked: undefined,
+  });
+  const nearHud = readObjectTip({
+    near: [nearTip],
+    object: (id) => (id === nearTip.id ? nearTip : undefined),
+    actor: { pose: "standing" },
+    at: { x: pierMap.at[0], y: pierMap.at[1] - 1.1 },
+    facing: 0,
+    pointer: nearTip.id,
+    mode: "pointer",
+  });
+  expect(nearHud?.rows).toMatchObject([{ id: "use-screen", allowed: true }]);
+  expect(nearHud?.commands.get("use-screen")).toEqual({
+    kind: "panel",
+    panel: `screen|${pierMap.id}|map|map`,
+  });
+
+  // In-device/access blocks stay distinct from viewer distance.
+  const restricted = pageScreenTip(pierMap, {
+    distanceM: 0.9,
+    blocked: true,
+    refusal: "Go to the counter",
+  });
+  expect(readPageThing(restricted)).toMatchObject({
+    usable: false,
+    outOfReach: false,
+    blocked: "Go to the counter",
+  });
+
+  // Physical glass ignores pointer/wheel input when inactive (stand === "window") and accepts input when used close up.
+  const inputs: unknown[] = [];
+  const host = {
+    input: (event: unknown) => inputs.push(event),
+    cursor: () => "pointer",
+    key: () => false,
+    pad() {},
+    ui: {
+      width: 320,
+      height: 180,
+      scale: 1,
+      invalidate() {},
+    },
+  };
+  const pages = createPageScreens({
+    view: () => ({
+      pageScreenPoint: () => ({ x: 40, y: 40 }),
+      pageScreenDrawing: () => host,
+      pageScreenWarning: () => undefined,
+      pageScreenHigh: () => 240,
+      shipObjectAt: () => pageScreenThing(pierMap.id),
+    }),
+    leave() {},
+    reducedMotion: () => true,
+    goods: () => [],
+  });
+  const panels = createPanelPages({
+    station: () => nelcynda,
+    here: () => nelcynda,
+    places: () => [pierMap],
+    berths: () => undefined,
+    cameras: () => undefined,
+    choose() {},
+    wirable: () => [],
+    wire() {},
+    guide() {},
+    change() {},
+  });
+  const mapSource = panels(pierMap.id, "map")!;
+  // Ordinary room output shows the map with no distance text or locked button.
+  expect(mapSource.room()).toMatchObject({ title: "Map", whole: true });
+  expect(mapSource.room().closed).toBeUndefined();
+  expect(JSON.stringify(mapSource.sheet())).not.toMatch(/Too far|Use it/i);
+
+  pages.open(pierMap.id, mapSource);
+  pages.stand("window");
+  pages.near.pointer("down", { button: 0, clientX: 40, clientY: 40 });
+  pages.near.wheel({ clientX: 40, clientY: 40 }, 1);
+  expect(pages.near.cursor()).toBe("default");
+  expect(inputs).toEqual([{ kind: "leave" }]);
+
+  // Close-up ("used"): pointer and wheel reach the glass cleanly.
+  inputs.length = 0;
+  pages.stand("used");
+  pages.near.pointer("down", { button: 0, clientX: 40, clientY: 40 });
+  pages.near.wheel({ clientX: 40, clientY: 40 }, 1);
+  expect(pages.near.cursor()).toBe("pointer");
+  expect(inputs).toEqual([
+    {
+      kind: "down",
+      x: 40,
+      y: 40,
+      button: 0,
+      pointerType: undefined,
+      pointerId: undefined,
+    },
+    { kind: "wheel", x: 40, y: 40, by: 1 },
+  ]);
+
+  // Restricted camera screen preserves access gate ("No access" / closed: true).
+  const restrictedCam = panels("screen-restricted", "cameras")!;
+  expect(restrictedCam.room()).toMatchObject({
+    title: "Cameras",
+    closed: true,
+  });
+  expect(restrictedCam.sheet()).toMatchObject({
+    id: "closed",
+    figure: { art: "lock", value: "No access" },
+  });
 });
