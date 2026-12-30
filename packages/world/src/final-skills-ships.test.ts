@@ -303,7 +303,9 @@ test("a convoy jumps together at the pace of the slowest ship, and only those wh
   expect(jump("stale")).toMatch(/control station required/);
   expect(drive(mate.shipId).phase).toBe("standby");
   expect(drive(p.shipId).phase).toBe("standby");
-  p.w.stepWorldTicks(1);
+  // Allow the power step and the mate's pending flight compile to finish.
+  p.w.stepWorldTicks(2);
+  expect(p.db.constructionFlightDirty.shipId.find(mate.shipId)).toBeFalsy();
   expect(jump("second")).toBe("");
   expect(drive(mate.shipId)).toMatchObject({
     phase: "charging",

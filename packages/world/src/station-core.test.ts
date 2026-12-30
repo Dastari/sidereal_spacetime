@@ -635,7 +635,7 @@ it("builds a separate hull on station drones, pauses, refunds unspent goods and 
       }),
     );
   // The yard can deliver an empty hull and its collar can be released by
-  // hand. A new powered approach needs fuel for the ship's computer.
+  // hand. A new approach requires a working computer.
   expect(redock).toThrow("Docking requires a working ship computer");
   w.operator((ctx) =>
     saveFuel(
@@ -644,9 +644,16 @@ it("builds a separate hull on station drones, pauses, refunds unspent goods and 
       tanksOf(ctx.db, id).map((t) => ({ ...t, remainingL: t.capacityL })),
     ),
   );
+  // This build installed the devices without routing their services. Filling
+  // the tank alone cannot give either the reactor or the core a supply.
   w.stepShipPowerTicks(2);
-  redock();
-  expect([...db.shipDockingLink.by_ship_b.filter(id)][0]?.state).toBe("docked");
+  expect(tanksOf(db, id).some((tank) => tank.remainingL > 0)).toBe(true);
+  expect(db.shipPowerState.shipId.find(id)).toMatchObject({
+    generationW: 0,
+    corePowered: false,
+  });
+  expect(redock).toThrow("Docking requires a working ship computer");
+  expect([...db.shipDockingLink.by_ship_b.filter(id)]).toHaveLength(0);
 }, 120000);
 
 it("stamps one XL landing pad, powers it from the core and links the lobby to the workshop", () => {
