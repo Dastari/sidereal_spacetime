@@ -249,6 +249,7 @@ describe("salvage-drone rules", () => {
         mountTiles: [
           {
             id: "rot-bay-tile",
+            kind: "fixed" as const,
             size: "LG" as const,
             at: [10.5, -1.5] as [number, number],
             facing,

@@ -118,8 +118,9 @@ export const salvageDroneBays = (
     const placed = placeMount(mount, spec, geoms, doc);
     const anchorZM = placed.anchorZ / 16;
     const isLg =
-      spec?.sizeClass === "lg" ||
-      spec?.sizeClass === "xl" ||
+      spec?.sizeClass === "LG" ||
+      spec?.sizeClass === "XL" ||
+      spec?.sizeClass === "XXL" ||
       mount.component.endsWith(".lg") ||
       mount.component.endsWith(".xl");
     const bayH = anchorZM + (isLg ? 1.55 : 1.1);
