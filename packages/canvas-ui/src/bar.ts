@@ -44,6 +44,8 @@ export interface BarPlace {
   readonly count?: number;
   /** Short figure shown in the lower rim of the cell (e.g. ammo, tubes, capacitor %). */
   readonly badge?: BarBadge;
+  /** Upper warning stays visible with a timer and a lower supply badge. */
+  readonly warning?: BarBadge;
   /** Legacy whole-seconds wait when no `timer` span is given. */
   readonly wait?: number;
   /** Server-derived recharge or reload span for the clockwise ring timer. */
@@ -202,7 +204,13 @@ export function drawBar(
       const disabled = !!place.disabled || locked;
       const held = ui.hover === id || ui.focus === id;
       const off = (disabled && !waiting) || feedback === "disabled";
-      const outOfAmmo = badge?.tone === "empty";
+      const outOfAmmo = (place.warning ?? badge)?.tone === "empty";
+      const warning =
+        place.warning?.tone === "low"
+          ? palette.gold
+          : place.warning
+            ? palette.red
+            : undefined;
       c.save();
       c.lineJoin = "round";
       c.globalAlpha *= strength * (off ? 0.45 : 1);
@@ -225,7 +233,12 @@ export function drawBar(
       c.fill();
       const disc = c.createRadialGradient(x, middle, 0, x, middle, radius);
       disc.addColorStop(0, alpha(surface.panelTop, empty ? 0.5 : 0.9));
-      disc.addColorStop(1, alpha(surface.panelBottom, empty ? 0.5 : 0.92));
+      disc.addColorStop(
+        1,
+        warning
+          ? alpha(warning, 0.55)
+          : alpha(surface.panelBottom, empty ? 0.5 : 0.92),
+      );
       c.fillStyle = disc;
       c.beginPath();
       c.arc(x, middle, radius, 0, TURN);
@@ -239,7 +252,9 @@ export function drawBar(
               ? palette.text
               : outOfAmmo
                 ? palette.red
-                : (place.tint ?? (on ? palette.blue : colors.border));
+                : (warning ??
+                  place.tint ??
+                  (on ? palette.blue : colors.border));
       c.strokeStyle = color;
       c.lineWidth = held || on || feedback === "accept" ? 2.5 : 1.5;
       if (empty || (outOfAmmo && timerState.phase !== "waiting")) {
@@ -285,7 +300,7 @@ export function drawBar(
         c.lineTo(x + d, middle - d);
         c.stroke();
       }
-      const iconY = badge ? middle - radius * 0.18 : middle;
+      const iconY = badge && !warning ? middle - radius * 0.18 : middle;
       c.save();
       if (waiting) c.globalAlpha *= 0.26;
       else if (outOfAmmo) c.globalAlpha *= 0.48;
@@ -317,7 +332,7 @@ export function drawBar(
       c.restore();
       if (timerState.phase === "waiting") {
         drawRingTimerLabel(ui, x, middle, radius, timerState, {
-          yOffset: badge ? -radius * 0.18 : 0,
+          yOffset: badge && !warning ? -radius * 0.18 : 0,
         });
         ui.wake(timerState.wakeMs);
       } else if (timerState.phase === "done") {
@@ -328,8 +343,22 @@ export function drawBar(
         });
         ui.wake(250);
       }
+      if (place.warning)
+        drawBarBadge(
+          ui,
+          x,
+          middle - radius * 0.72,
+          2 * radius - 2,
+          place.warning,
+        );
       if (badge) {
-        drawBarBadge(ui, x, middle + radius * 0.62, 2 * radius - 2, badge);
+        drawBarBadge(
+          ui,
+          x,
+          middle + radius * (warning ? 0.72 : 0.62),
+          2 * radius - 2,
+          badge,
+        );
       } else if ((place.count ?? 0) > 1) {
         const text = place.count! > 999 ? "999+" : String(place.count),
           half = textWidth(ui, text, 14) / 2 + 5,

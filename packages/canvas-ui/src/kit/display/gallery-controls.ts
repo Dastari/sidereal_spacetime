@@ -583,9 +583,10 @@ const abilities = page("abilities", "Abilities and tiles", (ui) => {
                 icon: "guns",
                 on: true,
                 badge: { text: "120", tone: "normal" },
+                warning: { text: "2/3", tone: "low" },
                 tip: {
                   title: "Group 1",
-                  text: "120 / 300 loaded · 600 aboard",
+                  text: "Energy for 2 of 3 shots · 120 / 300 loaded · 600 aboard",
                 },
               },
               {
@@ -598,6 +599,20 @@ const abilities = page("abilities", "Abilities and tiles", (ui) => {
                 tip: {
                   title: "Group 2",
                   text: "2 / 4 tubes · 8 aboard",
+                  waitPrefix: true,
+                },
+              },
+              {
+                id: "gal-energy",
+                label: "Group 4",
+                hint: "4",
+                icon: "guns",
+                warning: { text: "PWR", tone: "empty" },
+                badge: { text: "18", tone: "normal" },
+                timer: { startedAt: now - 500, readyAt: now + 1300 },
+                tip: {
+                  title: "Group 4",
+                  text: "Not enough energy for a shot",
                   waitPrefix: true,
                 },
               },

@@ -11,6 +11,7 @@ import {
   type RingTimer,
 } from "@sidereal/canvas-ui/kit";
 import { RUNNING_DARK, type DarkState } from "@sidereal/sim/running-dark";
+import { planTurn, type ShotBudget } from "./fire-turn";
 import { batteries, type HelmMount } from "./helm-mounts";
 import {
   mountEffectiveRange,
@@ -48,7 +49,7 @@ export function readGroupModes(key: string): GroupModes {
         ([n, mode]) =>
           /^[1-6]$/.test(n) && groupModes.some((value) => mode === value),
       ),
-    );
+    ) as GroupModes;
   } catch {
     return {};
   }
@@ -124,7 +125,59 @@ export interface WeaponGroupTelemetry {
   readonly lastFiredMicros: bigint;
   readonly roundsPerShot: number;
   readonly energyPerShotJ: number;
+  readonly heatJ?: number;
+  readonly heatPerShotJ?: number;
+  readonly heatCapacityJ?: number;
+  // Private weapon telemetry from #3171. Older bindings only know powered.
+  readonly switchedOn?: boolean;
+  readonly mountOnline?: boolean;
+  readonly energyBudgetId?: string;
+  readonly energyBudgetAvailableJ?: number;
+  readonly shotEnergyNeededJ?: number;
+  readonly chargeMs?: number;
+  readonly chargeStartedMicros?: bigint;
+  readonly chargeReadyMicros?: bigint;
+  readonly chargeFunded?: boolean;
 }
+export function shotBudget(
+  row: WeaponGroupTelemetry | undefined,
+  waking = false,
+): ShotBudget | undefined {
+  if (!row || row.switchedOn === false) return;
+  if (waking) return { bank: "", availableJ: 0, costJ: 0 };
+  if (
+    row.mountOnline === false ||
+    (!row.unlimited && row.ammoLeft >= 0 && row.ammoLeft < row.roundsPerShot) ||
+    (!row.chargeStartedMicros &&
+      (row.heatJ ?? 0) + (row.heatPerShotJ ?? 0) >
+        (row.heatCapacityJ ?? Infinity))
+  )
+    return;
+  if (
+    row.shotEnergyNeededJ === undefined &&
+    !row.powered &&
+    !row.component.startsWith("railgun.")
+  )
+    return;
+  return {
+    bank: row.energyBudgetId ?? row.mountId,
+    availableJ: row.energyBudgetAvailableJ ?? 0,
+    costJ: row.shotEnergyNeededJ ?? 0,
+  };
+}
+
+/** Active holds are completed only by the input release path. */
+export function canOffer(
+  row: WeaponGroupTelemetry,
+  now: number,
+  local: (micros: bigint) => number,
+) {
+  return (
+    !row.chargeStartedMicros &&
+    (!row.nextFireMicros || local(row.nextFireMicros) <= now)
+  );
+}
+
 export interface RailChargeTelemetry {
   readonly mountId: string;
   readonly active?: boolean;
@@ -144,12 +197,15 @@ const MAX_WAIT_MS = 3_600_000;
 /** Enriches fire groups 1-6 with server-authoritative ammo/tubes/capacitor badges,
  * anti-flicker ring timers (time until NEXT weapon fires), and full tooltip breakdowns. */
 export function groupReadouts(
-  groups: readonly { number: number; guns: number; missiles: number }[],
+  groups: readonly BatterySlot[],
   mounts: readonly HelmMount[],
   bindings: Bindings,
   disabled: readonly { objectId: string; hp: number }[],
   telemetry: readonly WeaponGroupTelemetry[],
   options: {
+    readonly switchedOff?: ReadonlySet<string>;
+    readonly cursor?: (group: number, mode: GroupMode) => number;
+    readonly missilesLockedOut?: boolean;
     readonly railCharges?: readonly RailChargeTelemetry[];
     readonly sparesOf?: (component: string) => SpareRoundsInfo | undefined;
     readonly capacitors?: {
@@ -176,7 +232,10 @@ export function groupReadouts(
   return groups.map((g) => {
     const inGroup = mounts.filter((m) => assignment(m, bindings) === g.number);
     if (!inGroup.length) return { ...g };
-    const enabled = inGroup.filter((m) => !broken.has(m.mount));
+    const off = (m: HelmMount) =>
+      options.switchedOff?.has(m.mount) ||
+      byMount.get(m.mount)?.switchedOn === false;
+    const enabled = inGroup.filter((m) => !broken.has(m.mount) && !off(m));
     const header = [
       g.guns && `${g.guns} ${g.guns === 1 ? "gun" : "guns"}`,
       g.missiles &&
@@ -187,8 +246,8 @@ export function groupReadouts(
     if (!enabled.length) {
       return {
         ...g,
-        badge: { text: "0", tone: "empty" },
-        detail: `${header} · Destroyed`,
+        badge: { text: inGroup.some(off) ? "OFF" : "0", tone: "empty" },
+        detail: `${header} · ${inGroup.some(off) ? "Switched off" : "Destroyed"}`,
       };
     }
     const rows = enabled
@@ -217,7 +276,50 @@ export function groupReadouts(
         : undefined;
 
     let badge: BarBadge;
-    const lines: string[] = [header];
+    const mode = g.mode ?? "Together";
+    const lines: string[] = [header + " · " + mode];
+    const budget = (m: HelmMount) => {
+      if (
+        !enabled.includes(m) ||
+        (m.group === "missiles" && options.missilesLockedOut)
+      )
+        return;
+      return shotBudget(byMount.get(m.mount));
+    };
+    const cursor = options.cursor?.(g.number, mode) ?? 0;
+    // Forecast the next eligible turn. If the entire group is cooling, retain
+    // its energy warning alongside the ring until a shot becomes affordable.
+    const next = planTurn(
+      {
+        ...g,
+        mode,
+        members: inGroup,
+        budget: (m) => {
+          const row = byMount.get(m.mount);
+          return row &&
+            (row.chargeStartedMicros || canOffer(row, now, toLocalMs))
+            ? budget(m)
+            : undefined;
+        },
+      },
+      cursor,
+    );
+    const turn = next.candidates
+      ? next
+      : planTurn({ ...g, mode, members: inGroup, budget }, cursor);
+    const funded = turn.shots.length;
+    const warning: BarBadge | undefined =
+      funded >= turn.candidates
+        ? undefined
+        : funded
+          ? { text: funded + "/" + turn.candidates, tone: "low" }
+          : { text: "PWR", tone: "empty" };
+    if (warning)
+      lines.push(
+        funded
+          ? `Energy for ${funded} of ${turn.candidates} shots`
+          : "Not enough energy for a shot",
+      );
 
     if (pureMissiles) {
       const allUnlimited = finite.every((x) => x.row.unlimited);
@@ -250,21 +352,13 @@ export function groupReadouts(
         );
       }
     } else if (pureEnergy) {
-      const anyPowered = energy.some((x) => x.row.powered);
       if (capacitors !== undefined) {
         const pct = Math.max(0, Math.min(100, Math.round(capacitors.percent)));
-        const tone: BarBadge["tone"] =
-          !anyPowered || pct <= 10 ? "empty" : pct <= 25 ? "low" : "normal";
-        badge = { text: `${pct}%`, tone };
-        const status = !anyPowered
-          ? "NO CHARGE · "
-          : tone === "low"
-            ? "LOW · "
-            : "";
-        lines.push(`${status}Capacitors ${pct}% · ∞ rounds`);
+        badge = { text: `${pct}%`, tone: "normal" };
+        lines.push(`Capacitors ${pct}% · ∞ rounds`);
       } else {
-        badge = { text: "∞", tone: anyPowered ? "normal" : "empty" };
-        lines.push(anyPowered ? "∞ rounds · grid powered" : "UNPOWERED · ∞");
+        badge = { text: "∞", tone: "normal" };
+        lines.push("∞ rounds · energy feed");
       }
     } else {
       const allUnlimited = finite.every((x) => x.row.unlimited);
@@ -377,6 +471,7 @@ export function groupReadouts(
     return {
       ...g,
       badge,
+      warning,
       timer,
       detail: lines.join("\n"),
     };

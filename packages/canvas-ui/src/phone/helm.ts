@@ -326,6 +326,7 @@ export function helm(p: Play) {
       {
         selected: nav.open === "group",
         badge: activeSlot?.badge,
+        warning: activeSlot?.warning,
         timer: activeSlot?.timer,
       },
     );
@@ -360,6 +361,11 @@ export function helm(p: Play) {
       if (g.guns + g.missiles) {
         const readyS = g.timer ? (g.timer.readyAt - ui.now) / 1000 : 0;
         const summary = [
+          g.warning
+            ? g.warning.tone === "low"
+              ? g.warning.text + " funded"
+              : "Low energy"
+            : "",
           g.badge?.text ?? String(g.guns + g.missiles),
           readyS > 0 ? formatReadyIn(readyS) : "",
         ]

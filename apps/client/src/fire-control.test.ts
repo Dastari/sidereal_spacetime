@@ -292,7 +292,7 @@ test("groupReadouts computes right times with clock offset, no ring when ready, 
     ],
     { capacitors: { percent: 22, direction: -1 }, now, toLocalMs },
   );
-  expect(energyBanked[0].badge).toEqual({ text: "22%", tone: "low" });
+  expect(energyBanked[0].badge).toEqual({ text: "22%", tone: "normal" });
   const energyUnbanked = groupReadouts(
     base.groups,
     mounts,
@@ -400,4 +400,100 @@ test("switches remove inspected and secondary cones while keeping all-off groups
   });
   expect(off.groups[5]).toMatchObject({ guns: 1, missiles: 1 });
   expect(new Set(group().active.enabled)).toEqual(new Set(off.active.members));
+});
+
+const bankGuns = ["a", "b", "c", "d"].map((mount) => ({
+  ...mounts.find((m) => m.group === "guns")!,
+  mount,
+  chargeMs: 1500,
+}));
+const railRow = (
+  mountId: string,
+  patch: Partial<WeaponGroupTelemetry> = {},
+): WeaponGroupTelemetry => ({
+  mountId,
+  component: "railgun.md",
+  powered: false,
+  mountOnline: true,
+  switchedOn: true,
+  ammoLeft: 5,
+  ammoCapacity: 10,
+  unlimited: false,
+  cooldownMs: 6000,
+  nextFireMicros: 0n,
+  lastFiredMicros: 0n,
+  roundsPerShot: 1,
+  energyPerShotJ: 900000,
+  energyBudgetId: "local",
+  energyBudgetAvailableJ: 900000,
+  shotEnergyNeededJ: 900000,
+  chargeMs: 1500,
+  ...patch,
+});
+const readTurn = (
+  rows: WeaponGroupTelemetry[],
+  mode: "Together" | "Alternate" | "Round robin" = "Together",
+  cursor = 0,
+) =>
+  groupReadouts(
+    [{ number: 1, guns: rows.length, missiles: 0, mode }],
+    bankGuns.slice(0, rows.length),
+    {},
+    [],
+    rows,
+    {
+      cursor: () => cursor,
+      capacitors: { percent: 93, direction: 1 },
+      now: 2000,
+      toLocalMs: (m) => Number(m) / 1000,
+    },
+  )[0];
+
+test("one local shot cannot fund two rails, even at 93% global charge", () => {
+  const rows = bankGuns.map((m) => railRow(m.mount));
+  expect(readTurn(rows).warning).toEqual({ text: "1/4", tone: "low" });
+  expect(readTurn(rows, "Alternate").warning).toEqual({
+    text: "1/2",
+    tone: "low",
+  });
+  expect(readTurn(rows, "Round robin").warning).toBeUndefined();
+  rows[2] = railRow("c", { energyBudgetId: "other" });
+  expect(readTurn(rows, "Alternate").warning).toBeUndefined();
+  expect(readTurn(rows, "Alternate", 1).warning).toEqual({
+    text: "1/2",
+    tone: "low",
+  });
+  expect(readTurn(rows).warning?.text).toBe("2/4");
+});
+
+test("energy, ammo, timer and switches are distinct states including a committed charge", () => {
+  const empty = railRow("a", {
+    energyBudgetAvailableJ: 899999,
+    nextFireMicros: 6000000n,
+  });
+  const alone = readTurn([empty]);
+  expect(alone.warning).toEqual({ text: "PWR", tone: "empty" });
+  expect(alone.badge).toEqual({ text: "5", tone: "normal" });
+  expect(alone.timer?.readyAt).toBe(6000);
+  expect(alone.detail).toContain("Not enough energy");
+  expect(readTurn([{ ...empty, ammoLeft: 0 }]).warning).toBeUndefined();
+  expect(readTurn([{ ...empty, switchedOn: false }]).badge?.text).toBe("OFF");
+  expect(readTurn([{ ...empty, mountOnline: false }]).warning).toBeUndefined();
+  const funded = railRow("b", {
+    chargeStartedMicros: 500000n,
+    chargeReadyMicros: 2000000n,
+    chargeFunded: true,
+    shotEnergyNeededJ: 0,
+    energyBudgetAvailableJ: 0,
+    heatJ: 98,
+    heatCapacityJ: 100,
+    heatPerShotJ: 25,
+  });
+  expect(readTurn([empty, funded]).warning).toBeUndefined();
+  expect(
+    readTurn([{ ...empty, nextFireMicros: 0n }, funded]).warning?.text,
+  ).toBe("1/2");
+  expect(
+    readTurn([{ ...empty, nextFireMicros: 0n }, funded], "Round robin").warning,
+  ).toBeUndefined();
 });

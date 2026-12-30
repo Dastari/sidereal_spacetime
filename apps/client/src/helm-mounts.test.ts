@@ -181,50 +181,60 @@ it("chains rotary bursts through slow acknowledgements and timer drift", async (
   trigger.offer("ship", 650, [gun], () => 0, fire, vi.fn());
   expect(fire).toHaveBeenCalledTimes(4);
 });
-it("holds a railgun through charge, discharge and the next charge", async () => {
-  const trigger = helmTrigger();
-  const gun = {
-    ...layout()[0],
-    rotary: false,
-    chargeMs: 1500,
-    cadenceMs: 6050,
-  };
-  let charging = false;
-  const fire = vi.fn(async () => {
-    charging = !charging;
-  });
-  const fail = vi.fn();
-  const times: number[] = [];
-  trigger.hold("key", true);
-  for (let now = 0; now <= 9000; now += 50) {
-    const before = fire.mock.calls.length;
-    trigger.offer(
-      "ship",
-      now,
-      [gun],
-      () => 0,
-      fire,
-      fail,
-      () => charging,
-    );
-    if (fire.mock.calls.length > before) times.push(now);
+it.each(["mouse", "key", "button", "gamepad"] as const)(
+  "keeps a charge alive without firing until deliberate %s release at fresh aim",
+  async (source) => {
+    const trigger = helmTrigger();
+    const gun = {
+      ...layout()[0],
+      rotary: false,
+      chargeMs: 1500,
+      cadenceMs: 6050,
+    };
+    const fire = vi.fn(),
+      fail = vi.fn(),
+      command = vi.fn().mockResolvedValue(undefined);
+    trigger.hold(source, true);
+    const step = (now: number) =>
+      trigger.offer("ship", now, [gun], () => 0, fire, fail, command);
+    for (let now = 0; now <= 9000; now += 50) step(now);
     await settle();
-  }
-  expect(times).toEqual([0, 1550, 6150, 7700]);
-  fire.mockRejectedValueOnce(new Error("Rail charging"));
-  trigger.offer(
-    "ship",
-    20000,
-    [gun],
-    () => 0,
-    fire,
-    fail,
-    () => charging,
-  );
-  await settle();
-  expect(trigger.held).toBe(true);
-  expect(fail).not.toHaveBeenCalled();
-});
+    expect(command.mock.calls[0]).toEqual([gun.mount, "begin", 0]);
+    expect(command.mock.calls.slice(1)).toEqual(
+      Array(36).fill(["", "hold", 0]),
+    );
+    expect(fire).not.toHaveBeenCalled();
+    trigger.release(source, () => 0.78);
+    trigger.release(source, () => 0.8);
+    step(10000);
+    expect(command).toHaveBeenCalledTimes(38);
+    expect(command).toHaveBeenLastCalledWith(gun.mount, "release", 0.78);
+    expect(fail).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["cancel", "reset", "disabled", "turning", "outside"] as const)(
+  "safely cancels an in-flight press on %s",
+  async (reason) => {
+    const gun = { ...layout()[0], chargeMs: 400 };
+    const t = helmTrigger(),
+      command = vi.fn().mockResolvedValue(undefined);
+    t.hold("mouse", true);
+    const step = (on: boolean) =>
+      t.offer("ship", 0, on ? [gun] : [], () => 0, vi.fn(), vi.fn(), command);
+    step(true);
+    if (reason === "cancel" || reason === "reset") t[reason]();
+    else if (reason === "disabled") step(false);
+    else
+      t.release("mouse", () => (reason === "turning" ? "turning" : undefined));
+    t.release("mouse", () => 1);
+    await settle();
+    expect(command.mock.calls).toEqual([
+      [gun.mount, "begin", 0],
+      [gun.mount, "cancel", 0],
+    ]);
+  },
+);
 
 it("clears held fire, cadence and stale in-flight rejections on disconnect reset", async () => {
   const gun = {
@@ -320,4 +330,165 @@ it("shows the own shot at once and the shots of others as the world step tells t
     { key: "other/a", sequence: 7n, componentId: "gun", barrelMask: 1 },
   ]);
   expect(seen[1]!.componentId).toBeUndefined();
+});
+
+const ready = { bank: "", costJ: 0, availableJ: 0 };
+const guns = Array.from({ length: 4 }, (_, i) => ({
+  ...layout()[0],
+  mount: "abcd"[i],
+  cadenceMs: 1000,
+  chargeMs: 0,
+  rotary: false,
+}));
+
+it.each([
+  ["Together", ["a", "b", "c", "d"], ["a", "b", "c", "d"], 1000],
+  ["Alternate", ["a", "c"], ["b", "d"], 500],
+  ["Round robin", ["a"], ["b"], 250],
+] as const)(
+  "paces held %s turns, independent of input polling and duplicate presses",
+  async (mode, first, second, at) => {
+    const trigger = helmTrigger(),
+      fire = vi.fn(async (_m: (typeof guns)[number]) => {}),
+      fail = vi.fn();
+    const step = (now: number) =>
+      trigger.offer("s", now, guns, () => 1, fire, fail, undefined, {
+        number: 1,
+        mode,
+        members: guns,
+        budget: () => ready,
+      });
+    trigger.hold("button", true);
+    step(0);
+    step(5000);
+    await settle();
+    for (let t = 1; t < at; t += 5) {
+      trigger.hold("button", true);
+      step(t);
+    }
+    expect(fire.mock.calls.map(([m]) => m.mount)).toEqual(first);
+    step(at);
+    await settle();
+    trigger.hold("button", false);
+    step(9999);
+    expect(fire.mock.calls.map(([m]) => m.mount)).toEqual([
+      ...first,
+      ...second,
+    ]);
+  },
+);
+
+it("keeps alternate parity across disabled and unaimed members and skips a wholly unavailable bank", async () => {
+  const trigger = helmTrigger(),
+    fired: string[] = [];
+  const step = async (now: number, enabled: typeof guns) => {
+    trigger.offer(
+      "s",
+      now,
+      enabled,
+      (m) => (m === "d" ? "turning" : 0),
+      async (m) => {
+        fired.push(m.mount);
+      },
+      vi.fn(),
+      undefined,
+      { number: 1, mode: "Alternate", members: guns, budget: () => ready },
+    );
+    await settle();
+  };
+  trigger.hold("key", true);
+  await step(0, guns.slice(1));
+  await step(500, guns);
+  await step(1000, guns);
+  await step(2000, [guns[0]]);
+  expect(fired).toEqual(["c", "b", "a", "c", "a"]);
+});
+
+it("admits one charge per round robin turn while ordinary members continue on cadence", async () => {
+  const trigger = helmTrigger(),
+    fired = vi.fn().mockResolvedValue(undefined),
+    command = vi.fn().mockResolvedValue(undefined);
+  const members = [
+    { ...guns[0], chargeMs: 500 },
+    { ...guns[1], chargeMs: 400 },
+    guns[2],
+  ];
+  const step = async (now: number) => {
+    trigger.offer("s", now, members, () => 0, fired, vi.fn(), command, {
+      number: 2,
+      mode: "Round robin",
+      members,
+      budget: () => ready,
+    });
+    await settle();
+  };
+  trigger.hold("mouse", true);
+  await step(0);
+  expect(trigger.cursor(2, "Round robin")).toBe(1);
+  await step(1000);
+  expect(fired).toHaveBeenCalledExactlyOnceWith(members[2], 0);
+  expect(command.mock.calls).toEqual([
+    ["a", "begin", 0],
+    ["", "hold", 0],
+  ]);
+  trigger.release("mouse", () => 1);
+  expect(command).toHaveBeenLastCalledWith("a", "release", 1);
+});
+
+it("early release forwards a single edge to server validation and respects multiple input sources", async () => {
+  const members = guns.map((m) => ({ ...m, chargeMs: 900 }));
+  const trigger = helmTrigger(),
+    command = vi.fn().mockResolvedValue(undefined);
+  const step = async (now: number) => {
+    trigger.offer("s", now, members, () => 0, vi.fn(), vi.fn(), command, {
+      number: 1,
+      mode: "Alternate",
+      members,
+      budget: () => ready,
+    });
+    await settle();
+  };
+  trigger.hold("button", true);
+  trigger.hold("key", true);
+  await step(0);
+  trigger.release("button", () => 0);
+  expect(command.mock.calls).toEqual([
+    ["a", "begin", 0],
+    ["c", "begin", 0],
+  ]);
+  trigger.release("key", () => 1);
+  expect(command.mock.calls.slice(-2)).toEqual([
+    ["a", "release", 1],
+    ["c", "release", 1],
+  ]);
+  trigger.hold("key", true);
+  await step(50);
+  expect(command.mock.calls.slice(-2)).toEqual([
+    ["b", "begin", 0],
+    ["d", "begin", 0],
+  ]);
+});
+
+it("a refused turn does not rotate, block the next eligible mount or leak into another group", async () => {
+  const trigger = helmTrigger(),
+    fire = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Reloading: 3 of 6 rounds"))
+      .mockResolvedValue(undefined);
+  trigger.hold("key", true);
+  const step = async (now: number) => {
+    trigger.offer("s", now, guns, () => 0, fire, vi.fn(), undefined, {
+      number: 1,
+      mode: "Round robin",
+      members: guns,
+      budget: () => ready,
+    });
+    await settle();
+  };
+  await step(0);
+  expect(trigger.cursor(1, "Round robin")).toBe(0);
+  await step(100);
+  expect(trigger.cursor(1, "Round robin")).toBe(2);
+  expect(trigger.cursor(2, "Round robin")).toBe(0);
+  expect(trigger.cursor(1, "Alternate")).toBe(0);
 });

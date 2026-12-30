@@ -87,9 +87,11 @@ function drawThumb(
     ...{ on: lit, down },
     color: options.danger
       ? palette.red
-      : options.badge?.tone === "empty"
-        ? palette.red
-        : undefined,
+      : options.warning?.tone === "low"
+        ? palette.gold
+        : options.warning || options.badge?.tone === "empty"
+          ? palette.red
+          : undefined,
   });
   if (timerState.phase !== "idle")
     drawRingTimerArc(ui, x, r.y + d / 2, d / 2, timerState);
@@ -117,8 +119,10 @@ function drawThumb(
   } else if (timerState.phase === "done") {
     ui.wake(timerState.wakeMs);
   }
+  if (options.warning)
+    drawBarBadge(ui, x + (r.w - d) / 2, r.y + 6, d + 2, options.warning);
   if (options.badge)
-    drawBarBadge(ui, x, r.y + d - (inside ? 6 : 4), d - 2, options.badge);
+    drawBarBadge(ui, x, r.y + d - (inside ? 6 : 7), d - 2, options.badge);
   if (!label) return;
   if (!inside) {
     // Its own shadow, for a white floor.
@@ -222,6 +226,7 @@ export function thumbButton(
     disabled?: boolean;
     timer?: RingTimer;
     badge?: BarBadge;
+    warning?: BarBadge;
     /** A name stands on two lines rather than cut. */
     name?: boolean;
   } = {},
@@ -249,7 +254,10 @@ export function thumbButton(
           d = Math.min(36, r.h - words - 6),
           x = r.x + r.w / 2,
           y = r.y + (r.h - d - words) / 2 + offset;
-        if (options.picture) options.picture({ x: x - d / 2, y, w: d, h: d });
+        if (options.warning)
+          drawBarBadge(ui, x, y + d / 2, r.w - 6, options.warning);
+        else if (options.picture)
+          options.picture({ x: x - d / 2, y, w: d, h: d });
         else
           drawIcon(ui, { x: x - d / 2, y, w: d, h: d }, icon, {
             color: options.danger ? palette.red : palette.blue,

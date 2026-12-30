@@ -15,6 +15,8 @@ export interface ActionPress {
   /** The keyboard repeats a held key. */
   readonly repeat: boolean;
   readonly source: InputDevice;
+  /** Lost focus, controller or touch capture. Never a deliberate release. */
+  readonly cancelled?: boolean;
   /** A stick left its rest position in this direction. `move` has the amount. */
   readonly stick?: true;
 }
@@ -122,11 +124,12 @@ export function createPlayerControls(
       used = emit({ id, down: true, repeat: false, source }) || used;
     return used;
   };
-  const end = (source: InputDevice, code: string) => {
+  const end = (source: InputDevice, code: string, cancelled = false) => {
     const ids = held.get(code);
     if (!ids) return;
     held.delete(code);
-    for (const id of ids) emit({ id, down: false, repeat: false, source });
+    for (const id of ids)
+      emit({ id, down: false, repeat: false, source, cancelled });
   };
   const setMove = (source: "gamepad" | "touch", vector: Vector) => {
     const next = steadyVector(vector);
@@ -170,7 +173,7 @@ export function createPlayerControls(
   const releaseAll = (source: "gamepad" | "touch") => {
     if (source === "gamepad") endSprint();
     for (const code of [...held.keys()])
-      if (code.startsWith(source)) end(source, code);
+      if (code.startsWith(source)) end(source, code, true);
     setMove(source, REST);
   };
 
@@ -259,6 +262,7 @@ export function createPlayerControls(
               ? "touch"
               : "gamepad",
           code,
+          true,
         );
       sprinting = false;
       moves = { gamepad: REST, touch: REST };
@@ -358,10 +362,10 @@ export function createPlayerControls(
       use("touch");
       return begin("touch", "touch:" + id, [id]);
     },
-    touchUp(id: ActionId) {
+    touchUp(id: ActionId, cancelled = false) {
       // Without a thumb that aims, the weapon follows the way one walks.
       if (id === "fire") aimAt = undefined;
-      end("touch", "touch:" + id);
+      end("touch", "touch:" + id, cancelled);
     },
     touchMove(vector: Vector) {
       use("touch");

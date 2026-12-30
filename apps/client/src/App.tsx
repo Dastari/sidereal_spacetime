@@ -76,6 +76,9 @@ import { createWorldSound, playTargetChange } from "./game-audio-events";
 import { createSensorPingView, hostileContacts } from "./sensor-ping-view";
 import {
   controls,
+  canOffer,
+  shotBudget,
+  type WeaponGroupTelemetry,
   assignment as assignedGroup,
   toggleGroup,
   validGroup,
@@ -112,7 +115,12 @@ import {
   stationReader,
   syncVisibleStationPlans,
 } from "./station-plan-loader";
-import { helmLayout, helmTrigger, mountShots } from "./helm-mounts";
+import {
+  helmLayout,
+  helmTrigger,
+  mountShots,
+  type FireSource,
+} from "./helm-mounts";
 import {
   enterOnFreshPower,
   isDamageUpdate,
@@ -3770,11 +3778,14 @@ export default function App({
         ? [...c.db.ownShipMountSlots.iter()].filter((m) => m.shipId === ship.id)
         : [],
     )?.map((m) => {
-      const telemetry = weaponRows.find((r) => r.mountId === m.mount);
+      const telemetry: WeaponGroupTelemetry | undefined = weaponRows.find(
+        (r) => r.mountId === m.mount,
+      );
       const reach = m.group === "guns" ? { ...m, reach: gunRange } : m;
       return telemetry?.cooldownMs
         ? {
             ...reach,
+            chargeMs: telemetry.chargeMs ?? m.chargeMs,
             cadenceMs: telemetry.cooldownMs + (m.rotary ? 0 : 20),
           }
         : reach;
@@ -3798,6 +3809,8 @@ export default function App({
           .map((s) => s.mountId)
       : [],
   );
+  for (const row of weaponRows as readonly WeaponGroupTelemetry[])
+    if (row.switchedOn === false) switchedOff.add(row.mountId);
   const inspected = helmMounts.find(
     (m) => selectedObject === PREFAB_OBJECT_PREFIX + "mount:" + m.mount,
   );
@@ -4570,6 +4583,10 @@ export default function App({
                       weaponRows,
                       {
                         railCharges,
+                        switchedOff,
+                        cursor: trigger.cursor,
+                        missilesLockedOut:
+                          variant !== "standard" && !lock?.ready,
                         sparesOf: ammoSpareInfo,
                         capacitors: helmStores?.capacitors,
                         now,
@@ -9942,7 +9959,7 @@ export default function App({
         seated,
       );
     };
-    const fireHelm = () => {
+    const fireHelm = (release?: FireSource) => {
       if (!trigger.held) return;
       const { ship, weapons, ready, actor, uiState } = live.current;
       const conn = connection.current;
@@ -9977,6 +9994,23 @@ export default function App({
         );
         return;
       }
+      if (release) {
+        view.current?.refreshHelmAim();
+        trigger.release(release, (id) => {
+          const row: WeaponGroupTelemetry | undefined =
+            conn.db.ownShipWeapons.mountId.find(id) ?? undefined;
+          if (
+            !row ||
+            row.mountOnline === false ||
+            row.switchedOn === false ||
+            !group.enabled.some((m) => m.mount === id) ||
+            (release === "mouse" && gui.current?.pointerBlocked())
+          )
+            return;
+          return view.current?.helmBearing(ship.id, id);
+        });
+        return;
+      }
       // The first shot from the dark only lights the ship up. Keep the trigger held
       // until the weapons are warm.
       const darkness = uiState.shipHud?.dark?.row;
@@ -10003,20 +10037,20 @@ export default function App({
         }
         return;
       }
+      const now = performance.now();
+      const telemetry = (id: string): WeaponGroupTelemetry | undefined => {
+        const row = conn.db.ownShipWeapons.mountId.find(id);
+        return row?.shipId === ship.id ? row : undefined;
+      };
       trigger.offer(
         ship.id,
-        performance.now(),
+        now,
         group.enabled,
         (id) => {
-          const row = live.current.weaponRows.find((w) => w.mountId === id);
+          const row = telemetry(id);
           if (
-            row &&
-            !darkness?.dark &&
-            (row.heatJ + row.heatPerShotJ > row.heatCapacityJ ||
-              // Rail wind-up may overlap the refill. The server checks the pulse on release.
-              (row.energyPerShotJ &&
-                !row.powered &&
-                !row.component.startsWith("railgun.")))
+            !row ||
+            (!darkness?.dark && !canOffer(row, now, serverMicrosToLocalMs))
           )
             return;
           return guided &&
@@ -10053,13 +10087,40 @@ export default function App({
           )
             setError(String(err), "fire");
         },
-        (mountId) =>
-          [...conn.db.visibleShipRailCharges.iter()].some(
-            (row) => row.shipId === ship.id && row.mountId === mountId,
-          ),
+        async (mountId, action, localHeading) => {
+          // The Release 90 train adds this reducer with the private readings.
+          // Fail closed if the matched server bindings are not installed.
+          const reducers: typeof conn.reducers & {
+            shipChargeTrigger?: (args: {
+              shipId: string;
+              mountId: string;
+              action: string;
+              operationId: string;
+              localHeading: number;
+              aimM: number;
+            }) => Promise<unknown>;
+          } = conn.reducers;
+          if (!reducers.shipChargeTrigger)
+            throw new Error("Charge control unavailable");
+          return reducers.shipChargeTrigger({
+            shipId: ship.id,
+            mountId,
+            action,
+            localHeading,
+            aimM: mountId ? (view.current?.helmAimDistance(mountId) ?? 0) : 0,
+            operationId: createOperationId(),
+          });
+        },
+        {
+          number: weapons.number,
+          mode: group.mode,
+          members: group.members,
+          waking: darkness?.dark,
+          budget: (m) => shotBudget(telemetry(m.mount), darkness?.dark),
+        },
       );
     };
-    const press = (source: "mouse" | "key" | "button") => {
+    const press = (source: FireSource) => {
       errorNote.again("fire");
       view.current?.refreshHelmAim();
       trigger.hold(source, true);
@@ -10095,10 +10156,17 @@ export default function App({
       return !!db && !!from && enemyNear(db, from);
     };
     const pointerUp = (event: PointerEvent) => {
-      if (event.type === "pointercancel") helmTap.cancel();
-      else if (event.button === 0) helmTap.up();
-      if (event.button === 0 || event.type === "pointercancel")
+      if (!event.isPrimary) return;
+      if (event.type === "pointercancel") {
+        helmTap.cancel();
         trigger.hold("mouse", false);
+      } else if (event.button === 0) {
+        helmTap.up();
+        if (trigger.held) {
+          view.current?.setAimPointer(event.clientX, event.clientY);
+          fireHelm("mouse");
+        }
+      }
     };
     const stop = () => {
       helmTap.cancel();
@@ -10126,10 +10194,25 @@ export default function App({
     };
     /** Every key, button and finger arrives here as an action. Returns true
      * when it did something. */
-    const act = ({ id, down, repeat, source, stick }: ActionPress) => {
+    const act = ({
+      id,
+      down,
+      repeat,
+      source,
+      stick,
+      cancelled,
+    }: ActionPress) => {
       if (!down) {
-        if (id === "fire" || id === "fire-key")
-          trigger.hold(id === "fire" ? "button" : "key", false);
+        if (id === "fire-key" || (id === "fire" && source !== "keyboard")) {
+          const button =
+            id === "fire-key"
+              ? "key"
+              : source === "gamepad"
+                ? "gamepad"
+                : "button";
+          if (cancelled) trigger.cancel();
+          else fireHelm(button);
+        }
         if (!stick) keys.delete(id);
         send();
         return;
@@ -10221,7 +10304,7 @@ export default function App({
           if (interior || !live.current.weapons.active.count) return;
           return once(() => {
             playerControls.holdAim();
-            press("button");
+            press(source === "gamepad" ? "gamepad" : "button");
           });
         case "fire-key":
           return once(() => {

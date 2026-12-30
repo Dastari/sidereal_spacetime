@@ -419,7 +419,13 @@ export function createTouchControls(
       controls.touchMove({ x: 0, y: 0 });
     } else if (finger.kind === "button") {
       consume(e);
-      controls.touchUp(finger.id);
+      if (
+        ![...fingers.values()].some(
+          (f) => f.kind === "button" && f.id === finger.id,
+        ) ||
+        e.type === "pointercancel"
+      )
+        controls.touchUp(finger.id, e.type === "pointercancel");
     }
     ui.invalidate();
   };

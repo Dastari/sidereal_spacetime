@@ -12,6 +12,8 @@ import {
 } from "@sidereal/sim/ship-defense";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
+import { helmCharges, type ChargeAim, type ChargeCommand } from "./helm-charge";
+import { planTurn, type FireGroup } from "./fire-turn";
 import type { prefabShipOf } from "./prefab-objects";
 import { isDamageUpdate, isStalePower, SEAT_RETRY_MS } from "./pilot-power";
 
@@ -167,26 +169,45 @@ const RETRY_MS = 50;
 
 // Momentary command. All timers are local rate limits. Damage, ammo, arcs,
 // power, seat access and actual fire rate are checked again by the server.
+export type FireSource = "mouse" | "key" | "button" | "gamepad";
 export function helmTrigger() {
+  const charges = helmCharges();
   const due = new Map<string, number>();
   const busy = new Map<string, number>();
   const held = new Set<string>();
+  const rotations = new Map<
+    number,
+    { mode: FireGroup["mode"]; cursor: number; pending: number; nextAt: number }
+  >();
   let scope = "",
     generation = 0;
   return {
-    hold(source: "mouse" | "key" | "button", down: boolean) {
+    hold(source: FireSource, down: boolean) {
+      // A fresh press may take a new turn immediately, subject to mount cooldowns.
+      if (down && !held.size)
+        for (const turn of rotations.values()) turn.nextAt = 0;
       if (down) held.add(source);
-      else held.delete(source);
+      else if (held.delete(source) && !held.size) charges.finish();
+    },
+    release(source: FireSource, aim: ChargeAim) {
+      if (held.delete(source) && !held.size) charges.finish(aim);
     },
     cancel() {
+      charges.finish();
       held.clear();
     },
     reset() {
       generation++;
+      charges.finish();
       held.clear();
       due.clear();
       busy.clear();
+      rotations.clear();
       scope = "";
+    },
+    cursor(group: number, mode: FireGroup["mode"]) {
+      const turn = rotations.get(group);
+      return turn?.mode === mode ? turn.cursor : 0;
     },
     get held() {
       return held.size > 0;
@@ -198,16 +219,37 @@ export function helmTrigger() {
       aim: (mountId: string) => number | "turning" | undefined,
       fire: (m: HelmMount, heading: number) => Promise<unknown>,
       fail: (reason: unknown) => void,
-      /** Whether the server reports a live charge on this mount. */
-      charging: (mountId: string) => boolean = () => false,
+      charge?: ChargeCommand,
+      group?: FireGroup,
     ) {
       if (!held.size) return;
       if (scope !== id) {
+        if (scope) {
+          this.reset();
+          return;
+        }
         due.clear();
+        rotations.clear();
         scope = id;
       }
+      charges.tick(now, mounts);
+      const rotating = group && group.mode !== "Together";
+      let turn = group && rotations.get(group.number);
+      if (group && turn?.mode !== group.mode) {
+        turn = { mode: group.mode, cursor: 0, pending: 0, nextAt: 0 };
+        rotations.set(group.number, turn);
+      }
+
+      const headings = new Map<HelmMount, number>();
       let inside = false;
       for (const m of mounts) {
+        // A rotating group admits one charging turn per press. Ordinary
+        // weapons can continue their cadenced turns alongside that hold.
+        if (
+          m.chargeMs &&
+          (!charge || charges.has(m.mount) || (rotating && charges.holding))
+        )
+          continue;
         const heading = aim(m.mount);
         if (heading === undefined) continue;
         inside = true;
@@ -218,24 +260,48 @@ export function helmTrigger() {
           now < (due.get(token) ?? 0) - (m.rotary ? ROTARY_EARLY_MS : 0)
         )
           continue;
+        headings.set(m, heading);
+      }
+      if (rotating && turn && (turn.pending || now < turn.nextAt))
+        return inside;
+      const plan =
+        group &&
+        planTurn(
+          {
+            ...group,
+            budget: (m) => (headings.has(m) ? group.budget(m) : undefined),
+          },
+          turn?.cursor ?? 0,
+        );
+      const shots = plan?.shots ?? [...headings.keys()];
+      if (rotating && turn) turn.pending = shots.length;
+      for (const m of shots) {
+        const token = id + ":" + m.mount;
+        const heading = headings.get(m)!;
         // Run rotary bursts from the last deadline. Timer drift cannot open
         // a gap, and a real pause starts a new schedule.
         const from = m.rotary
           ? Math.max(now - ROTARY_EARLY_MS, due.get(token) ?? now)
           : now;
-        due.set(token, from + m.cadenceMs);
+        if (!m.chargeMs) due.set(token, from + m.cadenceMs);
         busy.set(token, (busy.get(token) ?? 0) + 1);
         const gen = generation;
-        void fire(m, heading)
+        const command = m.chargeMs
+          ? group?.waking
+            ? charge!(m.mount, "begin", heading)
+            : charges.begin(m.mount, heading, now, charge!, fail)
+          : fire(m, heading);
+        void command
           .then(() => {
-            // A rail mount alternates a charge and a discharge command.
-            if (gen !== generation || scope !== id || !m.chargeMs) return;
-            due.set(
-              token,
-              now +
-                (charging(m.mount) ? m.chargeMs : m.cadenceMs - m.chargeMs) +
-                RETRY_MS,
-            );
+            if (gen !== generation || scope !== id) return;
+            // Consume a turn on accepted fire only. The next held turn is
+            // spaced by weapon cadence, independent of render and input ticks.
+            if (rotating && turn && plan && !group.waking) {
+              turn.cursor = plan.next;
+              turn.nextAt =
+                now +
+                Math.min(...plan.shots.map((s) => s.cadenceMs)) / plan.turns;
+            }
           })
           .catch((err) => {
             if (gen !== generation || scope !== id) return;
@@ -253,17 +319,19 @@ export function helmTrigger() {
               return;
             }
             if (
-              /cooling down|travers|laser charging|plasma charging|weapon overheated/i.test(
+              /cooling down|travers|laser charging|plasma charging|weapon overheated|mount unavailable|not enough capacitor energy|no capacitor connected|not enough power to charge|launcher empty|rounds left|reloading|magazine unavailable|live missile lock required/i.test(
                 String(err),
               )
             ) {
               due.set(token, now + Math.min(400, m.cadenceMs));
               return;
             }
+            charges.finish();
             held.clear();
             fail(err);
           })
           .finally(() => {
+            if (rotating && turn) turn.pending--;
             if (gen === generation)
               busy.set(token, Math.max(0, (busy.get(token) ?? 1) - 1));
           });

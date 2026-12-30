@@ -41,6 +41,8 @@ export type BatterySlot = {
   missiles: number;
   /** Compact readout on the button (loaded rounds, tubes ready/total, capacitor %, ∞). */
   badge?: BarBadge;
+  /** Funding for the next turn, separate from magazine and cooldown. */
+  warning?: BarBadge;
   /** Server-derived recharge / reload span until the next weapon in the group can fire. */
   timer?: RingTimer;
   /** Full group summary for the tooltip (loaded, spares aboard, multi-weapon timers). */

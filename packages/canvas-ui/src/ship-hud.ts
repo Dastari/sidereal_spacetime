@@ -869,9 +869,19 @@ export function drawShipActions(
   const { weapons, defense, fire, dark, rearm } = state;
   const reading = darkReading(dark);
   const bank = fire?.active ?? weapons?.[weapons.selected];
+  const active = fire?.groups.find((g) => g.number === fire.number);
+  const energy = active?.warning;
+  const energyText =
+    energy?.tone === "empty"
+      ? "Low energy"
+      : energy
+        ? energy.text + " funded"
+        : undefined;
   const bankName = fire
     ? fire.number
-      ? "Group " + fire.number
+      ? "Group " +
+        fire.number +
+        (active?.mode && active.mode !== "Together" ? " · " + active.mode : "")
       : "No group selected"
     : weapons?.selected === "guns"
       ? "Guns"
@@ -901,8 +911,13 @@ export function drawShipActions(
       bankLabel = bankName + " · " + (bank.blocked || supply);
     }
   }
-  const aimColor =
-    aim && out
+  if (energyText && !bank?.blocked && !reading?.cold)
+    bankLabel = (r.w >= 350 ? bankName + " · " : "") + energyText;
+  const aimColor = energy
+    ? energy.tone === "empty"
+      ? palette.red
+      : palette.gold
+    : aim && out
       ? out === "Empty"
         ? palette.red
         : palette.gold
@@ -949,38 +964,41 @@ export function drawShipActions(
   const refusal = darkRefusal(dark?.row, BigInt(Math.round(darkNowMs * 1000)));
   const darkWait = darkTimer(dark, ui.now, darkNowMs);
   const groups: StripCell[] = fire
-      ? fire.groups.map(({ number, guns, missiles, badge, timer, detail }) => {
-          const { selectGroup } = actions;
-          const fallbackNote =
-            [
-              guns && `${guns} ${guns === 1 ? "gun" : "guns"}`,
-              missiles &&
-                `${missiles} ${missiles === 1 ? "launcher" : "launchers"}`,
-            ]
-              .filter(Boolean)
-              .join(", ") || "Empty. Set it up in the ship systems.";
-          return {
-            id: "fire-group-" + number,
-            hint: key(String(number)),
-            label: `Group ${number}`,
-            // A group without weapons is only its number.
-            icon: missiles && !guns ? "missile" : guns ? "guns" : undefined,
-            state:
-              number === fire.number
-                ? "on"
-                : guns + missiles
-                  ? "off"
-                  : "blocked",
-            badge,
-            timer,
-            waitPrefix: true,
-            note: detail || fallbackNote,
-            action:
-              guns + missiles && selectGroup
-                ? () => selectGroup(number)
-                : undefined,
-          };
-        })
+      ? fire.groups.map(
+          ({ number, guns, missiles, badge, warning, timer, detail }) => {
+            const { selectGroup } = actions;
+            const fallbackNote =
+              [
+                guns && `${guns} ${guns === 1 ? "gun" : "guns"}`,
+                missiles &&
+                  `${missiles} ${missiles === 1 ? "launcher" : "launchers"}`,
+              ]
+                .filter(Boolean)
+                .join(", ") || "Empty. Set it up in the ship systems.";
+            return {
+              id: "fire-group-" + number,
+              hint: key(String(number)),
+              label: `Group ${number}`,
+              // A group without weapons is only its number.
+              icon: missiles && !guns ? "missile" : guns ? "guns" : undefined,
+              state:
+                number === fire.number
+                  ? "on"
+                  : guns + missiles
+                    ? "off"
+                    : "blocked",
+              badge,
+              warning,
+              timer,
+              waitPrefix: true,
+              note: detail || fallbackNote,
+              action:
+                guns + missiles && selectGroup
+                  ? () => selectGroup(number)
+                  : undefined,
+            };
+          },
+        )
       : [weapon("guns"), weapon("missiles")],
     switches: StripCell[] = [
       {
@@ -1016,6 +1034,7 @@ export function drawShipActions(
       ...{ id: cell.id, hint: cell.hint ?? "", icon: cell.icon },
       ...{ label: stripCellLabel(ui, cell), on: cell.state === "on", small },
       badge: cell.badge,
+      warning: cell.warning,
       timer: cell.timer,
       lockWhileWaiting: cell.lockWhileWaiting,
       disabled: !cell.action,
@@ -1061,7 +1080,7 @@ export function drawShipActions(
             ? undefined
             : reading?.cold
               ? "Cold"
-              : (says ?? (bank?.blocked || undefined)),
+              : bank?.blocked || energyText || says,
           tone: aimColor,
           news: right,
         },
