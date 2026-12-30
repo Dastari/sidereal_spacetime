@@ -86,6 +86,14 @@ function jointDrive(
   const gun = gunKitPiece(
     meshes[0].metadata?.orbitalPiece?.replace(/^module\./, "") ?? "",
   );
+  /** The head of a tractor projector: its case, and the lenses that also spin. */
+  const aims =
+    (tag === "yaw" ||
+      tag === "projector" ||
+      tag === "powerEdge0" ||
+      tag === "powerCover" ||
+      tag === "powerFin1") &&
+    /^module\.tractor-projector\./.test(meshes[0].metadata?.orbitalPiece ?? "");
   // A side gun turns on an axis in front of its mount. A launcher does not turn.
   const turns = gun && (!gun.side || gun.axis);
   const origin = frame.getTranslation();
@@ -195,7 +203,10 @@ function jointDrive(
       const goal = damage ? 0.18 : active ? 1 : 0,
         by = off ? 0 : Math.max(0, time - since) / HATCH_S;
       since = time;
-      ajar += Math.max(-by, Math.min(by, goal - ajar));
+      // Reduced motion pauses ambient machinery. A powered hatch still
+      // needs to show whether a drone can fly through it.
+      if (controls.paused && !off) ajar = goal;
+      else ajar += Math.max(-by, Math.min(by, goal - ajar));
       turn(roll, hatch * HATCH_RAD * ajar * ajar * (3 - 2 * ajar));
     }
     if (!off) {
@@ -326,17 +337,15 @@ function jointDrive(
       offset.subtractInPlace(arm);
     } else if (
       !gun &&
-      (recoil || tag === "yaw") &&
-      !off &&
+      (recoil || aims || tag === "yaw") &&
+      (!off || aims) &&
       (!active || heading !== undefined)
     ) {
+      // Without power a projector stays as it stands, and with nothing to aim at it does not look about.
+      if (!off) held = heading ?? (aims ? held : Math.sin(time * 0.92) * 0.22);
       // Rotate the displacement as well as the sub-pivot. Keep the last
       // accepted angle between pulses. Atlas previews retain their idle sweep.
-      Quaternion.RotationAxisToRef(
-        yaw,
-        heading ?? Math.sin(time * 0.92) * 0.22,
-        bearing,
-      );
+      Quaternion.RotationAxisToRef(yaw, held, bearing);
       if (recoil && (active || stroke !== undefined))
         offset.applyRotationQuaternionToRef(bearing, offset);
       arm.applyRotationQuaternionToRef(bearing, translated);

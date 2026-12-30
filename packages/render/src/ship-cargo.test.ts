@@ -680,3 +680,27 @@ it("shows the plain crate at the usual height of the camera and the full one clo
   expect(near).toBeGreaterThan(4 * far);
   expect(triangles(6)).toBe(near);
 });
+
+it("prepares incoming freight without a phantom placement, then displays it in the placement frame", async () => {
+  const { cargo, meshes, fetchFile } = fixture();
+  const empty: ShipCargoPlacement[] = [];
+  cargo.update(empty, "main", true, ["cargo-crate-small"]);
+  await vi.waitFor(() => expect(meshes().length).toBeGreaterThan(0));
+  expect(
+    meshes().every(
+      (m) => !m.isEnabled() && m.metadata.shipCargoIds.length === 0,
+    ),
+  ).toBe(true);
+  fetchFile.mockClear();
+  const arrived = { ...row, sizeClass: "cargo-crate-small" };
+  cargo.update([arrived], "main", true);
+  expect(
+    meshes().some(
+      (m) => m.isEnabled() && m.metadata.shipCargoIds.includes(row.id),
+    ),
+  ).toBe(true);
+  expect(fetchFile).not.toHaveBeenCalled();
+  cargo.update(empty, "main", true, ["cargo-crate-medium"]);
+  later(() => cargo.update(empty, "main", true));
+  expect(meshes()).toHaveLength(0);
+});

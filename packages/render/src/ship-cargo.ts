@@ -310,6 +310,7 @@ export function createShipCargo(
   let disposed = false;
   let opened: Mesh | undefined;
   let previous: readonly ShipCargoPlacement[] | undefined;
+  let preparing: readonly CargoContainerSizeClass[] | undefined;
   const remaining = new Set<string>();
   const origin = deck.doc && prefabOrigin(deck.doc);
   const handover = loadHandover(scene);
@@ -479,7 +480,13 @@ export function createShipCargo(
     );
     // An open one shows its own meshes, and comes back into this list.
     const stays = [...open.keys()].some((id) => entries.get(id)?.kind === kind);
-    if (!selected.length && !visual && !comes && !stays) {
+    if (
+      !selected.length &&
+      !visual &&
+      !comes &&
+      !stays &&
+      !preparing?.includes(kind)
+    ) {
       batches.delete(kind);
       batch?.abort.abort();
       batch?.asset?.dispose();
@@ -644,18 +651,31 @@ export function createShipCargo(
       rows: readonly ShipCargoPlacement[] | undefined,
       deckId: string | undefined,
       visible: boolean,
+      incoming?: readonly CargoContainerSizeClass[],
     ) {
       if (disposed) return;
       const matches = deckId === deck.deckId;
       root.setEnabled(matches && visible);
       if (!matches) clearPreview();
       const accepted = matches ? rows : undefined;
-      if (previous === accepted) return animate();
-      const known = previous !== undefined && accepted !== undefined;
-      previous = accepted;
       let dirty: Set<CargoContainerSizeClass> | undefined;
       const mark = (kind: CargoContainerSizeClass) =>
         (dirty ??= new Set()).add(kind);
+      // Warm the actual model on approach. A warm batch has no instances
+      // until the authoritative ship grid places the crate. Release on abort.
+      const next = matches ? incoming : undefined;
+      if (next !== preparing) {
+        preparing?.forEach((kind) => {
+          if (!next?.includes(kind)) mark(kind);
+        });
+        next?.forEach((kind) => {
+          if (!preparing?.includes(kind)) mark(kind);
+        });
+        preparing = next;
+      }
+      if (previous === accepted && !dirty) return animate();
+      const known = previous !== undefined && accepted !== undefined;
+      previous = accepted;
       const moving = preview && entries.get(preview.entry.row.id);
       // Compare revisions in linear time. The streamed projection may be
       // replaced with a new array even when only unrelated state changed.

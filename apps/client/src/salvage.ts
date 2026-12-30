@@ -11,7 +11,13 @@ import type {
   SalvageDroneSceneState,
   SalvagePileSceneState,
 } from "@sidereal/render";
-import { type ShipPose, shipToWorld, worldToShip } from "@sidereal/sim/eva";
+import {
+  hullSurfaceAt,
+  type P2,
+  type ShipPose,
+  shipToWorld,
+  worldToShip,
+} from "@sidereal/sim/eva";
 import { CARRY_REACH_M } from "@sidereal/sim/carry-load";
 import { SALVAGE_LIMITS } from "@sidereal/sim/salvage";
 import {
@@ -27,6 +33,8 @@ import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
 import { minedFind } from "./mining-scene";
 import { enterOnFreshPower } from "./pilot-power";
 import { boxAt, type TipObject } from "./object-tip";
+import { shipModels } from "./station-docking";
+import { droneRoute, pullPathOf, pullPlace } from "./tractor-scene";
 import { createOperationId } from "./operation-id";
 
 type Point = { x: number; y: number };
@@ -39,7 +47,13 @@ type Pile = Point & {
   deckId?: string;
   expiresMicros?: bigint;
 };
-type ShipPile = Pile & { pulledBy: string; oreRock?: string; looseKg?: number };
+type ShipPile = Pile & {
+  pulledBy: string;
+  oreRock?: string;
+  looseKg?: number;
+  pullPath?: string;
+  pullStartMicros?: bigint;
+};
 type SalvageDroneClaim = {
   salvageId: string;
   shipId: string;
@@ -339,8 +353,14 @@ export function shipSalvageTips(input: {
     if (d.shipId !== ship.id) continue;
     usedByMount.set(d.mountId, (usedByMount.get(d.mountId) ?? 0) + 1);
   }
-  return piles.map((pile): TipObject => {
+  return piles.map((row): TipObject => {
     const offers: TipObject["offers"][number][] = [];
+    // The words stay with a load on its way in.
+    const path = pullPathOf(row),
+      pile =
+        path?.shipId === ship.id
+          ? { ...row, ...xy(shipToWorld(ship, pullPlace(row, path))) }
+          : row;
     const claimedByDrone = droneByPile.get(pile.id);
     const rock = pile.oreRock,
       collecting = rock && rock === input.collecting;
@@ -461,7 +481,7 @@ function looseCrate({ id, sourceName, containerId }: Pile) {
 export function pilesForScene(
   db: DbConnection["db"],
   own: (ShipPose & { id: string }) | undefined,
-  ownProjectors: readonly SalvageProjector[],
+  _ownProjectors: readonly SalvageProjector[],
   /** The door of the own ship that a thrown line comes from. */
   doorAt: (mountId: string) => readonly [number, number] | undefined = () =>
     undefined,
@@ -479,11 +499,18 @@ export function pilesForScene(
               (m) => m.shipId === pulledBy,
             ));
     if (!ship) return { id, x, y, theme, debris, ...mined };
+    // On the way that the server plans it is drawn by the beam itself (`./tractor-scene`).
+    const path = pullPathOf(row);
+    if (path) {
+      const at = xy(shipToWorld(ship, pullPlace(row, path)));
+      return { id, ...at, theme, debris, ...mined };
+    }
+    // Only an actual thrown line belongs in the tether renderer. The mount pass resolves projector lenses.
     const at =
-      pulledBy === own?.id
-        ? (ownProjectors.find(({ mountId }) => mountId === pulledMount)?.at ??
-          doorAt(pulledMount))
+      pulledBy === own?.id && pulledMount.startsWith("line:")
+        ? doorAt(pulledMount)
         : undefined;
+    if (!at) return { id, x, y, theme, debris, ...mined };
     return {
       id,
       x,
@@ -492,9 +519,9 @@ export function pilesForScene(
       debris,
       ...mined,
       pull: {
-        ...xy(shipToWorld(ship, at ?? [0, 0])),
+        ...xy(shipToWorld(ship, at)),
         seconds: pullSeconds,
-        ...(pulledMount.startsWith("line:") ? { line: true } : {}),
+        line: true,
       },
     };
   });
@@ -517,13 +544,33 @@ export function salvageDronesForScene(
       row.shipId === own?.id
         ? own
         : motions.find((m) => m.shipId === row.shipId);
-    const localBay =
+    const load = db.visibleSalvageContainers.id.find(row.salvageId);
+    const route = droneRoute(row, load ?? undefined);
+    const models = ship && !route ? shipModels(db, row.shipId) : undefined;
+    const eva = models?.eva;
+    const roof = eva && Math.max(0, ...eva.hull.map((part) => part.roofM));
+    const bays =
       row.shipId === own?.id
-        ? ownBays.find((b) => b.mountId === row.mountId)?.at
-        : undefined;
-    const [bayX, bayY] = ship
-      ? shipToWorld(ship, localBay ?? [0, 0])
-      : [row.fromX, row.fromY];
+        ? ownBays
+        : models?.plan && salvageDroneBays(models.plan.doc);
+    // The optional #3031 fit data is already rotated into ship coordinates.
+    // Keep the shared fit centre intact for all non-flight uses.
+    const bay:
+      | (SalvageDroneBay & {
+          anchorZM?: number;
+          bayH?: number;
+          liftOffsets?: readonly P2[];
+        })
+      | undefined = bays?.find((b) => b.mountId === row.mountId);
+    const lifts = bay?.liftOffsets;
+    const offset = lifts?.length ? lifts[row.slot % lifts.length] : undefined;
+    const localBay: P2 | undefined =
+      bay && offset ? [bay.at[0] + offset[0], bay.at[1] + offset[1]] : bay?.at;
+    const [bayX, bayY] =
+      ship && localBay ? shipToWorld(ship, localBay) : [row.fromX, row.fromY];
+    const bayRoof = eva && localBay ? hullSurfaceAt(eva, localBay) : undefined;
+    // The fitted seat is published by the #3031 simulation helper.
+    const bayH = bay?.bayH ?? Math.max(1.8, (bayRoof ?? roof ?? 0) + 1.1);
     return {
       salvageId: row.salvageId,
       shipId: row.shipId,
@@ -539,6 +586,19 @@ export function salvageDronesForScene(
       arriveMicros: row.arriveMicros,
       departMicros: row.departMicros,
       returnMicros: row.returnMicros,
+      route,
+      launch:
+        roof === undefined
+          ? undefined
+          : {
+              bay: bayH,
+              cruise: Math.max(
+                2.4,
+                roof + 2.5,
+                (bay?.anchorZM ?? bayRoof ?? roof) + 3,
+                bayH + 1,
+              ),
+            },
     };
   });
 }
@@ -547,14 +607,14 @@ export const shipSalvageBeams = (
   piles: readonly SalvagePileSceneState[],
 ): EvaTetherSceneState[] =>
   piles
-    .filter(({ pull }) => pull)
-    .map(({ id, pull }) => ({
+    .filter(({ pull }) => pull?.line)
+    .map(({ id }) => ({
       sourceCharacterId: `ship-beam:${id}`,
       targetKind: "salvage",
       targetId: id,
       mode: "reel_in",
       maxLengthM: 400,
-      width: pull!.line ? 1.6 : 5,
+      width: 1.6,
     }));
 
 export const beamOf = (db: DbConnection["db"]) =>

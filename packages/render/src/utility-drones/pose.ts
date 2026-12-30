@@ -58,6 +58,10 @@ export interface UtilityDrone {
   id: string;
   /** Where its middle is. */
   at: Vec3;
+  /** A timed, already interpolated flight must stay aligned with its cargo and the open gate. */
+  onRoute?: boolean;
+  /** The cargo mesh comes from the salvage view. Close the claws without adding a second model. */
+  gripping?: boolean;
   task: DroneTask;
   quality?: string;
   level?: number;
@@ -171,7 +175,7 @@ export function createDronePoses() {
         tracks.set(d.id, t);
       }
       const p = t.pose,
-        k = near(24, dt),
+        k = d.onRoute ? 1 : near(24, dt),
         old = [p.at[0], p.at[2]];
       for (let i = 0; i < 3; i++) p.at[i]! += (d.at[i]! - p.at[i]!) * k;
       if (dt > 0) {
@@ -198,9 +202,9 @@ export function createDronePoses() {
       p.roll += ((folded ? 0 : lean(aside)) - p.roll) * slow;
       p.fold += ((folded ? 1 : 0) - p.fold) * near(folded ? 5 : 4, dt);
       if (p.fold < 0.002) p.fold = 0;
-      const loaded = !!d.load,
+      const loaded = !!d.load || d.gripping,
         high =
-          d.load === "crate"
+          d.load === "crate" || d.gripping
             ? 0.205
             : Math.min(
                 CLAW_SPACE_M,

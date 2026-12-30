@@ -1,3 +1,5 @@
+import type { SalvageDroneSceneState } from "./salvage-drones";
+import { sameLoad, wasSetDown } from "./tractor/way";
 import { answersPing } from "./sensor-ping/answers";
 import { appearFades, canAppear } from "./appear-fade";
 import { lateFiles } from "./late-files";
@@ -97,6 +99,11 @@ interface Shown {
   shadow?: LampOutline;
   /** A beam or a drone has it. */
   taken?: boolean;
+  /** In a beam that leads it round the hull: its height in the scene, and how it is turned. */
+  h?: number;
+  turn?: number;
+  /** Less than 1 while its crate takes it in. */
+  size?: number;
   /** Seconds in the beam of a ship, and where that comes from. */
   pulled: number;
   from?: { x: number; y: number };
@@ -162,7 +169,7 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
         : Matrix.Translation(pile.x - x, 0, y - pile.y);
       for (const { piece, at, turn, scale } of composeDebris(
         readDebris(pile.debris),
-        pile.id,
+        sameLoad(pile.id),
         (id) => pieces!.get(id)!.reduce((n, s) => n + s.indices.length / 3, 0),
       )) {
         const world = Matrix.Compose(
@@ -313,7 +320,13 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
       } else {
         const { x, y } = first.moving || first.fading ? first : heap;
         heap.root.rotationQuaternion = null;
-        heap.root.position.set(x - at.x, HEIGHT_M, at.y - y);
+        heap.root.position.set(x - at.x, first.h ?? HEIGHT_M, at.y - y);
+        heap.root.scaling.setAll(first.size ?? 1);
+        if (first.turn !== undefined)
+          heap.root.rotationQuaternion = Quaternion.RotationAxis(
+            Vector3.UpReadOnly,
+            first.turn,
+          );
         // All of it is there: from the next picture on it lies with the others.
         if (first.fading && !fades?.fades(heap.root)) first.fading = false;
       }
@@ -365,7 +378,7 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
         out.set(hit.x, hit.y, hit.z);
         return true;
       }
-      out.set(pile.x - at.x, HEIGHT_M, at.y - pile.y);
+      out.set(pile.x - at.x, pile.h ?? HEIGHT_M, at.y - pile.y);
       return true;
     },
     update(
@@ -374,7 +387,19 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
       dt: number,
       deck?: { matrix: Matrix; floorY: number },
       /** Those that a drone is out for. */
-      fetched?: ReadonlySet<string>,
+      fetched?: ReadonlyMap<string, SalvageDroneSceneState>,
+      /** Those that a tractor beam leads on a way of their own (`./tractor`). */
+      lifted?: (id: string) =>
+        | {
+            x: number;
+            y: number;
+            h: number;
+            turn: number;
+            size: number;
+            /** From the foot of a heap to its middle. */
+            foot: number;
+          }
+        | undefined,
     ) {
       placed.clear();
       if (!piles.length && !shown.size && !heaps.size) return;
@@ -417,12 +442,15 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
         theme,
         debris,
         pull,
-        local = false,
+        local: lies = false,
         find,
         oreRock,
         open = false,
         crate,
       } of near) {
+        // What a beam takes from the deck is drawn as what it brings from outside.
+        const led = lifted?.(id),
+          local = lies && !led;
         let x = restX,
           y = restY;
         let pile = shown.get(id);
@@ -446,7 +474,12 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
               moving: false,
               born: performance.now(),
               fading:
-                !!fades && !fades.still && !local && !find && !atOnce.has(id),
+                !!fades &&
+                !fades.still &&
+                !local &&
+                !find &&
+                !wasSetDown(id) &&
+                !atOnce.has(id),
               pulled: 0,
             }),
           );
@@ -465,6 +498,32 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
           const way = Math.min(1, pile.pulled / pull.seconds) ** 1.5;
           x += (pull.x - x) * way;
           y += (pull.y - y) * way;
+        }
+        // A crate stands on its foot, a heap hangs at its middle.
+        pile.h = led && led.h + (find ? 0 : led.foot);
+        // Settle the floating pile under the claws during gather. The first
+        // timed carry point is at deck height, including on reduced motion.
+        const pickup = fetched?.get(id);
+        if (!led && pickup && !pickup.route && pickup.shipId) {
+          const span = Number(pickup.departMicros - pickup.arriveMicros);
+          const elapsed = Date.now() * 1000 - Number(pickup.arriveMicros);
+          if (span > 0 && elapsed >= 0) {
+            const t = Math.min(1, elapsed / span);
+            pile.h =
+              HEIGHT_M + ((find ? 0 : 0.45) - HEIGHT_M) * t * t * (3 - 2 * t);
+          }
+        }
+        pile.turn = led?.turn;
+        pile.size = led?.size;
+        if (led) {
+          pile.taken = pile.moving = true;
+          pile.x = led.x;
+          pile.y = led.y;
+          placed.set(id, {
+            ...{ id, x: led.x - at.x, y: led.h, z: at.y - led.y },
+            radius: 1.15,
+          });
+          continue;
         }
         pile.moving =
           (!local && !!pull) || Math.hypot(x - pile.x, y - pile.y) > 0.01;
@@ -489,7 +548,7 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
           placed.set(id, {
             id,
             x: pile.x - at.x,
-            y: HEIGHT_M,
+            y: pile.h ?? HEIGHT_M,
             z: at.y - pile.y,
             radius: 1.15,
           });
