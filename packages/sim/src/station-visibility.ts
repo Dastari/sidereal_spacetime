@@ -270,8 +270,14 @@ export function visibleStationRooms(
       Math.floor(local[1]) + 0.5,
     ]);
   }
-  const open = deck.openings.filter(({ id }) => openDoors.has(id));
-  const key = `${deckNumber}:${stepsM}:${from[0].toFixed(2)},${from[1].toFixed(2)}:${open.map(({ id }) => id).join()}`;
+  let openKey = "";
+  if (openDoors.size > 0) {
+    for (const opening of deck.openings) {
+      if (openDoors.has(opening.id))
+        openKey = openKey ? openKey + "," + opening.id : opening.id;
+    }
+  }
+  const key = `${deckNumber}:${stepsM}:${from[0].toFixed(2)},${from[1].toFixed(2)}:${openKey}`;
   let kept = answers.get(station);
   if (!kept) answers.set(station, (kept = new Map()));
   const known = joint ? undefined : kept.get(key);

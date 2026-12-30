@@ -67,6 +67,96 @@ const WATCHED = {
 >;
 export const WATCHED_TABLES = Object.keys(WATCHED);
 
+/** Pure in-memory signal for `stepCrewLooks` when dress/appearance tables change in any reducer.
+ * Never writes `viewMark`, so it never invalidates views. */
+let currentDressEpoch = 0;
+const dirtyDress = new Set<string>();
+const DRESS_TABLES = {
+  inventoryItem: ["id", "characterId"],
+  inventoryItemPin: ["itemId", null],
+  itemRoll: ["itemId", null],
+  characterAppearance: ["characterId", "characterId"],
+  evaSuit: ["characterId", "characterId"],
+  rescueSuit: ["characterId", "characterId"],
+  evaBody: ["characterId", "characterId"],
+} as const satisfies Partial<
+  Record<keyof Db, readonly [string, string | null]>
+>;
+export const dressEpoch = () => currentDressEpoch;
+export const isDressDirty = (characterId: string) =>
+  dirtyDress.has(characterId);
+export const clearDressDirty = (characterId: string) => {
+  dirtyDress.delete(characterId);
+};
+export function resetDressTracking() {
+  currentDressEpoch++;
+  dirtyDress.clear();
+}
+function noteDressRow(charField: string | null, row: Row | null | undefined) {
+  if (!row) return;
+  const id = charField ? row[charField] : undefined;
+  if (typeof id === "string" && id) {
+    if (dirtyDress.size >= 4096) {
+      dirtyDress.clear();
+      currentDressEpoch++;
+    } else dirtyDress.add(id);
+  } else currentDressEpoch++;
+}
+function dressWatchedTable(
+  name: keyof typeof DRESS_TABLES,
+  table: Table & Record<string, Index>,
+) {
+  const [key, charField] = DRESS_TABLES[name];
+  const out: PropertyDescriptorMap = {
+    insert: {
+      value: (row: Row) => {
+        noteDressRow(charField, row);
+        return table.insert(row);
+      },
+    },
+    delete: {
+      value: (row: Row) => {
+        noteDressRow(charField, row);
+        return table.delete!(row);
+      },
+    },
+    clear: {
+      value: () => {
+        currentDressEpoch++;
+        dirtyDress.clear();
+        return table.clear!();
+      },
+    },
+  };
+  for (const [at, index] of Object.entries(table)) {
+    if (!index || typeof index !== "object" || !index.delete) continue;
+    out[at] = {
+      enumerable: true,
+      value: Object.create(index, {
+        update: {
+          value: (row: Row) => {
+            if (charField) noteDressRow(charField, index.find?.(row[key]));
+            noteDressRow(charField, row);
+            return index.update!(row);
+          },
+        },
+        delete: {
+          value: (atKey: unknown) => {
+            if (charField) {
+              for (const row of index.find
+                ? [index.find(atKey)]
+                : [...index.filter!(atKey)])
+                noteDressRow(charField, row);
+            } else currentDressEpoch++;
+            return index.delete!(atKey);
+          },
+        },
+      }),
+    };
+  }
+  return Object.create(table, out) as object;
+}
+
 type Index = {
   find?(key: unknown): Row | null;
   filter?(key: unknown): Iterable<Row>;
@@ -147,21 +237,29 @@ function forgetShip(db: Db, shipId: unknown) {
   if (typeof shipId === "string") db.viewMark.id.delete(aboardTopic(shipId));
 }
 const watched = new WeakMap<object, object>();
+export const isWatchedDb = (db: object) => watched.get(db) === db;
 /** The tables of a reducer, so that every write of a watched row moves its mark. */
 export function watchedDb<T extends object>(db: T): T {
   if (!(db as Partial<Db>).viewMark) return db;
   let out = watched.get(db);
   if (!out) {
     const tables = db as Record<string, Table & Record<string, Index>>;
-    out = Object.create(
-      db,
-      Object.fromEntries(
-        (Object.keys(WATCHED) as (keyof typeof WATCHED)[]).map((name) => [
-          name,
-          { enumerable: true, value: watchedTable(db, name, tables[name]!) },
-        ]),
-      ),
-    ) as object;
+    const props: PropertyDescriptorMap = Object.fromEntries(
+      (Object.keys(WATCHED) as (keyof typeof WATCHED)[]).map((name) => [
+        name,
+        { enumerable: true, value: watchedTable(db, name, tables[name]!) },
+      ]),
+    );
+    for (const name of Object.keys(
+      DRESS_TABLES,
+    ) as (keyof typeof DRESS_TABLES)[]) {
+      if (tables[name])
+        props[name] = {
+          enumerable: true,
+          value: dressWatchedTable(name, tables[name]!),
+        };
+    }
+    out = Object.create(db, props) as object;
     watched.set(db, out);
     watched.set(out, out);
   }
@@ -254,6 +352,7 @@ export function forgetAccess() {
   topicOfCharacter.clear();
   answers.clear();
   checked.clear();
+  resetDressTracking();
 }
 
 interface Answers {

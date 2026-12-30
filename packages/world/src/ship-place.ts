@@ -138,10 +138,14 @@ export function vicinityOf<
     remembers(db) && (db as PlaceDb).shipVicinity?.shipId.find(ship.shipId);
   return row && row.systemId === ship.systemId ? { x: row.x, y: row.y } : ship;
 }
+/** Last synced `spaceContacts` observer IDs per table instance so quiet steps skip scanning `space_contacts`. */
+const syncedSpaceObservers = new WeakMap<object, Set<string>>();
+
 /** Views measure for themselves until the next world step. */
 function forgetContacts(
   db: Partial<Pick<Db, "spaceContacts" | "scannerSight">>,
 ) {
+  if (db.spaceContacts) syncedSpaceObservers.delete(db.spaceContacts);
   for (const table of [db.spaceContacts, db.scannerSight])
     for (const { observerId } of [...(table?.iter() ?? [])])
       table!.observerId.delete(observerId);
@@ -287,18 +291,34 @@ export function syncShipPlacesWithMotions(
     const host = visit && db.stationPlanHost?.stationId.find(visit.stationId);
     if (host) visitors.set(id, { ...host, id, host });
   }
-  const old = new Map([...spaceContacts.iter()].map((c) => [c.observerId, c]));
   const ships = db.shipWorldMotion.count(),
     complete = shipPlace.count() === ships && shipCell.count() === ships,
     crossed = !sweep && complete ? changedShipCells(db) : undefined;
+  const remembered = !sweep
+    ? syncedSpaceObservers.get(spaceContacts)
+    : undefined;
+  if (
+    !moved &&
+    !crossed?.size &&
+    complete &&
+    remembered &&
+    typeof spaceContacts.count === "function" &&
+    spaceContacts.count() === BigInt(remembered.size) &&
+    remembered.size === lookouts.size + visitors.size &&
+    [...lookouts, ...visitors.keys()].every((id) => remembered.has(id))
+  )
+    return { changed: false };
+  const old = new Map([...spaceContacts.iter()].map((c) => [c.observerId, c]));
   if (
     !moved &&
     !crossed?.size &&
     complete &&
     old.size === lookouts.size + visitors.size &&
     [...lookouts, ...visitors.keys()].every((id) => old.has(id))
-  )
+  ) {
+    syncedSpaceObservers.set(spaceContacts, new Set(old.keys()));
     return { changed: false };
+  }
 
   const rows = [...allShipMotions(db)],
     byId = new Map(rows.map((row) => [row.shipId, row]));
@@ -333,12 +353,14 @@ export function syncShipPlacesWithMotions(
   observers.push(...visitors.values());
   const bodies = observers.length ? unchartedBodies(db) : [],
     flying = below.size ? rows.filter((r) => !below.has(r.shipId)) : rows;
+  const synced = new Set<string>();
   for (const observer of observers) {
     const before = old.get(observer.id),
       next = below.has(observer.id)
         ? contactsOf(db, observer, [byId.get(observer.id)!], [])
         : contactsOf(db, observer, flying, bodies);
     if (!next) continue;
+    synced.add(observer.id);
     old.delete(observer.id);
     if (!before) spaceContacts.insert(next);
     else if (
@@ -349,6 +371,7 @@ export function syncShipPlacesWithMotions(
       spaceContacts.observerId.update(next);
   }
   for (const id of old.keys()) spaceContacts.observerId.delete(id);
+  syncedSpaceObservers.set(spaceContacts, synced);
   return { changed: true, motionsById: byId };
 }
 export function syncShipPlaces(

@@ -349,6 +349,35 @@ export function stepStationWatch(ctx: Context, stationId: string) {
     looked.set(stationId, now);
     look(ctx, stationId, station);
   }
+  const floors = floorsOf(station);
+  const dueFloors: {
+    floor: Floor;
+    arenaId: string;
+    open: NonNullable<
+      ReturnType<Context["db"]["droneArena"]["arenaId"]["find"]>
+    >;
+    since: number;
+  }[] = [];
+  for (const floor of floors) {
+    const arenaId = keyOf(stationId, floor.beat);
+    let open = ctx.db.droneArena.arenaId.find(arenaId);
+    if (!open)
+      open = ctx.db.droneArena.insert({
+        arenaId,
+        stationId,
+        roomId: floor.beat.rooms[0]!,
+        deck: floor.beat.deck,
+        steppedMs: 0,
+        usedMs: now,
+        sent: 0,
+        revision: 1n,
+      });
+    const since = now - open.steppedMs;
+    // The world steps twice as often as drones do.
+    if (since >= DRONE_STEP_MS - 5)
+      dueFloors.push({ floor, arenaId, open, since });
+  }
+  if (!dueFloors.length && !watchAlarm(ctx, stationId)) return;
   const people = [...ctx.db.watchPerson.by_station.filter(stationId)].map(
     (row) => {
       if (!row.stage) return row;
@@ -360,11 +389,28 @@ export function stepStationWatch(ctx: Context, stationId: string) {
       return { ...row, ...next };
     },
   );
+  if (!dueFloors.length) return;
   const calls = [
     ...(ctx.db.witnessReport?.by_station.filter(stationId) ?? []),
   ].filter((r) => r.sent && r.until > now);
-  for (const floor of floorsOf(station))
-    stepFloor(ctx, stationId, station, floor, calls, people);
+  const activeWarnings = [
+    ...(ctx.db.areaWarning?.by_station.filter(stationId) ?? []),
+  ].filter(
+    (row) => row.forget > now && !!row.message && row.stage !== "escorted",
+  );
+  for (const { floor, arenaId, open, since } of dueFloors)
+    stepFloor(
+      ctx,
+      stationId,
+      station,
+      floor,
+      arenaId,
+      open,
+      since,
+      calls,
+      people,
+      activeWarnings,
+    );
 }
 /** The plan of the station has changed, and these patrols are not in it any more. */
 function dismissPatrols(
@@ -569,27 +615,17 @@ function stepFloor(
   stationId: string,
   station: CompiledStation,
   floor: Floor,
+  arenaId: string,
+  open: NonNullable<ReturnType<Context["db"]["droneArena"]["arenaId"]["find"]>>,
+  since: number,
   calls: Report[],
   people: PersonRow[],
+  activeWarnings: readonly NonNullable<
+    ReturnType<Context["db"]["areaWarning"]["characterId"]["find"]>
+  >[],
 ) {
   const { beat, model, wing } = floor,
-    arenaId = keyOf(stationId, beat),
     now = nowMs(ctx);
-  let open = ctx.db.droneArena.arenaId.find(arenaId);
-  if (!open)
-    open = ctx.db.droneArena.insert({
-      arenaId,
-      stationId,
-      roomId: beat.rooms[0]!,
-      deck: beat.deck,
-      steppedMs: 0,
-      usedMs: now,
-      sent: 0,
-      revision: 1n,
-    });
-  const since = now - open.steppedMs;
-  // The world steps twice as often as drones do.
-  if (since < DRONE_STEP_MS - 5) return;
 
   // Nobody looks and nobody is wanted: the patrol waits where it is.
   const call = calls.find(
@@ -637,14 +673,8 @@ function stepFloor(
     const target = local(row.characterId);
     if (target) (row.stage === "answered" ? answered : warned).push(target);
   }
-  for (const row of ctx.db.areaWarning?.by_station.filter(stationId) ?? []) {
-    if (
-      !beat.rooms.includes(row.room) ||
-      row.forget <= now ||
-      !row.message ||
-      row.stage === "escorted"
-    )
-      continue;
+  for (const row of activeWarnings) {
+    if (!beat.rooms.includes(row.room)) continue;
     const target = local(row.characterId, row.room);
     if (!target) continue;
     if (row.stage === "attack") answered.push(target);
