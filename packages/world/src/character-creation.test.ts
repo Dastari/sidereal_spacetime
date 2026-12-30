@@ -306,19 +306,23 @@ describe("createCrewCharacter authority (#217)", () => {
       suit: "#223344",
     });
 
-    // While the first one walks about on a station, their ship waits for them: it is nobody else's.
+    // Ships that wait without anybody aboard keep no new character from one of its own (owner, 2026-12-30).
     f.db.character.id.update({ ...actor, shipId: "some-station" });
-    const crew = (name: string) =>
+    for (const name of ["Second", "Third"]) {
       createCrewCharacter(f.ctx, {
         name,
         appearanceJson: "{}",
         operationId: `create-${name}`,
       });
-    crew("Second");
-    expect(f.db.ship.rows).toHaveLength(2);
-    // A ship without anybody still counts against another one.
-    f.db.character.id.update({ ...actor, shipId: "" });
-    expect(() => crew("Third")).toThrow("Account already owns a ship");
+      const made = [...f.db.character.by_owner.filter(f.raw.sender)].find(
+        (c) => c.name === name,
+      )!;
+      expect(f.db.gameShipAccess.shipId.find(made.shipId)?.characterId).toBe(
+        made.id,
+      );
+      f.db.character.id.update({ ...made, shipId: "" });
+    }
+    expect(f.db.ship.rows).toHaveLength(3);
   });
 
   test("rejects invalid appearance, invalid name, or invalid operationId with zero state mutations", () => {

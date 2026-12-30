@@ -281,7 +281,7 @@ export class SurfaceStore {
           Texture.TRILINEAR_SAMPLINGMODE,
         ),
       );
-      this.relief.anisotropicFilteringLevel = 8;
+      this.relief.anisotropicFilteringLevel = file === "marks" ? 1 : 8;
       this.relief.wrapU = this.relief.wrapV = Texture.WRAP_ADDRESSMODE;
       this.wear = keep(
         new RawTexture2DArray(

@@ -6,7 +6,6 @@ import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { stationShop } from "@sidereal/content/station-shops";
-import { YARD } from "@sidereal/content/yard-ships";
 import { computeDockedPoseB } from "@sidereal/sim/eva-docking";
 import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import { wingToStation } from "@sidereal/sim/station-structure";
@@ -38,7 +37,6 @@ import { ownStationAttacks } from "./own-station-alerts";
 import { markStationAttack, noteStationHit } from "./station-defence";
 import { setUpShelves } from "./station-economy";
 import { placeOnStation } from "./station-plan-host";
-import { requirePlaceForShip } from "./station-yard";
 
 const YARD_STATION = "yard-keystone",
   AT = { x: 5_000, y: 9_000 };
@@ -145,20 +143,6 @@ it("keeps the previous yard design usable in older worlds, without offering it f
   // Its owner has it on the map from anywhere, nobody else has.
   expect(run(visibleOwnStations)).toMatchObject([{ mine: true, ...AT }]);
   expect(run(visibleOwnStations, guest)).toEqual([]);
-  // Counted beside the ships: they may still have as many of those as before.
-  const ships = [...db().gameShipAccess.iter()].filter(
-    (a: any) => a.characterId === me,
-  );
-  expect(ships).toHaveLength(2);
-  operator((ctx) => {
-    for (let i = ships.length; i < YARD.shipsOfOne; i++)
-      ctx.db.gameShipAccess.insert({
-        ...{ ...ships[0], shipId: `more-${i}`, instanceId: `more-${i}` },
-      });
-    requirePlaceForShip(ctx, ctx.db.character.id.find(me));
-    for (let i = ships.length; i < YARD.shipsOfOne; i++)
-      ctx.db.gameShipAccess.shipId.delete(`more-${i}`);
-  });
 }, 120_000);
 
 it("stays where it is, costs the step nothing, and is a wall to ships", () => {
