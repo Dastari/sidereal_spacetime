@@ -22,6 +22,20 @@ export function foundryBank(data: ArrayBuffer) {
   );
 }
 
+class FoundryPlayer extends Player {
+  private retiring = false;
+
+  override dispose() {
+    if (this.retiring) return;
+    this.retiring = true;
+    // Soundplan 0.20.0 removes the song's master chain 60 ms after stop,
+    // but dispose disconnects every output after 40 ms. Stop playback now
+    // and let the master release its own connection first.
+    this.stop();
+    setTimeout(() => super.dispose(), 60);
+  }
+}
+
 export function foundryPlayer(
   ctx: BaseAudioContext,
   output: AudioNode,
@@ -31,7 +45,7 @@ export function foundryPlayer(
   // the title needs it. Phrase players retain the default 96 MiB cap.
   const budget = 112 * 1024 * 1024 * Math.max(1, ctx.sampleRate / 48000);
   const bank = foundryBank(data);
-  return new Player(
+  return new FoundryPlayer(
     ctx,
     output,
     () => {
