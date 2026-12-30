@@ -210,8 +210,8 @@ test("the same load offers release outside and directions on a station", () => {
   expect(space.offers).toMatchObject([
     {
       label: "Let go",
-      object: "Small Cargo Crate",
-      spoken: "Let go of small cargo crate",
+      object: "Small crate",
+      spoken: "Let go of small crate",
     },
   ]);
   const [floating] = salvageTips({
