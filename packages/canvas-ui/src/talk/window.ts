@@ -329,6 +329,8 @@ export interface TalkWindowOptions {
   readonly status?: () => Rect | undefined;
   /** Health from 0 to 1, for screens where the talk covers those readings. */
   readonly life?: () => number | undefined;
+  /** Only when this page is actually presented, including on phones. */
+  readonly presented?: (view: TalkView) => void;
   readonly now?: () => number;
 }
 
@@ -365,6 +367,7 @@ export function createTalkWindow(
     if (view.key === key) return;
     closeLinkCard(ui, "talk-link-");
     key = view.key;
+    options.presented?.(view);
     since = now();
     all = ui.still();
     // Pay that waits comes before the shop.

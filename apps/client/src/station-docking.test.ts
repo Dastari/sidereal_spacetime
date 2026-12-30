@@ -1,3 +1,4 @@
+import { watchDocking } from "./docking-history";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DbConnection } from "@sidereal/net";
 import {
@@ -24,6 +25,8 @@ import {
   berthLead,
   landingNotice,
   cratesInBeams,
+  createDockingCommands,
+  dockingReply,
   dockingPanel,
   hatchesIntoStation,
   hangarPanelAt,
@@ -705,4 +708,110 @@ it("names the port limit in traffic control even when flying a small ship", () =
     expect(panel.station).toBe(port.name + " (up to " + limit + ")");
     expect(panel.free.map((b) => b.id)).not.toContain("T2");
   }
+});
+
+it("keeps distance prompts and internal error prefixes out of station replies", () => {
+  expect(dockingReply(new Error("Too far away"))).toBeUndefined();
+  expect(dockingReply("Fly closer to the station first")).toBeUndefined();
+  expect(dockingReply(new Error("All berths are taken"))).toBe(
+    "All berths are taken",
+  );
+});
+
+it("logs only a real outbound request and the station's refusal, keeping transient errors", async () => {
+  const record = vi.fn();
+  const db = world({});
+  const c = {
+    db,
+    isActive: true,
+    reducers: {
+      requestStationBerth: vi
+        .fn()
+        .mockRejectedValue(new Error("All berths are taken")),
+    },
+  } as unknown as DbConnection;
+  const commands = createDockingCommands(() => c, vi.fn(), record);
+  commands.requestBerth("P1");
+  commands.requestBerth("P1");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(record.mock.calls.map(([note]) => note)).toEqual([
+    { name: "You", body: `${plan.name}, requesting docking at Pad P1.` },
+    { name: plan.name, body: "All berths are taken" },
+  ]);
+  expect(commands.request.error).toBe("All berths are taken");
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(commands.request.error).toBe("");
+  expect(record).toHaveBeenCalledTimes(2);
+  commands.dispose();
+});
+
+it("mirrors queue and allocation on the current ship only, without replaying snapshots, readouts or completion", () => {
+  const row = {
+    ...claim,
+    phase: "hold",
+    berthId: "",
+    wantedBerthId: "",
+    queue: 2,
+    phaseMicros: 1n,
+  };
+  const db = world({ claim: row }),
+    record = vi.fn();
+  const listeners = () => ({
+    onInsert: vi.fn(),
+    onUpdate: vi.fn(),
+    onDelete: vi.fn(),
+    removeOnInsert: vi.fn(),
+    removeOnUpdate: vi.fn(),
+    removeOnDelete: vi.fn(),
+  });
+  const station = listeners(),
+    links = listeners();
+  Object.assign(db.ownStationBerth, station);
+  Object.assign(db, { ownShipDockingLinks: links });
+  let piloting = false;
+  const stop = watchDocking(db, "me", "wren", () => piloting, record);
+  const add = station.onInsert.mock.calls[0]![0],
+    move = station.onUpdate.mock.calls[0]![0];
+  const ctx = { event: { tag: "Transaction" } };
+  add(ctx, row);
+  piloting = true;
+  add({ event: { tag: "SubscribeApplied" } }, row);
+  add(ctx, { ...row, shipId: "another" });
+  move(ctx, { ...row, queue: 3 }, row);
+  expect(record).not.toHaveBeenCalled();
+  add(ctx, row);
+  const old = { ...row };
+  Object.assign(row, { phase: "assigned", berthId: "N2", phaseMicros: 2n });
+  move(ctx, old, row);
+  move(ctx, row, { ...row, phase: "docked", phaseMicros: 3n });
+  expect(record.mock.calls.map(([n]) => n.body)).toEqual([
+    expect.stringContaining("Number 2 in line"),
+    expect.stringContaining("Berth N2"),
+  ]);
+  expect(record.mock.calls[1]![0]).toMatchObject({
+    name: plan.name,
+    sentMicros: 2n,
+  });
+  const link = {
+    shipAId: "alpha",
+    shipBId: "wren",
+    state: "requested",
+    id: "secret",
+    updatedMicros: 4n,
+  };
+  links.onInsert.mock.calls[0]![0](ctx, { ...link, shipBId: "beta" });
+  links.onInsert.mock.calls[0]![0](ctx, link);
+  links.onUpdate.mock.calls[0]![0](ctx, link, {
+    ...link,
+    state: "docked",
+    updatedMicros: 5n,
+  });
+  expect(record).toHaveBeenCalledTimes(4);
+  expect(record.mock.calls[2]![0].body).toBe("Requesting docking with Ship.");
+  expect(record.mock.calls[3]![0].body).toBe("Docked with Ship.");
+  stop();
+  expect(station.removeOnUpdate).toHaveBeenCalledWith(move);
+  expect(links.removeOnInsert).toHaveBeenCalledWith(
+    links.onInsert.mock.calls[0]![0],
+  );
 });

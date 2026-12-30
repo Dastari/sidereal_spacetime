@@ -118,6 +118,24 @@ export function radioReply(db: Db, key: string, id: string) {
   }
 }
 
+/** What the pilot actually answered, without the action key or a private ship id. */
+export function radioResponse(
+  db: Db,
+  reply: NonNullable<ReturnType<typeof radioReply>>,
+) {
+  const row = db.ownFlightCalls.shipId.find(reply.shipId);
+  if (!row || row.shipId.startsWith("echo:")) return;
+  const name = shipName(db, row);
+  switch (reply.kind) {
+    case "toll":
+      return `${name}, paying ${reply.credits} cr for passage.`;
+    case "repair":
+      return `${name}, sending a patch kit.`;
+    case "escort":
+      return `${name}, flying cover.`;
+  }
+}
+
 export function radioNotice(db: Db): ContextNotice | undefined {
   const calls = [...db.ownFlightCalls.iter()];
   for (const kind of [

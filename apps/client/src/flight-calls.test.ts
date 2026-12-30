@@ -1,7 +1,12 @@
 import { expect, it } from "vitest";
 import type { ActionTipRow } from "@sidereal/canvas-ui/kit";
 import type { DbConnection } from "@sidereal/net";
-import { radioReply, radioAction, radioNotice } from "./flight-calls";
+import {
+  radioReply,
+  radioAction,
+  radioNotice,
+  radioResponse,
+} from "./flight-calls";
 
 it("a repair quotes a price and range, and cannot accept a later offer under an old button", () => {
   const rows: ActionTipRow[] = [];
@@ -15,6 +20,9 @@ it("a repair quotes a price and range, and cannot accept a later offer under an 
   };
   const db = {
     ownFlightCalls: { shipId: { find: () => offer } },
+    visibleShipDescriptions: {
+      shipId: { find: () => ({ displayName: "Mistral" }) },
+    },
   } as unknown as DbConnection["db"];
   radioAction(offer, rows, 101);
   expect(rows[0]?.allowed).toBe(false);
@@ -25,6 +33,9 @@ it("a repair quotes a price and range, and cannot accept a later offer under an 
   expect(row.object).toBe("Patch kit");
   expect(row.detail).toContain("24 cr");
   expect(radioReply(db, "space:ship:one", row.id)?.credits).toBe(24n);
+  expect(radioResponse(db, radioReply(db, "space:ship:one", row.id)!)).toBe(
+    "MISTRAL, sending a patch kit.",
+  );
   offer.since++;
   expect(radioReply(db, "space:ship:one", row.id)).toBeUndefined();
 });
