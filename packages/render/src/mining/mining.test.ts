@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
@@ -5,6 +6,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { createMining, type MiningSceneState } from ".";
+import { loadPieces } from "./model";
 import { createRockFades } from "../environment/rock-fades";
 import { rockRim, rockShadow } from "../ship-lamps/shadow-outlines";
 import {
@@ -229,3 +231,25 @@ it("keeps showing the uncut asteroid in the environment when the rock worker is 
     setRockBuilderSyncForTests(true);
   }
 });
+
+it.each(["strongbox", "crystal-chest"])(
+  "the lights of a %s come with its body and its lid",
+  async (chest) => {
+    const pieces = await loadPieces(
+      scene,
+      new Uint8Array(readFileSync(`assets/runtime/mining/r002/${chest}.glb`)),
+    );
+    expect([...pieces.keys()].sort()).toEqual([
+      "crate-body",
+      "crate-inside",
+      "crate-lid",
+    ]);
+    for (const part of ["crate-body", "crate-lid"])
+      expect(
+        pieces
+          .get(part)!
+          .map(({ paint }) => paint)
+          .sort(),
+      ).toEqual(["chest", "glow"]);
+  },
+);

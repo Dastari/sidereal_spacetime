@@ -141,7 +141,7 @@ it("opens a hatch in the tank that is nearest to the hands, beside the post befo
         ],
         at = (turn: number, y: number, r = 0.35) => {
           const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
-          return [x + r * sin, y, r * cos, sin, 0, cos, ...GREY, 1];
+          return [x + r * sin, y, r * cos, sin, 0, cos, ...GREY, 1, 0, 0];
         };
       solid.triangle(at(a, 0.1), at(b, 0.1), at(b, 1.3));
       solid.triangle(at(a, 0.1), at(b, 1.3), at(a, 1.3));

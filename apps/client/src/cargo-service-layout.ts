@@ -1,6 +1,5 @@
 import { nameText } from "@sidereal/canvas-ui/kit";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
-import { freightPaintKey } from "@sidereal/content/freight-paint";
 import {
   CARGO_GRID_STEP_M,
   CARGO_STANDING_OFFSET_M,
@@ -107,7 +106,6 @@ export function cargoLayout(documentJson?: string, furnishingsJson?: string) {
         prefab && roomNameAt(prefab, planDeckOf(deck?.elevation), [x, y]);
       return room && nameText(room);
     },
-    paintKey: freightPaintKey(prefab?.theme),
     actorCell(x: number, y: number) {
       const [u, v] = toPlan ? toPlan([x, y]) : [x, y];
       return { x: Math.floor(u), y: Math.floor(v) };

@@ -10,6 +10,7 @@ import {
   type CrateWay,
 } from "./crate-lid";
 import { pointsOf } from "./compact-geometry";
+import { dressPiece } from "./freight-paint";
 import { litLike } from "./lit-like";
 import { setMeshRole } from "./mesh-roles";
 import type { Opening } from "./openings";
@@ -28,8 +29,8 @@ const cut = new WeakMap<Mesh, Map<string, ReturnType<typeof openCrate>>>();
 function shapeOf(mesh: Mesh, fit: Matrix): CrateShape | undefined {
   let shape = shapes.get(mesh);
   if (shape) return shape;
-  const { positions, normals, colors, indices } = pointsOf(mesh);
-  if (!positions || !normals || !colors || !indices) return undefined;
+  const { positions, normals, colors, uvs, indices } = pointsOf(mesh);
+  if (!positions || !normals || !colors || !uvs || !indices) return undefined;
   // The far version lies behind the near one in the same buffers.
   const near = nearPartOf(mesh),
     count = near?.vertices ?? positions.length / 3,
@@ -53,6 +54,7 @@ function shapeOf(mesh: Mesh, fit: Matrix): CrateShape | undefined {
     positions: out,
     normals: normals.slice(0, count * 3),
     colors: paint,
+    uvs: uvs.slice(0, count * 2),
     indices: indices.slice(0, near?.indices ?? indices.length),
   };
   shapes.set(mesh, shape);
@@ -60,6 +62,8 @@ function shapeOf(mesh: Mesh, fit: Matrix): CrateShape | undefined {
 }
 
 export interface CrateToOpen {
+  /** Whose colours it has. */
+  id: string;
   /** The closed one, as all of its kind on this deck share it. */
   mesh: Mesh;
   fit: Matrix;
@@ -173,7 +177,7 @@ export function swinging(
 }
 
 export function openedCrate(
-  { mesh, fit, size, pose, parent, covered, from, eye }: CrateToOpen,
+  { id, mesh, fit, size, pose, parent, covered, from, eye }: CrateToOpen,
   shown: (meshes: Mesh[]) => void,
 ) {
   const [w, h, d] = size,
@@ -230,6 +234,7 @@ export function openedCrate(
     const part = new Mesh(name, parent.getScene());
     // A copy: the crate is opened more than once.
     data.clone().applyToMesh(part);
+    dressPiece(part, id);
     part.bakeTransformIntoVertices(
       Matrix.Translation(-hinge[0], -hinge[1], -hinge[2]),
     );

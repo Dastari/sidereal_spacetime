@@ -265,7 +265,7 @@ const placing = {
 const crate = {
   placementId: "crate-4",
   name: "Cargo crate 4",
-  image: "/assets/ship-objects/freight-r001/cargo-crate-medium.png",
+  image: "/assets/ship-objects/freight-r003/cargo-crate-medium.png",
   category: "Storage",
   stats: [
     { label: "Item grid", value: "12 × 8" },

@@ -26,6 +26,7 @@ export interface CrewCarryRow {
   kind: string;
   look: string;
   quantity: number;
+  subjectId?: string;
   arms: number;
   startedMicros: bigint;
   massKg: number;
@@ -39,13 +40,12 @@ export type CarryAction =
   | { action: "in"; containerId: string };
 
 const known = new WeakMap<CrewCarryRow, CrewLoadState & { pace: number }>();
-/** Who has what in the arms, by character, in the form the renderer takes. A crate keeps the colours
- * that `paint` gives those of the ship around it. */
-export function loadsOf(rows: Iterable<CrewCarryRow>, paint = "") {
+/** Who has what in the arms, by character, in the form the renderer takes. */
+export function loadsOf(rows: Iterable<CrewCarryRow>) {
   const out = new Map<string, CrewLoadState & { pace: number }>();
   for (const row of rows) {
     let load = known.get(row);
-    if (!load || (load.paint ?? "") !== paint) {
+    if (!load) {
       const { look, pace } = row;
       known.set(
         row,
@@ -53,9 +53,10 @@ export function loadsOf(rows: Iterable<CrewCarryRow>, paint = "") {
           kind: row.kind === "crate" ? "crate" : "item",
           look,
           pace,
-          paint,
           arms: row.arms === 1 ? 1 : 2,
           key: `${row.characterId}/${row.startedMicros}`,
+          // Told only of the own load; that of others comes from where they took it up.
+          ...(row.subjectId && { id: row.subjectId }),
         }),
       );
     }

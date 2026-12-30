@@ -15,6 +15,7 @@ import type { ShipThemeId } from "@sidereal/content/ship-prefab";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import "./gltf2-loader";
 import { setMeshRole } from "./mesh-roles";
+import type { LooseCrate } from "./mining/loose-crates";
 import { buildWhenQuiet } from "./shader-keeping";
 import { roleSlotMaterial, slotOfMaterialName } from "./prefab-ship/materials";
 import { composeDebris } from "./salvage-debris";
@@ -42,6 +43,8 @@ export interface SalvagePileSceneState {
   find?: "ore" | "crate";
   /** The crate has been opened. */
   open?: boolean;
+  /** A crate of a hold that floats here, let go by hand. */
+  crate?: LooseCrate;
   /** True when lying on a ship or station deck (ship-local metres); false/omitted in space. */
   local?: boolean;
 }
@@ -77,6 +80,7 @@ interface Shown {
   /** The theme as it was sent: for ore the look of its vein. */
   look: string;
   open: boolean;
+  crate?: LooseCrate;
   local: boolean;
   /** Not where the server has it yet. */
   moving: boolean;
@@ -412,6 +416,7 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
         local = false,
         find,
         open = false,
+        crate,
       } of near) {
         let x = restX,
           y = restY;
@@ -445,6 +450,7 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
         pile.find = local ? undefined : find;
         pile.look = theme;
         pile.open = open;
+        pile.crate = crate;
         pile.from = local ? undefined : pull;
         pile.taken = !!pile.from || !!fetched?.has(id);
         pile.pulled = !local && pull ? pile.pulled + dt : 0;
