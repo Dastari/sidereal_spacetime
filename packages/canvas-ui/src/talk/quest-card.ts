@@ -1,9 +1,8 @@
 import { moneyNote, moneyText } from "@sidereal/content/currencies";
 import { drawInventoryIcon } from "../inventory";
-import { drawSurface } from "../kit/display/card";
 import { drawIcon } from "../kit/display/icon";
 import {
-  alpha,
+  nameLines,
   clampLines,
   drawText,
   nameText,
@@ -14,10 +13,10 @@ import { drawMoney } from "../money";
 import { type CanvasUI, palette } from "../toolkit";
 import type { QuestOfferView, QuestReward } from "./view";
 
-const TITLE = 21,
-  LEAST = 16,
+const TITLE = 23,
+  LEAST = 17,
   LINE = 19,
-  STEP = 21,
+  STEP = 25,
   TILE = 46;
 
 /** The first word that all items of a set share, when naming each of them would fill the card. */
@@ -40,12 +39,18 @@ export function drawReward(
   paint = true,
 ) {
   let x = r.x,
-    y = r.y;
+    y = r.y,
+    rowHeight = 0;
+  const newline = () => {
+    x = r.x;
+    y += rowHeight + 8;
+    rowHeight = 0;
+  };
   const next = (w: number, h: number) => {
     if (x > r.x && x + w > r.x + r.w) {
-      x = r.x;
-      y += h + 8;
+      newline();
     }
+    rowHeight = Math.max(rowHeight, h);
     const at = { x, y };
     x += w + 10;
     return at;
@@ -62,12 +67,14 @@ export function drawReward(
   for (const { definition, count } of reward.items) {
     const w = set
         ? TILE
-        : TILE +
-          12 +
-          Math.min(170, textWidth(ui, nameText(definition.name), 14) + 8),
+        : Math.min(
+            r.w,
+            TILE +
+              10 +
+              Math.min(170, textWidth(ui, nameText(definition.name), 14)),
+          ),
       at = next(w, TILE);
     if (!paint) continue;
-    drawSurface(ui, { ...at, w, h: TILE }, { kind: "inset", cut: 6 });
     drawInventoryIcon(ui, definition, {
       x: at.x + 4,
       y: at.y + 3,
@@ -92,106 +99,128 @@ export function drawReward(
         color: palette.muted,
       });
   }
-  for (const { currency, amount } of reward.money) {
-    const at = next(textWidth(ui, moneyText(currency, amount), 17) + 34, TILE);
+  // Keep the amounts together on a phone, with a shorter line when
+  // there are no item pictures beside them.
+  const amountWidth = (text: string) => textWidth(ui, text, 17) + 28,
+    xp = reward.experience ? `${reward.experience} XP` : "",
+    amounts = reward.money.map(({ currency, amount }) =>
+      amountWidth(moneyText(currency, amount)),
+    ),
+    total = amounts.reduce(
+      (sum, width) => sum + width + 10,
+      xp ? amountWidth(xp) : -10,
+    );
+  if (x > r.x && total > 0 && x + total > r.x + r.w) newline();
+  const amountHeight = 28;
+  reward.money.forEach(({ currency, amount }, i) => {
+    const at = next(amounts[i]!, amountHeight);
     if (paint)
-      drawMoney(ui, currency, amount, at.x + 4, at.y + 14, { size: 17 });
-  }
-  if (reward.experience) {
-    const at = next(textWidth(ui, `${reward.experience} XP`, 17) + 32, TILE);
-    if (paint) {
-      drawIcon(ui, { x: at.x + 2, y: at.y + 12, w: 21, h: 21 }, "star", {
-        color: palette.blue,
+      drawMoney(ui, currency, amount, at.x, at.y + (rowHeight - 17) / 2, {
+        size: 17,
+        width: r.w,
       });
-      drawText(ui, `${reward.experience} XP`, at.x + 28, at.y + 14, {
+  });
+  if (xp) {
+    const at = next(amountWidth(xp), amountHeight);
+    if (paint) {
+      drawIcon(
+        ui,
+        { x: at.x, y: at.y + (rowHeight - 21) / 2, w: 21, h: 21 },
+        "star",
+        {
+          color: palette.blue,
+        },
+      );
+      drawText(ui, xp, at.x + 26, at.y + (rowHeight - 17) / 2, {
         size: 17,
         color: palette.blue,
+        width: r.w - 26,
       });
     }
   }
-  y += TILE;
+  y += rowHeight;
   // Where a kind of money is met first, it is explained.
   const note = reward.money.map((m) => moneyNote(m.currency)).find(Boolean);
-  if (note)
+  if (note) {
+    y += 6;
     for (const line of ui.wrap(note, r.w, 14, "body")) {
       if (paint)
-        drawText(ui, line, r.x + 4, y, {
-          ...{ size: 14, face: "body", color: palette.muted },
+        drawText(ui, line, r.x, y, {
+          size: 14,
+          face: "body",
+          color: palette.muted,
         });
       y += 18;
     }
+  }
   return y - r.y;
 }
 
 const levelText = (q: QuestOfferView) =>
   `Level ${q.level}${q.repeat ? ` · ${q.repeat}` : ""}`;
-const layout = (ui: CanvasUI, q: QuestOfferView, w: number) => ({
-  /** A long name takes the whole line: the level goes under it. */
-  own:
-    textWidth(ui, nameText(q.name), LEAST) >
-    w - textWidth(ui, levelText(q), 14) - 22,
-  summary: clampLines(ui, q.summary, w - 8, 8, 15).lines,
-  steps: q.steps.map((s) => clampLines(ui, s, w - 34, 2, 15, "label").lines),
-});
-export function questOfferHeight(ui: CanvasUI, q: QuestOfferView, w: number) {
-  const l = layout(ui, q, w);
-  return (
-    TITLE +
-    10 +
-    (l.own ? LINE : 0) +
-    drawReward(ui, { x: 0, y: 0, w: w - 8, h: 0 }, q.reward, false) +
-    4 +
-    l.steps.reduce((h, s) => h + s.length * LINE + (STEP - LINE), 0) +
-    8 +
-    l.summary.length * LINE +
-    4
-  );
+/** Measure and paint through the same line breaks. The speech and offer
+ * scroll together, so a long objective never needs an ellipsis. */
+function offer(ui: CanvasUI, q: QuestOfferView, r: Rect, paint: boolean) {
+  const x = r.x + 4,
+    w = r.w - 8,
+    level = levelText(q),
+    side = textWidth(ui, level, 14) + 16,
+    own = textWidth(ui, nameText(q.name), LEAST) > w - side,
+    titleWidth = own ? w : w - side,
+    title = nameLines(ui, q.name, titleWidth, own ? 2 : 1, TITLE);
+  let y = r.y;
+  for (const line of title.lines) {
+    if (paint)
+      drawText(ui, line, x, y, { size: title.size, width: titleWidth });
+    y += title.size + 4;
+  }
+  if (paint)
+    drawText(
+      ui,
+      level,
+      own ? x : x + w,
+      own ? y : r.y + (title.size - 14) / 2,
+      {
+        size: 14,
+        align: own ? "left" : "right",
+        color: palette.muted,
+        width: w,
+      },
+    );
+  y += own ? LINE + 4 : 4;
+  y += drawReward(ui, { x, y, w, h: 0 }, q.reward, paint) + 12;
+  q.steps.forEach((step, i) => {
+    if (paint)
+      drawText(ui, String(i + 1), x, y, { size: 16, color: palette.blue });
+    for (const line of clampLines(ui, step, w - 25, Infinity, 16, "label")
+      .lines) {
+      if (paint) drawText(ui, line, x + 25, y, { size: 16 });
+      y += LINE;
+    }
+    y += STEP - LINE;
+  });
+  y += 6;
+  for (const line of clampLines(ui, q.summary, w, Infinity, 15).lines) {
+    if (paint)
+      drawText(ui, line, x, y, {
+        size: 15,
+        face: "body",
+        color: palette.muted,
+      });
+    y += LINE;
+  }
+  return y - r.y + 4;
 }
-/** What it pays and what to do, and then more about it: both stay in sight on a small screen. */
+
+export function questOfferHeight(ui: CanvasUI, q: QuestOfferView, w: number) {
+  return offer(ui, q, { x: 0, y: 0, w, h: 0 }, false);
+}
+
 export function drawQuestOffer(
   ui: CanvasUI,
   _id: string,
   r: Rect,
   q: QuestOfferView,
 ) {
-  const l = layout(ui, q, r.w);
-  let y = r.y;
-  const level = levelText(q),
-    side = l.own ? -14 : textWidth(ui, level, 14);
-  drawText(ui, q.name, r.x + 4, y, {
-    name: true,
-    size: TITLE,
-    width: r.w - side - 22,
-    least: LEAST,
-    color: palette.gold,
-  });
-  if (l.own) y += TITLE + 4;
-  drawText(ui, level, l.own ? r.x + 4 : r.x + r.w - 6, y + (l.own ? 0 : 5), {
-    size: 14,
-    align: l.own ? "left" : "right",
-    color: palette.muted,
-  });
-  y += l.own ? LINE + 6 : TITLE + 10;
-  y += drawReward(ui, { x: r.x + 4, y, w: r.w - 8, h: 0 }, q.reward) + 4;
-  l.steps.forEach((lines, i) => {
-    const c = ui.ctx;
-    c.save();
-    c.beginPath();
-    c.arc(r.x + 13, y + 8, 9.5, 0, Math.PI * 2);
-    c.fillStyle = alpha(palette.blue, 0.2);
-    c.fill();
-    c.strokeStyle = palette.blue;
-    c.stroke();
-    c.restore();
-    drawText(ui, String(i + 1), r.x + 13, y + 2, { size: 13, align: "center" });
-    lines.forEach((line, n) =>
-      drawText(ui, line, r.x + 30, y + n * LINE, { size: 15 }),
-    );
-    y += lines.length * LINE + (STEP - LINE);
-  });
-  y += 8;
-  for (const line of l.summary) {
-    drawText(ui, line, r.x + 4, y, { size: 15, face: "body" });
-    y += LINE;
-  }
+  offer(ui, q, r, true);
 }

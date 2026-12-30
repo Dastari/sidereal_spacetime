@@ -129,3 +129,68 @@ it("uses full width and compact height without a choice divider when there are n
   expect(kit.ui.hits.some((h) => h.id === "talk-history")).toBe(false);
   expect(kit.ui.hits.some((h) => h.id === "talk-leave")).toBe(true);
 });
+
+it("exposes the lock reason and cost, and keeps Enter on the highlighted answer", () => {
+  view = {
+    ...view,
+    key: "pay",
+    choices: [
+      ...view.choices.slice(0, 2),
+      { n: 7, kind: "pay", text: "Take it.", hint: "price", hintText: "250" },
+    ],
+  };
+  kit.paint();
+  expect(kit.find("talk-choice-2")).toMatchObject({
+    disabled: true,
+    a11y: { description: "Earn more" },
+  });
+  talk.key("ArrowDown");
+  kit.paint();
+  expect(kit.find("talk-choice-7").a11y).toMatchObject({
+    selected: true,
+    description: "Costs money 250",
+  });
+  talk.key("Enter");
+  expect(choose).toHaveBeenCalledWith(7);
+});
+
+it("keeps the portrait and name inside the sheet as an offer grows", () => {
+  for (const textHeight of [20, 320, 2000]) {
+    const { face, panel, plate, text } = talkLayout(
+      { w: 1440, h: 900 },
+      { choices: 3, offer: true, textHeight },
+    );
+    expect(face.y).toBeGreaterThanOrEqual(panel.y);
+    expect(face.h).toBeLessThan(face.w * 1.3);
+    expect(plate.y).toBeGreaterThanOrEqual(face.y + face.h);
+    expect(plate.y + plate.h).toBeLessThanOrEqual(panel.y + panel.h);
+    expect(plate.x + plate.w).toBeLessThan(text.x);
+  }
+});
+
+it("scrolls to a keyboard reply without covering the speaker on a short window", () => {
+  const small = kitFixture(568, 320);
+  view = {
+    ...view,
+    key: "many",
+    choices: Array.from({ length: 8 }, (_, i) => ({
+      n: i + 1,
+      text: "Reply",
+      kind: "say",
+    })),
+  };
+  small.ui.draw = () => talk.draw(small.ui);
+  small.paint();
+  const answers = small.find("talk-answers-scroll").rect;
+  expect(answers.y).toBeGreaterThanOrEqual(
+    small.find("talk-skip").rect.y + small.find("talk-skip").rect.h,
+  );
+  talk.key("ArrowUp");
+  small.paint();
+  const last = small.find("talk-choice-8");
+  expect(last.a11y?.selected).toBe(true);
+  expect(last.rect.h).toBeGreaterThanOrEqual(34);
+  expect(last.rect.y + last.rect.h).toBeLessThanOrEqual(answers.y + answers.h);
+  small.click("talk-choice-8");
+  expect(choose).toHaveBeenCalledWith(8);
+});

@@ -1,15 +1,17 @@
 import { createScrollArea } from "../kit/data/scroll-area";
 import { drawButton, drawIconButton } from "../kit/display/button";
-import { drawEmptyState, drawSurface } from "../kit/display/card";
+import { drawEmptyState } from "../kit/display/card";
 import { drawIcon, type KitIcon } from "../kit/display/icon";
 import { controlHeight } from "../kit/display/layout";
 import {
-  alpha,
+  drawSeparator,
+  nameLines,
   clampLines,
   drawText,
   nameText,
   textWidth,
 } from "../kit/display/text";
+import { interaction, plate, press } from "../kit/overlays/parts";
 import { drawTabs } from "../kit/overlays/tabs";
 import type { Rect } from "../layout";
 import { iconPainter } from "../shop-parts";
@@ -135,8 +137,8 @@ export interface QuestLogActions {
 
 const ROW = 62,
   /** The line above a group. */
-  HEAD = 30,
-  GAP = 8;
+  HEAD = 34,
+  GAP = 4;
 export const timeLeft = (s: number) =>
   s >= 3600
     ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min left`
@@ -167,22 +169,25 @@ function drawStep(
   size = 16,
 ) {
   const box = size + 2;
-  if (s.done)
-    drawIcon(ui, { x, y: y - 1, w: box, h: box }, "check", {
-      color: palette.green,
+  drawIcon(
+    ui,
+    { x, y: y - 1, w: box, h: box },
+    s.done ? "check" : "chevron-right",
+    {
+      color: s.done ? palette.green : palette.blue,
       weight: 1.3,
-    });
-  else {
-    const c = ui.ctx;
-    c.save();
-    c.strokeStyle = palette.gold;
-    c.lineWidth = 1.5;
-    c.strokeRect(x + 2.5, y + 1.5, box - 6, box - 6);
-    c.restore();
-  }
+    },
+  );
   const count = s.of ? `${s.done ? s.of : (s.have ?? 0)} / ${s.of}` : "",
     side = count ? textWidth(ui, count, size) + 12 : 0,
-    lines = clampLines(ui, s.text, w - box - 10 - side, 2, size, "label").lines;
+    lines = clampLines(
+      ui,
+      s.text,
+      w - box - 10 - side,
+      Infinity,
+      size,
+      "label",
+    ).lines;
   lines.forEach((line, i) =>
     drawText(ui, line, x + box + 8, y + i * (size + 4), {
       size,
@@ -195,7 +200,7 @@ function drawStep(
       align: "right",
       color: s.done ? palette.green : palette.gold,
     });
-  return lines.length * (size + 4) + 7;
+  return lines.length * (size + 4) + 10;
 }
 
 type Entry =
@@ -344,13 +349,8 @@ export function createQuestLog(
     connected: boolean,
   ) {
     const id = `quest-row-${item.id}`,
-      lit = selected || ui.hover === id || ui.focus === id,
       { name, line, color, mark, follow } = rowOf(ui, item);
-    drawSurface(ui, r, { kind: "raised", active: selected, cut: 8 });
-    if (lit && !selected) {
-      ui.ctx.fillStyle = alpha(palette.blue, 0.12);
-      ui.ctx.fillRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
-    }
+    plate(ui, r, { ...interaction(ui, id), selected });
     mark({ x: r.x + 12, y: r.y + 18, w: 26, h: 26 });
     const side = follow ? (ui.phone ? 56 : 40) : 0;
     const width = r.w - 58 - side,
@@ -371,17 +371,22 @@ export function createQuestLog(
         width,
       }),
     );
-    ui.hits.push({
+    press(
+      ui,
       id,
-      label: `${nameText(name)}. ${line}`,
-      rect: r,
-      action: () => {
+      r,
+      {
+        role: "button",
+        label: `${nameText(name)}. ${line}`,
+        selected,
+      },
+      () => {
         chosen = item.id;
-        if (ui.phone) detail.scrollTo({ y: 0 });
+        detail.scrollTo({ y: 0 });
         asking = "";
         ui.invalidate();
       },
-    });
+    );
     // After the row, so that it lies over it.
     if (follow)
       drawIconButton(
@@ -395,7 +400,12 @@ export function createQuestLog(
           ? { x: r.x + r.w - 52, y: r.y + (r.h - 48) / 2, w: 48, h: 48 }
           : { x: r.x + r.w - 44, y: r.y + (r.h - 38) / 2, w: 38, h: 38 },
         follow.press,
-        { variant: "ghost", selected: follow.on, disabled: !connected },
+        {
+          variant: "ghost",
+          bare: true,
+          selected: follow.on,
+          disabled: !connected,
+        },
       );
   }
   function rowOf(ui: CanvasUI, item: Item) {
@@ -479,25 +489,22 @@ export function createQuestLog(
     line: string,
     color: string = palette.blue,
   ) {
-    drawText(ui, name, v.x, v.y, {
-      name: true,
-      size: 23,
-      color: palette.gold,
-      width: v.w,
-      least: 17,
-    });
-    const lines = clampLines(ui, line, v.w, 2, 15, "label").lines;
-    lines.forEach((one, i) =>
-      drawText(ui, one, v.x, v.y + 31 + i * 19, { size: 15, color }),
-    );
-    return v.y + 40 + lines.length * 19;
+    const title = nameLines(ui, name, v.w, 2, ui.phone ? 24 : 27);
+    let y = v.y;
+    for (const part of title.lines) {
+      drawText(ui, part, v.x, y, { size: title.size });
+      y += title.size + 4;
+    }
+    y += 4;
+    for (const part of clampLines(ui, line, v.w, Infinity, 15, "label").lines) {
+      drawText(ui, part, v.x, y, { size: 15, color });
+      y += 20;
+    }
+    return y + 14;
   }
   function drawSection(ui: CanvasUI, v: Rect, y: number, label: string) {
-    drawText(ui, label, v.x, y, { size: 15, color: palette.blue });
-    ui.ctx.fillStyle = alpha(palette.blue, 0.35);
-    const from = v.x + textWidth(ui, label, 15) + 10;
-    ui.ctx.fillRect(from, y + 8, Math.max(0, v.x + v.w - from), 1);
-    return y + 26;
+    drawText(ui, label, v.x, y, { size: 18, color: palette.blue });
+    return y + 28;
   }
   const drawWords = (
     ui: CanvasUI,
@@ -543,13 +550,18 @@ export function createQuestLog(
             `Level ${q.level} · ${nameText(q.giver)}`,
             nameText(q.place),
             q.station && nameText(q.station),
-            q.leftS === undefined || q.failed ? q.taken : timeLeft(q.leftS),
+            (q.leftS === undefined || q.failed) && q.taken,
           ]
             .filter(Boolean)
             .join(", "),
           q.faction?.color,
         );
-        y = drawParts(ui, v, y, q.parts);
+        // A deadline and the person waiting for a hand-in must survive a long
+        // station name, even when the list has been replaced by phone detail.
+        if (q.leftS !== undefined && !q.failed)
+          y = drawWords(ui, v, y, timeLeft(q.leftS), timeColor(q.leftS));
+        if (q.ready && !q.failed)
+          y = drawWords(ui, v, y, stateOf(q).text, palette.green);
         if (q.failed)
           y = drawWords(
             ui,
@@ -560,9 +572,10 @@ export function createQuestLog(
               : `${stateOf(q).text} ${nameText(q.giver)} gives it to you again.`,
             palette.red,
           );
-        y = drawSection(ui, v, y, "What to do");
+        y = drawParts(ui, v, y, q.parts);
+        y = drawSection(ui, v, y + 4, "Objectives");
         for (const step of q.steps) y += drawStep(ui, v.x, y, v.w, step);
-        y = drawSection(ui, v, y + 8, "What it pays");
+        y = drawSection(ui, v, y + 8, "Rewards");
         return y + drawReward(ui, { ...v, y, h: 0 }, q.reward) + 6;
       }
       case "work": {
@@ -627,7 +640,7 @@ export function createQuestLog(
           ui,
           v,
           y,
-          past.state === "done" ? "Base reward" : "What it pays",
+          past.state === "done" ? "Base reward" : "Rewards",
         );
         y += drawReward(ui, { ...v, y, h: 0 }, past.reward) + 10;
         return past.again
@@ -669,11 +682,11 @@ export function createQuestLog(
           {
             id: "show",
             label: q.map ? "Show on map" : "Show the way",
-            short: q.map ? "Map" : "Way",
+            short: q.map ? "Map" : "Show route",
             press: () => actions.show(q.id),
             options: {
               icon: q.map ? "star-map" : "map-pin",
-              variant: "secondary",
+              variant: "primary",
               ...(!q.way && {
                 disabled: true,
                 reason: "Nothing to show for this step",
@@ -689,6 +702,7 @@ export function createQuestLog(
               : ask(q.id, () => actions.abandon(q.id)),
             options: {
               variant: q.failed ? "secondary" : sure ? "danger" : "ghost",
+              bare: !sure,
               pending: view.pending,
               description:
                 sure && !q.failed ? "Yes, give up this quest" : undefined,
@@ -704,7 +718,7 @@ export function createQuestLog(
             press: () => actions.visit?.(item.work.id),
             options: {
               icon: "map-pin",
-              variant: "secondary",
+              variant: "primary",
               ...(!item.work.way && {
                 disabled: true,
                 reason: "No way on foot from here",
@@ -801,7 +815,8 @@ export function createQuestLog(
         press,
         {
           ...options,
-          ...(ui.phone && bw < 130 && { icon: undefined, fontSize: 15 }),
+          ...(r.w < 420 && short && { a11y: { label } }),
+          ...(bw < 130 && { icon: undefined, fontSize: 15 }),
           ...(blocked && { disabled: true, reason: "Offline" }),
         },
       ),
@@ -897,7 +912,7 @@ export function createQuestLog(
     const height = (e: Entry) => (e.kind === "head" ? HEAD : ROW + GAP),
       rows = entries.reduce((sum, e) => sum + height(e), 0),
       side = !ui.phone && body.w >= 620,
-      listW = side ? Math.min(300, body.w * 0.38) : body.w,
+      listW = side ? Math.min(330, body.w * 0.38) : body.w,
       listH =
         ui.phone || side
           ? body.h
@@ -906,8 +921,8 @@ export function createQuestLog(
       let y = v.y;
       for (const e of entries) {
         if (e.kind === "head") {
-          drawText(ui, e.label, v.x + 2, y + 6, {
-            size: 15,
+          drawText(ui, e.label, v.x + 2, y + 7, {
+            size: 17,
             color: palette.blue,
           });
           if (e.label === "Followed" || e.label === "Not followed") {
@@ -926,7 +941,7 @@ export function createQuestLog(
             ui,
             { x: v.x, y, w: v.w - 2, h: ROW },
             e,
-            e.id === item.id,
+            !ui.phone && e.id === item.id,
             view.connected,
           );
         y += height(e);
@@ -934,6 +949,12 @@ export function createQuestLog(
       return { h: rows };
     });
     if (ui.phone) return;
+    if (side)
+      drawSeparator(
+        ui,
+        { x: body.x + listW + 10, y: body.y, w: 1, h: body.h },
+        { vertical: true },
+      );
     drawDetail(
       ui,
       side
@@ -978,7 +999,7 @@ export function createQuestLog(
     },
     draw(ui: CanvasUI) {
       adopt(ui);
-      const w = Math.min(900, ui.width - 16),
+      const w = Math.min(960, ui.width - 16),
         h = Math.min(600, ui.height - 76),
         rect = { x: (ui.width - w) / 2, y: 64, w, h };
       if (!manager.isOpen("quests")) manager.open("quests", rect);
