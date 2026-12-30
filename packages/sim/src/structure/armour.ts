@@ -130,6 +130,8 @@ interface Bay {
   pod?: boolean;
   /** This bay carries the emblem and the number: its side has no plate for them. */
   marked?: boolean;
+  /** The door to the left carries its button on this board. */
+  afterDoor?: boolean;
 }
 /** One bay of the side. The hull line is across 0, space lies below it. */
 export function armourBay(
@@ -147,6 +149,7 @@ export function armourBay(
     gilded,
     pod,
     marked,
+    afterDoor,
   }: Bay,
 ) {
   const m = Math.round((a + b) / 2),
@@ -603,13 +606,16 @@ export function armourBay(
         block("hull.post", "primary", [c, c + 5], [low, low + 6], 13);
       lamp("emit_b", [m - 6, m + 6], [low + 3, low + 4.4], 11.5);
       if (cut > high) {
-        const [z0, z1] = [low + 7, high - 10];
+        // Leave the first letter clear of the button half a tile past the jamb.
+        // Move the left edge 4.5 texels, borrowing 1.5 from the right margin.
+        const [z0, z1] = [low + 7, high - 10],
+          inset = afterDoor ? 3 : 0;
         pen.out.names.push({
           what: "slogan",
-          at: toPlan(pen.frame, m, pen.before(-11.5 - own * 0.3)),
+          at: toPlan(pen.frame, m + inset, pen.before(-11.5 - own * 0.3)),
           turn: pen.frame.turn,
           z: (z0 + z1) / 2 / TEXELS,
-          w: (v - u - 7) / TEXELS,
+          w: (v - u - 7 - inset) / TEXELS,
           h: (z1 - z0) / TEXELS,
         });
       }
