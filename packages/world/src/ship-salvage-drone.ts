@@ -180,6 +180,7 @@ export function collectSalvageByDrone(
   if (heldDrone?.shipId === shipId) return;
   if (
     heldDrone ||
+    ctx.db.salvageIntake?.salvageId.find(salvageId) ||
     ctx.db.shipSalvageBeam.salvageId.find(salvageId) ||
     ctx.db.tractorBeamLink.by_target
       .filter(["salvage_container", salvageId])
@@ -335,12 +336,72 @@ export function findHitShipSalvageDrone(
   return best;
 }
 
+/** Advance remote non-floor drone loads dropped inside the bay/lock before drone exit. */
+function stepReleasedDroneIntakes(ctx: Context, left: number): number {
+  const intakes = ctx.db.salvageIntake;
+  if (!intakes) return left;
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  for (const route of [...intakes.iter()]) {
+    if (route.salvageId.startsWith("floor:") || !route.transfer) continue;
+    const transfer = JSON.parse(route.transfer) as {
+      droneReleased?: boolean;
+      tripCap?: number;
+    };
+    if (!transfer.droneReleased) continue;
+    const { salvageId, shipId } = route;
+    const binding = shipPrefabBinding(ctx.db, shipId);
+    const pose = shipMotionOf(ctx.db, shipId);
+    const pile = ctx.db.salvageContainer.id.find(salvageId);
+    if (
+      !binding ||
+      !pose ||
+      !pile ||
+      pile.shipId ||
+      pile.expiresMicros <= now ||
+      pile.systemId !== pose.systemId
+    ) {
+      releaseIntake(ctx, salvageId);
+      continue;
+    }
+    const result = advanceIntake(ctx, route, binding, pose);
+    if (result === "drop") {
+      noteShipMining(
+        ctx,
+        shipId,
+        route.notice || "Drone lost the path to the hold",
+        now,
+      );
+      releaseIntake(ctx, salvageId);
+      continue;
+    }
+    if (left <= 0) continue;
+    let crateId: string | undefined;
+    if (typeof result === "object") crateId = result.crateId;
+    else if (result !== "ready") continue;
+    const tripCap = Math.min(left, Math.max(1, transfer.tripCap ?? 1));
+    dropIntake(ctx, salvageId);
+    const { moved } = collectPile(
+      ctx,
+      salvageId,
+      shipId,
+      {
+        causationId: `ship-drone:${salvageId}`,
+        actorId: route.characterId,
+      },
+      tripCap,
+      crateId,
+    );
+    left -= moved;
+  }
+  return left;
+}
+
 /** Each world step: abort broken jobs and unload returned drones. Zero work when empty. */
 export function stepShipSalvageDrones(ctx: Context) {
   const drones = ctx.db.shipSalvageDrone;
   if (!drones) return;
   const now = ctx.timestamp.microsSinceUnixEpoch;
-  let left = ITEMS_PER_STEP;
+  let left = stepReleasedDroneIntakes(ctx, ITEMS_PER_STEP);
   for (const job of [...drones.iter()]) {
     const { salvageId, shipId, mountId } = job,
       end = (early = false) => {
@@ -361,7 +422,7 @@ export function stepShipSalvageDrones(ctx: Context) {
     // Empty drone returning out through the open cargo door and over the hull to its bay.
     if (job.returnPath) {
       if (!binding || !pose || !bay || !slotAt) {
-        end(false);
+        drones.salvageId.delete(salvageId);
         continue;
       }
       const spec = salvageDroneSpecFor(ctx, shipId, mountId, job.slot);
@@ -376,11 +437,15 @@ export function stepShipSalvageDrones(ctx: Context) {
       );
       if (status === "wait") continue;
       if (status === "drop") {
-        end(false);
+        drones.salvageId.delete(salvageId);
         continue;
       }
+      // If this multi-trip drone's dropped load is still finishing lock pressurisation/stow,
+      // wait at bay before launching the next trip.
+      const pendingIntake = ctx.db.salvageIntake?.salvageId.find(salvageId);
+      if (job.continueAfterReturn && pendingIntake) continue;
       // Drone has physically docked back in its bay: launch next trip only if still
-      // eligible and authorized, otherwise free the bay slot.
+      // eligible and authorized, otherwise free the bay slot (leaving any released airlock intake intact).
       const operator = ctx.db.character.id.find(job.characterId);
       const rest = ctx.db.salvageContainer.id.find(salvageId);
       const [bx, by] = shipToWorld(pose, bay.at);
@@ -407,7 +472,7 @@ export function stepShipSalvageDrones(ctx: Context) {
         enemyNearSalvage(ctx, shipId, job.characterId, pose, rest, now) ||
         hullBetween(ctx, pose.systemId, { x: bx, y: by }, rest, shipId)
       ) {
-        end(false);
+        drones.salvageId.delete(salvageId);
         continue;
       }
       const schedule = salvageDroneSchedule(now, apart, spec);
@@ -528,6 +593,31 @@ export function stepShipSalvageDrones(ctx: Context) {
       | undefined;
     if (route) {
       const result = advanceIntake(ctx, route, binding!, pose);
+      if (result === "released") {
+        const info = inspectDroneIntake(ctx, route, binding!, now);
+        const spec = salvageDroneSpecFor(ctx, shipId, mountId, job.slot);
+        const itemCount = [
+          ...ctx.db.inventoryItem.by_container.filter(pile.containerId),
+        ].filter((i) => !i.characterId).length;
+        const canContinue =
+          !salvageId.startsWith("load:") &&
+          itemCount > Math.max(1, job.loadItems);
+        beginDroneReturn(
+          ctx,
+          job,
+          binding!,
+          slotAt!,
+          info.doorId,
+          info.localAt,
+          droneDropHeight(info.loadH, info.doorId),
+          spec.speedMs,
+          canContinue,
+          !info.insideChamber || !info.doorId,
+          bay.bayH,
+          bay.anchorZM,
+        );
+        continue;
+      }
       if (result === "landed") {
         const info = inspectDroneIntake(ctx, route, binding!, now);
         const spec = salvageDroneSpecFor(ctx, shipId, mountId, job.slot);

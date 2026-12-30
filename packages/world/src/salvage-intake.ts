@@ -915,6 +915,10 @@ type Transfer = {
   delivering?: boolean;
   floor?: FloorPlace;
   crateId?: string;
+  /** Set once a carrying salvage drone drops a remote non-floor load inside the bay and begins exiting before return_air. */
+  droneReleased?: boolean;
+  /** Drone trip item cap preserved while the released load finishes pressurisation & stowage. */
+  tripCap?: number;
 };
 
 function carryInside(
@@ -1164,31 +1168,36 @@ export function advanceIntake(
 ) {
   const { shipId, doorId, characterId } = route,
     now = ctx.timestamp.microsSinceUnixEpoch;
+  const released = route.transfer
+    ? !!(JSON.parse(route.transfer) as Transfer).droneReleased
+    : false;
   const actor = ctx.db.character.id.find(characterId),
     seat = ctx.db.station.shipId.find(shipId);
   if (
     !useIntake() ||
-    !actor ||
-    !seat?.operational ||
-    isDead(ctx, characterId) ||
-    ctx.db.evaBody.characterId.find(characterId) ||
-    (seat.occupantId !== characterId &&
-      !atShipConsole(
-        { db: ctx.db, sender: actor.owner },
-        characterId,
-        shipId,
-        "cargo",
-        now,
-      )) ||
     b.revision !== route.revision ||
     unavailable(ctx, shipId, b) ||
-    (doorId && broken(ctx, b, doorId))
+    (doorId && broken(ctx, b, doorId)) ||
+    (!released &&
+      (!actor ||
+        !seat?.operational ||
+        isDead(ctx, characterId) ||
+        ctx.db.evaBody.characterId.find(characterId) ||
+        (seat.occupantId !== characterId &&
+          !atShipConsole(
+            { db: ctx.db, sender: actor.owner },
+            characterId,
+            shipId,
+            "cargo",
+            now,
+          ))))
   )
     return "drop";
-  if (doorId) {
+  if (doorId && !released) {
     const door = b.logic?.doors.find((d) => d.doorId === doorId);
     if (
       !door ||
+      !actor ||
       !propertyAllows(
         { db: ctx.db, sender: actor.owner },
         shipId,
@@ -1333,6 +1342,28 @@ export function advanceIntake(
       }
       if (now - route.endMicros > micros(timeout())) return "drop";
       if (lock.phase === "vacuum") {
+        if (path.kind === "drone") {
+          if (!transfer.droneReleased) {
+            const job = ctx.db.shipSalvageDrone?.salvageId.find(
+              route.salvageId,
+            );
+            ctx.db.salvageIntake.salvageId.update({
+              ...route,
+              endMicros: now,
+              transfer: JSON.stringify({
+                ...transfer,
+                droneReleased: true,
+                tripCap: Math.max(1, job?.loadItems ?? 1),
+              }),
+            });
+            return "released";
+          }
+          // Keep the outer door open until the released drone finishes exiting the doorway!
+          const droneExiting = [
+            ...(ctx.db.shipSalvageDrone?.by_ship.filter(shipId) ?? []),
+          ].some((d) => d.returnDoorId === doorId && d.returnPath !== "");
+          if (droneExiting) return "wait";
+        }
         if (ctx.db.salvageDoor.key.find(keyOf(shipId, doorId)))
           signalShipLogic(ctx, shipId, transfer.controllerId, "return_air");
         return "wait";
@@ -1697,7 +1728,7 @@ function buildDroneExitPath(
     s += 0.35;
     points.push(point(from, DRONE_CENTER_CARRY_H, s));
   }
-  const pace = insideSpeed();
+  const pace = Math.min(5, Math.max(2.0, speedMs));
   let cur: P2 = from;
   for (const to of legs) {
     const seg = distance(cur, to);
@@ -1707,7 +1738,7 @@ function buildDroneExitPath(
       cur = to;
     }
   }
-  const doorPace = Math.min(pace, Math.max(2.0, speedMs));
+  const doorPace = pace;
   const d1 = distance(cur, entry.hatch);
   const d2 = distance(entry.hatch, front);
   const crossTotal = Math.max(0.6, (d1 + d2) / doorPace);

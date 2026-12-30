@@ -864,12 +864,12 @@ describe("ship salvage drones (#1034)", () => {
 
       for (let i = 0; i < 200; i++) {
         const job = db.shipSalvageDrone.salvageId.find(multiPile);
-        if (!job) break;
-        if (job.departMicros > firstDepartMicros) {
+        const route = db.salvageIntake.salvageId.find(multiPile);
+        if (!job && !route) break;
+        if (job && job.departMicros > firstDepartMicros) {
           secondTripLaunched = true;
           firstDepartMicros = job.departMicros;
         }
-        const route = db.salvageIntake.salvageId.find(multiPile);
         const aliceView = worldModule
           .visibleShipSalvageDrones(harness.viewContext(alice.auth))
           .find((d) => d.salvageId === multiPile);
@@ -877,7 +877,7 @@ describe("ship salvage drones (#1034)", () => {
           .visibleShipSalvageDrones(harness.viewContext(bob.auth))
           .find((d) => d.salvageId === multiPile);
 
-        if (aliceView?.routePath) {
+        if (job && aliceView?.routePath) {
           const ap = JSON.parse(aliceView.routePath) as PullPath;
           if (phasesSeen[phasesSeen.length - 1] !== ap.phase) {
             phasesSeen.push(ap.phase);
@@ -902,6 +902,18 @@ describe("ship salvage drones (#1034)", () => {
           if (ap.phase === "exit" && !checkedExitDoorOpenAndPrivacy) {
             expect(ap.carrying).toBe(false);
             expect(logicDoorOpen(db, binding, ap.doorId)).toBe(true);
+            // Remote non-floor load: drone MUST exit BEFORE pressure restoration (return_air)!
+            const entryForDoor = binding.eva.entries.find(
+              (e) => e.id === ap.doorId,
+            )!;
+            const ch = binding.logic!.chambers.find(
+              (c) => c.room === entryForDoor.room,
+            )!;
+            expect(
+              logicDeviceState(db, binding, ch.controllerId),
+            ).toMatchObject({
+              phase: "vacuum",
+            });
             // Exterior observer Bob sees doorway emergence (<= 3 points), not interior crate coords.
             const bp = JSON.parse(bobView!.routePath) as PullPath;
             expect(bp.phase).toBe("exit");
@@ -951,18 +963,14 @@ describe("ship salvage drones (#1034)", () => {
 
         const now = harness.clock.now().microsSinceUnixEpoch;
         let delta = 500_000n;
-        if (!job.returnPath && !route && job.departMicros > now) {
+        if (job && !job.returnPath && !route && job.departMicros > now) {
           delta = job.departMicros - now + 100_000n;
         } else if (route && route.endMicros > now) {
-          delta = Math.min(
-            Number(route.endMicros - now + 100_000n),
-            1_000_000,
-          ) as unknown as bigint;
           delta =
             route.endMicros - now > 1_000_000n
               ? 1_000_000n
               : route.endMicros - now + 100_000n;
-        } else if (job.returnPath && job.returnEndMicros > now) {
+        } else if (job?.returnPath && job.returnEndMicros > now) {
           delta =
             job.returnEndMicros - now > 1_000_000n
               ? 1_000_000n
