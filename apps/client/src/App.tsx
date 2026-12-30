@@ -3031,15 +3031,15 @@ export default function App({
         : undefined,
     [worldStarted, ownsCurrentShip, prefabShip, readPlacement],
   );
-  // Pre-warm the placement and ship-structure caches while idle on the roster
-  // so entering does not pay synchronous compile cost during or after the beam.
+  // Pre-warm the placement, ship-structure, or station-inside caches while idle
+  // on the roster so entering does not pay synchronous compile cost during or
+  // after the beam.
   useEffect(() => {
     if (
       worldStarted ||
       entering ||
       !ready ||
-      !ownsCurrentShip ||
-      !prefabShip ||
+      (!stationHere && (!ownsCurrentShip || !prefabShip)) ||
       typeof requestIdleCallback !== "function"
     )
       return;
@@ -3048,11 +3048,19 @@ export default function App({
     const id = requestIdleCallback(
       () => {
         if (!stillIdle()) return;
-        void readPlacement(prefabShip);
+        if (ownsCurrentShip && prefabShip) void readPlacement(prefabShip);
         void renderModulePreloader.load().then(
-          ({ prewarmShipStructure }) => {
+          ({ prewarmShipStructure, prewarmStationInside }) => {
             if (!stillIdle()) return;
-            prewarmShipStructure(prefabShip.doc, prefabShip.catalog, stillIdle);
+            if (stationHere) {
+              prewarmStationInside(spotNow.current.here, stillIdle);
+            } else if (ownsCurrentShip && prefabShip) {
+              prewarmShipStructure(
+                prefabShip.doc,
+                prefabShip.catalog,
+                stillIdle,
+              );
+            }
           },
           () => undefined,
         );
@@ -3067,6 +3075,7 @@ export default function App({
     worldStarted,
     !!entering,
     ready,
+    !!stationHere,
     ownsCurrentShip,
     prefabShip,
     readPlacement,

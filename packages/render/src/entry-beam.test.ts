@@ -180,3 +180,89 @@ it("keeps the beam clock monotonic and anchored to press time", () => {
     engine.dispose();
   }
 });
+
+it("keeps the pooled beam identical across Enter -> cancel -> Enter and for a second character", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  try {
+    await prepareEntryBeam(scene);
+    const actorA = new TransformNode("actor-a", scene);
+    actorA.position.set(-1.5, 0.25, -2);
+    const actorB = new TransformNode("actor-b", scene);
+    actorB.position.set(1.5, 0.25, -2);
+
+    const sampleBeam = (
+      actor: TransformNode,
+      originMs: number,
+      offsets: readonly number[],
+    ) => {
+      const beam = createEntryBeam(actor, false);
+      const samples: {
+        dt: number;
+        y: number;
+        sx: number;
+        sy: number;
+        colX: number;
+        colY: number;
+        colZ: number;
+        enabled: boolean;
+      }[] = [];
+      for (const dt of offsets) {
+        beam.draw(
+          originMs + dt,
+          () => {
+            samples.push({
+              dt,
+              y: actor.position.y,
+              sx: actor.scaling.x,
+              sy: actor.scaling.y,
+              colX: beam.column.position.x,
+              colY: beam.column.position.y,
+              colZ: beam.column.position.z,
+              enabled: beam.column.isEnabled(),
+            });
+          },
+          originMs,
+        );
+      }
+      return { beam, samples };
+    };
+
+    const offsets = [0, 350, 700, 1100, ENTRY_BEAM_MS];
+    // 1) Enter on actorA, then cancel/reverse mid-way back to rest.
+    const first = sampleBeam(actorA, 1000, [0, 350, 700, 1100]);
+    first.beam.reverse();
+    first.beam.draw(2200, () => {});
+    expect(first.beam.draw(3400, () => {})).toBe(false);
+    expect(first.beam.column.isEnabled()).toBe(false);
+    expect(actorA.position.y).toBeCloseTo(0.25);
+    expect(actorA.scaling.x).toBeCloseTo(1);
+
+    // 2) Enter again on actorA: curve and column pose match first departure identically.
+    const second = sampleBeam(actorA, 5000, offsets);
+    expect(second.beam.column).toBe(first.beam.column);
+    for (let i = 0; i < first.samples.length; i++) {
+      expect(second.samples[i]).toEqual(first.samples[i]);
+    }
+    expect(second.beam.departed).toBe(true);
+    second.beam.dispose();
+
+    // 3) Enter on a second character at a different platform position.
+    const third = sampleBeam(actorB, 9000, offsets);
+    expect(third.beam.column).toBe(first.beam.column);
+    expect(third.samples.map((s) => s.y)).toEqual(
+      second.samples.map((s) => s.y),
+    );
+    expect(third.samples.map((s) => s.sx)).toEqual(
+      second.samples.map((s) => s.sx),
+    );
+    expect(third.samples.every((s) => s.colX === 1.5 && s.colZ === -2)).toBe(
+      true,
+    );
+    expect(actorA.position.y).toBeCloseTo(0.25);
+    expect(scene.meshes).toHaveLength(1);
+    third.beam.dispose();
+  } finally {
+    engine.dispose();
+  }
+});

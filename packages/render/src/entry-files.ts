@@ -29,11 +29,16 @@ import {
 } from "@sidereal/sim/station-structure";
 import {
   STATION_FURNISH_URLS,
+  stationFurnishAhead,
+  stationFurnishAheadAt,
   stationFurnishFilesAt,
   stationFurnishFilesOf,
-  stationFurnishAhead,
 } from "./station-furnish/game-furnish";
-import { STATION_INSIDE_URLS, STATION_KIT_URLS } from "./station-kit/game-kit";
+import {
+  STATION_INSIDE_URLS,
+  STATION_KIT_URLS,
+  stationKitOrNone,
+} from "./station-kit/game-kit";
 
 /** Light, sky, the body and its first moves: every place needs them. All other moves
  * follow the first picture (`loadAllStudyAnimations`). */
@@ -127,6 +132,18 @@ export interface StationPlace {
 /** As soon as a jump to another star system is ordered: a station there can then be put together on the way,
  * and does not wait for its furniture after the arrival. The server tells which stations it has only later. */
 export const fetchJumpFiles = stationFurnishAhead;
+/** Pre-parse the station inside kit and visible-room furniture GLBs while idle
+ * on the character screen so entering a station after the departure beam hits
+ * warm in-memory kits immediately. */
+export function prewarmStationInside(
+  place?: StationPlace,
+  shouldRun?: () => boolean,
+): void {
+  if (shouldRun && !shouldRun()) return;
+  void stationKitOrNone();
+  if (place)
+    stationFurnishAheadAt(place.station, place.deck, [place.x, place.y]);
+}
 /** Walls and the furniture in view, as soon as the player is known to be on a station.
  * The rest comes with the outside, after the first picture. For somebody on their way in
  * there is time, so they get all furniture of that station. */

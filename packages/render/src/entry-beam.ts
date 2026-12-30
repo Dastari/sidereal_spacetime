@@ -207,6 +207,8 @@ export function createEntryBeam(
     material = pooled.material;
     column.scaling.set(1, 1, 1);
     column.rotation.set(0, 0, 0);
+    material.setFloat("phase", 0);
+    material.setFloat("landing", 0);
     column.setEnabled(true);
   } else {
     ({ column, material } = createBeamResources(scene));
@@ -230,6 +232,8 @@ export function createEntryBeam(
     if (reuse && pooled && !scene.isDisposed && !column.isDisposed()) {
       column.setEnabled(false);
       column.parent = null;
+      material.setFloat("phase", 0);
+      material.setFloat("landing", 0);
       pooled.inUse = false;
       return;
     }
