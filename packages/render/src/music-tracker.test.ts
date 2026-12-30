@@ -212,12 +212,18 @@ function makeFakeAudioContext() {
   };
 
   const makeNode = <T extends Record<string, unknown>>(extra: T) => {
+    const outputs = new Set<unknown>();
     const node = {
       ...extra,
       connect<U>(dest: U): U {
+        outputs.add(dest);
         return dest;
       },
-      disconnect() {},
+      disconnect(dest?: unknown) {
+        if (dest === undefined) outputs.clear();
+        else if (!outputs.delete(dest))
+          throw Error("Destination is not connected");
+      },
     };
     return node;
   };
@@ -661,4 +667,32 @@ it("plays the complete Foundry score from the title bank without a recorded mix"
   await bank.prepare(ctx, song);
   expect(decode).toHaveBeenCalledTimes(files.size);
   expect([...files].every((file) => bank.ready(file))).toBe(true);
+});
+
+it("releases the title master before disconnecting the player on exit", async () => {
+  const { foundryPlayer } = await import("./music-foundry");
+  const { ctx } = makeFakeAudioContext();
+  const row = catalogue.find((row) => row.id === "finale-foundry-29")!;
+  const player = foundryPlayer(
+    ctx,
+    ctx.createGain(),
+    Uint8Array.from(asset(row.bank!)).buffer,
+  );
+  const { recording } = automatedFixture();
+  // Exercise Soundplan's real master routing without decoding any voices.
+  await player.load({
+    ...recording,
+    recording: [{ ...recording.recording![0]!, clips: [] }],
+    master: { automation: { volume: [[0, 1]] } },
+  });
+  vi.useFakeTimers();
+  try {
+    player.play();
+    player.dispose();
+    player.dispose();
+    vi.advanceTimersByTime(250);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
 });
