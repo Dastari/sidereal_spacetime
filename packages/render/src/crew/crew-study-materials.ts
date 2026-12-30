@@ -1,3 +1,4 @@
+import { setupCrewMaterials } from "./crew-material-setup";
 import type { Material } from "@babylonjs/core/Materials/material";
 import { CrewMaterialRegistry } from "./crew-recolor";
 import { CREW_FAMILY_TO_MOLDED } from "./crew-study-material-config";
@@ -38,13 +39,15 @@ export function studyMaterials(
 ) {
   const registry = new CrewMaterialRegistry();
   registry.register(materials, "part", finish);
-  registry.applyFinishes({ emissiveScale: STUDY_EMISSIVE_SCALE });
-  for (const entry of registry.entries)
-    entry.material.metadata = {
-      ...entry.material.metadata,
-      studySurfaceFamily:
-        CREW_FAMILY_TO_MOLDED[entry.family] ?? "plastic-colour",
-    };
-  registry.setPalette(overrides);
+  setupCrewMaterials(materials, () => {
+    registry.applyFinishes({ emissiveScale: STUDY_EMISSIVE_SCALE });
+    for (const entry of registry.entries)
+      entry.material.metadata = {
+        ...entry.material.metadata,
+        studySurfaceFamily:
+          CREW_FAMILY_TO_MOLDED[entry.family] ?? "plastic-colour",
+      };
+    registry.setPalette(overrides);
+  });
   return registry;
 }

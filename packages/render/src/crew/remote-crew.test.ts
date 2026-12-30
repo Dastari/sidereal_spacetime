@@ -4,6 +4,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
@@ -63,6 +64,77 @@ const geometryOf = (meshes: readonly { name: string }[], name: string) =>
   (meshes.find((m) => m.name === name) as Mesh | undefined)?.geometry;
 
 describe("shared crew body", () => {
+  it("copies the pinned GLB's PBR state without scanning other meshes or cloning every plugin", async () => {
+    const s = scene();
+    createAppearFades(s);
+    const source = await sharedCrewContainer(s, bodyUrl);
+    const wall = CreateBox("unrelated wall", {}, s);
+    const scan = vi.spyOn(wall.subMeshes, Symbol.iterator);
+    const clone = vi.spyOn(PBRMaterial.prototype, "clone");
+    const body = await instantiateSharedCrewBody(s, bodyUrl);
+    expect(scan).not.toHaveBeenCalled();
+    expect(clone).not.toHaveBeenCalled();
+    expect(body.materials).toHaveLength(source.materials.length);
+    // Material and texture identities differ by design.
+    const state = (m: PBRMaterial) =>
+      JSON.parse(
+        JSON.stringify(m.serialize(), (key, value) =>
+          key === "uniqueId" ? undefined : value,
+        ),
+      );
+    for (const template of source.materials) {
+      expect(s.materials).not.toContain(template);
+      const copy = body.materials.find(
+        (m) => m.name === template.name,
+      ) as PBRMaterial;
+      expect(copy).toBeInstanceOf(PBRMaterial);
+      expect(copy.blockDirtyMechanism).toBe(false);
+      const reference = PBRMaterial.prototype.clone.call(
+        template as PBRMaterial,
+        template.name,
+      );
+      expect(state(copy)).toEqual(state(reference));
+      reference.dispose(false, true);
+    }
+    body.dispose();
+  });
+
+  it("keeps face transforms private, releases replaced textures and never reuses a retired tint", async () => {
+    const s = scene();
+    const source = await sharedCrewContainer(s, bodyUrl);
+    const face = (body: { materials: readonly { name: string }[] }) =>
+      body.materials.find((m) => m.name === "crew.face") as PBRMaterial;
+    const original = face(source).albedoTexture as Texture;
+    const first = await instantiateSharedCrewBody(s, bodyUrl);
+    const second = await instantiateSharedCrewBody(s, bodyUrl);
+    const own = face(first).albedoTexture as Texture;
+    const other = face(second).albedoTexture as Texture;
+    const released = vi.spyOn(own, "dispose");
+    const retained = vi.spyOn(original, "dispose");
+    own.uOffset += 0.25;
+    face(first).albedoColor.set(0.1, 0.2, 0.3);
+    expect(other.uOffset).toBe(original.uOffset);
+    expect(own.uOffset).not.toBe(original.uOffset);
+    expect(other).not.toBe(original);
+    face(first).albedoTexture = null;
+    first.dispose();
+    expect(released).toHaveBeenCalledTimes(1);
+    expect(retained).not.toHaveBeenCalled();
+    expect(s.textures).toContain(other);
+    const next = await instantiateSharedCrewBody(s, bodyUrl);
+    expect(face(next).albedoColor).toEqual(face(source).albedoColor);
+    expect((face(next).albedoTexture as Texture).uOffset).toBe(
+      original.uOffset,
+    );
+    second.dispose();
+    next.dispose();
+    expect(s.textures).not.toContain(other);
+    expect(retained).not.toHaveBeenCalled();
+    expect(s.meshes).toHaveLength(0);
+    expect(s.skeletons).toHaveLength(0);
+    expect(s.materials).toHaveLength(0);
+  });
+
   it("preserves the hull reflection when a passenger leaves the visible deck", async () => {
     const s = scene();
     const hull = new PBRMaterial("public exterior", s);
