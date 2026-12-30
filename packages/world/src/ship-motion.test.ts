@@ -179,6 +179,66 @@ test("a world step reads the ships once and still sees each of its own writes", 
   expect(shipMotionOf(db, "a")).toMatchObject({ systemId: "far", x: 900 });
 });
 
+test("scanner inputs match the contacts saved this step and lose departed ships", () => {
+  const db = {
+    ...world(),
+    shipPlace: rows<any>("shipId"),
+    shipCell: rows<any>("shipId"),
+    spaceContacts: rows<any>("observerId"),
+    worldSystem: rows<any>("id"),
+    systemPlace: rows<any>("id"),
+    systemBody: rows<any>("id"),
+    worldAdmission: rows<any>("characterId"),
+  };
+  for (const id of ["a", "b"]) {
+    insertShipMotion(db, at(id, 1, 0));
+    db.worldAdmission.insert({ characterId: id, shipId: id });
+  }
+  const rock = {
+    bodyId: "rock",
+    systemId: "sol",
+    x: 0,
+    y: 3,
+    cellX: 0n,
+    cellY: 0n,
+  };
+  db.systemBody.insert({
+    id: rock.bodyId,
+    systemId: "sol",
+    radius: 1,
+    charted: false,
+  });
+  db.systemBody.insert({
+    id: "sun",
+    systemId: "sol",
+    radius: 1,
+    charted: true,
+  });
+  const bodyWorldMotion = rows<any>("bodyId");
+  bodyWorldMotion.insert(rock);
+  bodyWorldMotion.insert({ ...rock, bodyId: "sun" });
+  const worldDb = { ...db, bodyWorldMotion };
+  const check = (ids: string[]) => {
+    const fresh = syncShipPlacesWithMotions(
+      worldDb as any,
+      ids.map((id) => ({ id })),
+      true,
+    );
+    if (!fresh.changed) throw Error("Expected a contact update");
+    expect(fresh.contacts).toEqual([...db.spaceContacts.iter()]);
+    expect(fresh.contacts.map((row) => row.observerId)).toEqual(ids);
+    expect([...fresh.bodiesById.keys()]).toEqual(["rock"]);
+    return fresh;
+  };
+  const first = check(["a", "b"]);
+  expect(first.contacts[0]?.bodiesJson).toBe('["rock"]');
+  bodyWorldMotion.bodyId.update({ ...rock, x: 900, cellX: 2n });
+  const later = check(["b"]);
+  expect(later.contacts[0]?.bodiesJson).toBe("[]");
+  expect(later.bodiesById.get("rock")?.x).toBe(900);
+  expect(first.bodiesById.get("rock")?.x).toBe(0);
+});
+
 test("a step only reads the place and cell of a ship that crossed a border", () => {
   const db = {
     ...world(),

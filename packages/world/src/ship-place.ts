@@ -64,6 +64,16 @@ type StepDb = PlaceDb &
   >;
 type Contacts = Infer<typeof tables.spaceContacts.rowType>;
 
+/** Private inputs to the immediately following scanner pass. Never retained across steps. */
+export type ScannerFrame = {
+  motionsById: ReadonlyMap<string, ShipMotionRow>;
+  contacts: readonly Pick<
+    Contacts,
+    "observerId" | "shipsJson" | "bodiesJson"
+  >[];
+  bodiesById: ReadonlyMap<string, Pick<BodyMotionRow, "systemId" | "x" | "y">>;
+};
+
 /** Detailed hatch state of other ships is public this far, less than discovery. */
 export const HATCH_RANGE_M = 250;
 
@@ -263,14 +273,14 @@ function contactsOf(
  * game. `moved` says that physics changed a position, that somebody on a station sees more or less, or
  * that it is time to look at everything again, which covers rows an operator changed with SQL.
  * Otherwise only missing rows are filled in: after an upgrade, a login, or a write that dropped the
- * contacts. Returns whether it looked plus the motion map it already read (for `syncScannerSight`).
+ * contacts. When refreshed, hand the same rows to the scanner pass.
  */
 export function syncShipPlacesWithMotions(
   db: StepDb,
   connected: readonly { id: string }[],
   moved: boolean,
   sweep = true,
-): { changed: boolean; motionsById?: ReadonlyMap<string, ShipMotionRow> } {
+): { changed: false } | ({ changed: true } & ScannerFrame) {
   const { shipPlace, shipCell, systemPlace, spaceContacts } = db;
   if (!shipPlace || !shipCell || !systemPlace || !spaceContacts)
     return { changed: false };
@@ -345,6 +355,7 @@ export function syncShipPlacesWithMotions(
   const below = shipsBelow(db);
   saveShipAreas(db, rows, below);
 
+  const contacts: Contacts[] = [];
   const observers: Observer[] = [];
   for (const id of lookouts) {
     const ship = byId.get(id);
@@ -369,10 +380,16 @@ export function syncShipPlacesWithMotions(
       )
     )
       spaceContacts.observerId.update(next);
+    if (byId.has(observer.id)) contacts.push(next);
   }
   for (const id of old.keys()) spaceContacts.observerId.delete(id);
   syncedSpaceObservers.set(spaceContacts, synced);
-  return { changed: true, motionsById: byId };
+  return {
+    changed: true,
+    motionsById: byId,
+    contacts,
+    bodiesById: new Map(bodies.map((row) => [row.bodyId, row])),
+  };
 }
 export function syncShipPlaces(
   db: StepDb,

@@ -3764,7 +3764,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       secondChanged,
     );
     if (placesResult.changed)
-      shipMountActivations.syncScannerSight(ctx, placesResult.motionsById);
+      shipMountActivations.syncScannerSight(ctx, placesResult);
     stationWays.checkStationSights(ctx.db, checkTurn);
     if (secondChanged) {
       systemMap.checkSystemScapes(ctx.db);
