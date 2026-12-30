@@ -1,4 +1,3 @@
-import { releaseIntake } from "./salvage-intake";
 import { atShipConsole, mayAboard } from "./ship-crew-access";
 import { consumeInputControl } from "./input-control";
 import { economyFactors } from "@sidereal/content/economy-factors";
@@ -81,7 +80,10 @@ import {
   save,
   type State,
 } from "./ship-strike";
-import { findHitShipSalvageDrone } from "./ship-salvage-drone";
+import {
+  destroyHitShipSalvageDrone,
+  findHitShipSalvageDrone,
+} from "./ship-salvage-drone";
 import {
   applyStationStrike,
   isStationContact,
@@ -1046,8 +1048,7 @@ export function resolve(
       });
     }
   } else if (droneHit) {
-    releaseIntake(ctx, droneHit.salvageId);
-    ctx.db.shipSalvageDrone.salvageId.delete(droneHit.salvageId);
+    destroyHitShipSalvageDrone(ctx, droneHit.salvageId);
     const id = ctx.newUuidV4().toString();
     ownOrdnance(ctx, id, shipId);
     shootDown(ctx, {

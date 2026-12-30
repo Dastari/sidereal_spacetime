@@ -285,6 +285,78 @@ export function findHitShipSalvageDrone(
   return best;
 }
 
+function isDroneReleasedIntake(
+  route: { transfer?: string } | null | undefined,
+): boolean {
+  if (!route?.transfer) return false;
+  try {
+    return !!(JSON.parse(route.transfer) as { droneReleased?: boolean })
+      .droneReleased;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Authoritative combat destruction handler for a hit salvage drone (#3174).
+ *
+ * Removes the destroyed `shipSalvageDrone` row. When the drone was already
+ * returning empty or its load was already handed off/staged aboard the ship
+ * (`returnPath`, `transfer.droneReleased`, staged `floor:<id>` intake, or
+ * `salvageContainer` already aboard/emptied), preserves the staged load and
+ * emits no failure receipt. For genuine mid-flight loss before cargo handoff,
+ * releases any active intake so the source salvage stays recoverable and emits
+ * a single private abort receipt to the collecting ship when the load remains
+ * in space.
+ */
+export function destroyHitShipSalvageDrone(
+  ctx: Context,
+  salvageId: string,
+): boolean {
+  const drones = ctx.db.shipSalvageDrone;
+  const job = drones?.salvageId.find(salvageId);
+  if (!job) return false;
+
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const route = ctx.db.salvageIntake?.salvageId.find(salvageId);
+  const floorRoute = ctx.db.salvageIntake?.salvageId.find(`floor:${salvageId}`);
+  const pileBefore = ctx.db.salvageContainer.id.find(salvageId);
+  const returningEmpty = Boolean((job as { returnPath?: string }).returnPath);
+  const alreadyHandedOff =
+    returningEmpty ||
+    isDroneReleasedIntake(route) ||
+    Boolean(floorRoute) ||
+    !pileBefore ||
+    Boolean(pileBefore.shipId);
+
+  drones.salvageId.delete(salvageId);
+
+  if (alreadyHandedOff) return true;
+
+  const sourceName = pileBefore.sourceName;
+  releaseIntake(ctx, salvageId);
+
+  // If releaseIntake safely staged the parcel inside the open cargo bay/door
+  // (`pile.shipId` now set or `floor:<id>` created), cargo was handed off
+  // aboard rather than lost in space — never emit a false failure receipt.
+  const pileAfter = ctx.db.salvageContainer.id.find(salvageId);
+  const finishedInside =
+    Boolean(ctx.db.salvageIntake?.salvageId.find(`floor:${salvageId}`)) ||
+    !pileAfter ||
+    Boolean(pileAfter.shipId);
+  if (finishedInside) return true;
+
+  recordSalvageAbortReceipt(ctx, {
+    shipId: job.shipId,
+    salvageId,
+    method: "drone",
+    sourceName,
+    reason: "Salvage drone destroyed in combat",
+    now,
+  });
+  return true;
+}
+
 /** Each world step: abort broken jobs and unload returned drones. Zero work when empty. */
 export function stepShipSalvageDrones(ctx: Context) {
   const drones = ctx.db.shipSalvageDrone;

@@ -6,6 +6,9 @@ import {
   deliverFreight,
 } from "./salvage-intake";
 import { describe, expect, test } from "vitest";
+import { prefabMountArcs } from "@sidereal/content/ship-prefab";
+import { shipToWorld } from "@sidereal/sim/eva";
+import { mountOrigin } from "@sidereal/sim/ship-defense";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import * as worldModule from "./index";
 import { saveCharacter } from "./character-place";
@@ -17,6 +20,7 @@ import { stepMiningContactCollect } from "./mining";
 import { spawnMiningPiece, stageParcel, layScrap } from "./salvage";
 import { saveShipMotion } from "./ship-place";
 import {
+  destroyHitShipSalvageDrone,
   findHitShipSalvageDrone,
   stepShipSalvageDrones,
 } from "./ship-salvage-drone";
@@ -1139,6 +1143,376 @@ describe("ship salvage drones (#1034)", () => {
         worldModule.ownShipMiningNotice(harness.viewContext(guest.auth)),
       ).toEqual([]);
       db.character.id.update({ ...guestChar, shipId: guestShipId });
+    },
+  );
+
+  test(
+    "combat destruction emits a single private abort receipt for mid-flight loss, keeps salvage recoverable, and never fails after handoff or during empty return (#3174)",
+    { timeout: 60_000 },
+    () => {
+      const worldCtx = createWorldTestContext();
+      const { harness } = worldCtx;
+      const { db } = harness;
+      worldCtx.configureStarterPrefab(FED_BASTION_PIN);
+
+      const alice0 = worldCtx.connectDevPlayer("alice-combat-receipt");
+      const { shipId } = worldCtx.enterPlayer(alice0, "Alice");
+      worldCtx.stepWorldTicks(2);
+      const { session: alice } = worldCtx.upgradeBastionToRepairBay(
+        alice0,
+        shipId,
+        "combat-receipt-bay",
+      );
+      worldCtx.stepWorldTicks(2);
+      seat(harness, shipId, alice);
+
+      for (const crate of [...db.shipCargoContainer.by_ship.filter(shipId)]) {
+        for (const item of [
+          ...db.inventoryItem.by_container.filter(crate.id),
+        ]) {
+          db.inventoryItemMembership.itemId.delete(item.id);
+          db.inventoryItem.id.delete(item.id);
+        }
+        db.shipCargoContainer.id.delete(crate.id);
+        db.inventoryContainerScope.containerId.delete(crate.id);
+        db.inventoryContainer.id.delete(crate.id);
+      }
+      addGridCrate(db, shipId, "crate-combat");
+
+      const bob = worldCtx.connectDevPlayer("bob-combat-shooter");
+      const { shipId: enemyShipId } = worldCtx.enterPlayer(bob, "Bob");
+      worldCtx.stepWorldTicks(2);
+      seat(harness, enemyShipId, bob);
+
+      const alicePose = (source = db) =>
+        source.shipWorldMotion.shipId.find(shipId)!;
+      const bobPose = (source = db) =>
+        source.shipWorldMotion.shipId.find(enemyShipId)!;
+      const runTx = <T>(
+        auth: TestSession["auth"],
+        act: (
+          ctx: Parameters<Parameters<typeof harness.withReducerTx>[1]>[0],
+        ) => T,
+      ): T => {
+        let caught: unknown;
+        try {
+          return harness.withReducerTx(auth, (ctx) => {
+            try {
+              return act(ctx);
+            } catch (err) {
+              caught = err;
+              throw err;
+            }
+          });
+        } catch (err) {
+          throw caught ?? err;
+        }
+      };
+
+      // Park Bob far away first so enemyNearSalvage never blocks Alice's dispatch.
+      runTx(worldCtx.operatorAuth, (ctx) => {
+        const bp0 = bobPose(ctx.db);
+        const ap0 = alicePose(ctx.db);
+        const fx = ap0.x - 5000;
+        const fy = ap0.y;
+        saveShipMotion(ctx.db, {
+          ...bp0,
+          systemId: ap0.systemId,
+          x: fx,
+          y: fy,
+          vx: 0,
+          vy: 0,
+          heading: 0,
+          omega: 0,
+          cellX: BigInt(spatialCell({ ...bp0, x: fx, y: fy }).cellX),
+          cellY: BigInt(spatialCell({ ...bp0, x: fx, y: fy }).cellY),
+        });
+      });
+      worldCtx.stepWorldTicks(2);
+
+      // 1. Real combat weapon shot (`fireShipMountAt`) hits Alice's mid-flight drone:
+      // single private abort receipt to Alice, 0 to attacker Bob, source salvage intact & recoverable!
+      const shotPile = runTx(alice.auth, (ctx) => {
+        const at = alicePose(ctx.db);
+        return spawnMiningPiece(ctx, {
+          rockId: "rock-combat-shot",
+          materialId: "iron-ore",
+          materialName: "Iron Ore",
+          units: 9,
+          grade: 2,
+          systemId: at.systemId,
+          x: at.x + 90,
+          y: at.y,
+          theme: "",
+          ttlMicros: 600_000_000n,
+        })!;
+      });
+      runTx(alice.auth, (ctx) => {
+        worldModule.collectSalvageByDrone(ctx, {
+          shipId,
+          salvageId: shotPile.id,
+        });
+      });
+      const shotJob = db.shipSalvageDrone.salvageId.find(shotPile.id)!;
+      worldCtx.stepShipPowerTicks(
+        1,
+        shotJob.arriveMicros +
+          100_000n -
+          harness.clock.now().microsSinceUnixEpoch,
+      );
+      // Park Bob due south of the pile with Bob's `pd` turret aligned directly on targetX
+      // (aimWorld === 0, clear of Alice's hull 90 m west) and fire real `pd` mount at the drone.
+      const bobBinding = shipPrefabBinding(db, enemyShipId)!;
+      const pdArc = prefabMountArcs(bobBinding.doc, bobBinding.catalog).find(
+        (m) => m.mount === "pd",
+      )!;
+      const pdOrigin = mountOrigin(bobBinding.doc, pdArc);
+      const bp = bobPose();
+      const targetX = shotJob.targetX;
+      const targetY = shotJob.targetY;
+      runTx(worldCtx.operatorAuth, (ctx) => {
+        const nx = targetX - pdOrigin[0];
+        const ny = targetY - 90;
+        saveShipMotion(ctx.db, {
+          ...bp,
+          systemId: shotJob.systemId,
+          x: nx,
+          y: ny,
+          vx: 0,
+          vy: 0,
+          heading: 0,
+          omega: 0,
+          cellX: BigInt(spatialCell({ ...bp, x: nx, y: ny }).cellX),
+          cellY: BigInt(spatialCell({ ...bp, x: nx, y: ny }).cellY),
+        });
+      });
+      worldCtx.stepWorldTicks(2);
+      const bobAt = bobPose();
+      // Compute exact world bearing from Bob's `pd` roof turret to Alice's drone at the pile.
+      const [originX, originY] = shipToWorld(bobAt, pdOrigin);
+      const aimWorld = Math.atan2(targetX - originX, targetY - originY);
+      const localHeading = aimWorld - bobAt.heading;
+      runTx(bob.auth, (ctx) => {
+        worldModule.fireShipMountAt(ctx, {
+          shipId: enemyShipId,
+          mountId: "pd",
+          localHeading,
+          operationId: "combat-shoot-salvage-drone",
+        });
+      });
+
+      // Drone destroyed, source salvage remains intact in space, single private receipt to Alice!
+      expect(db.shipSalvageDrone.salvageId.find(shotPile.id)).toBeNull();
+      expect(db.salvageContainer.id.find(shotPile.id)).toMatchObject({
+        id: shotPile.id,
+        shipId: "",
+      });
+      expect([
+        ...db.inventoryItem.by_container.filter(shotPile.containerId),
+      ]).toHaveLength(1);
+      expect(
+        [...db.inventoryItem.by_container.filter(shotPile.containerId)][0]
+          ?.quantity,
+      ).toBe(9);
+
+      const aliceNotices = worldModule.ownShipMiningNotice(
+        harness.viewContext(alice.auth),
+      );
+      expect(aliceNotices).toHaveLength(1);
+      const combatEnvelope = parseSalvageReceiptEnvelope(
+        aliceNotices[0]!.message,
+      )!;
+      expect(combatEnvelope.entries).toHaveLength(1);
+      expect(combatEnvelope.entries[0]).toMatchObject({
+        shipId,
+        salvageId: shotPile.id,
+        method: "drone",
+        outcome: "failed",
+        reason: "Salvage drone destroyed in combat",
+      });
+      // Attacker Bob sees zero salvage receipts.
+      expect(
+        worldModule.ownShipMiningNotice(harness.viewContext(bob.auth)),
+      ).toEqual([]);
+
+      // Duplicate destroy call is a strict no-op (never emits a second receipt).
+      harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
+        expect(destroyHitShipSalvageDrone(ctx, shotPile.id)).toBe(false);
+      });
+      expect(
+        parseSalvageReceiptEnvelope(
+          db.shipMiningNotice.shipId.find(shipId)?.message,
+        )!.entries,
+      ).toHaveLength(1);
+
+      // Source salvage is still recoverable: move Bob away, send a replacement drone, and verify full transfer.
+      harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
+        saveShipMotion(ctx.db, {
+          ...bobAt,
+          x: bobAt.x - 5000,
+          cellX: BigInt(spatialCell({ ...bobAt, x: bobAt.x - 5000 }).cellX),
+        });
+      });
+      worldCtx.stepWorldTicks(1);
+      harness.withReducerTx(alice.auth, (ctx) => {
+        worldModule.collectSalvageByDrone(ctx, {
+          shipId,
+          salvageId: shotPile.id,
+        });
+      });
+      const recoveryJob = db.shipSalvageDrone.salvageId.find(shotPile.id)!;
+      worldCtx.stepShipPowerTicks(
+        1,
+        recoveryJob.returnMicros -
+          harness.clock.now().microsSinceUnixEpoch +
+          50_000n,
+      );
+      harness.withReducerTx(worldCtx.operatorAuth, stepShipSalvageDrones);
+      worldCtx.stepWorldTicks(1);
+      expect(db.salvageContainer.id.find(shotPile.id)).toBeNull();
+      expect([
+        ...db.inventoryItem.by_container.filter("crate-combat"),
+      ]).toHaveLength(1);
+      expect(
+        [...db.inventoryItem.by_container.filter("crate-combat")][0],
+      ).toMatchObject({
+        definitionId: "iron-ore",
+        quantity: 9,
+        grade: 2,
+      });
+      expect(
+        latestSalvageReceipt(db.shipMiningNotice.shipId.find(shipId)?.message),
+      ).toMatchObject({
+        salvageId: shotPile.id,
+        outcome: "success",
+        title: "Salvage stored",
+      });
+
+      // 2. After cargo handoff (staged `floor:<id>` intake) OR released remote intake (`droneReleased: true`):
+      // destroying the drone deletes ONLY the drone, preserves the staged load intact, and emits NO failure receipt!
+      const stagedPile = harness.withReducerTx(alice.auth, (ctx) => {
+        const at = alicePose(ctx.db);
+        return spawnMiningPiece(ctx, {
+          rockId: "rock-staged-handoff",
+          materialId: "copper-ore",
+          materialName: "Copper Ore",
+          units: 8,
+          grade: 1,
+          systemId: at.systemId,
+          x: at.x + 60,
+          y: at.y,
+          theme: "",
+          ttlMicros: 600_000_000n,
+        })!;
+      });
+      const deckId = db.gameShipAccess.shipId.find(shipId)!.deckId;
+      harness.withReducerTx(alice.auth, (ctx) => {
+        worldModule.collectSalvageByDrone(ctx, {
+          shipId,
+          salvageId: stagedPile.id,
+        });
+      });
+      const nowMicros = harness.clock.now().microsSinceUnixEpoch;
+      const stagedId = harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
+        const id = stageParcel(ctx, stagedPile.id, shipId, deckId, [14, 2]);
+        ctx.db.salvageIntake.insert({
+          salvageId: id,
+          shipId,
+          doorId: "d-cargo-s",
+          characterId: ctx.db.shipSalvageDrone.salvageId.find(stagedPile.id)!
+            .characterId,
+          revision: ctx.db.constructionInstance.id.find(shipId)!.revision,
+          path: JSON.stringify({
+            shipId,
+            mountId: "repair",
+            kind: "drone",
+            doorId: "d-cargo-s",
+            phase: "inside",
+            points: [{ x: 14, y: 2, h: 0, s: 0 }],
+          }),
+          transfer: JSON.stringify({ controllerId: "ctrl", way: [] }),
+          startMicros: nowMicros,
+          endMicros: nowMicros,
+          notice: "",
+        });
+        return id;
+      });
+      const entriesBeforeStagedHit = parseSalvageReceiptEnvelope(
+        db.shipMiningNotice.shipId.find(shipId)?.message,
+      )!.entries.length;
+      harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
+        expect(destroyHitShipSalvageDrone(ctx, stagedPile.id)).toBe(true);
+      });
+      expect(db.shipSalvageDrone.salvageId.find(stagedPile.id)).toBeNull();
+      // Staged floor load and intake row survive untouched!
+      expect(db.salvageIntake.salvageId.find(stagedId)).toBeTruthy();
+      expect(db.salvageContainer.id.find(stagedId)?.shipId).toBe(shipId);
+      // Zero failure receipt emitted!
+      expect(
+        parseSalvageReceiptEnvelope(
+          db.shipMiningNotice.shipId.find(shipId)?.message,
+        )!.entries,
+      ).toHaveLength(entriesBeforeStagedHit);
+
+      // 3. Remote released non-floor load (`transfer.droneReleased: true`, #3219 pattern):
+      // destroying the empty returning drone MUST NOT call `releaseIntake` or emit any failure receipt!
+      const releasedPile = harness.withReducerTx(alice.auth, (ctx) => {
+        const at = alicePose(ctx.db);
+        return spawnMiningPiece(ctx, {
+          rockId: "rock-released-remote",
+          materialId: "water-ice",
+          materialName: "Water ice",
+          units: 5,
+          grade: 1,
+          systemId: at.systemId,
+          x: at.x + 65,
+          y: at.y,
+          theme: "",
+          ttlMicros: 600_000_000n,
+        })!;
+      });
+      harness.withReducerTx(alice.auth, (ctx) => {
+        worldModule.collectSalvageByDrone(ctx, {
+          shipId,
+          salvageId: releasedPile.id,
+        });
+      });
+      const releasedJob = db.shipSalvageDrone.salvageId.find(releasedPile.id)!;
+      db.salvageIntake.insert({
+        salvageId: releasedPile.id,
+        shipId,
+        doorId: "d-cargo-s",
+        characterId: releasedJob.characterId,
+        revision: db.constructionInstance.id.find(shipId)!.revision,
+        path: JSON.stringify({
+          shipId,
+          mountId: releasedJob.mountId,
+          kind: "drone",
+          doorId: "d-cargo-s",
+          phase: "inside",
+          points: [{ x: 14, y: 2, h: 0.45, s: 0 }],
+        }),
+        transfer: JSON.stringify({
+          controllerId: "ctrl",
+          way: [],
+          droneReleased: true,
+          tripCap: 1,
+        }),
+        startMicros: nowMicros,
+        endMicros: nowMicros,
+        notice: "",
+      });
+      harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
+        expect(destroyHitShipSalvageDrone(ctx, releasedPile.id)).toBe(true);
+      });
+      expect(db.shipSalvageDrone.salvageId.find(releasedPile.id)).toBeNull();
+      // Released intake row survives completely intact (NOT dropped by releaseIntake)!
+      expect(db.salvageIntake.salvageId.find(releasedPile.id)).toBeTruthy();
+      expect(
+        parseSalvageReceiptEnvelope(
+          db.shipMiningNotice.shipId.find(shipId)?.message,
+        )!.entries,
+      ).toHaveLength(entriesBeforeStagedHit);
     },
   );
 });
