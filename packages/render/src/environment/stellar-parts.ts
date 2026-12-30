@@ -31,8 +31,8 @@ uniform float planeDepth;
 varying vec3 vRel;
 void main(){
  vRel=mat3(world)*position/radius;
- vec3 from=world[3].xyz+eye*radius,at=(world*vec4(position,1.)).xyz;
- gl_Position=viewProjection*vec4(from+(at-from)*planeDepth,1.);
+ vec3 cameraPosition=world[3].xyz+eye*radius,at=(world*vec4(position,1.)).xyz;
+ gl_Position=viewProjection*vec4(cameraPosition+(at-cameraPosition)*planeDepth,1.);
  // The far end of the view does not cut it off.
  gl_Position.z=min(gl_Position.z,gl_Position.w*.9999);
 }`;
@@ -60,9 +60,9 @@ varying vRel: vec3f;
 @vertex
 fn main(input: VertexInputs) -> FragmentInputs {
   vertexOutputs.vRel = mat3x3f(uniforms.world[0].xyz, uniforms.world[1].xyz, uniforms.world[2].xyz) * vertexInputs.position / uniforms.radius;
-  let from = uniforms.world[3].xyz + uniforms.eye * uniforms.radius;
+  let cameraPosition = uniforms.world[3].xyz + uniforms.eye * uniforms.radius;
   let at = (uniforms.world * vec4f(vertexInputs.position, 1.)).xyz;
-  var place: vec4f = uniforms.viewProjection * vec4f(from + (at - from) * uniforms.planeDepth, 1.);
+  var place: vec4f = uniforms.viewProjection * vec4f(cameraPosition + (at - cameraPosition) * uniforms.planeDepth, 1.);
   place.z = min(place.z, place.w * .9999);
   vertexOutputs.position = place;
 }
