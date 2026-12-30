@@ -15,6 +15,8 @@ export const SCREEN_EFFECTS_UNIFORMS = [
   "look",
   "clock",
   "pixel",
+  "rays",
+  "rayHue",
 ];
 
 ShaderStore.ShadersStore.siderealScreenEffectsFragmentShader = `precision highp float;
@@ -27,6 +29,8 @@ uniform vec4 hue;    // lightning colour, white for faults in the equipment
 uniform vec4 look;   // deep dark, night vision, breath, heartbeat
 uniform vec4 clock;  // seconds, a number that changes a few times a second, movement 0..1, width by height
 uniform vec4 pixel;  // size of one pixel, a number that changes each picture
+uniform vec4 rays;   // radiation, to which side the star is, a number that changes each picture unless calm
+uniform vec4 rayHue; // colour of the star
 
 float hash(vec2 p){
   vec3 q=fract(vec3(p.xyx)*0.1031);
@@ -56,6 +60,24 @@ vec3 crystal(vec2 p){
   float spike=pow(ridge(noise(vec2(turn*3.5+own*30.0,far*0.5+own*9.0))),3.0);
   spike+=0.6*pow(ridge(noise(vec2(turn*9.0+own*50.0,far*0.8))),4.0);
   return vec3(spike,1.0-smoothstep(0.0,0.14,sqrt(b)-far),own);
+}
+/** What hits the sensor: in each cell now and then one track, as long as "reach" of the cell. Every cell has its own
+ * clock, so nothing beats as a whole. Its core and its halo. */
+vec2 tracks(vec2 p,float cells,float life,float chance,float reach,float seed){
+  vec2 q=p*cells,cell=floor(q),f=fract(q)-0.5;
+  float slot=clock.x/life+hash(cell+seed),n=floor(slot),age=fract(slot)*life;
+  if(hash(cell*1.31+n*0.173+seed)>=chance)return vec2(0.0);
+  vec4 own=vec4(hash(cell+n+seed+2.0),hash(cell-n+seed+9.0),hash(cell.yx+n+seed+17.0),hash(cell.yx-n+seed+31.0));
+  float longer=reach*(0.08+0.92*own.y*own.y*own.y),turn=own.x*6.2832;
+  vec2 way=vec2(cos(turn),sin(turn));
+  f-=(own.zw-0.5)*(0.86-2.0*longer);
+  float along=dot(f,way),off=dot(f,vec2(-way.y,way.x));
+  // Not a ruled line: a little bent, and thinner to its end.
+  off+=(own.z-0.5)*(own.w>0.8?1.5:0.12)*(min(along*along,longer*longer)/max(longer,0.02)-longer*0.4);
+  float past=max(0.0,abs(along)-longer);
+  float px=length(vec2(off,past))/(cells*2.0*pixel.y),thin=1.0-0.45*clamp(along/max(longer,0.02)*0.5+0.5,0.0,1.0);
+  float now=exp(-age/0.055)*(0.55+0.45*own.w);
+  return vec2(1.0-smoothstep(0.55*thin,1.75*thin,px),exp(-px*px*0.07)*0.30)*now;
 }
 vec3 at(vec2 uv){return texture2D(textureSampler,clamp(uv,0.001,0.999)).rgb;}
 /** The bright part of a place: lamps, engines, a star. */
@@ -128,6 +150,19 @@ void main(){
     grit=(cloud(vUV/pixel.xy*0.34+floor(t*14.0*moves)*7.3)-0.5)*tear;
   }
   if(air>0.0)uv=0.5+(uv-0.5)*(1.0-0.014*air*breath*moves);
+  float ray=rays.x,roll=0.0,gone=0.0;
+  if(ray>0.0){
+    // Near the star the sensor cannot keep up: rows pull aside in a bar that wanders down the picture, and once in a
+    // while a part of it is lost for a moment.
+    float worse=smoothstep(0.55,0.95,ray)*moves;
+    float bar=(vUV.y-1.25+1.5*fract(t*0.13))/0.075;
+    roll=exp(-bar*bar)*worse;
+    float row=floor(vUV.y/pixel.y/3.0);
+    float slot=floor(t/5.3),into=fract(t/5.3)*5.3-0.4-3.6*hash(vec2(slot,8.0));
+    float lie=(vUV.y-mix(0.12,0.88,hash(vec2(slot,2.0))))/mix(0.05,0.11,hash(vec2(slot,5.0)));
+    gone=smoothstep(0.0,0.05,into)*(1.0-smoothstep(0.13,0.30,into))*(1.0-smoothstep(0.75,1.0,abs(lie)+0.3*(noise(vec2(row*0.21,slot))-0.5)))*worse;
+    uv.x+=((hash(vec2(row,floor(t*9.0)))-0.5)*0.016*roll+(noise(vec2(row*0.11,t*5.0+9.0))-0.5)*0.075*gone)/clock.w;
+  }
 
   // 2. The picture itself.
   vec3 c=at(uv);
@@ -198,6 +233,27 @@ void main(){
     vec3 dust=mix(vec3(1.0),hue.rgb,0.6);
     c=max(vec3(0.0),c*(1.0-0.10*tear+0.30*grit)+dust*(grit*0.05+0.014*tear));
   }
+  if(ray>0.0){
+    vec2 to=rays.yz;
+    float sun=clamp(0.5+0.62*dot(p,to)/max(1.0,clock.w*0.6)+0.10*length(to),0.0,1.0);
+    float bad=ray*ray,l=luma(c);
+    // Colours bleach toward the star and black fogs up in its colour.
+    c=mix(c,vec3(l)*mix(vec3(1.0),rayHue.rgb,0.55)*1.2,ray*(0.08+0.30*sun*sun));
+    vec3 fog=mix(rayHue.rgb,vec3(luma(rayHue.rgb)),0.22);
+    c+=fog*(1.0-l)*(1.0-l)*(0.028*ray+bad*(0.045+0.125*sun*sun));
+    float grain=hash(floor(vUV/(pixel.xy*1.5))+rays.w*17.0+0.5)-0.5;
+    c+=mix(vec3(1.0),rayHue.rgb,0.25)*grain*(0.05*ray+0.09*bad)*(0.45+0.9*sqrt(max(l,0.0)))*(1.0+1.2*roll);
+    c*=1.0-0.20*roll;
+    vec3 snow=mix(vec3(1.0),rayHue.rgb,0.35)*(0.10+0.34*hash(vec2(floor(vUV.x/pixel.x/5.0),floor(vUV.y/pixel.y/2.0))+rays.w*3.1));
+    c=mix(c,snow,gone*0.72);
+    if(moves>0.0){
+      float more=0.55+0.9*sun;
+      vec2 hits=tracks(p,17.0,0.55,(0.004+0.15*bad)*more,0.10,3.0);
+      hits=max(hits,tracks(p+5.3,5.0,0.9,(0.015*ray+0.42*bad)*more,0.40,41.0));
+      hits=max(hits,tracks(p+11.7,1.3,1.7,0.55*smoothstep(0.35,1.0,ray),0.46,73.0));
+      c+=mix(rayHue.rgb,vec3(1.0),0.25)*hits.y+mix(rayHue.rgb,vec3(1.0),0.80)*hits.x*0.95;
+    }
+  }
 
   // 4. The body: what is left of the picture for somebody who is badly off.
   if(hurt>0.0){
@@ -233,6 +289,8 @@ uniform hue: vec4f;
 uniform look: vec4f;
 uniform clock: vec4f;
 uniform pixel: vec4f;
+uniform rays: vec4f;
+uniform rayHue: vec4f;
 fn hash(p: vec2f) -> f32 {
   var q: vec3f = fract(vec3f(p.xyx) * 0.1031);
   q += dot(q, q.yzx + 33.33);
@@ -276,6 +334,28 @@ fn crystal(p: vec2f) -> vec3f {
   var spike: f32 = pow(ridge(noise(vec2f(turn * 3.5 + own * 30.0, far * 0.5 + own * 9.0))), 3.0);
   spike += 0.6 * pow(ridge(noise(vec2f(turn * 9.0 + own * 50.0, far * 0.8))), 4.0);
   return vec3f(spike, 1.0 - smoothstep(0.0, 0.14, sqrt(b) - far), own);
+}
+fn tracks(p: vec2f, cells: f32, life: f32, chance: f32, reach: f32, seed: f32) -> vec2f {
+  let q = p * cells;
+  let cell = floor(q);
+  var f: vec2f = fract(q) - 0.5;
+  let slot = uniforms.clock.x / life + hash(cell + seed);
+  let n = floor(slot);
+  let age = fract(slot) * life;
+  if (hash(cell * 1.31 + n * 0.173 + seed) >= chance) { return vec2f(0.0); }
+  let own = vec4f(hash(cell + n + seed + 2.0), hash(cell - n + seed + 9.0), hash(cell.yx + n + seed + 17.0), hash(cell.yx - n + seed + 31.0));
+  let longer = reach * (0.08 + 0.92 * own.y * own.y * own.y);
+  let turn = own.x * 6.2832;
+  let way = vec2f(cos(turn), sin(turn));
+  f -= (own.zw - 0.5) * (0.86 - 2.0 * longer);
+  let along = dot(f, way);
+  var off: f32 = dot(f, vec2f(-way.y, way.x));
+  off += (own.z - 0.5) * select(0.12, 1.5, own.w > 0.8) * (min(along * along, longer * longer) / max(longer, 0.02) - longer * 0.4);
+  let past = max(0.0, abs(along) - longer);
+  let px = length(vec2f(off, past)) / (cells * 2.0 * uniforms.pixel.y);
+  let thin = 1.0 - 0.45 * clamp(along / max(longer, 0.02) * 0.5 + 0.5, 0.0, 1.0);
+  let now = exp(-age / 0.055) * (0.55 + 0.45 * own.w);
+  return vec2f(1.0 - smoothstep(0.55 * thin, 1.75 * thin, px), exp(-px * px * 0.07) * 0.30) * now;
 }
 fn at(uv: vec2f) -> vec3f {
   return textureSample(textureSampler, textureSamplerSampler, clamp(uv, vec2f(0.001), vec2f(0.999))).rgb;
@@ -357,6 +437,20 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     grit = (cloud(fragmentInputs.vUV / uniforms.pixel.xy * 0.34 + floor(t * 14.0 * moves) * 7.3) - 0.5) * tear;
   }
   if (air > 0.0) { uv = 0.5 + (uv - 0.5) * (1.0 - 0.014 * air * breath * moves); }
+  let ray = uniforms.rays.x;
+  var roll: f32 = 0.0;
+  var gone: f32 = 0.0;
+  if (ray > 0.0) {
+    let worse = smoothstep(0.55, 0.95, ray) * moves;
+    let bar = (fragmentInputs.vUV.y - 1.25 + 1.5 * fract(t * 0.13)) / 0.075;
+    roll = exp(-bar * bar) * worse;
+    let row = floor(fragmentInputs.vUV.y / uniforms.pixel.y / 3.0);
+    let slot = floor(t / 5.3);
+    let into = fract(t / 5.3) * 5.3 - 0.4 - 3.6 * hash(vec2f(slot, 8.0));
+    let lie = (fragmentInputs.vUV.y - mix(0.12, 0.88, hash(vec2f(slot, 2.0)))) / mix(0.05, 0.11, hash(vec2f(slot, 5.0)));
+    gone = smoothstep(0.0, 0.05, into) * (1.0 - smoothstep(0.13, 0.30, into)) * (1.0 - smoothstep(0.75, 1.0, abs(lie) + 0.3 * (noise(vec2f(row * 0.21, slot)) - 0.5))) * worse;
+    uv.x += ((hash(vec2f(row, floor(t * 9.0))) - 0.5) * 0.016 * roll + (noise(vec2f(row * 0.11, t * 5.0 + 9.0)) - 0.5) * 0.075 * gone) / uniforms.clock.w;
+  }
   var c: vec3f = at(uv);
   if (uniforms.place.x + uniforms.storm.z > 0.0) {
     let apart = tear * 0.0042 * moves;
@@ -413,6 +507,28 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   if (shock > 0.0) {
     let dust = mix(vec3f(1.0), uniforms.hue.rgb, 0.6);
     c = max(vec3f(0.0), c * (1.0 - 0.10 * tear + 0.30 * grit) + dust * (grit * 0.05 + 0.014 * tear));
+  }
+  if (ray > 0.0) {
+    let to = uniforms.rays.yz;
+    let sun = clamp(0.5 + 0.62 * dot(p, to) / max(1.0, uniforms.clock.w * 0.6) + 0.10 * length(to), 0.0, 1.0);
+    let bad = ray * ray;
+    let l = luma(c);
+    let hue = uniforms.rayHue.rgb;
+    c = mix(c, vec3f(l) * mix(vec3f(1.0), hue, 0.55) * 1.2, ray * (0.08 + 0.30 * sun * sun));
+    let fog = mix(hue, vec3f(luma(hue)), 0.22);
+    c += fog * (1.0 - l) * (1.0 - l) * (0.028 * ray + bad * (0.045 + 0.125 * sun * sun));
+    let grain = hash(floor(fragmentInputs.vUV / (uniforms.pixel.xy * 1.5)) + uniforms.rays.w * 17.0 + 0.5) - 0.5;
+    c += mix(vec3f(1.0), hue, 0.25) * grain * (0.05 * ray + 0.09 * bad) * (0.45 + 0.9 * sqrt(max(l, 0.0))) * (1.0 + 1.2 * roll);
+    c *= 1.0 - 0.20 * roll;
+    let snow = mix(vec3f(1.0), hue, 0.35) * (0.10 + 0.34 * hash(vec2f(floor(fragmentInputs.vUV.x / uniforms.pixel.x / 5.0), floor(fragmentInputs.vUV.y / uniforms.pixel.y / 2.0)) + uniforms.rays.w * 3.1));
+    c = mix(c, snow, gone * 0.72);
+    if (moves > 0.0) {
+      let more = 0.55 + 0.9 * sun;
+      var hits: vec2f = tracks(p, 17.0, 0.55, (0.004 + 0.15 * bad) * more, 0.10, 3.0);
+      hits = max(hits, tracks(p + 5.3, 5.0, 0.9, (0.015 * ray + 0.42 * bad) * more, 0.40, 41.0));
+      hits = max(hits, tracks(p + 11.7, 1.3, 1.7, 0.55 * smoothstep(0.35, 1.0, ray), 0.46, 73.0));
+      c += mix(hue, vec3f(1.0), 0.25) * hits.y + mix(hue, vec3f(1.0), 0.80) * hits.x * 0.95;
+    }
   }
   if (hurt > 0.0) {
     let edge = smoothstep(0.52, 1.15, r) * (0.72 + 0.28 * beat);
