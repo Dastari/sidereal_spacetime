@@ -9,7 +9,7 @@ import {
   type MarqueePoint,
 } from "./kit/overlays/marquee";
 import { contains, grid, overlaps, type Rect } from "./layout";
-import { palette, type CanvasUI } from "./toolkit";
+import type { CanvasUI } from "./toolkit";
 
 type Mode = "tractor" | "drone" | "attack" | "select";
 export interface PickupControls {
@@ -137,7 +137,10 @@ export function createPickupControls(
       touch = !!ui.phone || controls.device === "touch";
     const selected = !!count && !p.running;
     const expanded = choosing || selected || armed || p.message || p.running;
-    const w = Math.min(ui.width - 16, expanded ? 386 : touch ? 110 : 320),
+    // Mouse users drag directly. No idle panel or hit region over contacts.
+    const chooser = touch || controls.device === "gamepad";
+    if (!expanded && !chooser) return;
+    const w = Math.min(ui.width - 16, expanded ? 386 : touch ? 110 : 92),
       h = touch ? 42 : 30;
     const x = (ui.width - w) / 2;
     // Keep the touch controls clear of the pickups just marked. Anchor to
@@ -248,61 +251,38 @@ export function createPickupControls(
       });
       drawButton(ui, "box-cancel", "Clear", c!, dismiss, { fontSize: 14 });
     } else {
-      if (p.message || p.running) {
+      const showStatus = !!p.message || p.running;
+      if (showStatus) {
         line(p.message || count + " queued");
         y += 21;
       }
-      const wide = !!p.message || p.running;
-      const button = {
-        x: wide ? x + w / 2 - 102 : x,
-        y,
-        w: touch ? 108 : 92,
-        h,
-      };
-      drawButton(
-        ui,
-        "pickup-box",
-        "Box select",
-        button,
-        () => {
-          choosing = true;
-        },
-        { fontSize: 14 },
-      );
-      if (wide)
+      const boxWidth = touch ? 108 : 92;
+      const cancelWidth = 106;
+      const width =
+        (chooser ? boxWidth : 0) +
+        (showStatus ? cancelWidth : 0) +
+        (chooser && showStatus ? 6 : 0);
+      const left = (ui.width - width) / 2;
+      if (chooser)
+        drawButton(
+          ui,
+          "pickup-box",
+          "Box select",
+          { x: left, y, w: boxWidth, h },
+          () => {
+            choosing = true;
+          },
+          { fontSize: 14 },
+        );
+      if (showStatus)
         drawButton(
           ui,
           "box-cancel",
           p.running ? "Stop queue" : "Dismiss",
-          { ...button, x: button.x + button.w + 6, w: 106 },
+          { x: left + width - cancelWidth, y, w: cancelWidth, h },
           dismiss,
           { fontSize: 14 },
         );
-      else if (!touch)
-        onPicture(ui, { x: x + 98, y, w: w - 98, h }, () => {
-          const key = (id: "tractor-pickup" | "drone-pickup") =>
-            controls.hints(id).length ? controls.word(id) + " " : "";
-          ui.text(
-            key("tractor-pickup") +
-              "Tractor · " +
-              key("drone-pickup") +
-              "Salvage",
-            x + 100,
-            y,
-            13,
-            palette.text,
-            w - 100,
-          );
-          ui.text(
-            "Drag  Shift tractor · Alt drones" +
-              (actions().attackBox ? " · Ctrl attack" : ""),
-            x + 100,
-            y + 15,
-            11,
-            palette.muted,
-            w - 100,
-          );
-        });
     }
   };
   return {

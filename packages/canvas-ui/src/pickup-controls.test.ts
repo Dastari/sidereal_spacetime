@@ -114,10 +114,14 @@ it("leaves ordinary, secondary, mixed and UI gestures alone and cancels on loss"
   ]) {
     expect(event("pointerdown", 100, 200, options)).not.toHaveBeenCalled();
   }
-  const r = f.find("pickup-box").rect;
+  pickups.running = true;
+  f.paint();
+  const r = f.find("box-cancel").rect;
   expect(
     event("pointerdown", r.x + 3, r.y + 3, { shiftKey: true }),
   ).not.toHaveBeenCalled();
+  pickups.running = false;
+  f.paint();
   event("pointerdown", 100, 200, { shiftKey: true });
   event("pointercancel", 220, 320);
   event("pointerdown", 100, 200, { shiftKey: true });
@@ -140,4 +144,40 @@ it("arms a one-drag touch preview without ordering a rock or a pile", () => {
   ]);
   expect(event("pointerdown", 100, 200)).not.toHaveBeenCalled();
   expect(pickups.order).not.toHaveBeenCalled();
+});
+
+it("frees the old desktop prompt for box drags without hiding queue actions", () => {
+  const { f, event, pickups } = setup();
+  expect(f.ui.hits).toHaveLength(0);
+  expect(f.ui.panels).toHaveLength(0);
+  expect(
+    event("pointerdown", 332, 64, { shiftKey: true }),
+  ).toHaveBeenCalledOnce();
+  event("pointerup", 100, 300);
+  expect(pickups.order).toHaveBeenCalledOnce();
+  pickups.running = true;
+  f.paint();
+  expect(f.has("pickup-box")).toBe(false);
+  expect(f.find("box-cancel").label).toBe("Stop queue");
+  f.click("box-cancel");
+  expect(pickups.cancel).toHaveBeenCalledOnce();
+  pickups.running = false;
+  pickups.message = "Queue stopped";
+  f.paint();
+  expect(f.find("box-cancel").label).toBe("Dismiss");
+  pickups.message = "";
+  pickups.selected.add("salvage:ore");
+  f.paint();
+  expect(f.has("pickup-tractor")).toBe(true);
+  expect(f.has("pickup-drone")).toBe(true);
+});
+
+it("shows the chooser for a controller and removes it again for the mouse", () => {
+  const { f, controls } = setup();
+  controls.use("gamepad");
+  f.paint();
+  expect(f.has("pickup-box")).toBe(true);
+  controls.use("keyboard");
+  f.paint();
+  expect(f.has("pickup-box")).toBe(false);
 });
