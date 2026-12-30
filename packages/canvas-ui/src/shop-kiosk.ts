@@ -43,7 +43,8 @@ export function createKioskWindow(read: () => ShopView, actions: ShopActions) {
         ui.invalidate();
       },
       {
-        variant: "secondary",
+        part: "row",
+        shape: "square",
         selected,
         grid,
         description: `${d.name}, ${creditText(good.price)}${note ? ", " + note : ""}`,
@@ -189,6 +190,7 @@ export function createKioskWindow(read: () => ShopView, actions: ShopActions) {
         [
           {
             id: "kiosk",
+            look: "place",
             title: ui.phone ? view.name : "Shop",
             icon: iconPainter(view.icon),
             rect,
