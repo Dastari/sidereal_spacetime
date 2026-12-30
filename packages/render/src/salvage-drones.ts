@@ -75,14 +75,16 @@ export function pickupPose(drone: SalvageDroneSceneState, now: bigint) {
     // the hull and settle to gather height only at the far end of the trip.
     const { bay, cruise } = drone.launch;
     const span = Number(drone.arriveMicros - drone.startMicros);
-    const t = span > 0 ? Number(now - drone.startMicros) / span : 1;
+    const elapsed = Number(now - drone.startMicros);
+    const t = span > 0 ? elapsed / span : 1;
+    const lift = Math.min(400_000, span / 6);
     const smooth = (v: number) => {
       const k = Math.max(0, Math.min(1, v));
       return k * k * (3 - 2 * k);
     };
     pose.z =
       bay +
-      (cruise - bay) * smooth(t * 6) -
+      (cruise - bay) * smooth(lift > 0 ? elapsed / lift : 1) -
       (cruise - 1.2) * smooth((t - 0.8) * 5);
   }
   return pose;

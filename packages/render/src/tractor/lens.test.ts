@@ -184,3 +184,52 @@ it("aims once per fitted head and keeps every load on its own path when the firs
     engine.dispose();
   }
 });
+
+it("keeps both Albatross SM projectors on their own glass through a turn", () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine);
+    scene.useRightHandedSystem = true;
+    const root = new TransformNode("ship", scene);
+    const doc = prefabById("fed.l.albatross-plan")!;
+    const catalog = defaultPrefabComponentCatalog();
+    const fx = createMountEffects(scene);
+    const tractor = createTractor(scene, () => {});
+    const loads = doc.mounts
+      .filter((m) => m.component === "tractor-projector.sm")
+      .map((m, i) => ({
+        id: "cargo-" + i,
+        mountId: m.id,
+        shipId: "ship",
+        phase: "approach" as const,
+        points: [],
+        startedMs: 0,
+        direct: { x: i ? -18 : 18, y: 20, seconds: 1 },
+      }));
+    const camera = { x: 0, y: 0 };
+    for (const ms of [0, 1000]) {
+      root.rotation.y = ms / 800;
+      tractor.begin({ loads, heads: [] }, () => root, camera, ms, 0.05);
+      fx.update([], "ship", () => ({ root, doc, catalog }), ms, true, ms, {
+        ...camera,
+        tools: tractor.tools,
+      });
+      tractor.afterAim(camera);
+    }
+    expect(tractor.tools).toHaveLength(2);
+    const [a, b] = tractor.tools;
+    expect(Vector3.Distance(a!.muzzle!, b!.muzzle!)).toBeGreaterThan(16);
+    for (const load of loads) {
+      const lens = tractor.tools.find(
+        (t) => t.mountId === load.mountId,
+      )!.muzzle!;
+      const pile = tractor.lifted(load.id)!;
+      expect(pile.x).toBeCloseTo(lens.x);
+      expect(pile.y).toBeCloseTo(-lens.z);
+      expect(pile.h).toBeCloseTo(lens.y);
+    }
+    tractor.dispose();
+  } finally {
+    engine.dispose();
+  }
+});

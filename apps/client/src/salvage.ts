@@ -12,6 +12,7 @@ import type {
 } from "@sidereal/render";
 import {
   hullSurfaceAt,
+  type P2,
   type ShipPose,
   shipToWorld,
   worldToShip,
@@ -526,16 +527,29 @@ export function salvageDronesForScene(
         ? own
         : motions.find((m) => m.shipId === row.shipId);
     const load = db.visibleSalvageContainers.id.find(row.salvageId);
-    const bay: (SalvageDroneBay & { bayH?: number }) | undefined =
+    const route = droneRoute(row, load ?? undefined);
+    const models = ship && !route ? shipModels(db, row.shipId) : undefined;
+    const eva = models?.eva;
+    const roof = eva && Math.max(0, ...eva.hull.map((part) => part.roofM));
+    const bays =
       row.shipId === own?.id
-        ? ownBays.find((b) => b.mountId === row.mountId)
-        : undefined;
-    const localBay = bay?.at;
+        ? ownBays
+        : models?.plan && salvageDroneBays(models.plan.doc);
+    // The optional #3031 fit data is already rotated into ship coordinates.
+    // Keep the shared fit centre intact for all non-flight uses.
+    const bay:
+      | (SalvageDroneBay & {
+          anchorZM?: number;
+          bayH?: number;
+          liftOffsets?: readonly P2[];
+        })
+      | undefined = bays?.find((b) => b.mountId === row.mountId);
+    const lifts = bay?.liftOffsets;
+    const offset = lifts?.length ? lifts[row.slot % lifts.length] : undefined;
+    const localBay: P2 | undefined =
+      bay && offset ? [bay.at[0] + offset[0], bay.at[1] + offset[1]] : bay?.at;
     const [bayX, bayY] =
       ship && localBay ? shipToWorld(ship, localBay) : [row.fromX, row.fromY];
-    const route = droneRoute(row, load ?? undefined);
-    const eva = ship && !route ? shipModels(db, row.shipId)?.eva : undefined;
-    const roof = eva && Math.max(0, ...eva.hull.map((part) => part.roofM));
     const bayRoof = eva && localBay ? hullSurfaceAt(eva, localBay) : undefined;
     // The fitted seat is published by the #3031 simulation helper.
     const bayH = bay?.bayH ?? Math.max(1.8, (bayRoof ?? roof ?? 0) + 1.1);
@@ -560,7 +574,12 @@ export function salvageDronesForScene(
           ? undefined
           : {
               bay: bayH,
-              cruise: Math.max(2.4, roof + 2.5, bayH + 0.8),
+              cruise: Math.max(
+                2.4,
+                roof + 2.5,
+                (bay?.anchorZM ?? bayRoof ?? roof) + 3,
+                bayH + 1,
+              ),
             },
     };
   });

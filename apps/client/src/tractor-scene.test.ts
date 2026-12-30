@@ -203,3 +203,38 @@ test("of several loads that wait, the one that needs somebody speaks", () => {
     says("Waiting for the previous load.", "Seal suits or leave the hold."),
   ).toMatchObject({ title: "Seal suits or leave the hold", tone: "warning" });
 });
+
+test("the fitted bay follows its assigned opening as the ship turns", () => {
+  const bay = {
+    mountId: "drones",
+    at: [0, -8] as [number, number],
+    slots: 4,
+    rangeM: 3500,
+    loadItems: 1,
+    anchorZM: 2.9375,
+    bayH: 4.4875,
+    liftOffsets: [
+      [0, -0.8],
+      [0, 0.8],
+    ] as [number, number][],
+  };
+  for (let slot = 0; slot < 4; slot++) {
+    const flight = {
+      salvageId: "wreck",
+      shipId: own.id,
+      mountId: bay.mountId,
+      slot,
+    };
+    const [drone] = salvageDronesForScene(
+      db([], { visibleShipSalvageDrones: [flight] }),
+      own,
+      [bay],
+    );
+    const [x, y] = worldToShip(own, [drone!.bayX, drone!.bayY]);
+    expect(x).toBeCloseTo(0);
+    expect(y).toBeCloseTo(slot % 2 ? -7.2 : -8.8);
+    expect(drone!.launch?.bay).toBe(bay.bayH);
+    expect(drone!.launch!.cruise).toBeGreaterThanOrEqual(bay.anchorZM + 3);
+  }
+  expect(bay.at).toEqual([0, -8]);
+});
