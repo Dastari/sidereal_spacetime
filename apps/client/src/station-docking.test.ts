@@ -745,6 +745,67 @@ it("logs only a real outbound request and the station's refusal, keeping transie
   commands.dispose();
 });
 
+it("retries requestBerth and leaveBerth on transient server-behind power with the same operationId, never on offline computer (#3246)", async () => {
+  const record = vi.fn();
+  const db = world({});
+  const requestStationBerth = vi
+    .fn()
+    .mockRejectedValueOnce(
+      new Error(
+        "Ship power state is stale; wait for the next server power tick",
+      ),
+    )
+    .mockRejectedValueOnce(
+      new Error(
+        "Steering command arrived too late; send the current controls again",
+      ),
+    )
+    .mockResolvedValueOnce(undefined);
+  const leaveStationBerth = vi
+    .fn()
+    .mockRejectedValueOnce(
+      new Error(
+        "Ship power state is stale; wait for the next server power tick",
+      ),
+    )
+    .mockResolvedValueOnce(undefined);
+  const c = {
+    db,
+    isActive: true,
+    reducers: { requestStationBerth, leaveStationBerth },
+  } as unknown as DbConnection;
+  const commands = createDockingCommands(() => c, vi.fn(), record);
+
+  commands.requestBerth("P1");
+  await vi.advanceTimersByTimeAsync(500);
+  expect(requestStationBerth).toHaveBeenCalledTimes(3);
+  const opIds = requestStationBerth.mock.calls.map(([arg]) => arg.operationId);
+  expect(new Set(opIds).size).toBe(1);
+  expect(commands.request.error).toBe("");
+  expect(record).toHaveBeenCalledTimes(1);
+
+  commands.leaveBerth();
+  await vi.advanceTimersByTimeAsync(300);
+  expect(leaveStationBerth).toHaveBeenCalledTimes(2);
+  expect(leaveStationBerth.mock.calls[0]![0].operationId).toBe(
+    leaveStationBerth.mock.calls[1]![0].operationId,
+  );
+  expect(commands.request.error).toBe("");
+
+  // Genuine offline computer refusal is surfaced immediately without retry.
+  requestStationBerth.mockReset();
+  requestStationBerth.mockRejectedValueOnce(
+    new Error("Docking requires a working ship computer"),
+  );
+  commands.requestBerth("P1");
+  await vi.advanceTimersByTimeAsync(500);
+  expect(requestStationBerth).toHaveBeenCalledTimes(1);
+  expect(commands.request.error).toBe(
+    "Docking requires a working ship computer",
+  );
+  commands.dispose();
+});
+
 it("mirrors queue and allocation on the current ship only, without replaying snapshots, readouts or completion", () => {
   const row = {
     ...claim,

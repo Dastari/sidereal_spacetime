@@ -3,6 +3,7 @@
  * the pilot's docking panel. Everything comes from accepted rows and the station plan; nothing here decides.
  */
 import { playerWords } from "./error-note";
+import { enterOnFreshPower } from "./pilot-power";
 import { shipPlan } from "./grid-storage";
 import { brokenEquipment } from "./station-ways";
 import { landsOnPads } from "@sidereal/content/landing-pads";
@@ -1037,12 +1038,39 @@ export function createDockingCommands(
             name: "You",
             body: `${name}, requesting docking${target}.`,
           });
+          const operationId = createOperationId();
+          const shipPowerOk = () => {
+            if (
+              c !== connection() ||
+              !c.isActive ||
+              activeCharacter(c.db)?.id !== near.actor.id
+            )
+              return false;
+            const table = (
+              c.db as {
+                ownShipPower?: {
+                  shipId?: {
+                    find?: (
+                      id: string,
+                    ) => { corePowered?: boolean } | undefined;
+                  };
+                };
+              }
+            ).ownShipPower;
+            return table?.shipId?.find
+              ? !!table.shipId.find(near.shipId)?.corePowered
+              : true;
+          };
           try {
-            await c.reducers.requestStationBerth({
-              stationId,
-              berthId,
-              operationId: createOperationId(),
-            });
+            await enterOnFreshPower(
+              () =>
+                c.reducers.requestStationBerth({
+                  stationId,
+                  berthId,
+                  operationId,
+                }),
+              shipPowerOk,
+            );
           } catch (error) {
             const body = dockingReply(error);
             if (
@@ -1060,9 +1088,37 @@ export function createDockingCommands(
         c.reducers.cancelStationBerth({ operationId: createOperationId() }),
       ),
     leaveBerth: () =>
-      void send((c) =>
-        c.reducers.leaveStationBerth({ operationId: createOperationId() }),
-      ),
+      void send((c) => {
+        const actor = activeCharacter(c.db);
+        const shipId = actor?.shipId;
+        const operationId = createOperationId();
+        return enterOnFreshPower(
+          () => c.reducers.leaveStationBerth({ operationId }),
+          () => {
+            if (
+              c !== connection() ||
+              !c.isActive ||
+              (actor && activeCharacter(c.db)?.id !== actor.id)
+            )
+              return false;
+            if (!shipId) return true;
+            const table = (
+              c.db as {
+                ownShipPower?: {
+                  shipId?: {
+                    find?: (
+                      id: string,
+                    ) => { corePowered?: boolean } | undefined;
+                  };
+                };
+              }
+            ).ownShipPower;
+            return table?.shipId?.find
+              ? !!table.shipId.find(shipId)?.corePowered
+              : true;
+          },
+        );
+      }),
     moveCargo: (load: boolean) =>
       void send(async (c) => {
         const near = around(c.db),

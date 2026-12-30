@@ -12,9 +12,15 @@ import {
   createWorldTestContext,
   type TestSession,
 } from "./module-test-harness";
-import { STALE_SHIP_POWER_ERROR } from "./pilot-intent-guard";
-import { FED_WREN_PIN } from "./prefab-ship-pins";
+import {
+  LATE_COMMAND_ERROR,
+  STALE_SHIP_POWER_ERROR,
+} from "./pilot-intent-guard";
+import { FED_WREN_PIN, FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { shipPrefabBinding } from "./ship-logic";
+import { wakeShipPower } from "./ship-rest";
+import { moorShip } from "./station-docking";
+import { Timestamp } from "spacetimedb";
 
 test("all pilot() helm commands report stale power instead of lost pilot control when a world step is late (#783)", () => {
   const w = createWorldTestContext({ rngSeed: 78_301 });
@@ -251,4 +257,270 @@ test("all pilot() helm commands report stale power instead of lost pilot control
       }),
     ),
   ).toBe("Current pilot control required");
+}, 120_000);
+
+test("station docking and departure distinguish server-behind power from offline computers (#3246)", () => {
+  const w = createWorldTestContext({ rngSeed: 32_461 });
+  w.configureStarterPrefab(FED_WREN_PLAN_PIN);
+  const session = w.connectDevPlayer("dock-stale-pilot");
+  const me = w.enterPlayer(session, "DockPilot");
+  const { shipId, characterId } = me;
+  const db = w.harness.db as any;
+
+  const call = (
+    auth: TestSession["auth"],
+    act: (ctx: any) => void,
+    atMicros?: bigint,
+  ) => {
+    let refusal = "";
+    try {
+      w.harness.withReducerTx(auth, (ctx) => {
+        const callCtx =
+          atMicros === undefined
+            ? ctx
+            : new Proxy(ctx, {
+                get(target, key) {
+                  if (key === "timestamp") return new Timestamp(atMicros);
+                  const value = Reflect.get(target, key, target);
+                  return typeof value === "function"
+                    ? value.bind(target)
+                    : value;
+                },
+              });
+        try {
+          act(callCtx);
+        } catch (error) {
+          refusal = (error as Error).message;
+          throw error;
+        }
+      });
+    } catch (error) {
+      return refusal || String(error);
+    }
+    return "";
+  };
+
+  expect(
+    call(session.auth, (ctx) => worldModule.claimInputControl(ctx, {})),
+  ).toBe("");
+  w.stepWorldTicks(2);
+
+  // Place Keystone beside the ship and seat the pilot on fresh power.
+  const motion = db.shipWorldMotion.shipId.find(shipId)!;
+  expect(
+    call(w.operatorAuth, (ctx) =>
+      worldModule.operatorPlaceStation(ctx, {
+        operationId: "place-keystone-3246",
+        stationId: "keystone-3246",
+        planId: "keystone",
+        planRevision: 3,
+        systemId: motion.systemId,
+        name: "Keystone",
+        factionId: "federation",
+        x: motion.x + 120,
+        y: motion.y,
+        heading: 0,
+        stage: "public",
+      }),
+    ),
+  ).toBe("");
+
+  const { doc, catalog } = shipPrefabBinding(db, shipId)!;
+  const [localX, localY] = prefabPilotPose(
+    prefabFlightModel(doc, catalog).station!,
+  ).approach;
+  expect(
+    call(w.operatorAuth, (ctx) =>
+      ctx.db.character.id.update({
+        ...ctx.db.character.id.find(characterId)!,
+        localX,
+        localY,
+      }),
+    ),
+  ).toBe("");
+  w.stepWorldTicks(2);
+
+  const [seat] = (
+    worldModule.ownAuthoredFlights as unknown as (ctx: object) => any[]
+  )(w.harness.viewContext(session.auth));
+  expect(
+    call(session.auth, (ctx) =>
+      worldModule.enterAuthoredPilot(ctx, {
+        stationId: seat.stationId,
+        expectedStationRevision: seat.stationRevision,
+        operationId: "seat-enter-3246",
+      }),
+    ),
+  ).toBe("");
+  w.stepWorldTicks(2);
+
+  const requestBerth = (op: string, atMicros?: bigint) =>
+    call(
+      session.auth,
+      (ctx) =>
+        worldModule.requestStationBerth(ctx, {
+          stationId: "keystone-3246",
+          berthId: "P1",
+          operationId: op,
+        }),
+      atMicros,
+    );
+
+  // 1. World step lags >100 ms: still refused, classified as transient stale power.
+  w.advanceMicros(120_000n);
+  expect(requestBerth("stale-berth-1")).toBe(STALE_SHIP_POWER_ERROR);
+  expect(db.stationBerthClaim.shipId.find(shipId)).toBeFalsy();
+
+  // 2. Command enqueued >300 ms before the last committed world step: classified as late-command.
+  w.stepWorldTicks(1);
+  const lastStep = db.shipPowerClock.id.find(0)!.solvedMicros;
+  expect(requestBerth("late-berth-1", lastStep - 350_000n)).toBe(
+    LATE_COMMAND_ERROR,
+  );
+  expect(db.stationBerthClaim.shipId.find(shipId)).toBeFalsy();
+
+  // 3. Genuine offline/invalid states must STILL return "Docking requires a working ship computer".
+  const coreMountId = doc.mounts.find((m) =>
+    m.component.startsWith("computer-core."),
+  )!.id;
+  const disruptKey = `${shipId}|${coreMountId}`;
+  expect(
+    call(w.operatorAuth, (ctx) => {
+      ctx.db.shipDisruption.insert({
+        key: disruptKey,
+        shipId,
+        mountId: coreMountId,
+        untilMicros: ctx.timestamp.microsSinceUnixEpoch + 10_000_000n,
+      });
+      wakeShipPower(ctx.db, shipId);
+    }),
+  ).toBe("");
+  w.stepWorldTicks(1);
+  w.advanceMicros(120_000n);
+  expect(requestBerth("emp-berth-1")).toBe(
+    "Docking requires a working ship computer",
+  );
+  expect(
+    call(w.operatorAuth, (ctx) => {
+      ctx.db.shipDisruption.key.delete(disruptKey);
+      wakeShipPower(ctx.db, shipId);
+    }),
+  ).toBe("");
+  w.stepWorldTicks(1);
+
+  // Dirty systems (recalculating) must still return offline computer, never stale power.
+  expect(
+    call(w.operatorAuth, (ctx) =>
+      ctx.db.shipSystemsDirty.insert({
+        shipId,
+        reason: "refit",
+        revision: ctx.timestamp.microsSinceUnixEpoch,
+      }),
+    ),
+  ).toBe("");
+  w.advanceMicros(120_000n);
+  expect(requestBerth("dirty-berth-1")).toBe(
+    "Docking requires a working ship computer",
+  );
+  expect(
+    call(w.operatorAuth, (ctx) =>
+      ctx.db.shipSystemsDirty.shipId.delete(shipId),
+    ),
+  ).toBe("");
+  w.stepWorldTicks(1);
+
+  // Inactive flight binding must still return offline computer even when power is stale.
+  const priorBinding = db.constructionFlightBinding.shipId.find(shipId)!;
+  expect(
+    call(w.operatorAuth, (ctx) =>
+      ctx.db.constructionFlightBinding.shipId.update({
+        ...priorBinding,
+        lifecycle: "revoked",
+      }),
+    ),
+  ).toBe("");
+  w.advanceMicros(120_000n);
+  expect(requestBerth("inactive-berth-1")).toBe(
+    "Docking requires a working ship computer",
+  );
+  expect(
+    call(w.operatorAuth, (ctx) =>
+      ctx.db.constructionFlightBinding.shipId.update(priorBinding),
+    ),
+  ).toBe("");
+  w.stepWorldTicks(1);
+
+  // Fresh power succeeds.
+  expect(requestBerth("fresh-berth-1")).toBe("");
+  expect(db.stationBerthClaim.shipId.find(shipId)?.phase).toBe("assigned");
+
+  // 4. Moor at the berth and test leaveStationBerth under stale, late-command, and offline computer.
+  expect(
+    call(w.operatorAuth, (ctx) => {
+      const host = ctx.db.stationPlanHost.stationId.find("keystone-3246")!;
+      expect(moorShip(ctx, host, shipId, characterId)).toBeTruthy();
+    }),
+  ).toBe("");
+  w.stepWorldTicks(1);
+
+  const leaveBerth = (op: string, atMicros?: bigint) =>
+    call(
+      session.auth,
+      (ctx) => worldModule.leaveStationBerth(ctx, { operationId: op }),
+      atMicros,
+    );
+
+  w.advanceMicros(120_000n);
+  expect(leaveBerth("stale-leave-1")).toBe(STALE_SHIP_POWER_ERROR);
+  expect(db.stationBerthClaim.shipId.find(shipId)?.phase).toBe("docked");
+
+  w.stepWorldTicks(1);
+  const leaveLastStep = db.shipPowerClock.id.find(0)!.solvedMicros;
+  expect(leaveBerth("late-leave-1", leaveLastStep - 350_000n)).toBe(
+    LATE_COMMAND_ERROR,
+  );
+  expect(db.stationBerthClaim.shipId.find(shipId)?.phase).toBe("docked");
+
+  // EMP-disrupted core still refuses departure with the genuine offline computer message.
+  expect(
+    call(w.operatorAuth, (ctx) => {
+      ctx.db.shipDisruption.insert({
+        key: disruptKey,
+        shipId,
+        mountId: coreMountId,
+        untilMicros: ctx.timestamp.microsSinceUnixEpoch + 10_000_000n,
+      });
+      wakeShipPower(ctx.db, shipId);
+    }),
+  ).toBe("");
+  w.stepWorldTicks(1);
+  w.advanceMicros(120_000n);
+  expect(leaveBerth("emp-leave-1")).toBe(
+    "Departure requires a working ship computer",
+  );
+  expect(
+    call(w.operatorAuth, (ctx) => {
+      ctx.db.shipDisruption.key.delete(disruptKey);
+      wakeShipPower(ctx.db, shipId);
+    }),
+  ).toBe("");
+  w.stepWorldTicks(1);
+
+  // Lost input lease outranks stale power (never classified as transient stale power).
+  const savedLease = db.inputControl.characterId.find(characterId)!;
+  expect(
+    call(w.operatorAuth, (ctx) =>
+      ctx.db.inputControl.characterId.delete(characterId),
+    ),
+  ).toBe("");
+  w.advanceMicros(120_000n);
+  expect(leaveBerth("lost-lease-leave-1")).toBe("Take the pilot seat first");
+  expect(
+    call(w.operatorAuth, (ctx) => ctx.db.inputControl.insert(savedLease)),
+  ).toBe("");
+  w.stepWorldTicks(1);
+
+  // Fresh power departs cleanly.
+  expect(leaveBerth("fresh-leave-1")).toBe("");
+  expect(db.stationBerthClaim.shipId.find(shipId)?.phase).toBe("releasing");
 }, 120_000);
