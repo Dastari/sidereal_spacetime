@@ -139,30 +139,91 @@ export function printEyes(plan: StationPlan, room: StationRoom): Eye[] {
   ];
 }
 
-const crosses = (
-  eye: readonly number[],
-  to: readonly number[],
-  [x, y, turn, hw, hd, bottom, top]: Cover,
-) => {
-  const c = Math.cos(turn),
-    s = Math.sin(turn);
+/** Precomputed trig & bounds per Cover array: 8 f64s per cover `[x, y, cos, sin, hw, hd, bottom, top]`. */
+const packedCovers = new WeakMap<readonly Cover[], Float64Array>();
+function packCovers(covers: readonly Cover[]): Float64Array {
+  let packed = packedCovers.get(covers);
+  if (packed) return packed;
+  packed = new Float64Array(covers.length * 8);
+  for (let i = 0, o = 0; i < covers.length; i++, o += 8) {
+    const c = covers[i]!;
+    packed[o] = c[0];
+    packed[o + 1] = c[1];
+    packed[o + 2] = Math.cos(c[2]);
+    packed[o + 3] = Math.sin(c[2]);
+    packed[o + 4] = c[3];
+    packed[o + 5] = c[4];
+    packed[o + 6] = c[5];
+    packed[o + 7] = c[6];
+  }
+  packedCovers.set(covers, packed);
+  return packed;
+}
+
+function crossesPacked(
+  eyeX: number,
+  eyeY: number,
+  eyeZ: number,
+  toX: number,
+  toY: number,
+  toZ: number,
+  packed: Float64Array,
+  o: number,
+): boolean {
   let lo = 0,
     hi = 0.9995;
-  const between = (from: number, end: number, a: number, b: number) => {
-    const d = end - from;
-    if (Math.abs(d) < 1e-9) return from > a && from < b;
-    const [p, q] = [(a - from) / d, (b - from) / d];
-    lo = Math.max(lo, Math.min(p, q));
-    hi = Math.min(hi, Math.max(p, q));
-    return hi > lo;
-  };
-  const [ex, ey, tx, ty] = [eye[0]! - x, eye[1]! - y, to[0]! - x, to[1]! - y];
-  return (
-    between(eye[2]!, to[2]!, bottom, top) &&
-    between(ex * c + ey * s, tx * c + ty * s, -hw, hw) &&
-    between(ey * c - ex * s, ty * c - tx * s, -hd, hd)
-  );
-};
+  const bottom = packed[o + 6]!,
+    top = packed[o + 7]!;
+  const dz = toZ - eyeZ;
+  if (Math.abs(dz) < 1e-9) {
+    if (!(eyeZ > bottom && eyeZ < top)) return false;
+  } else {
+    const p = (bottom - eyeZ) / dz,
+      q = (top - eyeZ) / dz;
+    const min = p < q ? p : q,
+      max = p < q ? q : p;
+    if (min > lo) lo = min;
+    if (max < hi) hi = max;
+    if (!(hi > lo)) return false;
+  }
+  const cx = packed[o]!,
+    cy = packed[o + 1]!,
+    cos = packed[o + 2]!,
+    sin = packed[o + 3]!;
+  const ex = eyeX - cx,
+    ey = eyeY - cy,
+    tx = toX - cx,
+    ty = toY - cy;
+  const u0 = ex * cos + ey * sin,
+    u1 = tx * cos + ty * sin,
+    hw = packed[o + 4]!,
+    du = u1 - u0;
+  if (Math.abs(du) < 1e-9) {
+    if (!(u0 > -hw && u0 < hw)) return false;
+  } else {
+    const p = (-hw - u0) / du,
+      q = (hw - u0) / du;
+    const min = p < q ? p : q,
+      max = p < q ? q : p;
+    if (min > lo) lo = min;
+    if (max < hi) hi = max;
+    if (!(hi > lo)) return false;
+  }
+  const v0 = ey * cos - ex * sin,
+    v1 = ty * cos - tx * sin,
+    hd = packed[o + 5]!,
+    dv = v1 - v0;
+  if (Math.abs(dv) < 1e-9) {
+    return v0 > -hd && v0 < hd;
+  }
+  const p = (-hd - v0) / dv,
+    q = (hd - v0) / dv;
+  const min = p < q ? p : q,
+    max = p < q ? q : p;
+  if (min > lo) lo = min;
+  if (max < hi) hi = max;
+  return hi > lo;
+}
 
 /** Part of a print that is covered, 0 to 1: of its code or name, whichever is
  * worse, on average over the places it is read from. The rows are heights above
@@ -174,32 +235,49 @@ export function printCovered(
   eyes: readonly Eye[],
 ) {
   if (facing === 2) return 0;
+  if (!covers.length || !rows.length) return 0;
   const u = facing % 2;
-  // From close by, straight in front.
-  const near: [number, number] = [at[0], at[1]];
-  near[1 - u]! += facing === 3 ? 4 : -4;
+  const packed = packCovers(covers);
+  const packedLen = packed.length;
+  const faceOff = facing === 3 ? FACE_M : -FACE_M;
+  const nearX = u === 0 ? at[0] : at[0] + (facing === 3 ? 4 : -4);
+  const nearY = u === 0 ? at[1] + (facing === 3 ? 4 : -4) : at[1];
+  const baseX = u === 0 ? at[0] : at[0] + faceOff;
+  const baseY = u === 0 ? at[1] + faceOff : at[1];
   let sum = 0,
     seen = 0;
-  for (const [x, y] of [near, near, ...eyes]) {
+  const totalEyes = 2 + eyes.length;
+  for (let ei = 0; ei < totalEyes; ei++) {
+    const x = ei < 2 ? nearX : eyes[ei - 2]![0]!;
+    const y = ei < 2 ? nearY : eyes[ei - 2]![1]!;
     if (
-      Math.abs(at[0] - x!) > SCREEN.x ||
-      Math.abs((at[1] - y!) * 0.577 + 1.4) > SCREEN.y
+      Math.abs(at[0] - x) > SCREEN.x ||
+      Math.abs((at[1] - y) * 0.577 + 1.4) > SCREEN.y
     )
       continue;
-    const eye = [x!, y! - FAR.south, FAR.up];
+    const eyeX = x,
+      eyeY = y - FAR.south,
+      eyeZ = FAR.up;
     seen++;
-    sum += Math.max(
-      ...rows.map((z) => {
-        let hidden = 0;
-        for (let i = 0; i < 16; i++) {
-          const to = [at[0], at[1], z];
-          to[u]! += ((i + 0.5) / 16 - 0.5) * width;
-          to[1 - u]! += facing === 3 ? FACE_M : -FACE_M;
-          if (covers.some((c) => crosses(eye, to, c))) hidden++;
+    let worstRow = 0;
+    for (let ri = 0; ri < rows.length; ri++) {
+      const z = rows[ri]!;
+      let hidden = 0;
+      for (let i = 0; i < 16; i++) {
+        const off = ((i + 0.5) / 16 - 0.5) * width;
+        const toX = u === 0 ? baseX + off : baseX;
+        const toY = u === 0 ? baseY : baseY + off;
+        for (let o = 0; o < packedLen; o += 8) {
+          if (crossesPacked(eyeX, eyeY, eyeZ, toX, toY, z, packed, o)) {
+            hidden++;
+            break;
+          }
         }
-        return hidden / 16;
-      }),
-    );
+      }
+      const frac = hidden / 16;
+      if (frac > worstRow) worstRow = frac;
+    }
+    sum += worstRow;
   }
   return seen ? sum / seen : 0;
 }

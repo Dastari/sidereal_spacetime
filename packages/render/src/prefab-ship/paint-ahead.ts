@@ -16,7 +16,7 @@ import {
   backgroundPrepRemainingMs,
   chargeBackgroundPrep,
   isFirstMinute,
-  isStationBuilding,
+  isStationWorkActive,
 } from "../station/build-budget";
 
 /** What decides which shader a mesh gets, besides its paint and its corners. */
@@ -237,7 +237,7 @@ export function paintAhead(scene: Scene) {
       const firstMinute = !urgent && isFirstMinute(scene);
       let remain = Infinity;
       if (!urgent) {
-        if (isStationBuilding(scene)) return;
+        if (isStationWorkActive(scene)) return;
         remain = backgroundPrepRemainingMs(scene);
         if (remain <= 0) return;
       }
