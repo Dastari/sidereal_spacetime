@@ -15,6 +15,7 @@ import {
   EffectRenderer,
   EffectWrapper,
 } from "@babylonjs/core/Materials/effectRenderer";
+import { disablePrePassOnTarget } from "../prepass-target";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
@@ -194,12 +195,14 @@ export function createFogFlow(
   const points = POINTS[motion],
     m = FLOW_M / points;
   const picture = (name: string, size = points) => {
-    const target = new RenderTargetTexture(
-      `fog-flow-${name}`,
-      size,
-      scene,
-      ...([false, false, Constants.TEXTURETYPE_HALF_FLOAT, false] as const),
-      ...([Texture.BILINEAR_SAMPLINGMODE, false, false] as const),
+    const target = disablePrePassOnTarget(
+      new RenderTargetTexture(
+        `fog-flow-${name}`,
+        size,
+        scene,
+        ...([false, false, Constants.TEXTURETYPE_HALF_FLOAT, false] as const),
+        ...([Texture.BILINEAR_SAMPLINGMODE, false, false] as const),
+      ),
     );
     target.wrapU = target.wrapV = Texture.CLAMP_ADDRESSMODE;
     return target;

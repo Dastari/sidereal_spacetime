@@ -3,6 +3,7 @@ import {
   framePassed,
   renderRootReady,
 } from "../mesh-readiness";
+import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import {
   appearFades,
   canAppear,
@@ -804,6 +805,10 @@ export function formationBank<T extends { mesh: Mesh }>(
       true,
       false,
       "combat",
+      (mesh) => {
+        if (!root.isDisposed() && scene.getEngine().isWebGPU)
+          enqueueWebGPUPipelinePrewarm(scene, mesh, "ship-bank");
+      },
     );
   };
   // One build per design. Near contacts may need the joints before the
@@ -818,6 +823,8 @@ export function formationBank<T extends { mesh: Mesh }>(
       joint.receiveShadows = true;
       sources.push(joint);
       moldedLightRig(scene).include([joint]);
+      if (scene.getEngine().isWebGPU)
+        enqueueWebGPUPipelinePrewarm(scene, joint, "ship-bank");
       return joint;
     });
     yield;
@@ -871,6 +878,8 @@ export function formationBank<T extends { mesh: Mesh }>(
                 plain.makeGeometryUnique();
                 paintProxy(plain, mesh, data, lit);
                 moldedLightRig(scene).include(made);
+                if (scene.getEngine().isWebGPU)
+                  enqueueWebGPUPipelinePrewarm(scene, made, "ship-bank");
                 receive(part(mesh), part(plain));
               },
               layered,
@@ -903,6 +912,8 @@ export function formationBank<T extends { mesh: Mesh }>(
         sources.push(mesh);
         relief = part(mesh);
         moldedLightRig(scene).include([mesh]);
+        if (scene.getEngine().isWebGPU)
+          enqueueWebGPUPipelinePrewarm(scene, mesh, "ship-bank");
       },
       layered,
     );
@@ -934,6 +945,8 @@ export function formationBank<T extends { mesh: Mesh }>(
       ...remaining.filter((p) => !lights?.replaced.has(p.mesh)),
     ];
     moldedLightRig(scene).include(sources);
+    if (scene.getEngine().isWebGPU)
+      enqueueWebGPUPipelinePrewarm(scene, sources, "ship-bank");
   }
   let building: Generator<void, void> | undefined;
   return {
@@ -1088,6 +1101,7 @@ export function formationBank<T extends { mesh: Mesh }>(
           px: number,
           level: "full" | "proxy" | "hidden",
           dead = false,
+          offscreen = false,
         ) {
           motion.stop(dead);
           // Preserve the baked silhouette below the access/door tier as well.
@@ -1123,7 +1137,13 @@ export function formationBank<T extends { mesh: Mesh }>(
             motion.show(split, coarse, false);
             raiseHood(coarse);
           } else if (level !== "full") motion.hide();
-          if (visible || level === "full") motion.update(dt);
+          if ((visible || level === "full") && !offscreen) {
+            const radius =
+              split?.shared?.getBoundingInfo().boundingSphere.radius ?? 1;
+            const scale = px > 0 ? px / Math.max(1, radius) : Infinity;
+            const reach = scale < 12 ? 0.25 / scale : 0;
+            motion.update(dt, true, reach);
+          }
         },
         prepareFull(px = Infinity) {
           const all = read();

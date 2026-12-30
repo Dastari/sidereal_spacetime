@@ -163,3 +163,126 @@ it("shares the moving silhouette, keeps accepted bearings per contact and never 
     engine.dispose();
   }
 });
+
+it("uses piecewise dynamic uploads without per-frame updateVerticesData bounds scans, skips offscreen/unused shared writes, and refreshes cleanly on reactivation (#3265)", () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine),
+      root = new TransformNode("prototype", scene);
+    const sources = Array.from({ length: 14 }, (_, i) => {
+      const mesh = CreateBox("surface:" + i, {}, scene);
+      mesh.material = new PBRMaterial("paint", scene);
+      mesh.isVisible = false;
+      mesh.parent = root;
+      if (i >= 8) {
+        const offsetX = i >= 12 ? 8 : 0;
+        if (offsetX) {
+          mesh.position.x = offsetX;
+          mesh.bakeCurrentTransformIntoVertices();
+        }
+        mesh.metadata = {
+          orbitalJoint: i < 12 ? "yaw" : "scan",
+          orbitalFrame: offsetX
+            ? Matrix.Translation(offsetX, 0, 0)
+            : Matrix.Identity(),
+          authoredStudy: {
+            placementRanges: [{ object: "mount:" + Math.floor(i / 2) }],
+          },
+        };
+      }
+      return { mesh };
+    });
+    const bank = formationBank(
+      root,
+      () => sources,
+      (mesh) => ({ mesh }),
+      (parts, parent) => {
+        for (const { mesh } of parts) {
+          const instance = mesh.createInstance("surface");
+          instance.isVisible = true;
+          instance.parent = parent;
+        }
+      },
+    );
+    const a = new TransformNode("a", scene);
+    const ship = bank.instance(a, "a");
+    let frameId = 1;
+    vi.spyOn(scene, "getFrameId").mockImplementation(() => frameId);
+    const dynamicUploads = vi.spyOn(engine, "updateDynamicVertexBuffer");
+
+    ship.prepareFull(120);
+    const idle = a.getChildMeshes().find((m) => m.metadata?.remoteJoints)!;
+    const sharedMesh = (
+      idle as unknown as { sourceMesh: (typeof sources)[0]["mesh"] }
+    ).sourceMesh;
+    const fullRewrites = vi.spyOn(sharedMesh, "updateVerticesData");
+
+    // 1. Visible distant ship uses piecewise dynamic vertex buffer uploads (never full updateVerticesData).
+    ship.updateMotion(0.08, 120, "full", false, false);
+    expect(fullRewrites).not.toHaveBeenCalled();
+    expect(dynamicUploads).toHaveBeenCalled();
+    const afterFirst = Float32Array.from(idle.getVerticesData("position")!);
+
+    // 2. Offscreen ship performs zero uploads.
+    dynamicUploads.mockClear();
+    frameId = 2;
+    ship.updateMotion(0.15, 120, "full", false, true);
+    expect(dynamicUploads).not.toHaveBeenCalled();
+    expect(Float32Array.from(idle.getVerticesData("position")!)).toEqual(
+      afterFirst,
+    );
+
+    // 3. Coming back on-screen immediately refreshes shared joint vertices.
+    frameId = 3;
+    ship.updateMotion(0.15, 120, "full", false, false);
+    expect(dynamicUploads).toHaveBeenCalled();
+    const afterReturn = Float32Array.from(idle.getVerticesData("position")!);
+    expect(afterReturn).not.toEqual(afterFirst);
+
+    // 4. Close ship (individual carriers, idle disabled) skips shared mesh writes while still advancing carrier poses.
+    ship.prepareFull(300);
+    expect(idle.isEnabled()).toBe(false);
+    dynamicUploads.mockClear();
+    const scanner = a
+      .getChildMeshes()
+      .find((m) => m.metadata?.orbitalJoint === "scan")!;
+    const beforeCloseYaw = scanner.rotationQuaternion!.y;
+    frameId = 4;
+    ship.updateMotion(0.2, 300, "full", false, false);
+    expect(dynamicUploads).not.toHaveBeenCalled();
+    expect(scanner.rotationQuaternion!.y).not.toBe(beforeCloseYaw);
+
+    // 5. Transitioning back from close -> distant immediately catches up the shared mesh vertices on the very first frame.
+    ship.prepareFull(120);
+    expect(idle.isEnabled()).toBe(true);
+    dynamicUploads.mockClear();
+    frameId = 5;
+    ship.updateMotion(0.05, 120, "full", false, false);
+    expect(dynamicUploads).toHaveBeenCalled();
+    expect(Float32Array.from(idle.getVerticesData("position")!)).not.toEqual(
+      afterReturn,
+    );
+    expect(fullRewrites).not.toHaveBeenCalled();
+
+    // Conservative static sweep bounds enclose all updated joint vertices,
+    // including the off-origin scan joint pivoted at x = 8.
+    const bounds = sharedMesh.getBoundingInfo().boundingBox;
+    expect(bounds.minimum.x).toBeGreaterThan(-3);
+    expect(bounds.maximum.x).toBeGreaterThan(8.5);
+    expect(bounds.maximum.x).toBeLessThan(12);
+    const pos = sharedMesh.getVerticesData("position")!;
+    for (let i = 0; i < pos.length; i += 3) {
+      expect(pos[i]!).toBeGreaterThanOrEqual(bounds.minimum.x - 1e-4);
+      expect(pos[i]!).toBeLessThanOrEqual(bounds.maximum.x + 1e-4);
+      expect(pos[i + 1]!).toBeGreaterThanOrEqual(bounds.minimum.y - 1e-4);
+      expect(pos[i + 1]!).toBeLessThanOrEqual(bounds.maximum.y + 1e-4);
+      expect(pos[i + 2]!).toBeGreaterThanOrEqual(bounds.minimum.z - 1e-4);
+      expect(pos[i + 2]!).toBeLessThanOrEqual(bounds.maximum.z + 1e-4);
+    }
+
+    ship.releaseFull();
+    bank.dispose();
+  } finally {
+    engine.dispose();
+  }
+});

@@ -1,4 +1,6 @@
 import { sharedByModels } from "../appear-fade";
+import { BoundingInfo } from "@babylonjs/core/Culling/boundingInfo";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { jointVertices } from "./helm-detail-batches";
@@ -8,12 +10,54 @@ import { playback } from "../orbital-motion";
 import { moldedLightRig } from "../molded-plastic";
 import { withTriangles } from "./borrowed-corners";
 
+/** Conservative local-space bounds covering the full rotation sweep (plus recoil margin)
+ * of every articulated joint around its pivot, so piecewise vertex uploads never need per-frame
+ * `extractMinAndMax` and frustum culling never clips a turned turret or scanner. */
+function jointSweepBounds(sources: readonly Mesh[]): BoundingInfo | undefined {
+  let minX = Infinity,
+    minY = Infinity,
+    minZ = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity,
+    maxZ = -Infinity;
+  const MARGIN_M = 0.5;
+  for (const source of sources) {
+    const p = source.getVerticesData("position");
+    if (!p?.length) continue;
+    const pivot = source.getPivotPoint(),
+      cx = pivot.x,
+      cy = pivot.y,
+      cz = pivot.z;
+    let maxR2 = 0;
+    for (let i = 0; i < p.length; i += 3) {
+      const dx = p[i]! - cx,
+        dy = p[i + 1]! - cy,
+        dz = p[i + 2]! - cz,
+        r2 = dx * dx + dy * dy + dz * dz;
+      if (r2 > maxR2) maxR2 = r2;
+    }
+    const maxR = Math.sqrt(maxR2);
+    const r = maxR + Math.max(MARGIN_M, maxR * 0.5);
+    if (cx - r < minX) minX = cx - r;
+    if (cy - r < minY) minY = cy - r;
+    if (cz - r < minZ) minZ = cz - r;
+    if (cx + r > maxX) maxX = cx + r;
+    if (cy + r > maxY) maxY = cy + r;
+    if (cz + r > maxZ) maxZ = cz + r;
+  }
+  if (!Number.isFinite(minX)) return undefined;
+  return new BoundingInfo(
+    new Vector3(minX, minY, minZ),
+    new Vector3(maxX, maxY, maxZ),
+  );
+}
+
 export interface RemoteJoints<T> {
   stationary: T[];
   joints: { parts: T[]; source: Mesh | undefined }[];
   shared: Mesh | undefined;
   sharedOf(wanted: (joint: number) => boolean): Mesh | undefined;
-  updateShared(dt: number): void;
+  updateShared(dt: number, needsMesh?: boolean, reach?: number): void;
 }
 
 /** A published mount may have several independent pivots (e.g. yaw and
@@ -52,7 +96,19 @@ export function* splitRemoteJoints<T extends { mesh: Mesh }>(
   const advance = shared
     ? articulateParts(rigid, { ...playback(), mountHeadings: new Map() })
     : undefined;
-  const write = shared ? jointVertices(shared, rigid, true) : undefined;
+  const write = shared ? jointVertices(shared, rigid, true, true) : undefined;
+  // Compute conservative static sweep bounds once AFTER jointVertices initializes
+  // the dynamic position buffer (setVerticesData resets bounding info), so piecewise
+  // dynamic uploads skip per-frame extractMinAndMax without clipping turned joints (#3265).
+  const sweepBounds = shared ? jointSweepBounds(rigid) : undefined;
+  if (shared && sweepBounds) {
+    shared.setBoundingInfo(
+      new BoundingInfo(
+        sweepBounds.minimum.clone(),
+        sweepBounds.maximum.clone(),
+      ),
+    );
+  }
   /** Where the triangles of each joint begin and end in the shared mesh. */
   let end = 0;
   const spans = joints.map(({ parts }) => {
@@ -70,17 +126,34 @@ export function* splitRemoteJoints<T extends { mesh: Mesh }>(
         ),
       ),
       mesh = withTriangles(shared, shared.name + ":rest", indices);
+    if (sweepBounds) {
+      mesh.setBoundingInfo(
+        new BoundingInfo(
+          sweepBounds.minimum.clone(),
+          sweepBounds.maximum.clone(),
+        ),
+      );
+    }
     moldedLightRig(mesh.getScene()).include([mesh]);
     return mesh;
   }
   let frame = -1;
-  function updateShared(dt: number) {
+  let writtenFrame = -1;
+  let writtenReach = Infinity;
+  function updateShared(dt: number, needsMesh = true, reach = 0) {
     if (!shared || !advance || !write) return;
     const now = shared.getScene().getFrameId();
-    if (frame === now) return;
-    frame = now;
-    advance(dt);
-    write();
+    if (frame !== now) {
+      frame = now;
+      advance(dt);
+      writtenFrame = -1;
+      writtenReach = Infinity;
+    }
+    if (!needsMesh) return;
+    if (writtenFrame === now && reach >= writtenReach) return;
+    writtenFrame = now;
+    writtenReach = reach;
+    write(reach);
   }
   return { stationary, joints, shared, sharedOf, updateShared };
 }
@@ -119,9 +192,13 @@ export function remoteJointMotion<T extends { mesh: Mesh }>(
   let previous: boolean | undefined;
   let dead = false,
     posed = false;
-  const update = (dt: number, tick = true) => {
+  const update = (dt: number, tick = true, reach = 0) => {
     if (!bank) return;
-    if (tick && bank.shared && !dead) bank.updateShared(dt);
+    const usesShared = !!(
+      idle?.isEnabled(false) ||
+      (node?.isEnabled(false) && rest)
+    );
+    if (tick && bank.shared && !dead) bank.updateShared(dt, usesShared, reach);
     if (!node?.isEnabled()) return;
     if (dead && posed) return;
     posed = true;

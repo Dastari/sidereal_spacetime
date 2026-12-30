@@ -152,3 +152,31 @@ it("prepares passage shaders once after direct entry, never for a hidden station
     engine.dispose();
   }
 });
+
+it("discovers newly built station meshes once per mesh on WebGPU quiet passes (#3266)", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    root = new TransformNode("direct-webgpu", scene);
+  try {
+    Object.defineProperty(engine, "isWebGPU", { value: true });
+    const station = createStationView(scene, root, {
+      id: "k",
+      planId: "keystone",
+      planRevision: 1,
+    });
+    const forget = preparePassageWhenQuiet(station, root);
+    const first = quietMeshes(scene);
+    expect(first.length).toBeGreaterThanOrEqual(9);
+    // Second quiet pass without new meshes returns empty.
+    expect(quietMeshes(scene)).toEqual([]);
+    // Newly built room/equipment mesh under root is surfaced once for bounded prewarm.
+    const roomMesh = CreateBox("room-prop", {}, scene);
+    roomMesh.parent = root;
+    expect(quietMeshes(scene)).toEqual([roomMesh]);
+    expect(quietMeshes(scene)).toEqual([]);
+    forget();
+    root.dispose();
+  } finally {
+    engine.dispose();
+  }
+});

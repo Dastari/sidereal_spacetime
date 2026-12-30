@@ -118,6 +118,20 @@ test("each second drawing of the scene, or of a part of it, is known", () => {
   expect(found(SRC, MATERIAL).sort()).toEqual(Object.keys(SWITCHES).sort());
 });
 
+test("every auxiliary RenderTargetTexture and MirrorTexture opts out of PrePassRenderer (#3264)", () => {
+  const rttCtor = /\bnew (?:RenderTarget|Mirror)Texture\b/g;
+  const unguarded: string[] = [];
+  for (const { name, code } of sources(SRC)) {
+    for (const match of code.matchAll(rttCtor)) {
+      const before = code.slice(Math.max(0, match.index - 40), match.index);
+      if (!before.includes("disablePrePassOnTarget(")) {
+        unguarded.push(`${name}: ${match[0]}`);
+      }
+    }
+  }
+  expect(unguarded).toEqual([]);
+});
+
 test.each(["canvas-ui/src", "../apps/client/src"])(
   "%s leaves every drawing to the renderer",
   (dir) => {

@@ -11,6 +11,7 @@ import {
 } from "../../webgpu-pipeline-prewarm";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import type { Material } from "@babylonjs/core/Materials/material";
+import { disablePrePassOnTarget } from "../../prepass-target";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -57,10 +58,12 @@ export function createPlanetIceCopy(
   scene: Scene,
   ice: { has(material: Material): boolean },
 ) {
-  const target = new RenderTargetTexture("planet-ice-behind", SIZE, scene, {
-    generateMipMaps: true,
-    type: Constants.TEXTURETYPE_HALF_FLOAT,
-  });
+  const target = disablePrePassOnTarget(
+    new RenderTargetTexture("planet-ice-behind", SIZE, scene, {
+      generateMipMaps: true,
+      type: Constants.TEXTURETYPE_HALF_FLOAT,
+    }),
+  );
   target.ignoreCameraViewport = true;
   target.gammaSpace = false;
   target.lodGenerationScale = 1;

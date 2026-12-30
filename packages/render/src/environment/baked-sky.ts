@@ -12,6 +12,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
+import { disablePrePassOnTarget } from "../prepass-target";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 
 import {
@@ -110,16 +111,18 @@ export function createBakedSky(
   if (supported) {
     try {
       const engine = scene.getEngine();
-      const target = new RenderTargetTexture(
-        "baked-sky-cubemap",
-        BAKED_SKY_FACE_SIZE,
-        scene,
-        false,
-        true,
-        Constants.TEXTURETYPE_UNSIGNED_BYTE,
-        true,
-        Texture.BILINEAR_SAMPLINGMODE,
-        false,
+      const target = disablePrePassOnTarget(
+        new RenderTargetTexture(
+          "baked-sky-cubemap",
+          BAKED_SKY_FACE_SIZE,
+          scene,
+          false,
+          true,
+          Constants.TEXTURETYPE_UNSIGNED_BYTE,
+          true,
+          Texture.BILINEAR_SAMPLINGMODE,
+          false,
+        ),
       );
       cube = target;
       target.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;

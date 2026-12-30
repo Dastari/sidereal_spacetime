@@ -12,6 +12,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import "@babylonjs/core/Shaders/ShadersInclude/bonesDeclaration";
 import "@babylonjs/core/Shaders/ShadersInclude/bonesVertex";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { disablePrePassOnTarget } from "./prepass-target";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
@@ -130,13 +131,15 @@ export function createObjectOutline(scene: Scene) {
     width: Math.max(1, engine.getRenderWidth()),
     height: Math.max(1, engine.getRenderHeight()),
   });
-  const mask = new RenderTargetTexture("object-outline-mask", size(), scene, {
-    generateMipMaps: false,
-    samplingMode: Texture.BILINEAR_SAMPLINGMODE,
-    // Re-entering the ship creates a new picker, usually with no
-    // selection. Allocate its full-size colour and depth only on use.
-    delayAllocation: true,
-  });
+  const mask = disablePrePassOnTarget(
+    new RenderTargetTexture("object-outline-mask", size(), scene, {
+      generateMipMaps: false,
+      samplingMode: Texture.BILINEAR_SAMPLINGMODE,
+      // Re-entering the ship creates a new picker, usually with no
+      // selection. Allocate its full-size colour and depth only on use.
+      delayAllocation: true,
+    }),
+  );
   mask.clearColor = new Color4(0, 0, 0, 1);
   mask.renderParticles = false;
   mask.renderSprites = false;

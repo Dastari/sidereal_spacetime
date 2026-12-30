@@ -6,6 +6,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { disablePrePassOnTarget } from "./prepass-target";
 import { MirrorTexture } from "@babylonjs/core/Materials/Textures/mirrorTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
@@ -112,7 +113,9 @@ export function createHolographicDisc(
   const mirror =
     options.reflections === false
       ? undefined
-      : new MirrorTexture("portrait-floor-reflection", 256, scene, false);
+      : disablePrePassOnTarget(
+          new MirrorTexture("portrait-floor-reflection", 256, scene, false),
+        );
   if (mirror) {
     mirror.mirrorPlane = new Plane(0, -1, 0, 0.003);
     mirror.clearColor = new Color4(0, 0, 0, 0);

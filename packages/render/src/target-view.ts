@@ -8,6 +8,7 @@ import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Layer } from "@babylonjs/core/Layers/layer";
+import { disablePrePassOnTarget } from "./prepass-target";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color4 } from "@babylonjs/core/Maths/math.color";
@@ -174,16 +175,13 @@ export function createTargetView(
     return kind && id ? { key, kind, id } : undefined;
   };
   function create(width: number, height: number) {
-    const texture = new RenderTargetTexture(
-      "target-view",
-      { width, height },
-      scene,
-      {
+    const texture = disablePrePassOnTarget(
+      new RenderTargetTexture("target-view", { width, height }, scene, {
         generateMipMaps: false,
         // The main camera uses depth and stencil. Depth alone makes WebGPU
         // compile another pipeline for every material already on screen.
         generateStencilBuffer: engine.isStencilEnable,
-      },
+      }),
     );
     texture.samples = 4;
     texture.clearColor = new Color4(0.012, 0.02, 0.035, 1);

@@ -5,6 +5,7 @@ import { qualityOf } from "../quality-presets";
  * frame, whoever waits longest for its turn; the others keep their last picture.
  */
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { disablePrePassOnTarget } from "../prepass-target";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color4 } from "@babylonjs/core/Maths/math.color";
@@ -237,16 +238,18 @@ export function createCameraFeeds(
   });
   function create({ id: camera, shape }: WantedFeed, size: Feed["size"]): Feed {
     const id = keyOf(camera, shape),
-      texture = new RenderTargetTexture(
-        `camera-feed:${id}`,
-        feedPixels(size, shape),
-        scene,
-        {
-          generateMipMaps: false,
-          // Match the main camera pass's depth-stencil attachment on WebGPU
-          // so rooms drawn on screen reuse existing render pipelines.
-          generateStencilBuffer: scene.getEngine().isStencilEnable,
-        },
+      texture = disablePrePassOnTarget(
+        new RenderTargetTexture(
+          `camera-feed:${id}`,
+          feedPixels(size, shape),
+          scene,
+          {
+            generateMipMaps: false,
+            // Match the main camera pass's depth-stencil attachment on WebGPU
+            // so rooms drawn on screen reuse existing render pipelines.
+            generateStencilBuffer: scene.getEngine().isStencilEnable,
+          },
+        ),
       );
     texture.samples = 4;
     // What lies behind the room is dark, and still told apart from a dead glass.

@@ -22,6 +22,7 @@ import {
   formationBank,
   stepDistantHull,
 } from "./compact-exterior";
+import { createWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 
 it("preserves paint and positions, switches with hysteresis and releases both tiers", () => {
   const engine = new NullEngine();
@@ -655,6 +656,42 @@ it("draws a ship that lost a gun and its lamp as one hull and one lamp mesh, on 
     expect(last).toHaveLength(2);
     bank.dispose();
     expect(last.every((mesh) => mesh.isDisposed())).toBe(true);
+  } finally {
+    engine.dispose();
+  }
+});
+
+it("enqueues assembled exterior meshes into the bounded WebGPU pipeline prewarmer on WebGPU (#3266)", () => {
+  const engine = new NullEngine();
+  Object.defineProperty(engine, "isWebGPU", { value: true });
+  (
+    engine as unknown as { createRenderPipelineAsync: () => Promise<unknown> }
+  ).createRenderPipelineAsync = vi.fn(async () => ({}));
+  try {
+    const scene = new Scene(engine);
+    const prewarmer = createWebGPUPipelinePrewarm(scene);
+    const root = new TransformNode("bank", scene);
+    const parts = Array.from({ length: 10 }, (_, i) => {
+      const mesh = CreateBox("hull" + i, {}, scene);
+      mesh.position.x = i * 2;
+      mesh.parent = root;
+      mesh.material = new PBRMaterial("paint" + i, scene);
+      return { mesh };
+    });
+    const bank = formationBank(
+      root,
+      () => parts,
+      (mesh) => ({ mesh }),
+      () => {},
+    );
+    const ship = bank.instance(new TransformNode("ship", scene), "w");
+    ship.prepareFull(180);
+    const diag = prewarmer.snapshot();
+    expect(diag.queued).toBeGreaterThan(0);
+    expect(diag.byTag["ship-bank"].queued).toBeGreaterThan(0);
+    ship.releaseFull();
+    bank.dispose();
+    prewarmer.dispose();
   } finally {
     engine.dispose();
   }
