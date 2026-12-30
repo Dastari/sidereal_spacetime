@@ -18,6 +18,7 @@ import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { isOwnStation, requireOpenCollar } from "./own-station";
 import { activeCharacterFor } from "./active-character";
+import { freshUuid } from "./fresh-uuid";
 import {
   computeDockedPoseB,
   evaluateDockingAlignment,
@@ -425,7 +426,12 @@ function couple(
   coupledB: Parameters<typeof updateShipWorldPose>[2],
 ) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
-  const linkId = ctx.newUuidV4().toString();
+  const linkId = freshUuid(
+    ctx,
+    (candidate) => !!ctx.db.shipDockingLink.id.find(candidate),
+    () => ctx.db.shipDockingLink.count(),
+    "Could not create docking link. Try again.",
+  );
   const state = immediate ? "docked" : "requested";
 
   ctx.db.shipDockingLink.insert({
@@ -898,7 +904,14 @@ export function requestDockedBoarding(
   }
 
   const now = ctx.timestamp.microsSinceUnixEpoch;
-  const requestId = existing ? existing.id : ctx.newUuidV4().toString();
+  const requestId = existing
+    ? existing.id
+    : freshUuid(
+        ctx,
+        (candidate) => !!ctx.db.shipDockingBoardingRequest.id.find(candidate),
+        () => ctx.db.shipDockingBoardingRequest.count(),
+        "Could not create boarding request. Try again.",
+      );
   const nextRevision = (existing?.revision ?? 0n) + 1n;
   const row = {
     id: requestId,

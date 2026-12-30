@@ -1,6 +1,7 @@
 import { saveCharacter } from "./character-place";
 import { commitFlightCharacter } from "./construction-flight-dirty";
 import { activeCharacterFor } from "./active-character";
+import { freshUuid } from "./fresh-uuid";
 import {
   constructionInteractionView,
   interactWithConstructionObject,
@@ -40,7 +41,16 @@ export function seedInteractions(ctx: Context, shipId: string) {
   );
   for (const definition of LAB_INTERACTIONS)
     if (!existing.has(definition.placementId)) {
-      const id = ctx.newUuidV4().toString();
+      const id = freshUuid(
+        ctx,
+        (candidate) =>
+          !!ctx.db.interactionObject.id.find(candidate) ||
+          !!ctx.db.interactionObjectPin?.objectId.find(candidate),
+        () =>
+          ctx.db.interactionObject.count() +
+          (ctx.db.interactionObjectPin?.count() ?? 0n),
+        "Could not seed ship interactions. Try again.",
+      );
       ctx.db.interactionObject.insert({
         id,
         shipId,
@@ -195,6 +205,12 @@ export function interact(
       error instanceof Error ? error.message : "Invalid interaction",
     );
   }
+  const receiptId = freshUuid(
+    ctx,
+    (candidate) => !!ctx.db.interactionReceipt.id.find(candidate),
+    () => ctx.db.interactionReceipt.count(),
+    "Could not record interaction. Try again.",
+  );
   if (args.action === "sit") {
     clearAim(ctx, actor.id);
     leaveCouch(ctx, actor.id);
@@ -238,7 +254,7 @@ export function interact(
           : object.enabled,
   });
   ctx.db.interactionReceipt.insert({
-    id: ctx.newUuidV4().toString(),
+    id: receiptId,
     characterId: actor.id,
     operationId: args.operationId,
     request,

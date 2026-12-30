@@ -25,6 +25,7 @@ import { implicitPin } from "@sidereal/sim/pinned-definitions";
 import { rollOf } from "./item-gear";
 import type world from "./index";
 import { activeCharacterFor, activeCharacterIdFor } from "./active-character";
+import { freshUuid } from "./fresh-uuid";
 import { clean, hears, key, online, unavailable } from "./player-contact";
 import { tryRequestTrade } from "./player-trade";
 import { visibleInteriorBodies } from "./construction-passenger-views";
@@ -235,6 +236,12 @@ export function sendChat(
     text: string,
     speaker = "",
   ) {
+    const id = freshUuid(
+      ctx,
+      (candidate) => !!db.chatLine.id.find(candidate),
+      () => db.chatLine.count(),
+      "Could not send message. Try again.",
+    );
     // Bring older, uncapped mailboxes under the limit on their next delivery.
     const previous = [...db.chatLine.by_reader.filter(reader.id)];
     if (previous.length >= limit) {
@@ -243,7 +250,7 @@ export function sendChat(
         db.chatLine.id.delete(row.id);
     }
     db.chatLine.insert({
-      id: ctx.newUuidV4().toString(),
+      id,
       reader: reader.id,
       peer: peer.id,
       expires: now + lifetime,

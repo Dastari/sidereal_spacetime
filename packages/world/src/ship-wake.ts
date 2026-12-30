@@ -13,6 +13,7 @@ import { ABILITY_RULES } from "@sidereal/content/progression";
 import { withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
 import { hasTalent } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
+import { tryFreshUuid } from "./fresh-uuid";
 import { spaceObserver } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 
@@ -34,6 +35,12 @@ export function leaveWake(
 ) {
   const wakes = ctx.db.shipWake;
   if (!wakes) return;
+  const id = tryFreshUuid(
+    ctx,
+    (candidate) => !!wakes.id.find(candidate),
+    () => wakes.count(),
+  );
+  if (!id) return;
   const { from, to } = jump,
     { systemId, x, y } = from;
   const old = [...wakes.by_system.filter(systemId)].sort((a, b) =>
@@ -42,7 +49,7 @@ export function leaveWake(
   for (const row of old.slice(0, Math.max(0, old.length - MOST + 1)))
     wakes.id.delete(row.id);
   wakes.insert({
-    id: ctx.newUuidV4().toString(),
+    id,
     ...{ systemId, x, y },
     heading: to ? Math.atan2(x - to.x, to.y - y) : from.heading,
     hull: shipPrefabBinding(ctx.db, jump.shipId)?.doc.sizeClass ?? "S",
