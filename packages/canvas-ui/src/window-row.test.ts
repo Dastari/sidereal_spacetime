@@ -112,6 +112,20 @@ function play(
   settle();
   return {
     ...{ game, opened, at, settle },
+    receiveMessage() {
+      const sentMicros = BigInt(Date.now()) * 1000n;
+      actions.chat!.read = () => [
+        {
+          id: "radio-1",
+          channel: "radio",
+          speaker: "",
+          name: "Robin",
+          body: "On the bridge.",
+          own: false,
+          sentMicros,
+        },
+      ];
+    },
     set(warning: (typeof WARNINGS)[string]) {
       state = { ...state, ...warning.state?.(state) };
       shout = warning.shout ?? shout;
@@ -279,6 +293,49 @@ it("covers neither the place nor the strip of the helm, and folds where it must"
       expect(g.opened).toEqual(["quests"]);
     }
 });
+
+it.each(["hit", "burning", "radiation"])(
+  "keeps compact chat clear of %s (#3015)",
+  (mode) => {
+    const g = play(960, 540);
+    g.receiveMessage();
+    g.set({
+      state: (s) => ({
+        vitals: {
+          ...s.vitals!,
+          state: "active",
+          hitSequence: s.vitals!.hitSequence + 1n,
+          radiationDose: mode === "radiation" ? 35 : 0,
+        },
+        effects:
+          mode === "burning"
+            ? [
+                {
+                  effect: "burning",
+                  startedAt: 0,
+                  endsAt: performance.now() + 8000,
+                },
+              ]
+            : [],
+      }),
+      words: /health/,
+    });
+    const said = g.words(),
+      prompt = g.at("open-chat")!;
+    const y = (pattern: RegExp) =>
+      said.find(({ text }) => pattern.test(text))!.y;
+    const damage = y(/-14 health/);
+    expect(y(/On the bridge/) + 16).toBeLessThan(damage);
+    expect(damage + 20).toBeLessThan(prompt.y);
+    if (mode === "burning")
+      expect(y(/burning/i)).toBeGreaterThan(prompt.y + prompt.h);
+    if (mode === "radiation")
+      expect(y(/Radiation/) + 16).toBeLessThan(prompt.y);
+    g.press("open-chat", "mouse");
+    expect(g.at("chat-message")).toBeDefined();
+    g.game.dispose();
+  },
+);
 
 /** Every warning of the game, what is written, and its button with what that opens. */
 const WARNINGS: Record<
