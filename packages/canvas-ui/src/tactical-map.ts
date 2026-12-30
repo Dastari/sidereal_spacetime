@@ -458,7 +458,7 @@ export function fieldOnScreen(
 /** An area that wears ships down, or where lightning strikes them. */
 export interface ChartedHarm {
   id: string;
-  /** "Plasma storm · wears shields down". */
+  /** "Plasma storm · plasma damage". */
   text: string;
   /** It harms all the time, not only now and then. */
   always: boolean;

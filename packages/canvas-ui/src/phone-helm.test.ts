@@ -422,7 +422,7 @@ it.each([
         { quests: () => [quest] },
         false,
       ),
-      words = "Lightning strikes here. Slow, lamps off",
+      words = "Lightning strikes ships in this area",
       of = (label: string) => text.mock.calls.find(([word]) => word === label);
     expect(of("DARK FIELD")).toBeDefined();
     expect(of(words)).toBeDefined();
