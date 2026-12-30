@@ -32,11 +32,14 @@ export interface ServiceDepot {
   /** The jump gate it stands at. It goes where the gate goes, see `depotOf`. */
   gateId?: string;
 }
+/** Who keeps order in a system: the Common Watch, or nobody. */
+export type SystemLaw = "watch" | "wild";
 export interface StarSystem {
   id: string;
   /** The word an operator types. */
   key: string;
   name: string;
+  law: SystemLaw;
   bodies: readonly SystemBodySeed[];
   map: SystemMapDocument;
   depot: ServiceDepot;
@@ -192,6 +195,7 @@ export const ACUBENS: StarSystem = {
   id: "3ad2d360-961a-5d83-8dd4-9ce340bca4be",
   key: "acubens",
   name: "Acubens",
+  law: "wild",
   bodies: BODIES,
   map: {
     version: 1,
@@ -245,6 +249,11 @@ export const ACUBENS: StarSystem = {
 
 export const HOME_SYSTEM: string = SHARED_SYSTEM_SEED.systemId;
 export const STAR_SYSTEMS: readonly StarSystem[] = [ACUBENS];
+/** Until somebody decides otherwise (`world_system.law`). A new system has no police. */
+export const firstLaw = (systemId: string): SystemLaw =>
+  systemId === HOME_SYSTEM
+    ? "watch"
+    : (STAR_SYSTEMS.find(({ id }) => id === systemId)?.law ?? "wild");
 export const rockLook = (systemId: string) =>
   STAR_SYSTEMS.find(({ id }) => id === systemId)?.rocks ?? "stone";
 /** Every planet, moon and star with a name, in all systems. */

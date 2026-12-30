@@ -1,7 +1,7 @@
 import type { AreaAmbience } from "./ambience";
 import type { MapZone, ZoneAnchor } from "./zones";
 import type { StarTraits } from "./stars";
-import { NAMED_BODIES } from "./star-systems";
+import { NAMED_BODIES, type SystemLaw } from "./star-systems";
 import { SPACE_VISTAS, DEFAULT_SPACE_VISTA } from "./environment";
 import type {
   AsteroidFieldShape,
@@ -120,6 +120,8 @@ export interface SystemMapDocument {
   gates?: MapGate[];
   depots?: MapDepot[];
   color?: string;
+  /** The world holds it (`world_system.law`); a map shows it, and a map that goes live sets it. */
+  law?: SystemLaw;
   version: 1;
   id: string;
   name: string;

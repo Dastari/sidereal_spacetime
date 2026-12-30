@@ -25,6 +25,26 @@ export const explorationChunk = table(
   { ...fields(), page: t.string() },
 );
 export const explorationProjection = t.row("ExplorationChunkStatus", fields());
+/** Where a character has been: one row for each star system, written once and never changed (#3145).
+ * The chunks say it too, but a view that reads them runs again with every new piece of the map. */
+export const systemVisit = table(
+  {
+    name: "system_visit",
+    indexes: [
+      {
+        accessor: "by_character",
+        algorithm: "btree",
+        columns: ["characterId"],
+      },
+    ],
+  },
+  {
+    key: t.string().primaryKey(),
+    characterId: t.string(),
+    systemId: t.string(),
+    firstMicros: t.u64(),
+  },
+);
 // The write cursor is separate from the read anchor. Moving within a page should not
 // invalidate the materialized view unless a previously unknown cell was surveyed.
 export const explorationCursor = table(

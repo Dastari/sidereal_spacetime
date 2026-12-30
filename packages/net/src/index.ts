@@ -368,6 +368,8 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownEditReceipts: "world",
     ownSpaceBodies: "world",
     admittedSystemScapes: "world",
+    ownStarSystems: "world",
+    ownStarLanes: "world",
     ownInteractions: "world",
   });
 
