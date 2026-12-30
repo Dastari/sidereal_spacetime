@@ -272,7 +272,16 @@ test.each(["beam", "drone"])(
                 const route = db.salvageIntake.salvageId.find(salvageId)!;
                 const path = JSON.parse(route.path);
                 if (path.phase === "inside") {
+                  const entry = shipPrefabBinding(db, shipId)!.eva.entries.find(
+                    (e) => e.id === route.doorId,
+                  )!;
+                  expect(path.points).toHaveLength(5);
                   finish = path.points.at(-1);
+                  expect(finish).toMatchObject({
+                    x: entry.hatch[0] - entry.normal[0] * 1.2,
+                    y: entry.hatch[1] - entry.normal[1] * 1.2,
+                    h: 0,
+                  });
                 }
                 w.stepShipPowerTicks(1, 500_000n);
                 harness.withReducerTx(w.operatorAuth, (ctx) => {
@@ -281,6 +290,7 @@ test.each(["beam", "drone"])(
                   (drone ? stepShipSalvageDrones : stepShipSalvageBeams)(ctx);
                 });
               }
+              if (enabled) expect(finish).toBeDefined();
               const receipt = latestSalvageReceipt(
                 db.shipMiningNotice.shipId.find(shipId)?.message,
               );
@@ -321,16 +331,6 @@ test.each(["beam", "drone"])(
                 ).toBe(dest);
                 expect(db.storageBinding.containerId.find(id)).toBeNull();
                 expect(db.inventoryContainer.id.find(id)).toBeNull();
-                const root = db.inventoryContainer.id.find(dest)!;
-                if (
-                  enabled &&
-                  shipPrefabBinding(db, shipId)!.eva.entries.length
-                )
-                  expect(finish).toMatchObject({
-                    x: root.localX,
-                    y: root.localY,
-                    h: db.shipCargoContainer.id.find(dest)!.baseZM + 1,
-                  });
                 w.stepWorldTicks(1);
                 continue;
               }
@@ -342,13 +342,6 @@ test.each(["beam", "drone"])(
               expect(db.shipCargoContainer.id.find(id)?.shipId).toBe(shipId);
               const landed = db.shipCargoContainer.id.find(id)!;
               expect(landed.quarterTurns).toBe(3);
-              const root = db.inventoryContainer.id.find(id)!;
-              if (enabled && shipPrefabBinding(db, shipId)!.eva.entries.length)
-                expect(finish).toMatchObject({
-                  x: root.localX,
-                  y: root.localY,
-                  h: landed.baseZM,
-                });
               if (full !== firstFull) expect(landed.baseZM).toBe(1);
               else if (!drone && !enabled && firstFull) {
                 // Leave the first legal floor corner empty. The next crate must

@@ -1,5 +1,5 @@
 /** Cargo collection (#3031). The projector releases its claim when a load
- * touches the deck or reaches a local crate. Only a change of phase writes a new trajectory. */
+ * clears the door and is admitted to the bay or lock. Only a change of phase writes a new trajectory. */
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import { numberSetting, useIntake } from "./salvage-doorway";
@@ -78,15 +78,13 @@ import {
   batchIdle,
   deckFrame,
   insidePath,
+  cargoHandoff,
   floorPlace,
   nearestFloorPlace,
   looseParcel,
   type FloorPlace,
 } from "./salvage-staging";
 import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
-import { wakeShipPower } from "./ship-rest";
-import { prefabPowerReady, shipPowerExpired } from "./ship-power";
-
 /** Freight follows the same door cycle as ordinary salvage, even empty crates. */
 export const routePile = (_id: string) => useIntake();
 
@@ -109,22 +107,6 @@ const clearanceSetting = numberSetting(
 // Clamp persisted settings written before the narrower safe range.
 const clearance = () => Math.min(1.6, Math.max(1.5, clearanceSetting()));
 const speed = numberSetting("speed", "Tow speed", "m/s", 34, 1, 100);
-const insideSpeed = numberSetting(
-  "inside-speed",
-  "Carry through inner doors",
-  "m/s",
-  5,
-  1,
-  34,
-);
-const liftGap = numberSetting(
-  "lift-gap",
-  "Time between parcel lifts",
-  "s",
-  0.35,
-  0.05,
-  2,
-);
 const lift = numberSetting("lift", "Take hold and lift", "s", 0.8, 0.1, 5);
 // The rendered leaves take 0.7 s for a full stroke.
 const doorTravel = numberSetting(
@@ -208,7 +190,6 @@ function forgetBlocked(salvageId: string) {
   blockedPlans.delete(salvageId + ":pre-in");
   blockedPlans.delete(salvageId + ":pre-in-alt");
   blockedPlans.delete(salvageId + ":pre-out");
-  blockedPlans.delete(salvageId + ":redirect");
 }
 
 function planInsideWay(
@@ -377,12 +358,10 @@ function destination(
   );
   // A missing route through a fitted lock must never enable roof pickup.
   if (!target && b.logic?.chambers.length) return null;
-  // An intact crate rests on the support. Loose goods enter through the lid.
   return (
     target && {
       ...target,
       crateId: crate.id,
-      topM: place.baseZM + (physical ? 0 : spec.heightM),
     }
   );
 }
@@ -622,11 +601,8 @@ export function releaseIntake(ctx: Context, salvageId: string) {
             transfer: JSON.stringify({
               controllerId: transfer?.controllerId ?? chamber.controllerId,
               way: transfer?.way ?? [],
-              dest: transfer?.dest ?? spot.at,
-              topM: transfer?.topM ?? 0,
               delivering: false,
               floor: spot,
-              crateId: transfer?.crateId,
             }),
           });
         }
@@ -709,13 +685,10 @@ export function rebindFloorIntakes(
     const nextTransfer: Transfer = {
       controllerId,
       way: [],
-      dest: oldTransfer?.dest ?? [pile.x, pile.y],
-      topM: oldTransfer?.topM ?? 0,
       delivering: false,
       floor: oldTransfer?.floor
         ? { ...oldTransfer.floor, deckId: pile.deckId, at: [pile.x, pile.y] }
         : { deckId: pile.deckId, x: 0, y: 0, at: [pile.x, pile.y] },
-      crateId: oldTransfer?.crateId,
     };
     ctx.db.salvageIntake.insert({
       ...job,
@@ -881,89 +854,26 @@ const batchFull = (batch: Route[], now: bigint) =>
 type Transfer = {
   controllerId: string;
   way: InnerDoor[];
-  dest: P2;
-  topM: number;
+  /** A legacy route can already be inside when the module is upgraded. */
   delivering?: boolean;
   floor?: FloorPlace;
-  crateId?: string;
 };
 
-function carryInside(
-  ctx: Context,
-  route: Route,
-  path: PullPath,
-  transfer: Transfer,
-  departMicros = ctx.timestamp.microsSinceUnixEpoch,
-  knownFrame?: DeckCollisionFrame,
-): "ok" | "blocked" | "deferred" {
-  const { points } = path,
-    last = points[points.length - 1];
-  let s = Number(departMicros - route.startMicros) / 1e6,
-    from = xy(last);
-  const planned = planInsideWay(
-    ctx,
-    route.salvageId,
-    route.shipId,
-    from,
-    transfer.way,
-    transfer.dest,
-    knownFrame,
-  );
-  if (planned.status !== "ok") return planned.status;
-  const { legs } = planned;
-  points.push(point(from, last.h, s));
-  if (transfer.floor) {
-    s += lift();
-    points.push(point(from, height(), s));
-  }
-  const pace = insideSpeed();
-  for (const to of legs) {
-    s += distance(from, to) / pace;
-    points.push(point(to, Math.max(height(), last.h, transfer.topM), s));
-    from = to;
-  }
-  points.push(point(from, transfer.topM, s + lift()));
-  ctx.db.salvageIntake.salvageId.update({
-    ...route,
-    notice: "",
-    path: JSON.stringify(path),
-    transfer: JSON.stringify({ ...transfer, delivering: true }),
-    endMicros: route.startMicros + micros(s + lift()),
-  });
-  return "ok";
-}
-
-/** Once on deck, freight belongs to the ship. Its hoist needs power and
- * a safe way to storage, independent of the original operator or the helm. */
+/** Once admitted, a staged parcel belongs to the ship. A safe, open route
+ * authorises storage, without a second machine, flight or power requirement. */
 export function deliverFreight(ctx: Context, limit: number) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
-  const jobs = [...(ctx.db.salvageIntake?.iter() ?? [])].filter(onDeck);
-  if (!jobs.length) return 0;
-  // The first two points keep a parcel on its own tile until its
-  // scheduled lift. Rebuild the queue from these paths after a restart,
-  // so a new or redirected parcel cannot take an existing lift time.
-  const gap = micros(liftGap());
-  const nextLift = new Map<string, bigint>();
-  const queue = jobs
+  const queue = [...(ctx.db.salvageIntake?.iter() ?? [])]
+    .filter(onDeck)
     .sort(
       (a, b) =>
         Number(a.startMicros - b.startMicros) ||
         a.salvageId.localeCompare(b.salvageId),
-    )
-    .map((route) => {
-      const transfer = JSON.parse(route.transfer) as Transfer;
-      const path = JSON.parse(route.path) as PullPath;
-      const key = keyOf(route.shipId, route.doorId);
-      if (transfer.delivering && path.points[1]) {
-        const next = route.startMicros + micros(path.points[1].s) + gap;
-        if (next > (nextLift.get(key) ?? now)) nextLift.set(key, next);
-      }
-      return { route, transfer, path, key };
-    });
+    );
+  if (!queue.length) return 0;
   const plans = new Map<string, Map<string, string>>();
   const frames = new Map<string, DeckCollisionFrame | undefined>();
   const bindings = new Map<string, ShipPrefabBinding | null>();
-  const powered = new Map<string, boolean>();
   const locks = new Map<string, ReturnType<typeof logicDeviceState>>();
   const targets = new Map<string, ReturnType<typeof destination>>();
   const frameOf = (id: string) => {
@@ -971,7 +881,9 @@ export function deliverFreight(ctx: Context, limit: number) {
     return frames.get(id);
   };
   let moved = 0;
-  for (const { route, transfer, path, key } of queue) {
+  for (const route of queue) {
+    const transfer = JSON.parse(route.transfer) as Transfer;
+    const path = JSON.parse(route.path) as PullPath;
     if (moved >= limit) break;
     const { shipId, salvageId, characterId, doorId } = route;
     const pile = ctx.db.salvageContainer.id.find(salvageId);
@@ -1009,17 +921,6 @@ export function deliverFreight(ctx: Context, limit: number) {
       paused("Load on deck. Waiting for the ship.");
       continue;
     }
-    let hasPower = powered.get(shipId);
-    if (hasPower === undefined) {
-      hasPower = prefabPowerReady(ctx, shipId);
-      if (!hasPower && shipPowerExpired(ctx, shipId))
-        wakeShipPower(ctx.db, shipId);
-      powered.set(shipId, hasPower);
-    }
-    if (!hasPower) {
-      paused("Load on deck. Waiting for power.");
-      continue;
-    }
     const lockKey = shipId + "/" + transfer.controllerId;
     let lock = locks.get(lockKey);
     if (lock === undefined && !locks.has(lockKey)) {
@@ -1038,21 +939,8 @@ export function deliverFreight(ctx: Context, limit: number) {
         paused("Load on deck. Waiting for air.");
       continue;
     }
-    if (
-      transfer.delivering &&
-      transfer.way.some((d) => logicDoorOpen(ctx.db, b, d.id) === false)
-    ) {
-      paused(closedWay);
-      continue;
-    }
-    if (
-      transfer.delivering &&
-      now < route.endMicros &&
-      b.revision === route.revision
-    )
-      continue;
     // Fast skip for a parcel already known blocked on this exact deck snapshot.
-    if (!transfer.delivering && route.notice === blockedInside) {
+    if (route.notice === blockedInside) {
       const prev = blockedPlans.get(salvageId);
       if (
         prev &&
@@ -1063,7 +951,7 @@ export function deliverFreight(ctx: Context, limit: number) {
         continue;
     }
     // Spread route planning across ticks before computing crates/destinations.
-    if (!transfer.delivering && !hasPlanSlot(now)) continue;
+    if (!hasPlanSlot(now)) continue;
     let plan = plans.get(shipId);
     if (!plan) {
       plan = parcelCrates(ctx, shipId);
@@ -1087,25 +975,18 @@ export function deliverFreight(ctx: Context, limit: number) {
       paused(closedWay);
       continue;
     }
-    const { way, dest, topM, crateId } = target;
-    if (
-      !transfer.delivering ||
-      route.revision !== b.revision ||
-      transfer.crateId !== crateId ||
-      distance(dest, transfer.dest) > 1e-6 ||
-      topM !== transfer.topM
-    ) {
-      const depart = nextLift.get(key) ?? now;
-      const result = carryInside(
-        ctx,
-        { ...route, revision: b.revision },
-        { ...path, points: [point(origin, 0, 0)] },
-        { ...transfer, way, dest, topM, crateId },
-        depart,
-        frameOf(shipId),
-      );
-      if (result === "ok") nextLift.set(key, depart + gap);
-      else if (result === "blocked") paused(blockedInside);
+    const access = planInsideWay(
+      ctx,
+      salvageId,
+      shipId,
+      origin,
+      target.way,
+      target.dest,
+      frameOf(shipId),
+    );
+    if (access.status === "deferred") continue;
+    if (access.status === "blocked") {
+      paused(blockedInside);
       continue;
     }
     const sourceName = pile.sourceName;
@@ -1222,8 +1103,8 @@ export function advanceIntake(
         return "wait";
       }
     }
-    // Local deliveries finish with the lock open. A remote crate needs a
-    // second leg through the restored chamber and its real inner opening.
+    // The external crossing ends at the handoff. Remote storage waits for
+    // restored pressure and an open route through the inner doors.
     if (!route.transfer) {
       if (!logicDoorOpen(ctx.db, b, doorId)) return "drop";
       if (now < route.endMicros) return "wait";
@@ -1241,51 +1122,38 @@ export function advanceIntake(
       )
         return "drop";
       // A crew member can fill or move the crate during the crossing.
-      // Commit only to a complete slot in this chamber.
+      // Only a compatible destination in this chamber can receive it now.
       const target = destination(ctx, b, route.salvageId, doorId);
       if (!target || target.way.length) return "drop";
-      const last = points[points.length - 1];
-      if (distance(xy(last), target.dest) > 1e-6 || last.h !== target.topM) {
-        const from0 = xy(last);
-        const planned = planInsideWay(
-          ctx,
-          route.salvageId + ":redirect",
-          shipId,
-          from0,
-          [],
-          target.dest,
-        );
-        if (planned.status === "deferred") return "wait";
-        if (planned.status === "blocked") return "drop";
-        const h = Math.max(height(), last.h, target.topM);
-        const pace = insideSpeed();
-        let s = lift();
-        const nextPoints = [point(from0, last.h, 0), point(from0, h, s)];
-        let cur = from0;
-        for (const to of planned.legs) {
-          s += distance(cur, to) / pace;
-          nextPoints.push(point(to, h, s));
-          cur = to;
-        }
-        s += lift();
-        nextPoints.push(point(cur, target.topM, s));
-        ctx.db.salvageIntake.salvageId.update({
-          ...route,
-          startMicros: now,
-          endMicros: now + micros(s),
-          path: JSON.stringify({
-            ...path,
-            points: nextPoints,
-          }),
-        });
-        return "wait";
-      }
+      const access = planInsideWay(
+        ctx,
+        route.salvageId,
+        shipId,
+        xy(points.at(-1)!),
+        [],
+        target.dest,
+      );
+      if (access.status === "deferred") return "wait";
+      if (access.status === "blocked") return "drop";
       return { crateId: target.crateId };
     }
     const transfer = JSON.parse(route.transfer) as Transfer;
     const lock = logicDeviceState(ctx.db, b, transfer.controllerId);
     if (lock?.kind !== "airlock-controller") return "drop";
     if (!transfer.delivering) {
+      if (lock.phase === "vacuum") {
+        const chamber = b.logic?.chambers.find(
+          (c) => c.controllerId === transfer.controllerId,
+        );
+        if (
+          !chamber ||
+          !outerDoor ||
+          !logicDoorOpen(ctx.db, b, doorId) ||
+          unsafe(ctx, shipId, chamber) ||
+          personInCargoDoor(ctx, shipId, outerDoor)
+        )
+          return "drop";
+      }
       if (now < route.endMicros)
         return lock.phase === "vacuum" ? "wait" : "drop";
       if (transfer.floor) {
@@ -1312,10 +1180,15 @@ export function advanceIntake(
         ctx.db.salvageIntake.insert({
           ...route,
           salvageId: id,
+          startMicros: now,
           endMicros: now,
+          path: JSON.stringify({
+            ...path,
+            points: [point(transfer.floor.at, 0, 0)],
+          }),
         });
         // Start refilling on the last free spot. Otherwise the next parcel
-        // has to reach the door before the hoist notices the full chamber.
+        // has to reach the door before the controller notices the full chamber.
         if (
           ctx.db.salvageDoor.key.find(keyOf(shipId, doorId)) &&
           !floorPlace(ctx, b, chamber, undefined, frame)
@@ -1336,22 +1209,23 @@ export function advanceIntake(
       transfer.way.some((d) => logicDoorOpen(ctx.db, b, d.id) === false)
     )
       return "drop";
-    if (transfer.delivering && now < route.endMicros) return "wait";
-    // Never complete at a different crate, level or room from the path
-    // actually flown. A failed recheck leaves the original load recoverable.
     const target = destination(ctx, b, route.salvageId, doorId);
     if (
       !target ||
-      target.crateId !== transfer.crateId ||
-      target.topM !== transfer.topM ||
-      distance(target.dest, transfer.dest) > 1e-6 ||
-      target.way.length !== transfer.way.length ||
-      target.way.some((d, i) => d.id !== transfer.way[i].id)
+      target.way.some((d) => logicDoorOpen(ctx.db, b, d.id) === false)
     )
       return "drop";
-    if (transfer.delivering) return { crateId: target.crateId };
-    const carried = carryInside(ctx, route, path, transfer);
-    return carried === "blocked" ? "drop" : "wait";
+    const access = planInsideWay(
+      ctx,
+      route.salvageId,
+      shipId,
+      xy(points.at(-1)!),
+      target.way,
+      target.dest,
+    );
+    if (access.status === "deferred") return "wait";
+    if (access.status === "blocked") return "drop";
+    return { crateId: target.crateId };
   }
   const last = points[points.length - 1],
     front = xy(last);
@@ -1442,6 +1316,8 @@ export function advanceIntake(
         if (target.way.some((d) => logicDoorOpen(ctx.db, b, d.id) === false))
           return wait(closedWay);
         const frame = deckFrame(ctx, shipId);
+        if (!cargoHandoff(frame, chamber, door, entry))
+          return wait(blockedInside);
         const stage =
           target.way.length > 0 && looseParcel(ctx, route.salvageId);
         const floor = stage
@@ -1511,7 +1387,7 @@ export function advanceIntake(
     const target = destination(ctx, b, route.salvageId, doorId);
     if (target === null) return wait(noCrate);
     if (target?.entry.id !== doorId) return "drop";
-    const { landing, way, dest, topM, crateId } = target;
+    const { landing, way } = target;
     const frame = deckFrame(ctx, shipId);
     const stage = way.length > 0 && looseParcel(ctx, route.salvageId);
     const floor = stage
@@ -1521,8 +1397,7 @@ export function advanceIntake(
       signalShipLogic(ctx, shipId, controllerId, "return_air");
       return wait(noFloor);
     }
-    // During a single handover the centre of a grid may be occupied
-    // by a fitted drive. Hover over a clear place until air returns.
+    // Check that the load has clear space in the chamber while air returns.
     const at = floor?.at ?? landing;
     let planned = planInsideWay(
       ctx,
@@ -1551,28 +1426,17 @@ export function advanceIntake(
       signalShipLogic(ctx, shipId, controllerId, "return_air");
       return wait(blockedInside);
     }
-    const { legs } = planned;
+    // Stop just clear of the outer leaves. Do not project the private
+    // receiving cell, an indoor journey, or a second lifting device.
+    const handoff = cargoHandoff(frame, chamber, door, entry);
+    if (!handoff) return wait(blockedInside);
     inside.push(
       point(entry.hatch, last.h, duration * 0.35),
       point(entry.inside, last.h, duration * 0.45),
+      point(handoff, last.h, duration * 0.85),
+      point(handoff, 0, duration),
     );
-    const lengths = legs.map((to, i) =>
-      distance(i ? legs[i - 1] : entry.inside, to),
-    );
-    const length = lengths.reduce((a, b) => a + b, 0);
-    let travelled = 0;
-    for (const [i, to] of legs.entries()) {
-      travelled += lengths[i];
-      inside.push(
-        point(
-          to,
-          way.length ? last.h : Math.max(last.h, topM),
-          duration * (0.45 + 0.4 * (length ? travelled / length : 1)),
-        ),
-      );
-    }
     if (way.length) {
-      if (floor) inside.push(point(floor.at, 0, duration));
       update(
         "inside",
         inside,
@@ -1580,15 +1444,11 @@ export function advanceIntake(
         JSON.stringify({
           controllerId,
           way,
-          dest,
-          topM,
           floor: floor ?? undefined,
-          crateId,
         }),
       );
       return "wait";
     }
-    inside.push(point(landing, topM, duration));
   } else inside.push(point(front, 0, duration));
   update("inside", inside, "");
   return "wait";
