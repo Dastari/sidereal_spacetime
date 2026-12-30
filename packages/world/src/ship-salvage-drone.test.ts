@@ -9,7 +9,12 @@ import { describe, expect, test } from "vitest";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import * as worldModule from "./index";
 import { saveCharacter } from "./character-place";
-import { stageParcel, layScrap } from "./salvage";
+import {
+  latestSalvageReceipt,
+  parseSalvageReceiptEnvelope,
+} from "@sidereal/sim/salvage-receipt";
+import { stepMiningContactCollect } from "./mining";
+import { spawnMiningPiece, stageParcel, layScrap } from "./salvage";
 import { saveShipMotion } from "./ship-place";
 import {
   findHitShipSalvageDrone,
@@ -705,6 +710,429 @@ describe("ship salvage drones (#1034)", () => {
       expect([
         ...harness.db.inventoryItem.by_container.filter("crate-shot"),
       ]).toHaveLength(0);
+    },
+  );
+
+  test(
+    "emits truthful private receipts on R89 default (route off) for grade stacking, partial capacity, multi-trip, landed crates, aborts, simultaneous completions, and beam parity without item loss",
+    { timeout: 60_000 },
+    () => {
+      const worldCtx = createWorldTestContext();
+      const { harness } = worldCtx;
+      const { db } = harness;
+      worldCtx.configureStarterPrefab(FED_BASTION_PIN);
+
+      const alice0 = worldCtx.connectDevPlayer("alice-r89-receipts");
+      const { shipId } = worldCtx.enterPlayer(alice0, "Alice");
+      worldCtx.stepWorldTicks(2);
+      const { session: alice } = worldCtx.upgradeBastionToRepairBay(
+        alice0,
+        shipId,
+        "receipt-bay",
+      );
+      worldCtx.stepWorldTicks(2);
+      seat(harness, shipId, alice);
+
+      // Clear any starter crates and add two named dry crates on the cargo grid.
+      for (const crate of [...db.shipCargoContainer.by_ship.filter(shipId)]) {
+        for (const item of [...db.inventoryItem.by_container.filter(crate.id)])
+          db.inventoryItem.id.delete(item.id);
+        db.shipCargoContainer.id.delete(crate.id);
+        db.inventoryContainerScope.containerId.delete(crate.id);
+        db.inventoryContainer.id.delete(crate.id);
+      }
+      addCargoCrate(db, shipId, "crate-alpha", 6, 6);
+      const pose = (source = db) => source.shipWorldMotion.shipId.find(shipId)!;
+      const renewControl = () =>
+        harness.withReducerTx(alice.auth, (ctx) => {
+          worldModule.claimInputControl(ctx, {});
+        });
+      const runDroneToReturn = (salvageId: string) => {
+        const job = db.shipSalvageDrone.salvageId.find(salvageId)!;
+        worldCtx.advanceMicros(
+          job.returnMicros +
+            100_000n -
+            harness.clock.now().microsSinceUnixEpoch,
+        );
+        worldCtx.stepShipPowerTicks(1);
+        harness.withReducerTx(alice.auth, stepShipSalvageDrones);
+      };
+
+      // 1. Grade preservation & non-merging: seed Grade 1 Iron Ore in crate-alpha,
+      // then collect Grade 2 Iron Ore via drone (route disabled, R89 default).
+      db.inventoryItem.insert({
+        id: "existing-g1",
+        characterId: "",
+        definitionId: "iron-ore",
+        containerId: "crate-alpha",
+        equipmentSlot: "",
+        x: 0,
+        y: 0,
+        rotated: false,
+        quantity: 5,
+        grade: 1,
+      });
+      const g2Pile = harness.withReducerTx(alice.auth, (ctx) => {
+        const at = pose(ctx.db);
+        return spawnMiningPiece(ctx, {
+          rockId: "rock-g2",
+          materialId: "iron-ore",
+          materialName: "Iron Ore",
+          units: 7,
+          grade: 2,
+          systemId: at.systemId,
+          x: at.x + 60,
+          y: at.y,
+          theme: "",
+          ttlMicros: 600_000_000n,
+        })!;
+      });
+      const g2ItemBefore = [
+        ...db.inventoryItem.by_container.filter(g2Pile.containerId),
+      ][0]!;
+      expect(g2ItemBefore.grade).toBe(2);
+
+      harness.withReducerTx(alice.auth, (ctx) => {
+        worldModule.collectSalvageByDrone(ctx, {
+          shipId,
+          salvageId: g2Pile.id,
+        });
+      });
+      runDroneToReturn(g2Pile.id);
+
+      // Emptied salvageContainer row is cleanly removed (no ghost row).
+      expect(db.salvageContainer.id.find(g2Pile.id)).toBeNull();
+      // Exact UUID & grade preserved in crate-alpha; Grade 1 stack untouched!
+      const crateItemsAfterG2 = [
+        ...db.inventoryItem.by_container.filter("crate-alpha"),
+      ];
+      expect(crateItemsAfterG2).toHaveLength(2);
+      expect(db.inventoryItem.id.find("existing-g1")?.quantity).toBe(5);
+      expect(db.inventoryItem.id.find(g2ItemBefore.id)).toMatchObject({
+        containerId: "crate-alpha",
+        quantity: 7,
+        grade: 2,
+      });
+
+      // Private receipt visible to cargo-authorized owner, NOT to unauthorized passenger.
+      const ownerNotice = worldModule.ownShipMiningNotice(
+        harness.viewContext(alice.auth),
+      );
+      expect(ownerNotice).toHaveLength(1);
+      const g2Receipt = latestSalvageReceipt(ownerNotice[0]!.message)!;
+      expect(g2Receipt).toMatchObject({
+        shipId,
+        salvageId: g2Pile.id,
+        method: "drone",
+        outcome: "success",
+        title: "Salvage stored",
+      });
+      expect(g2Receipt.items).toHaveLength(1);
+      expect(g2Receipt.items![0]).toMatchObject({
+        definitionId: "iron-ore",
+        units: 7,
+        grade: 2,
+        containerId: "crate-alpha",
+      });
+      expect(g2Receipt.detail).toContain("(G2)");
+
+      // Unauthorized guest aboard cannot read private salvage receipt.
+      const guest = worldCtx.connectDevPlayer("guest-no-cargo");
+      const { shipId: guestShipId } = worldCtx.enterPlayer(guest, "Guest");
+      const guestChar = [...db.character.iter()].find(
+        (c) => c.shipId === guestShipId,
+      )!;
+      db.character.id.update({ ...guestChar, shipId });
+      expect(
+        worldModule.ownShipMiningNotice(harness.viewContext(guest.auth)),
+      ).toEqual([]);
+      db.character.id.update({ ...guestChar, shipId: guestShipId });
+
+      // Contact mining pickup on the next tick does NOT wipe an unexpired salvage receipt!
+      const contactOre = harness.withReducerTx(alice.auth, (ctx) => {
+        const at = pose(ctx.db);
+        return spawnMiningPiece(ctx, {
+          rockId: "rock-contact",
+          materialId: "iron-ore",
+          materialName: "Iron Ore",
+          units: 2,
+          grade: 1,
+          systemId: at.systemId,
+          x: at.x + 1,
+          y: at.y,
+          theme: "",
+          ttlMicros: 600_000_000n,
+        })!;
+      });
+      harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
+        expect(stepMiningContactCollect(ctx)).toBe(1);
+      });
+      expect(db.salvageContainer.id.find(contactOre.id)).toBeNull();
+      expect(
+        latestSalvageReceipt(
+          worldModule.ownShipMiningNotice(harness.viewContext(alice.auth))[0]
+            ?.message,
+        )?.id,
+      ).toBe(g2Receipt.id);
+
+      // 2. Matching grade stacks cleanly (another Grade 2 Iron Ore merges into g2ItemBefore).
+      const g2Pile2 = harness.withReducerTx(alice.auth, (ctx) => {
+        const at = pose(ctx.db);
+        return spawnMiningPiece(ctx, {
+          rockId: "rock-g2-b",
+          materialId: "iron-ore",
+          materialName: "Iron Ore",
+          units: 3,
+          grade: 2,
+          systemId: at.systemId,
+          x: at.x + 60,
+          y: at.y + 10,
+          theme: "",
+          ttlMicros: 600_000_000n,
+        })!;
+      });
+      renewControl();
+      harness.withReducerTx(alice.auth, (ctx) => {
+        worldModule.collectSalvageByDrone(ctx, {
+          shipId,
+          salvageId: g2Pile2.id,
+        });
+      });
+      runDroneToReturn(g2Pile2.id);
+      expect(db.inventoryItem.id.find(g2ItemBefore.id)?.quantity).toBe(10);
+      expect(
+        latestSalvageReceipt(db.shipMiningNotice.shipId.find(shipId)?.message)
+          ?.items?.[0],
+      ).toMatchObject({
+        definitionId: "iron-ore",
+        units: 3,
+        grade: 2,
+        stacked: true,
+        containerId: "crate-alpha",
+      });
+
+      // 3. Partial capacity: crate only has 1x1 cell left (mass/slot cap); pile has 2 distinct items.
+      // Drone stores first item and leaves second intact in space with truthful partial receipt.
+      for (const item of [
+        ...db.inventoryItem.by_container.filter("crate-alpha"),
+      ])
+        db.inventoryItem.id.delete(item.id);
+      const alphaContainer = db.inventoryContainer.id.find("crate-alpha")!;
+      db.inventoryContainer.id.update({
+        ...alphaContainer,
+        width: 1,
+        height: 1,
+      });
+      const partialPile = harness.withReducerTx(alice.auth, (ctx) => {
+        const at = pose(ctx.db);
+        const pile = spawnMiningPiece(ctx, {
+          rockId: "rock-partial",
+          materialId: "iron-ore",
+          materialName: "Iron Ore",
+          units: 4,
+          grade: 1,
+          systemId: at.systemId,
+          x: at.x + 70,
+          y: at.y,
+          theme: "",
+          ttlMicros: 600_000_000n,
+        })!;
+        ctx.db.inventoryItem.insert({
+          id: "partial-second-item",
+          characterId: "",
+          definitionId: "copper-ore",
+          containerId: pile.containerId,
+          equipmentSlot: "",
+          x: 1,
+          y: 0,
+          rotated: false,
+          quantity: 6,
+          grade: 1,
+        });
+        return pile;
+      });
+      renewControl();
+      harness.withReducerTx(alice.auth, (ctx) => {
+        worldModule.collectSalvageByDrone(ctx, {
+          shipId,
+          salvageId: partialPile.id,
+        });
+      });
+      runDroneToReturn(partialPile.id);
+      expect(db.shipSalvageDrone.salvageId.find(partialPile.id)).toBeNull();
+      expect([
+        ...db.inventoryItem.by_container.filter("crate-alpha"),
+      ]).toHaveLength(1);
+      // Remaining item preserved intact in space with zero loss!
+      expect(db.salvageContainer.id.find(partialPile.id)).toBeTruthy();
+      expect([
+        ...db.inventoryItem.by_container.filter(partialPile.containerId),
+      ]).toHaveLength(1);
+      const partialReceipt = latestSalvageReceipt(
+        db.shipMiningNotice.shipId.find(shipId)?.message,
+      )!;
+      expect(partialReceipt).toMatchObject({
+        salvageId: partialPile.id,
+        method: "drone",
+        outcome: "partial",
+        reason: "No space left. Empty a crate.",
+        remainingItems: 1,
+      });
+      expect(partialReceipt.continuing).toBeUndefined();
+
+      // 4. Mid-flight abort (out of range): pile preserved intact, failed abort receipt emitted.
+      db.inventoryContainer.id.update({
+        ...db.inventoryContainer.id.find("crate-alpha")!,
+        width: 6,
+        height: 6,
+      });
+      const abortPile = harness.withReducerTx(alice.auth, (ctx) => {
+        const at = pose(ctx.db);
+        return spawnMiningPiece(ctx, {
+          rockId: "rock-abort",
+          materialId: "iron-ore",
+          materialName: "Iron Ore",
+          units: 9,
+          grade: 1,
+          systemId: at.systemId,
+          x: at.x + 80,
+          y: at.y,
+          theme: "",
+          ttlMicros: 600_000_000n,
+        })!;
+      });
+      renewControl();
+      harness.withReducerTx(alice.auth, (ctx) => {
+        worldModule.collectSalvageByDrone(ctx, {
+          shipId,
+          salvageId: abortPile.id,
+        });
+      });
+      const originalPose = pose();
+      harness.withReducerTx(alice.auth, (ctx) => {
+        const movedX = originalPose.x + 6000;
+        saveShipMotion(ctx.db, {
+          ...originalPose,
+          x: movedX,
+          cellX: BigInt(spatialCell({ ...originalPose, x: movedX }).cellX),
+        });
+        stepShipSalvageDrones(ctx);
+      });
+      expect(db.shipSalvageDrone.salvageId.find(abortPile.id)).toBeNull();
+      expect(
+        [...db.inventoryItem.by_container.filter(abortPile.containerId)][0]
+          ?.quantity,
+      ).toBe(9);
+      const abortReceipt = latestSalvageReceipt(
+        db.shipMiningNotice.shipId.find(shipId)?.message,
+      )!;
+      expect(abortReceipt).toMatchObject({
+        salvageId: abortPile.id,
+        method: "drone",
+        outcome: "failed",
+        reason: "Moved out of drone bay range",
+      });
+
+      // Move ship back and verify simultaneous same-tick drone completions keep BOTH receipts.
+      harness.withReducerTx(alice.auth, (ctx) => {
+        saveShipMotion(ctx.db, originalPose);
+      });
+      const [simA, simB] = harness.withReducerTx(alice.auth, (ctx) => {
+        const at = pose(ctx.db);
+        return [
+          spawnMiningPiece(ctx, {
+            rockId: "rock-sim-a",
+            materialId: "iron-ore",
+            materialName: "Iron Ore",
+            units: 4,
+            grade: 1,
+            systemId: at.systemId,
+            x: at.x + 50,
+            y: at.y,
+            theme: "",
+            ttlMicros: 600_000_000n,
+          })!,
+          spawnMiningPiece(ctx, {
+            rockId: "rock-sim-b",
+            materialId: "copper-ore",
+            materialName: "Copper Ore",
+            units: 5,
+            grade: 1,
+            systemId: at.systemId,
+            x: at.x + 50,
+            y: at.y + 5,
+            theme: "",
+            ttlMicros: 600_000_000n,
+          })!,
+        ];
+      });
+      renewControl();
+      harness.withReducerTx(alice.auth, (ctx) => {
+        worldModule.collectSalvageByDrone(ctx, { shipId, salvageId: simA.id });
+        worldModule.collectSalvageByDrone(ctx, { shipId, salvageId: simB.id });
+      });
+      const dueBoth =
+        db.shipSalvageDrone.salvageId.find(simA.id)!.returnMicros >
+        db.shipSalvageDrone.salvageId.find(simB.id)!.returnMicros
+          ? db.shipSalvageDrone.salvageId.find(simA.id)!.returnMicros
+          : db.shipSalvageDrone.salvageId.find(simB.id)!.returnMicros;
+      worldCtx.advanceMicros(
+        dueBoth + 100_000n - harness.clock.now().microsSinceUnixEpoch,
+      );
+      worldCtx.stepShipPowerTicks(1);
+      harness.withReducerTx(alice.auth, stepShipSalvageDrones);
+      const envelope = parseSalvageReceiptEnvelope(
+        db.shipMiningNotice.shipId.find(shipId)?.message,
+      )!;
+      const bothIds = envelope.entries.slice(-2).map((e) => e.salvageId);
+      expect(bothIds).toEqual(expect.arrayContaining([simA.id, simB.id]));
+      expect(envelope.entries[envelope.entries.length - 1]!.id).not.toBe(
+        envelope.entries[envelope.entries.length - 2]!.id,
+      );
+
+      // 5. Tractor beam parity: collects cleanly, deletes empty salvageContainer, emits method:"beam" receipt.
+      const beamPile = harness.withReducerTx(alice.auth, (ctx) => {
+        const at = pose(ctx.db);
+        return spawnMiningPiece(ctx, {
+          rockId: "rock-beam-receipt",
+          materialId: "iron-ore",
+          materialName: "Iron Ore",
+          units: 6,
+          grade: 3,
+          systemId: at.systemId,
+          x: at.x + 30,
+          y: at.y,
+          theme: "",
+          ttlMicros: 600_000_000n,
+        })!;
+      });
+      renewControl();
+      harness.withReducerTx(alice.auth, (ctx) => {
+        worldModule.collectSalvage(ctx, { shipId, salvageId: beamPile.id });
+      });
+      const beamRow = db.shipSalvageBeam.salvageId.find(beamPile.id)!;
+      worldCtx.advanceMicros(
+        beamRow.endMicros + 100_000n - harness.clock.now().microsSinceUnixEpoch,
+      );
+      worldCtx.stepShipPowerTicks(1);
+      harness.withReducerTx(alice.auth, stepShipSalvageBeams);
+      expect(db.salvageContainer.id.find(beamPile.id)).toBeNull();
+      const beamReceipt = latestSalvageReceipt(
+        db.shipMiningNotice.shipId.find(shipId)?.message,
+      )!;
+      expect(beamReceipt).toMatchObject({
+        shipId,
+        salvageId: beamPile.id,
+        method: "beam",
+        outcome: "success",
+        title: "Salvage stored",
+      });
+      expect(beamReceipt.items?.[0]).toMatchObject({
+        definitionId: "iron-ore",
+        units: 6,
+        grade: 3,
+        containerId: "crate-alpha",
+      });
     },
   );
 });

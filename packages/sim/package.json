@@ -295,6 +295,7 @@
     "./salvage-projector": "./src/salvage-projector.ts",
     "./salvage-route": "./src/salvage-route.ts",
     "./salvage-drone": "./src/salvage-drone.ts",
+    "./salvage-receipt": "./src/salvage-receipt.ts",
     "./ship-mounts": "./src/ship-mounts.ts",
     "./mount-draw": "./src/mount-draw.ts",
     "./gun-platform": "./src/gun-platform.ts",

@@ -7,7 +7,10 @@ import {
   unavailable,
   intakePosition,
 } from "./salvage-intake";
-import { noteShipMining } from "./mining";
+import {
+  recordSalvageAbortReceipt,
+  recordSalvageTransferReceipt,
+} from "./salvage-receipt";
 import { mayAboard } from "./ship-crew-access";
 /**
  * Ship drone bays collecting scrap and wreck piles in space (#1034).
@@ -45,7 +48,11 @@ import { canAccessShipCargo } from "./cargo-containers";
 import { isShipDestroyed } from "./combat-damage";
 import { hullBetween } from "./eva";
 import { scannerDisposition } from "./faction-relations";
-import { collectPile, holdRefusal } from "./salvage";
+import {
+  collectPileDetailed,
+  deleteEmptySalvageContainer,
+  holdRefusal,
+} from "./salvage";
 import { spaceObserver, visibleShipIds } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf, shipMotionsIn } from "./ship-motion";
@@ -298,16 +305,19 @@ export function stepShipSalvageDrones(ctx: Context) {
         binding &&
         salvageDroneBays(binding.doc).find((b) => b.mountId === mountId);
     const operator = ctx.db.character.id.find(job.characterId);
-    if (
-      !operator?.connected ||
-      operator.shipId !== shipId ||
-      !mayAboard(
+    const shipDestroyed = isShipDestroyed(ctx, shipId);
+    const operatorAuthorized =
+      !!operator?.connected &&
+      operator.shipId === shipId &&
+      mayAboard(
         { db: ctx.db, sender: operator.owner },
         operator.id,
         shipId,
         "cargo",
         now,
-      ) ||
+      );
+    if (
+      !operatorAuthorized ||
       !pose ||
       !pile ||
       pile.shipId ||
@@ -316,17 +326,46 @@ export function stepShipSalvageDrones(ctx: Context) {
       pile.systemId !== pose.systemId ||
       (routePile(salvageId)
         ? unavailable(ctx, shipId)
-        : isShipDestroyed(ctx, shipId) || isShipLockedInTransit(ctx.db, shipId))
+        : shipDestroyed || isShipLockedInTransit(ctx.db, shipId))
     ) {
+      if (!shipDestroyed) {
+        const reason =
+          !pile ||
+          pile.shipId ||
+          pile.expiresMicros <= now ||
+          (pose && pile.systemId !== pose.systemId)
+            ? "Salvage no longer in space"
+            : !operator?.connected || operator.shipId !== shipId
+              ? "Operator left the ship"
+              : !operatorAuthorized
+                ? "Cargo access lost"
+                : !bay
+                  ? "This ship has no drone bay"
+                  : "Ship unavailable for salvage";
+        recordSalvageAbortReceipt(ctx, {
+          shipId,
+          salvageId,
+          method: "drone",
+          sourceName: pile?.sourceName ?? "Salvage",
+          reason,
+          now,
+        });
+      }
       end(true);
       continue;
     }
     const [bx, by] = shipToWorld(pose, bay.at);
     const apart = Math.hypot(pile.x - bx, pile.y - by);
-    if (
-      apart > bay.rangeM * SALVAGE_DRONE_HOLD_MARGIN ||
-      idleBay(ctx, shipId, mountId)
-    ) {
+    const bayProblem = idleBay(ctx, shipId, mountId);
+    if (apart > bay.rangeM * SALVAGE_DRONE_HOLD_MARGIN || bayProblem) {
+      recordSalvageAbortReceipt(ctx, {
+        shipId,
+        salvageId,
+        method: "drone",
+        sourceName: pile.sourceName,
+        reason: bayProblem ?? "Moved out of drone bay range",
+        now,
+      });
       end(true);
       continue;
     }
@@ -337,12 +376,14 @@ export function stepShipSalvageDrones(ctx: Context) {
       const result = advanceIntake(ctx, route, binding!, pose);
       if (result === "landed") end(false);
       if (result === "drop") {
-        noteShipMining(
-          ctx,
+        recordSalvageAbortReceipt(ctx, {
           shipId,
-          route.notice || "Drone lost the path to the hold",
+          salvageId,
+          method: "drone",
+          sourceName: pile.sourceName,
+          reason: route.notice || "Drone lost the path to the hold",
           now,
-        );
+        });
         end(true);
       }
       if (left <= 0) continue;
@@ -361,14 +402,22 @@ export function stepShipSalvageDrones(ctx: Context) {
         spec.speedMs,
       );
       if (typeof result === "string") {
-        noteShipMining(ctx, shipId, result, now);
+        recordSalvageAbortReceipt(ctx, {
+          shipId,
+          salvageId,
+          method: "drone",
+          sourceName: pile.sourceName,
+          reason: result,
+          now,
+        });
         end();
       }
       continue;
     } else if (job.returnMicros > now || left <= 0) continue;
 
+    const sourceName = pile.sourceName;
     const tripCap = Math.min(left, Math.max(1, job.loadItems));
-    const { moved } = collectPile(
+    const delivery = collectPileDetailed(
       ctx,
       salvageId,
       shipId,
@@ -379,20 +428,57 @@ export function stepShipSalvageDrones(ctx: Context) {
       tripCap,
       crateId,
     );
-    left -= moved;
+    left -= delivery.moved;
+    deleteEmptySalvageContainer(ctx, salvageId);
 
     const rest = ctx.db.salvageContainer.id.find(salvageId);
-    if (
-      !rest ||
-      moved === 0 ||
-      apart > bay.rangeM ||
-      holdRefusal(ctx, rest, shipId) ||
-      enemyNearSalvage(ctx, shipId, job.characterId, pose, rest, now) ||
-      hullBetween(ctx, pose.systemId, { x: bx, y: by }, rest, shipId)
-    ) {
+    if (!rest) {
+      recordSalvageTransferReceipt(ctx, {
+        shipId,
+        salvageId,
+        method: "drone",
+        sourceName,
+        delivery,
+        continuing: false,
+        now,
+      });
       end();
       continue;
     }
+    const stopReason =
+      delivery.moved === 0
+        ? (holdRefusal(ctx, rest, shipId) ?? "Could not store salvage")
+        : apart > bay.rangeM
+          ? "Moved out of drone bay range"
+          : (holdRefusal(ctx, rest, shipId) ??
+            (enemyNearSalvage(ctx, shipId, job.characterId, pose, rest, now)
+              ? "Enemy near"
+              : hullBetween(ctx, pose.systemId, { x: bx, y: by }, rest, shipId)
+                ? "A hull is in the way"
+                : undefined));
+    if (stopReason) {
+      recordSalvageTransferReceipt(ctx, {
+        shipId,
+        salvageId,
+        method: "drone",
+        sourceName,
+        delivery,
+        stopReason,
+        continuing: false,
+        now,
+      });
+      end();
+      continue;
+    }
+    recordSalvageTransferReceipt(ctx, {
+      shipId,
+      salvageId,
+      method: "drone",
+      sourceName,
+      delivery,
+      continuing: true,
+      now,
+    });
     // Start the next trip automatically if more salvage fits and conditions stay safe.
     const spec = salvageDroneSpecFor(ctx, shipId, mountId, job.slot);
     const schedule = salvageDroneSchedule(now, apart, spec);

@@ -26,6 +26,7 @@ import { rollLootTable, SALVAGE_LIMITS } from "@sidereal/sim/salvage";
 import { buildHandheldDisplayPolicy } from "@sidereal/sim/inventory-slot-policy";
 import {
   collectPile,
+  collectPileDetailed,
   expireSalvageContainers,
   holdRefusal,
   layScrap,
@@ -1405,6 +1406,150 @@ describe("salvage world authority", () => {
     });
     expect(db.inventoryItem.id.find("pile-medkit")?.containerId).toBe(
       wreck.containerId,
+    );
+  });
+
+  it("re-roots nested child containers and descendant items when stowing from salvage", () => {
+    const { db, ctxFor } = makeFixture();
+    const ctx = ctxFor(OWNER);
+    const wreck = spawnShipWreckSalvage(
+      ctx,
+      "ship-wreck-nested",
+      "sys-1",
+      25,
+      0,
+    );
+    db.constructionInstance.insert({
+      id: "ship-1",
+      owner: OWNER,
+      revision: 95n,
+      documentJson: WREN_PLAN_JSON,
+    });
+    db.shipCargoContainer.insert({
+      id: "crate-dest",
+      shipId: "ship-1",
+      deckId: "deck-1",
+      sizeClass: "cargo-crate-small",
+      ...gridCorner(db as any, "ship-1"),
+      quarterTurns: 0,
+      label: "Small crate",
+      revision: 1n,
+      updatedMicros: 1_000_000n,
+    });
+    db.inventoryContainer.insert({
+      id: "crate-dest",
+      characterId: "",
+      parentItemId: "",
+      kind: "grid",
+      name: "Small crate",
+      width: 6,
+      height: 6,
+      maxMassKg: 500,
+      capacityLitres: 0,
+      amountLitres: 0,
+      liquidType: "",
+      shipId: "ship-1",
+      localX: 1,
+      localY: 0,
+      carried: false,
+    });
+    db.inventoryContainerScope.insert({
+      containerId: "crate-dest",
+      rootContainerId: "crate-dest",
+      rootKind: "instance",
+      instanceId: "ship-1",
+      deckId: "deck-1",
+      placedObjectId: "cargo:crate-dest",
+      revision: 1n,
+      accessX: 1,
+      accessY: 0,
+      accessZ: 0,
+      lifecycle: "active",
+    });
+
+    // Seed a satchel item in the wreck with a child container holding a medkit.
+    db.inventoryItem.insert({
+      id: "bag-item",
+      characterId: "",
+      definitionId: "medkit",
+      containerId: wreck.containerId,
+      equipmentSlot: "",
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: 1,
+      grade: 1,
+    });
+    db.inventoryContainer.insert({
+      id: "bag-inner",
+      characterId: "",
+      parentItemId: "bag-item",
+      kind: "grid",
+      name: "Satchel",
+      width: 2,
+      height: 2,
+      maxMassKg: 50,
+      capacityLitres: 0,
+      amountLitres: 0,
+      liquidType: "",
+      shipId: "",
+      localX: 25,
+      localY: 0,
+      carried: false,
+    });
+    db.inventoryItem.insert({
+      id: "nested-item",
+      characterId: "",
+      definitionId: "iron-ore",
+      containerId: "bag-inner",
+      equipmentSlot: "",
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: 4,
+      grade: 2,
+    });
+    db.inventoryItemMembership.insert({
+      itemId: "nested-item",
+      revision: 1n,
+      containerId: "bag-inner",
+      rootContainerId: wreck.containerId,
+      rootCharacterId: "",
+    });
+
+    const detail = collectPileDetailed(
+      ctx,
+      wreck.id,
+      "ship-1",
+      { causationId: "drone:nested", actorId: "char-owner" },
+      10,
+    );
+    expect(detail.moved).toBe(1);
+    expect(detail.remainingItems).toBe(0);
+    expect(detail.transfers).toEqual([
+      {
+        itemId: "bag-item",
+        definitionId: "medkit",
+        units: 1,
+        grade: 1,
+        containerId: "crate-dest",
+        stacked: false,
+      },
+    ]);
+    expect(db.inventoryContainer.id.find("bag-inner")?.shipId).toBe("ship-1");
+    expect(
+      db.inventoryContainerScope.containerId.find("bag-inner"),
+    ).toMatchObject({
+      rootContainerId: "crate-dest",
+      instanceId: "ship-1",
+      deckId: "deck-1",
+    });
+    expect(db.inventoryItemMembership.itemId.find("nested-item")).toMatchObject(
+      {
+        containerId: "bag-inner",
+        rootContainerId: "crate-dest",
+        rootCharacterId: "",
+      },
     );
   });
 });

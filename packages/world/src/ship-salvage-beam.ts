@@ -23,8 +23,17 @@ import { salvageProjectors } from "@sidereal/sim/salvage-projector";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { canAccessShipCargo } from "./cargo-containers";
+import { isShipDestroyed } from "./combat-damage";
 import { hullBetween } from "./eva";
-import { collectPile, holdRefusal } from "./salvage";
+import {
+  collectPileDetailed,
+  deleteEmptySalvageContainer,
+  holdRefusal,
+} from "./salvage";
+import {
+  recordSalvageAbortReceipt,
+  recordSalvageTransferReceipt,
+} from "./salvage-receipt";
 import { outsideHull } from "./scrap";
 import { openExteriorDoors, shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
@@ -194,30 +203,63 @@ export function stepShipSalvageBeams(ctx: Context) {
       pile = ctx.db.salvageContainer.id.find(salvageId),
       projector = binding && pullsFrom(ctx, binding, mountId);
     const operator = ctx.db.character.id.find(beam.characterId);
-    if (
-      !operator?.connected ||
-      operator.shipId !== shipId ||
-      !mayAboard(
+    const shipDestroyed = isShipDestroyed(ctx, shipId);
+    const operatorAuthorized =
+      !!operator?.connected &&
+      operator.shipId === shipId &&
+      mayAboard(
         { db: ctx.db, sender: operator.owner },
         operator.id,
         shipId,
         "cargo",
         now,
-      ) ||
+      );
+    if (
+      !operatorAuthorized ||
       !pose ||
       !pile ||
       !projector ||
       pile.systemId !== pose.systemId ||
+      shipDestroyed ||
       isShipLockedInTransit(ctx.db, shipId)
     ) {
+      if (!shipDestroyed) {
+        const reason =
+          !pile || (pose && pile.systemId !== pose.systemId)
+            ? "Salvage no longer in space"
+            : !operator?.connected || operator.shipId !== shipId
+              ? "Operator left the ship"
+              : !operatorAuthorized
+                ? "Cargo access lost"
+                : !projector
+                  ? "This ship has no tractor projector"
+                  : "Ship unavailable for salvage";
+        recordSalvageAbortReceipt(ctx, {
+          shipId,
+          salvageId,
+          method: "beam",
+          sourceName: pile?.sourceName ?? "Salvage",
+          reason,
+          now,
+        });
+      }
       end(true);
       continue;
     }
     const [x, y] = shipToWorld(pose, projector.at);
+    const beamProblem = idle(ctx, shipId, mountId);
     if (
       Math.hypot(pile.x - x, pile.y - y) > projector.rangeM * HOLD_MARGIN ||
-      idle(ctx, shipId, mountId)
+      beamProblem
     ) {
+      recordSalvageAbortReceipt(ctx, {
+        shipId,
+        salvageId,
+        method: "beam",
+        sourceName: pile.sourceName,
+        reason: beamProblem ?? "Moved out of tractor beam range",
+        now,
+      });
       end(true);
       continue;
     }
@@ -225,13 +267,23 @@ export function stepShipSalvageBeams(ctx: Context) {
     let crateId: string | undefined;
     if (route) {
       const result = advanceIntake(ctx, route, binding, pose);
-      if (result === "drop") end(true);
-      else if (result === "landed") end(false);
+      if (result === "drop") {
+        recordSalvageAbortReceipt(ctx, {
+          shipId,
+          salvageId,
+          method: "beam",
+          sourceName: pile.sourceName,
+          reason: route.notice || "Beam lost the path to the hold",
+          now,
+        });
+        end(true);
+      } else if (result === "landed") end(false);
       if (typeof result === "object") crateId = result.crateId;
       else if (result !== "ready") continue;
     }
     if (beam.endMicros > now || left <= 0) continue;
-    const { moved, done } = collectPile(
+    const sourceName = pile.sourceName;
+    const delivery = collectPileDetailed(
       ctx,
       salvageId,
       shipId,
@@ -242,11 +294,36 @@ export function stepShipSalvageBeams(ctx: Context) {
       left,
       crateId,
     );
-    left -= moved;
-    if (!done) continue;
+    left -= delivery.moved;
+    deleteEmptySalvageContainer(ctx, salvageId);
+    if (!delivery.done) {
+      if (delivery.moved > 0)
+        recordSalvageTransferReceipt(ctx, {
+          shipId,
+          salvageId,
+          method: "beam",
+          sourceName,
+          delivery,
+          continuing: true,
+          now,
+        });
+      continue;
+    }
     end();
     // What did not fit now floats beside the ship.
     const rest = ctx.db.salvageContainer.id.find(salvageId);
+    recordSalvageTransferReceipt(ctx, {
+      shipId,
+      salvageId,
+      method: "beam",
+      sourceName,
+      delivery,
+      stopReason: rest
+        ? (holdRefusal(ctx, rest, shipId) ?? "Could not store salvage")
+        : undefined,
+      continuing: false,
+      now,
+    });
     if (!rest) continue;
     const [restX, restY] = shipToWorld(
         pose,
