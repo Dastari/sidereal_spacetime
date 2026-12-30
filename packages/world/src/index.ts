@@ -947,7 +947,7 @@ import {
 import { arrivalReady } from "./arrival-ready";
 import { ownArrivalScenery as arrivalScenery } from "./arrival-scenery";
 import * as jumpDrive from "./jump-drive";
-import { makeRoomForReceipt } from "./receipt-limits";
+import { makeRoomForReceipt, pruneExpiredReceipts } from "./receipt-limits";
 import { isShipInTheLight } from "./gate-hold";
 import * as transitGate from "./transit-gate";
 import {
@@ -3625,6 +3625,10 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     if (placesResult.changed)
       shipMountActivations.syncScannerSight(ctx, placesResult.motionsById);
     if (secondChanged) {
+      pruneExpiredReceipts(
+        ctx.db as unknown as Record<string, unknown>,
+        ctx.timestamp.microsSinceUnixEpoch,
+      );
       stationWays.checkStationSights(ctx.db);
       systemMap.checkSystemScapes(ctx.db);
       findPlaces(ctx);
@@ -5093,12 +5097,14 @@ export const visibleActiveEffects = db.view(
   { name: "visible_active_effects", public: true },
   t.array(itemEffects.activeEffectProjection),
   auth.gameView((ctx) =>
-    itemEffects.visibleActiveEffects(
-      ctx,
-      passengerViews.bodiesToTell(ctx, "fight"),
-      drones.arenasInSight(ctx),
-      stationPeopleSeenFromSpace(ctx),
-    ),
+    ctx.db.activeEffect.count?.() === 0n
+      ? []
+      : itemEffects.visibleActiveEffects(
+          ctx,
+          passengerViews.bodiesToTell(ctx, "fight"),
+          drones.arenasInSight(ctx),
+          stationPeopleSeenFromSpace(ctx),
+        ),
   ),
 );
 /** Items that are the viewer's own for good. They cannot be dropped, given away or sent. */

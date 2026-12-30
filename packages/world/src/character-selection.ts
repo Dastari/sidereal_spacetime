@@ -20,6 +20,7 @@ import { fitLockersOf } from "./gun-lockers";
 import * as inputControl from "./input-control";
 import * as interactions from "./interactions";
 import * as inventory from "./inventory";
+import { makeRoomForReceipt } from "./receipt-limits";
 import * as lifecycle from "./lifecycle";
 import { alignPilotLayout } from "./pilot-layout";
 import { giveStarterClothing } from "./personal-kit";
@@ -315,26 +316,19 @@ export function selectCharacter(
   const freshTarget = ctx.db.character.id.find(target.id)!;
   hydrateAndConnectCharacter(ctx, freshTarget, "select");
 
-  const receipts = [
-    ...ctx.db.characterSelectionReceipt.by_owner.filter(ctx.sender),
-  ].sort((a, b) =>
-    a.revision < b.revision
-      ? -1
-      : a.revision > b.revision
-        ? 1
-        : a.createdMicros < b.createdMicros
-          ? -1
-          : 1,
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  makeRoomForReceipt(
+    ctx.db.characterSelectionReceipt.by_owner.filter(ctx.sender),
+    (old) => ctx.db.characterSelectionReceipt.key.delete(old.key),
+    MAX_SELECTION_RECEIPTS_PER_OWNER,
+    now,
   );
-  while (receipts.length >= MAX_SELECTION_RECEIPTS_PER_OWNER) {
-    ctx.db.characterSelectionReceipt.key.delete(receipts.shift()!.key);
-  }
   ctx.db.characterSelectionReceipt.insert({
     key,
     owner: ctx.sender,
     requestJson,
     characterId: target.id,
     revision: nextRevision,
-    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+    createdMicros: now,
   });
 }

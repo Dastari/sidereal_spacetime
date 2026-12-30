@@ -94,7 +94,7 @@ import {
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { recordLifecycleEvent } from "./lifecycle";
 import { interruptMedkit } from "./medkit-use";
-import { makeRoomNowAndThen } from "./receipt-limits";
+import { makeRoomNowAndThen, RECEIPTS_KEPT } from "./receipt-limits";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 function actorFor(ctx: ReadContext) {
@@ -399,9 +399,11 @@ function receipt(
 ) {
   const { combatReceipt } = ctx.db;
   makeRoomNowAndThen(
-    actor.id,
+    "combat:" + actor.id,
     () => combatReceipt.by_character.filter(actor.id),
     (old) => combatReceipt.id.delete(old.id),
+    RECEIPTS_KEPT,
+    now,
   );
   combatReceipt.insert({
     id,
