@@ -38,6 +38,7 @@ export const MOMENTARY = [
   "engineVent",
   "placedGear",
   "skillPact",
+  "derelictOrders",
   "gunOvercharge",
   "emergencyPower",
   "fieldWork",

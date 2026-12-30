@@ -3,7 +3,8 @@ import { withEconomyFactors } from "@sidereal/content/economy-factors";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
-import { pilotedShip } from "./pilot-test-support";
+import { createWorldTestContext } from "./module-test-harness";
+import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { addGridCrate } from "./grid-storage-test-fixture";
 import { saveCharacter } from "./character-place";
 import { saveShipMotion } from "./ship-place";
@@ -15,22 +16,43 @@ import { TEST_HEART, TEST_SHELL } from "./giant-test-plan";
 import { shipBayDrones } from "./ship-build-queue";
 import * as world from "./index";
 
-function setup() {
-  const w = pilotedShip("derelict-haul", FED_BASTION_PIN);
-  const { shipId, db, characterId } = w;
-  w.helm(false);
+function setup(seed: number) {
+  const w = createWorldTestContext({ rngSeed: seed }),
+    { harness } = w,
+    { db } = harness;
+  w.configureStarterPrefab(FED_BASTION_PIN);
+  const pilot = w.connectDevPlayer("derelict-haul");
+  const { shipId, characterId } = w.enterPlayer(pilot, "Hauler");
+  w.stepWorldTicks(2);
   const { session, repairBayDeviceId } = w.upgradeBastionToRepairBay(
-    w.pilot,
+    pilot,
     shipId,
   );
-  const call = (fn: Parameters<typeof w.operator>[0]) =>
-    w.run(session.auth, fn);
+  type Act = Parameters<typeof harness.withReducerTx>[1];
+  const run = (auth: typeof session.auth, fn: Act) => {
+    let reason: unknown;
+    try {
+      harness.withReducerTx(auth, (ctx) => {
+        try {
+          fn(ctx);
+        } catch (e) {
+          reason = e;
+          throw e;
+        }
+      });
+    } catch (e) {
+      throw reason ?? e;
+    }
+  };
+  const call = (fn: Act) => run(session.auth, fn);
+  const operator = (fn: Act) => run(w.operatorAuth, fn);
+  const motion = () => shipMotionOf<ShipMotionRow>(db, shipId)!;
   w.stepWorldTicks(2);
   call((ctx) => {
     world.claimInputControl(ctx, {});
-    const st = db.station.shipId.find(shipId)!;
+    const st = ctx.db.station.shipId.find(shipId)!;
     saveCharacter(ctx, {
-      ...db.character.id.find(characterId)!,
+      ...ctx.db.character.id.find(characterId)!,
       localX: st.localX,
       localY: st.localY,
     });
@@ -45,21 +67,21 @@ function setup() {
       operationId: "seat-derelict",
     }),
   );
-  addGridCrate(db, shipId, "on-grid");
   w.stepWorldTicks(2);
-  return { ...w, call, repairBayDeviceId };
+  addGridCrate(db, shipId, "on-grid");
+  return { ...w, db, call, operator, motion, shipId, repairBayDeviceId };
 }
 
 test(
   "only real unclaimed freight on a visible derelict is recoverable, and a shield returning before pickup cancels the job",
   { timeout: 90000 },
   () => {
-    const w = setup(),
+    const w = setup(31830),
       { db, operator, call, shipId } = w;
     const { systemId, x, y } = w.motion();
     const centre = { x: x + 3000, y };
     operator((ctx) => {
-      db.freighter.insert({
+      ctx.db.freighter.insert({
         shipId: "lost",
         stage: "beaten",
         deliveryId: "trip",
@@ -130,15 +152,15 @@ test(
     const cell = spatialCell({ x: sx, y: sy });
     operator((ctx) => {
       saveShipMotion(ctx.db, {
-        ...w.motion(),
+        ...shipMotionOf<ShipMotionRow>(ctx.db, shipId)!,
         x: sx,
         y: sy,
         heading: 0,
         cellX: BigInt(cell.cellX),
         cellY: BigInt(cell.cellY),
       });
-      for (const r of [...db.spaceContacts.iter()])
-        db.spaceContacts.observerId.delete(r.observerId);
+      for (const r of [...ctx.db.spaceContacts.iter()])
+        ctx.db.spaceContacts.observerId.delete(r.observerId);
     });
     w.stepShipPowerTicks(1);
     const hull = db.ship.id.find(wreck)!;
@@ -200,6 +222,7 @@ test(
           db.shipMiningNotice.shipId.find(shipId)?.message,
         ).toBe("on-grid");
         expect(db.ship.id.find(wreck)).toEqual(hull);
+        w.stepWorldTicks(1);
         expect(order).toThrow(/derelict/i);
       },
     );
@@ -210,7 +233,7 @@ test(
   "selected repairs never borrow a salvage slot, never auto-start, and consume only the chosen damage bill",
   { timeout: 60000 },
   () => {
-    const w = setup(),
+    const w = setup(31831),
       { db, shipId, repairBayDeviceId, call, operator } = w;
     const damage = (vx: number) => ({
       shipId,
@@ -297,6 +320,8 @@ test(
     );
     call((ctx) => world.resumeShipBuildQueue(ctx, { shipId }));
     expect(queue().status).toBe("active");
+    // Reserving cargo changes the mass and invalidates the flight solve.
+    w.stepWorldTicks(1);
     w.stepShipPowerTicks(
       1,
       queue().stepFinishesMicros -
@@ -305,10 +330,13 @@ test(
     );
     operator((ctx) =>
       world.wakeShipBuildQueue(ctx, {
-        wake: db.shipBuildWake.shipId.find(shipId)!,
+        wake: ctx.db.shipBuildWake.shipId.find(shipId)!,
       }),
     );
-    expect(db.shipVoxelDamage.id.find(selected.id)).toBeNull();
+    expect(
+      db.shipVoxelDamage.id.find(selected.id),
+      queue()?.statusReason,
+    ).toBeNull();
     expect(db.shipVoxelDamage.id.find(other.id)).toEqual(other);
     expect([...db.inventoryItem.by_container.filter("on-grid")]).toHaveLength(
       0,

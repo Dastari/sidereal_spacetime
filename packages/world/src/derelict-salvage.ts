@@ -19,6 +19,8 @@ import { canConsumeConstructionPilot } from "./construction-pilot-authority";
 import { isDead } from "./combat-damage";
 import { currentShipPower } from "./ship-power";
 import { unavailable } from "./salvage-intake";
+import { berthClaimOf } from "./station-berths";
+import { isShipActivelyDocked, isShipLockedInTransit } from "./transit-gate";
 import { pilot } from "./ship-mount-activation";
 import { assignSalvageDrone } from "./ship-salvage-drone";
 import { noteShipMining } from "./mining";
@@ -95,7 +97,11 @@ export function derelictFreight(
     db.station.shipId.find(target)?.occupantId ||
     [...db.character.by_ship.filter(target)].length ||
     [...db.shieldSector.by_ship.filter(target)].some((s) => s.chargeHp !== 0) ||
-    unavailable(ctx, target) ||
+    // layContents deliberately wrecks every reactor. The collector needs a
+    // working ship, but the attached freight survives on this disabled hull.
+    berthClaimOf(db, target) ||
+    isShipActivelyDocked(db, target) ||
+    isShipLockedInTransit(db, target) ||
     !visibleShipIds(view).includes(target)
   )
     return;
