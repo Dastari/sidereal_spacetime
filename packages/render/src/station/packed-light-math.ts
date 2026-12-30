@@ -8,7 +8,13 @@ const STEPS = 16,
   MOST = 254,
   ROUND = 1e-4;
 
-const scaleOf = (step: number) => 2 ** (step / STEPS - LOW);
+const SCALE = new Float64Array(MOST + 1);
+const INV_SCALE = new Float64Array(MOST + 1);
+for (let s = 0; s <= MOST; s++) {
+  const scale = 2 ** (s / STEPS - LOW);
+  SCALE[s] = scale;
+  INV_SCALE[s] = 255 / scale;
+}
 
 /** Packs one RGB light triple into 4 bytes at `out[i..i+3]`. */
 export function packLightAt(
@@ -26,7 +32,7 @@ export function packLightAt(
             Math.min(MOST, Math.ceil((Math.log2(most) + LOW) * STEPS - ROUND)),
           )
         : 0,
-    part = 255 / scaleOf(step);
+    part = INV_SCALE[step]!;
   out[i] = Math.max(0, Math.min(255, Math.round(r * part)));
   out[i + 1] = Math.max(0, Math.min(255, Math.round(g * part)));
   out[i + 2] = Math.max(0, Math.min(255, Math.round(b * part)));
@@ -38,7 +44,7 @@ export function unpackLight(colors: ArrayLike<number>) {
   const out = new Float32Array(colors.length);
   for (let i = 0; i < colors.length; i += 4) {
     const step = Math.round(colors[i + 3]! * 255),
-      scale = step > MOST ? 1 : scaleOf(step);
+      scale = step > MOST ? 1 : SCALE[step]!;
     for (let k = 0; k < 3; k++) out[i + k] = colors[i + k]! * scale;
     out[i + 3] = 1;
   }

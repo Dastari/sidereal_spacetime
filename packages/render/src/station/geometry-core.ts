@@ -317,16 +317,18 @@ export function createStationGeometryCore(
   const pages: Float64Array[] = [],
     swatches: Int16Array[] = [];
   const pageSize = 128,
+    pageMask = 127,
+    pageShift = 7,
     stride = 9;
   let vertices = 0;
-  const offset = (corner: number) => (corner % pageSize) * stride;
-  const pageOf = (corner: number) => pages[Math.floor(corner / pageSize)]!;
+  const offset = (corner: number) => (corner & pageMask) * stride;
+  const pageOf = (corner: number) => pages[corner >> pageShift]!;
   const paintOf = (corner: number, axis: number) =>
-    swatches[Math.floor(corner / pageSize)]![(corner % pageSize) * 2 + axis]!;
+    swatches[corner >> pageShift]![((corner & pageMask) << 1) + axis]!;
   const normal = (corner: number, axis: number) =>
-    pageOf(corner)[offset(corner) + axis]!;
+    pages[corner >> pageShift]![(corner & pageMask) * stride + axis]!;
   const position = (corner: number, axis: number) =>
-    pageOf(corner)[offset(corner) + 6 + axis]!;
+    pages[corner >> pageShift]![(corner & pageMask) * stride + 6 + axis]!;
   let positions: number[] | undefined, paints: number[] | undefined;
   function flatten(
     width: number,
@@ -344,14 +346,20 @@ export function createStationGeometryCore(
     part: readonly number[],
   ): Generator<void, PackedStationMesh> {
     const at = new Uint32Array(vertices),
-      corners: number[] = [],
+      corners = new Uint32Array(Math.min(vertices, part.length)),
       index = new Uint32Array(part.length);
+    let count = 0;
     for (let i = 0; i < part.length; i++) {
       if (i && i % 3072 === 0) yield;
       const corner = part[i]!;
-      index[i] = (at[corner] ||= corners.push(corner)) - 1;
+      let mapped = at[corner]!;
+      if (!mapped) {
+        corners[count] = corner;
+        mapped = ++count;
+        at[corner] = mapped;
+      }
+      index[i] = mapped - 1;
     }
-    const count = corners.length;
     const points = new Float32Array(count * 3),
       normals = new Int16Array(count * 4),
       uvs2 = new Uint16Array(count * 2),
@@ -363,39 +371,45 @@ export function createStationGeometryCore(
       maxY = -Infinity,
       maxZ = -Infinity;
     for (let own = 0; own < count; own++) {
-      const corner = corners[own]!,
-        page = pageOf(corner),
-        start = offset(corner);
       if (own && own % 1024 === 0) yield;
+      const corner = corners[own]!,
+        pageIdx = corner >> pageShift,
+        local = corner & pageMask,
+        page = pages[pageIdx]!,
+        start = local * stride,
+        swatch = swatches[pageIdx]!,
+        pAt = local << 1;
       const px = Math.fround(page[start + 6]!),
         py = Math.fround(page[start + 7]!),
         pz = Math.fround(page[start + 8]!);
-      points[own * 3] = px;
-      points[own * 3 + 1] = py;
-      points[own * 3 + 2] = pz;
+      const p3 = own * 3;
+      points[p3] = px;
+      points[p3 + 1] = py;
+      points[p3 + 2] = pz;
       if (px < minX) minX = px;
       if (py < minY) minY = py;
       if (pz < minZ) minZ = pz;
       if (px > maxX) maxX = px;
       if (py > maxY) maxY = py;
       if (pz > maxZ) maxZ = pz;
-      for (let k = 0; k < 3; k++) {
-        const n = Math.fround(page[start + k]!);
-        normals[own * 4 + k] = Math.round(Math.max(-1, Math.min(1, n)) * 32767);
-      }
-      const u = Math.fround(
-          (paintOf(corner, 0) + 0.5) / STATION_PALETTE_COLUMNS,
-        ),
-        v = Math.fround((paintOf(corner, 1) + 0.5) / STATION_TABLE_ROWS);
-      uvs2[own * 2] = Math.round(u * 65535);
-      uvs2[own * 2 + 1] = Math.round(v * 65535);
-      const atColor = start + 3;
+      const n4 = own << 2;
+      const n0 = Math.fround(page[start]!);
+      const n1 = Math.fround(page[start + 1]!);
+      const n2 = Math.fround(page[start + 2]!);
+      normals[n4] = Math.round(Math.max(-1, Math.min(1, n0)) * 32767);
+      normals[n4 + 1] = Math.round(Math.max(-1, Math.min(1, n1)) * 32767);
+      normals[n4 + 2] = Math.round(Math.max(-1, Math.min(1, n2)) * 32767);
+      const u = Math.fround((swatch[pAt]! + 0.5) / STATION_PALETTE_COLUMNS),
+        v = Math.fround((swatch[pAt + 1]! + 0.5) / STATION_TABLE_ROWS);
+      const u2 = own << 1;
+      uvs2[u2] = Math.round(u * 65535);
+      uvs2[u2 + 1] = Math.round(v * 65535);
       packLightAt(
         packedLight,
-        own * 4,
-        Math.fround(page[atColor]!),
-        Math.fround(page[atColor + 1]!),
-        Math.fround(page[atColor + 2]!),
+        n4,
+        Math.fround(page[start + 3]!),
+        Math.fround(page[start + 4]!),
+        Math.fround(page[start + 5]!),
       );
     }
     let outIndices: Uint16Array | Uint32Array;
@@ -443,13 +457,19 @@ export function createStationGeometryCore(
     tilt: boolean,
   ): PackedStationMesh {
     const at = new Uint32Array(vertices),
-      corners: number[] = [],
+      corners = new Uint32Array(Math.min(vertices, part.length)),
       index = new Uint32Array(part.length);
+    let count = 0;
     for (let i = 0; i < part.length; i++) {
       const corner = part[i]!;
-      index[i] = (at[corner] ||= corners.push(corner)) - 1;
+      let mapped = at[corner]!;
+      if (!mapped) {
+        corners[count] = corner;
+        mapped = ++count;
+        at[corner] = mapped;
+      }
+      index[i] = mapped - 1;
     }
-    const count = corners.length;
     const points = new Float32Array(count * 3),
       normals = new Int16Array(count * 4),
       uvs2 = new Uint16Array(count * 2),
@@ -462,37 +482,43 @@ export function createStationGeometryCore(
       maxZ = -Infinity;
     for (let own = 0; own < count; own++) {
       const corner = corners[own]!,
-        page = pageOf(corner),
-        start = offset(corner);
+        pageIdx = corner >> pageShift,
+        local = corner & pageMask,
+        page = pages[pageIdx]!,
+        start = local * stride,
+        swatch = swatches[pageIdx]!,
+        pAt = local << 1;
       const px = Math.fround(page[start + 6]!),
         py = Math.fround(page[start + 7]!),
         pz = Math.fround(page[start + 8]!);
-      points[own * 3] = px;
-      points[own * 3 + 1] = py;
-      points[own * 3 + 2] = pz;
+      const p3 = own * 3;
+      points[p3] = px;
+      points[p3 + 1] = py;
+      points[p3 + 2] = pz;
       if (px < minX) minX = px;
       if (py < minY) minY = py;
       if (pz < minZ) minZ = pz;
       if (px > maxX) maxX = px;
       if (py > maxY) maxY = py;
       if (pz > maxZ) maxZ = pz;
-      for (let k = 0; k < 3; k++) {
-        const n = Math.fround(page[start + k]!);
-        normals[own * 4 + k] = Math.round(Math.max(-1, Math.min(1, n)) * 32767);
-      }
-      const u = Math.fround(
-          (paintOf(corner, 0) + 0.5) / STATION_PALETTE_COLUMNS,
-        ),
-        v = Math.fround((paintOf(corner, 1) + 0.5) / STATION_TABLE_ROWS);
-      uvs2[own * 2] = Math.round(u * 65535);
-      uvs2[own * 2 + 1] = Math.round(v * 65535);
-      const atColor = start + 3;
+      const n4 = own << 2;
+      const n0 = Math.fround(page[start]!);
+      const n1 = Math.fround(page[start + 1]!);
+      const n2 = Math.fround(page[start + 2]!);
+      normals[n4] = Math.round(Math.max(-1, Math.min(1, n0)) * 32767);
+      normals[n4 + 1] = Math.round(Math.max(-1, Math.min(1, n1)) * 32767);
+      normals[n4 + 2] = Math.round(Math.max(-1, Math.min(1, n2)) * 32767);
+      const u = Math.fround((swatch[pAt]! + 0.5) / STATION_PALETTE_COLUMNS),
+        v = Math.fround((swatch[pAt + 1]! + 0.5) / STATION_TABLE_ROWS);
+      const u2 = own << 1;
+      uvs2[u2] = Math.round(u * 65535);
+      uvs2[u2 + 1] = Math.round(v * 65535);
       packLightAt(
         packedLight,
-        own * 4,
-        Math.fround(page[atColor]!),
-        Math.fround(page[atColor + 1]!),
-        Math.fround(page[atColor + 2]!),
+        n4,
+        Math.fround(page[start + 3]!),
+        Math.fround(page[start + 4]!),
+        Math.fround(page[start + 5]!),
       );
     }
     let outIndices: Uint16Array | Uint32Array;
@@ -544,6 +570,7 @@ export function createStationGeometryCore(
   }
 
   function* partsOf(turn: number, partM: number) {
+    if (!indices.length) return [];
     const c = Math.cos(turn),
       s = Math.sin(turn),
       middles = new Float64Array((indices.length / 3) * 2);
@@ -553,43 +580,60 @@ export function createStationGeometryCore(
       maxV = -Infinity;
     for (let i = 0, at = 0; i < indices.length; i += 3, at += 2) {
       if (i && i % 3072 === 0) yield;
-      let x = 0,
-        y = 0;
-      for (let k = i; k < i + 3; k++) {
-        x += position(indices[k]!, 0) / 3;
-        y -= position(indices[k]!, 2) / 3;
-      }
+      const i0 = indices[i]!,
+        i1 = indices[i + 1]!,
+        i2 = indices[i + 2]!;
+      const p0 = pages[i0 >> pageShift]!,
+        s0 = (i0 & pageMask) * stride;
+      const p1 = pages[i1 >> pageShift]!,
+        s1 = (i1 & pageMask) * stride;
+      const p2 = pages[i2 >> pageShift]!,
+        s2 = (i2 & pageMask) * stride;
+      const x = p0[s0 + 6]! / 3 + p1[s1 + 6]! / 3 + p2[s2 + 6]! / 3;
+      const y = -p0[s0 + 8]! / 3 - p1[s1 + 8]! / 3 - p2[s2 + 8]! / 3;
       const u = x * c + y * s,
         v = y * c - x * s;
       middles[at] = u;
       middles[at + 1] = v;
       if (i >= body) continue;
-      minU = Math.min(minU, u);
-      maxU = Math.max(maxU, u);
-      minV = Math.min(minV, v);
-      maxV = Math.max(maxV, v);
+      if (u < minU) minU = u;
+      if (u > maxU) maxU = u;
+      if (v < minV) minV = v;
+      if (v > maxV) maxV = v;
     }
     const width = Math.max(1, Math.round((maxU - minU) / partM)),
-      height = Math.max(1, Math.round((maxV - minV) / partM)),
-      parts = new Map<number, number[]>();
-    const cell = (value: number, min: number, max: number, steps: number) =>
-      Math.max(
-        0,
-        Math.min(
-          steps - 1,
-          Math.floor(((value - min) / (max - min || 1)) * steps),
-        ),
-      );
+      height = Math.max(1, Math.round((maxV - minV) / partM));
+    if (width === 1 && height === 1) return [indices];
+    const buckets: (number[] | undefined)[] = new Array(width * height);
+    const spanU = maxU - minU || 1,
+      spanV = maxV - minV || 1;
     for (let i = 0, at = 0; i < indices.length; i += 3, at += 2) {
       if (i && i % 3072 === 0) yield;
-      const u = cell(middles[at]!, minU, maxU, width),
-        v = cell(middles[at + 1]!, minV, maxV, height),
+      const u = Math.max(
+          0,
+          Math.min(
+            width - 1,
+            Math.floor(((middles[at]! - minU) / spanU) * width),
+          ),
+        ),
+        v = Math.max(
+          0,
+          Math.min(
+            height - 1,
+            Math.floor(((middles[at + 1]! - minV) / spanV) * height),
+          ),
+        ),
         key = v * width + u;
-      let part = parts.get(key);
-      if (!part) parts.set(key, (part = []));
+      let part = buckets[key];
+      if (!part) buckets[key] = part = [];
       part.push(indices[i]!, indices[i + 1]!, indices[i + 2]!);
     }
-    return [...parts].sort(([a], [b]) => a - b).map(([, part]) => part);
+    const out: number[][] = [];
+    for (let k = 0; k < buckets.length; k++) {
+      const part = buckets[k];
+      if (part) out.push(part);
+    }
+    return out;
   }
 
   function sink(ox: number, oy: number, oz: number, turn: number): StationSink {
@@ -728,31 +772,70 @@ export function createStationGeometryCore(
       start: number,
       end: number,
     ) {
+      const slotIndex = STATION_SLOTS.indexOf(part.slot),
+        paintRow = inBlock(part.palette ?? palette),
+        pos = part.positions,
+        norm = part.normals,
+        shades = part.shades,
+        tints = part.tints;
       for (let i = start; i < end; i++) {
-        const at = vertex(
-          part.slot,
-          part.positions[i * 3]!,
-          part.positions[i * 3 + 1]!,
-          part.positions[i * 3 + 2]!,
-          part.normals[i * 3]!,
-          part.normals[i * 3 + 1]!,
-          part.normals[i * 3 + 2]!,
-          part.shades?.[i] ?? 1,
-          part.palette,
-        );
-        if (part.tints) {
-          const page = pageOf(at),
-            tint = offset(at) + 3;
-          for (let k = 0; k < 3; k++) page[tint + k] = part.tints[i * 3 + k]!;
+        const corner = vertices++,
+          local = corner & pageMask,
+          base = local * stride;
+        if (!local) {
+          pages.push(new Float64Array(pageSize * stride));
+          swatches.push(new Int16Array(pageSize * 2));
+        }
+        const pageIdx = corner >> pageShift,
+          page = pages[pageIdx]!,
+          paint = swatches[pageIdx]!,
+          pAt = local << 1,
+          i3 = i * 3;
+        const x = pos[i3]!,
+          y = pos[i3 + 1]!,
+          z = pos[i3 + 2]!;
+        const wx = ox + x * c - y * s,
+          wy = oz + z,
+          wz = -(oy + x * s + y * c);
+        page[base + 6] = wx;
+        page[base + 7] = wy;
+        page[base + 8] = wz;
+        paint[pAt] = slotIndex;
+        paint[pAt + 1] = paintRow;
+        if (positions) positions.push(wx, wy, wz);
+        if (paints) paints.push(slotIndex, paintRow);
+        const nx = norm[i3]!,
+          ny = norm[i3 + 1]!,
+          nz = norm[i3 + 2]!;
+        page[base] = nx * c - ny * s;
+        page[base + 1] = nz;
+        page[base + 2] = -(nx * s + ny * c);
+        if (tints) {
+          page[base + 3] = tints[i3]!;
+          page[base + 4] = tints[i3 + 1]!;
+          page[base + 5] = tints[i3 + 2]!;
+        } else {
+          const shade = shades?.[i] ?? 1;
+          page[base + 3] = page[base + 4] = page[base + 5] = shade;
         }
       }
     }
+    const needsTriCull = !!(cullDownward || lenses || wallBackCull?.length);
     function appendTriangles(
       source: ArrayLike<number>,
       first: number,
       start: number,
       end: number,
     ) {
+      if (!needsTriCull) {
+        for (let i = start; i < end; i += 3)
+          indices.push(
+            first + source[i]!,
+            first + source[i + 2]!,
+            first + source[i + 1]!,
+          );
+        return;
+      }
       for (let i = start; i < end; i += 3) {
         const a = first + source[i]!,
           b = first + source[i + 2]!,

@@ -184,12 +184,17 @@ export function createStationGlow(
       }
       cards = size / STRIDE / 4;
       const indices = new Uint32Array(cards * 6);
-      for (let i = 0; i < cards; i++)
+      for (let i = 0; i < cards; i++) {
         // Seen from its front only: a lamp behind a wall does not peek over it.
-        indices.set(
-          [0, 2, 1, 0, 3, 2].map((n) => n + i * 4),
-          i * 6,
-        );
+        const base = i * 4,
+          o = i * 6;
+        indices[o] = base;
+        indices[o + 1] = base + 2;
+        indices[o + 2] = base + 1;
+        indices[o + 3] = base;
+        indices[o + 4] = base + 3;
+        indices[o + 5] = base + 2;
+      }
       if (!material) {
         material = new ShaderMaterial(
           "station-glow",

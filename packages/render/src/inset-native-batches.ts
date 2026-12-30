@@ -215,24 +215,32 @@ function slicePoints(
   corners: readonly number[],
 ): Points {
   const place = new Uint32Array(vertices),
-    used: number[] = [],
-    indices = Uint32Array.from(
-      corners,
-      (corner) => (place[corner] ||= used.push(corner)) - 1,
-    ),
-    cut = channels.map((channel) => {
-      const { data, stride } = channel,
-        copy = sameArray(data, used.length * stride);
-      for (let i = 0, to = 0; i < used.length; i++)
-        for (let k = used[i]! * stride, end = k + stride; k < end; k++)
-          copy[to++] = data[k]!;
-      return { ...channel, data: copy };
-    });
+    used = new Uint32Array(Math.min(vertices, corners.length)),
+    indices = new Uint32Array(corners.length);
+  let count = 0;
+  for (let i = 0; i < corners.length; i++) {
+    const corner = corners[i]!;
+    let mapped = place[corner]!;
+    if (!mapped) {
+      used[count] = corner;
+      mapped = ++count;
+      place[corner] = mapped;
+    }
+    indices[i] = mapped - 1;
+  }
+  const cut = channels.map((channel) => {
+    const { data, stride } = channel,
+      copy = sameArray(data, count * stride);
+    for (let i = 0, to = 0; i < count; i++)
+      for (let k = used[i]! * stride, end = k + stride; k < end; k++)
+        copy[to++] = data[k]!;
+    return { ...channel, data: copy };
+  });
   return {
     channels: cut,
     positions: cut.find(({ kind }) => POSITIONS.has(kind))!.data,
     indices,
-    vertices: used.length,
+    vertices: count,
   };
 }
 const POSITIONS = new Set(["position", "positions"]);
@@ -656,10 +664,14 @@ export function* insetNativeBatchSteps(
       }
       yield;
       const tileMap = new Map<string, Item[]>();
+      const tileCount = tilesX * tilesZ,
+        spanXSafe = spanX || 1,
+        spanZSafe = spanZ || 1;
       for (const { mesh, geom, points, far } of extracted) {
         const pos = points.positions;
         const idx = points.indices;
-        const perTile = new Map<number, number[]>();
+        const perTile: (number[] | undefined)[] = new Array(tileCount);
+        const tileOrder: number[] = [];
         let firstTile = -1;
         for (let t = 0; t < idx.length; t += 3) {
           // A thing with a far version stays whole, where its first triangle is.
@@ -670,26 +682,30 @@ export function* insetNativeBatchSteps(
           const cz = (pos[a + 2]! + pos[b + 2]! + pos[c + 2]!) / 3;
           const tx = Math.min(
             tilesX - 1,
-            Math.max(0, Math.floor(((cx - gMinX) / (spanX || 1)) * tilesX)),
+            Math.max(0, Math.floor(((cx - gMinX) / spanXSafe) * tilesX)),
           );
           const tz = Math.min(
             tilesZ - 1,
-            Math.max(0, Math.floor(((cz - gMinZ) / (spanZ || 1)) * tilesZ)),
+            Math.max(0, Math.floor(((cz - gMinZ) / spanZSafe) * tilesZ)),
           );
           const key = tz * tilesX + tx;
           if (!t) {
             firstTile = key;
-            perTile.set(key, []);
+            perTile[key] = [];
+            tileOrder.push(key);
             if (far) break;
           }
           // Keep the source indices until a second tile actually needs a cut.
-          if (perTile.size === 1) {
+          if (tileOrder.length === 1) {
             if (key === firstTile) continue;
-            const first = perTile.get(firstTile)!;
+            const first = perTile[firstTile]!;
             for (let i = 0; i < t; i++) first.push(idx[i]!);
           }
-          let arr = perTile.get(key);
-          if (!arr) perTile.set(key, (arr = []));
+          let arr = perTile[key];
+          if (!arr) {
+            perTile[key] = arr = [];
+            tileOrder.push(key);
+          }
           arr.push(idx[t]!, idx[t + 1]!, idx[t + 2]!);
         }
         copied += idx.length;
@@ -697,7 +713,9 @@ export function* insetNativeBatchSteps(
           copied = 0;
           yield;
         }
-        for (const [tile, triIndices] of perTile) {
+        for (let ti = 0; ti < tileOrder.length; ti++) {
+          const tile = tileOrder[ti]!,
+            triIndices = perTile[tile]!;
           const key = `:t${tile % tilesX}_${Math.floor(tile / tilesX)}`;
           let bucket = tileMap.get(key);
           if (!bucket) tileMap.set(key, (bucket = []));
@@ -705,7 +723,7 @@ export function* insetNativeBatchSteps(
             mesh,
             geom,
             points:
-              perTile.size === 1 ? points : slicePoints(points, triIndices),
+              tileOrder.length === 1 ? points : slicePoints(points, triIndices),
             far,
           });
         }
