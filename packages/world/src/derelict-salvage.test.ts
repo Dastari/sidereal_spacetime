@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 import { withEconomyFactors } from "@sidereal/content/economy-factors";
+import { salvageDroneBays } from "@sidereal/sim/salvage-drone";
+import { stepDerelictOrders } from "./derelict-salvage";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
@@ -177,6 +179,7 @@ test(
           job(),
           db.shipMiningNotice.shipId.find(shipId)?.message,
         ).toBeTruthy();
+        const launched = job()!;
         const sector = {
           key: wreck + "|test",
           shipId: wreck,
@@ -197,7 +200,25 @@ test(
           pile.containerId,
         );
         db.shieldSector.key.delete(sector.key);
+        // Occupy the real bay slots and release them before the next queue wake.
+        const binding = shipPrefabBinding(db, shipId)!;
+        const [bay] = salvageDroneBays(binding.doc, binding.catalog);
+        for (let slot = 0; slot < bay!.slots; slot++) {
+          db.shipSalvageDrone.insert({
+            ...launched,
+            salvageId: "busy-" + slot,
+            slot,
+          });
+        }
         order();
+        expect(job()).toBeNull();
+        expect(db.derelictOrders.shipId.find(shipId)?.targets).toEqual([wreck]);
+        for (let slot = 0; slot < bay!.slots; slot++)
+          db.shipSalvageDrone.salvageId.delete("busy-" + slot);
+        w.stepShipPowerTicks(1, 300_000n);
+        operator(stepDerelictOrders);
+        expect(db.derelictOrders.shipId.find(shipId)).toBeNull();
+        expect(job()).toBeTruthy();
         const advance = (due: bigint) => {
           const now = w.harness.clock.now().microsSinceUnixEpoch;
           w.stepShipPowerTicks(
@@ -224,6 +245,8 @@ test(
         expect(db.ship.id.find(wreck)).toEqual(hull);
         w.stepWorldTicks(1);
         expect(order).toThrow(/derelict/i);
+        expect(db.salvageContainer.id.find(pile.id)).toBeNull();
+        expect(db.inventoryItem.id.find(item!.id)?.containerId).toBe("on-grid");
       },
     );
   },

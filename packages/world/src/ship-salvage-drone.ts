@@ -46,7 +46,11 @@ import { canAccessShipCargo } from "./cargo-containers";
 import { isShipDestroyed } from "./combat-damage";
 import { hullBetween } from "./eva";
 import { scannerDisposition } from "./faction-relations";
-import { collectPile, holdRefusal } from "./salvage";
+import {
+  collectPile,
+  deleteEmptySalvageContainer,
+  holdRefusal,
+} from "./salvage";
 import { spaceObserver, visibleShipIds } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf, shipMotionsIn } from "./ship-motion";
@@ -439,6 +443,7 @@ export function stepShipSalvageDrones(ctx: Context) {
       crateId,
     );
     left -= moved;
+    if (attached && moved) deleteEmptySalvageContainer(ctx, salvageId);
 
     const remaining = ctx.db.salvageContainer.id.find(salvageId);
     const rest =

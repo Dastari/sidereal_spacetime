@@ -23,6 +23,7 @@ import { berthClaimOf } from "./station-berths";
 import { isShipActivelyDocked, isShipLockedInTransit } from "./transit-gate";
 import { pilot } from "./ship-mount-activation";
 import { assignSalvageDrone } from "./ship-salvage-drone";
+import { holdsBoundItem } from "./item-binding";
 import { noteShipMining } from "./mining";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -118,7 +119,13 @@ export function derelictFreight(
   if (
     !pile ||
     pile.systemId !== pose.systemId ||
-    pile.expiresMicros <= ctx.timestamp.microsSinceUnixEpoch
+    pile.expiresMicros <= ctx.timestamp.microsSinceUnixEpoch ||
+    ![...db.inventoryItem.by_container.filter(pile.containerId)].some(
+      (item) =>
+        !item.characterId &&
+        !item.equipmentSlot &&
+        !holdsBoundItem(ctx, item.id),
+    )
   )
     return;
   // Gather just outside the authored hatch. The original remains attached until collectPile
