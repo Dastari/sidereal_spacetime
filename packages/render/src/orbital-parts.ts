@@ -203,7 +203,10 @@ function jointDrive(
       const goal = damage ? 0.18 : active ? 1 : 0,
         by = off ? 0 : Math.max(0, time - since) / HATCH_S;
       since = time;
-      ajar += Math.max(-by, Math.min(by, goal - ajar));
+      // Reduced motion pauses ambient machinery. A powered hatch still
+      // needs to show whether a drone can fly through it.
+      if (controls.paused && !off) ajar = goal;
+      else ajar += Math.max(-by, Math.min(by, goal - ajar));
       turn(roll, hatch * HATCH_RAD * ajar * ajar * (3 - 2 * ajar));
     }
     if (!off) {

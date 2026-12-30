@@ -1,3 +1,5 @@
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { machineryMotion, playback } from "../orbital-motion";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -88,6 +90,38 @@ it("keeps a direct beam on the occupied lens through a turn, camera shift, and l
       }
     }
     tractor.dispose();
+  } finally {
+    engine.dispose();
+  }
+});
+
+it("shows an open drone lift on reduced motion and closes it when the last drone docks", () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine);
+    const leaf = CreateBox("door", {}, scene);
+    leaf.alwaysSelectAsActiveMesh = true;
+    leaf.metadata = {
+      orbitalJoint: "hatchL0",
+      orbitalPiece: "module.drone-bay.lg",
+      authoredStudy: {
+        placementRanges: [
+          { object: "mount:bay", piece: "module.drone-bay.lg" },
+        ],
+      },
+    };
+    const controls = playback();
+    controls.paused = true;
+    const step = machineryMotion([leaf], controls)!;
+    step(0.1);
+    expect(leaf.rotationQuaternion!.w).toBeCloseTo(1);
+    controls.activeMounts = new Set(["mount:bay"]);
+    step(0.1);
+    expect(leaf.rotationQuaternion!.w).toBeCloseTo(Math.cos(1.9 / 2));
+    controls.activeMounts = undefined;
+    step(0.1);
+    expect(leaf.rotationQuaternion!.w).toBeCloseTo(1);
+    scene.dispose();
   } finally {
     engine.dispose();
   }

@@ -526,16 +526,19 @@ export function salvageDronesForScene(
         ? own
         : motions.find((m) => m.shipId === row.shipId);
     const load = db.visibleSalvageContainers.id.find(row.salvageId);
-    const localBay =
+    const bay: (SalvageDroneBay & { bayH?: number }) | undefined =
       row.shipId === own?.id
-        ? ownBays.find((b) => b.mountId === row.mountId)?.at
+        ? ownBays.find((b) => b.mountId === row.mountId)
         : undefined;
+    const localBay = bay?.at;
     const [bayX, bayY] =
       ship && localBay ? shipToWorld(ship, localBay) : [row.fromX, row.fromY];
     const route = droneRoute(row, load ?? undefined);
     const eva = ship && !route ? shipModels(db, row.shipId)?.eva : undefined;
     const roof = eva && Math.max(0, ...eva.hull.map((part) => part.roofM));
     const bayRoof = eva && localBay ? hullSurfaceAt(eva, localBay) : undefined;
+    // The fitted seat is published by the #3031 simulation helper.
+    const bayH = bay?.bayH ?? Math.max(1.8, (bayRoof ?? roof ?? 0) + 1.1);
     return {
       salvageId: row.salvageId,
       shipId: row.shipId,
@@ -556,8 +559,8 @@ export function salvageDronesForScene(
         roof === undefined
           ? undefined
           : {
-              bay: Math.max(1.8, (bayRoof ?? roof) + 0.4),
-              cruise: Math.max(2.4, roof + 1.6),
+              bay: bayH,
+              cruise: Math.max(2.4, roof + 2.5, bayH + 0.8),
             },
     };
   });
