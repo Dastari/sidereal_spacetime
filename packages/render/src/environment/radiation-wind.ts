@@ -241,7 +241,7 @@ export function createRadiationWind(scene: Scene) {
       const { sort, own } = look,
         quality = qualityOf(scene),
         // The dose falls quickly from the star outwards; the eye must see it grow all the way.
-        e = shown ** 0.6,
+        e = shown ** 0.47,
         eye = camera.globalPosition,
         tan = Math.tan(camera.fov / 2),
         dense = sort === "sun" ? 1 : 1.15,
@@ -284,7 +284,7 @@ export function createRadiationWind(scene: Scene) {
         TURNS;
       s.flow!.set(
         ...([turns, travel, 0.05 + 0.085 * e] as const),
-        Math.min(1, (0.16 + 0.84 * e ** 1.25) * dense) *
+        Math.min(1, (0.08 + 0.92 * e ** 1.25) * dense) *
           (quality.particles ? 1 : 0.45),
       );
       s.look!.set(
@@ -323,14 +323,14 @@ export function createRadiationWind(scene: Scene) {
         far = Math.max(1, Math.hypot(dx, dy, dz));
       g.toStar!.set(dx / far, dy / far, dz / far, f.age % 3600);
       g.light!.set(
-        0.12 + 0.6 * e,
+        (0.12 + 0.6 * e) * (1.7 - 0.7 * flat),
         0.08 + 0.6 * e,
         // Round a black hole the ways are bent: straight rays would cross them.
         sort === "black-hole" ? 0.25 : 0.95,
         quality.effects ? 2 : 1,
       );
       g.deep!.set(...look.deep, 0.02 + 0.1 * e * e);
-      g.body!.set(...look.body, 0);
+      g.body!.set(...look.corona, 0);
     },
     /** Nothing of space is drawn. */
     rest() {

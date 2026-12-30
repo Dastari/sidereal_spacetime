@@ -238,7 +238,7 @@ void main(){
     float sun=clamp(0.5+0.62*dot(p,to)/max(1.0,clock.w*0.6)+0.10*length(to),0.0,1.0);
     float bad=ray*ray,l=luma(c);
     // Colours bleach toward the star and black fogs up in its colour.
-    c=mix(c,vec3(l)*mix(vec3(1.0),rayHue.rgb,0.30)*1.12,ray*(0.10+0.42*sun*sun));
+    c=mix(c,vec3(l)*mix(vec3(1.0),rayHue.rgb,0.55)*1.2,ray*(0.08+0.30*sun*sun));
     vec3 fog=mix(rayHue.rgb,vec3(luma(rayHue.rgb)),0.22);
     c+=fog*(1.0-l)*(1.0-l)*(0.028*ray+bad*(0.045+0.125*sun*sun));
     float grain=hash(floor(vUV/(pixel.xy*1.5))+rays.w*17.0+0.5)-0.5;
@@ -514,7 +514,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let bad = ray * ray;
     let l = luma(c);
     let hue = uniforms.rayHue.rgb;
-    c = mix(c, vec3f(l) * mix(vec3f(1.0), hue, 0.30) * 1.12, ray * (0.10 + 0.42 * sun * sun));
+    c = mix(c, vec3f(l) * mix(vec3f(1.0), hue, 0.55) * 1.2, ray * (0.08 + 0.30 * sun * sun));
     let fog = mix(hue, vec3f(luma(hue)), 0.22);
     c += fog * (1.0 - l) * (1.0 - l) * (0.028 * ray + bad * (0.045 + 0.125 * sun * sun));
     let grain = hash(floor(fragmentInputs.vUV / (uniforms.pixel.xy * 1.5)) + uniforms.rays.w * 17.0 + 0.5) - 0.5;
