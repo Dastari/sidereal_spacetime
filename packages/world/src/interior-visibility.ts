@@ -492,22 +492,27 @@ function openDoorsOf(
         if (entry.prefabDoorIds.has(id) && !explicitDoors.has(id))
           addIdWithVariants(openDoorIds, id, entry);
     };
-    hold(own());
-    if (db.constructionLocation?.by_instance && db.character?.id) {
-      let scanned = 0;
-      for (const at of db.constructionLocation.by_instance.filter(
-        instance.id,
-      )) {
-        if (++scanned > MAX_BODY_SCAN) break;
-        if (at.deckId !== deck.id || at.characterId === bodyId) continue;
-        const row = sightRow(db, at.characterId, instance, deck);
-        if (row) {
-          hold(readIds(row.nearDoorsJson));
-          continue;
+    const shared = deckAutoDoorsRow(db, instance, deck);
+    if (shared) {
+      hold(readIds(shared.openDoorsJson));
+    } else {
+      hold(own());
+      if (db.constructionLocation?.by_instance && db.character?.id) {
+        let scanned = 0;
+        for (const at of db.constructionLocation.by_instance.filter(
+          instance.id,
+        )) {
+          if (++scanned > MAX_BODY_SCAN) break;
+          if (at.deckId !== deck.id || at.characterId === bodyId) continue;
+          const row = sightRow(db, at.characterId, instance, deck);
+          if (row && row.nearDoorsJson !== "") {
+            hold(readIds(row.nearDoorsJson));
+            continue;
+          }
+          const body = db.character.id.find(at.characterId);
+          if (body?.shipId === instance.id)
+            hold(nearDoors(entry, body.localX, body.localY));
         }
-        const body = db.character.id.find(at.characterId);
-        if (body?.shipId === instance.id)
-          hold(nearDoors(entry, body.localX, body.localY));
       }
     }
   }
@@ -528,6 +533,9 @@ function nearDoors(
 type SightRow = NonNullable<
   ReturnType<ReadContext["db"]["characterSight"]["id"]["find"]>
 >;
+type DeckAutoDoorsRow = NonNullable<
+  ReturnType<ReadContext["db"]["deckAutoDoors"]["id"]["find"]>
+>;
 const planOf = (instance: InstanceLike) =>
   `${instance.revision}/${instance.blueprintSha256 ?? ""}`;
 const OWNER_KEY = "owner";
@@ -536,6 +544,77 @@ const jsonIds = (ids: Iterable<string>) => JSON.stringify([...ids].sort());
 const EMPTY_IDS: ReadonlySet<string> = new Set();
 const readIds = (json: string): ReadonlySet<string> =>
   json === "[]" ? EMPTY_IDS : new Set<string>(JSON.parse(json) as string[]);
+
+function deckMembersKey(
+  db: Partial<ReadContext["db"]>,
+  instanceId: string,
+  deckId: string,
+): string {
+  if (!db.constructionLocation?.by_instance) return "";
+  const ids: string[] = [];
+  let scanned = 0;
+  for (const at of db.constructionLocation.by_instance.filter(instanceId)) {
+    if (++scanned > MAX_BODY_SCAN) break;
+    if (at.deckId === deckId) ids.push(at.characterId);
+  }
+  ids.sort();
+  return ids.join("|");
+}
+
+/** Remembered automatic open doors for one deck, if worked out for this exact instance, plan and deck membership. */
+function deckAutoDoorsRow(
+  db: Partial<ReadContext["db"]>,
+  instance: InstanceLike,
+  deck: DeckLike,
+): DeckAutoDoorsRow | undefined {
+  const row = db.deckAutoDoors?.id.find(deck.id);
+  return row?.instanceId === instance.id &&
+    row.plan === planOf(instance) &&
+    row.membersJson === deckMembersKey(db, instance.id, deck.id)
+    ? row
+    : undefined;
+}
+
+/** What `deck_auto_doors` should say for one deck. Undefined when the deck has no automatic doors. */
+export function deckAutoDoorsOf(
+  db: Partial<ReadContext["db"]>,
+  instance: InstanceLike,
+  deck: DeckLike,
+): DeckAutoDoorsRow | undefined {
+  const entry = compileEntryForDeck(
+    instance,
+    deck,
+    openGaps(db, instance.id, deck.id).map((g) => g.edgeId),
+  );
+  if (!entry.graph?.rooms.length || !entry.prefabDoors.length) return undefined;
+  const members: string[] = [];
+  const held = new Set<string>();
+  if (db.constructionLocation?.by_instance && db.character?.id) {
+    let scanned = 0;
+    for (const at of db.constructionLocation.by_instance.filter(instance.id)) {
+      if (++scanned > MAX_BODY_SCAN) break;
+      if (at.deckId !== deck.id) continue;
+      members.push(at.characterId);
+      const body = db.character.id.find(at.characterId);
+      if (
+        body?.shipId === instance.id &&
+        Number.isFinite(body.localX) &&
+        Number.isFinite(body.localY)
+      ) {
+        for (const id of nearDoors(entry, body.localX, body.localY))
+          held.add(id);
+      }
+    }
+  }
+  members.sort();
+  return {
+    id: deck.id,
+    instanceId: instance.id,
+    plan: planOf(instance),
+    membersJson: members.join("|"),
+    openDoorsJson: jsonIds(held),
+  };
+}
 
 /** What `character_sight` should say about a body. Undefined where rooms mean nothing. */
 export function sightOf(
@@ -553,11 +632,17 @@ export function sightOf(
   const mode: InteriorVisibilityMode = instance.owner.isEqual(body.owner)
     ? "owner_full"
     : "visitor_scoped";
-  const near = nearDoors(entry, body.localX, body.localY);
+  const sharedAuto = Boolean(
+    db.deckAutoDoors &&
+    (!entry.prefabDoors.length || deckAutoDoorsRow(db, instance, deck)),
+  );
+  const near = sharedAuto
+    ? undefined
+    : nearDoors(entry, body.localX, body.localY);
   const openDoorIds =
     mode === "owner_full"
       ? new Set<string>()
-      : openDoorsOf(db, entry, instance, deck, body.id, () => near);
+      : openDoorsOf(db, entry, instance, deck, body.id, () => near ?? []);
   const seen = computeInteriorVisibility(entry.graph, {
     observerX: body.localX,
     observerY: body.localY,
@@ -577,7 +662,7 @@ export function sightOf(
     openDoors: listed ? openDoorsKey(openDoorIds) : OWNER_KEY,
     visibleRoomsJson: listed ? jsonIds(seen.visibleRoomIds) : "[]",
     visiblePortalsJson: listed ? jsonIds(seen.visiblePortalIds) : "[]",
-    nearDoorsJson: jsonIds(near),
+    nearDoorsJson: sharedAuto ? "" : jsonIds(near!),
   };
 }
 /** The remembered row of a body, if it was worked out for this very plan and deck. */
@@ -697,7 +782,7 @@ export function resolveInteriorVisibility(
     deck,
     actor.id,
     () =>
-      row
+      row && row.nearDoorsJson !== ""
         ? readIds(row.nearDoorsJson)
         : nearDoors(entry, actor.localX, actor.localY),
   );

@@ -257,6 +257,7 @@ export const UPGRADE_REBUILT_SHIP_TABLES = [
   ["actuatorOutput", "shipId"],
   ["pilotLayoutReceipt", "shipId"],
   ["constructionDoor", "instanceId"],
+  ["deckAutoDoors", "instanceId"],
   ["constructionInteractionBinding", "instanceId"],
   ["interactionObject", "shipId"],
   // Ship logic & compartment atmosphere restart from the new revision's initial state.

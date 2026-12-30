@@ -2104,6 +2104,15 @@ export type CurrentInteriorCrew = __Infer<typeof CurrentInteriorCrew>;
 export const CurrentPassengerInterior = __t.object("CurrentPassengerInterior", {});
 export type CurrentPassengerInterior = __Infer<typeof CurrentPassengerInterior>;
 
+export const DeckAutoDoors = __t.object("DeckAutoDoors", {
+  id: __t.string(),
+  instanceId: __t.string(),
+  plan: __t.string(),
+  membersJson: __t.string(),
+  openDoorsJson: __t.string(),
+});
+export type DeckAutoDoors = __Infer<typeof DeckAutoDoors>;
+
 export const DefensePlatform = __t.object("DefensePlatform", {
   id: __t.string(),
   shipId: __t.string(),

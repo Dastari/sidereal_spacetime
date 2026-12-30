@@ -1240,18 +1240,19 @@ describe("server-authoritative interior visibility scoping (#291)", () => {
       move("char-pass", ...away(engine, 1.75));
       move("char-hall", ...away(hall, 1));
       expect(rooms()).toContain("room-hall");
+      if (remembered) {
+        // Automatic door union is stored per deck; character_sight does not churn on near-door state.
+        const deckId = db.constructionLocation.characterId.find("char-pass")
+          .deckId as string;
+        expect(
+          JSON.parse(db.deckAutoDoors.id.find(deckId).openDoorsJson),
+        ).toEqual(["opening-d-engine"]);
+        expect(db.characterSight.id.find("char-pass").nearDoorsJson).toBe("");
+        expect(db.characterSight.id.find("char-hall").nearDoorsJson).toBe("");
+      }
       const at = db.constructionLocation.characterId.find("char-hall");
       db.constructionLocation.characterId.update({ ...at, deckId: "deck-2" });
       expect(rooms()).toEqual(["room-engine"]);
-
-      if (remembered) {
-        // Read from the row: the other body's exact position is never asked for.
-        const row = db.characterSight.id.find("char-pass");
-        expect(JSON.parse(row.nearDoorsJson)).toEqual([]);
-        expect(
-          JSON.parse(db.characterSight.id.find("char-hall").nearDoorsJson),
-        ).toEqual(["opening-d-engine"]);
-      }
 
       // A door the server owns stays shut however near the observer stands.
       db.constructionDoor.insert(door);

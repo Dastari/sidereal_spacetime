@@ -131,7 +131,7 @@ const rowsOf = (id: string) =>
       .filter(
         ([n, count]) =>
           count &&
-          !/lifecycle|dirty|shipRest|characterSight|characterCargoReach|scannerSight|spaceContacts|shipVicinity|viewMark/i.test(
+          !/lifecycle|dirty|shipRest|characterSight|deckAutoDoors|characterCargoReach|scannerSight|spaceContacts|shipVicinity|viewMark/i.test(
             String(n),
           ),
       ),
