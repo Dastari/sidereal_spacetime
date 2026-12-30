@@ -122,6 +122,8 @@ export interface PrefabLiveState {
     state: string;
     performance: number;
   }[];
+  /** True only while the user is inside the in-game developer mode. */
+  developer?: boolean;
 }
 
 const kw = (v: number) =>
@@ -298,14 +300,18 @@ export function prefabObjectDetails(
         ...(room(object.room)
           ? [{ label: "Room", value: room(object.room)! }]
           : []),
-        {
-          label: "Collision",
-          value: state.lift
-            ? "Stacked"
-            : object.blocks
-              ? "Solid"
-              : "Walk-through seat",
-        },
+        ...(live.developer
+          ? [
+              {
+                label: "Collision",
+                value: state.lift
+                  ? "Stacked"
+                  : object.blocks
+                    ? "Solid"
+                    : "Walk-through seat",
+              },
+            ]
+          : []),
       ],
       relativePosition,
       distance,
@@ -374,7 +380,11 @@ export function prefabObjectDetails(
       ],
       relativePosition,
       distance,
-      status: owner ? "Catalog entry unavailable" : restricted,
+      status: owner
+        ? live.developer
+          ? "Catalog entry unavailable"
+          : undefined
+        : restricted,
       actions: [],
     };
   const control =

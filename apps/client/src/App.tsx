@@ -3070,6 +3070,7 @@ export default function App({
             ? "passenger"
             : undefined,
         {
+          developer: developer.active,
           doorReadings: doorReadings(logicRows, logicShipId, logicModel),
           travel: view.current?.doorTravel(),
           ...(ownsCurrentShip && c && ship

@@ -31,3 +31,35 @@ it("calls every piece aboard every ship and on a station by what sort of thing i
   );
   expect(odd).toEqual([]);
 });
+
+it("hides developer-only Collision stats from players and shows them only in developer mode", () => {
+  const catalog = defaultPrefabComponentCatalog();
+  let checkedFurniture = 0;
+  for (const doc of PREFAB_SHIPS) {
+    for (const obj of prefabShipObjects(doc, catalog)) {
+      const playerView = prefabObjectDetails(
+        PREFAB_OBJECT_PREFIX + obj.id,
+        doc,
+        catalog,
+        "owner",
+      )!;
+      expect(
+        playerView.stats.some((s) => s.label === "Collision"),
+        `${doc.id}:${obj.id}`,
+      ).toBe(false);
+      expect(playerView.status).not.toBe("Catalog entry unavailable");
+      if (obj.kind === "furniture") {
+        checkedFurniture++;
+        const devView = prefabObjectDetails(
+          PREFAB_OBJECT_PREFIX + obj.id,
+          doc,
+          catalog,
+          "owner",
+          { developer: true },
+        )!;
+        expect(devView.stats.some((s) => s.label === "Collision")).toBe(true);
+      }
+    }
+  }
+  expect(checkedFurniture).toBeGreaterThan(0);
+});
