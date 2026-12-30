@@ -152,6 +152,7 @@ import FitGunSilencerReducer from "./fit_gun_silencer_reducer";
 import FitShipCoverReducer from "./fit_ship_cover_reducer";
 import GrantShipPassengerReducer from "./grant_ship_passenger_reducer";
 import HandOverStationHaulReducer from "./hand_over_station_haul_reducer";
+import HoldWeaponReducer from "./hold_weapon_reducer";
 import InstallMountFrameReducer from "./install_mount_frame_reducer";
 import InteractObjectReducer from "./interact_object_reducer";
 import JoinSharedSystemReducer from "./join_shared_system_reducer";
@@ -2880,6 +2881,7 @@ const reducersSchema = __reducers(
   __reducerSchema("fit_ship_cover", FitShipCoverReducer),
   __reducerSchema("grant_ship_passenger", GrantShipPassengerReducer),
   __reducerSchema("hand_over_station_haul", HandOverStationHaulReducer),
+  __reducerSchema("hold_weapon", HoldWeaponReducer),
   __reducerSchema("install_mount_frame", InstallMountFrameReducer),
   __reducerSchema("interact_object", InteractObjectReducer),
   __reducerSchema("join_shared_system", JoinSharedSystemReducer),

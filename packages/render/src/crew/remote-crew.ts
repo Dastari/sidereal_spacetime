@@ -94,6 +94,8 @@ export interface RemoteCrewState {
   seatFacing?: number;
   seatContact?: SeatContact;
   dead: boolean;
+  /** The gun may be held while aim is inactive. */
+  weaponDrawn?: boolean;
   aimActive: boolean;
   aimAngle: number;
   /** Changes once per accepted shot; the first value seen is a baseline, not a shot. */
@@ -463,7 +465,10 @@ export function createRemoteCrew(
     entry.held ??= createVoxelHeldItem(scene, crew, {
       onChange: () => reworn(entry),
       resting: () =>
-        entry.state.seated || (!entry.state.aimActive && !entry.state.eva),
+        entry.state.seated ||
+        (!entry.state.weaponDrawn &&
+          !entry.state.aimActive &&
+          !entry.state.eva),
     });
     entry.held.set(entry.state.heldItem);
   };
@@ -974,6 +979,7 @@ export function createRemoteCrew(
           load: state.load,
           sprinting: state.sprinting && d.moving,
           combat: aimActive,
+          aimAlongFacing: state.aimActive && !state.eva,
           secondaryHandOccupied: state.secondaryHandOccupied,
           dead: state.dead,
           reducedMotion,

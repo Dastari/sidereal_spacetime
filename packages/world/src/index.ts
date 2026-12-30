@@ -4186,6 +4186,7 @@ export const setCombatAim = db.reducer(
   { active: t.bool(), angle: t.f64() },
   auth.gameAction(combat.setAim),
 );
+export const holdWeapon = db.reducer({}, auth.gameAction(combat.holdWeapon));
 export const fireWeapon = db.reducer(
   { itemId: t.string(), expectedRevision: t.u64(), operationId: t.string() },
   auth.gameAction(combat.fire),

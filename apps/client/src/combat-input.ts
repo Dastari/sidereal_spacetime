@@ -5,7 +5,7 @@ export type CombatInputState = {
   active: boolean;
   allowed: boolean;
   blocked: boolean;
-  /** Passive HUD hover suppresses actions without dropping the stance. */
+  /** Passive HUD hover suspends targeting without holstering. */
   pointerBlocked?: boolean;
   weapon?: {
     itemId: string;
@@ -34,6 +34,8 @@ export function createCombatInput(options: {
   state: () => CombatInputState;
   aim: () => number | undefined;
   presentStance?: (active: boolean) => void;
+  /** Release targeting but keep the item in hand during UI capture. */
+  holdWeapon?: () => Promise<unknown>;
   sendAim: (active: boolean, angle: number) => Promise<unknown>;
   fire: (
     itemId: string,
@@ -56,7 +58,8 @@ export function createCombatInput(options: {
   /** The barrels the server set turning for this item, at speed from `readyAt` on. */
   let spin: { itemId: string; readyAt: number } | undefined;
   let lastSentAim:
-    { active: boolean; angle: number; sentAt: number } | undefined;
+    | { active: boolean; drawn: boolean; angle: number; sentAt: number }
+    | undefined;
   let pendingPress: string | undefined;
   const now = options.now ?? (() => performance.now());
   const inStance = (s: CombatInputState) =>
@@ -109,24 +112,36 @@ export function createCombatInput(options: {
     // Local posture must survive slow RPCs, stale aim echoes and a cursor crossing
     // the body. Permission to send an action is checked separately on every use.
     const state = options.state();
-    present(inStance(state));
+    const targeting = inStance(state) && !state.pointerBlocked;
+    present(targeting);
+    if (!targeting) {
+      held = false;
+      pendingPress = undefined;
+    }
     if (busy) return;
     busy = true;
     try {
-      const rawAngle =
-        inStance(state) && !state.pointerBlocked ? options.aim() : undefined;
+      const rawAngle = targeting ? options.aim() : undefined;
       const aiming = rawAngle !== undefined && Number.isFinite(rawAngle);
       const angle = aiming ? rawAngle : (lastSentAim?.angle ?? 0);
       const sentAt = now();
-      const shouldSendAim = aiming
-        ? !lastSentAim ||
-          !lastSentAim.active ||
+      const hold =
+        !aiming &&
+        state.active &&
+        state.allowed &&
+        state.weapon &&
+        options.holdWeapon;
+      const drawn = aiming || !!hold;
+      const shouldSendAim = drawn
+        ? !lastSentAim?.drawn ||
+          lastSentAim.active !== aiming ||
           sentAt - lastSentAim.sentAt >= AIM_REFRESH_MS ||
           angularDelta(angle, lastSentAim.angle) >= AIM_ANGLE_DEADBAND_RAD
-        : !!lastSentAim?.active;
+        : !!lastSentAim?.drawn;
       if (shouldSendAim) {
-        await options.sendAim(aiming, angle);
-        lastSentAim = { active: aiming, angle, sentAt };
+        if (hold) await hold();
+        else await options.sendAim(aiming, angle);
+        lastSentAim = { active: aiming, drawn, angle, sentAt };
       }
       // Recheck after awaiting the heartbeat: a menu/disconnect can intervene.
       const weapon = options.state().weapon;

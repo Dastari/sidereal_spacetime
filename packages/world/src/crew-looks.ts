@@ -29,7 +29,13 @@ import { itemDefinitions } from "./item-definitions";
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 
 const { deckId: _, ...lookFields } = crewPresentationFields;
-export const crewLook = table({ name: "crew_look" }, lookFields);
+export const crewLook = table(
+  { name: "crew_look" },
+  {
+    ...lookFields,
+    weaponDrawn: t.bool().default(false),
+  },
+);
 export const crewDeed = table({ name: "crew_deed" }, actionFields);
 
 /** Each person is looked at in every so many steps. */

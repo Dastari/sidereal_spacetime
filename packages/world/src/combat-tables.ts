@@ -8,6 +8,8 @@ export const combatAim = table(
     updatedMicros: t.u64(),
     /** World step counter when aim was refreshed (#508). */
     updatedStep: t.u32().default(0),
+    /** Held between targets. Never counts as active aim. */
+    weaponDrawn: t.bool().default(false),
   },
 );
 export const weaponEnergy = table(

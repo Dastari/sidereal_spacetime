@@ -483,6 +483,7 @@ test("crew presentation columns carry looks and pose only: no identity, item UUI
     "shotStruck",
     "shotX",
     "shotY",
+    "weaponDrawn",
   ]);
   expect(row).toMatchObject({
     shipId: "captain-ship",
@@ -491,6 +492,7 @@ test("crew presentation columns carry looks and pose only: no identity, item UUI
     dead: false,
     seated: false,
     aimActive: false,
+    weaponDrawn: false,
     shotSequence: 0n,
   });
   expect(JSON.parse(row.equipmentJson)).toEqual({
@@ -541,6 +543,7 @@ test("crew presentation pose: aim, seat, death and the latest shot on this ship"
   let [row] = visibleCrewPresentation(f.ctx);
   expect(row).toMatchObject({
     aimActive: true,
+    weaponDrawn: true,
     aimAngle: 1.25,
     shotSequence: 4n,
     shotX: 2.5,
@@ -565,7 +568,12 @@ test("crew presentation pose: aim, seat, death and the latest shot on this ship"
   // Seated bodies do not aim.
   f.db.couchSeat.insert({ characterId: "passenger", objectId: "couch" });
   [row] = visibleCrewPresentation(f.ctx);
-  expect(row).toMatchObject({ seated: true, aimActive: false, aimAngle: 0 });
+  expect(row).toMatchObject({
+    seated: true,
+    aimActive: false,
+    aimAngle: 0,
+    weaponDrawn: false,
+  });
   f.db.couchSeat.characterId.delete("passenger");
   f.db.constructionPilotSeat.insert({ characterId: "passenger" });
   expect(visibleCrewPresentation(f.ctx)[0].seated).toBe(true);
@@ -575,7 +583,12 @@ test("crew presentation pose: aim, seat, death and the latest shot on this ship"
     f.db.characterVitals.characterId.delete("passenger");
     f.db.characterVitals.insert({ characterId: "passenger", state });
     [row] = visibleCrewPresentation(f.ctx);
-    expect(row).toMatchObject({ dead: true, aimActive: false, aimAngle: 0 });
+    expect(row).toMatchObject({
+      dead: true,
+      aimActive: false,
+      aimAngle: 0,
+      weaponDrawn: false,
+    });
   }
   // Disconnected bodies remain physically present, like current_interior_crew.
   f.db.character.id.update({

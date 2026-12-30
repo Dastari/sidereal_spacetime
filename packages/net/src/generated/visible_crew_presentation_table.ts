@@ -24,4 +24,5 @@ export default __t.row({
   shotX: __t.f64().name("shot_x"),
   shotY: __t.f64().name("shot_y"),
   shotStruck: __t.bool().name("shot_struck"),
+  weaponDrawn: __t.bool().name("weapon_drawn"),
 });
