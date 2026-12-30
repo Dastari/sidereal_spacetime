@@ -174,6 +174,7 @@ import {
   signatureInTheDark,
   weaponsAreCold,
 } from "./ship-running-dark";
+import type { ScannerFrame } from "./ship-place";
 import { shipMotionOf, shipMotionsIn, type ShipMotionRow } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -3535,14 +3536,14 @@ function cachedScannersFor(
  * have in sight (both nearby ships and bodies). Only writes `scanner_sight` when an answer changes. */
 export function syncScannerSight(
   ctx: Pick<Context, "db">,
-  motionsById?: ReadonlyMap<string, ShipMotionRow>,
+  { motionsById, contacts, bodiesById }: ScannerFrame,
 ) {
-  const { spaceContacts, scannerSight } = ctx.db;
-  if (!spaceContacts || !scannerSight) return;
-  const left = new Set([...scannerSight.iter()].map((row) => row.observerId));
+  const { scannerSight } = ctx.db;
+  if (!scannerSight) return;
+  const left = new Map(
+    Array.from(scannerSight.iter(), (row) => [row.observerId, row.sightJson]),
+  );
   const hasMountSlots = (ctx.db.shipMountSlot?.count() ?? 1n) > 0n;
-  const motionOf = (id: string): ShipMotionRow | undefined =>
-    motionsById ? motionsById.get(id) : shipMotionOf(ctx.db, id);
   const chartedBySystem = new Map<string, readonly BodySightTarget[]>();
   const chartedIn = (systemId: string): readonly BodySightTarget[] => {
     let list = chartedBySystem.get(systemId);
@@ -3561,10 +3562,8 @@ export function syncScannerSight(
     }
     return list;
   };
-  for (const { observerId, shipsJson, bodiesJson } of [
-    ...spaceContacts.iter(),
-  ]) {
-    const source = motionOf(observerId);
+  for (const { observerId, shipsJson, bodiesJson } of contacts) {
+    const source = motionsById.get(observerId);
     if (!source) continue;
     const entry = cachedScannersFor(ctx, observerId, hasMountSlots);
     if (!entry || !entry.scanners.length) continue;
@@ -3573,7 +3572,7 @@ export function syncScannerSight(
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i]!;
       if (id === observerId) continue;
-      const row = motionOf(id);
+      const row = motionsById.get(id);
       if (row && row.systemId === source.systemId) others.push(row);
     }
     const unchartedIds = JSON.parse(bodiesJson) as string[];
@@ -3584,7 +3583,7 @@ export function syncScannerSight(
       for (const b of charted) byId.set(b.bodyId, b);
       for (const id of unchartedIds) {
         if (byId.has(id)) continue;
-        const m = ctx.db.bodyWorldMotion?.bodyId.find(id);
+        const m = bodiesById.get(id);
         if (m && m.systemId === source.systemId)
           byId.set(id, { bodyId: id, x: m.x, y: m.y });
       }
@@ -3592,10 +3591,10 @@ export function syncScannerSight(
         a.bodyId < b.bodyId ? -1 : a.bodyId > b.bodyId ? 1 : 0,
       );
     }
-    saveSight(ctx.db, source, others, entry.doc, entry.scanners, bodies);
+    saveSight(ctx.db, source, others, entry.doc, entry.scanners, bodies, left);
     left.delete(observerId);
   }
-  for (const id of left) scannerSight.observerId.delete(id);
+  for (const id of left.keys()) scannerSight.observerId.delete(id);
 }
 
 function targetSignature(

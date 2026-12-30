@@ -58,6 +58,7 @@ export function saveSight(
   doc: ShipPrefabDocumentV1,
   arcs: readonly PrefabMountArc[],
   bodies?: readonly BodySightTarget[],
+  previous?: ReadonlyMap<string, string>,
 ) {
   const table = db.scannerSight;
   if (!table) return;
@@ -99,9 +100,11 @@ export function saveSight(
     }
   }
   const next = { observerId: source.shipId, sightJson: JSON.stringify(seen) },
-    old = table.observerId.find(source.shipId);
-  if (!old) table.insert(next);
-  else if (old.sightJson !== next.sightJson) table.observerId.update(next);
+    old = previous
+      ? previous.get(source.shipId)
+      : table.observerId.find(source.shipId)?.sightJson;
+  if (old === undefined) table.insert(next);
+  else if (old !== next.sightJson) table.observerId.update(next);
 }
 const parsedSight = new Map<
   string,

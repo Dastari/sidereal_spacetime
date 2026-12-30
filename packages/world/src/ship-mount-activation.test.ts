@@ -32,6 +32,7 @@ import {
   scannersSee,
   ownShipWeapons,
   ownScannerContacts,
+  syncScannerSight,
   ownTargetIntel,
   ownScannerPlot,
   setShipFireMode,
@@ -2068,6 +2069,73 @@ function scannerFixture(id = "fed.l.bastion") {
   const plot = () => ownScannerPlot(ctx)[0];
   return { ...f, local, plot };
 }
+
+test("scanner sight reuses this step's contacts, uncharted positions and previous sight", () => {
+  const { ctx, local } = scannerFixture();
+  const { db } = ctx;
+  db.scannerSight = rows("observerId");
+  db.shipMountSlot = rows("id");
+  db.spaceContacts = rows("observerId");
+  db.scannerSight.insert({ observerId: "gone", sightJson: "{}" });
+  const rock = { systemId: "home", bodyId: "rock", x: 0, y: 42 };
+  const planet = { ...rock, bodyId: "planet" };
+  const source = {
+    ...local,
+    cellX: 0n,
+    cellY: 0n,
+    serverTick: 1n,
+    vx: 0,
+    vy: 0,
+    omega: 0,
+  };
+  const other = { ...source, shipId: "other", y: 65 };
+  const contact = {
+    observerId: shipId,
+    shipsJson: JSON.stringify([shipId, "other", "missing"]),
+    bodiesJson: JSON.stringify(["rock", "foreign", "gone"]),
+  };
+  db.systemBody.insert({ systemId: "home", id: "planet", charted: true });
+  db.bodyWorldMotion.insert(planet);
+  db.bodyWorldMotion.insert(rock);
+  db.spaceContacts.insert(contact);
+  const scans = vi.spyOn(db.spaceContacts, "iter");
+  const finds = vi.spyOn(db.scannerSight.observerId, "find");
+  const reads = vi.spyOn(db.bodyWorldMotion.bodyId, "find");
+  const updates = vi.spyOn(db.scannerSight.observerId, "update");
+  const frame = {
+    motionsById: new Map([
+      [shipId, source],
+      ["other", other],
+    ]),
+    contacts: [contact],
+    bodiesById: new Map([
+      ["rock", rock],
+      ["foreign", { ...rock, bodyId: "foreign", systemId: "away" }],
+    ]),
+  };
+  const hits = () =>
+    Object.values(JSON.parse(db.scannerSight.values.get(shipId).sightJson))
+      .flat()
+      .sort();
+  syncScannerSight(ctx, frame);
+  expect(db.scannerSight.values.has("gone")).toBe(false);
+  expect(new Set(hits())).toEqual(new Set(["rock", "planet", "other"]));
+  syncScannerSight(ctx, frame);
+  expect(updates).not.toHaveBeenCalled();
+  rock.y = 1e9;
+  db.bodyWorldMotion.insert(rock);
+  other.systemId = "away";
+  syncScannerSight(ctx, frame);
+  expect(new Set(hits())).toEqual(new Set(["planet"]));
+  expect(updates).toHaveBeenCalledTimes(1);
+  frame.contacts.length = 0;
+  db.spaceContacts.values.clear();
+  syncScannerSight(ctx, frame);
+  expect(db.scannerSight.values.size).toBe(0);
+  expect(scans).not.toHaveBeenCalled();
+  expect(finds).not.toHaveBeenCalled();
+  expect(reads.mock.calls).toEqual([["planet"], ["planet"], ["planet"]]);
+});
 
 test("a rock echo is anonymous, coarse and goes away with coverage", () => {
   const { ctx, local, plot, power } = scannerFixture();
