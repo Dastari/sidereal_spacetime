@@ -147,13 +147,14 @@ const clock = { offset: -Infinity };
 export function serverSeconds(times: Iterable<bigint>) {
   const here = performance.now() / 1000;
   for (const micros of times)
-    if (micros > 0n)
-      clock.offset = Math.max(clock.offset, Number(micros) / 1e6 - here);
+    clock.offset = Math.max(clock.offset, Number(micros) / 1e6 - here);
   return here + clock.offset;
 }
-/** Known `serverTimeMs - performance.now()` offset, or undefined before any server timestamp arrives. */
+/** Known `serverTimeMs - performance.now()` offset, or undefined before any positive server timestamp arrives. */
 export function serverClockOffsetMs(): number | undefined {
-  return Number.isFinite(clock.offset) ? clock.offset * 1000 : undefined;
+  return Number.isFinite(clock.offset) && clock.offset > 0
+    ? clock.offset * 1000
+    : undefined;
 }
 /** Server-corrected wall time in ms (`Date.now()` fallback only before the first server timestamp). */
 export function serverNowMs(now = performance.now(), wallMs = Date.now()) {
