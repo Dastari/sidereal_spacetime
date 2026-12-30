@@ -124,6 +124,9 @@ export function cargoHandoff(
   salvageId: string,
 ) {
   if (!frame || !door) return;
+  // The load is still raised at the hatch. Its final placement is
+  // checked against the full deck, including all the crates below it.
+  frame = aboveCargo(frame);
   // Carried freight can fill a whole metre. Ordinary salvage uses the
   // same radius on descent as during the crossing.
   const radius = salvageId.startsWith("load:") ? 0.5 : parcelRadius;
@@ -377,6 +380,9 @@ export function nearestFloorPlace(
     candidates.push(place);
   };
   for (const place of staticChamberSpots(frame, b, chamber).clear) add(place);
+  // Use a reachable cargo spot before spilling into a passage. This also
+  // lets the lock refill when a cancelled pull occupies the final spot.
+  const cargoSpots = candidates.length;
   // Also consider clear 1 m floor tiles anywhere inside the chamber.
   const [bx0, by0, bx1, by1] = chamber.bounds;
   for (let u = Math.floor(bx0) + 0.5; u <= bx1 - 0.5; u += 1)
@@ -426,6 +432,7 @@ export function nearestFloorPlace(
   let best: FloorPlace | undefined;
   let bestDist = Infinity;
   for (let i = 0; i < candidates.length; i++) {
+    if (i === cargoSpots && best) break;
     const g = groups[anchors.length + i];
     if (g === undefined || !anchorGroups.has(g)) continue;
     const c = candidates[i]!;

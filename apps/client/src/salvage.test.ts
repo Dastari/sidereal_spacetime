@@ -209,7 +209,14 @@ test("the tractor follows a rock through its fragments until stopped, one checke
     shipSalvageTips({
       ship: { ...ship, id: "mine" },
       piles: pieces,
-      projectors: [{ mountId: "tractor", at: [0, 0], rangeM: 180 }],
+      projectors: [
+        {
+          mountId: "tractor",
+          at: [0, 0],
+          rangeM: 180,
+          capacity: { independent: 1, maximum: 1, arcDeg: 0 },
+        },
+      ],
       veins: [
         { rockId: "rock~1.0", remainingUnits: 23 },
         { rockId: "rock~1.1", remainingUnits: 4 },
@@ -259,7 +266,12 @@ test("ship salvage tooltip offers drone collection alongside tractor beam with c
   const shipWithId = { ...ship, id: "s1" };
   const spacePile = { ...pile(1120), pulledBy: "" };
   const projectors = [
-    { mountId: "tractor", at: [0, 0] as [number, number], rangeM: 180 },
+    {
+      mountId: "tractor",
+      at: [0, 0] as [number, number],
+      rangeM: 180,
+      capacity: { independent: 1, maximum: 1, arcDeg: 0 },
+    },
   ];
   const droneBays = [
     {

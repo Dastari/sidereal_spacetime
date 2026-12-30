@@ -343,6 +343,7 @@ it("releases only the matching ore at full size, then reuses the draw for a rang
     positions: [0, 0, 0, 1, 0, 0, 0, 1, 0],
     normals: [0, 0, 1, 0, 0, 1, 0, 0, 1],
     indices: [0, 1, 2],
+    colors: [],
     shades: [1, 1, 1],
     paint: "stone",
   };
@@ -363,7 +364,6 @@ it("releases only the matching ore at full size, then reuses the draw for a rang
       find: "ore",
       oreRock: rock.id,
       look: "iron",
-      theme: "federation",
       open: false,
     },
     draw = (...items: Find[]) => {

@@ -359,6 +359,14 @@ export function captainsAtTheHelm(ctx: Context) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   return {
     ordered: (shipId: string) => captains.has(shipId),
+    powerLost(shipId: string) {
+      const row = captains.get(shipId);
+      if (row && !row.stuckMicros)
+        db.pirateShip.shipId.update({
+          ...row,
+          stuckMicros: ctx.timestamp.microsSinceUnixEpoch,
+        });
+    },
     steer(ship: ShipMotionRow, definition: Definition) {
       const row = captains.get(ship.shipId),
         base = row && baseOf(db, row.baseId);
@@ -570,47 +578,47 @@ function think(
   const parts = new Map<string, ReturnType<typeof fightingParts>>();
   const candidates = computerOnline
     ? ships.flatMap((other) => {
-    const id = other.shipId,
-      far = apart(ship, other),
-      current = fights && id === row.targetShipId,
-      shotFirst = id === shooter || laneShooters.includes(id);
-    if (
-      id === shipId ||
-      apart(other, base) >
-        PIRATES.areaM + (current || shotFirst ? PIRATES.followM : 0) ||
-      quietPlace(db, ship.systemId, other, { shipId: id, shotFirst }) ||
-      isShipLockedInTransit(db, id) ||
-      isShipDestroyed(ctx, id) ||
-      // That is enough.
-      isHelpless(db, id) ||
-      !shipIdentifies(ctx, shipId, id) ||
-      // One demand per victim. A wingman is free to intercept another
-      // ship, or answer its own attacker.
-      (!shotFirst &&
-        [...db.pirateShip.by_target.filter(id)].some(
-          (p) =>
-            p.shipId !== shipId &&
-            (p.stage === "warning" || p.stage === "attack"),
-        ))
-    )
-      return [];
-    const spared =
-      !shotFirst &&
-      !loaded.has(id) &&
-      ((levelAboard(ctx, id) ?? 0) < (base.fromLevel ?? 0) ||
-        tooSmallFor(base, shipPrefabBinding(db, id)?.doc.sizeClass));
-    const cargo = loaded.has(id) || carriesCargo(ctx, id);
-    if (!cargo && !shotFirst) return [];
-    const theirs = fightingParts(ctx, other);
-    if (!theirs.some((p) => p.works)) return [];
-    parts.set(id, theirs);
-    // A supply ship hears it from afar: nobody aboard has to see who speaks.
-    const inSight = far <= CAPTAIN.seesM || loaded.has(id);
-    // It does not follow a ship that it spares.
-    if (spared && !inSight) return [];
-    const rank = (shotFirst ? 0 : spared ? 4 : 2) + (current ? 0 : 1);
-    return [{ id, far, cargo, shotFirst, inSight, spared, rank }];
-  })
+        const id = other.shipId,
+          far = apart(ship, other),
+          current = fights && id === row.targetShipId,
+          shotFirst = id === shooter || laneShooters.includes(id);
+        if (
+          id === shipId ||
+          apart(other, base) >
+            PIRATES.areaM + (current || shotFirst ? PIRATES.followM : 0) ||
+          quietPlace(db, ship.systemId, other, { shipId: id, shotFirst }) ||
+          isShipLockedInTransit(db, id) ||
+          isShipDestroyed(ctx, id) ||
+          // That is enough.
+          isHelpless(db, id) ||
+          !shipIdentifies(ctx, shipId, id) ||
+          // One demand per victim. A wingman is free to intercept another
+          // ship, or answer its own attacker.
+          (!shotFirst &&
+            [...db.pirateShip.by_target.filter(id)].some(
+              (p) =>
+                p.shipId !== shipId &&
+                (p.stage === "warning" || p.stage === "attack"),
+            ))
+        )
+          return [];
+        const spared =
+          !shotFirst &&
+          !loaded.has(id) &&
+          ((levelAboard(ctx, id) ?? 0) < (base.fromLevel ?? 0) ||
+            tooSmallFor(base, shipPrefabBinding(db, id)?.doc.sizeClass));
+        const cargo = loaded.has(id) || carriesCargo(ctx, id);
+        if (!cargo && !shotFirst) return [];
+        const theirs = fightingParts(ctx, other);
+        if (!theirs.some((p) => p.works)) return [];
+        parts.set(id, theirs);
+        // A supply ship hears it from afar: nobody aboard has to see who speaks.
+        const inSight = far <= CAPTAIN.seesM || loaded.has(id);
+        // It does not follow a ship that it spares.
+        if (spared && !inSight) return [];
+        const rank = (shotFirst ? 0 : spared ? 4 : 2) + (current ? 0 : 1);
+        return [{ id, far, cargo, shotFirst, inSight, spared, rank }];
+      })
     : [];
   candidates.sort((a, b) => a.rank - b.rank || a.far - b.far);
   const target = candidates[0],

@@ -720,6 +720,7 @@ export function stepShipSalvageDrones(ctx: Context) {
       }
       end(true);
     };
+    const original = ctx.db.salvageContainer.id.find(salvageId);
     const attached = original?.kind === "hatch_freight";
     const pile = attached
       ? recheckFreight(ctx, shipId, operator ?? undefined, original)

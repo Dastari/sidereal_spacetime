@@ -833,8 +833,6 @@ export type GameUIActions = FireActions &
     };
     /** What is selected in space: its state, its numbers and its actions. */
     target?: TargetActions;
-    /** Ctrl-drag selection rectangle in canvas CSS pixels for the targeting computer (#3182). */
-    attackBox?: (box: Rect) => void;
     /** Skip, clear or focus targets in the onboard ship computer attack queue (#3182). */
     attackQueue?: AttackQueueActions;
     /** Whose attention is on the player on a station, read each frame. */

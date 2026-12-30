@@ -5,7 +5,7 @@ import { readReducedFlash } from "./reduced-flash";
 import { version } from "../../../package.json";
 import type { User } from "oidc-client-ts";
 import type { GamePresentation } from "./App";
-import { mountConnectionLost } from "@sidereal/canvas-ui/connection-lost";
+import type { mountConnectionLost } from "@sidereal/canvas-ui/connection-lost";
 import { mountNotice } from "@sidereal/canvas-ui/notice";
 import { watchForRelease } from "./new-release";
 import { fetchGameFiles } from "./game-files";
@@ -294,7 +294,7 @@ export function startCanvasClient(parent: HTMLElement) {
     if (outage === !!lost) return;
     release.outage(outage);
     if (outage)
-      lost = mountConnectionLost({
+      lost = root?.mountConnectionLost({
         read: () => ({
           update: release.newer,
           stopped: presentation?.outage === "stopped",

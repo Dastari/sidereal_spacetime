@@ -1,3 +1,4 @@
+import { CARGO_CONTAINER_SPECS } from "@sidereal/content/cargo-containers";
 import { prefabById } from "@sidereal/content/prefabs";
 import type { DbConnection } from "@sidereal/net";
 import { worldToShip } from "@sidereal/sim/eva";
@@ -238,12 +239,16 @@ test("the fitted bay follows its assigned opening as the ship turns", () => {
 
 test("only local incoming freight prepares a cargo model, with no remote or item placements", () => {
   const rows = db([
-    pile("load:crate:own", { sourceName: "Small Cargo Crate" }),
+    pile("load:crate:own", {
+      sourceName: CARGO_CONTAINER_SPECS["cargo-crate-small"].displayName,
+    }),
     pile("load:crate:other", {
-      sourceName: "Large Cargo Crate",
+      sourceName: CARGO_CONTAINER_SPECS["cargo-crate-large"].displayName,
       pulledBy: "other",
     }),
-    pile("load:item:loose", { sourceName: "Medium Cargo Crate" }),
+    pile("load:item:loose", {
+      sourceName: CARGO_CONTAINER_SPECS["cargo-crate-medium"].displayName,
+    }),
   ]);
   const piles = pilesForScene(rows, own, projectors);
   expect(tractorForScene(rows, piles, own, projectors)?.incoming).toEqual([

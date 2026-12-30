@@ -10733,6 +10733,12 @@ export default function App({
         return;
       }
       const brakingHeld = seated && !blocked && keys.has("brake");
+      // Shift can start a selection box, but a boosted brake must respond immediately.
+      const burnerHeld =
+        seated &&
+        !blocked &&
+        keys.has("afterburner") &&
+        (brakingHeld || performance.now() >= burnerAt);
       // A hand on the controls takes over from the autopilot. Space brake ends
       // autopilot atomically inside setSpaceBrake ("Manual control") so
       // stopShipAutopilot ("Stopped", letGoOfStick) never races with brake.
@@ -10760,15 +10766,11 @@ export default function App({
             sequence: control.nextSequence(c),
           }),
         );
-        burner.offer(
-          c,
-          !blocked && keys.has("afterburner"),
-          relation,
-          (enabled) =>
-            c.reducers.setAfterburner({
-              enabled,
-              sequence: control.nextSequence(c),
-            }),
+        burner.offer(c, burnerHeld, relation, (enabled) =>
+          c.reducers.setAfterburner({
+            enabled,
+            sequence: control.nextSequence(c),
+          }),
         );
         const burn = fieldRequest.current !== "exit";
         // Let go: what the ship is to do as soon as the field is gone.
@@ -10798,15 +10800,11 @@ export default function App({
             sequence: control.nextSequence(c),
           }),
         );
-        burner.offer(
-          c,
-          !blocked && keys.has("afterburner") && performance.now() >= burnerAt,
-          relation,
-          (enabled) =>
-            c.reducers.setAfterburner({
-              enabled,
-              sequence: control.nextSequence(c),
-            }),
+        burner.offer(c, burnerHeld, relation, (enabled) =>
+          c.reducers.setAfterburner({
+            enabled,
+            sequence: control.nextSequence(c),
+          }),
         );
       } else {
         spaceBrake.reset();

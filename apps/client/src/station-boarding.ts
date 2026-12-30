@@ -152,7 +152,7 @@ export function ownShipAhead(
     (row) => row.characterId === actor.id && row.instanceId === actor.shipId,
   );
   const findInside = (shipId: string) =>
-    insideOf(db, shipId) ??
+    insideOf(constructionInstances(db).find((row) => row.id === shipId)) ??
     seen.get(shipId) ??
     (left?.instanceId === shipId ? left : undefined);
   const pack = (

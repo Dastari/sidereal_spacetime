@@ -3346,7 +3346,13 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           },
         },
         autopilot,
-        computerOnline,
+        computerOnline: (id) => {
+          const online = computerOnline(id);
+          // Physics skips steering without power. Still start the stranded
+          // captain's timeout, without asking it for a flight command.
+          if (!online) captainOf(id)?.powerLost(id);
+          return online;
+        },
         flownByHand: lookout?.look,
         afterburner: {
           read: (shipId) => shipFigures.burnerOf(ctx.db, shipId),

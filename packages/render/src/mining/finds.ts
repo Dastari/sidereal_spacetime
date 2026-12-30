@@ -357,10 +357,11 @@ export function createFinds(
         }
         if (state) state.find = find;
         else {
-          const known = wasSetDown(find.id), from =
-            find.find === "ore" && !find.taken && !known
-              ? cutAt(find.x, find.y, find.oreRock)
-              : undefined;
+          const known = wasSetDown(find.id),
+            from =
+              find.find === "ore" && !find.taken && !known
+                ? cutAt(find.x, find.y, find.oreRock)
+                : undefined;
           // One that was already open when it came into view does not open again.
           shown.set(
             find.id,

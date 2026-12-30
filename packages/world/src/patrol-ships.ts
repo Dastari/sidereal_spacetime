@@ -145,6 +145,14 @@ export function patrolsAtTheHelm(ctx: Context) {
   if (!flying.size) return undefined;
   return {
     ordered: (shipId: string) => flying.has(shipId),
+    powerLost(shipId: string) {
+      const row = flying.get(shipId);
+      if (row && !row.stuckMicros)
+        db.patrolShip.shipId.update({
+          ...row,
+          stuckMicros: ctx.timestamp.microsSinceUnixEpoch,
+        });
+    },
     steer(ship: ShipMotionRow, definition: Definition) {
       const row = flying.get(ship.shipId);
       if (!row) return;

@@ -70,7 +70,6 @@ function setup(seed: number) {
     }),
   );
   w.stepWorldTicks(2);
-  addGridCrate(db, shipId, "on-grid");
   return { ...w, db, call, operator, motion, shipId, repairBayDeviceId };
 }
 
@@ -80,6 +79,10 @@ test(
   () => {
     const w = setup(31830),
       { db, operator, call, shipId } = w;
+    const bayCrates = [...db.shipCargoContainer.by_ship.filter(shipId)]
+      .filter((crate) => crate.sizeClass === "cargo-crate-small")
+      .map((crate) => crate.id);
+    expect(bayCrates.length).toBeGreaterThan(0);
     const { systemId, x, y } = w.motion();
     const centre = { x: x + 3000, y };
     operator((ctx) => {
@@ -238,15 +241,18 @@ test(
           db.shipMiningNotice.shipId.find(shipId)?.message,
         ).toBeTruthy();
         for (let i = 0; i < 15 && route(); i++) advance(route()!.endMicros);
+        const receivedBy = db.inventoryItem.id.find(item!.id)?.containerId;
         expect(
-          db.inventoryItem.id.find(item!.id)?.containerId,
+          bayCrates,
           db.shipMiningNotice.shipId.find(shipId)?.message,
-        ).toBe("on-grid");
+        ).toContain(receivedBy);
         expect(db.ship.id.find(wreck)).toEqual(hull);
         w.stepWorldTicks(1);
         expect(order).toThrow(/derelict/i);
         expect(db.salvageContainer.id.find(pile.id)).toBeNull();
-        expect(db.inventoryItem.id.find(item!.id)?.containerId).toBe("on-grid");
+        expect(db.inventoryItem.id.find(item!.id)?.containerId).toBe(
+          receivedBy,
+        );
       },
     );
   },
@@ -322,6 +328,7 @@ test(
     expect(shipBayDrones({ db }, shipId).count).toBe(1);
     run();
     run();
+    addGridCrate(db, shipId, "on-grid");
     const queue = () => db.shipBuildQueue.shipId.find(shipId)!;
     expect(queue().status).toBe("paused_missing_material");
     const [step] = JSON.parse(queue().stepsJson);

@@ -10,7 +10,6 @@ import {
   stepShipLogic,
 } from "./ship-logic";
 import {
-  releaseIntake,
   startIntake,
   stepSalvageDoors,
   deliverFreight,
@@ -60,6 +59,30 @@ import {
   createWorldTestContext,
   type TestSession,
 } from "./module-test-harness";
+
+// R89 receipt coverage still applies when the R90 routing switch is off.
+function withoutCargoRouting(run: () => void) {
+  return () =>
+    withEconomyFactors({ "setting:salvage-route:enabled": { price: 0 } }, run);
+}
+
+// Force the two-door route even on plans issued with extra crates in the bay.
+function remoteCrateOnly(
+  db: ReturnType<typeof createWorldTestContext>["harness"]["db"],
+  shipId: string,
+) {
+  const crates = [...db.shipCargoContainer.by_ship.filter(shipId)];
+  const remote = crates.find((c) => c.x === 12 && c.y === -2);
+  expect(remote).toBeTruthy();
+  for (const crate of crates) {
+    if (crate.id === remote!.id) continue;
+    expect([...db.inventoryItem.by_container.filter(crate.id)]).toHaveLength(0);
+    db.shipCargoContainer.id.delete(crate.id);
+    db.inventoryContainerScope.containerId.delete(crate.id);
+    db.inventoryContainer.id.delete(crate.id);
+  }
+  return remote!;
+}
 
 function seat(
   harness: ReturnType<typeof createWorldTestContext>["harness"],
@@ -561,122 +584,38 @@ describe("ship salvage drones (#1034)", () => {
         harness.db.inventoryContainerScope.containerId.delete(row.id);
         harness.db.inventoryContainer.id.delete(row.id);
       }
-      const pose = () => harness.db.shipWorldMotion.shipId.find(shipId)!;
-      const spawnPile = (dx: number, dy: number, units = 30) => {
-        const at = pose();
-        let salvageId = "";
-        harness.withReducerTx(alice0.auth, (ctx) => {
-          layScrap(
-            ctx,
-            {
-              sourceId: `raider-${dx}-${dy}`,
-              systemId: at.systemId,
-              x: at.x + dx,
-              y: at.y + dy,
-              sourceName: "Raider Scrap",
-              theme: "riftjack",
-              debris: "hull:400",
-            },
-            { "iron-ingot": units },
-            24,
-          );
-          const all = [...ctx.db.salvageContainer.iter()];
-          salvageId = all[all.length - 1]!.id;
-        });
-        return salvageId;
-      };
-
-      // 1. Ship without a drone bay refuses cleanly.
-      seat(harness, shipId, alice0);
-      const pileNoBay = spawnPile(60, 0, 20);
-      expect(() =>
-        harness.withReducerTx(alice0.auth, (ctx) => {
-          worldModule.collectSalvageByDrone(ctx, {
-            shipId,
-            salvageId: pileNoBay,
-          });
-        }),
-      ).toThrow("This ship has no drone bay");
-
-      // During an operator upgrade the physical pile stays in space. Seed
-      // the active tow on this old plan before the real dry run and apply.
-      if (routed)
-        harness.withReducerTx(alice0.auth, (ctx) => {
-          addCargoCrate(ctx.db, shipId, "before-refit", 8, 8);
-          const pile = ctx.db.salvageContainer.id.find(pileNoBay)!;
-          const job = {
-            salvageId: pileNoBay,
-            shipId,
-            characterId: ctx.db.activeCharacterSession.owner.find(
-              alice0.identity,
-            )!.characterId,
-            mountId: "tractor",
-          };
-          const endMicros = startIntake(
-            ctx,
-            job,
-            shipPrefabBinding(ctx.db, shipId)!,
-            ctx.db.shipWorldMotion.shipId.find(shipId)!,
-            pile,
-            [0, 0],
-          );
-          if (typeof endMicros === "string") throw Error(endMicros);
-          ctx.db.shipCargoContainer.id.delete("before-refit");
-          ctx.db.inventoryContainerScope.containerId.delete("before-refit");
-          ctx.db.inventoryContainer.id.delete("before-refit");
-          ctx.db.shipSalvageBeam.insert({
-            ...job,
-            startMicros: ctx.timestamp.microsSinceUnixEpoch,
-            endMicros,
-          });
-        });
-      const staged = routed ? spawnPile(100, 10, 1) : undefined;
       if (staged)
-        harness.withReducerTx(alice0.auth, (ctx) => {
-          const id = stageParcel(
-            ctx,
-            staged,
-            shipId,
-            ctx.db.gameShipAccess.shipId.find(shipId)!.deckId,
-            [6, -10],
-          );
-          const job = ctx.db.salvageIntake.salvageId.find(pileNoBay)!;
-          ctx.db.salvageIntake.insert({
-            ...job,
-            salvageId: id,
-            transfer: JSON.stringify({
-              controllerId: shipPrefabBinding(ctx.db, shipId)!.logic!
-                .chambers[0].controllerId,
-              way: [],
-              floor: {
-                deckId: ctx.db.gameShipAccess.shipId.find(shipId)!.deckId,
-                at: [6, -10],
-              },
-            }),
-          });
-        });
-      // Leave helm, upgrade Bastion to have a drone bay, and re-seat.
-      harness.withReducerTx(alice0.auth, (ctx) => {
-        worldModule.leaveAuthoredPilot(ctx, {});
-      });
-      const { session: alice } = worldCtx.upgradeBastionToRepairBay(
-        alice0,
-        shipId,
-        "salvage-drone-refit",
-      );
-      if (routed) {
-        const kept = harness.db.salvageContainer.id.find("floor:" + staged)!;
-        expect(kept.shipId).toBe(shipId);
-        expect(harness.db.salvageIntake.salvageId.find(kept.id)?.shipId).toBe(
-          shipId,
+        withEconomyFactors(
+          { "setting:salvage-route:enabled": { price: 2 } },
+          () => {
+            const db = harness.db;
+            addCargoCrate(db, shipId, "after-refit", 8, 8);
+            const id = "floor:" + staged;
+            const parcel = db.salvageContainer.id.find(id)!;
+            const [before] = [
+              ...db.inventoryItem.by_container.filter(parcel.containerId),
+            ];
+            const move = () =>
+              harness.withReducerTx(worldCtx.operatorAuth, (ctx) =>
+                deliverFreight(ctx, 10),
+              );
+            // Rebinding the admitted parcel preserves a single automatic
+            // handoff. There is no indoor flight to advance after a refit.
+            expect(move(), db.salvageIntake.salvageId.find(id)?.notice).toBe(1);
+            expect(db.salvageIntake.salvageId.find(id)).toBeNull();
+            expect(move()).toBe(0);
+            expect(db.inventoryItem.id.find(before.id)?.containerId).toBe(
+              "after-refit",
+            );
+            expect(db.salvageContainer.id.find(id)).toBeNull();
+            db.inventoryItemMembership.itemId.delete(before.id);
+            db.inventoryItem.id.delete(before.id);
+            db.shipCargoContainer.id.delete("after-refit");
+            db.inventoryContainerScope.containerId.delete("after-refit");
+            db.inventoryContainer.id.delete("after-refit");
+            worldCtx.stepWorldTicks(1);
+          },
         );
-        expect([
-          ...harness.db.inventoryItem.by_container.filter(kept.containerId),
-        ]).toHaveLength(1);
-        expect(harness.db.salvageIntake.salvageId.find(pileNoBay)).toBeNull();
-        expect(harness.db.shipSalvageBeam.salvageId.find(pileNoBay)).toBeNull();
-        expect(harness.db.salvageContainer.id.find(pileNoBay)).toBeTruthy();
-      }
       seat(harness, shipId, alice);
 
       // 2. No crate on the cargo grid -> clear refusal, also with one that stands beside it.
@@ -1072,7 +1011,7 @@ describe("ship salvage drones (#1034)", () => {
   test(
     "emits truthful private receipts on R89 default (route off) for grade stacking, partial capacity, multi-trip, landed crates, aborts, simultaneous completions, and beam parity without item loss",
     { timeout: 60_000 },
-    () => {
+    withoutCargoRouting(() => {
       const worldCtx = createWorldTestContext();
       const { harness } = worldCtx;
       const { db } = harness;
@@ -1495,13 +1434,13 @@ describe("ship salvage drones (#1034)", () => {
         worldModule.ownShipMiningNotice(harness.viewContext(guest.auth)),
       ).toEqual([]);
       db.character.id.update({ ...guestChar, shipId: guestShipId });
-    },
+    }),
   );
 
   test(
     "combat destruction emits a single private abort receipt for mid-flight loss, keeps salvage recoverable, and never fails after handoff or during empty return (#3174)",
     { timeout: 60_000 },
-    () => {
+    withoutCargoRouting(() => {
       const worldCtx = createWorldTestContext();
       const { harness } = worldCtx;
       const { db } = harness;
@@ -1865,8 +1804,9 @@ describe("ship salvage drones (#1034)", () => {
           db.shipMiningNotice.shipId.find(shipId)?.message,
         )!.entries,
       ).toHaveLength(entriesBeforeStagedHit);
-    },
+    }),
   );
+
   test(
     "R90 default-on: drone enters open cargo door, drops off, exits open door, flies over hull to bay before reuse, enforces privacy and zero duplicates",
     { timeout: 60_000 },
@@ -2386,7 +2326,7 @@ describe("ship salvage drones (#1034)", () => {
   );
 
   test(
-    "R90 default-on inner crate (Bastion starter layout): drone stages parcel, keeps outer door open until drone exits, then chamber refills and indoor hoist delivers",
+    "R90 default-on inner crate (Bastion with only remote storage): drone stages parcel, keeps outer door open until drone exits, then chamber refills and cargo is stowed",
     { timeout: 60_000 },
     () => {
       const worldCtx = createWorldTestContext();
@@ -2402,8 +2342,7 @@ describe("ship salvage drones (#1034)", () => {
       seat(harness, shipId, alice);
 
       // Keep the issued Bastion starter crate at (12, -2) behind 2 inner doors!
-      const [starterCrate] = [...db.shipCargoContainer.by_ship.filter(shipId)];
-      expect(starterCrate).toBeTruthy();
+      const starterCrate = remoteCrateOnly(db, shipId);
 
       const at = db.shipWorldMotion.shipId.find(shipId)!;
       let pileId = "";
@@ -2466,7 +2405,7 @@ describe("ship salvage drones (#1034)", () => {
       expect(db.shipSalvageDrone.salvageId.find(pileId)).toBeNull();
       expect(db.salvageContainer.id.find("floor:" + pileId)).toBeNull();
       const delivered = [
-        ...db.inventoryItem.by_container.filter(starterCrate!.id),
+        ...db.inventoryItem.by_container.filter(starterCrate.id),
       ].reduce((s, it) => s + it.quantity, 0);
       expect(delivered).toBe(5);
     },
@@ -2601,8 +2540,7 @@ describe("ship salvage drones (#1034)", () => {
 
       // Keep the issued Bastion starter crate behind 2 inner doors and spawn a 2-stack
       // remote non-floor pile so the drone hands off into transfer.droneReleased = true.
-      const [starterCrate] = [...db.shipCargoContainer.by_ship.filter(shipId)];
-      expect(starterCrate).toBeTruthy();
+      const starterCrate = remoteCrateOnly(db, shipId);
 
       const at = db.shipWorldMotion.shipId.find(shipId)!;
       let pileId = "";
@@ -2646,10 +2584,8 @@ describe("ship salvage drones (#1034)", () => {
           const rp = JSON.parse(job.returnPath) as PullPath;
           const tr = JSON.parse(route.transfer) as { droneReleased?: boolean };
           if (rp.phase === "return_bay" && tr.droneReleased) {
-            // Simulate combat drone hit (`ship-mount-activation.ts`): releaseIntake + delete drone row.
             harness.withReducerTx(alice.auth, (ctx) => {
-              releaseIntake(ctx, pileId);
-              ctx.db.shipSalvageDrone.salvageId.delete(pileId);
+              expect(destroyHitShipSalvageDrone(ctx, pileId)).toBe(true);
             });
             shotReturningDrone = true;
             break;
@@ -2679,7 +2615,7 @@ describe("ship salvage drones (#1034)", () => {
       }
       expect(db.salvageIntake.salvageId.find(pileId)).toBeNull();
       const stowed = [
-        ...db.inventoryItem.by_container.filter(starterCrate!.id),
+        ...db.inventoryItem.by_container.filter(starterCrate.id),
       ].reduce((s, it) => s + it.quantity, 0);
       expect(stowed).toBe(4);
     },

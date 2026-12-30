@@ -238,7 +238,12 @@ export function releaseSticks(ctx: Context, shipId: string) {
     if (actor.shipId !== shipId) continue;
     const input = ctx.db.input.characterId.find(actor.id);
     if (!input) continue;
-    if (input.throttle !== 0 || input.turn !== 0 || input.brake || (pilot === actor.id && (input.dx || input.sprint))) {
+    if (
+      input.throttle !== 0 ||
+      input.turn !== 0 ||
+      input.brake ||
+      (pilot === actor.id && (input.dx || input.sprint))
+    ) {
       ctx.db.input.characterId.update({
         ...input,
         ...(pilot === actor.id && { dx: 0, sprint: false }),
