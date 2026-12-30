@@ -30,7 +30,6 @@ import { tryRequestTrade } from "./player-trade";
 import { visibleInteriorBodies } from "./construction-passenger-views";
 import { clearThrow, peopleNear } from "./people-near";
 import { shipMotionOf, shipMotionsIn, shipsBelow } from "./ship-motion";
-import { shipPrefabBinding } from "./ship-logic";
 import { prefabPowerReady } from "./ship-power";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -202,35 +201,6 @@ function linkedMessage(ctx: Context, actor: Actor, source: string) {
   };
 }
 
-/** Exterior ship radio requires an online onboard computer. */
-function shipRadioOnline(ctx: Context, shipId: string) {
-  const { db } = ctx;
-  const binding = shipPrefabBinding(db, shipId);
-  if (!binding) return true;
-  if (db.shipPowerClock?.id.find(0)) return prefabPowerReady({ db }, shipId);
-  // Before the first world tick has solved ship power (e.g. direct reducer tests),
-  // require an intact, enabled, undisrupted computer core on the prefab.
-  const now = ctx.timestamp.microsSinceUnixEpoch;
-  const devices = db.shipPowerDevice
-    ? [...db.shipPowerDevice.by_ship.filter(shipId)]
-    : [];
-  return binding.doc.mounts.some((m) => {
-    if (!m.component.startsWith("computer-core.")) return false;
-    const objectId = `mount:${m.id}`;
-    const damage = db.shipComponentDamage?.id.find(`${shipId}|${objectId}`);
-    if (damage && damage.performance <= 0) return false;
-    const device = devices.find((d) => d.mountId === objectId);
-    if (
-      device &&
-      db.shipDeviceSwitch?.deviceId.find(device.id)?.enabled === false
-    )
-      return false;
-    const disrupted = db.shipDisruption?.key.find(`${shipId}|${m.id}`);
-    if (disrupted && disrupted.untilMicros > now) return false;
-    return true;
-  });
-}
-
 export function sendChat(
   ctx: Context,
   args: { channel: string; body: string; target: string; replyTo: string },
@@ -367,14 +337,14 @@ export function sendChat(
   if (channel === "radio") {
     if (shipsBelow(db).has(actor.shipId))
       return note("Leave the hangar to use the radio.");
-    if (!shipRadioOnline(ctx, actor.shipId))
+    if (!prefabPowerReady(ctx, actor.shipId))
       return note("Ship radio offline without a powered computer.");
     const range = radioRange.read(economyFactors());
     for (const s of shipMotionsIn(db, origin.systemId)) {
       if (
         s.shipId !== actor.shipId &&
         Math.hypot(s.x - origin.x, s.y - origin.y) <= range &&
-        shipRadioOnline(ctx, s.shipId)
+        prefabPowerReady(ctx, s.shipId)
       )
         ships.add(s.shipId);
     }

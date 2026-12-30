@@ -38,6 +38,8 @@ import {
 } from "./prefab-ship-pins";
 import { firstRockAhead } from "./rock-ahead";
 import { shipPrefabBinding } from "./ship-logic";
+import { markShipSystemsDirty } from "./ship-systems-dirty";
+import { createWorldTestContext } from "./module-test-harness";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { saveShipMotion } from "./ship-place";
 import { currentShipPower } from "./ship-power";
@@ -327,7 +329,60 @@ test("helm tactical abilities and pacts enforce computer authority, preserve ove
   expect([...db.skillPact.by_ship.filter(shipId)]).toEqual([]);
 });
 
-test("exterior radio requires online computer on sender and receiver while say/ship stay available", () => {
+test("exterior radio enforces solved current power on sender and recipient across missing, stale, disconnected, destroyed and unpowered cores while say/whisper/ship stay available", () => {
+  // 1. Fresh prefab ships with NO solved power yet (no shipPowerClock) must NOT transmit or receive radio.
+  const cold = createWorldTestContext({ rngSeed: 318540 });
+  cold.configureStarterPrefab(FED_WREN_PLAN_PIN);
+  const coldA = cold.connectDevPlayer("cold-radio-a");
+  const coldB = cold.connectDevPlayer("cold-radio-b");
+  const fromCold = cold.enterPlayer(coldA, "ColdA");
+  const toCold = cold.enterPlayer(coldB, "ColdB");
+  cold.harness.withReducerTx(cold.operatorAuth, (ctx) => {
+    const own = shipMotionOf<ShipMotionRow>(ctx.db, fromCold.shipId)!;
+    const pos = { x: own.x + 400, y: own.y, systemId: own.systemId };
+    const { cellX, cellY } = spatialCell(pos);
+    saveShipMotion(ctx.db, {
+      ...shipMotionOf<ShipMotionRow>(ctx.db, toCold.shipId)!,
+      ...pos,
+      cellX: BigInt(cellX),
+      cellY: BigInt(cellY),
+    });
+  });
+  expect(cold.harness.db.shipPowerClock.id.find(0)).toBeNull();
+  cold.harness.withReducerTx(coldA.auth, (ctx) =>
+    world.sendChat(ctx, {
+      channel: "radio",
+      body: "before first solve",
+      target: "",
+      replyTo: "",
+    }),
+  );
+  expect(
+    [...cold.harness.db.chatLine.by_reader.filter(toCold.characterId)],
+  ).toEqual([]);
+  expect(
+    [...cold.harness.db.chatLine.by_reader.filter(fromCold.characterId)].map(
+      (l) => l.body,
+    ),
+  ).toContain("Ship radio offline without a powered computer.");
+
+  // Manual local channels (say, ship, whisper) remain available even before first power solve.
+  cold.advanceMicros(600_000n);
+  cold.harness.withReducerTx(coldA.auth, (ctx) =>
+    world.sendChat(ctx, {
+      channel: "say",
+      body: "local voice",
+      target: "",
+      replyTo: "",
+    }),
+  );
+  expect(
+    [...cold.harness.db.chatLine.by_reader.filter(fromCold.characterId)]
+      .filter((l) => l.channel === "say")
+      .map((l) => l.body),
+  ).toContain("local voice");
+
+  // 2. Real solved ships in space: test online, stale, unpowered, disconnected route, and destroyed core on both sender & recipient.
   const v = pilotedShip("ext-radio-a", FED_WREN_PLAN_PIN, 31854);
   const b = v.connectDevPlayer("ext-radio-b");
   const peer = v.enterPlayer(b, "Peer");
@@ -344,14 +399,24 @@ test("exterior radio requires online computer on sender and receiver while say/s
   });
   v.stepWorldTicks(4);
 
-  const send = (
+  const sendFresh = (
+    auth: typeof v.pilot.auth,
+    channel: string,
+    body: string,
+    target = "",
+  ) => {
+    v.stepWorldTicks(11);
+    v.run(auth, (ctx) =>
+      world.sendChat(ctx, { channel, body, target, replyTo: "" }),
+    );
+  };
+  const sendStale = (
     auth: typeof v.pilot.auth,
     channel: string,
     body: string,
     target = "",
   ) => {
     v.advanceMicros(600_000n);
-    v.stepWorldTicks(1);
     v.run(auth, (ctx) =>
       world.sendChat(ctx, { channel, body, target, replyTo: "" }),
     );
@@ -360,40 +425,107 @@ test("exterior radio requires online computer on sender and receiver while say/s
     [...v.db.chatLine.by_reader.filter(peer.characterId)]
       .filter((l) => !channel || l.channel === channel)
       .map((l) => l.body);
-  const ownSystemBodies = () =>
+  const ownBodies = (channel?: string) =>
     [...v.db.chatLine.by_reader.filter(v.characterId)]
-      .filter((l) => l.channel === "system")
+      .filter((l) => !channel || l.channel === channel)
       .map((l) => l.body);
 
-  // Both online -> radio delivers.
-  send(v.pilot.auth, "radio", "loud and clear");
+  // Both online with fresh solved power -> radio delivers.
+  sendFresh(v.pilot.auth, "radio", "loud and clear");
   expect(peerBodies("radio")).toEqual(["loud and clear"]);
 
-  // Sender power cut -> radio blocked with system note; ship & whisper still work.
-  v.operator((ctx) => drainShipPower(ctx, v.shipId));
-  v.stepWorldTicks(3);
-  send(v.pilot.auth, "radio", "dead transmitter");
+  // Stale power solve (> 100 ms without a step) -> radio refused on sender; manual local chat still works.
+  sendStale(v.pilot.auth, "radio", "stale solve");
   expect(peerBodies("radio")).toEqual(["loud and clear"]);
-  expect(ownSystemBodies()).toContain(
+  expect(ownBodies("system")).toContain(
     "Ship radio offline without a powered computer.",
   );
-  send(v.pilot.auth, "ship", "internal intercom");
-  expect(
-    [...v.db.chatLine.by_reader.filter(v.characterId)]
-      .filter((l) => l.channel === "ship")
-      .map((l) => l.body),
-  ).toContain("internal intercom");
-  send(v.pilot.auth, "whisper", "personal channel", "Peer");
+  sendStale(v.pilot.auth, "say", "vocal while stale");
+  expect(ownBodies("say")).toContain("vocal while stale");
+
+  // Unpowered sender core -> radio blocked; ship & whisper still work.
+  v.operator((ctx) => drainShipPower(ctx, v.shipId));
+  v.stepWorldTicks(3);
+  sendFresh(v.pilot.auth, "radio", "dead transmitter");
+  expect(peerBodies("radio")).toEqual(["loud and clear"]);
+  sendFresh(v.pilot.auth, "ship", "internal intercom");
+  expect(ownBodies("ship")).toContain("internal intercom");
+  sendFresh(v.pilot.auth, "whisper", "personal channel", "Peer");
   expect(peerBodies("whisper")).toContain("personal channel");
 
-  // Restore sender, cut receiver -> sender transmits locally, offline receiver does not receive.
+  // Restore sender, unpower recipient -> sender transmits locally, unpowered recipient does not receive.
   v.operator((ctx) => {
     restoreShipPower(ctx, v.shipId);
     drainShipPower(ctx, peer.shipId);
   });
   v.stepWorldTicks(4);
-  send(v.pilot.auth, "radio", "unheard by dark receiver");
+  sendFresh(v.pilot.auth, "radio", "unheard by unpowered receiver");
   expect(peerBodies("radio")).toEqual(["loud and clear"]);
+
+  // Restore recipient, then disconnect recipient's core via power service route (only reactor->battery routed, core disconnected).
+  v.operator((ctx) => {
+    restoreShipPower(ctx, peer.shipId);
+    const binding = shipPrefabBinding(ctx.db, peer.shipId)!;
+    const reactor = binding.doc.mounts.find((m) =>
+      m.component.startsWith("reactor."),
+    )!;
+    const battery = binding.doc.mounts.find((m) =>
+      m.component.startsWith("battery."),
+    )!;
+    ctx.db.shipServiceRoute.insert({
+      key: `${peer.shipId}/pwr-no-core`,
+      shipId: peer.shipId,
+      routeId: "pwr-no-core",
+      deckId: binding.doc.decks[0]!.id,
+      networkKind: "power",
+      fromNodeId: `mount:${reactor.id}`,
+      toNodeId: `mount:${battery.id}`,
+      waypointsJson: JSON.stringify([
+        [0, 0],
+        [1, 0],
+      ]),
+      severed: false,
+      severedByCellJson: "",
+      revision: 1n,
+    });
+    markShipSystemsDirty(ctx, peer.shipId, "route-test");
+  });
+  v.stepWorldTicks(4);
+  expect(v.db.shipPowerState.shipId.find(peer.shipId)?.corePowered).toBe(false);
+  sendFresh(v.pilot.auth, "radio", "unheard by disconnected core");
+  expect(peerBodies("radio")).toEqual(["loud and clear"]);
+
+  // Destroy sender's core -> sender radio blocked while peer with restored route cannot receive from it.
+  v.operator((ctx) => {
+    ctx.db.shipServiceRoute.key.delete(`${peer.shipId}/pwr-no-core`);
+    markShipSystemsDirty(ctx, peer.shipId, "route-clear");
+    destroyComputerCores(ctx, v.shipId, "radio-sender-core");
+  });
+  v.stepWorldTicks(4);
+  expect(v.db.shipPowerState.shipId.find(peer.shipId)?.corePowered).toBe(true);
+  expect(v.db.shipPowerState.shipId.find(v.shipId)?.corePowered).toBe(false);
+  sendFresh(v.pilot.auth, "radio", "destroyed sender core");
+  expect(peerBodies("radio")).toEqual(["loud and clear"]);
+
+  // Missing recipient solve (dropped solve / dirty) -> recipient does not receive.
+  v.operator((ctx) => {
+    markShipSystemsDirty(ctx, peer.shipId, "recipient-dirty");
+  });
+  v.advanceMicros(600_000n);
+  // Restore sender via fresh world tick? No, sender core is destroyed; have peer try to send while dirty!
+  v.run(b.auth, (ctx) =>
+    world.sendChat(ctx, {
+      channel: "radio",
+      body: "dirty sender",
+      target: "",
+      replyTo: "",
+    }),
+  );
+  expect(
+    [...v.db.chatLine.by_reader.filter(peer.characterId)]
+      .filter((l) => l.channel === "system")
+      .map((l) => l.body),
+  ).toContain("Ship radio offline without a powered computer.");
 });
 
 test("flight calls, own-station alerts, and mining goOnWith enforce computer authority while preserving wreck sight", () => {

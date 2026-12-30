@@ -12,9 +12,11 @@ test("radio reaches 5 km, never backfills, and stops at the range boundary", () 
     b = w.connectDevPlayer("radio-b");
   const from = w.enterPlayer(a, "Alpha"),
     to = w.enterPlayer(b, "Beta");
+  // Seed a real solved ship power state before testing exterior radio.
+  w.stepWorldTicks(2);
   const { db } = w.harness;
   const radio = (body: string) => {
-    w.advanceMicros(501000n);
+    w.stepWorldTicks(11);
     w.harness.withReducerTx(a.auth, (ctx) =>
       world.sendChat(ctx, { channel: "radio", body, replyTo: "", target: "" }),
     );
