@@ -277,11 +277,24 @@ test.each(["beam", "drone"])(
                   )!;
                   expect(path.points).toHaveLength(5);
                   finish = path.points.at(-1);
-                  expect(finish).toMatchObject({
-                    x: entry.hatch[0] - entry.normal[0] * 1.2,
-                    y: entry.hatch[1] - entry.normal[1] * 1.2,
-                    h: 0,
-                  });
+                  expect(finish.h).toBe(0);
+                  expect(
+                    (entry.hatch[0] - finish.x) * entry.normal[0] +
+                      (entry.hatch[1] - finish.y) * entry.normal[1],
+                  ).toBeCloseTo(1.2);
+                  // Whole crates come down onto a clear metre, including when
+                  // an earlier delivery occupies the centre line of the door.
+                  for (const stored of db.shipCargoContainer.by_ship.filter(
+                    shipId,
+                  )) {
+                    const root = db.inventoryContainer.id.find(stored.id)!;
+                    expect(
+                      Math.max(
+                        Math.abs(root.localX - finish.x),
+                        Math.abs(root.localY - finish.y),
+                      ),
+                    ).toBeGreaterThanOrEqual(1);
+                  }
                 }
                 w.stepShipPowerTicks(1, 500_000n);
                 harness.withReducerTx(w.operatorAuth, (ctx) => {

@@ -653,7 +653,6 @@ test.each([
         if (delivery === "hold")
           expect(JSON.parse(route()!.path).points.at(-1)).toMatchObject({
             x: 8.8,
-            y: -9,
             h: 0,
             s: 1.8,
           });

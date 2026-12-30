@@ -121,24 +121,32 @@ export function cargoHandoff(
   chamber: LogicChamber,
   door: LogicDoor | undefined,
   entry: ShipPrefabBinding["eva"]["entries"][number],
+  salvageId: string,
 ) {
   if (!frame || !door) return;
-  const clear = aboveCargo(frame);
+  // Carried freight can fill a whole metre. Ordinary salvage uses the
+  // same radius on descent as during the crossing.
+  const radius = salvageId.startsWith("load:") ? 0.5 : parcelRadius;
   const start = {
     shipId: frame.shipId,
     deckId: frame.deckId,
     position: entry.inside,
   };
-  if (!canOccupyDeck(clear, start, parcelRadius)) return;
-  for (let d = 0; d <= door.span / 2 - parcelRadius; d += parcelRadius) {
+  if (!canOccupyDeck(frame, start, parcelRadius)) return;
+  for (let d = 0; d <= door.span / 2 - radius; d += parcelRadius) {
     for (const offset of d ? [-d, d] : [0]) {
       const at: P2 = [
         entry.hatch[0] - entry.normal[0] * 1.2 + door.along[0] * offset,
         entry.hatch[1] - entry.normal[1] * 1.2 + door.along[1] * offset,
       ];
-      if (!inChamber(chamber, at) || inDoorway(door, at, 0.5)) continue;
+      if (
+        !inChamber(chamber, at) ||
+        inDoorway(door, at, 0.5) ||
+        !canOccupyDeck(frame, { ...start, position: at }, radius)
+      )
+        continue;
       const hit = sweepDeckCircle(
-        clear,
+        frame,
         start,
         [at[0] - entry.inside[0], at[1] - entry.inside[1]],
         parcelRadius,

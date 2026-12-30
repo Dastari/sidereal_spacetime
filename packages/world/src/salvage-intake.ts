@@ -1316,14 +1316,14 @@ export function advanceIntake(
         if (target.way.some((d) => logicDoorOpen(ctx.db, b, d.id) === false))
           return wait(closedWay);
         const frame = deckFrame(ctx, shipId);
-        if (!cargoHandoff(frame, chamber, door, entry))
-          return wait(blockedInside);
         const stage =
           target.way.length > 0 && looseParcel(ctx, route.salvageId);
         const floor = stage
           ? floorPlace(ctx, b, chamber, undefined, frame)
           : undefined;
         if (stage && floor === undefined) return wait(noFloor);
+        if (!cargoHandoff(frame, chamber, door, entry, route.salvageId))
+          return wait(blockedInside);
         // Check the way inside before opening the outer door, so a blocked
         // inside never vents the air again and again.
         const at = floor?.at ?? target.landing;
@@ -1428,7 +1428,7 @@ export function advanceIntake(
     }
     // Stop just clear of the outer leaves. Do not project the private
     // receiving cell, an indoor journey, or a second lifting device.
-    const handoff = cargoHandoff(frame, chamber, door, entry);
+    const handoff = cargoHandoff(frame, chamber, door, entry, route.salvageId);
     if (!handoff) return wait(blockedInside);
     inside.push(
       point(entry.hatch, last.h, duration * 0.35),
