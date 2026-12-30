@@ -327,9 +327,7 @@ export function drawShopYard(
     balance = p.balance ?? 0,
     // The one that brings most when the new ship is theirs.
     trade = [...own].sort((a, b) => worth(b) - worth(a))[0],
-    fleet = p.fleet,
-    full = fleet && fleet.owned + fleet.building >= fleet.most,
-    fullText = `You have ${fleet?.owned} ships${fleet?.building ? ` and one that is being built` : ""}, and ${fleet?.most} is the most`;
+    fleet = p.fleet;
   let y = r.y;
   const note = (id: string, message: CalloutProps) => {
     const box = { ...r, y, h: calloutHeight(ui, r.w, message) };
@@ -341,12 +339,7 @@ export function drawShopYard(
       (s) => s.price,
     ),
   );
-  if (full)
-    note("shop-yard-full", {
-      ...{ tone: "warning", title: `${fullText}.` },
-      detail: "Sell one of them before you buy another.",
-    });
-  else if (balance < cheapest)
+  if (balance < cheapest)
     note("shop-yard-earn", {
       title: `You have ${credits(balance)}. The cheapest ship ${ships.some((s) => s.stock) ? "that is ready" : "here"} costs ${credits(cheapest)}.`,
       detail: `For size M or larger, earn a hull plan. Ready ships need no level. ${(p.earn ?? []).join(" ")}`,
@@ -361,7 +354,7 @@ export function drawShopYard(
       ui,
       { ...r, y },
       "Your ships here",
-      fleet ? `You own ${fleet.owned} of at most ${fleet.most} ships` : "",
+      fleet && fleet.owned > 1 ? `You own ${fleet.owned} ships` : "",
     );
     y += drawOwnShips(ui, { ...r, y }, own, p, widestM, than?.id);
     y += 6;
@@ -420,13 +413,11 @@ export function drawShopYard(
     const sure = p.asking === ship.id;
     const block =
       p.block ??
-      (full
-        ? "You have enough ships"
-        : !ship.stock
-          ? "None ready now"
-          : short > 0
-            ? "Not enough credits"
-            : undefined);
+      (!ship.stock
+        ? "None ready now"
+        : short > 0
+          ? "Not enough credits"
+          : undefined);
     const buttons: Parameters<typeof drawButtons>[3] = [
       {
         id: `shop-yard-${ship.id}`,
