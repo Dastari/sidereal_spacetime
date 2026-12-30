@@ -34,13 +34,14 @@ export type ShieldHull = {
 };
 /** A wing of a station: its field answers only around the hit. */
 export type StationField = { root: TransformNode; field: ShieldHull };
-type Target =
+export type ShieldTarget =
   | {
       doc: ShipPrefabDocumentV1;
       catalog: PrefabComponentCatalog;
       root: TransformNode;
     }
   | StationField;
+type Target = ShieldTarget;
 /** Metres that the wave runs along a station's wall, and its widest front. */
 const STATION_REACH_M = 22,
   STATION_FRONT_M = 3;
@@ -101,7 +102,7 @@ function envelope(model: ShieldHull, offset: number): P2[] {
 }
 
 /** Metres of the bright front of a wave, by the way round the field. */
-const frontOf = (length: number, widest = Infinity) =>
+export const frontOf = (length: number, widest = Infinity) =>
   Math.max(1.05, Math.min(widest, length * 0.065));
 export function shieldLoops(
   model: ShieldHull,
@@ -172,12 +173,12 @@ const cache = new WeakMap<
   ShieldHull,
   { offset: number; loops: Loop[]; spans: P2[][]; roof: number }
 >();
-function wave(target: Target, row: ShieldImpactEvent, now: number) {
+/** Cached shield perimeter, dome spans and roof height for a ship or station field. */
+export function shieldEnvelopeOf(target: Target, offset: number) {
   const local = "field" in target,
     model: ShieldHull = local
       ? target.field
       : prefabEvaModel(target.doc, target.catalog);
-  const offset = row.offsetM;
   let entry = cache.get(model);
   if (entry?.offset !== offset) {
     const loops = shieldLoops(
@@ -193,6 +194,10 @@ function wave(target: Target, row: ShieldImpactEvent, now: number) {
     };
     cache.set(model, entry);
   }
+  return { local, model, entry };
+}
+function wave(target: Target, row: ShieldImpactEvent, now: number) {
+  const { local, model, entry } = shieldEnvelopeOf(target, row.offsetM);
   let d = Infinity,
     origin = 0,
     hitX = row.localX,

@@ -47,6 +47,7 @@ import { stationRoomHere } from "./station-map-service";
 import { seatOnStation } from "./station-seat";
 import { brokenEquipment, stationWaysView } from "./station-ways";
 import { hazardWarning, shieldNow, shieldOfDocument } from "./star-radiation";
+import { shipShieldHazards } from "./shield-hazard-load";
 import type { createCrewWork } from "./crew-work";
 import { isShortWork, lockWorkOf } from "./crew-work";
 
@@ -1212,6 +1213,23 @@ export function createMovementSync(
           shield: shieldRatio,
         };
         soundDirty = true;
+      }
+      if (radRow || nextScene.shieldHazards?.length) {
+        const nextHazards = radRow
+          ? shipShieldHazards({
+              row: radRow,
+              hazards: ctx.knownSpaceHazards,
+              bodies: ctx.systemPlaces.bodies,
+              zones: nextScene.spaceRegion?.zones,
+              ship: nextShip,
+              shields: nextShields,
+              piloted: ctx.seated,
+            })
+          : undefined;
+        if (nextHazards || nextScene.shieldHazards) {
+          nextScene = { ...nextScene, shieldHazards: nextHazards };
+          sceneDirty = true;
+        }
       }
       if (shieldChanged) {
         nextUi = {

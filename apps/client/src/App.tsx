@@ -606,6 +606,7 @@ import {
   shieldOfDocument,
   shipLightning,
 } from "./star-radiation";
+import { shipShieldHazards } from "./shield-hazard-load";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
@@ -2629,24 +2630,43 @@ export default function App({
           (row) => row.shipId === actor.shipId,
         )
       : undefined;
-  const radiation =
+  const radRow =
     c && ready && actor?.connected
-      ? hazardWarning(
-          [...c.db.ownShipRadiation.iter()].find(
-            (row) => row.shipId === actor.shipId,
-          ),
-          knownHazards(
-            bodyDestinations(navigationBodies),
-            activeSpaceRegion?.zones,
-          ),
-          ship,
-          shieldNow(
-            shieldRows,
-            constructionInstance?.id === actor.shipId
-              ? shieldOfDocument(constructionInstance.documentJson)
-              : undefined,
-          ),
+      ? [...c.db.ownShipRadiation.iter()].find(
+          (row) => row.shipId === actor.shipId,
         )
+      : undefined;
+  const knownSpaceHazards =
+    c && ready && actor?.connected
+      ? knownHazards(
+          bodyDestinations(navigationBodies),
+          activeSpaceRegion?.zones,
+        )
+      : [];
+  const radiation = radRow
+    ? hazardWarning(
+        radRow,
+        knownSpaceHazards,
+        ship,
+        shieldNow(
+          shieldRows,
+          constructionInstance && constructionInstance.id === actor?.shipId
+            ? shieldOfDocument(constructionInstance.documentJson)
+            : undefined,
+        ),
+      )
+    : undefined;
+  const shieldHazards =
+    !stationHere && radRow
+      ? shipShieldHazards({
+          row: radRow,
+          hazards: knownSpaceHazards,
+          bodies: navigationBodies,
+          zones: activeSpaceRegion?.zones,
+          ship,
+          shields: shieldRows,
+          piloted: seated,
+        })
       : undefined;
   const outsideView = allowsOutsideView({ atHelm: seated || atConsole });
   const closeOutsideView = closesOutsideView({
@@ -8902,6 +8922,7 @@ export default function App({
           ready && c ? [...c.db.visibleOrdnanceImpacts.iter()] : [],
         loadedTubes: ready && c ? [...c.db.visibleShipTubes.iter()] : [],
         shieldImpacts: ready && c ? [...c.db.visibleShieldImpacts.iter()] : [],
+        shieldHazards,
         shipLightning:
           ready && c ? shipLightning(c.db.visibleShipLightning.iter()) : [],
         sensorPings: pingView.read(

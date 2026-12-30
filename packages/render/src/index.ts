@@ -54,7 +54,11 @@ import {
   type LoadedTubes,
   type OrdnanceImpactEvent,
   type ShieldImpactEvent,
+  type ShieldHazardKind,
+  type ShieldHazardLoad,
+  type ShieldHazardSector,
 } from "./ship-activation";
+export type { ShieldHazardKind, ShieldHazardLoad, ShieldHazardSector };
 import { createFieldJolt } from "./field-jolt";
 import { createPracticeBuoys } from "./practice-buoys";
 import { createFlightMotion, type FlightStamp } from "./flight-motion";
@@ -675,6 +679,8 @@ export type SceneState = {
   /** Launchers that are not full. */
   loadedTubes?: readonly LoadedTubes[];
   shieldImpacts?: readonly ShieldImpactEvent[];
+  /** Steady environmental loads on shields (separate from `shieldImpacts`). */
+  shieldHazards?: readonly ShieldHazardLoad[];
   /** Lightning that goes for ships in view (`visible_ship_lightning`). */
   shipLightning?: readonly ShipStrike[];
   /** Sensor pings that run now (`visible_sensor_pings`), and the ships that are marked as enemies. */
@@ -1535,7 +1541,8 @@ async function buildWorld(
         state.mountEvents?.length ||
         state.missiles?.length ||
         state.ordnanceImpacts?.length ||
-        state.shieldImpacts?.length
+        state.shieldImpacts?.length ||
+        state.shieldHazards?.length
       ),
       receivingRooms,
       docksNow?.viewer?.phase,
@@ -5485,6 +5492,8 @@ async function buildWorld(
           ordnanceImpacts: state.ordnanceImpacts ?? [],
           tubes: state.loadedTubes,
           shieldImpacts: state.shieldImpacts ?? [],
+          shieldHazards: state.shieldHazards,
+          calm: !!(state.reducedFlash ?? state.reducedMotion),
           stationField: docks.field,
           stationMounts: docks.mounts,
           tools: mining.tools,
