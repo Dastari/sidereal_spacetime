@@ -51,7 +51,7 @@ EXTRA_SHIP_STATE = [
     'field_work', 'shield_impact', 'shield_impact_due', 'ship_afterburner',
     'ship_attack_queue', 'ship_defense', 'ship_last_shot', 'ship_loaded_tubes', 'ship_missile_lock',
     'ship_pickup_queue', 'ship_ordnance_owner', 'ship_rail_charge',
-    'ship_fire_group_state',
+    'ship_fire_group_state', 'station_repair_job',
 ]
 # Rows the wipe partially deletes (ship-held) or rewrites (characters, personal kit).
 CHARACTER_AND_INVENTORY_TABLES = [

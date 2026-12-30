@@ -12,7 +12,12 @@ import type {
   ShipReading,
   ShipSystemsState,
 } from "../../ship-systems";
-import { creditsText, repairsText } from "../../station-repair";
+import {
+  creditsText,
+  NO_REPAIR_OFFER,
+  repairQuote,
+  lastJob,
+} from "../../station-repair";
 import type {
   ScreenKeyButton,
   ScreenSheet,
@@ -123,10 +128,14 @@ export function createPowerSource(
         run: () => go("fuel"),
       });
     }
-    if (s.repair)
+    if (s.repair || s.repairProgress || s.repairReport)
       tiles.push({
         ...{ id: "repair", label: "Repair", art: "repair", tone: "warning" },
-        value: String(s.repair.repairs),
+        value: s.repair
+          ? String(s.repair.repairs)
+          : s.repairProgress
+            ? "Queue"
+            : "Last job",
         run: () => go("repair"),
       });
     if (s.quantum)
@@ -270,18 +279,19 @@ export function createPowerSource(
     const r = s.repair;
     if (!r)
       return {
-        ...{ id: "repaired", title: "Repair", icon: "repair", back },
-        figure: { art: "check", value: "All mended", tone: "good" },
+        ...{ id: "repair-status", title: "Repair", icon: "repair", back },
+        figure: {
+          art: "repair",
+          value: s.repairProgress ? "Drones" : NO_REPAIR_OFFER,
+          tone: "quiet",
+        },
+        text:
+          s.repairProgress ??
+          (s.repairReport ? lastJob(s.repairReport) : s.error),
       };
     return {
       ...{ id: "repair", title: "Repair", icon: "repair", back },
-      figure: {
-        ...{ art: "repair", value: creditsText(r.credits), tone: "warning" },
-        label: repairsText(r.affordable, r.repairs),
-      },
-      text: r.short.length
-        ? `The shops are short of ${r.short[0]}.`
-        : undefined,
+      ...repairQuote(r, s.repairReport),
       keys: [
         key(s, {
           ...{
@@ -290,7 +300,7 @@ export function createPowerSource(
             icon: "repair",
             variant: "primary",
           },
-          disabled: !r.affordable,
+          disabled: !r.affordable || !s.ready,
           run: () => actions.buyRepair?.(r.credits),
         }),
       ],

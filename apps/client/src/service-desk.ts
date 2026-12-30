@@ -1,11 +1,17 @@
 /** The own ships at this station, and what its service desk does for each: fuel and repair
  * (#2588). The offers and the prices are those of the server, which decides every order. */
 import type { ServiceNow, ServiceShip } from "@sidereal/canvas-ui/screens";
+import { repairsText } from "@sidereal/canvas-ui/station-repair";
 import { creditText } from "@sidereal/canvas-ui/shop-parts";
 import { fuelOffers } from "@sidereal/content/ship-fuel";
 import type { DbConnection } from "@sidereal/net";
 import { createOperationId } from "./operation-id";
-import { buyStationRepair, stationRepairOffer } from "./station-repair";
+import {
+  buyStationRepair,
+  repairProgress,
+  lastRepair,
+  stationRepairOffer,
+} from "./station-repair";
 import { createOrders } from "./station-shop-service";
 
 /** With less than this of a tank a ship is low on fuel. */
@@ -28,41 +34,48 @@ export function serviceShips(
   return [...db.ownDockedShips.iter()].map((row) => {
     const { shipId, stationId, remainingL, capacityL, pumpL } = row,
       offer = stationRepairOffer(db, shipId),
-      working = [...db.ownShipBuildQueue.iter()].some(
-        (queue) => queue.shipId === shipId,
-      ),
-      parts = (n: number) => `${n} ${n === 1 ? "repair" : "repairs"}`,
+      progress = repairProgress(db, shipId),
+      partial = offer && offer.affordable < offer.repairs,
       fuel = fuelOffers(capacityL, capacityL - remainingL, credits, pumpL)
         // The rest of a litre is no order.
         .filter(({ litres }) => litres >= 1),
-      state = working
-        ? { word: "In repair", tone: "warning" as const }
+      state = progress
+        ? {
+            word: progress.paused ? "Paused" : "In repair",
+            tone: "warning" as const,
+          }
         : offer
           ? {
-              word: offer.possible
-                ? "Damaged"
-                : // The one thing that the station lacks for it.
-                  offer.short.length === 1
-                  ? `No ${offer.short[0]}`
-                  : "Parts missing",
+              word: !offer.possible
+                ? "Parts missing"
+                : !offer.affordable
+                  ? "Low credits"
+                  : partial
+                    ? "Partial repair"
+                    : "Damaged",
               tone: "danger" as const,
             }
           : capacityL && remainingL < capacityL * LOW
             ? { word: "Low on fuel", tone: "warning" as const }
-            : { word: "Ready", tone: "good" as const };
+            : { word: "Docked", tone: "quiet" as const };
     return {
       id: shipId,
       name: db.ownShips.id.find(shipId)?.name || "Your ship",
       berth: row.berthId || "Hangar",
       state,
+      progress: progress?.text,
+      report: lastRepair(db, shipId),
       services: [
-        ...(offer?.affordable
+        ...(offer
           ? [
               {
-                ...{ id: "repair", label: "Repair" },
-                cells: [parts(offer.affordable), creditText(offer.credits)],
+                ...{ id: "repair", label: "Repair", repair: offer },
+                cells: [
+                  repairsText(offer.affordable, offer.repairs),
+                  offer.affordable ? creditText(offer.credits) : "Details",
+                ],
                 run: () =>
-                  void orders.send("The drones of the station begin", () =>
+                  void orders.send("Repair order accepted", () =>
                     buyRepair(
                       connection as DbConnection,
                       shipId,

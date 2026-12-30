@@ -184,12 +184,31 @@ test("drones are offered only where there are some, and say what they wait for",
   expect(
     droneRepair(undefined, {
       ...berth,
-      offer: { ...offer, affordable: 4, credits: 1340 },
+      offer: { ...offer, affordable: 4, credits: 340, creditGap: 210 },
     }),
   ).toMatchObject({
     order: "pay",
-    price: "1,340 cr",
-    detail: "4 of 9 repairs",
+    credits: 340,
+    detail: "4 of 9 repairs. 5 left out. Need 210 cr more.",
+  });
+  expect(
+    droneRepair(undefined, {
+      ...berth,
+      offer: {
+        ...offer,
+        repairs: 35,
+        possible: 33,
+        affordable: 33,
+        credits: 10281,
+        short: ["copper cathode"],
+        excluded:[{name:"Fusion reactor LG",count:2,missing:["copper cathode"]}],
+      },
+    }),
+  ).toMatchObject({
+    order: "pay",
+    credits: 10281,
+    title: "Partial repair",
+    detail: "33 of 35 repairs. 2 left out. 2 × Fusion reactor LG need copper cathode.",
   });
   // Too poor: they still work with what the player brings.
   expect(
@@ -197,7 +216,7 @@ test("drones are offered only where there are some, and say what they wait for",
       ...berth,
       offer: { ...offer, affordable: 0, credits: 0 },
     }),
-  ).toMatchObject({ order: "send", detail: "Costs 900 cr, or bring material" });
+  ).toMatchObject({ order: "send", detail: "9 still damaged. 900 cr for 9." });
 
   const queue = {
     currentStep: 1,
@@ -225,6 +244,25 @@ test("drones are offered only where there are some, and say what they wait for",
   expect(
     droneRepair({ ...short, status: "paused_undocked" }, bay),
   ).toMatchObject({ waiting: true, order: "stop" });
+  for (const currentLabel of [
+    "Replace glass",
+    "Mend surface",
+    "Replace engine",
+  ]) {
+    expect(droneRepair({ ...queue, currentLabel }, bay)?.detail).toBe(
+      "Repair 2 of 5",
+    );
+  }
+  expect(
+    droneRepair(
+      {
+        ...queue,
+        currentLabel: "Replace engine",
+        currentTargetJson: '{"kind":"replace","target":[0,1,2]}',
+      },
+      bay,
+    ),
+  ).toBeUndefined();
   // The same drones build: then this is no repair.
   expect(
     droneRepair({ ...queue, currentLabel: "Build hull [1, 1]" }, bay),

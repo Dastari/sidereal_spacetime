@@ -1020,10 +1020,29 @@ const bench: KitPage = {
         }),
         { pay: () => {}, close: () => {} },
       ).paint;
-    const [damaged, busy, whole] = [
-      view({ offer: MEND }),
-      view({ working: true }),
-      view({}),
+    const [damaged, busy, stopped] = [
+      view({
+        offer: {
+          ...MEND,
+          repairs: 11,
+          short: ["copper cathode"],
+          excluded: [
+            {
+              name: "Fusion reactor LG",
+              count: 2,
+              missing: ["copper cathode"],
+            },
+          ],
+        },
+      }),
+      view({ progress: "Repair 2 of 9" }),
+      view({
+        report: {
+          status: "Stopped",
+          endedMicros: 1n,
+          text: "5 of 11 repaired · 1,840 cr charged · 940 cr returned",
+        },
+      }),
     ];
     return ({ area }) =>
       drawSpecimens(
@@ -1031,12 +1050,16 @@ const bench: KitPage = {
         area,
         [
           {
-            label: "A damaged ship",
-            height: 190,
+            label: "Partial repair",
+            height: 230,
             draw: (r) => void damaged(ui, r),
           },
           { label: "Paid", height: 60, draw: (r) => void busy(ui, r) },
-          { label: "A whole ship", height: 60, draw: (r) => void whole(ui, r) },
+          {
+            label: "Stopped",
+            height: 60,
+            draw: (r) => void stopped(ui, r),
+          },
         ],
         420,
       );

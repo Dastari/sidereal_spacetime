@@ -9,7 +9,7 @@ import type {
   ShipTroubleState,
 } from "@sidereal/canvas-ui/ship-trouble";
 import {
-  creditsText,
+  repairLimits,
   repairsText,
   type StationRepair,
 } from "@sidereal/canvas-ui/station-repair";
@@ -26,6 +26,7 @@ import {
   HAND_REPAIR_REACH_M,
   type HandRepairOutcome,
 } from "@sidereal/sim/hand-repair";
+import { parseBuildTarget } from "@sidereal/sim/ship-build-queue";
 import { hullHoles } from "@sidereal/sim/hull-holes";
 import {
   planRectToShip,
@@ -282,9 +283,24 @@ interface DroneQueue {
   currentStep: number;
   totalSteps: number;
   currentLabel: string;
+  currentTargetJson?: string;
   status: string;
   statusReason: string;
 }
+/** Queue targets distinguish replacement repairs from refits. Some steps have no target. */
+export function repairStep(queue: DroneQueue) {
+  const target = parseBuildTarget(queue.currentTargetJson ?? "");
+  if (
+    target?.kind
+      ? target.kind !== "repair-component" && target.kind !== "repair-hull"
+      : !queue.currentLabel.startsWith("Repair ") &&
+        !queue.currentLabel.startsWith("Replace ") &&
+        queue.currentLabel !== "Mend surface"
+  )
+    return;
+  return `${Math.min(queue.currentStep + 1, queue.totalSteps)} of ${queue.totalSteps}`;
+}
+
 /** The row for repair drones: how far they are, or that they can be sent. Nothing while they build. */
 export function droneRepair(
   queue: DroneQueue | undefined,
@@ -299,20 +315,23 @@ export function droneRepair(
   if (!ship.own) return;
   if (!queue) {
     const { offer } = ship;
-    if (offer?.affordable)
-      return {
-        title: "Station drones",
-        detail: repairsText(offer.affordable, offer.repairs),
-        order: "pay",
-        ...(offer.credits && { price: creditsText(offer.credits) }),
-      };
-    // Too little money: they still work with what the player brings.
-    if (offer?.possible)
-      return {
-        title: "Station drones",
-        detail: `Costs ${creditsText(offer.possibleCredits)}, or bring material`,
-        order: "send",
-      };
+    if (offer) {
+      const limits = repairLimits(offer, true);
+      return offer.affordable
+        ? {
+            title: limits ? "Partial repair" : "Station drones",
+            detail: [repairsText(offer.affordable, offer.repairs), limits]
+              .filter(Boolean)
+              .join(". "),
+            order: "pay",
+            credits: offer.credits,
+          }
+        : {
+            title: "Bring material",
+            detail: limits,
+            order: "send",
+          };
+    }
     // A station lends its drones; away from it the ship needs a bay of its own.
     const bay = Array.from(ship.mounts).some(({ component }) =>
       component.startsWith("drone-bay."),
@@ -320,13 +339,13 @@ export function droneRepair(
     return ship.docked || bay
       ? {
           title: "Repair drones",
-          detail: "They repair everything, with material",
+          detail: "Supply repair material",
           order: "send",
         }
       : undefined;
   }
-  if (!queue.currentLabel.startsWith("Repair")) return;
-  const progress = `${Math.min(queue.currentStep + 1, queue.totalSteps)} of ${queue.totalSteps}`;
+  const progress = repairStep(queue);
+  if (!progress) return;
   if (queue.status === "active")
     return {
       title: "Drones at work",

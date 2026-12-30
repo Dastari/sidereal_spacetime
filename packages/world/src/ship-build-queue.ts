@@ -156,6 +156,8 @@ import {
 import { keptWithShip, ownersPart, takeKept } from "./ship-kept-material";
 import type {
   ownRepairOfferProjection,
+  ownStationRepairOfferProjection,
+  ownStationRepairReportProjection,
   ownShipBuildQueueProjection,
   shipBuildWake,
 } from "./ship-build-tables";
@@ -2339,6 +2341,21 @@ export function buyShipRepair(
       credits,
     })),
   });
+  const jobs = ctx.db.stationRepairJob;
+  const job = {
+    shipId,
+    characterId: actor.id,
+    operationId,
+    requested: plan.steps.length,
+    ordered: offer.steps.length,
+    repaired: 0,
+    charged: offer.credits,
+    refunded: 0,
+    outcome: "working",
+    endedMicros: 0n,
+  };
+  if (jobs.shipId.find(shipId)) jobs.shipId.update(job);
+  else jobs.insert(job);
   writeStationReceipt(ctx, {
     id: receipt.id,
     actorId: actor.id,
@@ -2352,12 +2369,121 @@ export function buyShipRepair(
   });
 }
 
+/** Only committed, applied steps count. A changed target may have been skipped.
+ * The original queue survives an upgrade even if it has no corresponding job. */
+function noteStationRepair(
+  ctx: Context,
+  queue: QueueRow,
+  repaired: boolean,
+  end?: { stopped: boolean; refund: bigint },
+) {
+  if (!queue.operationId.startsWith("ship-repair-buy:")) return;
+  const jobs = ctx.db.stationRepairJob.shipId,
+    job = jobs.find(queue.shipId);
+  if (
+    !job ||
+    job.characterId !== queue.characterId ||
+    job.operationId !== queue.operationId ||
+    job.outcome !== "working"
+  )
+    return;
+  const done = job.repaired + Number(repaired);
+  jobs.update({
+    ...job,
+    repaired: done,
+    outcome: !end
+      ? "working"
+      : end.stopped
+        ? "stopped"
+        : done === job.requested
+          ? "complete"
+          : "partial",
+    refunded: Number(end?.refund ?? 0n),
+    endedMicros: end ? ctx.timestamp.microsSinceUnixEpoch : 0n,
+  });
+}
+
+export function ownStationRepairReport(
+  ctx: ReadContext,
+): Infer<typeof ownStationRepairReportProjection>[] {
+  const { db } = ctx,
+    actor = activeCharacterFor(db, ctx.sender);
+  if (!actor?.connected) return [];
+  return [...db.stationRepairJob.by_character.filter(actor.id)].flatMap(
+    (job) => {
+      const access = db.gameShipAccess.shipId.find(job.shipId);
+      if (
+        job.outcome === "working" ||
+        access?.characterId !== actor.id ||
+        !access.owner.isEqual(actor.owner)
+      )
+        return [];
+      const {
+        shipId,
+        requested,
+        ordered,
+        repaired,
+        charged,
+        refunded,
+        outcome,
+        endedMicros,
+      } = job;
+      return [
+        {
+          shipId,
+          requested,
+          ordered,
+          repaired,
+          charged,
+          refunded,
+          outcome,
+          endedMicros,
+        },
+      ];
+    },
+  );
+}
+
+type DetailedOffer = Infer<typeof ownStationRepairOfferProjection>;
+/** Group identical exclusions without exposing damage IDs, locations or inventory. */
+function exclusions(
+  offer: ReturnType<typeof repairOffer>,
+): DetailedOffer["excluded"] {
+  const groups = new Map<string, DetailedOffer["excluded"][number]>();
+  for (const { step, missing } of offer.excluded) {
+    const name =
+      step.repair?.kind === "component"
+        ? step.label.replace(/^(Repair|Replace) /, "")
+        : step.repair?.kind === "hull"
+          ? "Hull"
+          : step.label === "Replace glass"
+            ? "Glass"
+            : "Surface";
+    const key = JSON.stringify([name, missing]);
+    const group = groups.get(key);
+    if (group) group.count++;
+    else groups.set(key, { name, missing, count: 1 });
+  }
+  // Show named equipment ahead of grouped structural damage on compact screens.
+  const structural = (name: string) =>
+    Number(["Hull", "Glass", "Surface"].includes(name));
+  return [...groups.values()].sort(
+    (a, b) => structural(a.name) - structural(b.name),
+  );
+}
+
 /** What a station asks for mending the ship its owner stands in, or, on foot at a station, each of
  * their ships at a berth (#2528). Nothing for a whole ship, away from a berth, or while drones are at
  * work on it. */
 export function ownRepairOffer(
   ctx: ReadContext,
 ): Infer<typeof ownRepairOfferProjection>[] {
+  return ownStationRepairOffer(ctx).map(
+    ({ excluded: _excluded, ...row }) => row,
+  );
+}
+
+export function ownStationRepairOffer(ctx: ReadContext): DetailedOffer[] {
   const { db } = ctx,
     actor = activeCharacterFor(db, ctx.sender);
   if (!actor?.connected) return [];
@@ -2370,10 +2496,11 @@ export function ownRepairOffer(
 }
 function repairOfferFor(
   ctx: ReadContext,
-  actor: Pick<Actor, "id">,
+  actor: Pick<Actor, "id" | "owner">,
   shipId: string,
-): Infer<typeof ownRepairOfferProjection>[] {
+): DetailedOffer[] {
   const { db } = ctx,
+    access = db.gameShipAccess.shipId.find(shipId),
     claim = berthClaimOf(db, shipId),
     host =
       claim?.phase === "docked"
@@ -2382,7 +2509,8 @@ function repairOfferFor(
   if (
     !host ||
     !db.stationEconomy.stationId.find(host.stationId) ||
-    db.gameShipAccess.shipId.find(shipId)?.characterId !== actor.id ||
+    access?.characterId !== actor.id ||
+    !access.owner.isEqual(actor.owner) ||
     db.shipBuildQueue.shipId.find(shipId)
   )
     return [];
@@ -2434,6 +2562,7 @@ function repairOfferFor(
       ),
       goodsJson: JSON.stringify(goods),
       shortJson: JSON.stringify(all.short),
+      excluded: exclusions(now),
     },
   ];
 }
@@ -2663,6 +2792,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   }
   const actor = db.character.id.find(queue.characterId);
   if (!actor) {
+    noteStationRepair(ctx, queue, false, { stopped: true, refund: 0n });
     clearQueueWake(db, shipId);
     db.shipBuildQueue.shipId.delete(shipId);
     return;
@@ -2671,6 +2801,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   const steps = JSON.parse(queue.stepsJson) as BuildQueueStep[];
   const step = steps[queue.currentStep];
   if (!step) {
+    noteStationRepair(ctx, queue, false, { stopped: true, refund: 0n });
     clearQueueWake(db, shipId);
     db.shipBuildQueue.shipId.delete(shipId);
     return;
@@ -2766,7 +2897,8 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   const returnStationId = dockedNow ? activeQueue.stationId : "";
 
   if (step.repair) {
-    let used = true;
+    let used = true,
+      alreadyFixed = false;
     if (step.repair.kind === "surface")
       used = finishSurface(ctx, shipId, step.repair.damageId);
     else if (step.repair.kind === "hull") {
@@ -2779,6 +2911,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
         firstDeleted ??= row;
         db.shipVoxelDamage.id.delete(vid);
       }
+      alreadyFixed = !firstDeleted;
       if (firstDeleted) {
         noteHullRepair(ctx, shipId, firstDeleted, step.repair.kits);
         invalidateShipVoxelBreaches(shipId);
@@ -2823,13 +2956,18 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     const nextIndex = activeQueue.currentStep + 1;
     const nextWorkUsed = activeQueue.workSecondsUsed + step.workSeconds;
     if (nextIndex >= steps.length) {
-      returnBought(ctx, actor, queue, reserved, origins);
+      const refund = returnBought(ctx, actor, queue, reserved, origins);
+      noteStationRepair(ctx, activeQueue, used && !alreadyFixed, {
+        stopped: false,
+        refund,
+      });
       if (Object.keys(reserved).length)
         giveBack(ctx, actor, shipId, returnStationId, reserved, origins, {});
       clearQueueWake(db, shipId);
       db.shipBuildQueue.shipId.delete(shipId);
       return;
     }
+    noteStationRepair(ctx, activeQueue, used && !alreadyFixed);
     const nextStep = steps[nextIndex]!;
     const nextFinish = now + BigInt(nextStep.durationMicros);
     db.shipBuildQueue.shipId.update({
@@ -3090,6 +3228,7 @@ export function cancelShipBuildQueue(
     });
   }
   const back = returnBought(ctx, actor, queue, reserved, origins);
+  noteStationRepair(ctx, queue, false, { stopped: true, refund: back });
   if (Object.keys(reserved).length) {
     giveBack(ctx, actor, shipId, queue.stationId, reserved, origins, {});
   }

@@ -4714,6 +4714,42 @@ export type OwnStationOffers = __Infer<typeof OwnStationOffers>;
 export const OwnStationPower = __t.object("OwnStationPower", {});
 export type OwnStationPower = __Infer<typeof OwnStationPower>;
 
+export const OwnStationRepairOffer = __t.object("OwnStationRepairOffer", {});
+export type OwnStationRepairOffer = __Infer<typeof OwnStationRepairOffer>;
+
+export const OwnStationRepairOfferProjection = __t.object("OwnStationRepairOfferProjection", {
+  shipId: __t.string(),
+  stationId: __t.string(),
+  stationName: __t.string(),
+  repairs: __t.u32(),
+  possible: __t.u32(),
+  possibleCredits: __t.u32(),
+  affordable: __t.u32(),
+  credits: __t.u32(),
+  seconds: __t.u32(),
+  goodsJson: __t.string(),
+  shortJson: __t.string(),
+  get excluded() {
+    return __t.array(StationRepairExclusion);
+  },
+});
+export type OwnStationRepairOfferProjection = __Infer<typeof OwnStationRepairOfferProjection>;
+
+export const OwnStationRepairReport = __t.object("OwnStationRepairReport", {});
+export type OwnStationRepairReport = __Infer<typeof OwnStationRepairReport>;
+
+export const OwnStationRepairReportProjection = __t.object("OwnStationRepairReportProjection", {
+  shipId: __t.string(),
+  requested: __t.u32(),
+  ordered: __t.u32(),
+  repaired: __t.u32(),
+  charged: __t.u32(),
+  refunded: __t.u32(),
+  outcome: __t.string(),
+  endedMicros: __t.i64(),
+});
+export type OwnStationRepairReportProjection = __Infer<typeof OwnStationRepairReportProjection>;
+
 export const OwnStationRole = __t.object("OwnStationRole", {});
 export type OwnStationRole = __Infer<typeof OwnStationRole>;
 
@@ -8474,6 +8510,27 @@ export const StationRackTimer = __t.object("StationRackTimer", {
   containerId: __t.string(),
 });
 export type StationRackTimer = __Infer<typeof StationRackTimer>;
+
+export const StationRepairExclusion = __t.object("StationRepairExclusion", {
+  name: __t.string(),
+  count: __t.u32(),
+  missing: __t.array(__t.string()),
+});
+export type StationRepairExclusion = __Infer<typeof StationRepairExclusion>;
+
+export const StationRepairJob = __t.object("StationRepairJob", {
+  shipId: __t.string(),
+  requested: __t.u32(),
+  ordered: __t.u32(),
+  repaired: __t.u32(),
+  charged: __t.u32(),
+  refunded: __t.u32(),
+  outcome: __t.string(),
+  endedMicros: __t.i64(),
+  characterId: __t.string(),
+  operationId: __t.string(),
+});
+export type StationRepairJob = __Infer<typeof StationRepairJob>;
 
 export const StationRole = __t.object("StationRole", {
   characterId: __t.string(),

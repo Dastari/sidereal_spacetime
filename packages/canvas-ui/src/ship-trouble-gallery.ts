@@ -120,10 +120,11 @@ export const troublePage: KitPage = {
                 {
                   items: trouble.slice(1, 3),
                   drones: {
-                    title: "Station drones",
-                    detail: "All 9 repairs, about 4 min",
+                    title: "Partial repair",
+                    detail:
+                      "33 of 35 repairs. 2 left out. 2 × Fusion reactor LG need copper cathode.",
                     order: "pay",
-                    price: "340 cr",
+                    credits: 10281,
                   },
                 },
                 { drones: () => {} },
