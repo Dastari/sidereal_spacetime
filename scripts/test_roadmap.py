@@ -87,3 +87,34 @@ class Roadmap(unittest.TestCase):
         self.assertIsNone(out[6]["release"])
         self.assertIsNone(out[6]["eta"])
         self.assertIsNone(out[6]["agent"])
+
+    def test_separately_managed_issue_keeps_its_stage_and_pr_links(self):
+        cache = {
+            "pullRequests": {
+                1: pr(1, [], "release/train-91"),
+                2: pr(2, [7, 8, 9, 10]),
+            },
+            "issues": {i: row(i) for i in (7, 8, 9, 10)},
+        }
+        cache["issues"][9]["state"] = "CLOSED"
+        settings = {"stage": "In progress", "followPrStage": False}
+        assignments = {
+            "pr2": {"stage": "Review", "model": "Astra", "release": 91},
+            "issue7": settings,
+            "issue8": {"stage": "In progress"},
+            "issue9": settings,
+            "issue10": {"followPrStage": False},
+        }
+        out = {
+            r["id"]: r
+            for r in build(cache, assignments, lambda *_: {})["items"]
+        }
+        self.assertEqual(out[2]["issues"], [7, 8, 9, 10])
+        self.assertEqual(out[2]["stage"], "Review")
+        self.assertEqual(out[7]["stage"], "In progress")
+        self.assertEqual(out[7]["agent"], "Astra")
+        self.assertEqual(out[7]["release"], 91)
+        self.assertNotIn("followPrStage", out[7])
+        self.assertEqual(out[8]["stage"], "Review")
+        self.assertEqual(out[9]["stage"], "Closed")
+        self.assertEqual(out[10]["stage"], "Review")

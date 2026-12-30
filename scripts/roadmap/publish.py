@@ -185,7 +185,11 @@ def build(cache, assignments, resolve=history):
         active = [
             p for p in related if p["stage"] in ("Testing", "In progress", "Review")
         ]
-        if active and issue["state"] == "OPEN":
+        # A related draft may cover only part of an issue. Keep its links and
+        # inferred metadata even when the issue's stage is managed separately.
+        config = assignments.get(f"issue{ticket['id']}", {})
+        follow_stage = not config.get("stage") or config.get("followPrStage", True)
+        if active and issue["state"] == "OPEN" and follow_stage:
             # Show the least advanced active step. A previous release can
             # contain just part of a still open issue.
             order = ["In progress", "Review", "Testing"]
