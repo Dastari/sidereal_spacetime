@@ -74,7 +74,7 @@ export function ownShipPickupQueue(ctx: Read) {
   return [
     {
       shipId,
-      remaining: row.active ? ids.slice(row.index) : [],
+      remaining: row.active ? [...row.inFlight, ...row.pending] : [],
       total: ids.length,
       skipped,
       reason,
