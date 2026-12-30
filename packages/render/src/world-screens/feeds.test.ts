@@ -2,8 +2,7 @@ import { setSceneQuality, QUALITY } from "../quality-presets";
 import { expect, test, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
-import type { Camera } from "@babylonjs/core/Cameras/camera";
-import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import "@babylonjs/core/Materials/standardMaterial";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
@@ -151,11 +150,18 @@ test("what the player's camera leaves out is on no picture", async () => {
 });
 
 test.each([16 / 9, 4 / 3, 1, 0.5, 2.2, 5])(
-  "a ball in the room is round on a glass of shape %f",
+  "a ball in the room is round on a glass of shape %f even on an ultrawide screen",
   (shape) => {
-    const engine = new NullEngine(),
+    const engine = new NullEngine({
+        renderWidth: 2752,
+        renderHeight: 991,
+        textureSize: 512,
+        deterministicLockstep: false,
+        lockstepMaxSteps: 1,
+      }),
       scene = new Scene(engine),
       place = new TransformNode("place", scene);
+    scene.useRightHandedSystem = true;
     scene.activeCamera = new FreeCamera("player", Vector3.Zero(), scene);
     const feeds = createCameraFeeds(scene, place, {
       pose: () => ({ room: "hall", x: 0, y: 0, z: 2.6, yaw: 0 }),
@@ -166,14 +172,14 @@ test.each([16 / 9, 4 / 3, 1, 0.5, 2.2, 5])(
     for (const now of [900, 1000])
       feeds.frame([{ id: "cam", shape, main: true }], now);
     const picture = feeds.picture("cam", shape)!,
-      { width, height } = picture.getSize(),
       eye = picture.activeCamera!;
-    // Half of a ball of one metre, eight metres before the lens, on the glass.
+    // Half of a ball of one metre, eight metres before the lens, on the glass,
+    // using the eye's actual forced projection matrix (as ObjectRenderer.initRender uses).
     const middle = eye.position.add(eye.getForwardRay().direction.scale(8)),
       at = (point: Vector3) => {
         const p = Vector3.TransformCoordinates(
           point,
-          eye.getViewMatrix(true).multiply(projection(eye, width / height)),
+          eye.getViewMatrix(true).multiply(eye.getProjectionMatrix(true)),
         );
         return [(p.x * glass.widthM) / 2, (p.y * glass.heightM) / 2] as const;
       },
@@ -188,9 +194,43 @@ test.each([16 / 9, 4 / 3, 1, 0.5, 2.2, 5])(
     engine.dispose();
   },
 );
-/** What the engine does for a picture of this shape. */
-const projection = (eye: Camera, aspect: number) =>
-  Matrix.PerspectiveFovRH(eye.fov, aspect, eye.minZ, eye.maxZ);
+
+test("frustum culling for a camera feed uses the glass shape, not the screen shape", () => {
+  const engine = new NullEngine({
+      renderWidth: 2752,
+      renderHeight: 991,
+      textureSize: 512,
+      deterministicLockstep: false,
+      lockstepMaxSteps: 1,
+    }),
+    scene = new Scene(engine),
+    place = new TransformNode("place", scene);
+  scene.useRightHandedSystem = true;
+  scene.activeCamera = new FreeCamera("player", Vector3.Zero(), scene);
+  const center = CreateBox("center", { size: 0.4 }, scene);
+  const farSide = CreateBox("far-side", { size: 0.4 }, scene);
+  // Looking south (-Z) and slightly down from (0, 2.6, 0).
+  center.position.set(0, 0, -6);
+  // x = 4.5 at z = -6 is outside an upright 0.5 glass frustum, though inside a 2.78 screen frustum.
+  farSide.position.set(4.5, 0, -6);
+  const feeds = createCameraFeeds(scene, place, {
+    pose: () => ({ room: "hall", x: 0, y: 0, z: 2.6, yaw: 0 }),
+    withRoom: (_, draw) => (draw([center, farSide]), true),
+  });
+  let drawn: string[] = [];
+  feeds.frame([{ id: "narrow", shape: 0.5, main: true }], 1000);
+  const pic = feeds.frame([{ id: "narrow", shape: 0.5, main: true }], 1200)
+    ? feeds.picture("narrow", 0.5)!
+    : undefined;
+  expect(pic).toBeDefined();
+  pic!.onBeforeRenderObservable.add(() => {
+    drawn = pic!.renderList!.map(({ name }) => name);
+  });
+  feeds.frame([{ id: "narrow", shape: 0.5, main: true }], 2000);
+  expect(drawn).toEqual(["center"]);
+  feeds.dispose();
+  engine.dispose();
+});
 
 test("on WebGPU a camera feed waits until its target pipelines are ready before rendering", () => {
   const engine = new NullEngine();

@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./crew-looks.json": "./src/crew-looks.json",
     "./furniture-names": "./src/furniture-names.ts",
+    "./body-size": "./src/body-size.ts",
     "./stars": "./src/stars.ts",
     "./star-systems": "./src/star-systems.ts",
     "./mapped-fields": "./src/mapped-fields.ts",

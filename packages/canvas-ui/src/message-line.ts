@@ -408,7 +408,7 @@ export function drawMessageRow(
     ...said.map((line) => textWidth(ui, line.trimEnd(), m.title ? 14 : 15)),
     act,
   );
-  drawShade(ui, { ...r, x: edge - used, w: right - edge + used });
+  drawShade(ui, { ...r, x: edge - used, w: right - edge + used }, 0.9);
   c.save();
   c.lineWidth = m.tone === "danger" || clock ? 3 : 1.75;
   c.strokeStyle = alpha(color, clock ? 0.28 : 0.9);
@@ -498,7 +498,7 @@ export function drawMessageRing(
     text = word ? textWidth(ui, word, 14) + 8 : 0,
     r = { x: right - 30 - text, y: bottom - h, w: 30 + text, h },
     y = r.y + h / 2;
-  drawShade(ui, r, 0.45);
+  drawShade(ui, { ...r, x: r.x - 16, w: r.w + 16 }, 0.9);
   c.save();
   c.strokeStyle = alpha(color, lit ? 1 : 0.6);
   c.lineWidth = 1.5;
@@ -515,7 +515,7 @@ export function drawMessageRing(
   if (word)
     drawText(ui, word, right - 38, y - 8, {
       ...{ size: 14, align: "right" },
-      color: lit ? palette.text : palette.muted,
+      color: lit ? color : palette.text,
     });
   ui.hits.push({ id, rect: r, label: saidOf(m as Message, press), action });
   drawTooltip(

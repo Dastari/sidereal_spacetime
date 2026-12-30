@@ -131,8 +131,41 @@ export function createPlanetNight(
   material.setFloat("dark", glows ? 0.64 : 0.82);
   material.setFloat("whole", BROKEN[appearance] ?? WHOLE);
   const star = new Vector3(0, 1, 0),
-    eye = new Vector3();
+    eye = new Vector3(),
+    savedPos = new Vector3(),
+    savedScale = new Vector3(),
+    savedEye = new Vector3(),
+    tempEye = new Vector3();
   material.setVector3("toStar", star).setVector3("toEye", eye);
+  let aimed = false;
+  mesh.metadata = {
+    ...(mesh.metadata ?? {}),
+    planetNight: {
+      /** Temporarily re-aim the shade plane for an offscreen target camera. */
+      aim(camera: Vector3) {
+        if (!mesh.isEnabled(false)) return false;
+        const scale = Math.max(1e-6, planet.scaling.x);
+        camera.subtractToRef(planet.position, tempEye);
+        const far = tempEye.length() / scale;
+        if (far <= 2) return false;
+        savedPos.copyFrom(mesh.position);
+        savedScale.copyFrom(mesh.scaling);
+        savedEye.copyFrom(eye);
+        eye.copyFrom(tempEye).normalize();
+        eye.scaleToRef(BEFORE, mesh.position);
+        mesh.scaling.setAll((far - BEFORE) / Math.sqrt(far * far - 1));
+        aimed = true;
+        return true;
+      },
+      restore() {
+        if (!aimed) return;
+        aimed = false;
+        mesh.position.copyFrom(savedPos);
+        mesh.scaling.copyFrom(savedScale);
+        eye.copyFrom(savedEye);
+      },
+    },
+  };
   return {
     mesh,
     /** Its own copy, for the air round the planet. */

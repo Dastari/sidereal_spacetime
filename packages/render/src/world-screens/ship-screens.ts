@@ -1,3 +1,4 @@
+import { outsideRange } from "../environment/body-visibility";
 /** The screens round the pilot's chair (#1761): cameras of the own ship. They show
  * the rooms the server supplies while the crew member is at the glass. */
 import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
@@ -40,8 +41,7 @@ export interface ShipScreensState {
   /** Mounts of outside cameras without a picture. */
   out?: ReadonlySet<string>;
 }
-/** As far as the player sees. */
-const OUTSIDE_FAR_M = 1600;
+
 const FLOOR_M = G.deck.floorTopTexels * TEXEL;
 
 function planOf(documentJson: string): ShipPrefabDocumentV1 | undefined {
@@ -113,7 +113,7 @@ export function createShipScreens(
             c && {
               ...{ ...c, yaw: cameraYaw(c, now), room: c.room ?? "" },
               // Stars and planets are far away.
-              ...(!c.room && { farM: OUTSIDE_FAR_M }),
+              ...(!c.room && { farM: outsideRange() }),
             }
           );
         },
