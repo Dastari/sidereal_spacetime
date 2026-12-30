@@ -57,12 +57,11 @@ export function routedDrone(
 }
 
 // The server publishes the loaded leg on the first world tick after departure.
-// Keep the hands over the real pile during that gap. A wrapped load never uses intake.
+// Keep the hands over the real pile during that gap, including wrapped freight.
 const ROUTE_GRACE = 500_000n;
 export function pickupPose(drone: SalvageDroneSceneState, now: bigint) {
   const pending =
     drone.shipId &&
-    !drone.salvageId.startsWith("load:") &&
     now >= drone.departMicros &&
     now < drone.departMicros + ROUTE_GRACE;
   const pose = salvageDronePosition(

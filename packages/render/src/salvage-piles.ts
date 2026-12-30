@@ -492,13 +492,7 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
         // Settle the floating pile under the claws during gather. The first
         // timed carry point is at deck height, including on reduced motion.
         const pickup = fetched?.get(id);
-        if (
-          !led &&
-          pickup &&
-          !pickup.route &&
-          pickup.shipId &&
-          !id.startsWith("load:")
-        ) {
+        if (!led && pickup && !pickup.route && pickup.shipId) {
           const span = Number(pickup.departMicros - pickup.arriveMicros);
           const elapsed = Date.now() * 1000 - Number(pickup.arriveMicros);
           if (span > 0 && elapsed >= 0) {

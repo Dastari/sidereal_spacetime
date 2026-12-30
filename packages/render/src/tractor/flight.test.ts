@@ -79,8 +79,14 @@ it("lifts from the fitted bay and waits at the pile for the next server tick", (
     x: 21,
     z: 1.2,
   });
-  expect(
-    pickupPose({ ...flight, salvageId: "load:crate:1" }, 3_150_000n).phase,
-  ).toBe("returning");
+  for (const salvageId of ["load:crate:1", "load:item:2"]) {
+    const wrapped = { ...flight, salvageId };
+    expect(pickupPose(wrapped, 3_150_000n)).toMatchObject({
+      phase: "gathering",
+      x: 21,
+      z: 1.2,
+    });
+    expect(pickupPose(wrapped, 3_750_000n).phase).toBe("returning");
+  }
   expect(pickupPose(flight, 3_750_000n).phase).toBe("returning");
 });
