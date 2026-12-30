@@ -17,6 +17,7 @@
  * Every step is idempotent: a respawn only happens for a stored dead row, and writes an alive row.
  */
 import { ABILITY_RULES } from "@sidereal/content/progression";
+import { releaseAllControls } from "./input-release";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import {
   placeOnStation,
@@ -115,20 +116,7 @@ export function releaseForDeath(
   // EVA: a death cancels a running airlock cycle (either direction); the body stays where it is.
   if (ctx.db.evaAirlockCycle.characterId.find(characterId))
     ctx.db.evaAirlockCycle.characterId.delete(characterId);
-  const input = ctx.db.input.characterId.find(characterId);
-  if (
-    input &&
-    (input.throttle || input.turn || input.dx || input.dy || input.sprint)
-  )
-    ctx.db.input.characterId.update({
-      ...input,
-      throttle: 0,
-      turn: 0,
-      dx: 0,
-      dy: 0,
-      sprint: false,
-      brake: false,
-    });
+  releaseAllControls(ctx.db, characterId);
   const now = ctx.db.character.id.find(characterId);
   if (now?.sprinting) saveCharacter(ctx, { ...now, sprinting: false });
   if (!spawnCorpse) return;

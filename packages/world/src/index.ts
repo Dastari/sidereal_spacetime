@@ -78,6 +78,7 @@ import {
   pirateShip,
 } from "./pirate-tables";
 import { shipRestOf, wakeShip, wakeShipAir } from "./ship-rest";
+import { releaseAllControls } from "./input-release";
 import {
   flightFittings,
   shipPart,
@@ -2263,22 +2264,30 @@ export const setSpaceBrake = db.reducer(
   (ctx, { enabled, sequence }) => {
     auth.requireGame(ctx);
     const actor = activeCharacterFor(ctx.db, ctx.sender);
-    if (!actor?.connected || !inputControl.recordInput(ctx, actor.id, sequence))
+    const command = actor?.connected
+      ? ctx.db.input.characterId.find(actor.id)
+      : undefined;
+    if (
+      !actor?.connected ||
+      !command ||
+      !inputControl.canRecordInput(ctx, actor.id, sequence, { actor, command })
+    )
       return;
-    const command = ctx.db.input.characterId.find(actor.id);
-    if (!command) return;
     if (!enabled) {
-      if (command.brake)
-        ctx.db.input.characterId.update({
-          ...command,
-          sequence,
-          brake: false,
-        });
+      if (!command.brake) return;
+      if (!inputControl.recordInput(ctx, actor.id, sequence)) return;
+      ctx.db.input.characterId.update({
+        ...command,
+        sequence,
+        brake: false,
+      });
       return;
     }
+    const seat = ctx.db.station.shipId.find(actor.shipId);
     if (
       ctx.db.evaBody.characterId.find(actor.id) ||
-      ctx.db.station.shipId.find(actor.shipId)?.occupantId !== actor.id ||
+      !seat?.operational ||
+      seat.occupantId !== actor.id ||
       !mayAboard(
         ctx,
         actor.id,
@@ -2289,6 +2298,12 @@ export const setSpaceBrake = db.reducer(
       combatDamage.isDead(ctx, actor.id)
     )
       throw new SenderError("Occupy the helm first");
+    if (
+      shipDocked(ctx, actor.shipId) ||
+      transitGate.isShipLockedInTransit(ctx.db, actor.shipId)
+    )
+      return;
+    if (!inputControl.recordInput(ctx, actor.id, sequence)) return;
     endShipAutopilot(ctx.db, actor.shipId, "Manual control");
     endField(ctx.db, actor.shipId, LET_GO);
     ctx.db.input.characterId.update({
@@ -3284,20 +3299,13 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
               ending: row.ending ?? "",
             });
             if (row.reason) {
-              const prior = ctx.db.input.characterId.find(row.characterId);
               if (
-                prior &&
                 ctx.db.station.shipId.find(row.shipId)?.occupantId ===
                   row.characterId &&
                 ctx.db.inputControl.characterId.find(row.characterId)
                   ?.connectionId === row.connectionId
               )
-                ctx.db.input.characterId.update({
-                  ...prior,
-                  throttle: 0,
-                  turn: 0,
-                  sprint: false,
-                });
+                releaseAllControls(ctx.db, row.characterId);
             }
           },
           ready: (shipId) =>

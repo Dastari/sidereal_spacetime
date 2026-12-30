@@ -307,8 +307,9 @@ export function stepSystemSpace(
       const nextSpeed = Math.hypot(flight.motion.vx, flight.motion.vy);
       const stopLinear =
         zeroLinearDemand &&
-        nextSpeed < priorSpeed &&
-        nextSpeed <= SYSTEM_CONTROL_REST.metresPerSecond;
+        ((priorSpeed === 0 && nextSpeed <= 1e-12) ||
+          (nextSpeed < priorSpeed &&
+            nextSpeed <= SYSTEM_CONTROL_REST.metresPerSecond));
       const stopAngular =
         zeroAngularDemand &&
         Math.abs(flight.motion.omega) < Math.abs(body.omega) &&

@@ -29,7 +29,9 @@ import {
 import {
   applySpaceBrake,
   EMERGENCY_BRAKE_LOAD_CAP,
+  IDLE_FLIP_MEMORY,
   type BrakeMode,
+  type FlipMemory,
 } from "./space-brake";
 import { catalogAfterBuild } from "./prefab-catalog";
 import {
@@ -244,6 +246,7 @@ export function atDraftHelm(model: DraftModel, seconds: number) {
     driveMode: "" as OverdriveMode,
     boosted: {} as Record<string, number>,
     flipping: false,
+    flipMemory: IDLE_FLIP_MEMORY as FlipMemory,
     engine: { heat: 0, locked: false },
     guns: model.guns.map(({ arc, rounds, cycle }) => ({
       pulse: cycle.energyPerShotJ,
@@ -479,6 +482,7 @@ export function stepDraftFlight(
     let control, driveMode: OverdriveMode, engines: ReadonlySet<string>;
     let brakeMode: BrakeMode = "";
     let flipping = false;
+    let flipMemory: FlipMemory = IDLE_FLIP_MEMORY;
     let allBoosted = false;
     if (braking) {
       const stopped = applySpaceBrake(
@@ -489,7 +493,7 @@ export function stepDraftFlight(
           brake: true,
           emergency: burnerAllowed,
           emergencyRequested: controls.boost,
-          prevFlip: !!state.flipping,
+          prevFlip: state.flipMemory ?? IDLE_FLIP_MEMORY,
         },
       );
       control = stopped.control;
@@ -497,6 +501,7 @@ export function stepDraftFlight(
       engines = stopped.engines;
       brakeMode = stopped.brakeMode;
       flipping = stopped.flipping;
+      flipMemory = stopped.flipMemory;
       allBoosted = stopped.allBoosted;
     } else {
       const driven = pilotDrive(
@@ -513,6 +518,7 @@ export function stepDraftFlight(
     f.brakeMode = brakeMode;
     f.flipping = flipping;
     state.flipping = flipping;
+    state.flipMemory = flipMemory;
     state.driveMode = driveMode;
     const result = stepSystemSpace(
       [

@@ -5630,9 +5630,9 @@ export const ShipAfterburner = __t.object("ShipAfterburner", {
   connectionId: __t.string(),
   requested: __t.bool(),
   mode: __t.string(),
-  brakeMode: __t.string(),
   heat: __t.f64(),
   locked: __t.bool(),
+  brakeMode: __t.string(),
 });
 export type ShipAfterburner = __Infer<typeof ShipAfterburner>;
 

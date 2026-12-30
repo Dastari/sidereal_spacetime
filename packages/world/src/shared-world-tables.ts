@@ -178,9 +178,9 @@ export const shipAfterburner = table(
     requested: t.bool(),
     /** "" | burn | brake: what the engines did on the latest tick. */
     mode: t.string(),
-    /** "" | brake | emergency: active Space brake or Shift+Space emergency stop. */
-    brakeMode: t.string().default(""),
     heat: t.f64(),
     locked: t.bool(),
+    /** "" | brake | emergency: active Space brake or Shift+Space emergency stop. */
+    brakeMode: t.string().default(""),
   },
 );

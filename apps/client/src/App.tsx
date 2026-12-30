@@ -10258,7 +10258,11 @@ export default function App({
           cruise.active)
       )
         send();
-      else movementControl.current?.activate(null);
+      else {
+        spaceBrake.reset();
+        burner.reset();
+        movementControl.current?.activate(null);
+      }
     };
     const focus = () => {
       keys.clear();

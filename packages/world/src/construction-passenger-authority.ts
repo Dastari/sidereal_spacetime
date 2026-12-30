@@ -18,6 +18,7 @@ import { needRoomFor, onShipsOf } from "./player-shares";
 import { stepStarts } from "./world-clock";
 import { freeDeckSpot } from "./character-death";
 import { saveCharacter } from "./character-place";
+import { releaseAllControls } from "./input-release";
 import { activeCharacterFor } from "./active-character";
 
 import {
@@ -110,21 +111,8 @@ function requireStanding(ctx: Context, characterId: string, shipId: string) {
       "Stand on the admitted deck and end other visits before passenger transit",
     );
 }
-function clearControls(ctx: Context, characterId: string) {
-  const input = ctx.db.input.characterId.find(characterId);
-  if (
-    input &&
-    (input.throttle || input.turn || input.sprint || input.dx || input.dy)
-  )
-    ctx.db.input.characterId.update({
-      ...input,
-      throttle: 0,
-      turn: 0,
-      dx: 0,
-      dy: 0,
-      sprint: false,
-      brake: false,
-    });
+export function clearControls(ctx: Context, characterId: string) {
+  releaseAllControls(ctx.db, characterId);
   clearAim(ctx, characterId);
 }
 function availablePoint(

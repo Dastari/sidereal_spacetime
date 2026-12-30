@@ -1,6 +1,7 @@
 import { SenderError } from "spacetimedb/server";
 import type { Identity } from "spacetimedb";
 import { saveCharacter } from "./character-place";
+import { releaseAllControls } from "./input-release";
 import {
   activeCharacterFor,
   type ActiveCharacterReadDb,
@@ -100,26 +101,16 @@ function clearMotion(
   sequence?: bigint,
 ) {
   const motion = ctx.db.input.characterId.find(characterId);
-  if (
-    motion &&
-    (sequence !== undefined ||
-      motion.throttle ||
-      motion.turn ||
-      motion.dx ||
-      motion.dy ||
-      motion.sprint)
-  )
-    ctx.db.input.characterId.update({
-      ...motion,
-      sequence: sequence ?? motion.sequence,
-      throttle: 0,
-      turn: 0,
-      dx: 0,
-      dy: 0,
-      sprint: false,
-      brake: false,
-      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
-    });
+  if (motion)
+    releaseAllControls(
+      ctx.db,
+      characterId,
+      {
+        sequence: sequence ?? motion.sequence,
+        updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+      },
+      sequence !== undefined,
+    );
   const actor = ctx.db.character.id.find(characterId);
   if (actor?.sprinting) saveCharacter(ctx, { ...actor, sprinting: false });
 }

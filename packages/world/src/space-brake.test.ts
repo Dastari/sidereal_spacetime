@@ -11,6 +11,17 @@ import {
   type AfterburnerRow,
 } from "./afterburner";
 import { pilotedShip } from "./pilot-test-support";
+import { releaseForDeath } from "./character-death";
+import { clearEvaIntent } from "./eva";
+import { clearPilotAndShipInputs as clearJumpInputs } from "./jump-drive";
+import { clearPilotAndShipInputs as clearGateInputs } from "./transit-gate";
+import { clearControls as clearPassengerControls } from "./construction-passenger-authority";
+import {
+  hasHeldControls,
+  RELEASED_CONTROLS,
+  releaseAllControls,
+  releasePilotControls,
+} from "./input-release";
 import * as worldModule from "./index";
 
 describe("world space brake authority and zero-write idle behavior", () => {
@@ -245,5 +256,319 @@ describe("world space brake authority and zero-write idle behavior", () => {
     expect(s.db.input.characterId.find(s.characterId)?.brake).toBe(true);
     s.disconnectPlayer(s.pilot);
     expect(s.db.input.characterId.find(s.characterId)?.brake).toBe(false);
+  }, 30_000);
+
+  it("refuses or ignores setSpaceBrake without writing or cancelling autopilot/field when helm is offline, docked (berth or collar), or locked in transit", () => {
+    const s = pilotedShip("space-brake-prechecks-1", undefined, 19);
+    const startPos = s.motion();
+    const seedActiveFlight = () => {
+      s.run(s.pilot.auth, (ctx) =>
+        worldModule.startShipAutopilot(ctx, {
+          goalX: startPos.x,
+          goalY: startPos.y + 40_000,
+          sequence: s.next(),
+        }),
+      );
+      s.operator((ctx) => {
+        const tr = ctx.db.shipTransit.shipId.find(s.shipId);
+        const trRow = {
+          shipId: s.shipId,
+          systemId: startPos.systemId,
+          characterId: s.characterId,
+          connectionId: s.pilot.auth.connectionId!.toHexString(),
+          initialHeading: 0,
+          goalX: undefined,
+          goalY: undefined,
+          speed: 50_000,
+          reason: "",
+          holdTicks: 0,
+          ending: "",
+        };
+        if (tr) ctx.db.shipTransit.shipId.update(trRow);
+        else ctx.db.shipTransit.insert(trRow);
+        const inp = ctx.db.input.characterId.find(s.characterId)!;
+        ctx.db.input.characterId.update({ ...inp, brake: false });
+        // Mark ship flight resting so we prove setSpaceBrake does not wake it
+        const restRow = {
+          shipId: s.shipId,
+          power: true,
+          flight: true,
+          flightKey: "rest-check",
+          air: true,
+          airRows: 0,
+          checkedTick: 1n,
+        };
+        if (ctx.db.shipRest.shipId.find(s.shipId))
+          ctx.db.shipRest.shipId.update(restRow);
+        else ctx.db.shipRest.insert(restRow);
+      });
+    };
+    const assertUntouched = (seqBefore: bigint) => {
+      expect(s.db.input.characterId.find(s.characterId)?.brake).toBe(false);
+      expect(s.db.inputControl.characterId.find(s.characterId)?.sequence).toBe(
+        seqBefore,
+      );
+      expect(s.db.shipAutopilot.shipId.find(s.shipId)?.active).toBe(true);
+      expect(s.db.shipTransit.shipId.find(s.shipId)?.ending).toBe("");
+      expect(s.db.shipRest.shipId.find(s.shipId)?.flight).toBe(true);
+    };
+
+    // 1. Non-operational helm throws and leaves everything untouched
+    seedActiveFlight();
+    s.operator((ctx) => {
+      const seat = ctx.db.station.shipId.find(s.shipId)!;
+      ctx.db.station.id.update({ ...seat, operational: false });
+    });
+    const seqOffline = s.db.inputControl.characterId.find(
+      s.characterId,
+    )!.sequence;
+    expect(() =>
+      s.run(s.pilot.auth, (ctx) =>
+        worldModule.setSpaceBrake(ctx, { enabled: true, sequence: s.next() }),
+      ),
+    ).toThrow(/Occupy the helm first/);
+    assertUntouched(seqOffline);
+    s.operator((ctx) => {
+      const seat = ctx.db.station.shipId.find(s.shipId)!;
+      ctx.db.station.id.update({ ...seat, operational: true });
+    });
+
+    // 2. Clamped at a station berth: no-op, zero writes
+    seedActiveFlight();
+    s.operator((ctx) => {
+      ctx.db.stationBerthClaim.insert({
+        shipId: s.shipId,
+        stationId: "st-precheck",
+        berthKey: "st-precheck/1",
+        berthId: "1",
+        wantedBerthId: "",
+        entryId: "",
+        kind: "collar",
+        characterId: s.characterId,
+        phase: "docked",
+        collarM: 0,
+        shiftM: 0,
+        fromX: startPos.x,
+        fromY: startPos.y,
+        fromVx: 0,
+        fromVy: 0,
+        fromHeading: 0,
+        fromOmega: 0,
+        toX: startPos.x,
+        toY: startPos.y,
+        toHeading: 0,
+        moveSeconds: 0,
+        collarOut: true,
+        doorOpened: false,
+        queuedMicros: 0n,
+        phaseMicros: 0n,
+        expiresMicros: 0n,
+        revision: 1n,
+      });
+    });
+    const seqBerth = s.db.inputControl.characterId.find(
+      s.characterId,
+    )!.sequence;
+    s.run(s.pilot.auth, (ctx) =>
+      worldModule.setSpaceBrake(ctx, { enabled: true, sequence: s.next() }),
+    );
+    assertUntouched(seqBerth);
+    s.operator((ctx) => ctx.db.stationBerthClaim.shipId.delete(s.shipId));
+
+    // 3. Docked collar-to-collar: no-op, zero writes
+    seedActiveFlight();
+    s.operator((ctx) => {
+      ctx.db.shipDockingLink.insert({
+        id: "precheck-collar-link",
+        collarAKey: "a",
+        collarBKey: "b",
+        shipAId: s.shipId,
+        entryAId: "a",
+        state: "docked",
+        shipBId: "other-ship",
+        entryBId: "b",
+        systemId: startPos.systemId,
+        requestedBy: ctx.sender,
+        requestedByCharacterId: s.characterId,
+        sealPressurized: true,
+        revision: 1n,
+        createdMicros: 0n,
+        updatedMicros: 0n,
+      });
+    });
+    const seqCollar = s.db.inputControl.characterId.find(
+      s.characterId,
+    )!.sequence;
+    s.run(s.pilot.auth, (ctx) =>
+      worldModule.setSpaceBrake(ctx, { enabled: true, sequence: s.next() }),
+    );
+    assertUntouched(seqCollar);
+    s.operator((ctx) =>
+      ctx.db.shipDockingLink.id.delete("precheck-collar-link"),
+    );
+
+    // 4. Locked in jump transit: no-op, zero writes
+    seedActiveFlight();
+    s.operator((ctx) => {
+      ctx.db.shipJumpDrive.insert({
+        shipId: s.shipId,
+        installed: true,
+        tankSize: "medium",
+        tankCapacityL: 140,
+        fuelL: 100,
+        phase: "transit",
+        phaseStartedAtMicros: 0n,
+        phaseDurationMicros: 10_000_000n,
+        lastSteppedMicros: 0n,
+        cooldownUntilMicros: 0n,
+        sequenceId: 1n,
+        activePilotCharacterId: s.characterId,
+        originSystemId: startPos.systemId,
+        targetSystemId: "other-sys",
+        targetX: 0,
+        targetY: 0,
+        targetName: "Other",
+        arrivalX: 0,
+        arrivalY: 0,
+        arrivalHeading: 0,
+        energyChargedMJ: 0,
+        energyRequiredMJ: 0,
+        powerAvailableKw: 0,
+        fuelPlannedL: 0,
+        reasonCode: "",
+        revision: 1n,
+        guns: false,
+      });
+    });
+    const seqTransit = s.db.inputControl.characterId.find(
+      s.characterId,
+    )!.sequence;
+    s.run(s.pilot.auth, (ctx) =>
+      worldModule.setSpaceBrake(ctx, { enabled: true, sequence: s.next() }),
+    );
+    assertUntouched(seqTransit);
+    s.operator((ctx) => ctx.db.shipJumpDrive.shipId.delete(s.shipId));
+  }, 30_000);
+
+  it("clears brake-only held input across all seven release paths via the shared helper", () => {
+    const s = pilotedShip("space-brake-clear-paths-1", undefined, 23);
+    const setBrakeOnly = () => {
+      s.operator((ctx) => {
+        const row = ctx.db.input.characterId.find(s.characterId)!;
+        ctx.db.input.characterId.update({
+          ...row,
+          ...RELEASED_CONTROLS,
+          brake: true,
+        });
+      });
+      expect(s.db.input.characterId.find(s.characterId)?.brake).toBe(true);
+    };
+
+    // Shared helper detects every single held control field individually
+    for (const [k, v] of [
+      ["throttle", 1],
+      ["turn", -1],
+      ["dx", 1],
+      ["dy", -1],
+      ["sprint", true],
+      ["brake", true],
+    ] as const) {
+      expect(hasHeldControls({ ...RELEASED_CONTROLS, [k]: v })).toBe(true);
+    }
+    expect(hasHeldControls(RELEASED_CONTROLS)).toBe(false);
+
+    // 1. input-control.ts clearMotion (window blur -> releaseInputControl)
+    setBrakeOnly();
+    s.run(s.pilot.auth, (ctx) => worldModule.releaseInputControl(ctx, {}));
+    expect(s.db.input.characterId.find(s.characterId)?.brake).toBe(false);
+    // Re-claim control for remaining paths
+    s.run(s.pilot.auth, (ctx) => worldModule.claimInputControl(ctx, {}));
+
+    // 2. jump-drive.ts clearPilotAndShipInputs (both seated and standing)
+    setBrakeOnly();
+    s.operator((ctx) => clearJumpInputs(ctx, s.characterId, s.shipId));
+    expect(s.db.input.characterId.find(s.characterId)?.brake).toBe(false);
+
+    // 3. transit-gate.ts clearPilotAndShipInputs
+    setBrakeOnly();
+    s.operator((ctx) => clearGateInputs(ctx, s.characterId, s.shipId));
+    expect(s.db.input.characterId.find(s.characterId)?.brake).toBe(false);
+
+    // 4. eva.ts zeroInput (via clearEvaIntent)
+    setBrakeOnly();
+    s.operator((ctx) => clearEvaIntent(ctx, s.characterId));
+    expect(s.db.input.characterId.find(s.characterId)?.brake).toBe(false);
+
+    // 5. construction-passenger-authority.ts clearControls
+    setBrakeOnly();
+    s.operator((ctx) => clearPassengerControls(ctx, s.characterId));
+    expect(s.db.input.characterId.find(s.characterId)?.brake).toBe(false);
+
+    // 6. index.ts forced end of supercruise (docked while in shipTransit)
+    setBrakeOnly();
+    const pos = s.motion();
+    s.operator((ctx) => {
+      ctx.db.shipTransit.insert({
+        shipId: s.shipId,
+        systemId: pos.systemId,
+        characterId: s.characterId,
+        connectionId: s.pilot.auth.connectionId!.toHexString(),
+        initialHeading: 0,
+        goalX: undefined,
+        goalY: undefined,
+        speed: 0,
+        reason: "",
+        holdTicks: 0,
+        ending: "",
+      });
+      ctx.db.shipDockingLink.insert({
+        id: "forced-sc-end-link",
+        collarAKey: "a",
+        collarBKey: "b",
+        shipAId: s.shipId,
+        entryAId: "a",
+        state: "docked",
+        shipBId: "other-ship-sc",
+        entryBId: "b",
+        systemId: pos.systemId,
+        requestedBy: ctx.sender,
+        requestedByCharacterId: s.characterId,
+        sealPressurized: true,
+        revision: 1n,
+        createdMicros: 0n,
+        updatedMicros: 0n,
+      });
+    });
+    s.stepWorldTicks(4);
+    expect(s.db.shipTransit.shipId.find(s.shipId)?.reason).toBeTruthy();
+    expect(s.db.input.characterId.find(s.characterId)?.brake).toBe(false);
+    s.operator((ctx) => {
+      ctx.db.shipDockingLink.id.delete("forced-sc-end-link");
+      if (ctx.db.shipTransit.shipId.find(s.shipId))
+        ctx.db.shipTransit.shipId.delete(s.shipId);
+    });
+
+    // 7. character-death.ts releaseForDeath
+    setBrakeOnly();
+    s.operator((ctx) => releaseForDeath(ctx, s.characterId, false));
+    expect(s.db.input.characterId.find(s.characterId)?.brake).toBe(false);
+
+    // Shared helpers do zero writes when already neutral
+    let writes = 0;
+    const neutral = { ...RELEASED_CONTROLS };
+    const mockDb = {
+      input: {
+        characterId: {
+          find: () => neutral,
+          update: () => {
+            writes++;
+          },
+        },
+      },
+    };
+    expect(releaseAllControls(mockDb, "c")).toBe(false);
+    expect(releasePilotControls(mockDb, "c", true)).toBe(false);
+    expect(releasePilotControls(mockDb, "c", false)).toBe(false);
+    expect(writes).toBe(0);
   }, 30_000);
 });

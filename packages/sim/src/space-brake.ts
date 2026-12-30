@@ -14,7 +14,7 @@ import {
   type FlightEnvelope,
   type FlightProfile,
 } from "./ifcs";
-import type { SystemFlightControl } from "./system-space";
+import { SYSTEM_CONTROL_REST, type SystemFlightControl } from "./system-space";
 
 /** Plain Space brake or Shift+Space emergency stop. */
 export type BrakeMode = "" | "brake" | "emergency";
@@ -118,9 +118,113 @@ function axisStopDist(
   return hi + lo;
 }
 
-/** Closed-form trapezoidal/triangular rotation time to turn by `dHeading` rad,
- * starting from angular velocity `omega` rad/s. Includes a one-time-constant
- * angular-loop settle margin so flip decisions never under-predict turn time. */
+/** Exact C⁰-continuous minimum time for a 1D double integrator to move by signed
+ * displacement `d` from angular rate `w0` to `(0, 0)` with acceleration bounds
+ * `[-aNeg, +aPos]` and angular-speed limit `wMax`. */
+function oneWayTurnTime(
+  d: number,
+  w0: number,
+  aPos: number,
+  aNeg: number,
+  wMax: number,
+): number {
+  const sStop = w0 >= 0 ? (0.5 * w0 * w0) / aNeg : -(0.5 * w0 * w0) / aPos;
+  const eRem = d - sStop;
+  const e = eRem >= 0 ? d : -d;
+  const w = eRem >= 0 ? w0 : -w0;
+  const aAcc = eRem >= 0 ? aPos : aNeg;
+  const aDec = eRem >= 0 ? aNeg : aPos;
+
+  let tPre = 0;
+  let wStart = w;
+  let dist = e;
+  if (wStart < 0) {
+    tPre = -wStart / aAcc;
+    dist = e + (0.5 * wStart * wStart) / aAcc;
+    wStart = 0;
+  } else if (wStart > wMax) {
+    const tToCap = (wStart - wMax) / aDec;
+    const dToCap = (wStart * wStart - wMax * wMax) / (2 * aDec);
+    const dStopFromCap = (wMax * wMax) / (2 * aDec);
+    if (dist <= dToCap + dStopFromCap) {
+      return wStart / aDec;
+    }
+    tPre = tToCap;
+    dist -= dToCap;
+    wStart = wMax;
+  }
+  const invSum = 1 / aAcc + 1 / aDec;
+  const wpSq = Math.max(
+    wStart * wStart,
+    (2 * dist + (wStart * wStart) / aAcc) / invSum,
+  );
+  const wp = Math.sqrt(wpSq);
+  if (wp <= wMax) {
+    return tPre + (wp - wStart) / aAcc + wp / aDec;
+  }
+  const dRamp =
+    (wMax * wMax - wStart * wStart) / (2 * aAcc) + (wMax * wMax) / (2 * aDec);
+  const dCruise = Math.max(0, dist - dRamp);
+  return tPre + (wMax - wStart) / aAcc + dCruise / wMax + wMax / aDec;
+}
+
+function chooseTurnPlan(
+  dHeading: number,
+  omega: number,
+  envelope: Pick<FlightEnvelope, "angularPositive" | "angularNegative">,
+  profile: Pick<
+    FlightProfile,
+    "maxAngularAcceleration" | "maxAngularSpeed" | "angularGain"
+  >,
+): { timeS: number; turnSign: -1 | 0 | 1 } {
+  const aPos = Math.min(
+    profile.maxAngularAcceleration,
+    envelope.angularPositive,
+  );
+  const aNeg = Math.min(
+    profile.maxAngularAcceleration,
+    envelope.angularNegative,
+  );
+  const wMax = profile.maxAngularSpeed;
+  if (aPos <= 1e-6 || aNeg <= 1e-6 || wMax <= 1e-6) {
+    return { timeS: Infinity, turnSign: 0 };
+  }
+  const sStop =
+    omega >= 0 ? (0.5 * omega * omega) / aNeg : -(0.5 * omega * omega) / aPos;
+  const k0 = Math.round((sStop - dHeading) / (2 * Math.PI));
+  let bestD = dHeading;
+  let tBase = oneWayTurnTime(dHeading, omega, aPos, aNeg, wMax);
+  for (const k of [k0 - 1, k0, k0 + 1]) {
+    if (k === 0) continue;
+    const dCand = dHeading + k * 2 * Math.PI;
+    const tCand = oneWayTurnTime(dCand, omega, aPos, aNeg, wMax);
+    if (tCand < tBase) {
+      tBase = tCand;
+      bestD = dCand;
+    }
+  }
+  // Smoothly ramps settling margin from 0 at (0, 0) so estimateTurnTime never jumps.
+  const settle =
+    (1 / Math.max(1, profile.angularGain)) * Math.min(1, tBase / 0.5);
+  // Only commit to a wrapped turn direction when it stays within half a turn of the
+  // mandatory spin-braking endpoint, guaranteeing total rotation <= spinBrake + 180°.
+  const remAfterSpinBrake = bestD - sStop;
+  const useBest = Math.abs(remAfterSpinBrake) <= Math.PI;
+  const chosen = useBest ? bestD : dHeading;
+  const netDelta = chosen - sStop;
+  const turnSign: -1 | 0 | 1 =
+    Math.abs(dHeading) <= Math.PI * 0.45 &&
+    Math.abs(dHeading - sStop) <= Math.PI * 0.55
+      ? 0
+      : netDelta >= 0
+        ? 1
+        : -1;
+  return { timeS: tBase + settle, turnSign };
+}
+
+/** Smooth, C⁰-continuous minimum rotation time to turn by `dHeading` rad,
+ * starting from angular velocity `omega` rad/s. Continuous at zero error,
+ * across the braking switching curve, and across ±π. */
 export function estimateTurnTime(
   dHeading: number,
   omega: number,
@@ -130,69 +234,50 @@ export function estimateTurnTime(
     "maxAngularAcceleration" | "maxAngularSpeed" | "angularGain"
   >,
 ): number {
-  const theta = Math.abs(dHeading);
-  if (theta < 1e-4) return 0;
-  const dir = dHeading >= 0 ? 1 : -1;
-  const aAcc = Math.min(
-    profile.maxAngularAcceleration,
-    dir > 0 ? envelope.angularPositive : envelope.angularNegative,
-  );
-  const aDec = Math.min(
-    profile.maxAngularAcceleration,
-    dir > 0 ? envelope.angularNegative : envelope.angularPositive,
-  );
-  const wMax = profile.maxAngularSpeed;
-  if (aAcc <= 1e-6 || aDec <= 1e-6 || wMax <= 1e-6) return Infinity;
-  const settle = 1 / Math.max(1, profile.angularGain);
-  let w0 = omega * dir;
-  let extraT = 0;
-  let rem = theta;
-  if (w0 < 0) {
-    extraT = -w0 / aAcc;
-    rem += (0.5 * w0 * w0) / aAcc;
-    w0 = 0;
+  return chooseTurnPlan(dHeading, omega, envelope, profile).timeS;
+}
+
+export type FlipPhase = "idle" | "flipping" | "done";
+
+export interface FlipMemory {
+  readonly phase: FlipPhase;
+  /** Committed turn direction (+1 or -1) while turning through the far hemisphere
+   * so heading capture never reverses across ±π mid-turn; 0 once within 81° of target. */
+  readonly turnSign: -1 | 0 | 1;
+}
+
+export const IDLE_FLIP_MEMORY: FlipMemory = { phase: "idle", turnSign: 0 };
+
+function normalizeFlipMemory(prev: boolean | FlipMemory): FlipMemory {
+  if (typeof prev === "boolean") {
+    return prev ? { phase: "flipping", turnSign: 0 } : IDLE_FLIP_MEMORY;
   }
-  const stopDist = (0.5 * w0 * w0) / aDec;
-  if (stopDist > rem) {
-    return (
-      extraT +
-      w0 / aDec +
-      2 * Math.sqrt((stopDist - rem) / Math.min(aAcc, aDec)) +
-      settle
-    );
-  }
-  const wp = Math.sqrt((2 * rem + (w0 * w0) / aAcc) / (1 / aAcc + 1 / aDec));
-  let t: number;
-  if (wp <= wMax) {
-    t = (wp - w0) / aAcc + wp / aDec;
-  } else {
-    const ramp =
-      (wMax * wMax - w0 * w0) / (2 * aAcc) + (wMax * wMax) / (2 * aDec);
-    t = (wMax - w0) / aAcc + (rem - ramp) / wMax + wMax / aDec;
-  }
-  return extraT + t + settle;
+  return prev;
 }
 
 export interface FlipDecision {
   flip: boolean;
   targetHeading?: number;
+  turnSign?: -1 | 0 | 1;
   stayS: number;
   flipS: number;
 }
 
 /** Decide whether swinging the ship so its main drives point against velocity
  * stops it clearly sooner than braking at the current heading.
- * Uses hysteresis (`prevFlip`) so the decision never flickers, yields to pilot
- * manual steering, and never flips at low speed. */
+ * Uses commit/latch semantics (`prevFlip`) so once a flip begins it stays
+ * committed until the ship finishes turning and burning, the pilot steers, or
+ * the engines fail — never flickering or starting a second flip. */
 export function decideFlipBurn(
   motion: { vx: number; vy: number; heading: number; omega: number },
   baseEnv: FlightEnvelope,
   highEnv: FlightEnvelope,
   profile: FlightProfile,
-  prevFlip: boolean,
+  prevFlip: boolean | FlipMemory,
   pilotSteering: boolean,
   ordinaryLimit: number = SHIP_FLIGHT_SPEED.forward,
 ): FlipDecision {
+  const memory = normalizeFlipMemory(prevFlip);
   const speed = Math.hypot(motion.vx, motion.vy);
   const threshold = ordinaryLimit * 1.05;
   const c = Math.cos(motion.heading),
@@ -213,10 +298,16 @@ export function decideFlipBurn(
   );
   const stayS = Math.max(tY, tX);
 
-  if (pilotSteering) return { flip: false, stayS, flipS: Infinity };
-  const minSpeed = prevFlip
-    ? SPACE_BRAKE.flipReleaseSpeedMs
-    : SPACE_BRAKE.flipMinSpeedMs;
+  if (pilotSteering || memory.phase === "done")
+    return { flip: false, stayS, flipS: Infinity };
+  const minSpeed =
+    memory.phase === "flipping"
+      ? baseEnv.reverse > 1e-6
+        ? SPACE_BRAKE.flipReleaseSpeedMs
+        : Number.isFinite(stayS)
+          ? 0.5
+          : 0.05
+      : SPACE_BRAKE.flipMinSpeedMs;
   if (speed < minSpeed) return { flip: false, stayS, flipS: Infinity };
   if (
     baseEnv.forward <= 1e-6 ||
@@ -229,27 +320,62 @@ export function decideFlipBurn(
     Math.atan2(-motion.vx, motion.vy) + Math.PI,
   );
   const dH = shortestAngle(motion.heading, targetHeading);
-  const tTurn = estimateTurnTime(dH, motion.omega, baseEnv, profile);
-  if (!Number.isFinite(tTurn)) return { flip: false, stayS, flipS: Infinity };
+  const plan = chooseTurnPlan(dH, motion.omega, baseEnv, profile);
+  if (!Number.isFinite(plan.timeS))
+    return { flip: false, stayS, flipS: Infinity };
 
   // Conservative credit for braking already delivered by retros/side jets while turning.
   const aDuring =
     0.5 * Math.min(highEnv.reverse, Math.min(highEnv.left, highEnv.right));
-  const vAfter = Math.max(0, speed - aDuring * tTurn);
-  const flipS = tTurn + vAfter / baseEnv.forward;
+  const vAfter = Math.max(0, speed - aDuring * plan.timeS);
+  const flipS = plan.timeS + vAfter / baseEnv.forward;
 
-  if (!Number.isFinite(stayS))
-    return { flip: true, targetHeading, stayS, flipS };
-  if (prevFlip) {
-    return flipS <= stayS * (1 + SPACE_BRAKE.flipHoldShare)
-      ? { flip: true, targetHeading, stayS, flipS }
-      : { flip: false, stayS, flipS };
+  // Once committed to a flip, stay committed until speed drops below flipReleaseSpeedMs,
+  // the pilot steers, or the main/attitude engines fail. Never flicker or abort mid-turn.
+  if (memory.phase === "flipping") {
+    const aPos = Math.min(
+      profile.maxAngularAcceleration,
+      baseEnv.angularPositive,
+    );
+    const aNeg = Math.min(
+      profile.maxAngularAcceleration,
+      baseEnv.angularNegative,
+    );
+    const sStop =
+      motion.omega >= 0
+        ? (0.5 * motion.omega * motion.omega) / Math.max(1e-6, aNeg)
+        : -(0.5 * motion.omega * motion.omega) / Math.max(1e-6, aPos);
+    const s = memory.turnSign;
+    const aheadInSign =
+      s !== 0 && dH * s > 0 && sStop * s <= dH * s + Math.PI * 0.4;
+    const nextSign: -1 | 0 | 1 = aheadInSign ? 0 : s;
+    return {
+      flip: true,
+      targetHeading,
+      turnSign: nextSign,
+      stayS,
+      flipS,
+    };
   }
+  if (!Number.isFinite(stayS))
+    return {
+      flip: true,
+      targetHeading,
+      turnSign: plan.turnSign,
+      stayS,
+      flipS,
+    };
   const clearlyFaster =
     stayS - flipS > SPACE_BRAKE.flipGainSeconds &&
     flipS < stayS * (1 - SPACE_BRAKE.flipGainShare);
   return clearlyFaster
-    ? { flip: true, targetHeading, stayS, flipS }
+    ? {
+        flip: true,
+        targetHeading,
+        turnSign: plan.turnSign,
+        stayS,
+        flipS,
+      }
     : { flip: false, stayS, flipS };
 }
 
@@ -263,6 +389,8 @@ export interface SpaceBrakeResult {
   allBoosted: boolean;
   /** True when emergency stop is actively swinging the ship to burn main drives. */
   flipping: boolean;
+  /** Latched flip state to pass into the next tick while Space remains held. */
+  flipMemory: FlipMemory;
 }
 
 /** Shared pure IFCS brake/emergency-stop rule used by both world authority and
@@ -280,8 +408,8 @@ export function applySpaceBrake(
     emergency: boolean;
     /** Pilot is holding Shift+Space (even if at rest or locked/unpowered -> falls back to plain brake). */
     emergencyRequested?: boolean;
-    /** Previous tick's flip-and-burn state for hysteresis. */
-    prevFlip: boolean;
+    /** Previous tick's flip-and-burn memory for commit/latch semantics. */
+    prevFlip: boolean | FlipMemory;
   },
 ): SpaceBrakeResult {
   const envelope = control.envelope;
@@ -293,11 +421,13 @@ export function applySpaceBrake(
       engines: new Set(),
       allBoosted: false,
       flipping: false,
+      flipMemory: IDLE_FLIP_MEMORY,
     };
   }
 
+  const prevMemory = normalizeFlipMemory(options.prevFlip);
   const speed = Math.hypot(motion.vx, motion.vy);
-  const atRest = speed === 0 && motion.omega === 0;
+  const hasLinearMotion = speed > 1e-6;
   const pilotTurn = clamp(control.intent.turn, -1, 1);
   const pilotSteering = pilotTurn !== 0;
 
@@ -309,7 +439,7 @@ export function applySpaceBrake(
   };
 
   // Cruise drop-out boost still applies above ordinary speed so Space is never slower than letting go.
-  const brakes = atRest ? [] : cruiseBrakes(motion, ordinaryLimit);
+  const brakes = hasLinearMotion ? cruiseBrakes(motion, ordinaryLimit) : [];
   const withCruiseBrake = brakes.length
     ? overdrive(baseControl, "brake", control.mass.massKg, brakes)
     : baseControl;
@@ -318,7 +448,10 @@ export function applySpaceBrake(
   const working = control.actuators.filter(
     (a) => a.availability > 0 && a.maxThrustN > 0,
   );
-  const canEmergencyBurn = options.emergency && !atRest && working.length > 0;
+  // Only ignite the emergency burner when there is actual linear motion to stop:
+  // holding Shift+Space with A/D at 0 m/s never burns the afterburner just to spin.
+  const canEmergencyBurn =
+    options.emergency && hasLinearMotion && working.length > 0;
 
   if (canEmergencyBurn) {
     const k = SPACE_BRAKE.emergencyThrust;
@@ -348,10 +481,75 @@ export function applySpaceBrake(
       boostedBaseEnv,
       boostedHighEnv,
       flipProfile,
-      options.prevFlip,
+      prevMemory,
       pilotSteering,
       ordinaryLimit,
     );
+    const nextMemory: FlipMemory = decision.flip
+      ? {
+          phase: "flipping",
+          turnSign: decision.turnSign ?? 0,
+        }
+      : prevMemory.phase === "idle"
+        ? IDLE_FLIP_MEMORY
+        : { phase: "done", turnSign: 0 };
+
+    // While turning through the far hemisphere with a committed turnSign, keep the
+    // commanded heading strictly in the chosen direction so shortest-angle wrapping
+    // across ±π can never reverse the spin mid-flip.
+    let commandHeading = decision.targetHeading;
+    let effectiveHighEnv = boostedHighEnv;
+    if (decision.flip && commandHeading !== undefined) {
+      const dH = shortestAngle(motion.heading, commandHeading);
+      // Taper forward main-drive thrust when severely off-axis from -v so strong
+      // main drives cannot push the velocity vector sideways into a chase spiral
+      // while turning; all retro, side, and turning jets keep full 1.8x authority.
+      if (Math.abs(dH) > 0.35) {
+        const align = Math.max(0, Math.cos(dH));
+        effectiveHighEnv = {
+          ...effectiveHighEnv,
+          forward: effectiveHighEnv.forward * align * align,
+        };
+      }
+      // On a ship with zero retro thrust, pace axial main-drive braking to match
+      // lateral braking once near alignment so localVy and localVx hit 0 together
+      // instead of leaving an unbrakeable positive-forward residual under spin.
+      if (boostedBaseEnv.reverse <= 1e-6) {
+        const ch = Math.cos(motion.heading),
+          sh = Math.sin(motion.heading);
+        const vFwd = motion.vy * ch - motion.vx * sh;
+        const vRight = motion.vx * ch + motion.vy * sh;
+        const sideA = vRight >= 0 ? boostedHighEnv.left : boostedHighEnv.right;
+        if (vFwd < 0 && Math.abs(vRight) > 0.01 && sideA > 1e-6) {
+          const pace = (sideA * Math.abs(vFwd)) / Math.abs(vRight);
+          if (pace < effectiveHighEnv.forward) {
+            effectiveHighEnv = { ...effectiveHighEnv, forward: pace };
+          }
+        }
+      }
+      if (nextMemory.turnSign) {
+        const s = nextMemory.turnSign;
+        const aPos = Math.min(
+          flipProfile.maxAngularAcceleration,
+          boostedBaseEnv.angularPositive,
+        );
+        const aNeg = Math.min(
+          flipProfile.maxAngularAcceleration,
+          boostedBaseEnv.angularNegative,
+        );
+        const sStop =
+          motion.omega >= 0
+            ? (0.5 * motion.omega * motion.omega) / Math.max(1e-6, aNeg)
+            : -(0.5 * motion.omega * motion.omega) / Math.max(1e-6, aPos);
+        const needsWrapGuide =
+          dH * s <= 0 || sStop * s > dH * s + Math.PI * 0.4;
+        if (needsWrapGuide) {
+          commandHeading = wrapFlightHeading(
+            motion.heading + s * Math.PI * 0.95,
+          );
+        }
+      }
+    }
 
     const turnRate = steerableTurnRate(
       {
@@ -364,7 +562,7 @@ export function applySpaceBrake(
       ? {
           vx: 0,
           vy: 0,
-          heading: decision.targetHeading,
+          heading: commandHeading,
           brake: true,
         }
       : {
@@ -378,7 +576,7 @@ export function applySpaceBrake(
       control: {
         ...withCruiseBrake,
         actuators: boostedActuators,
-        envelope: boostedHighEnv,
+        envelope: effectiveHighEnv,
         profile: decision.flip
           ? flipProfile
           : {
@@ -393,10 +591,11 @@ export function applySpaceBrake(
       engines: new Set(working.map((a) => a.id)),
       allBoosted: true,
       flipping: decision.flip,
+      flipMemory: nextMemory,
     };
   }
 
-  // Plain Space brake (or emergency fallback when overheated, unpowered, dry, or already at rest).
+  // Plain Space brake (or emergency fallback when overheated, unpowered, dry, or at 0 m/s).
   const plainScale = SPACE_BRAKE.thrust;
   const plainEnv = scaleAllEnvelope(highEnv, plainScale);
   const plainActuators = scaleAllActuators(
@@ -410,10 +609,14 @@ export function applySpaceBrake(
     angularVelocity: pilotSteering ? pilotTurn * turnRate : 0,
     brake: true,
   };
-  // At rest while still holding Shift+Space (and burner is still available), keep showing EMERGENCY STOP
+  const nextMemory: FlipMemory =
+    prevMemory.phase === "idle"
+      ? IDLE_FLIP_MEMORY
+      : { phase: "done", turnSign: 0 };
+  // At 0 m/s while still holding Shift+Space (and burner is still available), keep showing EMERGENCY STOP
   // on the helm bar, but burn no fuel/heat (mode = ""). When overheated/unpowered, show plain BRAKE.
   const shownMode: BrakeMode =
-    options.emergency && atRest ? "emergency" : "brake";
+    options.emergency && !hasLinearMotion ? "emergency" : "brake";
   return {
     control: {
       ...withCruiseBrake,
@@ -426,6 +629,7 @@ export function applySpaceBrake(
     engines: new Set(),
     allBoosted: false,
     flipping: false,
+    flipMemory: nextMemory,
   };
 }
 

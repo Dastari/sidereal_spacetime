@@ -20,7 +20,10 @@ import {
   applySpaceBrake,
   brakeStopDistanceM,
   decideFlipBurn,
+  estimateTurnTime,
+  IDLE_FLIP_MEMORY,
   SPACE_BRAKE,
+  type FlipMemory,
 } from "./space-brake";
 import {
   atDraftHelm,
@@ -38,13 +41,30 @@ function simulateStop(
   vx0: number,
   vy0: number,
   mode: "letgo" | "space" | "emergency",
-  options: { withHeat?: boolean; turn?: number; maxSteps?: number } = {},
+  options: {
+    withHeat?: boolean;
+    turn?: number;
+    maxSteps?: number;
+    heading0?: number;
+    omega0?: number;
+  } = {},
 ) {
   const maxSteps = options.maxSteps ?? 12_000;
-  let motion = { x: 0, y: 0, vx: vx0, vy: vy0, heading: 0, omega: 0 };
-  let prevFlip = false;
+  let motion = {
+    x: 0,
+    y: 0,
+    vx: vx0,
+    vy: vy0,
+    heading: options.heading0 ?? 0,
+    omega: options.omega0 ?? 0,
+  };
+  let flipMemory: FlipMemory = IDLE_FLIP_MEMORY;
+  let prevFlipping = false;
   let flipped = false;
+  let flipStarts = 0;
+  let flipEnds = 0;
   let flipChanges = 0;
+  let totalRotationRad = 0;
   let heat = { heat: 0, locked: false };
   let steps = 0;
   for (; steps < maxSteps; steps++) {
@@ -81,11 +101,16 @@ function simulateStop(
           brake: true,
           emergency,
           emergencyRequested: mode === "emergency",
-          prevFlip,
+          prevFlip: flipMemory,
         },
       );
-      if (stopped.flipping !== prevFlip) flipChanges++;
-      prevFlip = stopped.flipping;
+      if (stopped.flipping !== prevFlipping) {
+        flipChanges++;
+        if (stopped.flipping) flipStarts++;
+        else flipEnds++;
+      }
+      prevFlipping = stopped.flipping;
+      flipMemory = stopped.flipMemory;
       if (stopped.flipping) flipped = true;
       activeControl = stopped.control;
       driveMode = stopped.mode;
@@ -106,9 +131,15 @@ function simulateStop(
       activeControl.profile,
       activeControl.envelope,
     );
+    const dHeading = Math.atan2(
+      Math.sin(flight.motion.heading - motion.heading),
+      Math.cos(flight.motion.heading - motion.heading),
+    );
+    totalRotationRad += Math.abs(dHeading);
     const nextSpeed = Math.hypot(flight.motion.vx, flight.motion.vy);
     const stopLin =
-      nextSpeed < speed && nextSpeed <= SYSTEM_CONTROL_REST.metresPerSecond;
+      (speed === 0 && nextSpeed <= 1e-12) ||
+      (nextSpeed < speed && nextSpeed <= SYSTEM_CONTROL_REST.metresPerSecond);
     const stopAng =
       !options.turn &&
       desired.heading === undefined &&
@@ -133,7 +164,10 @@ function simulateStop(
     finalSpeed: Math.hypot(motion.vx, motion.vy),
     finalOmega: motion.omega,
     flipped,
+    flipStarts,
+    flipEnds,
     flipChanges,
+    totalRotationDeg: (totalRotationRad * 180) / Math.PI,
     heat,
     motion,
   };
@@ -458,4 +492,234 @@ describe("space brake and emergency stop", () => {
     );
     expect(Math.hypot(state.frame.motion.vx, state.frame.motion.vy)).toBe(0);
   });
+
+  it("never ignites afterburner at 0 m/s when pilot holds Shift+Space with A/D", () => {
+    let s = { x: 0, y: 0, vx: 0, vy: 0, heading: 0, omega: 0 };
+    let flipMemory: FlipMemory = IDLE_FLIP_MEMORY;
+    for (let i = 0; i < 60; i++) {
+      const stopped = applySpaceBrake(
+        {
+          bodyId: "wren",
+          enabled: true,
+          intent: { throttle: 0, turn: 1 },
+          mass: wren.mass,
+          actuators: wren.actuators,
+          envelope: wren.envelope,
+          profile: PREFAB_FLIGHT_PROFILE,
+          maxForwardSpeed: 30,
+          maxReverseSpeed: 12,
+        },
+        s,
+        30,
+        {
+          brake: true,
+          emergency: true,
+          emergencyRequested: true,
+          prevFlip: flipMemory,
+        },
+      );
+      expect(stopped.mode).toBe("");
+      expect(stopped.allBoosted).toBe(false);
+      expect(stopped.engines.size).toBe(0);
+      expect(stopped.flipping).toBe(false);
+      flipMemory = stopped.flipMemory;
+      const r = solveFlight(
+        s,
+        stopped.control.desired!,
+        wren.mass,
+        stopped.control.actuators,
+        true,
+        stopped.control.profile,
+        stopped.control.envelope,
+      );
+      s = r.motion;
+      expect(Math.hypot(s.vx, s.vy)).toBeLessThan(1e-9);
+    }
+    expect(s.omega).toBeGreaterThan(0.1);
+  });
+
+  it("keeps estimateTurnTime continuous across 0, switching curve, and ±π", () => {
+    const env = albatross.envelope;
+    const prof = PREFAB_FLIGHT_PROFILE;
+    const step = 0.0005;
+    // Analytic Hölder modulus of a double-integrator minimum time + settle ramp.
+    const aMin = Math.min(env.angularPositive, env.angularNegative);
+    const maxStepJump =
+      (1 + 2 / Math.max(1, prof.angularGain)) * 2 * Math.sqrt(step / aMin) +
+      0.02;
+    for (const omega of [-1.2, -0.5, 0, 0.5, 1.2]) {
+      let prev: number | undefined;
+      for (let i = -6283; i <= 6283; i++) {
+        const dH = i * step;
+        const t = estimateTurnTime(dH, omega, env, prof);
+        expect(Number.isFinite(t) && t >= 0).toBe(true);
+        if (prev !== undefined) {
+          expect(Math.abs(t - prev)).toBeLessThan(maxStepJump);
+        }
+        prev = t;
+      }
+      // Continuity across ±π seam
+      const tPos = estimateTurnTime(Math.PI - step / 2, omega, env, prof);
+      const tNeg = estimateTurnTime(-Math.PI + step / 2, omega, env, prof);
+      expect(Math.abs(tPos - tNeg)).toBeLessThan(maxStepJump);
+    }
+    expect(estimateTurnTime(0, 0, env, prof)).toBe(0);
+  });
+
+  it("handles review edge cases (Albatross 172.2 m/s & Bastion 141 m/s) in at most one smooth turn", () => {
+    const albSp = simulateStop(
+      albatross.mass,
+      albatross.actuators,
+      albatross.envelope,
+      0,
+      172.2,
+      "space",
+      { heading0: 1.13, omega0: 1.08 },
+    );
+    const albEm = simulateStop(
+      albatross.mass,
+      albatross.actuators,
+      albatross.envelope,
+      0,
+      172.2,
+      "emergency",
+      { heading0: 1.13, omega0: 1.08 },
+    );
+    const albSpinBrakeDeg =
+      ((0.5 * 1.08 * 1.08) /
+        (Math.min(
+          albatross.envelope.angularPositive,
+          albatross.envelope.angularNegative,
+        ) *
+          SPACE_BRAKE.emergencyThrust)) *
+      (180 / Math.PI);
+    expect(albEm.flipStarts).toBeLessThanOrEqual(1);
+    expect(albEm.flipEnds).toBeLessThanOrEqual(1);
+    expect(albEm.totalRotationDeg).toBeLessThan(albSpinBrakeDeg + 205);
+    expect(albEm.finalSpeed).toBe(0);
+    expect(albEm.seconds).toBeLessThanOrEqual(albSp.seconds);
+
+    const basSp = simulateStop(
+      bastion.mass,
+      bastion.actuators,
+      bastion.envelope,
+      0,
+      141,
+      "space",
+      { heading0: -0.39, omega0: -1.12 },
+    );
+    const basEm = simulateStop(
+      bastion.mass,
+      bastion.actuators,
+      bastion.envelope,
+      0,
+      141,
+      "emergency",
+      { heading0: -0.39, omega0: -1.12 },
+    );
+    const basSpinBrakeDeg =
+      ((0.5 * 1.12 * 1.12) /
+        (Math.min(
+          bastion.envelope.angularPositive,
+          bastion.envelope.angularNegative,
+        ) *
+          SPACE_BRAKE.emergencyThrust)) *
+      (180 / Math.PI);
+    expect(basEm.flipStarts).toBeLessThanOrEqual(1);
+    expect(basEm.flipEnds).toBeLessThanOrEqual(1);
+    expect(basEm.totalRotationDeg).toBeLessThan(basSpinBrakeDeg + 205);
+    expect(basEm.finalSpeed).toBe(0);
+    expect(basEm.seconds).toBeLessThanOrEqual(basSp.seconds);
+  });
+
+  it("sweep over speed, heading, and spin across five plans: <=1 flip, bounded turn, rest 0, <= Space", () => {
+    const plans = [
+      ["Wren (S)", wren, false],
+      ["Bastion (L)", bastion, false],
+      ["Albatross (XL-drive)", albatross, false],
+      ["Wren (no retro)", noRetro, true],
+      ["Bastion (broken drive)", broken, false],
+    ] as const;
+    const speeds = [20, 35, 90, 141, 172.2, 200];
+    const headings = [-0.39, 0, 1.13, Math.PI / 2, 2.4, Math.PI];
+    const omegas = [-1.12, 0, 1.08];
+    const rows: string[] = [];
+
+    for (const [name, ship, lacksRetro] of plans) {
+      let cases = 0;
+      let flippedCount = 0;
+      let maxStarts = 0;
+      let maxEnds = 0;
+      let maxRotZeroSpinDeg = 0;
+      let maxExcessRotDeg = 0;
+      let maxFinalSpeed = 0;
+      let worstVsSpaceS = -Infinity;
+      const aAngBoosted =
+        Math.min(ship.envelope.angularPositive, ship.envelope.angularNegative) *
+        SPACE_BRAKE.emergencyThrust;
+      for (const speed of speeds) {
+        for (const heading0 of headings) {
+          for (const omega0 of omegas) {
+            cases++;
+            const em = simulateStop(
+              ship.mass,
+              ship.actuators,
+              ship.envelope,
+              0,
+              speed,
+              "emergency",
+              { heading0, omega0 },
+            );
+            const sp = simulateStop(
+              ship.mass,
+              ship.actuators,
+              ship.envelope,
+              0,
+              speed,
+              "space",
+              { heading0, omega0 },
+            );
+            if (em.flipped) flippedCount++;
+            maxStarts = Math.max(maxStarts, em.flipStarts);
+            maxEnds = Math.max(maxEnds, em.flipEnds);
+            const spinBrakeDeg =
+              ((0.5 * omega0 * omega0) / Math.max(0.05, aAngBoosted)) *
+              (180 / Math.PI);
+            const excessRotDeg = Math.max(
+              0,
+              em.totalRotationDeg - spinBrakeDeg,
+            );
+            if (omega0 === 0)
+              maxRotZeroSpinDeg = Math.max(
+                maxRotZeroSpinDeg,
+                em.totalRotationDeg,
+              );
+            maxExcessRotDeg = Math.max(maxExcessRotDeg, excessRotDeg);
+            maxFinalSpeed = Math.max(maxFinalSpeed, em.finalSpeed);
+
+            const tag = `${name} v=${speed} h=${heading0.toFixed(2)} w=${omega0}`;
+            expect(em.flipStarts, `${tag} flipStarts`).toBeLessThanOrEqual(1);
+            expect(em.flipEnds, `${tag} flipEnds`).toBeLessThanOrEqual(1);
+            expect(em.finalSpeed, `${tag} finalSpeed`).toBe(0);
+            // At most half a turn (180°) + settling beyond mandatory initial spin braking.
+            expect(
+              excessRotDeg,
+              `${tag} rotBeyondSpinBrake`,
+            ).toBeLessThanOrEqual(205);
+            if (!lacksRetro || sp.finalSpeed === 0) {
+              const delta = em.seconds - sp.seconds;
+              worstVsSpaceS = Math.max(worstVsSpaceS, delta);
+              expect(em.seconds, `${tag} <= Space`).toBeLessThanOrEqual(
+                sp.seconds + 1e-9,
+              );
+            }
+          }
+        }
+      }
+      rows.push(
+        `${name}: cases=${cases}, flips=${flippedCount}, maxStarts=${maxStarts}, maxEnds=${maxEnds}, maxRot(w=0)=${maxRotZeroSpinDeg.toFixed(1)}°, maxRotAboveSpinBrake=${maxExcessRotDeg.toFixed(1)}°, maxFinalV=${maxFinalSpeed}, worstEmMinusSpace=${worstVsSpaceS === -Infinity ? "n/a" : worstVsSpaceS.toFixed(2) + "s"}`,
+      );
+    }
+    console.log("SWEEP SUMMARY:\n" + rows.join("\n"));
+  }, 120_000);
 });

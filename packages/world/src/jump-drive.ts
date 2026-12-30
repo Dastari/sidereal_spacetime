@@ -1,4 +1,5 @@
 import { mayAboard } from "./ship-crew-access";
+import { releasePilotControls } from "./input-release";
 import { arrivalDuration } from "./arrival-ready";
 import { advanceArrival, endArrival } from "./arrival-flight";
 import { QUANTUM } from "@sidereal/content/ship-fuel";
@@ -300,7 +301,7 @@ function pilotAtHelm(ctx: Context, pilotCharacterId: string, shipId: string) {
     return actor.owner;
 }
 
-function clearPilotAndShipInputs(
+export function clearPilotAndShipInputs(
   ctx: Context,
   pilotCharacterId: string,
   shipId: string,
@@ -311,23 +312,9 @@ function clearPilotAndShipInputs(
   if (occupantId) actorIds.add(occupantId);
 
   for (const characterId of actorIds) {
-    const command = ctx.db.input.characterId.find(characterId);
     // Whoever stood up and walks about in the ship on the way keeps walking.
     const seated = characterId === occupantId;
-    if (
-      command &&
-      (command.throttle !== 0 ||
-        command.turn !== 0 ||
-        (seated && (command.dx !== 0 || command.dy !== 0 || command.sprint)))
-    ) {
-      ctx.db.input.characterId.update({
-        ...command,
-        throttle: 0,
-        turn: 0,
-        brake: false,
-        ...(seated && { dx: 0, dy: 0, sprint: false }),
-      });
-    }
+    releasePilotControls(ctx.db, characterId, seated);
     if (!seated) continue;
     clearAim(ctx, characterId);
   }

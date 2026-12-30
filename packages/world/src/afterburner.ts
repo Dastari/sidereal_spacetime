@@ -6,7 +6,12 @@ import {
   stepEngineHeat,
   type OverdriveMode,
 } from "@sidereal/sim/afterburner";
-import { applySpaceBrake, type BrakeMode } from "@sidereal/sim/space-brake";
+import {
+  applySpaceBrake,
+  IDLE_FLIP_MEMORY,
+  type BrakeMode,
+  type FlipMemory,
+} from "@sidereal/sim/space-brake";
 import type {
   SystemFlightControl,
   SystemSpaceStep,
@@ -42,9 +47,10 @@ export type Overdriven = {
   engines: ReadonlySet<string>;
 };
 
-/** Per-ship transient flip-and-burn hysteresis state. Only populated while a ship
- * is actively performing an emergency flip-and-burn; zero cost for all other ships. */
-const FLIP_STATE = new Map<string, boolean>();
+/** Per-ship transient flip-and-burn commit state. Only populated while a ship
+ * has committed to or completed a flip during the current Space-brake hold;
+ * zero cost for all other ships. */
+const FLIP_STATE = new Map<string, FlipMemory>();
 export function clearSpaceBrakeFlip(shipId?: string) {
   if (shipId === undefined) FLIP_STATE.clear();
   else FLIP_STATE.delete(shipId);
@@ -77,7 +83,10 @@ export function applyOverdrive(
       !vented &&
       hooks.supplied(control.bodyId)
     );
-    const prevFlip = FLIP_STATE.size > 0 && !!FLIP_STATE.get(control.bodyId);
+    const prevFlip =
+      FLIP_STATE.size > 0
+        ? (FLIP_STATE.get(control.bodyId) ?? IDLE_FLIP_MEMORY)
+        : IDLE_FLIP_MEMORY;
     const stopped = applySpaceBrake(
       baseControl,
       { ...motion, omega: motion.omega ?? 0 },
@@ -89,7 +98,8 @@ export function applyOverdrive(
         prevFlip,
       },
     );
-    if (stopped.flipping) FLIP_STATE.set(control.bodyId, true);
+    if (stopped.flipMemory.phase !== "idle")
+      FLIP_STATE.set(control.bodyId, stopped.flipMemory);
     else if (FLIP_STATE.size > 0) FLIP_STATE.delete(control.bodyId);
     return {
       control: stopped.control,
