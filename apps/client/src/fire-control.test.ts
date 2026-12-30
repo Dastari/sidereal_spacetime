@@ -334,4 +334,15 @@ test("groupReadouts computes right times with clock offset, no ring when ready, 
       toLocalMs,
     ),
   ).toEqual({ startedAt: now - 2000, readyAt: now + 10_000 });
+
+  // 7. Sentinel future nextFireMicros (e.g. Overcharge lockout 1n << 60n) never renders a bogus countdown.
+  const lockedGroups = groupReadouts(
+    base.groups,
+    mounts,
+    {},
+    [],
+    [row(gunA.mount, { cooldownMs: 1200, nextFireMicros: 1n << 60n })],
+    { now, toLocalMs },
+  );
+  expect(lockedGroups[0].timer).toBeUndefined();
 });

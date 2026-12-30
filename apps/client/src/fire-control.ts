@@ -103,6 +103,8 @@ export interface SpareRoundsInfo {
 
 const formatCount = (n: number) =>
   n >= 10_000 ? Math.floor(n / 1000) + "k" : String(Math.max(0, n));
+/** Ignore sentinel future timestamps (e.g. Overcharge lockout `1n << 60n`). */
+const MAX_WAIT_MS = 3_600_000;
 
 /** Enriches fire groups 1-6 with server-authoritative ammo/tubes/capacitor badges,
  * anti-flicker ring timers (time until NEXT weapon fires), and full tooltip breakdowns. */
@@ -282,15 +284,18 @@ export function groupReadouts(
       }
       if (!mountTimer && row.nextFireMicros > 0n) {
         const readyAt = toLocalMs(row.nextFireMicros);
-        const spanMs =
-          row.lastFiredMicros > 0n && row.nextFireMicros > row.lastFiredMicros
-            ? Math.max(
-                row.cooldownMs,
-                Number(row.nextFireMicros - row.lastFiredMicros) / 1000,
-              )
-            : row.cooldownMs;
-        if (spanMs >= RING_TIMER_MIN_MS) {
-          mountTimer = { startedAt: readyAt - spanMs, readyAt };
+        const remainingMs = readyAt - now;
+        if (remainingMs <= MAX_WAIT_MS) {
+          const spanMs =
+            row.lastFiredMicros > 0n && row.nextFireMicros > row.lastFiredMicros
+              ? Math.max(
+                  row.cooldownMs,
+                  Number(row.nextFireMicros - row.lastFiredMicros) / 1000,
+                )
+              : row.cooldownMs;
+          if (spanMs >= RING_TIMER_MIN_MS && spanMs <= MAX_WAIT_MS) {
+            mountTimer = { startedAt: readyAt - spanMs, readyAt };
+          }
         }
       }
       if (mountTimer && mountTimer.readyAt > now) {
