@@ -540,6 +540,8 @@ const READINGS = "readings",
   ALARM = "alarm";
 /** Nobody reads a number faster than ten times a second. */
 const READABLE_MS = 100;
+/** Map distances and ETA update about once a second when nothing on the chart moved a pixel. */
+const CHART_WORDS_MS = 1000;
 export type GameUIState = {
   tactical?: Navigation;
   markerTarget?: { x: number; y: number; key?: string; vitals?: TargetVitals };
@@ -5652,7 +5654,7 @@ export function createGameUI(
         !graphicsExternalChanged
       ) {
         ui.because?.("distances on the map");
-        return ui.wake(READABLE_MS);
+        return ui.wake(CHART_WORDS_MS);
       }
       if (
         behindWindow &&

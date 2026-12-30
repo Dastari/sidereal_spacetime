@@ -118,6 +118,7 @@ import {
 } from "./pilot-power";
 import {
   createShipRoute,
+  createWaypointEta,
   routeLine,
   createAutopilot,
   createAutopilotNotice,
@@ -321,6 +322,7 @@ import {
   jumpDriveHud,
   jumpGateScene,
   jumpInProgress,
+  jumpTravelStatus,
   leavesSystem,
   setKeepsGuns,
 } from "./jump-gate";
@@ -800,6 +802,7 @@ export default function App({
   const [autopilot] = useState(createAutopilot);
   const [autopilotNotice] = useState(createAutopilotNotice);
   const [routeOf] = useState(createShipRoute);
+  const [etaOf] = useState(createWaypointEta);
   const [worldSound] = useState(() => createWorldSound());
   const [pingView] = useState(createSensorPingView);
   useEffect(
@@ -3842,6 +3845,25 @@ export default function App({
         )
       : undefined;
   const autopilotText = shipRoute ? routeLine(shipRoute) : autopilot.gaveUp;
+  const routeWaypoint =
+    routeScope && autopilot.waypoint?.scope === routeScope
+      ? autopilot.waypoint
+      : undefined;
+  const jumpStatus =
+    c && ship && !evaBody && !stationHere
+      ? jumpTravelStatus(c.db, ship.id)
+      : undefined;
+  const waypointEta = etaOf({
+    waypoint: routeWaypoint,
+    ship: evaShipPose,
+    shipRoute,
+    active: autopilot.active,
+    stage: autopilot.stage,
+    envelope,
+    transit,
+    jumpStatus,
+    onStation: !!stationHere,
+  });
   const layout = useMemo(
     () =>
       ownsCurrentShip || rights & SHIP_RIGHT.guns
@@ -4319,10 +4341,8 @@ export default function App({
             scope: routeScope,
             characterId: actor.id,
             systemId: sharedAdmission.systemId,
-            waypoint:
-              autopilot.waypoint?.scope === routeScope
-                ? autopilot.waypoint
-                : undefined,
+            waypoint: routeWaypoint,
+            eta: waypointEta,
             active: autopilot.active,
             stage: autopilot.stage,
             // A running autopilot can be stopped even while a reading is missing.
@@ -9596,6 +9616,7 @@ export default function App({
           medkitUsers,
           autopilot,
           routeOf,
+          etaOf,
           handsBusy,
           worldSound,
           worldSoundOptions: soundOptions,

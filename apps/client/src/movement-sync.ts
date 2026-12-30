@@ -16,7 +16,9 @@ import {
   type ShipOrder,
   type createAutopilot,
   type createShipRoute,
+  type createWaypointEta,
 } from "./autopilot";
+import { jumpTravelStatus } from "./jump-gate";
 import { activeCharacter } from "./character-roster";
 import { crewmatesFromViews } from "./crewmates";
 import { airlockNotice, logicButtonAction } from "./eva";
@@ -195,6 +197,7 @@ export interface MovementSyncContext {
   medkitUsers: ReadonlyMap<string, unknown>;
   autopilot: ReturnType<typeof createAutopilot>;
   routeOf: ReturnType<typeof createShipRoute>;
+  etaOf?: ReturnType<typeof createWaypointEta>;
   handsBusy: ReturnType<typeof createCrewWork>;
   worldSound: ReturnType<typeof createWorldSound>;
   worldSoundOptions: WorldSoundArgs | undefined;
@@ -1127,6 +1130,20 @@ export function createMovementSync(
                 ),
               }
             : nextUi.shipHud?.brake;
+        const nextEta =
+          nextUi.tactical?.waypoint && ctx.etaOf
+            ? ctx.etaOf({
+                waypoint: nextUi.tactical.waypoint,
+                ship: nextPose,
+                shipRoute,
+                active: ap.active,
+                stage: ap.stage,
+                envelope: ctx.envelope,
+                transit: ctx.transit,
+                jumpStatus: jumpTravelStatus(db, owned.id),
+                onStation: Boolean(ctx.stationHere),
+              })
+            : nextUi.tactical?.eta;
         nextUi = {
           ...nextUi,
           speed: nextSpeed,
@@ -1135,6 +1152,10 @@ export function createMovementSync(
           y: owned.y,
           autopilot: autopilotText,
           objectDetails: nextObjectDetails,
+          tactical:
+            nextUi.tactical && nextEta !== nextUi.tactical.eta
+              ? { ...nextUi.tactical, eta: nextEta }
+              : nextUi.tactical,
           shipHud: nextUi.shipHud
             ? {
                 ...nextUi.shipHud,
