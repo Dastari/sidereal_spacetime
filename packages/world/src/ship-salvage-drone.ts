@@ -360,7 +360,7 @@ function stepReleasedDroneIntakes(ctx: Context, left: number): number {
       pile.expiresMicros <= now ||
       pile.systemId !== pose.systemId
     ) {
-      releaseIntake(ctx, salvageId);
+      releaseIntake(ctx, salvageId, true);
       continue;
     }
     const result = advanceIntake(ctx, route, binding, pose);
@@ -371,7 +371,7 @@ function stepReleasedDroneIntakes(ctx: Context, left: number): number {
         route.notice || "Drone lost the path to the hold",
         now,
       );
-      releaseIntake(ctx, salvageId);
+      releaseIntake(ctx, salvageId, true);
       continue;
     }
     if (left <= 0) continue;

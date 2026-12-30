@@ -7,10 +7,12 @@ import {
   stepShipLogic,
 } from "./ship-logic";
 import {
+  releaseIntake,
   startIntake,
   stepSalvageDoors,
   deliverFreight,
 } from "./salvage-intake";
+import { wakeShipPower } from "./ship-rest";
 import { describe, expect, test } from "vitest";
 import {
   DRONE_CENTER_CARRY_H,
@@ -869,10 +871,13 @@ describe("ship salvage drones (#1034)", () => {
       let firstDepartMicros =
         db.shipSalvageDrone.salvageId.find(multiPile)!.departMicros;
 
-      for (let i = 0; i < 200; i++) {
+      for (let i = 0; i < 240; i++) {
         const job = db.shipSalvageDrone.salvageId.find(multiPile);
         const route = db.salvageIntake.salvageId.find(multiPile);
-        if (!job && !route) break;
+        const floorRoute = [...db.salvageIntake.by_ship.filter(shipId)].find(
+          (r) => r.salvageId.startsWith("floor:"),
+        );
+        if (!job && !route && !floorRoute) break;
         if (job && job.departMicros > firstDepartMicros) {
           secondTripLaunched = true;
           firstDepartMicros = job.departMicros;
@@ -982,6 +987,11 @@ describe("ship salvage drones (#1034)", () => {
             job.returnEndMicros - now > 1_000_000n
               ? 1_000_000n
               : job.returnEndMicros - now + 100_000n;
+        } else if (floorRoute && floorRoute.endMicros > now) {
+          delta =
+            floorRoute.endMicros - now > 1_000_000n
+              ? 1_000_000n
+              : floorRoute.endMicros - now + 100_000n;
         }
         stepAll(delta);
       }
@@ -1133,7 +1143,15 @@ describe("ship salvage drones (#1034)", () => {
       harness.withReducerTx(alice.auth, (ctx) => {
         signalShipLogic(ctx, shipId, chamber.controllerId, "return_air");
       });
-      for (let i = 0; i < 6; i++) stepAll(1_000_000n);
+      for (let i = 0; i < 40; i++) {
+        stepAll(250_000n);
+        const state = logicDeviceState(db, binding, chamber.controllerId);
+        if (
+          state?.kind === "airlock-controller" &&
+          state.phase === "pressurised"
+        )
+          break;
+      }
       expect(logicDeviceState(db, binding, chamber.controllerId)).toMatchObject(
         {
           phase: "pressurised",
@@ -1198,9 +1216,18 @@ describe("ship salvage drones (#1034)", () => {
         ).phase,
       ).toBe("exit_hold");
 
-      // 4. Clear person from doorway -> drone cycles outer door OPEN, exits through open door into return_bay!
+      // 4. Clear person from doorway (and relocate out of the hold chamber) ->
+      // drone cycles outer door OPEN, exits through open door into return_bay!
       harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
         ctx.db.evaBody.characterId.delete(guestId);
+        const g = ctx.db.character.id.find(guestId)!;
+        const st = ctx.db.station.shipId.find(shipId)!;
+        saveCharacter(ctx, {
+          ...g,
+          shipId,
+          localX: st.localX,
+          localY: st.localY,
+        });
       });
       let enteredReturnBay = false;
       for (let i = 0; i < 40; i++) {
@@ -1234,10 +1261,8 @@ describe("ship salvage drones (#1034)", () => {
       ).toHaveLength(1);
 
       // Restore power -> drone resumes flying over hull and docks back in bay cleanly!
-      db.shipPowerState.shipId.update({
-        ...ps,
-        solvedMicros: harness.clock.now().microsSinceUnixEpoch,
-      });
+      db.shipPowerState.shipId.update(ps);
+      wakeShipPower(db, shipId);
       for (let i = 0; i < 40; i++) {
         if (!db.shipSalvageDrone.salvageId.find(pileId)) break;
         stepAll(500_000n, true);
@@ -1441,6 +1466,108 @@ describe("ship salvage drones (#1034)", () => {
         ...db.inventoryItem.by_container.filter(preserved.containerId),
       ].reduce((s, it) => s + it.quantity, 0);
       expect(remaining).toBe(3);
+    },
+  );
+
+  test(
+    "R90 combat guard: shooting an empty returning drone preserves an already-released remote cargo load",
+    { timeout: 60_000 },
+    () => {
+      const worldCtx = createWorldTestContext();
+      const { harness } = worldCtx;
+      const { db } = harness;
+      worldCtx.configureStarterPrefab(
+        SHIP_PLAN_PINS.find((p) => p.prefabId === "fed.l.bastion-plan")!,
+      );
+
+      const alice = worldCtx.connectDevPlayer("alice-r90-shot-return");
+      const { shipId } = worldCtx.enterPlayer(alice, "Alice");
+      worldCtx.stepWorldTicks(2);
+      seat(harness, shipId, alice);
+
+      // Keep the issued Bastion starter crate behind 2 inner doors and spawn a 2-stack
+      // remote non-floor pile so the drone hands off into transfer.droneReleased = true.
+      const [starterCrate] = [...db.shipCargoContainer.by_ship.filter(shipId)];
+      expect(starterCrate).toBeTruthy();
+
+      const at = db.shipWorldMotion.shipId.find(shipId)!;
+      let pileId = "";
+      harness.withReducerTx(alice.auth, (ctx) => {
+        layScrap(
+          ctx,
+          {
+            sourceId: "r90-shot-return",
+            systemId: at.systemId,
+            x: at.x + 50,
+            y: at.y,
+            sourceName: "Shot Return Scrap",
+            theme: "riftjack",
+            debris: "hull:200",
+          },
+          { "iron-ingot": 4, "alloy-sheet": 2 },
+          24,
+        );
+        const all = [...ctx.db.salvageContainer.iter()];
+        pileId = all[all.length - 1]!.id;
+        worldModule.collectSalvageByDrone(ctx, { shipId, salvageId: pileId });
+      });
+
+      const stepAll = (deltaMicros: bigint) => {
+        worldCtx.advanceMicros(deltaMicros);
+        worldCtx.stepShipPowerTicks(1);
+        harness.withReducerTx(alice.auth, (ctx) => {
+          stepSalvageDoors(ctx);
+          stepShipLogic(ctx);
+          stepShipSalvageDrones(ctx);
+          deliverFreight(ctx, 24);
+        });
+      };
+
+      // Advance until drone has released the remote load and is returning empty in return_bay.
+      let shotReturningDrone = false;
+      for (let i = 0; i < 160; i++) {
+        const job = db.shipSalvageDrone.salvageId.find(pileId);
+        const route = db.salvageIntake.salvageId.find(pileId);
+        if (job?.returnPath && route?.transfer) {
+          const rp = JSON.parse(job.returnPath) as PullPath;
+          const tr = JSON.parse(route.transfer) as { droneReleased?: boolean };
+          if (rp.phase === "return_bay" && tr.droneReleased) {
+            // Simulate combat drone hit (`ship-mount-activation.ts`): releaseIntake + delete drone row.
+            harness.withReducerTx(alice.auth, (ctx) => {
+              releaseIntake(ctx, pileId);
+              ctx.db.shipSalvageDrone.salvageId.delete(pileId);
+            });
+            shotReturningDrone = true;
+            break;
+          }
+        }
+        const now = harness.clock.now().microsSinceUnixEpoch;
+        let delta = 500_000n;
+        if (job && !job.returnPath && !route && job.departMicros > now) {
+          delta = job.departMicros - now + 100_000n;
+        } else if (route && route.endMicros > now) {
+          delta =
+            route.endMicros - now > 1_000_000n
+              ? 1_000_000n
+              : route.endMicros - now + 100_000n;
+        }
+        stepAll(delta);
+      }
+
+      expect(shotReturningDrone).toBe(true);
+      // Already-handed-off remote intake MUST survive the empty drone being shot down!
+      expect(db.salvageIntake.salvageId.find(pileId)).toBeTruthy();
+
+      // Finish pressurisation and stow into the starter crate with zero loss.
+      for (let i = 0; i < 80; i++) {
+        if (!db.salvageIntake.salvageId.find(pileId)) break;
+        stepAll(500_000n);
+      }
+      expect(db.salvageIntake.salvageId.find(pileId)).toBeNull();
+      const stowed = [
+        ...db.inventoryItem.by_container.filter(starterCrate!.id),
+      ].reduce((s, it) => s + it.quantity, 0);
+      expect(stowed).toBe(4);
     },
   );
 });

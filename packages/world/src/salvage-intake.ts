@@ -531,12 +531,20 @@ export function dropIntake(ctx: Context, salvageId: string) {
  * Always clears the doorway before returning so a door never closes through a
  * parcel, and triggers immediate `return_air` if the last staging spot filled.
  */
-export function releaseIntake(ctx: Context, salvageId: string) {
+export function releaseIntake(
+  ctx: Context,
+  salvageId: string,
+  includeReleased = false,
+) {
   const route = ctx.db.salvageIntake?.salvageId.find(salvageId);
   if (!route) return;
   if (onDeck(route)) {
     dropIntake(ctx, salvageId);
     return;
+  }
+  if (!includeReleased && route.transfer) {
+    const transfer = JSON.parse(route.transfer) as Transfer;
+    if (transfer.droneReleased) return;
   }
   const pile = ctx.db.salvageContainer.id.find(salvageId);
   const pose = shipMotionOf(ctx.db, route.shipId);
