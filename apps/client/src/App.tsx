@@ -9488,6 +9488,7 @@ export default function App({
                 definitionId,
                 startedMicros,
                 finishMicros,
+                startedAt: serverMicrosToLocalMs(startedMicros),
               }),
             )
           : [];
