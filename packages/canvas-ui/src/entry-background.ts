@@ -4,7 +4,8 @@ import {
   layoutLinkText,
   linkTextHeight,
 } from "./talk/link-text";
-import { drawCrewName, drawStageShade } from "./kit/display/stage";
+import { drawCrewName } from "./kit/display/stage";
+import { drawStageShade } from "./kit/display/stage-shade";
 import { textWidth } from "./kit/display/text";
 import { drawMoney } from "./money";
 import { drawSwatch } from "./kit/charts/frame";

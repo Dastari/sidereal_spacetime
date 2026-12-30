@@ -22,7 +22,6 @@ import {
   drawButton,
   drawIconButton,
   drawNamePlate,
-  drawStageShade,
   drawSeparator,
   drawText,
   type KitButtonOptions,
@@ -487,47 +486,24 @@ export function createCanvasEntryUI(
         width: l.right.x + l.right.w - x - size * 6.7 - 60,
       });
   }
-  /** The pages of a new character, as the tabs of a window. An earlier one can be opened
-   * again, the next one as soon as this one is complete. */
   function drawSteps(l: EntryLayout, busy: boolean) {
-    const at = !choosing ? 0 : draft?.reviewing ? 2 : 1,
-      w = 560,
-      stop = (step: number) =>
-        busy
-          ? "Please wait"
-          : step === 2 && !draft?.ready
-            ? at
-              ? "Waiting for your start"
-              : "Choose your story first"
-            : undefined;
     drawBrand(l, "");
-    // Over the stage, or beside the sign of the game where that is wider.
-    const left = l.brand.x + l.brand.size * 5.18 + 24,
-      x = Math.max(left, Math.min(ui.width - l.margin - w, (ui.width - w) / 2));
-    characterParts!.drawTabs(
-      ...([ui, "entry-step", { x, y: 28, w, h: 44 }] as const),
-      {
-        ...{ even: true, size: 17 },
-        items: ["Name & look", "Your story", "Review"].map((label, i) => ({
-          ...{ id: String(i), label: i < at ? label : `${i + 1}   ${label}` },
-          icon: i < at ? ("check" as const) : undefined,
-          disabledReason: i === at ? undefined : stop(i),
-        })),
-        value: String(at),
-        change(id) {
-          const to = Number(id);
-          if (to > at) {
-            if (!at) create();
-            if (to === 2 && choosing) draft?.forward();
-            return;
-          }
-          draft?.toStory();
-          if (!to) choosing = false;
-          ui.focus = "";
-          castChanged();
-        },
+    characterParts?.drawSteps(ui, l, {
+      at: !choosing ? 0 : draft?.reviewing ? 2 : 1,
+      ready: !!draft?.ready,
+      busy,
+      go(to, at) {
+        if (to > at) {
+          if (!at) create();
+          if (to === 2 && choosing) draft?.forward();
+          return;
+        }
+        draft?.toStory();
+        if (!to) choosing = false;
+        ui.focus = "";
+        castChanged();
       },
-    );
+    });
   }
   function drawBar(l: EntryLayout) {
     if (l.shape !== "short") return;
@@ -539,7 +515,6 @@ export function createCanvasEntryUI(
     c.fillRect(0, l.bar.y, ui.width, ui.height - l.bar.y);
     drawSeparator(ui, { x: 0, y: l.bar.y, w: ui.width, h: 1 });
   }
-  /** A problem stands over the button that it stops, until it is closed or solved. */
   function drawProblem(
     target: CanvasUI,
     over: Rect,
@@ -547,22 +522,11 @@ export function createCanvasEntryUI(
     title: string,
   ) {
     if (!text) closedProblem = "";
-    if (!text || text === closedProblem || !characterParts) return;
-    const { bannerHeight, drawBanner } = characterParts,
-      notice = {
-        ...{ title, text, tone: "danger" as const, size: 18 },
-        dismiss() {
-          closedProblem = text;
-          ui.invalidate();
-        },
-      },
-      h = bannerHeight(target, over.w, notice);
-    drawBanner(
-      target,
-      "entry-problem",
-      { ...over, y: over.y - h - 12, h },
-      notice,
-    );
+    else if (text !== closedProblem)
+      characterParts?.drawProblem(target, over, text, title, () => {
+        closedProblem = text;
+        ui.invalidate();
+      });
   }
   type BarButton = {
     id: string;
@@ -827,48 +791,7 @@ export function createCanvasEntryUI(
       spin(dx * 0.012),
     );
     if (choosing) return;
-    const size = ui.phone ? 48 : l.shape === "wide" ? 42 : 44;
-    const y = l.free.y + l.free.h - size - (l.shape === "wide" ? 16 : 6);
-    const controls: [string, string, KitIcon, () => void, boolean?][] = [
-      [
-        "preview-left",
-        "Rotate character left",
-        "chevron-left",
-        () => spin(-Math.PI / 4),
-      ],
-      [
-        "preview-right",
-        "Rotate character right",
-        "chevron-right",
-        () => spin(Math.PI / 4),
-      ],
-    ];
-    controls.splice(
-      1,
-      0,
-      ["preview-out", "Zoom out", "remove", () => zoomBy(-0.25), zoom <= 0],
-      ["preview-in", "Zoom in", "add", () => zoomBy(0.25), zoom >= 1],
-    );
-    // Close up the suit stands behind these signs and the line under them.
-    if (zoom > 0)
-      drawStageShade(
-        ui,
-        { x: 0, y: y + size / 2, w: ui.width, h: size / 2 },
-        "foot",
-        90,
-      );
-    controls.forEach(([key, label, icon, run, disabled], i) => {
-      const desiredX =
-        middle +
-        (i - (controls.length - 1) / 2) * (size + (ui.phone ? 8 : 10)) -
-        size / 2;
-      const x = ui.phone
-        ? Math.max(l.free.x, Math.min(l.free.x + l.free.w - size, desiredX))
-        : desiredX;
-      drawIconButton(ui, key, icon, label, { x, y, w: size, h: size }, run, {
-        ...{ bare: true, disabled },
-      });
-    });
+    characterParts?.drawCameraSigns(ui, l, middle, zoom, spin, zoomBy);
   }
 
   const portrait = (id: string): GlassMediaSource | undefined => {
@@ -954,7 +877,7 @@ export function createCanvasEntryUI(
     const wide = l.shape === "wide";
     const busy = !!state.busy;
     if (l.shape === "tall") {
-      drawStageShade(ui, l.left, "foot");
+      characterParts?.drawStageShade(ui, l.left, "foot");
       const pad = 11;
       const inner = {
         x: l.left.x + pad,
@@ -1477,8 +1400,9 @@ export function createCanvasEntryUI(
     if (mode === "select" && state.busy === "enter") return drawBrand(l, "");
     const sides = mode !== "select" && l.shape !== "tall";
     if (sides) {
-      drawStageShade(ui, l.left, "patch");
-      drawStageShade(ui, { ...l.right, h: Math.min(230, l.right.h) }, "patch");
+      const right = { ...l.right, h: Math.min(230, l.right.h) };
+      for (const side of [l.left, right])
+        characterParts?.drawStageShade(ui, side, "patch");
     }
     if (sides && l.shape === "wide" && characterParts) {
       drawSteps(l, !!state.busy);
