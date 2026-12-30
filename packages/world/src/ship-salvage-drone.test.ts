@@ -932,15 +932,19 @@ describe("ship salvage drones (#1034)", () => {
       worldCtx.stepWorldTicks(2);
       seat(harness, shipId, alice);
 
-      // Clear any starter crates and add two named dry crates on the cargo grid.
+      // Clear any starter crates and add a valid scoped dry crate on the cargo grid.
       for (const crate of [...db.shipCargoContainer.by_ship.filter(shipId)]) {
-        for (const item of [...db.inventoryItem.by_container.filter(crate.id)])
+        for (const item of [
+          ...db.inventoryItem.by_container.filter(crate.id),
+        ]) {
+          db.inventoryItemMembership.itemId.delete(item.id);
           db.inventoryItem.id.delete(item.id);
+        }
         db.shipCargoContainer.id.delete(crate.id);
         db.inventoryContainerScope.containerId.delete(crate.id);
         db.inventoryContainer.id.delete(crate.id);
       }
-      addCargoCrate(db, shipId, "crate-alpha", 6, 6);
+      addGridCrate(db, shipId, "crate-alpha");
       const pose = (source = db) => source.shipWorldMotion.shipId.find(shipId)!;
       const runDroneToReturn = (salvageId: string) => {
         const job = db.shipSalvageDrone.salvageId.find(salvageId)!;
@@ -965,6 +969,13 @@ describe("ship salvage drones (#1034)", () => {
         rotated: false,
         quantity: 5,
         grade: 1,
+      });
+      db.inventoryItemMembership.insert({
+        itemId: "existing-g1",
+        revision: 1n,
+        containerId: "crate-alpha",
+        rootContainerId: "crate-alpha",
+        rootCharacterId: "",
       });
       const g2Pile = harness.withReducerTx(alice.auth, (ctx) => {
         const at = pose(ctx.db);
@@ -1098,8 +1109,10 @@ describe("ship salvage drones (#1034)", () => {
       // Drone stores first item and leaves second intact in space with truthful partial receipt.
       for (const item of [
         ...db.inventoryItem.by_container.filter("crate-alpha"),
-      ])
+      ]) {
+        db.inventoryItemMembership.itemId.delete(item.id);
         db.inventoryItem.id.delete(item.id);
+      }
       const alphaContainer = db.inventoryContainer.id.find("crate-alpha")!;
       db.inventoryContainer.id.update({
         ...alphaContainer,
@@ -1165,8 +1178,8 @@ describe("ship salvage drones (#1034)", () => {
       // 4. Mid-flight abort (out of range): pile preserved intact, failed abort receipt emitted.
       db.inventoryContainer.id.update({
         ...db.inventoryContainer.id.find("crate-alpha")!,
-        width: 6,
-        height: 6,
+        width: 8,
+        height: 4,
       });
       const abortPile = harness.withReducerTx(alice.auth, (ctx) => {
         const at = pose(ctx.db);
@@ -1281,7 +1294,7 @@ describe("ship salvage drones (#1034)", () => {
           units: 6,
           grade: 3,
           systemId: at.systemId,
-          x: at.x + 30,
+          x: at.x + 60,
           y: at.y,
           theme: "",
           ttlMicros: 600_000_000n,
