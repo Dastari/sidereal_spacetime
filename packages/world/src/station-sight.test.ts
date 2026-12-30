@@ -943,7 +943,7 @@ test("whoever keeps coming and going makes only the passes of a few void (#1858)
   harness.withReducerTx(operatorAuth, (ctx) => {
     const base = { characterId: other.id, updatedMicros: 0n, updatedStep: 0 };
     ctx.db.combatAim.insert({
-      ...{ ...base, active: true, angle: 1 },
+      ...{ ...base, active: true, angle: 1, weaponDrawn: true },
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
     showSoon(other.id);
@@ -951,6 +951,17 @@ test("whoever keeps coming and going makes only the passes of a few void (#1858)
   expect(looks()).toEqual(look);
   harness.withReducerTx(operatorAuth, stepCrewLooks);
   expect(looks().aimActive).toBe(true);
+  harness.withReducerTx(operatorAuth, (ctx) => {
+    const aim = ctx.db.combatAim.characterId.find(other.id)!;
+    ctx.db.combatAim.characterId.update({ ...aim, active: false });
+    showSoon(other.id);
+    stepCrewLooks(ctx);
+  });
+  expect(looks()).toMatchObject({
+    aimActive: false,
+    aimAngle: 0,
+    weaponDrawn: true,
+  });
   harness.withReducerTx(operatorAuth, (ctx) => {
     ctx.db.combatAim.characterId.delete(other.id);
     for (const item of [...ctx.db.inventoryItem.by_character.filter(other.id)])

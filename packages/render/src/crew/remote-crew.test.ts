@@ -294,9 +294,20 @@ describe("remote crew", () => {
     s.activeCamera = new FreeCamera("review", new Vector3(0, 1, -5), s);
     const ship = new TransformNode("ship", s);
     const remote = createRemoteCrew(s, ship);
-    const sync = (aimActive: boolean, secondaryHandOccupied = false) =>
+    const sync = (
+      aimActive: boolean,
+      secondaryHandOccupied = false,
+      weaponDrawn = false,
+    ) =>
       remote.sync(
-        [mate({ heldItem: "pistol", aimActive, secondaryHandOccupied })],
+        [
+          mate({
+            heldItem: "pistol",
+            aimActive,
+            secondaryHandOccupied,
+            weaponDrawn,
+          }),
+        ],
         { x: 0, y: 0 },
       );
     try {
@@ -306,18 +317,19 @@ describe("remote crew", () => {
         { timeout: 5000 },
       );
       await loadAllStudyAnimations(s);
-      for (const [aim, occupied, clip] of [
+      for (const [aim, occupied, clip, drawn] of [
         [true, false, "pistol.aim"],
         [true, true, "pistol1h.aim"],
+        [false, false, "pistol.idle_armed:upper", true],
         [false, false, "idle"],
         [true, false, "pistol.aim"],
       ] as const) {
-        sync(aim, occupied);
+        sync(aim, occupied, drawn);
         remote.frame(true);
         s.render();
         expect(remote.diagnostics()[0]).toMatchObject({
-          itemPhase: aim ? "held" : "stowed",
-          clips: [clip],
+          itemPhase: aim || drawn ? "held" : "stowed",
+          clips: drawn ? ["idle:lower", clip] : [clip],
         });
         // Fitting a new attachment measures it once. Posing it again must
         // leave the shared deck current.

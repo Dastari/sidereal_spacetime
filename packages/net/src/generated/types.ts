@@ -1019,6 +1019,7 @@ export const CombatAim = __t.object("CombatAim", {
   angle: __t.f64(),
   updatedMicros: __t.u64(),
   updatedStep: __t.u32(),
+  weaponDrawn: __t.bool(),
 });
 export type CombatAim = __Infer<typeof CombatAim>;
 
@@ -1945,6 +1946,7 @@ export const CrewLook = __t.object("CrewLook", {
   shotX: __t.f64(),
   shotY: __t.f64(),
   shotStruck: __t.bool(),
+  weaponDrawn: __t.bool(),
 });
 export type CrewLook = __Infer<typeof CrewLook>;
 
@@ -1981,6 +1983,7 @@ export const CrewPresentation = __t.object("CrewPresentation", {
   shotX: __t.f64(),
   shotY: __t.f64(),
   shotStruck: __t.bool(),
+  weaponDrawn: __t.bool(),
 });
 export type CrewPresentation = __Infer<typeof CrewPresentation>;
 

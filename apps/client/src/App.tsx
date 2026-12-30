@@ -11366,14 +11366,14 @@ export default function App({
             !!liveState.actor?.connected &&
             !liveState.uiState.seated &&
             !liveState.couch &&
-            (liveState.uiState.interior || !!liveState.evaPhase),
+            (liveState.uiState.interior || !!liveState.evaPhase) &&
+            focused &&
+            !document.hidden &&
+            !entryBlocked.current &&
+            !loadingRef.current,
           blocked:
-            entryBlocked.current ||
-            loadingRef.current ||
             !!servicePanelOpen.current ||
             isEditableTarget(document.activeElement) ||
-            !focused ||
-            document.hidden ||
             (gui.current?.blocked() ?? true),
           // A stick or a thumb aims without a pointer on the screen.
           pointerBlocked:
@@ -11407,6 +11407,7 @@ export default function App({
           ? worldAimAngle(local, live.current.shipHeading)
           : local;
       },
+      holdWeapon: () => connection.current!.reducers.holdWeapon({}),
       sendAim: (active, angle) => {
         const current = connection.current;
         if (!current?.isActive || !live.current.ready) return Promise.resolve();

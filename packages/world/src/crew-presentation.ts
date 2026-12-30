@@ -38,6 +38,8 @@ export const crewPresentationFields = {
   shotY: t.f64(),
   /** The latest shot stopped at something (wall, body, hull ...) rather than running out of range. */
   shotStruck: t.bool(),
+  /** Held on deck, even when targeting is suspended. */
+  weaponDrawn: t.bool(),
 };
 export const crewPresentationProjection = t.row(
   "CrewPresentation",
@@ -142,6 +144,7 @@ export function bodyPresentation(
     dead,
     seated,
     aimActive,
+    weaponDrawn: !dead && !seated && (aimActive || !!aim?.weaponDrawn),
     aimAngle: aimActive ? aim!.angle : 0,
     shotSequence: sameShip ? shot!.shotSequence : 0n,
     shotX: sameShip ? shot!.x : 0,

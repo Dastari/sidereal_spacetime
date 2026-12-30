@@ -124,8 +124,12 @@ export function isStunned(
 }
 export function clearAim(ctx: Context, characterId: string) {
   const aim = ctx.db.combatAim.characterId.find(characterId);
-  if (!aim?.active) return;
-  ctx.db.combatAim.characterId.update({ ...aim, active: false });
+  if (!aim?.active && !aim?.weaponDrawn) return;
+  ctx.db.combatAim.characterId.update({
+    ...aim,
+    active: false,
+    weaponDrawn: false,
+  });
   showSoon(characterId);
 }
 function upsertAim(
@@ -134,6 +138,7 @@ function upsertAim(
   active: boolean,
   angle: number,
   now: bigint,
+  weaponDrawn = active,
 ) {
   if (
     active &&
@@ -147,11 +152,29 @@ function upsertAim(
     angle,
     updatedMicros: now,
     updatedStep: completedWorldSteps(ctx.db) ?? 0,
+    weaponDrawn,
   };
   if (ctx.db.combatAim.characterId.find(characterId))
     ctx.db.combatAim.characterId.update(row);
   else ctx.db.combatAim.insert(row);
   showSoon(characterId);
+}
+/** UI capture releases targeting atomically while the weapon stays in hand.
+ * No new bearing, ammo grant, standing clearance or firing permission. */
+export function holdWeapon(ctx: Context) {
+  const actor = actorFor(ctx);
+  if (!actor?.connected) throw new SenderError("Character unavailable");
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  if (
+    !available(ctx, actor) ||
+    armsFull(ctx.db, actor.id) ||
+    isStunned(ctx, actor.id, now)
+  ) {
+    clearAim(ctx, actor.id);
+    return;
+  }
+  const previous = ctx.db.combatAim.characterId.find(actor.id);
+  upsertAim(ctx, actor.id, false, previous?.angle ?? 0, now, true);
 }
 export function setAim(ctx: Context, args: { active: boolean; angle: number }) {
   const actor = actorFor(ctx);
@@ -1462,7 +1485,7 @@ export function stepCombat(ctx: Context) {
   for (const aim of ctx.db.combatAim.iter()) {
     const actor = ctx.db.character.id.find(aim.characterId);
     if (
-      aim.active &&
+      (aim.active || aim.weaponDrawn) &&
       (!actor ||
         !available(ctx, actor) ||
         isStunned(ctx, aim.characterId, now) ||

@@ -247,7 +247,7 @@ test("atomic fire uses the current cursor after a turn during an outstanding ref
   expect(fire).toHaveBeenCalledExactlyOnceWith("held", 7n, -2.7);
 });
 
-test("local stance survives a stalled heartbeat, a full turn, centre crossing and passive HUD hover", async () => {
+test("local stance survives a stalled heartbeat, a full turn, centre crossing and pauses over the HUD", async () => {
   const state: CombatInputState = {
     active: true,
     allowed: true,
@@ -287,7 +287,7 @@ test("local stance survives a stalled heartbeat, a full turn, centre crossing an
   state.pointerBlocked = true;
   await input.tick();
   expect(sendAim).toHaveBeenLastCalledWith(false, 1);
-  expect(presentStance.mock.calls).toEqual([[true]]);
+  expect(presentStance.mock.calls).toEqual([[true], [false]]);
   state.blocked = true;
   await input.tick();
   state.blocked = false;
@@ -437,4 +437,60 @@ test("a gun that spins up asks once, holds its fire until the barrels are ready,
   expect(await at(3500)).toBe(4);
   expect(await at(4000)).toBe(5);
   input.dispose();
+});
+
+test("HUD and window capture keep the gun drawn without targeting or carrying a press back to the deck", async () => {
+  let t = 0;
+  const state: CombatInputState = {
+    active: true,
+    allowed: true,
+    blocked: false,
+    weapon: {
+      itemId: "gun",
+      revision: 1n,
+      energy: 2,
+      shotCost: 1,
+      cooldownMs: 0,
+      canReload: true,
+    },
+  };
+  const sendAim = vi.fn(async () => {}),
+    holdWeapon = vi.fn(async () => {}),
+    fire = vi.fn(async () => {}),
+    reload = vi.fn(async () => {}),
+    presentStance = vi.fn();
+  const input = createCombatInput({
+    state: () => state,
+    aim: () => 0.95,
+    now: () => t,
+    sendAim,
+    holdWeapon,
+    fire,
+    reload,
+    presentStance,
+    error: vi.fn(),
+  });
+  await input.tick();
+  state.pointerBlocked = true;
+  await input.tick();
+  expect(holdWeapon).toHaveBeenCalledTimes(1);
+  expect(presentStance).toHaveBeenLastCalledWith(false);
+  state.pointerBlocked = false;
+  state.blocked = true;
+  t += 110;
+  await input.tick();
+  expect(holdWeapon).toHaveBeenCalledTimes(2);
+  expect(sendAim).toHaveBeenCalledTimes(1);
+  input.trigger(true);
+  expect(await input.reload()).toBe(false);
+  state.blocked = false;
+  await input.tick();
+  expect(sendAim).toHaveBeenLastCalledWith(true, 0.95);
+  expect(fire).not.toHaveBeenCalled();
+  expect(reload).not.toHaveBeenCalled();
+  state.blocked = true;
+  await input.tick();
+  state.active = false;
+  await input.tick();
+  expect(sendAim).toHaveBeenLastCalledWith(false, 0.95);
 });

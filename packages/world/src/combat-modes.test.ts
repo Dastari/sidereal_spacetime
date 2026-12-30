@@ -12,6 +12,7 @@ vi.mock("./construction-doors", () => ({
 }));
 import {
   combatView,
+  holdWeapon,
   fire,
   fireWithAim,
   fireAt,
@@ -691,6 +692,28 @@ test("X-2: a thrown charge detonates with the revision it was thrown with", () =
   expect(100 - health("mate")).toBeCloseTo(blastDamage(10, 0.6, 3.5, 0.35), 5);
 });
 
+test("holding a weapon releases aim, cannot authorize a shot and expires without renewal", () => {
+  const { db, ctx, at } = fixture("pistol");
+  const aim = () => db.combatAim.characterId.find("shooter");
+  setAim(ctx, { active: true, angle: 1 });
+  holdWeapon(ctx);
+  expect(aim()).toMatchObject({ active: false, weaponDrawn: true });
+  expect(combatView(ctx)[0].aimActive).toBe(false);
+  expect(() =>
+    fire(ctx, {
+      itemId: "item-shooter",
+      expectedRevision: 0n,
+      operationId: "held",
+    }),
+  ).toThrow("Aim intent expired");
+  at(11_000_000n);
+  stepCombat(ctx);
+  expect(aim().weaponDrawn).toBe(false);
+  holdWeapon(ctx);
+  setAim(ctx, { active: false, angle: 1 });
+  expect(aim().weaponDrawn).toBe(false);
+});
+
 test("fireWithAim atomically sets aim and fires without any prior setAim or after expired/inactive aim", () => {
   const { db, ctx, at, health } = fixture("pistol");
   // No combatAim row exists yet; legacy fire rejects, atomic fireWithAim succeeds.
@@ -753,6 +776,7 @@ test("fireWithAim atomically sets aim and fires without any prior setAim or afte
     angle: 0,
     updatedMicros: 12_000_000n,
     updatedStep: 0,
+    weaponDrawn: true,
   });
   expect(db.weaponEnergy.itemId.find("item-shooter").shotSequence).toBe(2n);
   expect(100 - health("mate")).toBe(2 * LAB_WEAPONS.pistol.damage);
