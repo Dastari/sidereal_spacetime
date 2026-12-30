@@ -84,13 +84,22 @@ export function shrinkLayer(layer: Uint8Array, size: number) {
 
 /** Fetched here, so that the download counts like every other; unpacked in a thread of its own. When `stop`
  * is called off, because the world is gone, download and thread end at once. */
-export async function loadRelief(
-  name: ReliefFile,
+export const loadRelief = (name: ReliefFile, stop?: AbortSignal) =>
+  loadLayers(
+    RELIEF_FILES[name].url,
+    RELIEF_FILES[name].size,
+    layersIn(name),
+    stop,
+  );
+
+/** The same for any file that is laid out like this one. */
+export async function loadLayers(
+  url: string,
+  size: number,
+  count: number,
   stop?: AbortSignal,
 ): Promise<Relief> {
-  const { url, size } = RELIEF_FILES[name],
-    count = layersIn(name),
-    response = await fetch(url, { signal: stop });
+  const response = await fetch(url, { signal: stop });
   if (!response.ok) throw Error(`No relief picture: ${response.status}`);
   const file = await response.arrayBuffer();
   stop?.throwIfAborted();
@@ -119,4 +128,138 @@ export async function loadRelief(
     stop?.removeEventListener("abort", give);
     worker.terminate();
   }
+}
+
+export interface LayerPack {
+  readonly size: number;
+  readonly count: number;
+  decode(
+    indices: readonly number[],
+    stop?: AbortSignal,
+  ): Promise<Map<number, Uint8Array<ArrayBuffer>>>;
+  dispose(): void;
+}
+
+/** Downloads a packed layer file once, then decodes only the requested layers on demand in a worker. */
+export async function openLayerPack(
+  url: string,
+  size: number,
+  count: number,
+  stop?: AbortSignal,
+): Promise<LayerPack> {
+  const response = await fetch(url, { signal: stop });
+  if (!response.ok) throw Error(`No relief picture: ${response.status}`);
+  const file = await response.arrayBuffer();
+  stop?.throwIfAborted();
+  const pictures = reliefPictures(file, size, count);
+  let worker: Worker | undefined,
+    disposed = false,
+    nextId = 1;
+  const pending = new Map<
+    number,
+    {
+      done: (layers: Map<number, Uint8Array<ArrayBuffer>>) => void;
+      failed: (error: unknown) => void;
+    }
+  >();
+  const releaseIdleWorker = () => {
+    if (pending.size === 0 && worker) {
+      worker.terminate();
+      worker = undefined;
+    }
+  };
+  const ensureWorker = () => {
+    if (worker) return worker;
+    worker = new Worker(new URL("./relief-worker.ts", import.meta.url), {
+      type: "module",
+    });
+    worker.onmessage = ({
+      data,
+    }: MessageEvent<{
+      kind: "pick";
+      id: number;
+      error?: string;
+      results?: { index: number; layer: Uint8Array<ArrayBuffer> }[];
+    }>) => {
+      const job = pending.get(data.id);
+      if (!job) {
+        releaseIdleWorker();
+        return;
+      }
+      pending.delete(data.id);
+      releaseIdleWorker();
+      if (data.error || !data.results) {
+        job.failed(Error(data.error ?? "Layer decode failed"));
+        return;
+      }
+      const out = new Map<number, Uint8Array<ArrayBuffer>>();
+      for (const { index, layer } of data.results) {
+        if (layer.length !== layerBytes(size)) {
+          job.failed(Error("The relief picture has the wrong length"));
+          return;
+        }
+        out.set(index, layer);
+      }
+      job.done(out);
+    };
+    worker.onerror = worker.onmessageerror = () => {
+      for (const job of pending.values())
+        job.failed(Error("The relief picture could not be unpacked"));
+      pending.clear();
+      worker?.terminate();
+      worker = undefined;
+    };
+    return worker;
+  };
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    for (const job of pending.values())
+      job.failed(new DOMException("Aborted", "AbortError"));
+    pending.clear();
+    worker?.terminate();
+    worker = undefined;
+  };
+  stop?.addEventListener("abort", dispose, { once: true });
+  return {
+    size,
+    count,
+    decode(indices, signal) {
+      if (disposed || signal?.aborted)
+        return Promise.reject(
+          signal?.reason ?? new DOMException("Aborted", "AbortError"),
+        );
+      const unique = [...new Set(indices)].filter((i) => i >= 0 && i < count);
+      if (!unique.length) return Promise.resolve(new Map());
+      const id = nextId++,
+        items = unique.map((index) => ({
+          index,
+          picture: pictures[index]!.slice().buffer,
+        })),
+        w = ensureWorker();
+      return new Promise((done, failed) => {
+        const onAbort = () => {
+          pending.delete(id);
+          releaseIdleWorker();
+          failed(signal!.reason);
+        };
+        signal?.addEventListener("abort", onAbort, { once: true });
+        pending.set(id, {
+          done: (layers) => {
+            signal?.removeEventListener("abort", onAbort);
+            done(layers);
+          },
+          failed: (error) => {
+            signal?.removeEventListener("abort", onAbort);
+            failed(error);
+          },
+        });
+        w.postMessage(
+          { kind: "pick", id, size, items },
+          items.map(({ picture }) => picture),
+        );
+      });
+    },
+    dispose,
+  };
 }

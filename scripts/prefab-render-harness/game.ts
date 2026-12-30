@@ -20,7 +20,9 @@ import { BOW_HOSTS } from "./bow-fixtures";
  * __prefabMetrics = [{ id, meshes, drawCalls }].
  */
 import { SHIP_REFERENCE_VISUAL } from "../art_library/ship_reference_revision";
+import { setEconomyFactors } from "@sidereal/content/economy-factors";
 import { createWorld, type SceneState } from "@sidereal/render";
+import { surfaceMarksRehearsed } from "../../packages/render/src/surface-marks";
 import type { Scene } from "@babylonjs/core/scene";
 import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -277,6 +279,8 @@ async function main() {
   let scene: Scene | undefined;
   let probe: ReturnType<typeof createPerformanceProbe> | undefined;
   // Letters on signs and hulls are drawn once, so the typefaces come first.
+  if (q.get("marks") === "1")
+    setEconomyFactors({ "setting:battle-marks:enabled": { price: 2 } });
   await loadCanvasFonts();
   const world = await createWorld(
     canvas,
@@ -585,7 +589,15 @@ async function main() {
   world.update(state);
   window.__prefabWorld = world;
   // Review hook: shots can re-issue the state with extra fields (e.g. airlockCycle).
-  (window as unknown as { __prefabState?: SceneState }).__prefabState = state;
+  (
+    window as unknown as {
+      __prefabState?: SceneState;
+      __prefabMarksRehearsed?: () => boolean;
+    }
+  ).__prefabState = state;
+  (
+    window as unknown as { __prefabMarksRehearsed?: () => boolean }
+  ).__prefabMarksRehearsed = () => surfaceMarksRehearsed(scene!);
   // Review-only camera override (&cam=alpha,beta,radius): the game eases its RPG camera toward the
   // crew every frame; this re-applies fixed matching angles after it, never touching game state.
   // Optional 4th/5th values: camera target in ship metres (x starboard, y fore) at deck height.

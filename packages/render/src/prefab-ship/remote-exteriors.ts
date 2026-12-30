@@ -1343,6 +1343,18 @@ export function createRemoteShipExteriors(
             : (e.prototype?.radius ?? DEFAULT_RADIUS_M),
       };
     },
+    /** Transform root of any active visible remote ship hull (for hull marks without breaking batches). */
+    rootOf(id: string): TransformNode | undefined {
+      const entry = entries.get(id);
+      if (
+        entry &&
+        !entry.leaving &&
+        entry.root.isEnabled() &&
+        (entry.full?.isEnabled() || entry.proxy?.isEnabled())
+      )
+        return entry.root;
+      return undefined;
+    },
     activationTarget(id: string) {
       const entry = entries.get(id);
       const binding = entry?.prototype?.nativeAccess;

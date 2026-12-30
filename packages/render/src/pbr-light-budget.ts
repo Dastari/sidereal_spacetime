@@ -887,6 +887,7 @@ export function createPbrLightBudget(
         if (preFiltered) {
           for (let i = 0; i < uses.length; i++) {
             const mesh = uses[i];
+            if (mesh.metadata?.markPiece) continue;
             owners.add(
               mesh.isAnInstance ? (mesh as InstancedMesh).sourceMesh : mesh,
             );
@@ -897,7 +898,12 @@ export function createPbrLightBudget(
           let lastParentEnabled = true;
           for (let i = 0; i < uses.length; i++) {
             const mesh = uses[i];
-            if (!mesh.isVisible || mesh.isDisposed() || !mesh.isEnabled(false))
+            if (
+              mesh.metadata?.markPiece ||
+              !mesh.isVisible ||
+              mesh.isDisposed() ||
+              !mesh.isEnabled(false)
+            )
               continue;
             const p = mesh.parent;
             if (p) {

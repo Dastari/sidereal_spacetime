@@ -124,6 +124,7 @@ import { fullAreaAmbience } from "@sidereal/sim/ambience";
 import { PATTERN_ATTRIBUTE, PatternPaint } from "./surface-pattern";
 import { createSignalBars } from "./signal-lights";
 import { screenFace } from "./world-screens/screen-material";
+import { createSurfaceMarks, type SurfaceMark } from "./surface-marks";
 import { createSeePlayer, opensForShip, staysSolid } from "./see-player";
 import { definesThatMatter } from "./shader-defines";
 import { lightMaterials } from "./ship-lamps/light";
@@ -404,6 +405,73 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
     const { failures, modules } = await compileScene(scene);
     expectClean(failures, "ship lamps");
     expect(modules).toBeGreaterThanOrEqual(6);
+    scene.dispose();
+  }, 30_000);
+
+  it("compiles marks of hits in walls and glass, and the pieces of a pane", async () => {
+    const scene = sceneWithCamera();
+    createSeePlayer(scene);
+    const marks = createSurfaceMarks(scene, {
+        size: 128,
+        load: async () => ({ size: 128, layers: [] }),
+      }),
+      station = new TransformNode("station", scene),
+      wall = new PBRMaterial("wall", scene),
+      glass = new PBRMaterial("glass", scene);
+    glass.alpha = 0.3;
+    for (const paint of [wall, glass]) {
+      const mesh = setMeshRole(CreateBox(paint.name, {}, scene), "wall");
+      mesh.material = paint;
+      mesh.parent = station;
+    }
+    const defines = async () => {
+        const texts: string[] = [];
+        scene.incrementRenderId();
+        for (const mesh of scene.meshes.filter(
+          ({ material }) => material === wall || material === glass,
+        )) {
+          // Each part has its own program; `compileMaterial` asks for a new part.
+          const part = mesh.subMeshes[0]!;
+          for (let i = 0; i < 100; i++)
+            if (mesh.material!.isReadyForSubMesh(mesh, part)) break;
+            else await settle(20);
+          texts.push(part.effect!.defines);
+        }
+        return texts;
+      },
+      mark: SurfaceMark = {
+        ...{ id: "m", on: "s", material: "enamel", x: 0.5, y: 0, z: 0 },
+        ...{ nx: 1, ny: 0, nz: 0, hits: 1, atMs: 1, expiresMs: 0 },
+      };
+    // Without a mark nothing is drawn with them.
+    for (const text of await defines()) expect(text).not.toMatch(/SURFACE_/);
+    marks.show([mark], () => station, [
+      {
+        ...{ id: "w", on: "s", middle: [0, -2, 0], way: [1, 0], half: 1 },
+        ...{ low: 1, high: 3, kind: "tempered", stage: "broken" },
+        ...{ hit: [0, 2], from: 1, atMs: 0 },
+      },
+    ]);
+    marks.panes.update(1000);
+    expect(marks.panes.meshes).toHaveLength(1);
+    // The glass is gone at once, the marks wait for their pictures.
+    const early = await defines();
+    expect(early).toHaveLength(2);
+    expect(early[1]).toMatch(/#define SURFACE_PANES/);
+    await marks.load();
+    do {
+      marks.update(undefined, false);
+    } while (marks.pieces.pendingCuts > 0);
+    const before = harness.failures.length,
+      [plain, pane, ...cut] = await defines();
+    await compileScene(scene);
+    expectClean(harness.failures.slice(before), "marks of hits");
+    expect(plain).not.toMatch(/SURFACE_/);
+    expect(pane).toMatch(/#define SURFACE_PANES/);
+    expect(pane).not.toMatch(/SURFACE_MARKS/);
+    expect(cut).toHaveLength(2);
+    for (const text of cut) expect(text).toMatch(/#define SURFACE_MARKS_DEEP/);
+    expect(cut.filter((t) => /SURFACE_ON_GLASS/.test(t))).toHaveLength(1);
     scene.dispose();
   }, 30_000);
 

@@ -44,6 +44,8 @@ PUBLISHED_RUNTIME = (
     "ship-structure/r002",
     # Relief of every material, for the one surface shader (#2969). Loaded only when it is switched on.
     "surface/r001",
+    # Marks that hits leave, a set for each material (#3024). Loaded only when they are switched on.
+    "surface-marks/r001",
     "ship-objects/r001",
     "ship-objects/freight-r001",
     "ship-objects/freight-far-r002",

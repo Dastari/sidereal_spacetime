@@ -35567,6 +35567,45 @@
       ]
     },
     {
+      "path": "assets/ci/recorded-ship-r016-lfs.tar.xz",
+      "sha256": "bc22afbaba316274f0b1f3506957fd6a03408172c1e746751a49d8a66f3858f0",
+      "bytes": 165688,
+      "objects": [
+        {
+          "sha256": "3806e61a6f3ac10512db5497daab1196a16d74a843e19c01323828a8fb19347a",
+          "bytes": 30260
+        },
+        {
+          "sha256": "42a5c53ae90e79af9582c42dab1973494677865ca015564ec42b8476dc10cd07",
+          "bytes": 21369
+        },
+        {
+          "sha256": "75ac951d9ea42fc6a25bc53a0001fbeb1510a8c021ea7f3ee10382b93fea4a7f",
+          "bytes": 21620
+        },
+        {
+          "sha256": "7eeeafd292e737deb83146de0449bf2310a6a6e775622b12a2f1fe7b1d79618d",
+          "bytes": 9544
+        },
+        {
+          "sha256": "9904e92127bad9cda4dd2c4f643c6a668884570580ed3f979727955de1b2e74e",
+          "bytes": 19046
+        },
+        {
+          "sha256": "adeacfd6f9dc1c6e687f5145a832908e966ebe0a128d6e5284ccf505a7344217",
+          "bytes": 9380
+        },
+        {
+          "sha256": "b872a496cb3acbd5688978159f355e171bf8a89d8e1b33110ccc4bfd650ca016",
+          "bytes": 30422
+        },
+        {
+          "sha256": "c97afcf4bd5f506144a76946557ae42a4e160e308938ceeacf21d37cd0374829",
+          "bytes": 25460
+        }
+      ]
+    },
+    {
       "path": "assets/ci/recorded-body-r001-lfs.tar.xz",
       "sha256": "c384f670b362f59d891fdbf16469cc9f56dc809f151d514e8d3ef3793b6ebb5e",
       "bytes": 62836,

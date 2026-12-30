@@ -3419,6 +3419,17 @@ export default function App({
   )
     fireRows.current = visibleFires;
   const fireScene = fireRows.current;
+  // Another list only when a row changed: then the marks are laid out anew.
+  const damageNow =
+      ready && c && actor?.connected
+        ? [...c.db.visibleSurfaceDamage.iter()]
+        : [],
+    damageRows = useRef(damageNow);
+  if (
+    damageNow.length !== damageRows.current.length ||
+    damageNow.some((row, i) => row !== damageRows.current[i])
+  )
+    damageRows.current = damageNow;
   useEffect(() => {
     if (combat?.weaponDefinitionId === EXTINGUISHER) setCombatEnabled(true);
   }, [combat?.weaponDefinitionId]);
@@ -3526,6 +3537,7 @@ export default function App({
           routes: aboardHere(c.db.ownShipServiceRoutes.iter()),
           grid: shipPower,
           at: actorShipLocalPos(c.db, ship.id),
+          damage: aboardHere(damageRows.current),
         })
       : [];
   const itemEffects = effectClock.current(
@@ -8537,6 +8549,8 @@ export default function App({
           return r;
         },
         weaponAudio: worldSound.weaponEvent,
+        surfaceDamage: damageRows.current,
+        paneAudio: worldSound.paneMoment,
         stationAudio: (moment) => {
           keepStationTime(moment.now);
           worldSound.stationMoment(moment);
