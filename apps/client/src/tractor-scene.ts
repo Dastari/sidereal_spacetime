@@ -16,11 +16,21 @@ type Row = { pullPath?: string; pullStartMicros?: bigint };
 type Load = TractorSceneState["loads"][number];
 
 /** A row stays the same object until the server changes it. */
-const read = new WeakMap<Row, PullPath>();
-export function pullPathOf(row: Row): PullPath | undefined {
+type LoadPath = PullPath & { phase: Load["phase"] };
+const read = new WeakMap<Row, LoadPath>();
+export function pullPathOf(row: Row): LoadPath | undefined {
   if (!row.pullPath) return undefined;
   let path = read.get(row);
-  if (!path) read.set(row, (path = JSON.parse(row.pullPath) as PullPath));
+  if (!path) {
+    // The shared route union also includes the drone's empty return.
+    // A container can only travel on a loaded leg.
+    const parsed = JSON.parse(row.pullPath) as PullPath;
+    const { phase } = parsed;
+    if (phase !== "approach" && phase !== "hold" && phase !== "inside") return;
+    if (!parsed.points.length) return;
+    path = { ...parsed, phase };
+    read.set(row, path);
+  }
   return path;
 }
 /** Seconds that a load has been on the part of its way that the row tells. */

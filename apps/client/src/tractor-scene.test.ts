@@ -9,7 +9,7 @@ import {
   shipSalvageBeams,
 } from "./salvage";
 import { serverSeconds } from "./station-docking";
-import { tractorForScene, tractorNotice } from "./tractor-scene";
+import { pullPathOf, tractorForScene, tractorNotice } from "./tractor-scene";
 
 const doc = prefabById("fed.l.bastion-plan")!,
   projectors = salvageProjectors(doc),
@@ -163,6 +163,13 @@ test("the drone keeps the same slot after its load leaves the space view, with n
       route: { phase, carrying, points },
     });
   }
+});
+
+test("an empty return can never recreate a carried load", () => {
+  expect(
+    pullPathOf(way("return_bay", [p(10, 7, 4, 0)], "drone")),
+  ).toBeUndefined();
+  expect(pullPathOf(way("inside", [], "drone"))).toBeUndefined();
 });
 
 test("of several loads that wait, the one that needs somebody speaks", () => {
