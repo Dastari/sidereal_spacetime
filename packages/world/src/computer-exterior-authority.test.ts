@@ -311,9 +311,25 @@ test("helm tactical abilities and pacts enforce computer authority, preserve ove
   p.w.stepWorldTicks(4);
   expect(db.shipPowerState.shipId.find(shipId)?.corePowered).toBe(false);
 
-  // Helm abilities are refused on command entry.
+  // Helm abilities are refused on command entry; joining a convoy pact with an offline computer is also refused.
   expect(p.use("shift-shields")).toMatch(/power/i);
-  expect(p.use(CONVOY)).toMatch(/power/i);
+  p.operator((ctx) => {
+    const now = ctx.timestamp.microsSinceUnixEpoch;
+    ctx.db.abilityCue.insert({
+      key: abilityKey(me, CONVOY),
+      characterId: me,
+      ability: CONVOY,
+      target: "",
+      startedMicros: now,
+      untilMicros: now + 10_000_000n,
+    });
+  });
+  expect(
+    p.callAs(buddy.id, (ctx) =>
+      world.acceptSkillOffer(ctx, { characterId: me, ability: CONVOY }),
+    ),
+  ).toMatch(/computer is offline/i);
+  p.w.stepWorldTicks(2);
 
   // Active cues, shield focus, pacts, scoop-ready are cleared; calledPart returns undefined.
   expect(db.abilityCue.key.find(abilityKey(me, "called-shot"))).toBeNull();

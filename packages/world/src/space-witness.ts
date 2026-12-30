@@ -18,17 +18,18 @@ function observerComputerOnline(db: Context["db"], shipId: string) {
   if (prefabPowerReady({ db }, shipId)) return true;
   const dirty = db.shipSystemsDirty?.shipId.find(shipId);
   const power = db.shipPowerState?.shipId.find(shipId);
+  const marker = db.shipPowerInstallation?.shipId.find(shipId);
   const justInstalledNpc =
-    dirty?.reason === "install" &&
     !power &&
-    !db.shipPowerInstallation?.shipId.find(shipId) &&
+    marker?.policy === "issued" &&
+    marker.lastSolvedTick === 0n &&
     (!!db.freighter?.shipId.find(shipId) ||
       !!db.pirateShip?.shipId.find(shipId) ||
       !!db.patrolShip?.shipId.find(shipId));
   // A strike in this same transaction marks ship_systems_dirty before stepShipPower
   // runs, and a newly spawned NPC ship waits 1 tick for its first power solve.
-  // Never permit if a solve was dropped after installation or corePowered is false.
-  if (!dirty || (!justInstalledNpc && !power?.corePowered)) return false;
+  // Never permit if a solve was dropped after installation (lastSolvedTick > 0) or corePowered is false.
+  if (!justInstalledNpc && (!dirty || !power?.corePowered)) return false;
   const doc = shipPrefabBinding(db, shipId)?.doc;
   if (!doc) return true;
   const cores = doc.mounts.filter((m) =>
