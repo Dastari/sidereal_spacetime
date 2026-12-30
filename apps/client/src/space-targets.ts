@@ -28,6 +28,7 @@ import {
   type StarTraits,
 } from "@sidereal/content/stars";
 import { gateLook, gateLookOfPlan } from "@sidereal/content/jump-gates";
+import { drawnTimes } from "@sidereal/content/body-size";
 import { prefabById } from "@sidereal/content/prefabs";
 import { depotOf, NAMED_BODIES } from "@sidereal/content/star-systems";
 import { CORE_UNFOLDING } from "@sidereal/content/own-station";
@@ -481,17 +482,19 @@ function bodyFacts(
         Math.hypot(row.x - body.x, row.y - body.y) < AROUND_M,
     )
     .map(({ name }) => name);
-  const size = star
-    ? undefined
-    : moon
-      ? body.radius < 6.5
-        ? "Small"
-        : "Large"
-      : body.radius < 28
-        ? "Small"
-        : body.radius < 40
-          ? "Medium"
-          : "Large";
+  // Large among its own kind: not by how large the picture makes all of them.
+  const radius = body.radius / drawnTimes(body),
+    size = star
+      ? undefined
+      : moon
+        ? radius < 6.5
+          ? "Small"
+          : "Large"
+        : radius < 28
+          ? "Small"
+          : radius < 40
+            ? "Medium"
+            : "Large";
   return {
     name: bodyDisplayName(body),
     category:

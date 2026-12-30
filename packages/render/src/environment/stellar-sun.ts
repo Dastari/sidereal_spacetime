@@ -11,6 +11,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import type { StarLook } from "@sidereal/content/stars";
+import { qualityOf } from "../quality-presets";
 import { noise } from "./shaders";
 import { nearest, planeFor, quadVertex, type StarPart } from "./stellar-parts";
 import { starTiles } from "./stellar-tiles";
@@ -37,8 +38,9 @@ uniform vec3 core;
 uniform vec3 corona;
 /** The ship, seen from the middle of the star, and the radius of the star in metres. */
 uniform vec4 ship;
-/** How much of the picture the star fills, 0 to 1, and how much finer its matter is because it is large. */
-uniform vec2 close;
+/** How much of the picture the star fills, 0 to 1, how much finer its matter is because it is large, and whether all of
+ * it is worked out: on the lowest quality it is not, as a star can fill the whole picture. */
+uniform vec3 close;
 `;
 /** The matter under the ship is dark, so that a light hull stays readable over a white star. Metres from the ship to the
  * ray through a pixel. */
@@ -87,13 +89,16 @@ void main(){
  vec3 p=normalize(vP);
  // Slow rivers that carry everything along.
  vec3 f=p*2.3+face;
- vec3 w=vec3(noise3(f+time*.021),noise3(f+7.3-time*.017),noise3(f+13.9+time*.013))-.5;
+ bool all_=close.z>.5;
+ float river=noise3(f+time*.021);
+ vec3 w=all_?vec3(river,noise3(f+7.3-time*.017),noise3(f+13.9+time*.013))-.5:vec3(river-.5,.5-river,river-.5);
  vec3 q=(p+w*.34)*kind.x+face;
  float px=length(fwidth(p));
  float broad=noise3(q*6.+vec3(time*.05,0.,-time*.04));
  // Cells of cells: bright middles with thin dark borders.
  float cell=noise3(q*21.+vec3(0.,time*.13,time*.09));
- float grain=mix(.5,noise3(q*62.-vec3(time*.2,0.,time*.23)),1.-smoothstep(.006,.016,px*kind.x));
+ float grain=.5,small=1.-smoothstep(.006,.016,px*kind.x);
+ if(all_&&small>0.)grain=mix(.5,noise3(q*62.-vec3(time*.2,0.,time*.23)),small);
  float heat=broad*.62+cell*.38;
  // The plates are the cells of the hottest places, and nowhere else.
  float cells=plates*(1.-more.y)*smoothstep(.44,.68,broad)*(1.-.45*close.x);
@@ -101,8 +106,10 @@ void main(){
  // Thin veins of the hottest matter.
  float vein=1.-abs(noise3(q*4.7+w*2.+vec3(-time*.03))*2.-1.);
  vein=pow(clamp(vein,0.,1.),9.);
- float vein2=1.-abs(noise3(q*11.3+4.1+time*.04)*2.-1.);
- vein+=pow(clamp(vein2,0.,1.),12.)*.5*smoothstep(.4,.7,broad);
+ if(all_){
+  float vein2=1.-abs(noise3(q*11.3+4.1+time*.04)*2.-1.);
+  vein+=pow(clamp(vein2,0.,1.),12.)*.5*smoothstep(.4,.7,broad);
+ }
  // The border of a spot is frayed by the cells.
  float dark=mix(cool(normalize(p+(cell-.5)*.075+(grain-.5)*.03+w*.05)),vPlate.z,plates*(1.-more.y)*.2);
  // Seen from close by the matter is calmer, and calmest under the ship.
@@ -139,6 +146,8 @@ ${own}${noise}${nearest}
 /** Matter that streams away from the edge without ever stretching: two turns of it, one fading in. */
 float stream(vec3 dir,float b,float k,float v,float along){
  float t=time*v,a=fract(t),c=fract(t+.5),wide=k*(1.+(b-1.)*along);
+ // One turn alone would jump: there it only drifts.
+ if(close.z<.5)return noise3(dir*wide+face+vec3(t*.7,-t*.9,t*.5));
  float one=noise3(dir*wide*(1.3-a*.42)+face+floor(t)*3.7);
  float two=noise3(dir*wide*(1.3-c*.42)+face+floor(t+.5)*3.7+9.);
  return mix(one,two,abs(a*2.-1.));
@@ -155,7 +164,7 @@ void main(){
  float burst=smoothstep(.6,.8,noise3(dir*2.2+face*1.7+time*.03));
  high+=burst*max(0.,more.x-1.)*.34;
  e=h/high;
- float broad=stream(dir,b,7.*close.y,.22,.5),lick=stream(dir,b,17.*close.y,.42,.45),lash=stream(dir,b,56.*close.y,.8,.3);
+ float broad=stream(dir,b,7.*close.y,.22,.5),lick=stream(dir,b,17.*close.y,.42,.45),lash=close.z>.5?stream(dir,b,56.*close.y,.8,.3):fine;
  float fire=broad*.4+lick*.34+lash*.26;
  float flame=smoothstep(-.12,.3,fire+.18-.52*e)*(1.-smoothstep(.9,1.75,e));
  float glow=(.45+1.05*smoothstep(.25,.75,fire))*(1.-.36*min(e,1.4));
@@ -337,7 +346,7 @@ export function createSun(
     // A giant has more and finer matter, not the same pattern blown up.
     finer = Math.min(2.4, Math.max(1, Math.sqrt(options.radius / 110))),
     under = new Vector4(0, 0, 0, options.radius),
-    close = new Vector2(0, finer);
+    close = new Vector3(0, finer, 1);
   root.rotation.z = 0.22;
   const uniforms = [
     "world",
@@ -399,7 +408,7 @@ export function createSun(
       useNativeShaders(scene) ? coronaFragmentWGSL : coronaFragment,
       {
         attributes: ["position"],
-        uniforms: ["radius"],
+        uniforms: ["radius", "planeDepth"],
         adds: true,
       },
     ),
@@ -429,7 +438,7 @@ export function createSun(
   );
   corona.billboardMode = Mesh.BILLBOARDMODE_ALL;
   corona.material = fire;
-  fire.setFloat("radius", options.radius);
+  fire.setFloat("radius", options.radius).setFloat("planeDepth", 1);
   const loops = arcMesh(scene, `${name}:arcs`, options.seed, own_.flares);
   loops.parent = root;
   loops.material = arcs;
@@ -442,6 +451,7 @@ export function createSun(
     update(time, eye, pixels, ship) {
       const share = (2 * pixels) / scene.getEngine().getRenderHeight();
       close.x = Math.min(1, Math.max(0, (share - 0.6) / 0.9));
+      close.z = qualityOf(scene).effects ? 1 : 0;
       under.set(ship.x, ship.y, ship.z, options.radius);
       root.rotation.y = time * 0.006;
       const plates = Math.min(1, Math.max(0, pixels / TILES_FROM - 1));
@@ -468,7 +478,7 @@ export function createSun(
         m.setFloat("time", time * own_.pace);
         m.setVector3("eye", eye);
         m.setVector4("ship", under);
-        m.setVector2("close", close);
+        m.setVector3("close", close);
       }
     },
   };
@@ -495,7 +505,7 @@ uniform body: vec3f;
 uniform core: vec3f;
 uniform corona: vec3f;
 uniform ship: vec4f;
-uniform close: vec2f;
+uniform close: vec3f;
 ${wgsl.noise}
 uniform spots: array<vec4f, ${SPOTS}>;
 fn cool(p: vec3f) -> f32 {
@@ -540,7 +550,7 @@ uniform body: vec3f;
 uniform core: vec3f;
 uniform corona: vec3f;
 uniform ship: vec4f;
-uniform close: vec2f;
+uniform close: vec3f;
 ${wgsl.noise}
 uniform spots: array<vec4f, ${SPOTS}>;
 fn cool(p: vec3f) -> f32 {
@@ -557,19 +567,26 @@ fn cool(p: vec3f) -> f32 {
 fn main(input: FragmentInputs) -> FragmentOutputs {
   let p = normalize(fragmentInputs.vP);
   let f = p * 2.3 + uniforms.face;
-  let w = vec3f(noise3(f + uniforms.time * .021), noise3(f + 7.3 - uniforms.time * .017), noise3(f + 13.9 + uniforms.time * .013)) - .5;
+  let all_ = uniforms.close.z > .5;
+  let river = noise3(f + uniforms.time * .021);
+  var w: vec3f = vec3f(river - .5, .5 - river, river - .5);
+  if (all_) { w = vec3f(river, noise3(f + 7.3 - uniforms.time * .017), noise3(f + 13.9 + uniforms.time * .013)) - .5; }
   let q = (p + w * .34) * uniforms.kind.x + uniforms.face;
   let px = length(fwidth(p));
   let broad = noise3(q * 6. + vec3f(uniforms.time * .05, 0., -uniforms.time * .04));
   let cell = noise3(q * 21. + vec3f(0., uniforms.time * .13, uniforms.time * .09));
-  let grain = mix(.5, noise3(q * 62. - vec3f(uniforms.time * .2, 0., uniforms.time * .23)), 1. - smoothstep(.006, .016, px * uniforms.kind.x));
+  let small = 1. - smoothstep(.006, .016, px * uniforms.kind.x);
+  var grain: f32 = .5;
+  if (all_ && small > 0.) { grain = mix(.5, noise3(q * 62. - vec3f(uniforms.time * .2, 0., uniforms.time * .23)), small); }
   var heat: f32 = broad * .62 + cell * .38;
   let cells = uniforms.plates * (1. - uniforms.more.y) * smoothstep(.44, .68, broad) * (1. - .45 * uniforms.close.x);
   heat = mix(heat, fragmentInputs.vPlate.y * .5 + broad * .5, cells * .6) + (grain - .5) * .24;
   var vein: f32 = 1. - abs(noise3(q * 4.7 + w * 2. + vec3f(-uniforms.time * .03)) * 2. - 1.);
   vein = pow(clamp(vein, 0., 1.), 9.);
-  let vein2 = 1. - abs(noise3(q * 11.3 + 4.1 + uniforms.time * .04) * 2. - 1.);
-  vein += pow(clamp(vein2, 0., 1.), 12.) * .5 * smoothstep(.4, .7, broad);
+  if (all_) {
+    let vein2 = 1. - abs(noise3(q * 11.3 + 4.1 + uniforms.time * .04) * 2. - 1.);
+    vein += pow(clamp(vein2, 0., 1.), 12.) * .5 * smoothstep(.4, .7, broad);
+  }
   let dark = mix(cool(normalize(p + (cell - .5) * .075 + (grain - .5) * .03 + w * .05)), fragmentInputs.vPlate.z, uniforms.plates * (1. - uniforms.more.y) * .2);
   let lee = (1. - smoothstep(${LEE[0].toFixed(1)}, ${LEE[1].toFixed(1)}, length(cross(normalize(fragmentInputs.vRel - uniforms.eye), uniforms.ship.xyz - uniforms.eye)) * uniforms.ship.w)) * uniforms.close.x;
   let white = min(uniforms.body.r, min(uniforms.body.g, uniforms.body.b)) * uniforms.close.x;
@@ -607,7 +624,7 @@ uniform body: vec3f;
 uniform core: vec3f;
 uniform corona: vec3f;
 uniform ship: vec4f;
-uniform close: vec2f;
+uniform close: vec3f;
 ${wgsl.noise}
 ${nearestWGSL}
 fn stream(dir: vec3f, b: f32, k: f32, v: f32, along: f32) -> f32 {
@@ -615,6 +632,7 @@ fn stream(dir: vec3f, b: f32, k: f32, v: f32, along: f32) -> f32 {
   let a = fract(t);
   let c = fract(t + .5);
   let wide = k * (1. + (b - 1.) * along);
+  if (uniforms.close.z < .5) { return noise3(dir * wide + uniforms.face + vec3f(t * .7, -t * .9, t * .5)); }
   let one = noise3(dir * wide * (1.3 - a * .42) + uniforms.face + floor(t) * 3.7);
   let two = noise3(dir * wide * (1.3 - c * .42) + uniforms.face + floor(t + .5) * 3.7 + 9.);
   return mix(one, two, abs(a * 2. - 1.));
@@ -636,7 +654,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   e = h / high;
   let broad = stream(dir, b, 7. * uniforms.close.y, .22, .5);
   let lick = stream(dir, b, 17. * uniforms.close.y, .42, .45);
-  let lash = stream(dir, b, 56. * uniforms.close.y, .8, .3);
+  var lash: f32 = fine;
+  if (uniforms.close.z > .5) { lash = stream(dir, b, 56. * uniforms.close.y, .8, .3); }
   let fire = broad * .4 + lick * .34 + lash * .26;
   let flame = smoothstep(-.12, .3, fire + .18 - .52 * e) * (1. - smoothstep(.9, 1.75, e));
   let glow = (.45 + 1.05 * smoothstep(.25, .75, fire)) * (1. - .36 * min(e, 1.4));
@@ -673,7 +692,7 @@ uniform body: vec3f;
 uniform core: vec3f;
 uniform corona: vec3f;
 uniform ship: vec4f;
-uniform close: vec2f;
+uniform close: vec3f;
 ${wgsl.noise}
 @vertex
 fn main(input: VertexInputs) -> FragmentInputs {
@@ -710,7 +729,7 @@ uniform body: vec3f;
 uniform core: vec3f;
 uniform corona: vec3f;
 uniform ship: vec4f;
-uniform close: vec2f;
+uniform close: vec3f;
 ${wgsl.noise}
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {

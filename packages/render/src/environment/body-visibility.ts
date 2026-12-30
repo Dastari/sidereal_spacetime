@@ -1,8 +1,19 @@
+import { BODY_SIZE } from "@sidereal/content/body-size";
+import { STAR_KINDS } from "@sidereal/content/stars";
 import type { Plane } from "@babylonjs/core/Maths/math.plane";
 import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { Frustum } from "@babylonjs/core/Maths/math.frustum";
+
+const largestStar = Math.max(...STAR_KINDS.map((star) => star.radiusM));
+/** Keep the far side of even a giant in view from directly above and at the helm's oblique angle. */
+export function outsideRange() {
+  return Math.max(
+    1600,
+    BODY_SIZE.clearM + (BODY_SIZE.sink + 2) * largestStar * BODY_SIZE.star,
+  );
+}
 
 export function updateBodyRangePlane(camera: Camera | null, plane: Plane) {
   if (!camera || camera.maxZ <= 0) return undefined;

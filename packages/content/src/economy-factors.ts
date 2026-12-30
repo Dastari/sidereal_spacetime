@@ -141,6 +141,8 @@ type Limits = readonly [
   min: number,
   max: number,
   decimals?: number,
+  /** What it does, for the developer who turns it. */
+  description?: string,
 ];
 /** Keep authored rows readable. Resolve only the named numeric fields, once per revision.
  * Readers that hold a catalogue across an edit still see the current row. */
@@ -153,7 +155,7 @@ export function tunedRow<T extends object>(
 ): T {
   const result = { ...row };
   for (const key of Object.keys(fields) as (keyof T & string)[]) {
-    const [name, unit, min, max, decimals] = fields[key]!;
+    const [name, unit, min, max, decimals, description] = fields[key]!;
     const setting = defineSetting({
       id: `${id}:${key}`,
       group,
@@ -163,6 +165,7 @@ export function tunedRow<T extends object>(
       max,
       decimals,
       visible,
+      description,
       base: Number(row[key]),
     });
     const value = perEconomy(() => setting.read(economyFactors()));
