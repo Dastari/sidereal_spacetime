@@ -103,8 +103,9 @@ export function ownShipVoxelDamage(ctx: ReadContext) {
   const shipIds = authorizedVoxelShipIds(ctx);
   const rows = [];
   for (const shipId of shipIds) {
-    const hidden = hiddenFromGuest(ctx, shipId);
+    let hidden: ReturnType<typeof hiddenFromGuest> | null = null;
     for (const r of ctx.db.shipVoxelDamage.by_ship.filter(shipId)) {
+      if (hidden === null) hidden = hiddenFromGuest(ctx, shipId);
       if (hidden?.(r)) continue;
       rows.push({
         id: r.id,

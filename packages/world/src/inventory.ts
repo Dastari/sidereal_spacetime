@@ -15,6 +15,7 @@ import { retargetGroundPlacement } from "@sidereal/sim/ground-placement";
 import { holdGoods } from "./law-case";
 import { recordItemMove } from "./lifecycle";
 import { itemDefinitions, commitPin } from "./item-definitions";
+import { makeRoomForRevisionReceipt } from "./receipt-limits";
 import { requireItemLevel } from "./item-gear";
 import {
   bindPickedUp,
@@ -454,11 +455,11 @@ export function transaction(
   synchronizeLegacyInventory(ctx, a.actor.id, a.data);
   const revision = state.revision + 1n;
   ctx.db.inventoryState.characterId.update({ ...state, revision });
-  const receipts = [
-    ...ctx.db.inventoryReceipt.by_character.filter(a.actor.id),
-  ].sort((x, y) => (x.revision < y.revision ? -1 : 1));
-  while (receipts.length >= 128)
-    ctx.db.inventoryReceipt.id.delete(receipts.shift()!.id);
+  makeRoomForRevisionReceipt(
+    ctx.db.inventoryReceipt.by_character.filter(a.actor.id),
+    (old) => ctx.db.inventoryReceipt.id.delete(old.id),
+    128,
+  );
   ctx.db.inventoryReceipt.insert({
     id: receiptId,
     characterId: a.actor.id,

@@ -25,6 +25,7 @@ import type world from "./index";
 import { reservedPartBoxes } from "./boxed-part";
 import { clean } from "./plain-text";
 import { activeCharacterFor } from "./active-character";
+import { makeRoomNowAndThen } from "./receipt-limits";
 import {
   CARGO_STANDING_OFFSET_M,
   effectiveDeckClearHeightM,
@@ -155,11 +156,12 @@ function writeCargoReceipt(
   containerId: string,
   revision: bigint,
 ) {
-  const receipts = [...ctx.db.shipCargoReceipt.by_actor.filter(actorId)].sort(
-    (a, b) => (a.createdMicros < b.createdMicros ? -1 : 1),
+  makeRoomNowAndThen(
+    "shipCargo:" + actorId,
+    () => ctx.db.shipCargoReceipt.by_actor.filter(actorId),
+    (old) => ctx.db.shipCargoReceipt.id.delete(old.id),
+    MAX_RECEIPTS_PER_ACTOR,
   );
-  while (receipts.length >= MAX_RECEIPTS_PER_ACTOR)
-    ctx.db.shipCargoReceipt.id.delete(receipts.shift()!.id);
   ctx.db.shipCargoReceipt.insert({
     id,
     actorId,

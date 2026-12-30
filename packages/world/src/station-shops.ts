@@ -74,7 +74,7 @@ import { showPassing } from "./crew-work";
 import { access, transaction } from "./inventory";
 import { freighterNews } from "./freighters";
 import { commitPin, itemDefinitions } from "./item-definitions";
-import { hasSilencer } from "./gun-looks";
+import { rowHasSilencer } from "./gun-looks";
 import { rollFromRow, rollOf } from "./item-gear";
 import { createRoll } from "./item-rolls";
 import { recordLifecycleEvent } from "./lifecycle";
@@ -662,11 +662,11 @@ export function resaleOf(
       a.data.items.some((i) => i.containerId === own.id)
     )
       return { refusal: "Empty it first" };
-  if (hasSilencer(ctx.db, item))
+  const rollRow = ctx.db.itemRoll?.itemId.find(item.id);
+  if (rowHasSilencer(rollRow, item))
     return { refusal: "Take the silencer off first" };
   const d = a.defs.find(item);
   const pinSource = a.defs.pinSource(item);
-  const rollRow = ctx.db.itemRoll?.itemId.find(item.id);
   const rollSource = rollRow?.source;
   const source =
     pinSource === CRAFTED_ITEM_SOURCE || rollSource === CRAFTED_ITEM_SOURCE

@@ -34,13 +34,20 @@ export function itemLookKey(
 }
 const wearsSilencer = (row: { definitionId: string; silencerId: string }) =>
   !!row.silencerId && !!silencerFor(row.definitionId);
+/** Silencer check against an already-fetched `item_roll` row. */
+export function rowHasSilencer(
+  row: { definitionId: string; silencerId: string } | null | undefined,
+  item: { definitionId: string },
+) {
+  return !!row && row.definitionId === item.definitionId && wearsSilencer(row);
+}
 /** Does this gun wear a silencer (`silencers.ts`)? */
 export function hasSilencer(
   db: Partial<Pick<Db, "itemRoll">>,
   item: { id: string; definitionId: string },
 ) {
-  const row = db.itemRoll?.itemId.find(item.id);
-  return row?.definitionId === item.definitionId && wearsSilencer(row);
+  if (!silencerFor(item.definitionId)) return false;
+  return rowHasSilencer(db.itemRoll?.itemId.find(item.id), item);
 }
 
 /** Operator only: give one rolled gun another mark and skin. */

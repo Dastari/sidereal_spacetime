@@ -186,8 +186,9 @@ export function ownShipServiceRoutes(ctx: ReadContext) {
     return [];
   const rows = [];
   for (const shipId of readableRouteShipIds(ctx)) {
-    const guest = guestSight(ctx, shipId);
+    let guest: ReturnType<typeof guestSight> | null = null;
     for (const r of ctx.db.shipServiceRoute.by_ship.filter(shipId)) {
+      if (guest === null) guest = guestSight(ctx, shipId);
       const line = guest
         ? guestRoute(ctx, guest, r)
         : { whole: true, routeId: r.routeId };
@@ -222,14 +223,16 @@ export function ownShipServiceFeedthroughs(ctx: ReadContext) {
     return [];
   const rows = [];
   for (const shipId of readableRouteShipIds(ctx)) {
-    const guest = guestSight(ctx, shipId);
+    let guest: ReturnType<typeof guestSight> | null = null;
     for (const ft of ctx.db.shipServiceFeedthrough.by_ship.filter(shipId)) {
+      if (guest === null) guest = guestSight(ctx, shipId);
+      const g = guest;
       if (
-        guest &&
+        g &&
         !(
-          guest.point(ft.x, ft.y) &&
+          g.point(ft.x, ft.y) &&
           [ft.fromDeckId, ft.toDeckId].some((id) =>
-            onGuestDeck(ctx, guest, shipId, id),
+            onGuestDeck(ctx, g, shipId, id),
           )
         )
       )

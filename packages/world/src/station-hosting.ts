@@ -14,6 +14,8 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
+import { headMarkOf, headMatches } from "./construction-instance-head";
+import { makeRoomNowAndThen } from "./receipt-limits";
 import {
   STATION_HOSTING_LIMITS,
   canAccessStationRoom,
@@ -84,11 +86,12 @@ export function writeStationReceipt(
     resultingRevision: bigint;
   },
 ) {
-  const existing = [
-    ...ctx.db.stationCommerceReceipt.by_actor.filter(params.actorId),
-  ].sort((a, b) => (a.createdMicros < b.createdMicros ? -1 : 1));
-  while (existing.length >= MAX_RECEIPTS_PER_ACTOR)
-    ctx.db.stationCommerceReceipt.id.delete(existing.shift()!.id);
+  makeRoomNowAndThen(
+    "stationCommerce:" + params.actorId,
+    () => ctx.db.stationCommerceReceipt.by_actor.filter(params.actorId),
+    (r) => ctx.db.stationCommerceReceipt.id.delete(r.id),
+    MAX_RECEIPTS_PER_ACTOR,
+  );
   ctx.db.stationCommerceReceipt.insert({
     ...params,
     createdMicros: ctx.timestamp.microsSinceUnixEpoch,
@@ -112,6 +115,9 @@ interface CompiledStationDeckRoom {
 interface StationRoomCacheEntry {
   readonly documentJson: string;
   readonly idMapJson: string;
+  readonly blueprintId?: string;
+  readonly blueprintSha256?: string;
+  partsMark?: bigint;
   readonly rooms: readonly CompiledStationDeckRoom[];
 }
 
@@ -201,18 +207,23 @@ function stationDeckRooms(
     revision: bigint;
     documentJson: string;
     idMapJson?: string;
+    blueprintId?: string;
+    blueprintSha256?: string;
   },
   deckId: string,
 ): readonly CompiledStationDeckRoom[] {
-  const idMapJson = instance.idMapJson ?? "";
   const key = `${instance.id}:${instance.revision}:${deckId}`;
   const cached = stationDeckRoomsCache.get(key);
+  if (cached && headMatches(cached, instance)) return cached.rooms;
+  const idMapJson = instance.idMapJson ?? "";
   if (
     cached &&
     cached.documentJson === instance.documentJson &&
     cached.idMapJson === idMapJson
-  )
+  ) {
+    cached.partsMark = headMarkOf(instance);
     return cached.rooms;
+  }
   if (stationDeckRoomsCache.size >= 32) stationDeckRoomsCache.clear();
 
   const rooms: CompiledStationDeckRoom[] = [];
@@ -283,6 +294,9 @@ function stationDeckRooms(
   stationDeckRoomsCache.set(key, {
     documentJson: instance.documentJson,
     idMapJson,
+    blueprintId: instance.blueprintId,
+    blueprintSha256: instance.blueprintSha256,
+    partsMark: headMarkOf(instance),
     rooms,
   });
   return rooms;

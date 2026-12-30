@@ -15,6 +15,7 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
+import { makeRoomNowAndThen } from "./receipt-limits";
 import {
   COMPARTMENT_PRESSURE,
   connectedUnsealedRooms,
@@ -685,11 +686,12 @@ export function cycleShipVent(ctx: Context, args: CycleShipVentArgs) {
   else ctx.db.prefabCompartmentAtmosphere.insert(row);
   wakeShipAir(ctx.db, args.shipId);
 
-  const receipts = [
-    ...ctx.db.compartmentVentReceipt.by_actor.filter(actor.id),
-  ].sort((a, b) => (a.createdMicros < b.createdMicros ? -1 : 1));
-  while (receipts.length >= MAX_RECEIPTS_PER_ACTOR)
-    ctx.db.compartmentVentReceipt.id.delete(receipts.shift()!.id);
+  makeRoomNowAndThen(
+    "compartmentVent:" + actor.id,
+    () => ctx.db.compartmentVentReceipt.by_actor.filter(actor.id),
+    (old) => ctx.db.compartmentVentReceipt.id.delete(old.id),
+    MAX_RECEIPTS_PER_ACTOR,
+  );
   ctx.db.compartmentVentReceipt.insert({
     id: receiptId,
     actorId: actor.id,

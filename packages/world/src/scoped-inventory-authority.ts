@@ -29,7 +29,7 @@ import {
   type InferSchema,
 } from "spacetimedb/server";
 import type world from "./index";
-import { makeRoomForReceipt } from "./receipt-limits";
+import { makeRoomNowAndThen } from "./receipt-limits";
 import {
   planLegacyInventoryMetadata,
   type LegacyInventorySnapshot,
@@ -1004,8 +1004,10 @@ export function writeScopedReceipt(
   >,
 ) {
   const table = ctx.db.scopedInventoryReceipt;
-  makeRoomForReceipt(table.by_actor.filter(row.actorId), (r) =>
-    table.id.delete(r.id),
+  makeRoomNowAndThen(
+    "scopedInventory:" + row.actorId,
+    () => table.by_actor.filter(row.actorId),
+    (r) => table.id.delete(r.id),
   );
   table.insert({
     ...row,

@@ -77,8 +77,12 @@ export function saleShipsHere(
       mayAboard(ctx, actor.id, id, "sell", now),
     );
   }
+  const owned = new Set<string>();
   const candidates = new Set<string>();
-  for (const ship of byOwner.filter(ctx.sender)) candidates.add(ship.id);
+  for (const ship of byOwner.filter(ctx.sender)) {
+    owned.add(ship.id);
+    candidates.add(ship.id);
+  }
   if (grantsByGrantee) {
     for (const g of grantsByGrantee.filter(ctx.sender)) {
       if (
@@ -98,7 +102,7 @@ export function saleShipsHere(
     if (
       claim?.stationId === stationId &&
       claim.phase === "docked" &&
-      mayAboard(ctx, actor.id, shipId, "sell", now)
+      (owned.has(shipId) || mayAboard(ctx, actor.id, shipId, "sell", now))
     )
       docked.push(shipId);
   }
@@ -111,12 +115,17 @@ function worthOf(
   defs: ReturnType<typeof itemDefinitions>,
   item: Item,
 ) {
-  const containers = [
-    ...ctx.db.inventoryContainer.by_parent_item.filter(item.id),
-  ];
-  const items = containers.flatMap((c) => [
-    ...ctx.db.inventoryItem.by_container.filter(c.id),
-  ]);
+  const def = defs.find(item);
+  // Only storage bags/packs and liquid canisters can own child containers in `inventory_container`.
+  const mayHoldChild = !def || !!def.storage || !!def.reservoir;
+  const containers = mayHoldChild
+    ? [...ctx.db.inventoryContainer.by_parent_item.filter(item.id)]
+    : [];
+  const items = containers.length
+    ? containers.flatMap((c) => [
+        ...ctx.db.inventoryItem.by_container.filter(c.id),
+      ])
+    : [];
   return resaleOf(ctx, { defs, data: { containers, items } }, item);
 }
 
