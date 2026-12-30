@@ -234,7 +234,12 @@ async function visitBerth(
   assert(off() < 0.05, "stays held");
   await fly(p, 0, 0);
 
-  await sleep(3500);
+  await wait(
+    () => p.c.db.ownStationBerth.shipId.find(shipId)?.collarOut === true,
+    "bridge extended at " + berthId,
+  );
+  assert.equal(p.c.db.ownStationBerth.shipId.find(shipId)?.kind, "collar");
+  await sleep(1500);
   const lock = await goAshore(p, wait);
   await p.walkTo(way.ashore);
   assert.equal(
