@@ -133,6 +133,20 @@ export const isLent = (source: string | undefined) =>
  * its price. */
 export const CRAFTED_SHARE = 0.75;
 
+/** Fast pre-check for views that omit refusal text: false only when `resaleWorth`
+ * is guaranteed to return `undefined` regardless of roll or material value. */
+export function canHaveResaleWorth(
+  d: InventoryDefinition,
+  source: string | undefined,
+): boolean {
+  if (!shopGoods(d) || uniqueQuality(d.id)) return false;
+  // A stack mixes units of different origin, so goods the game also hands out
+  // free or in ship crates are never bought back as stacks.
+  if ((d.maxStack ?? 1) > 1) return false;
+  if (ISSUED.has(d.id) && source !== SHOP_ITEM_SOURCE) return false;
+  return true;
+}
+
 /** What one is worth to a shop, or undefined when no shop takes it. It pays a share of that, by what
  * is on its shelf (`payPrice`). The worth follows the item's own quality and level; standard issue
  * counts as common of level 1. */
@@ -143,13 +157,8 @@ export function resaleWorth(
   /** Credits of the material in one. Only needed for what a player made. */
   material?: number,
 ): bigint | undefined {
-  const goods = shopGoods(d);
-  if (!goods || uniqueQuality(d.id)) return undefined;
-  // A stack mixes units of different origin, so goods the game also hands out
-  // free or in ship crates are never bought back as stacks.
-  if ((d.maxStack ?? 1) > 1) return undefined;
+  if (!canHaveResaleWorth(d, source)) return undefined;
   if (isLent(source)) return undefined;
-  if (ISSUED.has(d.id) && source !== SHOP_ITEM_SOURCE) return undefined;
   const worth = Math.min(
     Math.floor(
       basePrice(d, () => roll?.itemLevel) *

@@ -230,8 +230,21 @@ const doorsOf = (
   { station, stationId }: Pick<StationPlace, "station" | "stationId">,
 ) => sightDoors ?? openForSight(db, stationId, station);
 
-/** A doorway can have no room. Only a missing or stale row needs the position. */
+/** A doorway can have no room. Prefer `station_seen` so door or sight-line changes
+ * in adjacent rooms do not wake room-scoped views; only a stair/lift or a missing
+ * or stale row falls back to `station_sight` or the exact position. */
 export function stationRoomInView(ctx: WaysContext, place: StationPlace) {
+  const seen = stationSeenAt(ctx, place);
+  if (seen) {
+    if (seen.sharedRoom) return seen.sharedRoom;
+    if (!joinsDecks(stationWaysOf(place.station), place.visit.linkId)) {
+      if (seen.seenRoomsJson === "[]") return undefined;
+      const rooms = JSON.parse(seen.seenRoomsJson) as string[];
+      return rooms.length === 1 && place.station.rooms.has(rooms[0]!)
+        ? rooms[0]
+        : undefined;
+    }
+  }
   const row = rememberedSight(ctx, place);
   return row ? row.roomId : place.room;
 }
