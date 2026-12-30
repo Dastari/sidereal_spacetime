@@ -1,4 +1,5 @@
 import "@sidereal/content/battle-marks";
+import "./stellar-radiation";
 import "@sidereal/content/part-plans";
 import { QUALITY_PRICE, ITEM_QUALITIES } from "@sidereal/content/item-rolls";
 import { haulCrate } from "./station-hauls";
