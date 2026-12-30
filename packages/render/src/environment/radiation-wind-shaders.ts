@@ -38,6 +38,7 @@ uniform vec4 hull;   // half length, half height and half width of the field rou
 uniform vec4 course; // where its bow points: x, z
 varying vec3 vAt;    // along, across, light
 varying float vHot;
+varying vec3 vDeck;
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float noise(vec2 p){
  vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -88,18 +89,26 @@ void main(){
  there*=min(1.,.35+.65*own_/wide);
  vHot=min(1.,here.w*1.3+step(.93,odd)*.35);
  vAt=vec3(position.xy,look.y*light*there*(1.+2.4*here.w));
+ // Intersect the sightline with the deck in ship axes. Keep the denominator for interpolation.
+ vDeck=vec3(2.,2.,1.);
+ if(middle.w<0.){
+   vec2 deck=eye.y*p.xz-p.y*eye.xz;
+   vDeck=vec3(dot(deck,course.xy)/hull.x,dot(deck,vec2(-course.y,course.x))/hull.z,to.y);
+ }
  // Fade in place. Moving one dim vertex to the clip plane stretches a triangle across the deck.
  gl_Position=viewProjection*vec4(p+across*position.y*wide*(.3+.7*position.x),1.);
 }`;
 export const streamFragment = /* glsl */ `
 precision highp float;
 varying vec3 vAt;varying float vHot;
+varying vec3 vDeck;
 uniform vec4 body;uniform vec4 hot;
 void main(){
  float tip=clamp((vAt.x-.965)/.035,0.,1.);
  float core=max(0.,1.-abs(vAt.y)-tip*tip),head=vAt.x*vAt.x;
  float white=clamp(head*head*core*(.55+vHot),0.,1.);
- gl_FragColor=vec4(mix(body.rgb,hot.rgb,white)*head*core*vAt.z,1.);
+ float outside=smoothstep(1.,1.16,max(abs(vDeck.x),abs(vDeck.y))/max(.001,abs(vDeck.z)));
+ gl_FragColor=vec4(mix(body.rgb,hot.rgb,white)*head*core*vAt.z*outside,1.);
 }`;
 
 export const GLOW_UNIFORMS = [
@@ -160,6 +169,7 @@ uniform hull: vec4f;
 uniform course: vec4f;
 varying vAt: vec3f;
 varying vHot: f32;
+varying vDeck: vec3f;
 fn hash(p: vec2f) -> f32 {
   var q = fract(vec3f(p.xyx) * .1031);
   q += dot(q, q.yzx + 33.33);
@@ -232,12 +242,19 @@ fn main(input: VertexInputs) -> FragmentInputs {
   vertexOutputs.vHot = min(1., here.w * 1.3 + step(.93, odd) * .35);
   let bright = uniforms.look.y * light * there * (1. + 2.4 * here.w);
   vertexOutputs.vAt = vec3f(vertexInputs.position.xy, bright);
+  vertexOutputs.vDeck = vec3f(2., 2., 1.);
+  if (uniforms.middle.w < 0.) {
+    let deck = uniforms.eye.y * p.xz - p.y * uniforms.eye.xz;
+    let side = vec2f(-uniforms.course.y, uniforms.course.x);
+    vertexOutputs.vDeck = vec3f(dot(deck, uniforms.course.xy) / uniforms.hull.x, dot(deck, side) / uniforms.hull.z, to.y);
+  }
   vertexOutputs.position = uniforms.viewProjection * vec4f(p + across * vertexInputs.position.y * wide * (.3 + .7 * vertexInputs.position.x), 1.);
 }
 `;
 export const streamFragmentWGSL = /* wgsl */ `
 varying vAt: vec3f;
 varying vHot: f32;
+varying vDeck: vec3f;
 uniform body: vec4f;
 uniform hot: vec4f;
 @fragment
@@ -247,7 +264,9 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   let core = max(0., 1. - abs(at.y) - tip * tip);
   let head = at.x * at.x;
   let white = clamp(head * head * core * (.55 + fragmentInputs.vHot), 0., 1.);
-  fragmentOutputs.color = vec4f(mix(uniforms.body.rgb, uniforms.hot.rgb, white) * head * core * at.z, 1.);
+  let deck = abs(fragmentInputs.vDeck);
+  let outside = smoothstep(1., 1.16, max(deck.x, deck.y) / max(.001, deck.z));
+  fragmentOutputs.color = vec4f(mix(uniforms.body.rgb, uniforms.hot.rgb, white) * head * core * at.z * outside, 1.);
 }
 `;
 export const glowVertexWGSL = /* wgsl */ `
