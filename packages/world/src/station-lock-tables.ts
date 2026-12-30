@@ -49,6 +49,8 @@ export const lockFocus = table(
     status: t.string(),
     actions: t.array(t.string()),
     advice: t.array(lockAdvice).default([]),
+    // The reader holds a reference to a carried item. Never project its id.
+    readerItemId: t.string().default(""),
   },
 );
 export const lockPanel = t.row("LockPanel", {

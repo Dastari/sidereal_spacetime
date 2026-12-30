@@ -5,7 +5,10 @@ import { drawCircuit } from "./kit/display/circuit";
 import { drawButton } from "./kit/display/button";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { alpha, drawText, nameText } from "./kit/display/text";
-import { drawTabs } from "./kit/overlays/tabs";
+import { drawKeypad } from "./screens/keypad";
+import { drawTransferSlot } from "./slot-grid";
+import type { ScreenTheme } from "@sidereal/content/world-screens";
+import type { InventoryState } from "./inventory";
 import { local, scrollState, scrollView } from "./kit/overlays/parts";
 import { palette, type CanvasUI } from "./toolkit";
 import type { Rect } from "./layout";
@@ -24,6 +27,7 @@ export interface LockPanel {
   actions: readonly string[];
   grade: number;
   advice?: readonly Advice[];
+  theme?: ScreenTheme;
 }
 const groups = [
   ["Access", "Sign in", "Open storage", "Use card", "Use code"],
@@ -53,7 +57,8 @@ const groups = [
 ];
 const labels: Record<string, string> = {
   "Sign in": "Use computer",
-  Bypass: "Manual",
+  Bypass: "Bypass by hand",
+  Automatic: "Auto bypass",
 };
 const icons: Record<string, KitIcon> = {
   "Sign in": "fingerprint",
@@ -68,42 +73,161 @@ const icons: Record<string, KitIcon> = {
   "Copy card": "key",
   "Issue card": "key",
 };
-type Options = { phone?: boolean; pending?: boolean; error?: string };
-function choices(panel: LockPanel) {
-  return groups
-    .map(([id, ...actions]) => ({
-      id,
-      label: id,
-      actions: actions.filter((a) => panel.actions.includes(a)),
-    }))
-    .filter((g) => g.actions.length);
+export interface ReaderOptions {
+  phone?: boolean;
+  embedded?: boolean;
+  pending?: boolean;
+  error?: string;
+  inventory?: InventoryState;
+  submit?: (action: "Use card" | "Use code", input: string) => void;
 }
-const adviceFor = (panel: LockPanel, action: string) =>
-  panel.advice?.find((a) => a.action === action);
-function viewFor(ui: CanvasUI, p: LockPanel) {
-  const view = local(ui, "lock-console", () => ({
-    key: "",
-    tab: "",
-    scroll: scrollState(),
-  }));
-  const sections = choices(p);
-  const key = p.target + "/" + p.actions.join("/");
-  if (view.key !== key) {
-    view.key = key;
-    view.scroll = scrollState();
-    const ready = sections.find((g) =>
-      g.actions.some((a) => adviceFor(p, a)?.enabled),
-    );
-    view.tab =
-      adviceFor(p, "Bypass")?.enabled && p.actions.includes("Bypass")
-        ? "Bypass"
-        : (ready?.id ?? sections[0]?.id ?? "");
-  }
-  return {
-    view,
-    sections,
-    actions: sections.find((g) => g.id === view.tab)?.actions ?? [],
+export interface AccessInspection {
+  panel: LockPanel;
+  options: ReaderOptions;
+  choose: (action: string) => void;
+}
+const adviceFor = (p: LockPanel, action: string) =>
+  p.advice?.find((a) => a.action === action);
+const keypad = (p: LockPanel) => p.actions.includes("Use code");
+const reader = (p: LockPanel) =>
+  p.actions.includes("Use card") || p.actions.includes("Remove card");
+const methods = (p: LockPanel) =>
+  groups.flatMap(([, ...actions]) =>
+    actions.filter(
+      (a) => a !== "Use card" && a !== "Use code" && p.actions.includes(a),
+    ),
+  );
+const readerHeight = 76;
+function drawReader(
+  ui: CanvasUI,
+  r: Rect,
+  p: LockPanel,
+  choose: (a: string) => void,
+  options: ReaderOptions,
+) {
+  const { x, w } = r,
+    y = r.y + 9,
+    inserted = p.actions.includes("Remove card");
+  const { inventory, pending, submit } = options;
+  const cards =
+    inventory?.items.filter(
+      (i) =>
+        i.definitionId === "key-card" &&
+        (i.equipmentSlot ||
+          inventory.containers.some(
+            (c) => c.id === i.containerId && c.carried,
+          )),
+    ) ?? [];
+  const slot = { x, y, w: 54, h: 54 };
+  const insert = (id: string) => {
+    if (!inserted && !pending) submit?.("Use card", id);
   };
+  const remove = () => {
+    if (inserted && !pending) choose("Remove card");
+  };
+  drawTransferSlot(
+    ui,
+    slot,
+    {
+      id: "lock-reader",
+      label: inserted ? "Take back key card" : "Insert key card",
+      allow: ["key-card"],
+      disabled: pending,
+      receive: inserted || !submit ? undefined : (stack) => insert(stack.id),
+      activate: inserted
+        ? remove
+        : cards.length === 1
+          ? () => insert(cards[0].id)
+          : undefined,
+    },
+    (box) =>
+      drawIcon(ui, { x: box.x + 12, y: box.y + 12, w: 30, h: 30 }, "key", {
+        color: inserted ? palette.green : palette.muted,
+      }),
+  );
+  const count = Math.min(3, Math.max(1, Math.floor((w - 198) / 53)));
+  const width = inserted
+    ? 100
+    : Math.min(
+        cards.length,
+        cards.length > count ? Math.max(count, 2) : count,
+      ) * 53;
+  const lineW = w - 72 - width;
+  drawText(ui, inserted ? "Card accepted" : "Card reader", x + 66, y + 5, {
+    size: 16,
+    color: inserted ? palette.green : palette.text,
+    width: lineW,
+    least: 12,
+  });
+  const tip = inserted
+    ? "In use"
+    : cards.length
+      ? lineW < 106
+        ? "Tap a card"
+        : "Tap or drag a card"
+      : "Drop a key card here";
+  drawText(ui, tip, x + 66, y + 29, {
+    size: 14,
+    width: lineW,
+    least: 11,
+    color: palette.muted,
+  });
+  if (inserted) {
+    drawButton(
+      ui,
+      "lock-remove",
+      "Eject",
+      { x: x + w - 96, y: y + 3, w: 96, h: 48 },
+      remove,
+      { build: "flat", variant: "secondary", disabled: pending },
+    );
+  } else {
+    const page = local(ui, "reader-cards", () => ({ offset: 0 }));
+    if (page.offset >= cards.length) page.offset = 0;
+    const many = cards.length > count,
+      limit = many ? Math.max(1, count - 1) : count;
+    const shown = cards.slice(page.offset, page.offset + limit);
+    const start = x + w - (shown.length + (many ? 1 : 0)) * 53;
+    shown.forEach((card, i) => {
+      const box = { x: start + 53 * i, y: y + 3, w: 48, h: 48 };
+      drawTransferSlot(
+        ui,
+        box,
+        {
+          id: "lock-card-" + card.id,
+          label: "Key card " + (i + page.offset + 1),
+          stack: card,
+          draggable: true,
+          disabled: pending,
+          activate: () => insert(card.id),
+        },
+        () => {
+          drawIcon(ui, { x: box.x + 8, y: box.y + 8, w: 24, h: 24 }, "key", {
+            color: palette.blue,
+          });
+          drawText(ui, String(i + page.offset + 1), box.x + 32, box.y + 27, {
+            size: 13,
+            color: palette.text,
+          });
+        },
+      );
+    });
+    if (many)
+      drawButton(
+        ui,
+        "lock-next-card",
+        "",
+        { x: x + w - 51, y: y + 3, w: 48, h: 48 },
+        () => {
+          page.offset =
+            page.offset + limit >= cards.length ? 0 : page.offset + limit;
+          ui.invalidate();
+        },
+        { icon: "chevron-right", description: "More cards", build: "flat" },
+      );
+  }
+  ui.ctx.fillStyle = alpha(palette.muted, 0.2);
+  ui.ctx.fillRect(x, r.y + readerHeight - 1, w, 1);
 }
 
 function content(
@@ -111,7 +235,7 @@ function content(
   r: Rect,
   p: LockPanel,
   actions: string[],
-  options: Options,
+  options: ReaderOptions,
   choose?: (action: string) => void,
 ) {
   const { x, w } = r,
@@ -138,12 +262,14 @@ function content(
     y += 4;
   }
   if (error) note(error, palette.red, "warning");
+  const warning = adviceFor(p, "Use code")?.warning;
+  if (warning) note(warning, palette.gold, "warning");
   const shared = actions.includes("Bypass")
     ? adviceFor(p, "Bypass")
     : actions.includes("Automatic")
       ? adviceFor(p, "Automatic")
       : undefined;
-  if (shared) {
+  function bypassNotes(shared: Advice) {
     const requirements = shared.requirement.split("\n");
     for (const line of requirements) {
       // Present the training explanation on demand with the method's accessible description.
@@ -173,20 +299,21 @@ function content(
     y += 6;
   }
   for (const action of actions) {
+    if (shared && action === shared.action) bypassNotes(shared);
     const a = adviceFor(p, action),
       enabled = a?.enabled ?? true;
     const label = labels[action] ?? action;
     const detail = a?.detail ?? "";
-    const warning =
+    const riskText =
       shared && ["Bypass", "Automatic"].includes(action)
         ? ""
         : (a?.warning ?? "");
-    const hasInfo = !!(detail || warning);
+    const hasInfo = !!(detail || riskText);
     const buttonW = hasInfo ? Math.min(148, Math.floor(w * 0.41)) : w;
     const tw = w - buttonW - 14;
     const lines = (s: string) => (s ? ui.wrap(s, tw, size, "body") : []);
     const info = lines(detail),
-      risk = lines(warning);
+      risk = lines(riskText);
     const textH = (info.length + risk.length) * (size + 4);
     const h = Math.max(height, textH);
     const primary = ["Pulse", "Bypass", "Sign in", "Open storage"].includes(
@@ -266,20 +393,15 @@ function content(
     note("No controls available", palette.muted);
   return y - r.y;
 }
+const glassHeight = (p: LockPanel) =>
+  keypad(p) ? 246 : p.actions.includes("Stop") ? 146 : 0;
 export function lockPanelHeight(ui: CanvasUI, p: LockPanel, w: number) {
   if (!p.grade) return 50 + ui.wrap(p.status, w - 40, 15, "body").length * 19;
-  const { sections } = viewFor(ui, p);
   return (
-    66 +
-    146 +
-    (sections.length > 1 ? 44 : 0) +
-    Math.max(
-      45,
-      ...sections.map((g) =>
-        content(ui, { x: 0, y: 0, w: w - 40, h: 0 }, p, g.actions, {}),
-      ),
-    ) +
-    12
+    74 +
+    glassHeight(p) +
+    (reader(p) ? readerHeight : 0) +
+    content(ui, { x: 0, y: 0, w: w - 40, h: 0 }, p, methods(p), {})
   );
 }
 
@@ -288,10 +410,21 @@ export function drawLockPanel(
   r: Rect,
   p: LockPanel,
   choose: (action: string) => void,
-  options: Options = {},
+  options: ReaderOptions = {},
 ) {
   if (!builds.control) loadBuilds();
-  const { view, sections, actions } = viewFor(ui, p);
+  const view = local(ui, "lock-console", () => ({
+    key: "",
+    scroll: scrollState(),
+    input: { digits: "", saved: false },
+  }));
+  const key = p.target + "/" + p.actions.join("/");
+  if (view.key !== key) {
+    view.key = key;
+    view.input = { digits: "", saved: false };
+    view.scroll = scrollState();
+  }
+  const actions = methods(p);
   const { phone } = options;
   const c = ui.ctx,
     bounds = phone ? { x: 0, y: 0, w: ui.width, h: ui.height } : r;
@@ -302,7 +435,7 @@ export function drawLockPanel(
   c.clip();
   c.fillStyle = alpha(uiTheme.colors.background, 0.975);
   c.fillRect(bounds.x, bounds.y, bounds.w, bounds.h);
-  const pad = phone ? 0 : Math.min(20, r.w * 0.05);
+  const pad = phone || options.embedded ? 0 : Math.min(20, r.w * 0.05);
   const x = r.x + pad,
     w = r.w - pad * 2;
   const pulse = /^(NOW|Wait) · (\d+) \/ (\d+)$/.exec(p.status);
@@ -312,25 +445,26 @@ export function drawLockPanel(
       p.status,
     );
   const tone = !p.grade ? palette.red : good ? palette.green : palette.gold;
-  if (!phone) {
+  if (!phone && !options.embedded) {
     c.fillStyle = alpha(palette.blue, 0.34);
     c.fillRect(r.x, r.y, r.w, 1);
     c.fillStyle = palette.blue;
     c.fillRect(r.x, r.y, Math.min(64, r.w), 2);
   }
-  const head = 62;
+  const head = options.embedded ? (keypad(p) ? 0 : 32) : keypad(p) ? 54 : 62;
   const status = pulse
     ? "Pulse " + pulse[2] + " / " + pulse[3]
     : p.status === "Automatic in progress"
       ? "Automatic bypass in progress"
       : p.status;
-  drawText(ui, nameText(p.label), x, r.y + 9, {
-    size: 21,
-    tracking: 1.4,
-    width: w - 50,
-    color: palette.text,
-    least: 14,
-  });
+  if (!options.embedded)
+    drawText(ui, nameText(p.label), x, r.y + 9, {
+      size: 21,
+      tracking: 1.4,
+      width: w - 50,
+      color: palette.text,
+      least: 14,
+    });
   if (!p.grade) {
     ui.wrap(p.status, w, 15, "body").forEach((line, i) =>
       drawText(ui, line, x, r.y + 36 + i * 19, {
@@ -343,73 +477,81 @@ export function drawLockPanel(
     c.restore();
     return;
   }
-  drawText(
-    ui,
-    "GRADE " +
-      String(p.grade).padStart(2, "0") +
-      "   /   " +
-      status.toUpperCase(),
-    x,
-    r.y + 36,
-    { size: 13, tracking: 1, width: w - 46, color: tone, least: 11 },
-  );
-  drawButton(
-    ui,
-    phone ? "access-close" : "lock-close",
-    "",
-    { x: x + w - 44, y: r.y + 6, w: 44, h: 48 },
-    () => choose("Dismiss"),
-    { icon: "close", variant: "ghost", build: "flat", description: "Close" },
-  );
-  const split = w >= 640 && r.h < 500;
-  const tabsH = sections.length > 1 ? (phone ? 48 : 44) : 0;
-  const left = split ? Math.floor(w * 0.36) : 0;
-
-  const instrument = split
-    ? Math.min(204, r.h - head)
-    : Math.max(
-        0,
-        Math.min(
-          phone ? 204 : 146,
-          r.h - head - tabsH - (actions.includes("Pulse") ? 162 : 120),
-        ),
-      );
-  const bx = x + left,
-    bw = w - left;
-  if (instrument >= 36)
-    drawCircuit(
+  if (!keypad(p))
+    drawText(
       ui,
-      { x, y: r.y + head, w: split ? left - 18 : w, h: instrument },
-      {
-        icon: good ? "unlock" : p.actions.includes("Stop") ? "clock" : "lock",
+      "GRADE " +
+        String(p.grade).padStart(2, "0") +
+        "   /   " +
+        status.toUpperCase(),
+      x,
+      r.y + (options.embedded ? 7 : 36),
+      { size: 13, tracking: 1, width: w - 46, color: tone, least: 11 },
+    );
+  if (!options.embedded)
+    drawButton(
+      ui,
+      phone ? "access-close" : "lock-close",
+      "",
+      { x: x + w - 44, y: r.y + 6, w: 44, h: 48 },
+      () => choose("Dismiss"),
+      { icon: "close", variant: "ghost", build: "flat", description: "Close" },
+    );
+  const split = w >= 640 && r.h < 520 && glassHeight(p) > 0;
+  const left = split ? Math.floor(w * 0.485) : 0;
+  const preview = (box: Rect) => {
+    if (keypad(p)) {
+      drawKeypad(ui, box, "lock-key", view.input, {
+        grade: p.grade,
+        status: p.status,
+        theme: p.theme ?? "plain",
+        pending: options.pending,
+        known: !!adviceFor(p, "Use code")?.enabled,
+        submit: (digits) =>
+          digits === undefined
+            ? choose("Use code")
+            : options.submit?.("Use code", digits),
+      });
+    } else if (p.actions.includes("Stop")) {
+      drawCircuit(ui, box, {
+        icon: "clock",
         tone,
         phase: pulse?.[1].toUpperCase(),
         step: pulse ? Number(pulse[2]) : undefined,
         total: pulse ? Number(pulse[3]) : undefined,
-      },
-    );
-  const by = r.y + head + (split ? 0 : instrument);
-  if (tabsH)
-    drawTabs(
-      ui,
-      "lock-tab",
-      { x: bx, y: by, w: bw, h: tabsH },
-      {
-        items: sections,
-        value: view.tab,
-        change: (id) => {
-          view.tab = id;
-          view.scroll = scrollState();
-          ui.invalidate();
-        },
-      },
-    );
-  const body = { x: bx, y: by + tabsH, w: bw, h: r.y + r.h - by - tabsH - 6 };
-  scrollView(ui, "lock-rows", body, view.scroll, (area) =>
-    content(ui, area, p, actions, options, choose),
+      });
+    }
+  };
+  const start = r.y + head;
+  const height = Math.max(1, r.h - head - 6);
+  if (split)
+    preview({ x, y: start, w: left - 14, h: Math.min(height, glassHeight(p)) });
+  scrollView(
+    ui,
+    "lock-rows",
+    { x: x + left, y: start, w: w - left, h: height },
+    view.scroll,
+    (area) => {
+      let used = 0;
+      if (!split && glassHeight(p)) {
+        used = keypad(p)
+          ? glassHeight(p)
+          : Math.max(0, Math.min(glassHeight(p), height - 116));
+        if (used > 35) preview({ ...area, h: used });
+      }
+      if (reader(p)) {
+        drawReader(ui, { ...area, y: area.y + used }, p, choose, options);
+        used += readerHeight;
+      }
+      return (
+        used +
+        content(ui, { ...area, y: area.y + used }, p, actions, options, choose)
+      );
+    },
   );
   c.restore();
 }
+
 export const lockPage: import("./kit/gallery-page").KitPage = {
   id: "locks",
   title: "Locks and security",
@@ -418,6 +560,7 @@ export const lockPage: import("./kit/gallery-page").KitPage = {
       target: "sample",
       label: "Computer",
       grade: 2,
+      theme: "riftjack",
       status: "Locked",
       actions: ["Use card", "Use code", "Bypass", "Automatic", "Sign in"],
       advice: [
@@ -430,8 +573,8 @@ export const lockPage: import("./kit/gallery-page").KitPage = {
         },
         {
           action: "Use code",
-          enabled: false,
-          detail: "Learn today’s code",
+          enabled: true,
+          detail: "Code saved",
           requirement: "",
           warning: "",
         },
@@ -460,27 +603,65 @@ export const lockPage: import("./kit/gallery-page").KitPage = {
       ],
     };
     let panel = sample;
+    const inventory: InventoryState = {
+      items: [
+        {
+          id: "sample-card",
+          definitionId: "key-card",
+          equipmentSlot: "hand",
+          containerId: "",
+          x: 0,
+          y: 0,
+          rotated: false,
+        },
+      ],
+      containers: [],
+      hotbar: [],
+      carriedMassKg: 0,
+      carryLimitKg: 20,
+      revision: "1",
+    };
+    const accept = (action: string) => {
+      panel = {
+        ...sample,
+        status: "Ready to sign in",
+        actions:
+          action === "Use card"
+            ? ["Remove card", "Sign in"]
+            : ["Sign in", "Dismiss"],
+      };
+      ui.invalidate();
+    };
     return ({ area }) => {
       const w = Math.min(504, area.w);
       const h = Math.min(area.h, lockPanelHeight(ui, panel, w));
-      drawLockPanel(ui, { ...area, w, h }, panel, (action) => {
-        if (action === "Bypass")
-          panel = {
-            ...sample,
-            status: "NOW · 1 / 3",
-            actions: ["Pulse", "Stop"],
-          };
-        else if (action === "Sign in")
-          panel = {
-            ...sample,
-            status: "Local controls",
-            actions: ["Messages", "Open doors", "Lights off", "Sign out"],
-          };
-        else if (["Stop", "Sign out", "Dismiss"].includes(action))
-          panel = sample;
-        else panel = { ...sample, status: action, actions: ["Stop"] };
-        ui.invalidate();
-      });
+      drawLockPanel(
+        ui,
+        { ...area, w, h },
+        panel,
+        (action) => {
+          if (action === "Use code") return accept(action);
+          if (action === "Bypass")
+            panel = {
+              ...sample,
+              status: "NOW · 1 / 3",
+              actions: ["Pulse", "Stop"],
+            };
+          else if (action === "Sign in")
+            panel = {
+              ...sample,
+              status: "Local controls",
+              actions: ["Messages", "Open doors", "Lights off", "Sign out"],
+            };
+          else if (
+            ["Stop", "Sign out", "Dismiss", "Remove card"].includes(action)
+          )
+            panel = sample;
+          else panel = { ...sample, status: action, actions: ["Stop"] };
+          ui.invalidate();
+        },
+        { inventory, submit: accept },
+      );
       return h;
     };
   },

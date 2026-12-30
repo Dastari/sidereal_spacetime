@@ -91,6 +91,8 @@ export function lockAdvice(
           sessionRisk,
         );
       }
+      case "Remove card":
+        return row(true, "Return key card");
       case "Use card":
         return row(
           old?.target === target,
@@ -98,7 +100,7 @@ export function lockAdvice(
             ? "Matching key card held"
             : hand
               ? "Held card won’t open this lock"
-              : "Hold a matching key card",
+              : "Insert a matching key card",
         );
       case "Use code": {
         const known = !!validPass(

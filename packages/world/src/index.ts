@@ -6613,6 +6613,10 @@ export const ownLockPanel = db.view(
   t.array(lockTables.lockPanel),
   auth.gameView(locks.ownLockPanel),
 );
+export const useLockReader = db.reducer(
+  { target: t.string(), action: t.string(), input: t.string() },
+  auth.gameAction(alive(locks.useLockReader)),
+);
 export const operateLock = db.reducer(
   {
     target: t.string(),

@@ -3304,6 +3304,7 @@ export const LockFocus = __t.object("LockFocus", {
   get advice() {
     return __t.array(LockAdvice);
   },
+  readerItemId: __t.string(),
 });
 export type LockFocus = __Infer<typeof LockFocus>;
 

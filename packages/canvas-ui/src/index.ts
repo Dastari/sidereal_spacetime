@@ -1,5 +1,5 @@
 import { aimRevision } from "./target-card";
-import { drawLockPanel, lockPanelHeight, type LockPanel } from "./lock-panel";
+import { type LockPanel } from "./lock-panel";
 import { skillReaders } from "./skill-link";
 import { createPlayerChat, type ChatActions } from "./player-chat";
 export type { PlayerLine } from "./player-chat";
@@ -906,6 +906,11 @@ export type GameUIActions = FireActions &
     chooseLiftDeck?: (liftId: string, deck: number) => void;
     /** Staff lock a door or close a gate, or give it free. */
     operateLock?: (target: string, action: string) => void;
+    useLockReader?: (
+      target: string,
+      action: "Use code" | "Use card",
+      input: string,
+    ) => void;
     setStationLock?: (control: StationStaffControl, shut: boolean) => void;
     chooseHangar?: (shipId: string) => void;
     letIntoHangar?: (
@@ -4071,22 +4076,6 @@ export function createGameUI(
           letIn: (shipId, characterId, allowed) =>
             currentActions.letIntoHangar?.(shipId, characterId, allowed),
         });
-      } else if (
-        state.lockPanel &&
-        !securitySays() &&
-        state.connected &&
-        !talking()
-      ) {
-        const panel = state.lockPanel;
-        const width = Math.min(504, w - 24);
-        const available = beside(width, 0).y - topHud.bottom - 6;
-        drawLockPanel(
-          ui,
-          beside(width, Math.min(available, lockPanelHeight(ui, panel, width))),
-          panel,
-          (action) => currentActions.operateLock?.(panel.target, action),
-          { pending: state.pending },
-        );
       } else if (stationStaff && state.connected) {
         const width = Math.min(170, w - 24);
         drawStationStaffButton(
@@ -5311,8 +5300,34 @@ export function createGameUI(
       state.hasActor &&
       state.status === "ready"
     ) {
-      const shown =
-          context || (state.objectDetails?.target && !targetShown())
+      const lock =
+        state.connected &&
+        !ui.phone &&
+        state.lockPanel?.grade &&
+        !securitySays() &&
+        !talking()
+          ? state.lockPanel
+          : undefined;
+      const shown: ObjectDetailsState | undefined = lock
+          ? {
+              name: lock.label,
+              placementId: lock.target,
+              category: "Access",
+              stats: [],
+              actions: [],
+              access: {
+                panel: lock,
+                choose: (action) =>
+                  currentActions.operateLock?.(lock.target, action),
+                options: {
+                  pending: state.pending,
+                  inventory: state.inventory,
+                  submit: (action, input) =>
+                    currentActions.useLockReader?.(lock.target, action, input),
+                },
+              },
+            }
+          : context || (state.objectDetails?.target && !targetShown())
             ? undefined
             : state.objectDetails,
         tip = shown && tipNow();

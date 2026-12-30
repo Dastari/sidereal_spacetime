@@ -34,7 +34,6 @@ it.each([
       if (phone.accessOpen(f.ui, s)) phone.accessPage(f.ui, s, m);
     };
     f.paint();
-    f.click("lock-tab-Bypass");
     f.click("lock-lock-Bypass");
     expect(operateLock).toHaveBeenCalledWith("lock", "Bypass");
     s.lockPanel = {
@@ -151,7 +150,6 @@ it("a scrolled phone resets to the full pulse button as work starts", () => {
     );
   f.paint();
   expect(f.has("lock-desk-Use card")).toBe(false);
-  f.click("lock-tab-Cards");
   f.wheel(430, 165, 990);
   expect(f.find("lock-desk-Issue card").rect.h).toBe(48);
   panel.actions = ["Pulse", "Stop"];

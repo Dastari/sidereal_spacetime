@@ -73,12 +73,10 @@ test("only ready rows act and a short view resets to Pulse after scrolling", () 
     drawLockPanel(f.ui, { x: 10, y: 10, w: 350, h: 238 }, panel, send);
   f.paint();
   expect(f.has("lock-desk-Use card")).toBe(false);
-  expect(f.has("lock-desk-Sign in")).toBe(false);
-  f.click("lock-tab-Access");
+  expect(f.has("lock-reader")).toBe(true);
   expect(f.has("lock-desk-Use card")).toBe(false);
   f.click("lock-desk-Sign in");
   expect(send).toHaveBeenCalledWith("Sign in");
-  f.click("lock-tab-Cards");
   f.wheel(85, 130, 999);
   expect(f.find("lock-desk-Issue card").rect.h).toBe(36);
   panel.actions = ["Pulse", "Stop"];
@@ -108,7 +106,6 @@ test("switching targets resets the console and a pending command cannot be repea
       pending,
     });
   f.paint();
-  f.click("lock-tab-Bypass");
   f.click("lock-a-Automatic");
   expect(send).toHaveBeenCalledWith("Automatic");
   pending = true;
@@ -119,8 +116,8 @@ test("switching targets resets the console and a pending command cannot be repea
   pending = false;
   f.paint();
   expect(f.has("lock-a-Automatic")).toBe(false);
-  f.click("lock-b-Use card");
-  expect(send).toHaveBeenLastCalledWith("Use card");
+  f.click("lock-b-Automatic");
+  expect(send).toHaveBeenCalledTimes(2);
 });
 test("the instrument draws the current server signal without a local timer", () => {
   const f = kitFixture(500, 560);

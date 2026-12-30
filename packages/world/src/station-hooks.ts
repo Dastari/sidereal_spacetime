@@ -1,3 +1,4 @@
+import { closePanel } from "./station-locks";
 /**
  * Where other station lanes join in (#490). Add one call per lane here and keep
  * the code in the lane's own file. Whether something has power: `stationPower`
@@ -70,7 +71,7 @@ export function onStationLeave(
   ])
     ctx.db.witnessReport.id.delete(r.id);
   ctx.db.areaWarning?.characterId.delete(characterId);
-  ctx.db.lockFocus?.characterId.delete(characterId);
+  if (ctx.db.lockFocus) closePanel(ctx, characterId);
   for (const row of [
     ...(ctx.db.lockTaking?.by_character.filter(characterId) ?? []),
   ])

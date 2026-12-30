@@ -9,7 +9,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
-import { startWork, copyCard, tap } from "./station-lock-work";
+import { startWork, copyCard, tap, lockItems } from "./station-lock-work";
 import { computerAt, consolePanel, computerAction } from "./station-computers";
 import { lockerAt, openLocker } from "./station-lockers";
 import { isDead } from "./combat-damage";
@@ -29,6 +29,7 @@ import {
   areaRight,
   validPass,
   issuePass,
+  ticket,
 } from "./station-lock-rights";
 import { lockRules } from "@sidereal/content/station-panels";
 
@@ -295,7 +296,32 @@ function describeLock(ctx: Context, actor: Actor, lock: Lock, staff: boolean) {
   ];
 }
 
-function closePanel(ctx: Context, id: string) {
+// A reader never owns a second copy of the card. Recheck the exact carried item,
+// its issuer and its lifetime while it is inserted. A card cannot grant another
+// character access, even if the same monitor is in both characters' view.
+function cardFor(ctx: Context, actor: Actor, target: string, itemId: string) {
+  const row = ctx.db.accessCard?.itemId.find(itemId);
+  return row &&
+    row.target === target &&
+    row.until > ctx.timestamp.microsSinceUnixEpoch &&
+    lockItems(ctx, actor).some(
+      (i) => i.id === itemId && i.definitionId === "key-card",
+    )
+    ? row
+    : undefined;
+}
+function eject(ctx: Context, who: string, target: string) {
+  const focus = ctx.db.lockFocus.characterId.find(who);
+  if (!focus?.readerItemId || focus.target !== target) return;
+  ctx.db.lockFocus.characterId.update({ ...focus, readerItemId: "" });
+  if (validPass(ctx, who, target) === "card")
+    ctx.db.accessPass.id.delete(ticket(who, target));
+  ctx.db.lockSession?.characterId.delete(who);
+}
+
+export function closePanel(ctx: Context, id: string) {
+  const focus = ctx.db.lockFocus.characterId.find(id);
+  if (focus?.readerItemId) eject(ctx, id, focus.target);
   ctx.db.lockFocus.characterId.delete(id);
   ctx.db.lockWork?.characterId.delete(id);
   ctx.db.lockSession?.characterId.delete(id);
@@ -304,11 +330,32 @@ function closePanel(ctx: Context, id: string) {
 function showPanel(ctx: Context, actor: Actor, lock: Lock) {
   const characterId = actor.id,
     table = ctx.db.lockFocus;
+  const focus = table.characterId.find(characterId);
+  if (
+    focus?.readerItemId &&
+    (!lock.powered ||
+      !validPass(ctx, actor.id, lock.target) ||
+      !cardFor(ctx, actor, lock.target, focus.readerItemId))
+  )
+    eject(ctx, characterId, focus.target);
+  const old = table.characterId.find(characterId);
+  const readerItemId =
+    old?.target === lock.target ? (old.readerItemId ?? "") : "";
   const staff = stationStaff(ctx.db, actor.owner);
   const [panel] = describeLock(ctx, actor, lock, staff);
+  if (readerItemId && !panel.actions.includes("Stop")) {
+    panel.actions = panel.actions
+      .filter((a) => a !== "Use card")
+      .concat("Remove card");
+  }
   const advice = lockAdvice(ctx, actor, lock, panel.actions, staff);
-  const row = { characterId, localId: lock.localId, ...panel, advice };
-  const old = table.characterId.find(characterId);
+  const row = {
+    characterId,
+    localId: lock.localId,
+    ...panel,
+    advice,
+    readerItemId,
+  };
   if (!old) table.insert(row);
   else if (
     old.target !== row.target ||
@@ -342,11 +389,25 @@ export function stepLockPanels(ctx: Context) {
   }
 }
 
+/** The only fields accepted from the reader are the chosen inventory item or
+ * the digits entered. The old saved-code and held-card commands still work. */
+export function useLockReader(
+  ctx: Context,
+  args: { target: string; action: string; input: string },
+) {
+  if (args.action !== "Use card" && args.action !== "Use code")
+    return deny("No such reader action");
+  if (!args.input || args.input.length > 256)
+    return deny("Invalid reader input");
+  return operateLock(ctx, { ...args, expectedRevision: 0n, operationId: "" });
+}
+
 export function operateLock(
   ctx: Context,
   args: {
     target: string;
     action: string;
+    input?: string;
     expectedRevision: bigint;
     operationId: string;
   },
@@ -367,7 +428,18 @@ export function operateLock(
   const lock =
     focus?.target === args.target && nearbyLock(ctx, actor, focus.localId);
   if (!lock || lock.target !== args.target) return deny("No such control here");
-  useControl(ctx, actor, lock, args);
+  if (args.action === "Remove card") {
+    if (!focus?.readerItemId || !focus.actions.includes("Remove card"))
+      return deny("No card in the reader");
+    eject(ctx, actor.id, lock.target);
+  } else {
+    if (
+      focus?.readerItemId &&
+      !cardFor(ctx, actor, lock.target, focus.readerItemId)
+    )
+      return deny("Remove the invalid card");
+    useControl(ctx, actor, lock, args);
+  }
   const after = nearbyLock(ctx, actor, lock.localId);
   if (after) showPanel(ctx, actor, after);
   else closePanel(ctx, actor.id);
@@ -479,9 +551,47 @@ function useControl(
   const staff = stationStaff(ctx.db, actor.owner);
   const now = ctx.timestamp.microsSinceUnixEpoch;
   if (action === "Use code") {
-    if (!validPass(ctx, actor.id, lockKey(station, "code", room)))
-      return deny("You have not learned this code today");
+    const saved = validPass(ctx, actor.id, lockKey(station, "code", room));
+    if (!saved) return deny("You have not learned this code today");
+    if (
+      args.input !== undefined &&
+      (!/^[0-9]{6}$/.test(args.input) || saved !== args.input)
+    )
+      return deny("Code not accepted");
     issuePass(ctx, actor.id, target, "code");
+    return;
+  }
+  if (action === "Use card" && args.input !== undefined) {
+    const focus = ctx.db.lockFocus.characterId.find(actor.id);
+    if (!focus || focus.readerItemId)
+      return deny("Remove the current card first");
+    const inserted = cardFor(ctx, actor, target, args.input);
+    if (!inserted) return deny("This card does not open this lock");
+    ctx.db.lockFocus.characterId.update({
+      ...focus,
+      readerItemId: inserted.itemId,
+    });
+    if (lock.kind === "door")
+      issuePass(
+        ctx,
+        actor.id,
+        lockKey(station, "room", room),
+        "card",
+        inserted.until,
+      );
+    const limit =
+      now +
+      BigInt(
+        lock.kind === "vault" ? lockRules.copySeconds : lockRules.release,
+      ) *
+        1000000n;
+    issuePass(
+      ctx,
+      actor.id,
+      target,
+      "card",
+      inserted.until < limit ? inserted.until : limit,
+    );
     return;
   }
   const a = access(ctx, now);

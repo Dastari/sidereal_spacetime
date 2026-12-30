@@ -1,6 +1,11 @@
 import { lockAdvice } from "./station-lock-advice";
 import { beforeEach, expect, test, vi } from "vitest";
-import { ownLockPanel, operateLock, stepLockPanels } from "./station-locks";
+import {
+  ownLockPanel,
+  operateLock,
+  stepLockPanels,
+  useLockReader,
+} from "./station-locks";
 import { stepLockWork } from "./station-lock-work";
 import { issuePass, learnCode } from "./station-lock-rights";
 import { Identity } from "spacetimedb";
@@ -605,6 +610,19 @@ test("a learned code releases only its door and only for its reader in reach", (
     db.accessPass.iter()[0].source,
   );
   expect(() => operateLock(as(1), args)).toThrow();
+  const input = db.accessPass.iter()[0].source;
+  expect(() => useLockReader(as(1), { ...args, input })).toThrow();
+  expect(() => useLockReader(as(0), { ...args, input: "123" })).toThrow(
+    "Code not accepted",
+  );
+  expect(() =>
+    useLockReader(as(0), {
+      ...args,
+      input: input === "123456" ? "654321" : "123456",
+    }),
+  ).toThrow("Code not accepted");
+  useLockReader(as(0), { ...args, input });
+  expect(ownLockPanel(as(0))[0].status).toBe("Released");
   operateLock(as(0), args);
   expect(ownLockPanel(as(0))[0].status).toBe("Released");
   tick(1);
@@ -829,8 +847,27 @@ test("computer advice tracks the hand, tool wear, training and staff permission"
   expect(JSON.stringify(ownLockPanel(as(0)))).not.toContain(
     "other private target",
   );
+  const insert = { target: panel.target, action: "Use card", input: "spare" };
+  expect(() => useLockReader(as(0), insert)).toThrow("does not open");
+  expect(() => useLockReader(as(0), { ...insert, input: hand.id })).toThrow(
+    "does not open",
+  );
+  db.accessCard.insert({
+    itemId: "spare",
+    target: panel.target,
+    until: 2000000n,
+  });
+  useLockReader(as(0), insert);
+  expect(read("Remove card").enabled).toBe(true);
+  expect(JSON.stringify(ownLockPanel(as(0)))).not.toContain('"spare"');
+  expect(() => useLockReader(as(0), insert)).toThrow("Remove the current card");
+  operateLock(as(0), { ...args, action: "Remove card" });
+  expect(ownLockPanel(as(0))[0].actions).toContain("Use card");
+  expect(db.inventoryItem.id.find("spare").containerId).toBe("bag");
+  useLockReader(as(0), insert);
   ctx.timestamp.microsSinceUnixEpoch = 2000000n;
   stepLockPanels(ctx);
+  expect(ownLockPanel(as(0))[0].actions).not.toContain("Remove card");
   expect(read("Copy card").enabled).toBe(false);
   expect(read("Issue card").enabled).toBe(true);
 });

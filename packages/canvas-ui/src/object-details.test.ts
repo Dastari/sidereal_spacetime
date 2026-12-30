@@ -62,3 +62,82 @@ test("a tall equipment window can scroll on its first paint", () => {
     ui.hits.find((h) => h.id === "object-details-scroll")?.wheel?.(18, 0),
   ).toBe(true);
 });
+
+test.each(["riftjack", "federation"] as const)(
+  "Inspect embeds a %s keypad and a removable inventory card",
+  (theme) => {
+    const f = kitFixture(900, 800),
+      submit = vi.fn(),
+      choose = vi.fn(),
+      close = vi.fn();
+    Object.assign(document, {
+      createElement: () => ({ getContext: () => null }),
+    });
+    const inspect = createObjectDetailsUI(f.ui, { action() {}, close });
+    const panel = {
+      target: "desk",
+      label: "Computer",
+      status: "Locked",
+      grade: 2,
+      theme,
+      actions: ["Use code", "Use card", "Bypass"],
+      advice: [
+        {
+          action: "Use code",
+          enabled: true,
+          detail: "Saved",
+          requirement: "",
+          warning: "",
+        },
+      ],
+    };
+    const item = {
+      id: "blue",
+      definitionId: "key-card",
+      containerId: "pack",
+      equipmentSlot: "" as const,
+      x: 0,
+      y: 0,
+      rotated: false,
+    };
+    const inventory = {
+      items: [{ ...item, equipmentSlot: "hand" as const }],
+      containers: [],
+      carriedMassKg: 0,
+      carryLimitKg: 20,
+      hotbar: [],
+      revision: "1",
+    };
+    const state = {
+      placementId: "desk",
+      name: "Computer",
+      category: "Access",
+      actions: [],
+      stats: [],
+      access: { panel, choose, options: { inventory, submit } },
+    };
+    f.ui.draw = () => inspect.draw(state);
+    f.paint();
+    expect(f.has("lock-close")).toBe(false);
+    expect(f.has("lock-key-1")).toBe(true);
+    f.click("lock-key-1");
+    f.click("lock-key-CLR");
+    for (const key of "038529") f.click("lock-key-" + key);
+    f.click("lock-key-OK");
+    expect(submit).toHaveBeenCalledWith("Use code", "038529");
+    f.click("lock-key-saved");
+    f.click("lock-key-OK");
+    expect(choose).toHaveBeenCalledWith("Use code");
+    f.click("lock-card-blue");
+    expect(submit).toHaveBeenLastCalledWith("Use card", "blue");
+    panel.actions = ["Remove card", "Sign in"];
+    f.paint();
+    expect(f.has("lock-card-blue")).toBe(false);
+    expect(f.has("lock-key-1")).toBe(false);
+    f.click("lock-remove");
+    expect(choose).toHaveBeenLastCalledWith("Remove card");
+    inspect.close();
+    expect(choose).toHaveBeenLastCalledWith("Dismiss");
+    expect(close).not.toHaveBeenCalled();
+  },
+);

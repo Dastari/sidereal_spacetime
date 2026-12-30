@@ -344,6 +344,7 @@ import UpdateTractorTargetReducer from "../update_tractor_target_reducer";
 import UpgradeChangedShipReducer from "../upgrade_changed_ship_reducer";
 import UseAbilityReducer from "../use_ability_reducer";
 import UseInventoryItemReducer from "../use_inventory_item_reducer";
+import UseLockReaderReducer from "../use_lock_reader_reducer";
 import UseOrdinaryStockReducer from "../use_ordinary_stock_reducer";
 import UseStationReducer from "../use_station_reducer";
 import UseStationAirlockReducer from "../use_station_airlock_reducer";
@@ -689,6 +690,7 @@ export type UpdateTractorTargetParams = __Infer<typeof UpdateTractorTargetReduce
 export type UpgradeChangedShipParams = __Infer<typeof UpgradeChangedShipReducer>;
 export type UseAbilityParams = __Infer<typeof UseAbilityReducer>;
 export type UseInventoryItemParams = __Infer<typeof UseInventoryItemReducer>;
+export type UseLockReaderParams = __Infer<typeof UseLockReaderReducer>;
 export type UseOrdinaryStockParams = __Infer<typeof UseOrdinaryStockReducer>;
 export type UseStationParams = __Infer<typeof UseStationReducer>;
 export type UseStationAirlockParams = __Infer<typeof UseStationAirlockReducer>;

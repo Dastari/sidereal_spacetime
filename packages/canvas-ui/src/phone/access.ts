@@ -85,7 +85,14 @@ export function accessPage(
       room(ui),
       lock,
       (action) => m.operateLock?.(lock.target, action),
-      { phone: true, pending: s.pending, error: s.error },
+      {
+        phone: true,
+        pending: s.pending,
+        error: s.error,
+        inventory: s.inventory,
+        submit: (action, input) =>
+          m.useLockReader?.(lock.target, action, input),
+      },
     );
   }
   const r = frame(ui, { id: "access", title }, () => open(ui, ""));
