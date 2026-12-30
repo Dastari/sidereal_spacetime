@@ -403,13 +403,44 @@ test("beams, remains and cameras are told only from rooms in sight (#1786)", () 
   const lists = ["visibleTractorBeamLinks", "visibleSalvageContainers"];
   both(far.room);
   expect(lists.map((name) => told(name).length)).toEqual([0, 0]);
-  const tracking = (characterId: string) =>
-    expect(told("visibleWatchingCameras")).toMatchObject([
+  const tracking = (characterId: string) => {
+    const raw = view(),
+      visits = raw.db.stationVisit;
+    let scans = 0;
+    const ctx = {
+      ...raw,
+      db: Object.create(raw.db, {
+        stationVisit: {
+          value: Object.create(visits, {
+            by_station: {
+              value: {
+                filter(id: string) {
+                  scans++;
+                  return visits.by_station.filter(id);
+                },
+              },
+            },
+          }),
+        },
+      }),
+    };
+    expect(JSON.parse(show("visibleWatchingCameras", ctx))).toMatchObject([
       { cameraId: near.id, characterId },
     ]);
+    expect(scans).toBe(0);
+  };
   tracking("");
   both("general");
   expect(lists.map((name) => told(name).length)).toEqual([1, 1]);
+  tracking(other);
+  const hangar = (hangarId: string) =>
+    harness.withReducerTx(operatorAuth, ({ db }) => {
+      const visits = db.stationVisit.characterId;
+      visits.update({ ...visits.find(other)!, hangarId });
+    });
+  hangar("private-ship");
+  tracking("");
+  hangar("");
   tracking(other);
   both(far.room);
   tracking("");
