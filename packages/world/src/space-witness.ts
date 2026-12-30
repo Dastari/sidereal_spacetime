@@ -4,6 +4,7 @@ import { depotOf } from "@sidereal/content/star-systems";
 import { SPACE_DISCOVERY_RADIUS_METERS as EYES } from "@sidereal/sim/spatial-cells";
 import type world from "./index";
 import { sightPastGiants } from "./giant-asteroids";
+import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 import { scannersSee } from "./ship-mount-activation";
 import { prefabPowerReady } from "./ship-power";
@@ -13,6 +14,31 @@ import { stationStructureFor } from "./station-plans";
 import { stationComputerOnline } from "./station-power";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
+function observerComputerOnline(db: Context["db"], shipId: string) {
+  if (prefabPowerReady({ db }, shipId)) return true;
+  // A strike in this same transaction marks ship_systems_dirty before stepShipPower
+  // runs; permit identification only if the last solve had core power AND at least one
+  // computer-core mount is still intact (never if the solve was dropped or core died).
+  if (
+    !db.shipSystemsDirty?.shipId.find(shipId) ||
+    !db.shipPowerState?.shipId.find(shipId)?.corePowered
+  )
+    return false;
+  const doc = shipPrefabBinding(db, shipId)?.doc;
+  if (!doc) return true;
+  const cores = doc.mounts.filter((m) =>
+    m.component.startsWith("computer-core."),
+  );
+  return (
+    cores.length > 0 &&
+    cores.some(
+      (m) =>
+        (db.shipComponentDamage?.id.find(`${shipId}|mount:${m.id}`)
+          ?.performance ?? 1) > 0,
+    )
+  );
+}
+
 export function shipIdentifies(ctx: Context, observer: string, source: string) {
   const { db } = ctx,
     at = shipMotionOf(db, observer),
@@ -24,7 +50,7 @@ export function shipIdentifies(ctx: Context, observer: string, source: string) {
     sightPastGiants(db, at.systemId, () => at, true)?.(other) === false
   )
     return false;
-  const computerOnline = prefabPowerReady(ctx, observer);
+  const computerOnline = observerComputerOnline(db, observer);
   return (
     (Math.hypot(at.x - other.x, at.y - other.y) <= EYES &&
       (!!db.station?.shipId.find(observer)?.occupantId || computerOnline)) ||

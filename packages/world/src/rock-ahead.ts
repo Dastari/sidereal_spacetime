@@ -125,7 +125,7 @@ export function ownRockAhead(ctx: ReadContext) {
     rock = ctx.db.shipRockAhead.shipId.find(shipId);
   return rock?.systemId === systemId &&
     ctx.db.station.shipId.find(shipId)?.occupantId === characterId &&
-    prefabPowerReady(ctx, shipId)
+    prefabPowerReady({ db: ctx.db }, shipId)
     ? [{ distanceM: rock.distanceM }]
     : [];
 }

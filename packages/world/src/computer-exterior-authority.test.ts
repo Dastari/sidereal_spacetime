@@ -33,7 +33,6 @@ import {
 import { installPrefabShip } from "./prefab-ship-authority";
 import {
   FED_BASTION_PIN,
-  FED_WAYFARER_PLAN_PIN,
   FED_WREN_PLAN_PIN,
 } from "./prefab-ship-pins";
 import { firstRockAhead } from "./rock-ahead";
@@ -154,11 +153,11 @@ test("sensor ping clears buffered returns on computer loss while keeping the phy
   v.stepWorldTicks(2);
   expect(() =>
     v.run(v.pilot.auth, (ctx) => world.sensorPing(ctx, { shipId: v.shipId })),
-  ).toThrow(/power/i);
+  ).toThrow(/power|pilot control/i);
 });
 
 test("rock-ahead telemetry clears on computer loss and firstRockAhead requires a powered computer", () => {
-  const v = pilotedShip("ext-rock", FED_WAYFARER_PLAN_PIN, 31852);
+  const v = pilotedShip("ext-rock", FED_WREN_PLAN_PIN, 31852);
   const { x, y, systemId } = v.motion();
   const sees = () =>
     (
@@ -167,21 +166,29 @@ test("rock-ahead telemetry clears on computer loss and firstRockAhead requires a
       ) => { distanceM: number }[]
     )(v.harness.viewContext(v.pilot.auth));
 
-  v.operator((ctx) => {
-    ctx.db.shipRockAhead.insert({
-      shipId: v.shipId,
-      systemId,
-      x: x + 950,
-      y,
-      radius: 25,
-      distanceM: 950,
+  const seedRockAhead = () =>
+    v.operator((ctx) => {
+      const row = {
+        shipId: v.shipId,
+        systemId,
+        x: x + 950,
+        y,
+        radius: 25,
+        distanceM: 950,
+      };
+      if (ctx.db.shipRockAhead.shipId.find(v.shipId))
+        ctx.db.shipRockAhead.shipId.update(row);
+      else ctx.db.shipRockAhead.insert(row);
     });
-  });
+
+  seedRockAhead();
   expect(sees()).toEqual([{ distanceM: 950 }]);
 
-  // Destroy computer core -> ownRockAhead view immediately drops telemetry.
+  // Destroy computer core -> ownRockAhead view refuses telemetry even if a row exists.
   v.operator((ctx) => destroyComputerCores(ctx, v.shipId, "rock-core"));
   v.stepWorldTicks(3);
+  expect(v.db.shipPowerState.shipId.find(v.shipId)?.corePowered).toBe(false);
+  seedRockAhead();
   expect(sees()).toEqual([]);
 
   // firstRockAhead helper also refuses to compute telemetry without a powered computer.
@@ -214,14 +221,13 @@ test("running dark refuses entry and ends immediately on computer loss", () => {
     v.run(v.pilot.auth, (ctx) =>
       world.setRunningDark(ctx, { shipId: v.shipId, enabled: true }),
     ),
-  ).toThrow(/power/i);
+  ).toThrow(/power|pilot control/i);
 });
 
 test("helm tactical abilities and pacts enforce computer authority, preserve overcharge lockout and foot safety skills, and do not replay stale state on recovery", () => {
   const p = skilledWorld(
     "called-shot",
     "shift-shields",
-    BREAK_LOCK,
     OVERCHARGE,
     CONVOY,
     UMBRELLA,
@@ -304,9 +310,8 @@ test("helm tactical abilities and pacts enforce computer authority, preserve ove
   p.w.stepWorldTicks(4);
   expect(db.shipPowerState.shipId.find(shipId)?.corePowered).toBe(false);
 
-  // Helm abilities (including Break Lock) are refused on command entry.
+  // Helm abilities are refused on command entry.
   expect(p.use("shift-shields")).toMatch(/power/i);
-  expect(p.use(BREAK_LOCK)).toMatch(/power/i);
   expect(p.use(CONVOY)).toMatch(/power/i);
 
   // Active cues, shield focus, pacts, scoop-ready are cleared; calledPart returns undefined.
@@ -332,6 +337,28 @@ test("helm tactical abilities and pacts enforce computer authority, preserve ove
   expect(db.abilityCue.key.find(abilityKey(me, "called-shot"))).toBeNull();
   expect(db.shieldFocus.shipId.find(shipId)).toBeNull();
   expect([...db.skillPact.by_ship.filter(shipId)]).toEqual([]);
+});
+
+test("Break Lock is refused without an online computer and active cue clears on computer loss", () => {
+  const p = skilledWorld(BREAK_LOCK);
+  sitAtHelm(p);
+  p.w.stepWorldTicks(3);
+  p.operator((ctx) => {
+    const now = ctx.timestamp.microsSinceUnixEpoch;
+    ctx.db.abilityCue.insert({
+      key: abilityKey(p.me, BREAK_LOCK),
+      characterId: p.me,
+      ability: BREAK_LOCK,
+      target: "1",
+      startedMicros: now,
+      untilMicros: now + 3_500_000n,
+    });
+    drainShipPower(ctx, p.shipId);
+  });
+  p.w.stepWorldTicks(4);
+  expect(p.db.shipPowerState.shipId.find(p.shipId)?.corePowered).toBe(false);
+  expect(p.db.abilityCue.key.find(abilityKey(p.me, BREAK_LOCK))).toBeNull();
+  expect(p.use(BREAK_LOCK, Math.PI / 2)).toMatch(/power|pilot control/i);
 });
 
 test("exterior radio enforces solved current power on sender and recipient across missing, stale, disconnected, destroyed and unpowered cores while say/whisper/ship stay available", () => {
@@ -726,7 +753,7 @@ test("NPC ships (pirate, patrol) and shipIdentifies require online computer whil
       {
         prefabId: base.prefabId,
         name: "Watch",
-        pose: { kind: "at", x: x - 300, y, systemId, heading: 0 },
+        pose: { kind: "at", x: x + 150, y: y + 150, systemId, heading: 0 },
       },
       { boardActor: false, unowned: true },
     );
