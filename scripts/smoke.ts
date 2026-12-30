@@ -2,6 +2,7 @@ import { oddCallsSmoke } from "./odd-calls-smoke";
 import { playerTradeSmoke } from "./player-trade-smoke";
 import {
   enterNativePilotSeatFresh,
+  holdWalkUntil,
   runSmokePhase,
   sendSeatedPilotIntent,
   smokePilotDiagnostics,
@@ -115,28 +116,19 @@ const wait = async (fn: () => boolean, message: string) => {
  * Holds a walk key like the game does: the command is sent again until `done`. The server uses a
  * walk command for 300 ms only, so a single one is lost when a busy machine delays the world step.
  */
-const holdWalk = async (
+const holdWalk = (
   conn: Parameters<typeof nextSequence>[0],
   walk: { dx: number; dy: number; sprint: boolean },
   done: () => boolean,
   message: string,
-) => {
-  const end = Date.now() + 7000;
-  while (Date.now() < end) {
-    await conn.reducers.setIntent({
-      sequence: nextSequence(conn),
-      throttle: 0,
-      turn: 0,
-      ...walk,
-    });
-    const again = Date.now() + 100;
-    while (Date.now() < again) {
-      if (done()) return;
-      await new Promise((r) => setTimeout(r, 20));
-    }
-  }
-  throw new Error("Timeout: " + message);
-};
+) =>
+  holdWalkUntil({
+    conn,
+    nextSequence,
+    walk,
+    done,
+    message,
+  });
 
 async function client(token?: string) {
   let saved = "";
@@ -867,9 +859,13 @@ if (restore) {
           );
           const ownActor = () => [...a.db.ownCharacters.iter()][0]!;
           const sprintStartX = ownActor().localX;
+          // At STARTER_PILOT_POSE.approach [0, 3.625] the starboard bridge wall is 1.75 m away.
+          // Full dx = 1 (6.72 m/s) hits that wall in 260 ms and clears sprinting to false on a
+          // busy-host step catch-up; dx = 0.1 keeps the full sprint speed path with 2.6 s runway
+          // and leaves open deck ahead for the stale-sequence no-op check (#3216).
           await holdWalk(
             a,
-            { dx: 1, dy: 0, sprint: true },
+            { dx: 0.1, dy: 0, sprint: true },
             () => ownActor().sprinting && ownActor().localX > sprintStartX,
             "authoritative sprint displacement",
           );
@@ -917,7 +913,7 @@ if (restore) {
           );
           await holdWalk(
             a,
-            { dx: 0, dy: -1, sprint: true },
+            { dx: 0, dy: -0.2, sprint: true },
             () => ownActor().sprinting,
             "sprint before input timeout",
           );

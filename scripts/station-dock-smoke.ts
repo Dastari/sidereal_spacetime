@@ -15,7 +15,7 @@ import {
   STARTER_PREFAB,
   walkStarterTo,
 } from "./native-starter-smoke";
-import { isStaleShipPowerError } from "./smoke-phase";
+import { callOnFreshShipPower, isStaleShipPowerError } from "./smoke-phase";
 import { prefabEvaModel } from "../packages/sim/src/eva";
 import {
   leaveStationCleanly,
@@ -73,6 +73,36 @@ export async function fly(p: StationPlayer, throttle: number, turn: number) {
   }
 }
 
+/** Request a station berth from the pilot seat, retrying strictly on transient server-behind power ticks. */
+export async function requestBerthFresh(
+  p: StationPlayer,
+  stationId: string,
+  berthId: string,
+  phase = "station-dock:request-berth",
+) {
+  const operationId = operation();
+  return callOnFreshShipPower({
+    phase,
+    conn: p.c,
+    call: () =>
+      p.c.reducers.requestStationBerth({ stationId, berthId, operationId }),
+    extraDiagnostics: { player: p.name, stationId, berthId, operationId },
+  });
+}
+
+/** Depart a station berth from the pilot seat, retrying strictly on transient server-behind power ticks. */
+export async function leaveBerthFresh(
+  p: StationPlayer,
+  phase = "station-dock:leave-berth",
+) {
+  const operationId = operation();
+  return callOnFreshShipPower({
+    phase,
+    conn: p.c,
+    call: () => p.c.reducers.leaveStationBerth({ operationId }),
+    extraDiagnostics: { player: p.name, operationId },
+  });
+}
 /** Into the pilot seat. On a busy computer the power row may be a tick too old: then ask again. */
 export async function takeSeat({ c }: StationPlayer) {
   for (let tries = 0; ; tries++)
@@ -252,7 +282,7 @@ async function visitBerth(
   await goAboard(p, shipId, lock);
 
   await takeSeat(p);
-  await p.c.reducers.leaveStationBerth({ operationId: operation() });
+  await leaveBerthFresh(p, "station-dock:leave-berth");
   await wait(() => phase() === "departing", "let go");
   assert(off() >= way.clearM, "pushed clear of the wall");
   return { berthId, clampMs };
@@ -290,11 +320,7 @@ export async function stationDockSmoke(
     const host = () => a!.c.db.visibleStations.stationId.find(stationId);
     await wait(() => !!host(), "the station is known");
     const ask = (p: StationPlayer, berthId: string) =>
-      p.c.reducers.requestStationBerth({
-        stationId,
-        berthId,
-        operationId: operation(),
-      });
+      requestBerthFresh(p, stationId, berthId, "station-dock:request-berth");
     const claimOf = (p: StationPlayer, id = p.actor().shipId) =>
       p.c.db.ownStationBerth.shipId.find(id);
 

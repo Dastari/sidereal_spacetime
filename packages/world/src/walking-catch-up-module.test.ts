@@ -4,7 +4,13 @@ import * as inputControl from "./input-control";
 import * as worldModule from "./index";
 import { createWorldTestContext } from "./module-test-harness";
 import { markShipFlightDirty } from "./construction-flight-dirty";
-import { FED_BASTION_PIN, FED_SHUTTLE_PIN } from "./prefab-ship-pins";
+import {
+  FED_BASTION_PIN,
+  FED_SHUTTLE_PIN,
+  FED_WREN_PLAN_PIN,
+} from "./prefab-ship-pins";
+import { prefabPilotPose } from "@sidereal/sim/construction-pilot";
+import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
 import {
   logicDeviceState,
   openExteriorDoors,
@@ -15,7 +21,11 @@ const WALK_STEP_M = 4.8 * 0.05;
 type Move = { dx?: number; dy?: number; sprint?: boolean };
 
 function aboardBastion(
-  pin?: typeof FED_BASTION_PIN | typeof FED_SHUTTLE_PIN | null,
+  pin?:
+    | typeof FED_BASTION_PIN
+    | typeof FED_SHUTTLE_PIN
+    | typeof FED_WREN_PLAN_PIN
+    | null,
 ) {
   const world = createWorldTestContext();
   if (pin === null) world.configureStarterPrefab();
@@ -58,6 +68,7 @@ function aboardBastion(
     db,
     characterId,
     shipId,
+    auth: () => session.auth,
     actor,
     at,
     send,
@@ -571,4 +582,59 @@ test("one lease check per walking repeat, then a fresh check on consumption", ()
     record.mockRestore();
     consume.mockRestore();
   }
+});
+
+test("Wren bridge sprint after leaving pilot seat hits the 1.75 m wall on a 400 ms catch-up at dx=1, while dx=0.1 stays sprinting (#3216)", () => {
+  const f = aboardBastion(FED_WREN_PLAN_PIN);
+  const { doc, catalog } = shipPrefabBinding(f.db, f.shipId)!;
+  const pose = prefabPilotPose(prefabFlightModel(doc, catalog).station!);
+  let enterSeq = 0;
+  const seatAndStand = () => {
+    f.place(pose.approach[0], pose.approach[1]);
+    f.step(50);
+    const station = f.db.station.shipId.find(f.shipId)!;
+    const binding = f.db.constructionFlightBinding.shipId.find(f.shipId)!;
+    f.world.harness.withReducerTx(f.auth(), (ctx) =>
+      worldModule.enterAuthoredPilot(ctx, {
+        stationId: station.id,
+        expectedStationRevision: binding.revision,
+        operationId: `enter-${++enterSeq}`,
+      }),
+    );
+    f.step(50);
+    f.world.harness.withReducerTx(f.auth(), (ctx) =>
+      worldModule.leaveAuthoredPilot(ctx, {}),
+    );
+    f.step(50);
+  };
+
+  // Repro #3216: full dx=1 (6.72 m/s) across a 400 ms delayed world step (8 sweeps of
+  // 50 ms) reaches the starboard bridge wall at x=1.75 and clears sprinting to false
+  // in the same server transaction before a client ever sees sprinting=true.
+  seatAndStand();
+  const startX = f.actor().localX;
+  f.send({ dx: 1, sprint: true });
+  f.wait(100);
+  f.send({ dx: 1, sprint: true });
+  f.wait(100);
+  f.send({ dx: 1, sprint: true });
+  f.step(200);
+  expect(f.actor().localX).toBeGreaterThan(startX + 1.7);
+  expect(f.actor().sprinting).toBe(false);
+
+  // Fix #3216: dx=0.1 keeps the sprint speed path while preserving open-deck runway
+  // across even a 1000 ms catch-up burst, then clears sprinting on zero movement.
+  seatAndStand();
+  const safeStartX = f.actor().localX;
+  for (let i = 0; i < 6; i++) {
+    f.send({ dx: 0.1, sprint: true });
+    f.wait(100);
+  }
+  f.step(100);
+  expect(f.actor().localX).toBeGreaterThan(safeStartX);
+  expect(f.actor().localX).toBeLessThan(1.7);
+  expect(f.actor().sprinting).toBe(true);
+  f.send({ dx: 0, dy: 0, sprint: true });
+  f.step(50);
+  expect(f.actor().sprinting).toBe(false);
 });

@@ -198,6 +198,152 @@ export function isStaleShipPowerError(error: unknown): boolean {
 
 /** The server is behind for about this long before it solves power again. */
 export const STALE_POWER_PAUSE_MS = 100;
+
+/**
+ * Call a computer-gated ship command (such as station berth request or departure)
+ * once the ship reports powered state, retrying strictly on transient server-behind
+ * refusals (`STALE_SHIP_POWER_MESSAGE` / `LATE_COMMAND_MESSAGE`).
+ *
+ * Preserves all server authority and offline-computer checks: genuine refusals
+ * such as `"Docking requires a working ship computer"`, `"Departure requires a
+ * working ship computer"`, `"Take the pilot seat first"`, or hangar/berth rules
+ * are never retried and immediately rethrow with phase + pilot diagnostics.
+ */
+export async function callOnFreshShipPower<T>(input: {
+  readonly phase: string;
+  readonly conn: DbConnection;
+  readonly call: () => Promise<T>;
+  readonly maxAttempts?: number;
+  readonly timeoutMs?: number;
+  readonly extraDiagnostics?: SmokePhaseDiagnostics;
+}): Promise<T> {
+  const maxAttempts = Math.max(1, input.maxAttempts ?? 8);
+  const timeoutMs = input.timeoutMs ?? 20_000;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    await waitForShipPower(
+      input.conn,
+      input.phase,
+      timeoutMs,
+      input.extraDiagnostics,
+    );
+    try {
+      return await runSmokePhase(input.phase, input.call, () =>
+        smokePilotDiagnostics(input.conn, {
+          ...input.extraDiagnostics,
+          attempt,
+        }),
+      );
+    } catch (error) {
+      if (!isStaleShipPowerError(error) || attempt + 1 >= maxAttempts) {
+        throw error;
+      }
+      console.warn(
+        `[smoke phase=${input.phase}] transient stale-power rejection under load (attempt ${attempt + 1}/${maxAttempts}); trying again`,
+      );
+      await pause(STALE_POWER_PAUSE_MS);
+    }
+  }
+  throw new Error(`[smoke phase=${input.phase}] Exhausted fresh-power retries`);
+}
+
+/**
+ * Hold a walking intent like the game client (repeating every 100 ms because the
+ * server expires walk intent after 300 ms) until `done()` is true, waking on
+ * `ownCharacters` table updates and attaching position/sprint/pilot diagnostics on
+ * timeout.
+ */
+export async function holdWalkUntil(input: {
+  readonly conn: DbConnection;
+  readonly nextSequence: (conn: DbConnection) => bigint;
+  readonly walk: {
+    readonly dx: number;
+    readonly dy: number;
+    readonly sprint: boolean;
+  };
+  readonly done: () => boolean;
+  readonly message: string;
+  readonly timeoutMs?: number;
+  readonly heartbeatMs?: number;
+  readonly pollMs?: number;
+}): Promise<void> {
+  const timeoutMs = input.timeoutMs ?? 7000;
+  const heartbeatMs = input.heartbeatMs ?? 100;
+  const pollMs = input.pollMs ?? 20;
+  const ownActor = () => [...input.conn.db.ownCharacters.iter()][0];
+  const initial = ownActor();
+  const initialPos = initial ? [initial.localX, initial.localY] : null;
+  let attempts = 0;
+  let everSprinted = Boolean(initial?.sprinting);
+  let maxX = initial?.localX ?? null;
+  let minY = initial?.localY ?? null;
+  const observe = () => {
+    const a = ownActor();
+    if (!a) return;
+    if (a.sprinting) everSprinted = true;
+    if (maxX === null || a.localX > maxX) maxX = a.localX;
+    if (minY === null || a.localY < minY) minY = a.localY;
+  };
+  const waitHeartbeat = (ms: number) =>
+    new Promise<boolean>((resolve) => {
+      observe();
+      if (input.done()) {
+        resolve(true);
+        return;
+      }
+      const chars = input.conn.db.ownCharacters as unknown as
+        SubscribableTable | undefined;
+      let settled = false;
+      const finish = (matched: boolean) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        clearInterval(poll);
+        chars?.removeOnInsert?.(check);
+        chars?.removeOnUpdate?.(check);
+        resolve(matched);
+      };
+      const check = () => {
+        observe();
+        if (input.done()) finish(true);
+      };
+      const timer = setTimeout(() => finish(false), ms);
+      const poll = setInterval(check, pollMs);
+      chars?.onInsert?.(check);
+      chars?.onUpdate?.(check);
+      check();
+    });
+
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    attempts++;
+    await input.conn.reducers.setIntent({
+      sequence: input.nextSequence(input.conn),
+      throttle: 0,
+      turn: 0,
+      ...input.walk,
+    });
+    const remaining = end - Date.now();
+    if (remaining <= 0) break;
+    if (await waitHeartbeat(Math.min(heartbeatMs, remaining))) return;
+  }
+  observe();
+  if (input.done()) return;
+  const last = ownActor();
+  throw new Error(
+    `Timeout: ${input.message} ${JSON.stringify(
+      smokePilotDiagnostics(input.conn, {
+        walk: input.walk,
+        attempts,
+        initialPos,
+        lastPos: last ? [last.localX, last.localY] : null,
+        sprinting: last?.sprinting ?? null,
+        everSprinted,
+        maxX,
+        minY,
+      }),
+    )}`,
+  );
+}
 /**
  * Take a native authored pilot seat once the ship is admitted, compiled and powered.
  *
