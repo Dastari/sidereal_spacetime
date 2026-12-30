@@ -72,7 +72,8 @@ export async function createStarRuntime(
           ? createBlackHole
           : createNeutronStar
     )(scene, `star:${bodyId}`, look, { radius, seed, sky: options.sky }),
-    eye = new Vector3();
+    eye = new Vector3(),
+    ship = new Vector3();
   root.metadata = { role: "environment", bodyId, celestialKind: "star" };
   root.setEnabled(false);
   root.scaling.setAll(radius);
@@ -92,7 +93,9 @@ export async function createStarRuntime(
   const update = (time: number, camera: Vector3, projected: number) => {
     if (disposed) return;
     camera.subtractToRef(root.position, eye).scaleInPlace(1 / radius);
-    part.update(time, eye, projected);
+    // The scene is drawn from the ship, which lies at zero.
+    root.position.scaleToRef(-1 / radius, ship);
+    part.update(time, eye, projected, ship);
   };
   try {
     if (signal.aborted) throw Error("Star load cancelled");

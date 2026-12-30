@@ -26,6 +26,7 @@ import {
   type ToolbarItem,
   type TreeItem,
 } from "@sidereal/canvas-ui/kit";
+import { drawnSize } from "@sidereal/content/body-size";
 import { SharedWorldStore } from "@sidereal/net";
 import type {
   FreeCamera,
@@ -571,7 +572,9 @@ export function openDeveloperMode(host: DeveloperHost) {
     if (kind === "ship") return feed.store.sampleShip(id);
     if (kind === "body") {
       const body = still_.bodies?.find((b) => b.id === id);
-      return body && { ...body, z: body.height };
+      if (!body) return;
+      const { radius, height } = drawnSize(body);
+      return { ...body, radius, z: height };
     }
     if (kind === "rock") {
       const rock = still_.rocks?.find((r) => r.id === id);
@@ -1282,8 +1285,10 @@ export function openDeveloperMode(host: DeveloperHost) {
       for (const p of seenPeople())
         if (rooms()) add("person", p, { ...p, z: p.z + 0.9 }, 0.5);
     for (const p of look.outside) add("person", p, p, 0.6);
-    for (const b of still_.bodies ?? [])
-      add("body", b, { ...b, z: b.height }, b.radius);
+    for (const b of still_.bodies ?? []) {
+      const drawn = drawnSize(b);
+      add("body", b, { ...b, z: drawn.height }, drawn.radius);
+    }
     if (flight.pose.halfExtent < 20_000)
       for (const r of still_.rocks ?? [])
         add("rock", { id: r.id, name: "" }, { ...r, z: r.height }, r.radius);

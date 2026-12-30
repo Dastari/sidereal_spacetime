@@ -38,6 +38,8 @@ import {
 type Runtime = {
   root: TransformNode;
   update(projected: number, time: number, camera: Vector3): void;
+  /** Of a planet: its radius may change at any time. */
+  size?(radius: number): void;
   /** Where its star is, of a planet. */
   light?(camera: Vector3, star: Vector3 | undefined): void;
   ready(): boolean;
@@ -92,9 +94,11 @@ export interface ArrivalAhead {
   y: number;
   bodies?: readonly SpaceBodyState[];
 }
+/** A planet of another size is the same planet, only scaled. The matter of a star depends on its size. */
 const signatureOf = (body: SpaceBodyState) =>
   [
-    ...[body.appearance, body.seed, body.radius],
+    ...[body.appearance, body.seed],
+    starKind(body.appearance) ? body.radius : 0,
     ...[body.star?.temperatureK, body.star?.ageGyr, body.star?.colour],
   ].join(":");
 function frustumEnvelope(body: Pick<SpaceBodyState, "kind" | "appearance">) {
@@ -307,6 +311,10 @@ export function createReviewedSystemBodies(
         created = {
           root: planet.root,
           update: (projected) => planet.update(projected),
+          size(radius) {
+            if (planet.root.scaling.x !== radius)
+              planet.root.scaling.setAll(radius);
+          },
           light(eye, star) {
             night.update(eye, star);
             atmosphere?.material.setVector3(
@@ -551,6 +559,7 @@ export function createReviewedSystemBodies(
           void start(entry, signature);
         if (entry.active?.runtime) {
           entry.active.runtime.root.position.copyFrom(position);
+          entry.active.runtime.size?.(body.radius);
           if (body.kind === "planet")
             entry.active.runtime.root.rotation.y =
               body.heading + planetAxialAngle(body.seed, rotationAge);
@@ -558,6 +567,7 @@ export function createReviewedSystemBodies(
         }
         if (entry.pending?.runtime) {
           entry.pending.runtime.root.position.copyFrom(position);
+          entry.pending.runtime.size?.(body.radius);
           if (body.kind === "planet")
             entry.pending.runtime.root.rotation.y =
               body.heading + planetAxialAngle(body.seed, rotationAge);

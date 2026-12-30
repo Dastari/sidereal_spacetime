@@ -292,6 +292,7 @@ export function createNeutronStar(
         attributes,
         uniforms: [
           ...["world", "viewProjection", "eye", "time", "radius", "thin"],
+          "planeDepth",
           ...["pole", "body", "core", "corona"],
         ],
         needAlphaBlending: adds,
@@ -299,7 +300,7 @@ export function createNeutronStar(
     );
     for (const c of ["body", "core", "corona"] as const)
       made.setVector3(c, Vector3.FromArray(look[c]));
-    made.setFloat("radius", options.radius);
+    made.setFloat("radius", options.radius).setFloat("planeDepth", 1);
     if (adds) {
       made.alphaMode = Constants.ALPHA_ADD;
       made.disableDepthWrite = true;

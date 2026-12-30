@@ -1,3 +1,4 @@
+import { outsideRange } from "./environment/body-visibility";
 import { homePadId } from "@sidereal/content/home-pad";
 import { BATTLE_MARKS } from "@sidereal/content/battle-marks";
 import { allOrDispose } from "./asset-digest";
@@ -4479,7 +4480,7 @@ async function buildWorld(
     camera.minZ = Math.max(0.1, camera.radius * 0.02, clearM);
     camera.maxZ = freePose
       ? Math.max(20_000, camera.radius * 6)
-      : Math.max(1600, camera.radius + 1600);
+      : camera.radius + outsideRange();
     camera.getViewMatrix();
     updateConstructionView?.(camera.position, state.interior);
     step?.("updateCameraMs");

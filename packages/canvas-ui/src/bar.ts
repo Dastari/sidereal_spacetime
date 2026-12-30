@@ -208,7 +208,7 @@ export function drawBar(
     if (!touch) {
       const key = hintWidth(ui, place.hint, KEY + 3, true);
       // Its own shadow: a white floor would swallow the figure.
-      c.fillStyle = alpha(surface.scrim, 0.5);
+      c.fillStyle = alpha(surface.scrim, 0.84);
       c.beginPath();
       c.ellipse(x, middle + BIG + 11, key / 2 + 6, 9, 0, 0, TURN);
       c.fill();
