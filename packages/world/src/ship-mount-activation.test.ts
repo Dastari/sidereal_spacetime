@@ -2931,6 +2931,19 @@ test("shipFireGroup onboard computer enforces Together partial-bank non-overcomm
     alt.rails[0]!.mount,
   ]);
   expect(ownShipWeapons(alt.ctx)[0]!.altBanksMask).toBe(1);
+  // Replaying the same operationId is a safe no-op and never flips altBanksMask twice.
+  shipFireGroup(alt.ctx, {
+    shipId,
+    group: 1,
+    mode: "alternate",
+    membersJson: altMembers,
+    action: "begin",
+    variant: "standard",
+    payload: "he",
+    targetShipId: "",
+    operationId: "alt-1",
+  });
+  expect(ownShipWeapons(alt.ctx)[0]!.altBanksMask).toBe(1);
   // Hold refreshes lease without starting bank 1 or auto-firing bank 0.
   alt.step(2400, true);
   shipFireGroup(alt.ctx, {
@@ -3145,6 +3158,21 @@ test("shipFireGroup onboard computer enforces Together partial-bank non-overcomm
     turretBeforeWrap + 1n,
   );
   expect(crest.events.get(shipId + "/pd")).toBeUndefined();
+  // Replaying rr-3 with the same operationId is a safe no-op.
+  shipFireGroup(crest.ctx, {
+    shipId,
+    group: 3,
+    mode: "round_robin",
+    membersJson: mixedMembers,
+    action: "begin",
+    variant: "standard",
+    payload: "he",
+    targetShipId: "",
+    operationId: "rr-3",
+  });
+  expect(crest.events.get(shipId + "/turret").sequence).toBe(
+    turretBeforeWrap + 1n,
+  );
 });
 
 test("unbanked railgun refit reports cap:none and refuses charging while disjoint cap/grid prevents double-counting", () => {
