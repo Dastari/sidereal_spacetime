@@ -57,6 +57,16 @@ const LAYER = 4;
 const TURN_RATE = 620,
   ZOOM_RATE = 900;
 
+/** The keyboard help in Settings and the helm uses the same live bindings. */
+export function helmSteeringHelp(hints: CanvasUI["actionHints"]) {
+  const left = hints?.("left")[0];
+  const right = hints?.("right")[0];
+  if (typeof left !== "string" || typeof right !== "string") return "";
+  const a = hintLabel(left),
+    d = hintLabel(right);
+  return `Use ${a} or ${d} to turn. Alt+${a} and Alt+${d} strafe without turning.`;
+}
+
 export function createPlayerControls(
   bindings: Bindings = createBindings(),
   now: () => number = () => performance.now(),
@@ -213,6 +223,11 @@ export function createPlayerControls(
       for (const source of ["gamepad", "touch"] as const)
         if (moves[source].x || moves[source].y) ignoreMove[source] = true;
       moves = { gamepad: REST, touch: REST };
+    },
+    // An Alt press swallowed by a text field or lost on blur must not make
+    // the next direction turn the ship instead of strafing.
+    get altHeld() {
+      return alt.size > 0;
     },
     get strafing() {
       return (
@@ -421,15 +436,15 @@ export function listenToKeyboard(
 ) {
   const down = (e: KeyboardEvent) => {
     if (ignore(e)) return;
-    // Only the helm takes Alt with a bound letter for port/starboard.
-    // Keep browser navigation, other shortcuts and pointer gestures intact.
+    // Only the helm takes Alt with a bound steering key. Unbound
+    // navigation shortcuts and pointer gestures remain available.
     if (!/^(Control|Alt)/.test(e.code)) {
       if (e.ctrlKey || e.metaKey) return;
       if (
         e.altKey &&
         !(
+          controls.altHeld &&
           controls.situation() === "helm" &&
-          /^Key[A-Z]$/.test(e.code) &&
           controls.bindings
             .forKey(e.code, "helm")
             .some((id) => id === "left" || id === "right")
