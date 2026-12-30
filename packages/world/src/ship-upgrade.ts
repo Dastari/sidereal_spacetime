@@ -1304,11 +1304,11 @@ export function planPrefabUpgrade(
       (r) => r.rootContainerId === b.containerId,
     );
     const found =
-      furnishingRow && to.designId !== "extinguisher-holder"
+      hasRemainingFurnishings && to.designId !== "extinguisher-holder"
         ? furnishingApproaches?.get(destination)
         : to.approachesM.find((p) => standable(p));
     // Not looked for when something else is in the way already.
-    if (!found && !(furnishingRow && refusals.length))
+    if (!found && !(hasRemainingFurnishings && refusals.length))
       refuse(`storage socket ${key} has no standing approach`);
     const nestedIds = nested
       .map((r) => r.containerId as string)
@@ -1634,7 +1634,7 @@ export function planPrefabUpgrade(
         rebasedKeys: furnishings.rebasedKeys,
         relocatedKeys: furnishings.relocatedKeys,
         audit: furnishings.audit,
-        qualified: !furnishingRow || !!furnishingApproaches,
+        qualified: !hasRemainingFurnishings || !!furnishingApproaches,
         preservedUnchanged: !furnishings.changed,
       },
       sockets,
