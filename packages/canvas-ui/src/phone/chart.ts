@@ -187,7 +187,10 @@ export function placeStrip(
   close: () => void,
 ) {
   const a = room(ui),
-    y = a.y + a.h - stripHeight(a);
+    few = entries.filter((e) => "action" in e).length <= 2,
+    // One row of orders leaves no empty second one below it.
+    tall = few ? 106 : stripHeight(a),
+    y = a.y + a.h - tall;
   const captions = entries.flatMap((e) =>
     e.kind === "label" ? [e.label] : [],
   );
@@ -197,7 +200,7 @@ export function placeStrip(
     s.title = title;
     s.scroll.offset = 0;
   }
-  drawPlate(ui, rect(a.x, y, a.w, stripHeight(a)), { opacity: 0.96 });
+  drawPlate(ui, rect(a.x, y, a.w, tall), { opacity: 0.96 });
   const wide = a.w >= 490;
   drawText(ui, title, a.x + 10, y + 6, {
     size: 17,
@@ -221,7 +224,7 @@ export function placeStrip(
   scrollView(
     ui,
     "chart-orders",
-    rect(a.x + 4, y + 54, a.w - 8, a.h > a.w ? 106 : 50),
+    rect(a.x + 4, y + 54, a.w - 8, tall - 56),
     s.scroll,
     (r) => {
       const cols = Math.min(

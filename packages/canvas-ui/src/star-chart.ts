@@ -199,6 +199,14 @@ export function realmOf(
   return edge;
 }
 
+/** How far a point stands from a piece of a lane. */
+function fromLine(p: Point, a: Point, b: Point) {
+  const dx = b.x - a.x,
+    dy = b.y - a.y,
+    n = dx * dx + dy * dy,
+    t = n ? clamp01(((p.x - a.x) * dx + (p.y - a.y) * dy) / n) : 0;
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+}
 const minutes = (s: number) =>
   s < 90 ? `${Math.round(s)} s` : `${+(s / 60).toFixed(1)} min`;
 const price = (fare: number | undefined) =>
@@ -247,8 +255,8 @@ export function drawStarChart(
   known.add(chart.here);
   c.save();
   c.globalAlpha *= late;
+  let reach = 0;
   if (look === "realms") {
-    let reach = 0;
     // As wide as half the way to the neighbours, so that the realms of a dense chart touch.
     for (const a of placed) {
       const near = Math.min(
@@ -258,7 +266,14 @@ export function drawStarChart(
       );
       if (Number.isFinite(near)) reach = Math.max(reach, near);
     }
-    reach = Math.min(reach ? reach * 0.62 : 190, Math.min(r.w, r.h) * 0.22);
+    // Never so wide that a realm at the edge runs off the screen.
+    reach = Math.max(
+      (placed[0]?.r ?? 0) * 2.1,
+      Math.min(
+        reach ? reach * 0.62 : 112,
+        Math.min(r.w, r.h) * (placed.length > 8 ? 0.11 : 0.15),
+      ),
+    );
     for (const one of placed) {
       const tone = law[one.system.law](),
         on = one.system.id === selected;
@@ -364,12 +379,28 @@ export function drawStarChart(
         signs.push({ x: x - 3, y: y - 3, w: 6, h: 6 });
       }
     });
+  const free = (p: Point, room: number) =>
+    drawn.every(({ points }) =>
+      points.slice(1).every((q, i) => fromLine(p, points[i]!, q) > room),
+    );
   const dense = placed.length > 1 && placed[0]!.r < 24 && placed.length > 8;
   for (const { lane, a, b, middle } of drawn) {
     const own = lane.from === chart.here || lane.to === chart.here,
       long = Math.hypot(a.at.x - b.at.x, a.at.y - b.at.y);
     // The facts of the ways from here, and of the way that is meant. The rest would only be noise.
     if (!(onWay.has(lane.id) || (own && !way)) || long < 96) continue;
+    // Where the realms touch, their borders lie in the way of the words.
+    if (look === "realms" && placed.length > 8) continue;
+    // Beside a second lane as near as the own one, the words would belong to either.
+    if (
+      drawn.some(
+        ({ lane: other, points }) =>
+          other !== lane &&
+          pairOf(other) !== pairOf(lane) &&
+          points.slice(1).some((q, i) => fromLine(middle, points[i]!, q) < 84),
+      )
+    )
+      continue;
     names.push({
       ...{ id: "lane:" + lane.id, rank: 4, at: middle, gap: 12, width: 190 },
       lines: [
@@ -451,11 +482,24 @@ export function drawStarChart(
     if (own && view.ship) {
       // The own ship on the edge of its system, in the direction where it really is.
       const p = project(view.ship),
-        turn =
+        d = size + 17,
+        real =
           Math.hypot(p.x - at.x, p.y - at.y) < 0.5
             ? -Math.PI / 2
             : Math.atan2(p.y - at.y, p.x - at.x),
-        d = size + 17,
+        // A little aside where a lane begins, so that the arrow does not stand on it.
+        turn =
+          [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.6, -1.6]
+            .map((more) => real + more)
+            .find(
+              (a) =>
+                // Over the star on the right stand the own ships and stations.
+                !(Math.cos(a) > 0.2 && Math.sin(a) < -0.35) &&
+                free(
+                  { x: at.x + Math.cos(a) * d, y: at.y + Math.sin(a) * d },
+                  look === "transit" ? 17 : 14,
+                ),
+            ) ?? real,
         big = Math.min(1, 0.45 + size / 30);
       c.save();
       c.translate(at.x + Math.cos(turn) * d, at.y + Math.sin(turn) * d);
@@ -480,6 +524,8 @@ export function drawStarChart(
         ...{ w: 20, h: 20 },
       });
     }
+    // In a small round realm the words have no room: they stand outside it.
+    if (reach && ui.phone && placed.length <= 8) gap = reach + 5;
     signs.push({
       ...{ x: at.x - size - 8, y: at.y - size - 8 },
       ...{ w: size * 2 + 16, h: size * 2 + 16 },
@@ -488,7 +534,8 @@ export function drawStarChart(
     names.push({
       ...{ id: "system:" + system.id, first: "under" as const, at, gap },
       rank: own ? 0 : on || goal ? 1 : way?.systems.includes(system.id) ? 2 : 3,
-      ...{ always: true, near: tight || !!ui.phone },
+      ...{ always: true, near: tight ? ("tight" as const) : !!ui.phone },
+      plate: MAP_PAPER,
       width: 210,
       lines: [
         {
