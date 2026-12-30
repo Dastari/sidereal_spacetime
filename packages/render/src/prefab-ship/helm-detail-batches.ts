@@ -60,21 +60,34 @@ function within(
   reach: number,
 ) {
   const m = a.m,
-    n = b.m;
+    n = b.m,
+    d0 = m[0] - n[0],
+    d1 = m[1] - n[1],
+    d2 = m[2] - n[2],
+    d4 = m[4] - n[4],
+    d5 = m[5] - n[5],
+    d6 = m[6] - n[6],
+    d8 = m[8] - n[8],
+    d9 = m[9] - n[9],
+    d10 = m[10] - n[10],
+    d12 = m[12] - n[12],
+    d13 = m[13] - n[13],
+    d14 = m[14] - n[14],
+    limit = reach * reach,
+    minX = min[0],
+    minY = min[1],
+    minZ = min[2],
+    maxX = max[0],
+    maxY = max[1],
+    maxZ = max[2];
   for (let corner = 0; corner < 8; corner++) {
-    const x = corner & 1 ? max[0] : min[0],
-      y = corner & 2 ? max[1] : min[1],
-      z = corner & 4 ? max[2] : min[2];
-    let far = 0;
-    for (let axis = 0; axis < 3; axis++) {
-      const off =
-        x * (m[axis] - n[axis]) +
-        y * (m[axis + 4] - n[axis + 4]) +
-        z * (m[axis + 8] - n[axis + 8]) +
-        (m[axis + 12] - n[axis + 12]);
-      far += off * off;
-    }
-    if (!(far <= reach * reach)) return false;
+    const x = corner & 1 ? maxX : minX,
+      y = corner & 2 ? maxY : minY,
+      z = corner & 4 ? maxZ : minZ;
+    const ox = x * d0 + y * d4 + z * d8 + d12,
+      oy = x * d1 + y * d5 + z * d9 + d13,
+      oz = x * d2 + y * d6 + z * d10 + d14;
+    if (!(ox * ox + oy * oy + oz * oz <= limit)) return false;
   }
   return true;
 }
@@ -114,6 +127,7 @@ export function jointVertices(
         max,
         /** Left a little behind, because nobody can see so small a step. */
         behind: false,
+        written: false,
         pose: Matrix.Zero(),
         /** Place, turn and size at the last look. */
         stand: new Float64Array(10).fill(NaN),
@@ -185,22 +199,52 @@ export function jointVertices(
         source.markAsDirty();
       const local = jointPose(source);
       if (pose.equals(local)) continue;
-      part.behind = reach > 0 && within(part.min, part.max, local, pose, reach);
+      part.behind =
+        part.written &&
+        reach > 0 &&
+        within(part.min, part.max, local, pose, reach);
       if (part.behind) continue;
+      part.written = true;
       pose.copyFrom(local);
       changed = true;
-      const m = pose.m;
-      for (let i = 0; i < p.length; i += 3) {
-        const j = offset + i;
-        for (let axis = 0; axis < 3; axis++) {
-          positions[j + axis] =
-            p[i] * m[axis] +
-            p[i + 1] * m[axis + 4] +
-            p[i + 2] * m[axis + 8] +
-            m[axis + 12];
-          if (directions && n)
-            directions[j + axis] =
-              n[i] * m[axis] + n[i + 1] * m[axis + 4] + n[i + 2] * m[axis + 8];
+      const m = pose.m,
+        m0 = m[0],
+        m1 = m[1],
+        m2 = m[2],
+        m4 = m[4],
+        m5 = m[5],
+        m6 = m[6],
+        m8 = m[8],
+        m9 = m[9],
+        m10 = m[10],
+        m12 = m[12],
+        m13 = m[13],
+        m14 = m[14];
+      if (directions && n) {
+        for (let i = 0; i < p.length; i += 3) {
+          const j = offset + i,
+            px = p[i],
+            py = p[i + 1],
+            pz = p[i + 2],
+            nx = n[i],
+            ny = n[i + 1],
+            nz = n[i + 2];
+          positions[j] = px * m0 + py * m4 + pz * m8 + m12;
+          positions[j + 1] = px * m1 + py * m5 + pz * m9 + m13;
+          positions[j + 2] = px * m2 + py * m6 + pz * m10 + m14;
+          directions[j] = nx * m0 + ny * m4 + nz * m8;
+          directions[j + 1] = nx * m1 + ny * m5 + nz * m9;
+          directions[j + 2] = nx * m2 + ny * m6 + nz * m10;
+        }
+      } else {
+        for (let i = 0; i < p.length; i += 3) {
+          const j = offset + i,
+            px = p[i],
+            py = p[i + 1],
+            pz = p[i + 2];
+          positions[j] = px * m0 + py * m4 + pz * m8 + m12;
+          positions[j + 1] = px * m1 + py * m5 + pz * m9 + m13;
+          positions[j + 2] = px * m2 + py * m6 + pz * m10 + m14;
         }
       }
       if (!piecewise) continue;
