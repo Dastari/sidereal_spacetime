@@ -64,6 +64,22 @@ export function onPicture<T>(
   }
 }
 
+/** Width of the warning edge on the left of a borderless plate. */
+const SIGNAL_EDGE = 3;
+/** True for a warning, danger or good accent; false for ordinary blue or neutral lines. */
+function signalAccent(accent: string | undefined): boolean {
+  if (!accent) return false;
+  const base =
+    accent.length > 7 && accent[0] === "#" ? accent.slice(0, 7) : accent;
+  return (
+    base !== colors.primary &&
+    base !== colors.border &&
+    base !== colors.text &&
+    base !== colors.textSecondary &&
+    base !== colors.textMuted
+  );
+}
+
 /** Window frame for instruments over the game. It is painted every frame, so
  * it has the lit brackets of a window without their blur. */
 export function drawPlate(
@@ -78,20 +94,35 @@ export function drawPlate(
   } = {},
 ) {
   if (!options.passive) ui.panels.push(r);
-  const { outline, accents } = panelFrameGeometry(r.w, r.h);
-  const accent = options.accent ?? palette.blue;
   const opacity = options.opacity ?? 0.9;
   const c = ui.ctx;
+  const form = uiTheme.panel.form;
   // A theme without frames has none around its instruments either.
-  if (uiTheme.panel.form !== "frame" && builds.panel)
-    return builds.panel(c, r, uiTheme.panel.form, {
-      ground: alpha(surface.panelTop, opacity),
+  if (form !== "frame" && builds.panel) {
+    const ground = alpha(surface.panelTop, opacity);
+    if (form === "fill") {
+      c.save();
+      c.fillStyle = ground;
+      c.fillRect(r.x, r.y, r.w, r.h);
+      if (signalAccent(options.accent) && r.w > 0 && r.h > 0) {
+        c.fillStyle = options.accent!;
+        c.fillRect(r.x, r.y, Math.min(SIGNAL_EDGE, r.w), r.h);
+      }
+      c.restore();
+      return;
+    }
+    const accent = options.accent ?? palette.blue;
+    return builds.panel(c, r, form, {
+      ground,
       line: accent,
       path: () => {
         c.beginPath();
         c.rect(r.x, r.y, r.w, r.h);
       },
     });
+  }
+  const { outline, accents } = panelFrameGeometry(r.w, r.h);
+  const accent = options.accent ?? palette.blue;
   c.save();
   // Blunt corners: see `CanvasUI.panel`.
   c.miterLimit = 2;

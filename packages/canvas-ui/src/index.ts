@@ -3529,29 +3529,7 @@ export function createGameUI(
     };
   };
   const own = <T>(paint: () => T) => ui.dress("own", paint);
-  ui.draw = () => {
-    paintedTip = undefined;
-    ui.looks = state.windowLooks;
-    if (
-      inventory &&
-      (!inventory.isOpen("character") ||
-        !state.hasActor ||
-        state.status !== "ready")
-    )
-      releaseCharacterPreview?.();
-    canvas.setAttribute(
-      "aria-description",
-      `${state.modelStatus}. Connection ${state.status}. ${state.hasActor ? `${state.shipName}. ${state.interior ? "Deck" : "Flight"} view. ${state.seated ? "Control seat occupied" : state.resting ? "Seated" : "On foot"}.` : "Character entry"} ${state.error}`,
-    );
-    if (ui.phone)
-      ui.modal = menu || !state.hasActor || state.status !== "ready";
-    if (ui.phone && (windowOpen() || talking())) touch.release();
-    lastQualityHint =
-      !menu && state.status === "ready"
-        ? currentActions.qualityHint?.()
-        : undefined;
-    holdPageNotice(false);
-    if (kitGallery.draw()) return;
+  const drawHud = () => {
     const service = currentActions.readService?.();
     lastService = service;
     if (service && !skills.open) {
@@ -5629,10 +5607,8 @@ export function createGameUI(
         : "default",
     );
   };
-  const paint = ui.draw;
-  ui.draw = () => {
-    pictured = false;
-    paint();
+  const drawGame = () => {
+    drawHud();
     pickupControls.draw();
     if (tradeAsks() && state.trade && state.inventory)
       tradeWindow.draw(state.trade, state.inventory, state.pending, ownError());
@@ -5668,6 +5644,31 @@ export function createGameUI(
         { fontSize: phone ? 14 : 15 },
       );
     }
+  };
+  ui.draw = () => {
+    pictured = false;
+    paintedTip = undefined;
+    ui.looks = state.windowLooks;
+    if (
+      inventory &&
+      (!inventory.isOpen("character") ||
+        !state.hasActor ||
+        state.status !== "ready")
+    )
+      releaseCharacterPreview?.();
+    canvas.setAttribute(
+      "aria-description",
+      `${state.modelStatus}. Connection ${state.status}. ${state.hasActor ? `${state.shipName}. ${state.interior ? "Deck" : "Flight"} view. ${state.seated ? "Control seat occupied" : state.resting ? "Seated" : "On foot"}.` : "Character entry"} ${state.error}`,
+    );
+    if (ui.phone)
+      ui.modal = menu || !state.hasActor || state.status !== "ready";
+    if (ui.phone && (windowOpen() || talking())) touch.release();
+    lastQualityHint =
+      !menu && state.status === "ready"
+        ? currentActions.qualityHint?.()
+        : undefined;
+    holdPageNotice(false);
+    if (!kitGallery.draw()) own(drawGame);
     // The window went away, or a part of the interface has the screen.
     if (wasPictured && !pictured)
       currentActions.objectDetails?.live?.("", NOWHERE, NOWHERE);
@@ -5807,6 +5808,7 @@ export function createGameUI(
             prev.hasActor === next.hasActor &&
             prev.connected === next.connected &&
             prev.vitals?.state === next.vitals?.state)) &&
+        prev.windowLooks === next.windowLooks &&
         actionsEqual &&
         !serviceChanged &&
         !graphicsExternalChanged
@@ -5830,6 +5832,7 @@ export function createGameUI(
       }
       if (
         readings &&
+        prev.windowLooks === next.windowLooks &&
         actionsEqual &&
         !serviceChanged &&
         !graphicsExternalChanged
@@ -5840,6 +5843,7 @@ export function createGameUI(
       }
       if (
         onChart?.differs === "words" &&
+        prev.windowLooks === next.windowLooks &&
         actionsEqual &&
         !serviceChanged &&
         !graphicsExternalChanged
@@ -5849,6 +5853,7 @@ export function createGameUI(
       }
       if (
         behindWindow &&
+        prev.windowLooks === next.windowLooks &&
         actionsEqual &&
         !serviceChanged &&
         !graphicsExternalChanged
