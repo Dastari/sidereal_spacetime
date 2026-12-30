@@ -31,7 +31,7 @@ export interface BeamMoment {
   reach: number;
   grip: number;
   power: number;
-  /** 1 is a ship's projector; the second beam at the door and one in the hand are smaller. */
+  /** Width scale for one lane of a projector. */
   size: number;
   /** Concurrent beams share the available light at the same lens. */
   lensShare: number;
@@ -44,9 +44,6 @@ export interface BeamMoment {
   plain: boolean;
   /** Fewer pieces of each kind, 0 to 1. */
   detail: number;
-  /** The beam itself, and how much of the grip round the load: at the door several beams share one grip. */
-  lines: boolean;
-  holds: number;
   /** Metres from the lens where nothing is drawn: the roof with the projector is open for a look inside. */
   veil: number;
 }
@@ -244,7 +241,7 @@ export function createTractorBeam(batch: () => FeelBatch) {
   /** Two broad bands that wind round the middle and end in a hand of six fingers. */
   function ribbon(m: BeamMoment, n: number, time: number, scale: number) {
     const turns = Math.max(1.2, length / 13);
-    for (let k = 0; m.lines && k < 2; k++) {
+    for (let k = 0; k < 2; k++) {
       for (let i = 0; i < n; i++) {
         const t = (i / (n - 1)) * m.reach,
           p = middle(m, t, i),
@@ -272,7 +269,7 @@ export function createTractorBeam(batch: () => FeelBatch) {
       }
       draw(n, m.tint, 0.55, 0.95 * m.power);
     }
-    if (m.reach < 1 || !(m.holds > 0)) return;
+    if (m.reach < 1) return;
     const p = mid[n - 1]!,
       fingers = Math.max(4, Math.round(6 * m.detail)),
       r = m.loadM * 1.22;
@@ -298,7 +295,7 @@ export function createTractorBeam(batch: () => FeelBatch) {
           0.55 + 0.45 * u,
         );
       }
-      draw(9, m.tint, 0.7, 0.95 * m.power * m.holds * (0.4 + 0.6 * m.grip));
+      draw(9, m.tint, 0.7, 0.95 * m.power * (0.4 + 0.6 * m.grip));
     }
   }
   /** Dust and little scraps that the field takes along, always on their way to the ship. */
@@ -358,22 +355,21 @@ export function createTractorBeam(batch: () => FeelBatch) {
         12,
         Math.min(18, Math.round((6 + length / 2.4) * (0.5 + 0.5 * m.detail))),
       );
-      if (m.lines) core(m, n, time, scale);
-      else middle(m, 1, n - 1);
+      core(m, n, time, scale);
       if (m.detail > 0.3) {
         // The wound bands need more points to be round.
         const fine = Math.min(MOST, Math.round(n + length * 1.1));
         middle(m, 1, fine - 1);
         ribbon(m, fine, time, scale);
-        if (m.lines) dust(m, time, scale);
-      } else if (m.reach >= 1 && m.holds > 0)
+        dust(m, time, scale);
+      } else if (m.reach >= 1)
         ring(
           ...([mid[n - 1]!.at, mid[n - 1]!.side, mid[n - 1]!.over] as const),
           ...([m.loadM * 1.25, 0.16 * m.size * scale, m.tint, 0.7] as const),
-          ...([0.9 * m.power * m.grip * m.holds, 20] as const),
+          ...([0.9 * m.power * m.grip, 20] as const),
         );
       // The lens, and the head of a beam that still reaches out.
-      if (m.lines && !(m.veil > 0)) {
+      if (!(m.veil > 0)) {
         light(
           ...([Shape.Glow, m.from, 0.85 * m.size * scale, m.tint] as const),
           ...([0.6 * m.power * m.lensShare, 0.8] as const),
@@ -387,7 +383,7 @@ export function createTractorBeam(batch: () => FeelBatch) {
       if (m.reach < 1) {
         const p = middle(m, m.reach, MOST - 1);
         light(Shape.Glow, p.at, 1.1 * m.size * scale, m.tint, 1.1 * m.power, 1);
-      } else if (m.holds > 0) {
+      } else {
         // Light on the load itself, a little brighter in the moment of the catch.
         const caught = m.plain ? 0 : 4 * m.grip * (1 - m.grip);
         light(
@@ -395,7 +391,7 @@ export function createTractorBeam(batch: () => FeelBatch) {
           m.to,
           m.loadM * 2.3,
           m.tint,
-          (0.34 * m.grip + 0.4 * caught) * m.power * m.holds,
+          (0.34 * m.grip + 0.4 * caught) * m.power,
         );
       }
     },

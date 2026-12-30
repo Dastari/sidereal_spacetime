@@ -93,15 +93,12 @@ test("a load is where the server's way says, and its projector shows what it doe
   ).toBe("off");
 });
 
-test("who is not told where the crate stands does not see the load go into one", () => {
-  const end = [p(0, 9, 1, 0), p(0, 7, 1, 1), p(0, 5, 1, 1.4)],
-    all = [...end, p(0, 1, 1, 2.8), p(0, 1, 0, 3.6)],
-    stored = (points: object[]) => {
-      const row = pile("wreck", way("inside", points));
-      return tractorForScene(db([row]), [row], own, [])!.loads[0]!.stored;
-    };
-  expect(stored(end)).toBe(false);
-  expect(stored(all)).toBe(true);
+test("the ship shows the authorized crossing and drops any legacy transfer past a lock", () => {
+  const crossing = [p(0, 9, 1, 0), p(0, 7, 1, 1), p(0, 5, 1, 1.4)];
+  const handoff = [...crossing, p(0, 4, 1, 2.8), p(0, 4, 1, 4)];
+  const old = [...handoff, p(0, 0, 1, 5), p(3, 0, 0, 6)];
+  expect(pullPathOf(way("inside", crossing))?.points).toEqual(crossing);
+  expect(pullPathOf(way("inside", old))?.points).toEqual(handoff);
 });
 
 test("direct pulls use only the reported projector, never a second tether or the centre of the hull", () => {

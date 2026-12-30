@@ -234,49 +234,53 @@ it("keeps both Albatross SM projectors on their own glass through a turn", () =>
   }
 });
 
-it("lands a whole crate intact on its support and stows only the item at the lid", () => {
+it("releases an exterior grip at the open gate and draws no indoor machinery or transfer", () => {
   const engine = new NullEngine();
   try {
     const scene = new Scene(engine);
     const root = new TransformNode("ship", scene);
     const tractor = createTractor(scene, () => {});
-    const crate = "load:crate:first";
-    const item = "load:item:ore";
+    const camera = { x: 0, y: 0 };
+    const load = {
+      id: "load:crate:first",
+      shipId: "s",
+      mountId: "tractor",
+      startedMs: 0,
+      phase: "inside" as const,
+      door: { x: 10, y: -9, nx: 1, ny: 0, wide: 4, high: 2.4 },
+      points: [
+        { x: 12.6, y: -9, h: 1.2, s: 0 },
+        { x: 10, y: -9, h: 1.2, s: 0.63 },
+        { x: 9.55, y: -9, h: 1.2, s: 0.81 },
+        { x: 8.5, y: -9.5, h: 1.2, s: 1.53 },
+      ],
+    };
+    const frame = (ms: number, drone: boolean) => {
+      tractor.begin(
+        { loads: [{ ...load, drone }], heads: [] },
+        () => root,
+        camera,
+        ms,
+        0.1,
+      );
+      for (const tool of tractor.tools) tool.muzzle = new Vector3(4, 4, 5);
+      return tractor.draw(() => root, 25, { plain: false, detail: 1 });
+    };
+    expect(frame(0, false)!.soft).toBeGreaterThan(0);
     for (const drone of [false, true]) {
-      for (const h of [0, 1]) {
-        const load = (id: string, target: number) => ({
-          id,
-          shipId: "s",
-          mountId: drone ? "bay" : "tractor",
-          drone,
-          startedMs: 0,
-          stored: true,
-          phase: "inside" as const,
-          points: [
-            { x: 12.6, y: -9, h: 1.2, s: 0 },
-            { x: 10, y: -9, h: 1.2, s: 0.63 },
-            { x: 9.55, y: -9, h: 1.2, s: 0.81 },
-            { x: 8.5, y: -9.5, h: 1.2, s: 1.53 },
-            { x: 8.5, y: -9.5, h: target, s: 1.8 },
-          ],
-        });
-        tractor.begin(
-          { loads: [load(crate, h), load(item, h + 1)], heads: [] },
-          () => root,
-          { x: 0, y: 0 },
-          1800,
-          0.1,
-        );
-        expect(tractor.lifted(crate)).toMatchObject({
-          x: 8.5,
-          y: -9.5,
-          h,
-          size: 1,
-        });
-        expect(tractor.lifted(item)!.size).toBeLessThan(0.2);
-        expect(tractor.lifted(item)!.h).toBeCloseTo(h + 1);
+      for (const ms of [630, 810, 1530, 4000]) {
+        expect(frame(ms, drone)).toEqual({ soft: 0, solid: 0 });
+        expect(tractor.tools).toHaveLength(0);
       }
+      expect(tractor.lifted(load.id)).toMatchObject({
+        x: 8.5,
+        y: -9.5,
+        h: 1.2,
+        size: 1,
+      });
     }
+    tractor.begin(undefined, () => root, camera, 4100, 0.1);
+    expect(tractor.lifted(load.id)).toBeUndefined();
     tractor.dispose();
   } finally {
     engine.dispose();

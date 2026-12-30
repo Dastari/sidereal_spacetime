@@ -33,7 +33,22 @@ export function pullPathOf(row: Row): LoadPath | undefined {
     const { phase } = parsed;
     if (phase !== "approach" && phase !== "hold" && phase !== "inside") return;
     if (!parsed.points.length) return;
-    path = { ...parsed, phase };
+    // Older rows could append another route after the lock. Stop at
+    // the first stationary handoff. Storage has no animation of its own.
+    const stop =
+      phase === "inside"
+        ? parsed.points.findIndex(
+            (p, i, a) => i > 0 && p.x === a[i - 1]!.x && p.y === a[i - 1]!.y,
+          )
+        : -1;
+    path = {
+      ...parsed,
+      phase,
+      points:
+        stop > 0 && stop < parsed.points.length - 1
+          ? parsed.points.slice(0, stop + 1)
+          : parsed.points,
+    };
     read.set(row, path);
   }
   return path;
@@ -110,10 +125,6 @@ function doorOf(db: Db, { shipId, doorId }: PullPath): Load["door"] {
     ...{ wide: door?.span ?? 2 * (entry.clearHalfM ?? 1), high: 2.4 },
   };
 }
-/** Who may not know the hold gets the way only as far as the door. */
-const known = ({ doorId, points }: PullPath) =>
-  points.length > (doorId ? 3 : 1);
-
 /** Everything about tractor projectors in this picture. `undefined`: there is nothing new to draw. */
 export function tractorForScene(
   db: Db,
@@ -170,7 +181,6 @@ export function tractorForScene(
       ...{ id: row.id, shipId, mountId, phase, points },
       drone: path.kind === "drone",
       startedMs: Date.now() - since(row) * 1000,
-      stored: phase === "inside" && known(path),
       door: doorOf(db, path),
     });
   }

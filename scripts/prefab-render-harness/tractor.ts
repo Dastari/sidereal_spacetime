@@ -97,8 +97,7 @@ async function main() {
   const RULES = {
       ...{ clearance: 1.6, speed: 34, lift: 0.8, height: 1.2, unload: 1.8 },
       ...{ cycle: 3, leaves: 0.8 },
-      // Loads for a crate in another room wait on the deck of the hold until there is air again.
-      ...{ idle: 0.6, indoors: 5, apart: 0.35 },
+      idle: 0.6,
     },
     eva = prefabEvaModel(doc, catalog),
     logic = shipLogicModel(doc, catalog),
@@ -108,11 +107,7 @@ async function main() {
     ],
     box = boxes[0]!,
     spec = cargoContainerSpec(box.sizeClass)!,
-    {
-      entry,
-      way: rooms,
-      dest,
-    } = receivingDoor(
+    { entry } = receivingDoor(
       doc,
       eva,
       logic,
@@ -131,11 +126,10 @@ async function main() {
     begins: number;
     approach: WayPoint[];
     inside: WayPoint[];
-    /** Before the door, on its way in, on the deck, and in its crate. */
+    /** Wait for the door, cross, then hand off for automatic storage. */
     waits: number;
     enters: number;
     landed: number;
-    stored: number;
   }
   const point = ([x, y]: P2, h: number, s: number) => ({ x, y, h, s });
   /** One load as `startIntake` and `advanceIntake` bring it to the deck. */
@@ -174,37 +168,7 @@ async function main() {
         point(landing, 0, RULES.unload),
       ],
       landed: enters + RULES.unload,
-      stored: Infinity,
     };
-  }
-  /** `carryInside` of the server: the second leg grows on the same way once there is air. */
-  function stow(load: Load, leaves: number) {
-    const at = load.inside[load.inside.length - 1]!,
-      over = Math.max(RULES.height, spec.heightM);
-    let from: P2 = [at.x, at.y],
-      s = leaves - load.enters;
-    load.inside.push(
-      point(from, 0, s),
-      point(from, RULES.height, (s += RULES.lift)),
-    );
-    // Square through every door: a point before it and one behind it.
-    const doors = rooms.flatMap(({ id, at: [x, y] }): P2[] => {
-      const { normal } = inner.find((door) => door.id === id)!,
-        [nx, ny] =
-          normal[0] < 0 || normal[1] < 0 ? [-normal[0], -normal[1]] : normal;
-      return [
-        [x + nx, y + ny],
-        [x - nx, y - ny],
-      ];
-    });
-    for (const to of [...doors, dest]) {
-      load.inside.push(
-        point(to, over, (s += distance(from, to) / RULES.indoors)),
-      );
-      from = to;
-    }
-    load.inside.push(point(from, spec.heightM, (s += RULES.lift)));
-    load.stored = load.enters + s;
   }
   const crate = bring("crate", [33, 17], 2, floor[0]!, true),
     scrap = bring("scrap", [27, -26], crate.landed + 0.6, floor[1]!, false),
@@ -213,9 +177,7 @@ async function main() {
     opens = crate.waits + RULES.cycle,
     shuts = more.landed + RULES.idle,
     air = shuts + RULES.cycle;
-  // All of them are taken up in turn when the inner doors open.
-  all.forEach((load, i) => stow(load, air + 0.1 + i * RULES.apart));
-  const END = more.stored + 1.2;
+  const END = air + 1.2;
   const world2 = (x: number, y: number) => shipToWorld(pose, local(x, y));
   const look = (
     x: number,
@@ -312,13 +274,7 @@ async function main() {
           ...{ targetId: load.id, mode: "reel_in", maxLengthM: 400, width: 5 },
         });
       }
-      // What has arrived is in its crate, and in the ship it is a pile of the ship.
-      if (!today && t >= load.stored) continue;
-      const indoors = !today && t >= load.landed;
-      if (indoors) {
-        const { x, y } = load.inside[4]!;
-        Object.assign(pile, { id: `floor:${load.id}`, x, y, local: true });
-      }
+      if (!today && t >= load.landed) continue;
       piles.push(pile);
       if (today || t < load.begins) continue;
       const phase =
@@ -327,10 +283,7 @@ async function main() {
           phase === "approach"
             ? load.approach
             : phase === "inside"
-              ? // The server adds the second leg when it begins.
-                t < air + 0.1 + all.indexOf(load) * RULES.apart
-                ? load.inside.slice(0, 5)
-                : load.inside
+              ? load.inside
               : [{ ...load.inside[0]!, s: 0 }],
         since =
           phase === "approach"
@@ -340,7 +293,7 @@ async function main() {
               : load.enters;
       loads.push({
         ...{ id: pile.id, shipId: "own", mountId: projector.mountId, phase },
-        ...{ points, stored: true, startedMs: Date.now() - (t - since) * 1000 },
+        ...{ points, startedMs: Date.now() - (t - since) * 1000 },
         door: {
           ...{ x: gate.center[0], y: gate.center[1] },
           ...{ nx: gate.normal[0], ny: gate.normal[1] },
@@ -379,7 +332,7 @@ async function main() {
       }
     }
     const [lx, ly] = local(41, 0),
-      works = loads.some(({ id }) => !id.startsWith("floor:"));
+      works = loads.length > 0;
     Object.assign(state, {
       ...{
         x: pose.x,
@@ -509,9 +462,9 @@ async function main() {
       air,
       end: END,
       ...Object.fromEntries(
-        all.map(({ id, begins, waits, enters, landed, stored }) => [
+        all.map(({ id, begins, waits, enters, landed }) => [
           id,
-          [begins, waits, enters, landed, stored],
+          [begins, waits, enters, landed],
         ]),
       ),
     },
