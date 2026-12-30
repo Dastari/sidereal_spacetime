@@ -108,3 +108,47 @@ test("cancelling back to the roster stops the world so another character starts 
   });
   expect(otherAccount.worldStarted).toBe(false);
 });
+
+test("defers heavy world creation while the departure beam plays, starts at once when skipped, and cancels cleanly", () => {
+  const duringBeam = resolveWorldStart({
+    status: "ready",
+    worldKey: "acct-1",
+    startedKey: undefined,
+    entering: true,
+    departing: true,
+    enteredWorld: false,
+  });
+  expect(duringBeam.worldStarted).toBe(false);
+  expect(duringBeam.nextStartedKey).toBeUndefined();
+
+  const cancelledDuringBeam = resolveWorldStart({
+    status: "ready",
+    worldKey: "acct-1",
+    startedKey: duringBeam.nextStartedKey,
+    entering: false,
+    departing: false,
+    enteredWorld: false,
+  });
+  expect(cancelledDuringBeam.worldStarted).toBe(false);
+
+  const afterBeam = resolveWorldStart({
+    status: "ready",
+    worldKey: "acct-1",
+    startedKey: duringBeam.nextStartedKey,
+    entering: true,
+    departing: false,
+    enteredWorld: false,
+  });
+  expect(afterBeam.worldStarted).toBe(true);
+
+  // Reduced motion / reduced flash skips the beam (departing: false) and starts immediately.
+  const skippedBeam = resolveWorldStart({
+    status: "ready",
+    worldKey: "acct-1",
+    startedKey: undefined,
+    entering: true,
+    departing: false,
+    enteredWorld: false,
+  });
+  expect(skippedBeam.worldStarted).toBe(true);
+});

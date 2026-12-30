@@ -80,6 +80,7 @@
     "./character-preview": "./src/character-preview.ts",
     "./item-preview": "./src/item-preview.ts",
     "./character-stage": "./src/character-stage.ts",
+    "./character-stage-worker": "./src/character-stage-worker.ts",
     "./character-stage-layout": "./src/character-stage-layout.ts",
     "./prefab-ship/authored-access-doors": "./src/prefab-ship/authored-access-doors.ts",
     "./crew/seat-presentation": "./src/crew/seat-presentation.ts",
