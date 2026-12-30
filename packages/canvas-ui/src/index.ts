@@ -2126,7 +2126,16 @@ export function createGameUI(
       ),
       // At the upper edge there is no room over somebody.
       rawY = over > 40 ? over : (free?.y ?? at.y / ui.scale),
-      { x, y } = guideHold.hold(`${at.label}:${at.waypoint ?? ""}`, rawX, rawY),
+      { x, y } = guideHold.hold(
+        `${at.label}:${at.waypoint ?? ""}`,
+        rawX,
+        rawY,
+        {
+          moving: ui.cameraMoved,
+          step: 0,
+          restStep: ui.devicePixel,
+        },
+      ),
       mark = markerBounds({ x, y, ...texts });
     return {
       player: at.bodies?.[0] && onUi(at.bodies[0]),
@@ -2161,6 +2170,8 @@ export function createGameUI(
   let paintedTip: ObjectTipState | undefined;
   /** The words over the picture, of the object and of the own seat. */
   let tipRects: readonly Rect[] = [];
+  /** Bottom of the top HUD strip, so world marks stay clear of it. */
+  let workMarkTop = 0;
   const showHatches = () =>
     !!state.eva &&
     !state.seated &&
@@ -2187,19 +2198,32 @@ export function createGameUI(
   let frameTipValid = false;
   let frameGroundValid = false;
   const marksRevision = () => {
-    if (!tracked) return "";
-    const { framed, edge, guide } = tracked;
-    const hatches = showHatches()
-      ? hatchRevision(actions.hatchGuidance?.() ?? [])
-      : "";
-    const fire = overlay && overlayRevision(overlay, ui.width, ui.height);
-    if (!framed.length && !edge.length && !guide && !hatches && !fire)
+    const work = frameMarks;
+    if (!tracked && !work.length) return "";
+    const framed = tracked?.framed ?? [],
+      edge = tracked?.edge ?? [],
+      guide = tracked?.guide;
+    const hatches =
+      tracked && showHatches()
+        ? hatchRevision(actions.hatchGuidance?.() ?? [])
+        : "";
+    const fire =
+      tracked && overlay && overlayRevision(overlay, ui.width, ui.height);
+    if (
+      !framed.length &&
+      !edge.length &&
+      !guide &&
+      !hatches &&
+      !fire &&
+      !work.length
+    )
       return "";
     const missile = state.shipHud?.fire?.missile;
+    const fineStep = ui.devicePixel * 0.25;
+    const roundRect = (r: Rect) => [r.x, r.y, r.w, r.h].map(Math.round).join();
     return [
       reticleRevision(framed, ui.width, ui.height),
-      framed.length &&
-        tipRects.map((r) => [r.x, r.y, r.w, r.h].map(Math.round)).join(),
+      framed.length && tipRects.map(roundRect).join(),
       ...[...framed, ...edge].map(
         (m) =>
           m.kind +
@@ -2211,11 +2235,13 @@ export function createGameUI(
           "," +
           m.vitals?.shield,
       ),
-      [...edge, ...(guide ? [guide] : [])]
-        .map((p) => Math.round(p.x) + "," + Math.round(p.y))
-        .join("|"),
+      edge.map((p) => Math.round(p.x) + "," + Math.round(p.y)).join("|"),
       guide &&
-        guide.marker.label +
+        Math.round(guide.x / fineStep) +
+          "," +
+          Math.round(guide.y / fineStep) +
+          ":" +
+          guide.marker.label +
           (guide.marker.waypoint ? "" : rangeLabel(guide.marker.distance)),
       hatches,
       fire &&
@@ -2226,6 +2252,13 @@ export function createGameUI(
           missile?.ready,
           missile?.alone,
         ].join(),
+      work.length &&
+        [
+          workMarkRevision(work, ui.devicePixel),
+          Math.round(workMarkTop),
+          tipBox && roundRect(tipBox),
+          words.length && words.map(roundRect).join(","),
+        ].join(":"),
     ].join(";");
   };
   ui.marks = {
@@ -2253,26 +2286,46 @@ export function createGameUI(
     },
     draw() {
       pickupControls.paint();
-      if (!tracked) return;
-      const { framed, edge, guide } = tracked;
-      if (overlay)
-        drawEnvelope(
-          ui,
-          overlay,
-          state.shipHud?.fire?.missile,
-          framed.map((m) => reticleLayout(ui.width, ui.height, m.frame, 2).box),
-          !!objectDetails?.folded() && !!aimedPart()?.part,
-        );
-      for (const marker of framed)
-        drawTargetReticle(ui, marker, marker.frame, tipRects);
-      for (const marker of edge) drawMarker(ui, marker, marker.x, marker.y);
-      if (guide) drawMarker(ui, guide.marker, guide.x, guide.y);
-      if (showHatches())
-        drawHatchGuidance(
-          ui,
-          actions.hatchGuidance?.() ?? [],
-          state.reducedMotion,
-        );
+      const guide = tracked?.guide;
+      if (tracked) {
+        const { framed, edge } = tracked;
+        if (overlay)
+          drawEnvelope(
+            ui,
+            overlay,
+            state.shipHud?.fire?.missile,
+            framed.map(
+              (m) => reticleLayout(ui.width, ui.height, m.frame, 2).box,
+            ),
+            !!objectDetails?.folded() && !!aimedPart()?.part,
+          );
+        for (const marker of framed)
+          drawTargetReticle(ui, marker, marker.frame, tipRects);
+        for (const marker of edge) drawMarker(ui, marker, marker.x, marker.y);
+        if (guide) drawMarker(ui, guide.marker, guide.x, guide.y);
+        if (showHatches())
+          drawHatchGuidance(
+            ui,
+            actions.hatchGuidance?.() ?? [],
+            state.reducedMotion,
+          );
+      }
+      if (frameMarks.length) {
+        const avoid: Rect[] = [
+          ...(tipBox ? [tipBox] : []),
+          ...words,
+          // The star of the followed quest already stands over them.
+          ...(guide ? [markerBounds({ ...guide.marker, ...guide })] : []),
+        ];
+        const bounds = {
+          x: 0,
+          y: workMarkTop,
+          w: ui.width,
+          h: ui.height - workMarkTop,
+        };
+        for (const mark of frameMarks)
+          drawWorkMark(ui, mark, { bounds, avoid });
+      }
     },
   };
   ui.near = actions.nearPage;
@@ -2425,14 +2478,12 @@ export function createGameUI(
     frameSpeech = speechNow();
     frameMarks = marksNow();
     frameTipValid = true;
-    followBeside =
-      speechRevision(frameSpeech) +
-      workMarkRevision(frameMarks) +
-      tipRevision(frameTip);
+    followBeside = speechRevision(frameSpeech) + tipRevision(frameTip);
     if (showHatches()) return cue;
     if (menu || kitGallery.isOpen() || actions.readService?.()) {
       followBeside = "";
       followGround = "";
+      frameMarks = [];
       return noticeMeterWords(noticed);
     }
     frameGround = state.interior && showGroundLabels ? groundItemsNow() : [];
@@ -2591,6 +2642,7 @@ export function createGameUI(
       !state.hasActor ||
       !state.connected ||
       menu ||
+      kitGallery.isOpen() ||
       inventory?.isOpen() ||
       actions.readService?.() ||
       currentActions.scene?.() ||
@@ -2611,6 +2663,7 @@ export function createGameUI(
         mark.id,
         mark.x / ui.scale,
         mark.y / ui.scale,
+        { moving: ui.cameraMoved, step: 0, restStep: ui.devicePixel },
       );
       return { ...mark, x: p.x, y: p.y };
     });
@@ -3740,6 +3793,7 @@ export function createGameUI(
       progress = progressNews();
     const pages = windowCells(windowActions(), news),
       { form, ...topHud } = placeWindowRow(ui, pages, helm?.navigation);
+    workMarkTop = topHud.bottom;
     if (helm && state.shipHud) {
       // Its words and its bar change with the flight: they are painted alone.
       ui.piece(HELM, () =>
@@ -4433,17 +4487,6 @@ export function createGameUI(
               });
           }
         }
-        const star = tracked?.guide;
-        for (const mark of frameTipValid ? frameMarks : marksNow())
-          drawWorkMark(ui, mark, {
-            bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
-            avoid: [
-              ...(tipAt ? [tipAt] : []),
-              ...placedBubbles,
-              // The star of the followed quest already stands over them.
-              ...(star ? [markerBounds({ ...star.marker, ...star })] : []),
-            ],
-          });
         // What stands above it gives way.
         if (drawn && !visualStateEqual(before, docked)) ui.invalidate();
         drawn = true;

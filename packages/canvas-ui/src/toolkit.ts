@@ -622,6 +622,8 @@ export type CanvasSurface = (
   marks?: SurfaceLayer;
   /** Lines under the marks, for `CanvasMarks.lines`. */
   lines?: SurfaceLines;
+  /** True when the 3D camera transform changed since the previous painted frame. */
+  cameraMoved?(): boolean;
   /** Gives the counters of the interface to the capture of a performance report. */
   measure?(read: () => CanvasUIPaintMetrics): void;
   stop(): void;
@@ -1612,6 +1614,11 @@ export class CanvasUI {
   get devicePixel() {
     return 1 / ((this.pixelRatio || 1) * (this.scale || 1));
   }
+  /** True when the attached 3D scene camera transform moved on this frame. */
+  get cameraMoved() {
+    return this.cameraMoving;
+  }
+  private cameraMoving = false;
   private dirty = true;
   private unwatchFonts?: () => void;
   private lastPaint = 0;
@@ -2800,6 +2807,7 @@ export class CanvasUI {
   private paintAll() {
     if (this.disposed) return;
     const began = performance.now();
+    this.cameraMoving = this.surface?.cameraMoved?.() ?? false;
     this.paintPanels();
     if (!this.visible || (!this.dirty && !this.part)) {
       this.idlePaintCount = (this.idlePaintCount ?? 0) + 1;
@@ -2890,13 +2898,13 @@ export class CanvasUI {
     }
     // A fresh marker texture starts transparent. Send only the areas of
     // the new marks, even when they are on opposite sides of the view.
-    const { ink, changed } = this.marksInk.end(
+    const { ink, changed, bands } = this.marksInk.end(
       this.backingWidth,
       this.backingHeight,
       resized,
     );
     this.marksArea = ink;
-    layer.bands = ink && [ink];
+    layer.bands = bands?.length ? bands : ink && [ink];
     layer.isEnabled = this.visible && !!this.marksArea;
     this.markPaintCount++;
     for (const part of changed) this.send(texture, part);

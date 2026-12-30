@@ -71,10 +71,28 @@ export const sceneSurface =
     });
     scene.doNotHandleCursors = true;
     scene.onDisposeObservable.add(dispose);
+    const lastTransform = new Float32Array(16);
+    let hasTransform = false;
     return {
       ...main,
       marks,
       lines,
+      cameraMoved() {
+        const m = scene.getTransformMatrix?.()?.m;
+        if (!m || m.length < 16) return false;
+        if (!hasTransform) {
+          lastTransform.set(m);
+          hasTransform = true;
+          return false;
+        }
+        let moved = false;
+        for (let i = 0; i < 16; i++) {
+          const v = m[i]!;
+          if (Math.abs(v - lastTransform[i]!) > 5e-5) moved = true;
+          lastTransform[i] = v;
+        }
+        return moved;
+      },
       measure: (read) => interfaceWork.set(scene, read),
       stop() {
         stopLinesPrepare();
