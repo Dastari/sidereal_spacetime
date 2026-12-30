@@ -35,16 +35,133 @@ export function chamfer(ui: CanvasUI, r: Rect, cut: number, offset = 0.5) {
  * about a thing use it too; descriptions keep the name as the data has it. */
 export const nameText = (name: string) =>
   name
-    .split(/(\d\s?(?:mm|cm|m|km|g|kg|kN|kW|kWh|MJ|l)\b)/)
+    .split(
+      /(\d\s?(?:m\/s|km\/s|mm|cm|m|km|g|kg|kN|kW|kWh|MJ|l|L|s|min|cr|hp)\b)/,
+    )
     .map((part, i) => (i % 2 ? part : part.toUpperCase()))
     .join("")
     // A line never breaks between "MK" and its number.
     .replace(/\bMK (?=\d)/g, "MK\u00a0");
 
-/** What one does with a named thing or person: "Open LINE CRATE", "Talk with
- * AISHA". Every prompt that puts a name behind a verb goes through here. */
-export const actionText = (verb: string, name: string) =>
-  `${verb} ${nameText(name)}`;
+/** Structured action display: an uppercase verb, an optional quieter object name
+ * (hidden when a heading already names the same thing), and an optional trailing detail. */
+export interface ActionDisplay {
+  readonly label: string;
+  readonly object?: string;
+  readonly detail?: string;
+  readonly spoken?: string;
+}
+
+const normThing = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+const baseThing = (s: string) =>
+  normThing(s)
+    .replace(/ (xs|sm|md|lg|xl)$/, "")
+    .replace(/ ×\d+$/, "");
+
+/** Whether `heading` already names the same thing as `object`. */
+export function sameActionTarget(
+  object: string | undefined,
+  heading: string | undefined,
+): boolean {
+  if (!object || !heading) return false;
+  const a = normThing(object),
+    b = normThing(heading);
+  return !!a && !!b && (a === b || baseThing(a) === baseThing(b));
+}
+
+const lowerFirst = (s: string) =>
+  /^[A-Z]{2,}\b/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1);
+
+/** Screen reader words for an action: full natural words. */
+export function actionSpoken(action: ActionDisplay): string {
+  if (action.spoken) return action.spoken;
+  const main = action.object
+    ? `${action.label} ${lowerFirst(action.object)}`
+    : action.label;
+  return action.detail ? `${main} ${action.detail}` : main;
+}
+
+/** Visual parts of an action: bright uppercase `verb`, optional quieter uppercase `object`
+ * (omitted when `heading` names the same thing), and optional trailing `detail` (units preserved). */
+export function actionParts(
+  action: ActionDisplay,
+  heading?: string,
+): { verb: string; object?: string; detail?: string } {
+  const verb = nameText(action.label);
+  const object =
+    action.object && !sameActionTarget(action.object, heading)
+      ? nameText(action.object)
+      : undefined;
+  const detail = action.detail ? nameText(action.detail) : undefined;
+  return { verb, object, detail };
+}
+
+/** Flat uppercase action label when a control only takes one string (buttons, menus, strips). */
+export function actionLabel(action: ActionDisplay, heading?: string): string {
+  const { verb, object, detail } = actionParts(action, heading);
+  return [verb, object, detail].filter(Boolean).join(" ");
+}
+
+/** What one does with a named thing or person: "OPEN LINE CRATE", "TALK AISHA".
+ * Both verb and name are shown in capitals, keeping units as they are. */
+export const actionText = (verb: string, name?: string) =>
+  name ? `${nameText(verb)} ${nameText(name)}` : nameText(verb);
+
+const ACTION_GAP = 7;
+
+/** Width of an action drawn with `drawActionText` (bright verb + quieter object/detail). */
+export function actionWidth(
+  ui: CanvasUI,
+  action: ActionDisplay,
+  heading?: string,
+  size = 15,
+  quietSize = Math.max(11, size - 2),
+): number {
+  const { verb, object, detail } = actionParts(action, heading);
+  const tail = [object, detail].filter(Boolean).join(" ");
+  const wVerb = textWidth(ui, verb, size, "label");
+  return tail
+    ? wVerb + ACTION_GAP + textWidth(ui, tail, quietSize, "label")
+    : wVerb;
+}
+
+/** Draw an action: uppercase verb in primary ink, with optional object/detail clearly quieter beside it. */
+export function drawActionText(
+  ui: CanvasUI,
+  action: ActionDisplay,
+  x: number,
+  y: number,
+  options: {
+    readonly heading?: string;
+    readonly size?: number;
+    readonly quietSize?: number;
+    readonly color?: string;
+    readonly quietColor?: string;
+    readonly width?: number;
+  } = {},
+): number {
+  const size = options.size ?? 15,
+    quietSize = options.quietSize ?? Math.max(11, size - 2),
+    { verb, object, detail } = actionParts(action, options.heading),
+    tail = [object, detail].filter(Boolean).join(" ");
+  const maxW = options.width;
+  const verbW = drawText(ui, verb, x, y, {
+    size,
+    color: options.color ?? palette.text,
+    width: maxW,
+  });
+  if (!tail) return verbW;
+  const left = maxW === undefined ? undefined : maxW - verbW - ACTION_GAP;
+  if (left !== undefined && left <= 8) return verbW;
+  const quietY = y + Math.round((size - quietSize) * 0.65);
+  const tailW = drawText(ui, tail, x + verbW + ACTION_GAP, quietY, {
+    size: quietSize,
+    least: Math.max(10, quietSize - 2),
+    color: options.quietColor ?? colors.textSecondary,
+    width: left,
+  });
+  return verbW + ACTION_GAP + tailW;
+}
 
 export interface TextOptions {
   /** A name as title, label, list entry or tag: capitals, and a little smaller

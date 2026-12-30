@@ -21,7 +21,9 @@ it("a repair quotes a price and range, and cannot accept a later offer under an 
   radioAction(offer, rows, 95);
   const row = rows[0]!;
   expect(row.allowed).toBe(true);
-  expect(row.label).toContain("24 cr");
+  expect(row.label).toBe("Send 1");
+  expect(row.object).toBe("Patch kit");
+  expect(row.detail).toContain("24 cr");
   expect(radioReply(db, "space:ship:one", row.id)?.credits).toBe(24n);
   offer.since++;
   expect(radioReply(db, "space:ship:one", row.id)).toBeUndefined();

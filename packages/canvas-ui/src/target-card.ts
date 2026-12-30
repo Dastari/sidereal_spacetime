@@ -26,6 +26,8 @@ import {
   type StripCell,
 } from "./kit/display/strip";
 import {
+  actionLabel,
+  actionSpoken,
   alpha,
   clampLines,
   drawText,
@@ -57,6 +59,8 @@ export interface CardMeter {
 export interface CardAction {
   readonly id: string;
   readonly label: string;
+  /** Full spoken words for screen readers when `label` is shortened under a heading. */
+  readonly spoken?: string;
   readonly icon?: KitIcon;
   readonly key?: string;
   readonly note?: string;
@@ -94,12 +98,25 @@ export function cardActions(
   view: TargetView | undefined,
   choose: (rowId: string) => void,
   docking: DockingPanelActions,
+  heading?: string,
 ): CardAction[] {
   if (!view) return [];
   const out: CardAction[] = [],
     berth = view.docking,
-    add = (id: string, label: string, run: () => void, more = {}) =>
-      out.push({ id, label, icon: iconOf(id), run, ...more });
+    add = (
+      id: string,
+      label: string,
+      run: () => void,
+      more: Partial<CardAction> = {},
+    ) =>
+      out.push({
+        id,
+        label: nameText(label),
+        spoken: more.spoken ?? label,
+        icon: iconOf(id),
+        run,
+        ...more,
+      });
   if (berth) {
     const docked = leavesBerth(berth),
       key = dockingKey(berth);
@@ -165,7 +182,10 @@ export function cardActions(
     ...rows.filter(({ key }) => key === "E"),
     ...rows.filter(({ key }) => key !== "E"),
   ])
-    add(row.id, row.label, () => choose(row.id), { key: row.key });
+    add(row.id, actionLabel(row, heading), () => choose(row.id), {
+      key: row.key,
+      spoken: actionSpoken(row),
+    });
   return out;
 }
 
@@ -480,9 +500,15 @@ export function cardCells(
   const out: { cell: StripCell; w: number }[] = [];
   let left = room;
   for (const action of actions.slice(0, most)) {
-    const { id, label, icon, key, note, run } = action,
+    const { id, label, spoken, icon, key, note, run } = action,
       cell: StripCell = {
-        ...{ id: cardHit(id), label, icon, note, action: run },
+        ...{
+          id: cardHit(id),
+          label: spoken ?? label,
+          icon,
+          note,
+          action: run,
+        },
         hint: key ? actionHint(key, "helm") : undefined,
       },
       worded = { ...cell, text: label },
@@ -705,7 +731,7 @@ function drawOrders(
   const touch = ui.pointerType === "touch",
     h = actionRow(touch) - 2,
     all: StripCell = {
-      ...{ id: CARD_MORE, label: "More", text: "More", icon: "chevron-down" },
+      ...{ id: CARD_MORE, label: "More", text: "MORE", icon: "chevron-down" },
       ...{ quiet: true, note: "Everything about it.", action: more },
     },
     wide = stripCellWidth(ui, all) + 6,

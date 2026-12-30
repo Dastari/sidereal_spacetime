@@ -18,7 +18,7 @@ import { drawHitDirection } from "./kit/display/hit-direction";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon } from "./kit/display/icon";
 import { buttonWidth, drawButton } from "./kit/display/button";
-import { actionText, drawText, nameText } from "./kit/display/text";
+import { drawText, nameText } from "./kit/display/text";
 import { drawImpact } from "./glass-controls";
 import { deathChoices, drawRescue, type RescueState } from "./rescue-panel";
 import { contextHudRects } from "./action-bar";
@@ -397,10 +397,7 @@ export function createCombatFeedback(
       if (beacon) {
         const label = beacon.chosen
             ? "Come back as usual, with full health"
-            : actionText(
-                "Come back with half health at the beacon of",
-                beacon.name,
-              ),
+            : `Come back with half health at the beacon of ${nameText(beacon.name)}`,
           hint = { action: key("beacon")! },
           wide = Math.min(w - 32, buttonWidth(ui, label, { hint }));
         drawButton(

@@ -3699,13 +3699,12 @@ export class CanvasUI {
           position: options.a11y.position,
         }
       : undefined;
+    const hitLabel = options.a11y?.label ?? options.description ?? label;
     this.hits.push({
       id,
       grid: options.grid,
       a11y: resolvedAria,
-      label: options.pending
-        ? `${options.description ?? label}, pending`
-        : (options.description ?? label),
+      label: options.pending ? `${hitLabel}, pending` : hitLabel,
       rect: r,
       confirmation: options.confirmation
         ? { ...options.confirmation, run: controlAction(action, () => options) }

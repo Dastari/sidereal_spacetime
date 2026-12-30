@@ -129,7 +129,8 @@ test("Wayfarer storage inspection retains furnishing tools independently of inve
     )!;
     expect(unavailable.actions[0]).toEqual({
       id: "open-storage",
-      label: `Open ${details.name.toUpperCase()}`,
+      label: "Open",
+      object: details.name,
       enabled: false,
     });
     expect(unavailable.actions.slice(1)).toEqual(details.actions);

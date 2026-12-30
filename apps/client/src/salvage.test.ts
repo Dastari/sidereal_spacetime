@@ -41,7 +41,7 @@ test("a pile is pulled in from afar and opened from near by, on the one key ther
     return tip?.rows.find((row) => row.key === "E")?.label;
   };
   expect(key(1013)).toBeUndefined();
-  expect(key(1010)).toBe("Pull it in");
+  expect(key(1010)).toBe("Pull in");
   expect(key(1010, undefined, true)).toBeUndefined();
   expect(key(1010, "wreck", true)).toBe("Let go");
   expect(key(1005)).toBe("Open");

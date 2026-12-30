@@ -31,6 +31,7 @@ import {
   clampLines,
   drawSeparator,
   drawText,
+  nameText,
   textWidth,
 } from "./kit/display/text";
 import { drawActionRows, type ActionTipRow } from "./kit/overlays/action-tip";
@@ -170,6 +171,9 @@ export interface ObjectDetailsState {
   actions: readonly {
     id: string;
     label: string;
+    object?: string;
+    detail?: string;
+    spoken?: string;
     enabled: boolean;
     /** Done over the ship's network, from a console or the helm. */
     remote?: boolean;
@@ -221,6 +225,7 @@ export function drawObjectActions(
 ) {
   drawItemActions(ui, {
     id: "object-context-surface",
+    title: state.name,
     anchor: { x: anchor.x / ui.scale, y: anchor.y / ui.scale, w: 0, h: 0 },
     close: actions.close,
     pending,
@@ -228,6 +233,9 @@ export function drawObjectActions(
       ...state.actions.map((entry) => ({
         id: "object-context-" + entry.id,
         label: entry.label,
+        object: entry.object,
+        detail: entry.detail,
+        spoken: entry.spoken,
         disabled: !objectActionEnabled(state, entry.id),
         danger: entry.id === "furnishing-delete",
         action: () => actions.action(entry.id),
@@ -235,6 +243,7 @@ export function drawObjectActions(
       {
         id: "object-context-inspect",
         label: "Inspect",
+        object: state.name,
         action: () => actions.inspect?.(),
       },
     ],
@@ -561,10 +570,15 @@ export function createObjectDetailsUI(
         drawButton(
           ui,
           "object-action-" + control.id,
-          control.label,
+          nameText(control.label),
           { x: x + i * (each + 8), y, w: each, h },
           () => run(control.id),
-          { fontSize: 15, ...control.options, disabled: !control.enabled },
+          {
+            fontSize: 15,
+            ...control.options,
+            a11y: { label: control.label, ...control.options?.a11y },
+            disabled: !control.enabled,
+          },
         ),
       );
       y += h + 8;
@@ -636,11 +650,12 @@ export function createObjectDetailsUI(
     heading("Barrels");
     const { count, periodS } = state.barrels ?? { count: 3, periodS: 0.75 };
     const w = (r.w - 8) / 2;
-    (["rotating", "salvo"] as const).forEach((mode, i) =>
+    (["rotating", "salvo"] as const).forEach((mode, i) => {
+      const modeLabel = i ? `Salvo ×${count}` : "Rotating";
       drawButton(
         ui,
         "fire-mode-" + mode,
-        i ? `Salvo ×${count}` : "Rotating",
+        nameText(modeLabel),
         { x: r.x + (w + 8) * i, y, w, h },
         () => {
           if (
@@ -658,13 +673,14 @@ export function createObjectDetailsUI(
             ? undefined
             : "Take the helm to change this",
           a11y: {
+            label: modeLabel,
             description: i
               ? `${count} rounds every ${+(count * periodS).toFixed(2)} s`
               : `One round every ${periodS} s`,
           },
         },
-      ),
-    );
+      );
+    });
     return y + h - r.y;
   }
   function drawFooter(
@@ -697,6 +713,7 @@ export function createObjectDetailsUI(
         {
           row: touch ? touchRow : 34,
           gap: 6,
+          heading: state.name,
           outline: true,
           pending: busy,
           choose: (id) => {
@@ -860,7 +877,12 @@ export function createObjectDetailsUI(
       const model = targetCard(
           state,
           view,
-          cardActions(view, (id) => target()?.choose(id), orders.docking),
+          cardActions(
+            view,
+            (id) => target()?.choose(id),
+            orders.docking,
+            state.name,
+          ),
           aim,
         ),
         fit = fitTargetCard(ui, model, y, floor);

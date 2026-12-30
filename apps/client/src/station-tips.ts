@@ -15,7 +15,6 @@ import {
   turnedCamera,
   type StationScreen,
 } from "@sidereal/content/station-screens";
-import { actionText } from "@sidereal/canvas-ui/kit";
 import { FACTION_EMBLEMS } from "@sidereal/content/faction-emblems";
 import {
   DESK_REACH_M,
@@ -97,7 +96,7 @@ import {
 } from "@sidereal/sim/page-screens";
 import { KIOSK_REACH_M, mapSourceDistance } from "@sidereal/sim/station-map";
 import { stationMapPanel } from "./station-map-service";
-import { seatLabel } from "./station-seat";
+import { seatOffer } from "./station-seat";
 import { talkOffer, talkWith } from "./npc-talk";
 import type { ShopThings } from "./station-shop-service";
 import type { StationWaysView } from "./station-ways";
@@ -602,7 +601,7 @@ export function stationTips(
       const rest: TipOffer = {
         id: pose,
         verb: pose,
-        label: seatLabel(pose, thing.name),
+        ...seatOffer(pose, thing.name),
         distanceM: away(seat),
         reachM: SEAT_REACH_M[pose],
         blocked: free.length > 0 && !open,
@@ -622,9 +621,19 @@ export function stationTips(
         label: expectedPrice
           ? `Treatment · ${expectedPrice} credits`
           : "Free treatment",
+        object: undefined,
+        spoken: undefined,
         run: { kind: "treatment", objectId, expectedPrice },
       };
-      return [{ ...rest, label: "Rest for free" }, treatment];
+      return [
+        {
+          ...rest,
+          label: "Rest for free",
+          object: undefined,
+          spoken: undefined,
+        },
+        treatment,
+      ];
     });
   }
   const hasWork = (npc: { id: string } | undefined) =>
@@ -642,11 +651,16 @@ export function stationTips(
     if (at.desks.length) {
       const npc = shopNpc(at.shop, station.plan),
         counter = shops.counter(at.shop),
-        { panel, label, refusal } = npc ? talkWith(npc, counter) : counter;
+        { panel, label, object, detail, spoken, refusal } = npc
+          ? talkWith(npc, counter)
+          : counter;
       const desk: TipOffer = {
         id: npc ? "talk" : "shop",
         verb: "screen",
         label,
+        ...(object !== undefined && { object }),
+        ...(detail !== undefined && { detail }),
+        ...(spoken !== undefined && { spoken }),
         distanceM: Math.min(...at.desks.map(away)),
         reachM: DESK_REACH_M,
         blocked: outside,
@@ -659,6 +673,9 @@ export function stationTips(
           ...desk,
           id: "contraband",
           label: counter.trade,
+          object: undefined,
+          detail: undefined,
+          spoken: undefined,
           run: { kind: "panel", panel: "contraband" },
         });
       return offers;
@@ -673,6 +690,9 @@ export function stationTips(
         id: `buy:${ware.definitionId}`,
         verb: "screen",
         label: thing.label,
+        ...(thing.object !== undefined && { object: thing.object }),
+        ...(thing.detail !== undefined && { detail: thing.detail }),
+        ...(thing.spoken !== undefined && { spoken: thing.spoken }),
         distanceM: away(ware),
         reachM: ware.reachM,
         blocked: outside,
@@ -715,7 +735,8 @@ export function stationTips(
           {
             id: "power",
             verb: "screen",
-            label: actionText("Open", name),
+            label: "Open",
+            object: name,
             distanceM: middle,
             reachM: POWER_CONSOLE_REACH_M,
             blocked: elsewhere,
@@ -742,7 +763,9 @@ export function stationTips(
           : [map("Station map")];
       case "work-lift": {
         const call = fixture.connection && ways?.call(fixture.connection);
-        return call ? [{ ...call, blocked: elsewhere, distanceM: middle }] : [];
+        return call
+          ? [{ ...call, object: name, blocked: elsewhere, distanceM: middle }]
+          : [];
       }
       case "drill-panel":
         return [
@@ -762,7 +785,8 @@ export function stationTips(
               {
                 id: "machine",
                 verb: "switch",
-                label: actionText("Open", name),
+                label: "Open",
+                object: name,
                 distanceM: stationFixtureGapM(station.plan, fixture, spot),
                 reachM: PART_SWITCH_REACH_M,
                 blocked: elsewhere,
@@ -834,6 +858,8 @@ export function stationTips(
           ...open,
           id: shortcut.id,
           label: shortcut.label,
+          object: shortcut.object,
+          spoken: shortcut.spoken,
           run: {
             kind: "storage",
             containerId: rackContainerId(stationId, rackId),
@@ -874,7 +900,8 @@ export function stationTips(
           {
             id: "read",
             verb: "screen",
-            label: actionText("Read", name),
+            label: "Read",
+            object: name,
             distanceM: away(page),
             reachM: READ_REACH_M,
             blocked: page.room !== room,
@@ -888,7 +915,8 @@ export function stationTips(
           {
             id: "mend",
             verb: "screen",
-            label: actionText("Repair", input.mend),
+            label: "Repair",
+            object: input.mend,
             distanceM: away(bench),
             reachM: BENCH_REACH_M,
             blocked: at !== room,
@@ -1000,7 +1028,8 @@ export function stationTips(
         Math.max(a[1], b[1]) + 0.15,
         2.2,
       ],
-      offers: TipOffer[] = door ? [door] : [];
+      name = at ? "Bay" : (stationThingText("door", kind)?.name ?? "Door"),
+      offers: TipOffer[] = door ? [{ ...door, object: name }] : [];
     const way = stationWaysOf(station).doorways.get(id);
     const area = way && station.rooms.get(way.inner)?.area;
     if (
@@ -1044,7 +1073,7 @@ export function stationTips(
       .find((faction) => faction);
     return {
       id: stationThingId("door", id),
-      name: at ? "Bay" : (stationThingText("door", kind)?.name ?? "Door"),
+      name,
       box,
       speaks: true,
       accent: colourOf(owner),
@@ -1057,10 +1086,11 @@ export function stationTips(
       call = ways?.call(id);
     if (!area || !kind) return undefined;
     const xs = area.polygon.map(([x]) => x),
-      ys = area.polygon.map(([, y]) => y);
+      ys = area.polygon.map(([, y]) => y),
+      name = stationThingText("link", kind)?.name ?? "Lift";
     return {
       id: stationThingId("link", id),
-      name: stationThingText("link", kind)?.name ?? "Lift",
+      name,
       box: [
         Math.min(...xs),
         Math.min(...ys),
@@ -1070,7 +1100,7 @@ export function stationTips(
         2.2,
       ],
       speaks: true,
-      offers: call ? [call] : [],
+      offers: call ? [{ ...call, object: name }] : [],
     };
   }
   /** Guards and dock staff: one talks with them where they stand. */
@@ -1118,7 +1148,7 @@ export function stationTips(
     const at = persons.find((npc) => npc.pieceId === id),
       npc = at && npcProfile(at.id);
     if (!npc) return undefined;
-    const { panel, label } = talkOffer(npc);
+    const { panel, label, object, spoken } = talkOffer(npc);
     return {
       id: stationThingId("staff", id),
       name: npc.name,
@@ -1130,6 +1160,8 @@ export function stationTips(
           id: "talk",
           verb: "screen",
           label,
+          object,
+          spoken,
           distanceM: away(at),
           reachM: DESK_REACH_M,
           blocked: !at.rooms.includes(room ?? ""),

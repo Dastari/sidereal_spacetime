@@ -41,9 +41,9 @@ test("the desk in the room is the drone console: pointing at it offers to open i
       lines: [],
     });
   const desk = tips.object("station:piece:ready/console.drone-1");
-  expect(desk?.offers.map(({ label }) => label)).toEqual([
-    "Open DRONE CONSOLE",
-    "Use the screen",
+  expect(desk?.offers.map(({ label, object }) => [label, object])).toEqual([
+    ["Open", "Drone console"],
+    ["Use the screen", undefined],
   ]);
   expect(readPageThing(desk)).toMatchObject({
     id: "console:drone-console-ready",
@@ -78,7 +78,7 @@ test("whoever has no ship here gets the shuttle at the departures board, not the
         facing: Math.PI,
       })?.rows[0]?.label;
   expect(says(true)).toBe("Shuttle to your ship");
-  expect(says(false)).toContain("Sit on");
+  expect(says(false)).toBe("Sit");
 });
 
 test("a hit on a drone names the drone", () => {
@@ -154,19 +154,20 @@ test("somebody with a job comes before the bar stool, and only then", () => {
       work,
       sentTo,
     });
-    return readObjectTip({
+    const row = readObjectTip({
       ...tips,
       actor: { pose: "standing" },
       at,
       facing: 0,
-    })?.rows[0]?.label;
+    })?.rows[0];
+    return row
+      ? `${row.label}${row.object ? ` ${row.object}` : ""}`
+      : undefined;
   };
-  expect(first(new Set())).toBe("Sit on BAR STOOL");
-  expect(first(new Set(["keystone.zenith-bar"]))).toMatch(/^Talk with /);
+  expect(first(new Set())).toBe("Sit Bar stool");
+  expect(first(new Set(["keystone.zenith-bar"]))).toMatch(/^Talk /);
   // A quest that leads to them is as good as a sign over their head.
-  expect(first(new Set(), new Set(["keystone.zenith-bar"]))).toMatch(
-    /^Talk with /,
-  );
+  expect(first(new Set(), new Set(["keystone.zenith-bar"]))).toMatch(/^Talk /);
 });
 
 test("one can sit down on the ring round the tree of the atrium", () => {
@@ -184,7 +185,8 @@ test("one can sit down on the ring round the tree of the atrium", () => {
   });
   const [sit] = tips.object("station:fixture:tree-127")!.offers;
   expect(sit).toMatchObject({
-    label: "Sit on TREE RING",
+    label: "Sit",
+    object: "Tree ring",
     run: { kind: "seat", objectId: "s/seat/tree-127/1" },
   });
   expect([sit!.blocked, sit!.refusal]).toEqual([false, undefined]);
@@ -213,7 +215,8 @@ test("the large crates of a line open for whoever may use them, and nobody else 
     }).object(id);
   expect(crate('{"ore":"box"}', true)?.offers).toMatchObject([
     {
-      label: "Open QUARTZ CRATE",
+      label: "Open",
+      object: "Quartz crate",
       run: { kind: "container", id: "box" },
       distanceM: 0,
     },
@@ -244,9 +247,9 @@ test("the first press equips the gun in a rack that is pointed at, and the rack 
     rackShortcuts: (_, slot) => rackShortcutsOf(rack, [], inventory, slot),
   });
   const gun = tips.object(`station:good:armoury:${rack.id}|${slotId}`);
-  expect(gun?.offers.map(({ label }) => label)).toEqual([
-    "Equip this weapon",
-    expect.stringMatching(/^Open /),
+  expect(gun?.offers).toMatchObject([
+    { label: "Take", object: expect.any(String) },
+    { label: "Open", object: expect.any(String) },
   ]);
   expect(gun?.offers[0]?.run).toMatchObject({
     kind: "storage",
@@ -386,8 +389,12 @@ test("E talks with whoever one stands before, also over a computer on the desk",
         facing: Math.atan2(npc.x - at.x, npc.y - at.y),
       });
       // At a bar one sits down first, unless there is a job.
-      if (!/^(Talk with|Sit on BAR STOOL)/.test(tip?.rows[0]?.label ?? ""))
-        missed.push(`${npc.id}: ${tip?.rows[0]?.label}`);
+      const row = tip?.rows[0];
+      if (!(
+        row?.label === "Talk" ||
+        (row?.label === "Sit" && row?.object === "Bar stool")
+      ))
+        missed.push(`${npc.id}: ${row?.label} ${row?.object ?? ""}`);
     }
   }
   expect(missed).toEqual([]);
@@ -445,7 +452,11 @@ test("a workbench of the own hangar mends the ship on the pad, and is furniture 
     }).object(stationThingId("piece", bench.id));
   expect(tips()?.offers ?? []).toEqual([]);
   expect(tips("Wren")!.offers).toMatchObject([
-    { label: "Repair WREN", run: { kind: "panel", panel: BENCH_PANEL } },
+    {
+      label: "Repair",
+      object: "Wren",
+      run: { kind: "panel", panel: BENCH_PANEL },
+    },
   ]);
 });
 
@@ -528,9 +539,11 @@ test("an upgraded machine opens its window with E and the page on its small glas
   const tip = readObjectTip({
     ...{ ...tips, at, actor: { pose: "standing" }, facing: 0 },
   });
-  expect(tip?.rows.map(({ key, label }) => [key, label])).toEqual([
-    ["E", expect.stringMatching(/^Open .*smelter/i)],
-    ["X", "Use the screen"],
+  expect(
+    tip?.rows.map(({ key, label, object }) => [key, label, object]),
+  ).toEqual([
+    ["E", "Open", expect.stringMatching(/smelter/i)],
+    ["X", "Use the screen", undefined],
   ]);
 });
 
@@ -541,14 +554,14 @@ test("a desk with a glass offers its page wherever one points at it", () => {
       "factory/crane.desk-1",
       "device:factory:64:0",
       [
-        ["E", expect.stringMatching(/^Open crane desk/i)],
-        ["X", "Use the screen"],
+        ["E", "Open", "Crane desk"],
+        ["X", "Use the screen", undefined],
       ],
     ],
     [
       "traffic/console.desk.2-1",
       "device:traffic:0:0",
-      [["E", "Use the screen"]],
+      [["E", "Use the screen", undefined]],
     ],
   ] as const) {
     const {
@@ -572,7 +585,7 @@ test("a desk with a glass offers its page wherever one points at it", () => {
       readObjectTip({
         ...{ ...tips, at, actor: { pose: "standing" }, facing: 0 },
         pointer: "station:piece:" + desk,
-      })?.rows.map(({ key, label }) => [key, label]),
+      })?.rows.map(({ key, label, object }) => [key, label, object]),
       desk,
     ).toEqual(rows);
   }

@@ -449,7 +449,9 @@ it("a large crate of a line opens under the id the picture knows, and says when 
     };
   expect(read(true)).toMatchObject({
     object: { id },
-    rows: [{ id: "open-storage", allowed: true, label: "Open ORE CRATE" }],
+    rows: [
+      { id: "open-storage", allowed: true, label: "Open", object: "Ore crate" },
+    ],
   });
   expect(read(true).commands.get("open-storage")).toMatchObject({
     kind: "container",

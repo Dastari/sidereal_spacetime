@@ -68,10 +68,11 @@ export function drawLockPanel(
   );
   const columns = panel.actions.length > 4 ? 2 : 1;
   const width = (r.w - 16) / columns;
-  panel.actions.forEach((action, i) =>
+  panel.actions.forEach((action, i) => {
+    const word = lockWord(action);
     ui.button(
       "lock-" + panel.target + "-" + action,
-      lockWord(action),
+      nameText(word),
       {
         x: r.x + 8 + (i % columns) * width,
         y: r.y + 56 + Math.floor(i / columns) * 46,
@@ -81,9 +82,10 @@ export function drawLockPanel(
       () => choose(action),
       {
         selected: action === "Pulse" && panel.status.startsWith("NOW"),
+        a11y: { label: word },
       },
-    ),
-  );
+    );
+  });
 }
 
 export const lockPage: import("./kit/gallery-page").KitPage = {
