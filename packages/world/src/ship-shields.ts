@@ -20,6 +20,7 @@ import { mayAboard } from "./ship-crew-access";
 import { ownGameShipAccess } from "./game-ship-access-authority";
 import { visibleShipIds } from "./shared-world-views";
 import { noteShipCoreChange } from "./ship-power";
+import { wakeShipPower } from "./ship-rest";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;

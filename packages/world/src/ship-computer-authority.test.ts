@@ -309,9 +309,20 @@ test("EMP disruption on computer core immediately invalidates, wakes resting shi
       ),
     ).toBe(true);
 
-    // Strike the computer core with a 250 ms EMP disruption.
+    // Drop shields on that sector and strike the computer core with an EMP hit (1.5 s disruption).
     h.operator((ctx) => {
-      resolveShipStrike(ctx, h.shipId, [0, 0], 10, "emp", "mount:core", 250_000n);
+      for (const bank of [...ctx.db.shieldSector.by_ship.filter(h.shipId)]) {
+        ctx.db.shieldSector.key.update({ ...bank, chargeHp: 0 });
+      }
+      const res = resolveShipStrike(
+        ctx,
+        h.shipId,
+        [0, 0],
+        10,
+        "emp",
+        "mount:core",
+      );
+      expect(res.disabled).toBe(true);
     });
     expect(lostEvents).toEqual([h.shipId]);
     expect(
@@ -329,8 +340,9 @@ test("EMP disruption on computer core immediately invalidates, wakes resting shi
       )?.corePowered,
     ).toBe(false);
 
-    // Once EMP expires (> 250 ms = > 5 ticks), core recovers automatically.
-    h.w.stepWorldTicks(8);
+    // Once EMP expires (> 1.5 s), core recovers automatically.
+    h.w.advanceMicros(2_000_000n);
+    h.w.stepWorldTicks(4);
     expect(
       currentShipPower(
         h.w.harness.viewContext(h.owner.auth) as any,
