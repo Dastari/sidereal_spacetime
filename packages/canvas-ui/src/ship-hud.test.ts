@@ -742,6 +742,24 @@ test("the helm offers one ping and explains a missing scanner or recharge", () =
   expect(show("Needs a powered scanner").label).toContain(
     "Needs a powered scanner",
   );
+  // Active ping recharge shows "READY IN 12 S" instead of "Ping recharging".
+  const now = performance.now();
+  const recharging = paint(
+    {
+      ...ship,
+      fire,
+      ping: {
+        reason: "",
+        startMicros: 1_000_000n,
+        readyMicros: 13_000_000n,
+        timer: { startedAt: now, readyAt: now + 11_400 },
+      },
+    },
+    { ping },
+  ).hit("ping");
+  expect(recharging.disabled).toBe(true);
+  expect(recharging.label).toContain("READY IN 12 S");
+  expect(recharging.label).not.toContain("Ping recharging");
 });
 test("a wide helm shows only what can be used, as rings on the same keys", () => {
   const selectGroup = vi.fn(),

@@ -20,6 +20,7 @@ import { outside, selectedRect, suitReadings } from "./outside";
 import { roundedHealth } from "../eva-reserves";
 import type { GameUIState } from "../index";
 import { isCarried } from "../inventory";
+import { isMedkit } from "../medkit-hud";
 const pickers = new WeakMap<CanvasUI, string>();
 export const pickerOpen = (ui: CanvasUI) => !!pickers.get(ui);
 export function playing(s: GameUIState) {
@@ -179,7 +180,11 @@ export function foot(p: Play) {
     p.goal,
   );
   if (armed) {
-    trigger(p, fire);
+    const reloadTimer =
+      gun.reload && gun.reload.until > ui.now
+        ? { startedAt: gun.reload.startedAt, readyAt: gun.reload.until }
+        : undefined;
+    trigger(p, fire, reloadTimer);
     thumbButton(
       ui,
       "phone-reload",
@@ -188,6 +193,7 @@ export function foot(p: Play) {
       "refresh",
       corner(150, 69, 60, 56),
       () => press(controls, "reload"),
+      { timer: reloadTimer },
     );
   }
   const vault = !!s.vaultPrompt;
@@ -231,6 +237,15 @@ export function foot(p: Play) {
     );
   if (raw) {
     const kit = p.quick?.(0);
+    const m = s.inventory?.medkit;
+    const kitTimer =
+      kit && isMedkit(kit.definitionId)
+        ? m?.use && m.use.finishAt > m.use.startedAt
+          ? { startedAt: m.use.startedAt, readyAt: m.use.finishAt }
+          : m?.wait && m.wait.readyAt > m.wait.startedAt
+            ? { startedAt: m.wait.startedAt, readyAt: m.wait.readyAt }
+            : undefined
+        : undefined;
     thumbButton(
       ui,
       "phone-kit",
@@ -238,7 +253,7 @@ export function foot(p: Play) {
       "heart",
       reflect(rect(a.x + 72, b - 194, 66, 54)),
       () => press(controls, "quick-1"),
-      { hold: () => choose("quick") },
+      { hold: () => choose("quick"), timer: kitTimer },
     );
   }
   if (tip && row) {

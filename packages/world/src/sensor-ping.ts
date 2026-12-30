@@ -64,8 +64,9 @@ export function ownSensorPing(ctx: Read, docked: Docked) {
   if (!a || ctx.db.station.shipId.find(a.shipId)?.occupantId !== a.characterId)
     return [];
   const { shipId } = a;
-  const readyMicros =
-    ctx.db.shipSensorPing.shipId.find(shipId)?.readyMicros ?? 0n;
+  const row = ctx.db.shipSensorPing.shipId.find(shipId);
+  const startMicros = row?.startMicros ?? 0n;
+  const readyMicros = row?.readyMicros ?? 0n;
   const reason =
     obstacle(ctx, shipId, docked) ||
     (workingScannerReach(ctx, shipId) <= 0
@@ -73,7 +74,7 @@ export function ownSensorPing(ctx: Read, docked: Docked) {
       : shownLowPingCharge(ctx.db, shipId)
         ? "Low battery"
         : "");
-  return [{ shipId, readyMicros, reason }];
+  return [{ shipId, startMicros, readyMicros, reason }];
 }
 
 export function sendPing(ctx: Context, shipId: string, docked: Docked) {

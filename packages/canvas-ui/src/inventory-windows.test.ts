@@ -1045,11 +1045,11 @@ test("a medkit starts from its quick slot, hotbar slot and item menu, and shows 
   board.open("inventory");
   draw();
   for (const id of ["quick-slot-0", "tool-2"])
-    expect(hit(id).label).toContain("ready in 20 seconds");
+    expect(hit(id).label).toContain("READY IN 20 S");
   ui.hits.length = 0;
   vi.spyOn(performance, "now").mockReturnValue(21001);
   draw();
-  expect(hit("quick-slot-0").label).not.toContain("ready in");
+  expect(hit("quick-slot-0").label).not.toContain("READY IN");
 });
 test("storage cannot seed, bind or activate quick supplies, even after transfer", () => {
   const { board, draw, hit, actions, state, ui } = fixture();

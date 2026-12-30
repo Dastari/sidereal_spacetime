@@ -68,6 +68,8 @@ export interface AbilityState {
   id: string;
   slot: number;
   readyAt: number;
+  /** Monotonic `performance.now()` ms when the wait started (defaults to `readyAt - waitMs`). */
+  startedAt?: number;
   /** A medkit is set in advance. */
   armed?: boolean;
 }

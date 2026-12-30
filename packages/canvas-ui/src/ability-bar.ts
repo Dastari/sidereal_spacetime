@@ -9,6 +9,13 @@ import { drawIcon } from "./kit/display/icon";
 import type { KitIcon } from "./kit/display";
 import type { ActionId } from "./input/actions";
 import { drawInputHint, hintWords } from "./kit/display/input-hint";
+import {
+  drawRingTimerArc,
+  drawRingTimerLabel,
+  formatReadyIn,
+  sampleRingTimer,
+  type RingTimer,
+} from "./kit/display/ring-timer";
 import { drawSurface } from "./kit/display/card";
 import { alpha, drawText, textWidth } from "./kit/display/text";
 import type { BarPlace } from "./bar";
@@ -60,6 +67,21 @@ export const abilityOnKey = (
 export const abilityWait = (state: AbilityState, now = performance.now()) =>
   Math.max(0, Math.ceil((state.readyAt - now) / 1000));
 
+/** Monotonic timer span for an ability cooldown, or undefined when ready with no recent wait. */
+export function abilityTimer(state: AbilityState): RingTimer | undefined {
+  if (!(state.readyAt > 0)) return undefined;
+  const waitMs = abilityOf(state.id)?.waitMs ?? 0;
+  const startedAt =
+    state.startedAt !== undefined
+      ? state.startedAt
+      : waitMs > 0
+        ? state.readyAt - waitMs
+        : 0;
+  return state.readyAt > startedAt
+    ? { startedAt, readyAt: state.readyAt }
+    : undefined;
+}
+
 function abilityWords(
   ui: CanvasUI,
   seat: AbilitySeat,
@@ -67,8 +89,9 @@ function abilityWords(
   state: AbilityState,
 ) {
   const action = ABILITY_ACTIONS[seat][slot],
-    wait = abilityWait(state);
-  return `${hintWords(ui, action ? { action } : "")}: ${abilityOf(state.id)!.name}${wait ? `; again in ${wait} s` : state.armed ? "; set in advance" : ""}`;
+    remainingS = Math.max(0, (state.readyAt - ui.now) / 1000),
+    readyIn = remainingS > 0 ? formatReadyIn(remainingS) : "";
+  return `${hintWords(ui, action ? { action } : "")}: ${abilityOf(state.id)!.name}${readyIn ? `; ${readyIn}` : state.armed ? "; set in advance" : ""}`;
 }
 /** One button in the look of the action bar: picture, key, wait. */
 export function drawAbilitySlot(
@@ -83,7 +106,8 @@ export function drawAbilitySlot(
   const action = ABILITY_ACTIONS[seat][slot],
     key = action ? { action } : "",
     id = `ability-${seat}-${slot}`,
-    wait = abilityWait(state),
+    timerState = sampleRingTimer(ui, id, abilityTimer(state)),
+    waiting = timerState.phase === "waiting",
     disabled = !use;
   drawSlot(ui, box, {
     disabled,
@@ -103,17 +127,23 @@ export function drawAbilitySlot(
     },
     ABILITY_ICONS[state.id] ?? "star",
     // Faint while it waits, so that the seconds stand out.
-    { color: wait ? alpha(palette.muted, 0.3) : palette.blue },
+    { color: waiting ? alpha(palette.muted, 0.3) : palette.blue },
   );
   drawInputHint(ui, box.x + 4, box.y + 3, key, { size: 16, disabled });
-  if (wait) {
-    drawText(ui, String(wait), box.x + box.w / 2, box.y + box.h / 2 - 6, {
-      size: 20,
-      align: "center",
-      color: palette.text,
-      width: box.w,
+  if (timerState.phase !== "idle") {
+    const r = Math.min(box.w, box.h) * 0.44;
+    drawRingTimerArc(ui, box.x + box.w / 2, box.y + box.h / 2, r, timerState, {
+      width: 2.5,
     });
-    ui.wake(250);
+    if (waiting)
+      drawRingTimerLabel(
+        ui,
+        box.x + box.w / 2,
+        box.y + box.h / 2,
+        r,
+        timerState,
+      );
+    ui.wake(timerState.wakeMs);
   }
   ui.hits.push({
     id,
@@ -133,11 +163,20 @@ export function abilityPlace(
   use: ((id: string) => void) | undefined,
 ): BarPlace {
   const action = ABILITY_ACTIONS[seat][slot];
+  const def = abilityOf(state.id);
   return {
     ...{ id: `ability-${seat}-${slot}`, hint: action ? { action } : "" },
     label: abilityWords(ui, seat, slot, state),
     icon: ABILITY_ICONS[state.id] ?? "star",
-    ...{ on: !!state.armed, wait: abilityWait(state), disabled: !use },
+    on: !!state.armed,
+    timer: abilityTimer(state),
+    disabled: !use,
+    tip: def
+      ? {
+          title: def.name,
+          text: state.armed ? "Set in advance" : undefined,
+        }
+      : undefined,
     action: () => use?.(state.id),
   };
 }

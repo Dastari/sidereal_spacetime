@@ -150,6 +150,28 @@ export function serverSeconds(times: Iterable<bigint>) {
     clock.offset = Math.max(clock.offset, Number(micros) / 1e6 - here);
   return here + clock.offset;
 }
+/** Known `serverTimeMs - performance.now()` offset, or undefined before any positive server timestamp arrives. */
+export function serverClockOffsetMs(): number | undefined {
+  return Number.isFinite(clock.offset) && clock.offset > 0
+    ? clock.offset * 1000
+    : undefined;
+}
+/** Server-corrected wall time in ms (`Date.now()` fallback only before the first server timestamp). */
+export function serverNowMs(now = performance.now(), wallMs = Date.now()) {
+  const offset = serverClockOffsetMs();
+  return offset !== undefined ? now + offset : wallMs;
+}
+/** Converts a server microsecond timestamp into local monotonic `performance.now()` ms. */
+export function serverMicrosToLocalMs(
+  micros: bigint,
+  now = performance.now(),
+  wallMs = Date.now(),
+) {
+  const offset = serverClockOffsetMs();
+  return offset !== undefined
+    ? Number(micros) / 1000 - offset
+    : now + (Number(micros) / 1000 - wallMs);
+}
 /** Crates that a station's beam holds: they are not in the hold, though their place is kept. */
 export function cratesInBeams(db: Db): ReadonlySet<string> {
   const ids = new Set<string>();

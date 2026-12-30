@@ -14,6 +14,7 @@ import {
   hintWords,
   type InputHint,
 } from "./input-hint";
+import { sampleRingTimer, type RingTimer } from "./ring-timer";
 import { alpha, chamfer, drawText, textWidth } from "./text";
 
 const { colors, surface } = uiTheme;
@@ -37,6 +38,17 @@ export interface StripCell {
   readonly text?: string;
   /** What it does, or why it cannot be used now. */
   readonly note?: string;
+  /** Server-derived recharge/reload span. */
+  readonly timer?: RingTimer;
+  /** Disable clicking while `timer` is running. */
+  readonly lockWhileWaiting?: boolean;
+  /** Compact ammo/tubes/capacitor readout. */
+  readonly badge?: {
+    readonly text: string;
+    readonly tone?: "normal" | "low" | "empty";
+  };
+  /** Prefix tooltip with "READY IN X S" instead of replacing `note`. */
+  readonly waitPrefix?: boolean;
   readonly action?: () => void;
 }
 const said: Record<StripState, string> = {
@@ -72,7 +84,10 @@ export function stripCellWidth(ui: CanvasUI, cell: StripCell, least = 34) {
 export function drawStripCell(ui: CanvasUI, r: Rect, cell: StripCell) {
   const c = ui.ctx,
     { id, state = "off" } = cell,
-    dead = state === "blocked" || !cell.action,
+    timerState = sampleRingTimer(ui, id, cell.timer),
+    waiting = timerState.phase === "waiting",
+    locked = !!cell.lockWhileWaiting && waiting,
+    dead = state === "blocked" || locked || !cell.action,
     lit = ui.hover === id || (ui.keyboard && ui.focus === id),
     // On the picture itself a solid block would be the loudest thing: there it is lit from below too.
     lamp = state === "on" && (!!cell.quiet || ui.bare),
@@ -81,7 +96,14 @@ export function drawStripCell(ui: CanvasUI, r: Rect, cell: StripCell) {
     hint = r.w >= stripCellWidth(ui, cell, 0) - 6 ? cell.hint : undefined,
     box = { x: r.x, y: r.y + 2, w: r.w, h: r.h - 4 };
   c.save();
-  if (on || lamp || state === "charging" || (lit && !dead)) {
+  if (
+    on ||
+    lamp ||
+    state === "charging" ||
+    waiting ||
+    timerState.phase === "done" ||
+    (lit && !dead)
+  ) {
     chamfer(ui, box, 6);
     c.fillStyle = on
       ? palette.blue
@@ -94,27 +116,49 @@ export function drawStripCell(ui: CanvasUI, r: Rect, cell: StripCell) {
       c.fillRect(box.x, box.y + box.h - 3, box.w, 3);
       c.restore();
     }
-    if (state === "charging") {
+    if (state === "charging" || waiting) {
+      const progress = waiting ? timerState.progress : (cell.progress ?? 0);
       c.save();
       c.clip();
-      c.fillStyle = alpha(palette.blue, 0.42);
+      c.fillStyle = alpha(waiting ? timerState.color : palette.blue, 0.42);
       c.fillRect(
         box.x,
         box.y,
-        box.w * Math.max(0.04, Math.min(1, cell.progress ?? 0)),
+        box.w * Math.max(0.04, Math.min(1, progress)),
         box.h,
       );
       c.restore();
     }
+    if (timerState.phase === "done") {
+      c.save();
+      c.clip();
+      c.fillStyle = alpha(palette.text, 0.2 * timerState.flash);
+      c.fillRect(box.x, box.y, box.w, box.h);
+      c.restore();
+    }
   }
-  if (state === "charging" || (ui.keyboard && ui.focus === id)) {
+  const outOfAmmo = cell.badge?.tone === "empty";
+  if (
+    state === "charging" ||
+    (outOfAmmo && !waiting) ||
+    (ui.keyboard && ui.focus === id)
+  ) {
     chamfer(ui, box, 6);
-    c.strokeStyle = on ? palette.text : palette.blue;
-    c.lineWidth = ui.focus === id ? 2 : 1;
-    c.stroke();
+    if (outOfAmmo && !waiting && ui.focus !== id) {
+      c.strokeStyle = palette.red;
+      c.lineWidth = 1.5;
+      c.setLineDash([4, 3]);
+      c.stroke();
+      c.setLineDash([]);
+    } else {
+      c.strokeStyle = on ? palette.text : palette.blue;
+      c.lineWidth = ui.focus === id ? 2 : 1;
+      c.stroke();
+    }
   }
   c.restore();
-  const ink = on
+  const hasBadge = !!cell.badge && !waiting,
+    ink = on
       ? surface.panelBottom
       : dead
         ? alpha(colors.textMuted, 0.7)
@@ -123,17 +167,30 @@ export function drawStripCell(ui: CanvasUI, r: Rect, cell: StripCell) {
           : cell.quiet
             ? palette.muted
             : palette.blue,
-    size = cell.icon ? signOf(cell) - (cell.quiet && !cell.large ? 2 : 0) : 0,
+    baseSize = cell.icon
+      ? signOf(cell) - (cell.quiet && !cell.large ? 2 : 0)
+      : 0,
+    size = hasBadge && cell.icon ? Math.max(14, baseSize - 4) : baseSize,
     key = hint ? hintWidth(ui, hint, 16, true) + KEY_GAP : 0,
     text = cell.text ? textWidth(ui, cell.text, 14) + (cell.icon ? 5 : 0) : 0;
   let x = r.x + (r.w - size - text - key) / 2;
-  if (cell.icon)
+  if (cell.icon) {
+    c.save();
+    if (waiting) c.globalAlpha *= 0.28;
+    else if (outOfAmmo) c.globalAlpha *= 0.52;
     drawIcon(
       ui,
-      { x, y: r.y + (r.h - size) / 2, w: size, h: size },
+      {
+        x,
+        y: hasBadge ? r.y + 3 : r.y + (r.h - size) / 2,
+        w: size,
+        h: size,
+      },
       cell.icon,
       { color: ink },
     );
+    c.restore();
+  }
   x += size;
   if (cell.text)
     drawText(ui, cell.text, x + (cell.icon ? 5 : 0), r.y + r.h / 2 - 6, {
@@ -145,19 +202,76 @@ export function drawStripCell(ui: CanvasUI, r: Rect, cell: StripCell) {
       ...{ size: 16, bare: true },
       color: on || dead ? ink : lit ? palette.text : palette.muted,
     });
+  if (waiting) {
+    drawText(ui, timerState.text, r.x + r.w / 2, r.y + r.h / 2 - 7, {
+      size: 13,
+      least: 10,
+      align: "center",
+      width: r.w - 4,
+      color: palette.text,
+    });
+    ui.wake(timerState.wakeMs);
+  } else if (timerState.phase === "done") {
+    ui.wake(timerState.wakeMs);
+  } else if (cell.badge) {
+    const tone = cell.badge.tone ?? "normal",
+      badgeText = tone === "low" ? "!" + cell.badge.text : cell.badge.text,
+      fg =
+        tone === "empty"
+          ? palette.red
+          : tone === "low"
+            ? palette.gold
+            : palette.text,
+      outline =
+        tone === "empty"
+          ? palette.red
+          : tone === "low"
+            ? palette.gold
+            : alpha(colors.border, 0.9),
+      pillW = Math.min(r.w - 2, Math.max(18, textWidth(ui, badgeText, 10) + 6)),
+      pillH = 12,
+      pillBox = {
+        x: r.x + (r.w - pillW) / 2,
+        y: r.y + r.h - pillH - 2,
+        w: pillW,
+        h: pillH,
+      };
+    c.save();
+    chamfer(ui, pillBox, 3);
+    c.fillStyle = alpha(surface.scrim, 0.92);
+    c.fill();
+    c.strokeStyle = outline;
+    c.lineWidth = 1;
+    c.stroke();
+    c.restore();
+    drawText(ui, badgeText, r.x + r.w / 2, pillBox.y + 1, {
+      size: 10,
+      least: 8,
+      align: "center",
+      width: pillW - 2,
+      color: fg,
+    });
+  }
+  const tipText = waiting
+    ? cell.waitPrefix && cell.note
+      ? `${timerState.readyIn} · ${cell.note}`
+      : timerState.readyIn
+    : cell.note;
   ui.hits.push({
     id,
     rect: r,
-    label: stripCellLabel(ui, cell),
+    label: waiting
+      ? `${stripCellLabel(ui, cell)} · ${timerState.readyIn}`
+      : stripCellLabel(ui, cell),
     disabled: dead,
-    action: () => cell.action?.(),
+    action: locked ? undefined : () => cell.action?.(),
   });
   // Not when it only repeats the word on the button.
-  if (cell.note || cell.label !== cell.text)
+  if (tipText || cell.label !== cell.text)
     drawTooltip(
       ui,
       id,
-      { title: cell.label, text: cell.note },
+      { title: cell.label, text: tipText },
       { side: r.y > ui.height / 2 ? "top" : "bottom" },
     );
 }
