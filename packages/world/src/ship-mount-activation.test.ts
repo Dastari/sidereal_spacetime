@@ -258,9 +258,19 @@ function fixture(
       lifecycleOutbox: rows("id"),
       lifecycleEvent: rows("eventId"),
       worldSystem: rows("id"),
-      shipSystemsState: { shipId: { find: () => system } },
+      shipSystemsState: {
+        shipId: {
+          find: (id: string) =>
+            id === shipId ? system : { ...system, instanceRevision: 1n },
+        },
+      },
       shipSystemsDirty: rows("shipId"),
-      shipPowerState: { shipId: { find: () => power } },
+      shipPowerState: {
+        shipId: {
+          find: (id: string) =>
+            id === shipId ? power : { ...power, instanceRevision: 1n },
+        },
+      },
       shipPowerClock: {
         id: { find: () => ({ lastTick: power.tick, admissionValid: true }) },
       },
