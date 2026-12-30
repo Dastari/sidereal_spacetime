@@ -69,6 +69,7 @@ import {
   collectPileDetailed,
   deleteEmptySalvageContainer,
 } from "./salvage";
+import { freightPlace } from "./crew-carry";
 import { recordSalvageTransferReceipt } from "./salvage-receipt";
 import { outsideHull } from "./scrap";
 import {
@@ -86,9 +87,8 @@ import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
 import { wakeShipPower } from "./ship-rest";
 import { prefabPowerReady, shipPowerExpired } from "./ship-power";
 
-/** A carried crate or wrapped item is the load itself. It uses the
- * whole-load landing transaction, even when empty. */
-export const routePile = (id: string) => useIntake() && !id.startsWith("load:");
+/** Freight follows the same door cycle as ordinary salvage, even empty crates. */
+export const routePile = (_id: string) => useIntake();
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Route = NonNullable<
@@ -348,34 +348,39 @@ function destination(
   throughDoor?: string,
   planned?: string,
 ) {
+  const physical = salvageId.startsWith("load:crate:");
   const parcel = planned !== undefined || looseParcel(ctx, salvageId);
-  const id =
-    planned ??
-    (parcel
-      ? parcelCrates(ctx, b.shipId, salvageId).get(salvageId)
-      : undefined);
-  const crate = parcel
-    ? id && ctx.db.shipCargoContainer.id.find(id)
-    : receivingCrate(ctx, b.shipId, salvageId);
+  const id = physical
+    ? ctx.db.salvageContainer.id.find(salvageId)?.containerId
+    : (planned ??
+      (parcel
+        ? parcelCrates(ctx, b.shipId, salvageId).get(salvageId)
+        : undefined));
+  const crate = id
+    ? ctx.db.shipCargoContainer.id.find(id)
+    : !physical && !parcel
+      ? receivingCrate(ctx, b.shipId, salvageId)
+      : undefined;
   if (!crate) return null;
-  const spec = crate && cargoContainerSpec(crate.sizeClass);
+  const place = physical ? freightPlace(ctx, b.shipId, crate.id) : crate;
+  const spec = cargoContainerSpec(crate.sizeClass);
   const size =
-    crate && spec && cargoFootprintForRotation(spec, crate.quarterTurns);
+    spec && place && cargoFootprintForRotation(spec, place.quarterTurns);
+  if (!place || !size || !spec) return null;
   const target = receivingDoor(
     b.doc,
     b.eva,
     b.logic,
-    crate && size
-      ? [crate.x + size.width / 2, crate.y + size.height / 2]
-      : undefined,
+    [place.x + size.width / 2, place.y + size.height / 2],
     b.catalog,
     throughDoor,
   );
+  // An intact crate rests on the support. Loose goods enter through the lid.
   return (
     target && {
       ...target,
-      crateId: crate?.id,
-      topM: crate && spec ? crate.baseZM + spec.heightM : 0,
+      crateId: crate.id,
+      topM: place.baseZM + (physical ? 0 : spec.heightM),
     }
   );
 }
@@ -1217,7 +1222,19 @@ export function advanceIntake(
     if (!route.transfer) {
       if (!logicDoorOpen(ctx.db, b, doorId)) return "drop";
       if (now < route.endMicros) return "wait";
-      if (!looseParcel(ctx, route.salvageId)) return "ready";
+      const entry = b.eva.entries.find((e) => e.id === doorId);
+      const chamber =
+        entry && b.logic?.chambers.find((c) => c.room === entry.room);
+      const lock = chamber && logicDeviceState(ctx.db, b, chamber.controllerId);
+      if (
+        !chamber ||
+        lock?.kind !== "airlock-controller" ||
+        lock.phase !== "vacuum" ||
+        unsafe(ctx, shipId, chamber) ||
+        !outerDoor ||
+        personInCargoDoor(ctx, shipId, outerDoor)
+      )
+        return "drop";
       // A crew member can fill or move the crate during the crossing.
       // Commit only to a complete slot in this chamber.
       const target = destination(ctx, b, route.salvageId, doorId);
@@ -1315,7 +1332,19 @@ export function advanceIntake(
     )
       return "drop";
     if (transfer.delivering && now < route.endMicros) return "wait";
-    if (transfer.delivering) return "ready";
+    // Never complete at a different crate, level or room from the path
+    // actually flown. A failed recheck leaves the original load recoverable.
+    const target = destination(ctx, b, route.salvageId, doorId);
+    if (
+      !target ||
+      target.crateId !== transfer.crateId ||
+      target.topM !== transfer.topM ||
+      distance(target.dest, transfer.dest) > 1e-6 ||
+      target.way.length !== transfer.way.length ||
+      target.way.some((d, i) => d.id !== transfer.way[i].id)
+    )
+      return "drop";
+    if (transfer.delivering) return { crateId: target.crateId };
     const carried = carryInside(ctx, route, path, transfer);
     return carried === "blocked" ? "drop" : "wait";
   }
