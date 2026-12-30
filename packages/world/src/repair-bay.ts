@@ -1185,10 +1185,13 @@ export function prepareRepairBays(
         .map((job) => job.slot),
     );
     const available = bay.drones.filter((drone) => !away.has(drone.slot));
+    // An independently powered bay can restore a failed computer, including
+    // while a computer order has paused for loss of power.
+    const queue = ctx.db.shipBuildQueue?.shipId.find(shipId);
     const automatic =
       row.enabled &&
       state.automatic === true &&
-      !ctx.db.shipBuildQueue?.shipId.find(shipId);
+      (!queue || queue.status === "paused_no_power");
     if (automatic && !bench.job && !(stock["patch-kit"] && bay.drones.length)) {
       // Goods come from the cargo grid only while something waits for repair (#1241).
       if (!dispatchTick) steady = false;
@@ -1251,7 +1254,7 @@ export function prepareRepairBays(
         const first = focusOf(ctx.db, shipId, state),
           at = first && input.components.find((p) => p.id === first)?.position;
         if (state.focus && !first) delete state.focus;
-        const previous = bay.drones.map((drone) => drone.target);
+        const previous = available.map((drone) => drone.target);
         stepRepairBay(
           { ...bay, drones: available },
           ship,

@@ -170,7 +170,6 @@ import {
 import { pourInto, shipStoresOf, type ShipStores } from "./ship-power";
 import { devicesOf } from "./ship-running";
 import { pilot } from "./ship-mount-activation";
-import { currentShipPower } from "./ship-power";
 import { droneController } from "./derelict-salvage";
 import { enemyNearSalvage } from "./ship-salvage-drone";
 import { berthClaimOf } from "./station-berths";
@@ -1239,6 +1238,14 @@ function queueBlocker(
     };
   }
   if (queue.stationId) {
+    if (isRepairQueue && queue.droneTier !== "station") {
+      const fleet = shipBayDrones(ctx, shipId);
+      if (fleet.problem || fleet.count < queue.droneCount)
+        return {
+          status: "paused_no_power",
+          reason: fleet.problem ?? "Waiting for drones to return",
+        };
+    }
     const claim = berthClaimOf(db, shipId);
     const dockedHere =
       claim?.phase === "docked" && claim.stationId === queue.stationId;
@@ -1924,8 +1931,10 @@ function repairWork(
         (!selected ||
           (selected.has(row.id) &&
             row.hp < row.maxHp &&
+            row.state !== "detached" &&
             design.mounts.some(
               (m) =>
+                m.attach !== "interior" &&
                 "mount:" + m.id === row.objectId &&
                 m.component === row.componentId,
             ))) &&
@@ -2158,8 +2167,13 @@ export function orderDroneRepairs(
   )
     fail("Invalid damage selection");
   const actor = pilot(ctx, args.shipId, "cargo");
-  if (!currentShipPower(ctx, args.shipId)?.corePowered)
-    fail("Ship computer offline");
+  if (
+    !ctx.connectionId ||
+    ctx.db.inputControl.characterId.find(actor.id)?.connectionId !==
+      ctx.connectionId.toHexString() ||
+    !droneController(ctx, args.shipId, actor)
+  )
+    fail("Current control of a powered ship required");
   return startRepairs(ctx, actor, args, new Set(args.damageIds));
 }
 
@@ -2480,6 +2494,7 @@ export function waitForMaterial(
   {
     const aboardOnly =
       !!steps[0]?.repair && !queue.operationId.startsWith("ship-repair-buy:");
+    if (aboardOnly && !queue.stationId) liveStationId = "";
     const availNow = availableMaterials(
       ctx,
       actor.id,
@@ -2673,7 +2688,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     );
     return;
   }
-  if (isRepairQueue && !queue.stationId) {
+  if (isRepairQueue) {
     const access = db.gameShipAccess.shipId.find(shipId);
     if (
       !db.ship.id.find(shipId)?.owner.isEqual(actor.owner) ||

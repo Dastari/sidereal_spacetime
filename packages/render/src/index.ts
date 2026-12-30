@@ -6708,7 +6708,10 @@ async function buildWorld(
       };
     },
     /** Project an own-ship wound through the displayed helm camera, in CSS pixels. */
-    dronePoint([x, y, z]: readonly [number, number, number]) {
+    dronePoint(
+      [x, y, z]: readonly [number, number, number],
+      box: { x: number; y: number; w: number; h: number },
+    ) {
       if (
         !state.seated ||
         state.interior ||
@@ -6724,7 +6727,15 @@ async function buildWorld(
         shipRoot.getWorldMatrix(),
       );
       const point = pointOnScreen(at);
-      if (!point) return;
+      // Avoid a mesh sight query for every damaged cell outside the drag.
+      if (
+        !point ||
+        point.x < box.x ||
+        point.x > box.x + box.w ||
+        point.y < box.y ||
+        point.y > box.y + box.h
+      )
+        return;
       const direction = at.subtract(camera.globalPosition),
         distance = direction.length();
       if (

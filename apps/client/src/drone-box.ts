@@ -6,7 +6,10 @@ import type { DbConnection } from "@sidereal/net";
 export type DroneBox = { x: number; y: number; w: number; h: number };
 type Point = { x: number; y: number };
 type Projection = {
-  dronePoint(at: readonly [number, number, number]): Point | undefined;
+  dronePoint(
+    at: readonly [number, number, number],
+    box: DroneBox,
+  ): Point | undefined;
   targetFrames(
     tracks: { key: string }[],
   ):
@@ -51,11 +54,11 @@ export function droneSelection(
       continue;
     const { min, max } = mount;
     const [x, y] = local([(min[0] + max[0]) / 2, (min[1] + max[1]) / 2]);
-    if (hit(view.dronePoint([x, y, max[2]]))) damage.add(row.id);
+    if (hit(view.dronePoint([x, y, max[2]], box))) damage.add(row.id);
   }
   for (const row of db.ownShipVoxelDamage.iter()) {
     if (row.shipId !== shipId || row.integrity >= 1) continue;
-    if (hit(view.dronePoint(voxelToMetresCenter(row)))) damage.add(row.id);
+    if (hit(view.dronePoint(voxelToMetresCenter(row), box))) damage.add(row.id);
   }
   // A key alone requires an actual rendered contact. Never fall back to a stale world position.
   const ships = [...db.visibleShipMotion.iter()].filter(

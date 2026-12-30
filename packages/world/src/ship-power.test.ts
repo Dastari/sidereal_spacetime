@@ -1738,6 +1738,7 @@ test("installed bay escrows parts, pauses on isolation, launches once and repair
     for (let i = 0; i < n; i++) f.tick();
   };
   tick(4);
+  expect(report().enabled).toBe(false);
   expect(report().manufacturing).toBe("repair-drone");
   expect(drones()).toHaveLength(0);
   const midBatchRev = report().revision;
@@ -1803,6 +1804,30 @@ test("installed bay escrows parts, pauses on isolation, launches once and repair
   expect(db.shipVoxelDamage.rows).toHaveLength(0);
   expect(report().patches).toBe(7);
   expect(drones().every((d: any) => d.phase === "docked")).toBe(true);
+  // An opted-in, stocked bay can restore the very computer that normally
+  // assigns work, with no computer order or new input from the controller.
+  const core = prefabById("fed.s.wren")!.mounts.find((m) => m.id === "core")!;
+  const coreHit = {
+    shipId: "ship",
+    id: "ship|mount:core",
+    objectId: "mount:core",
+    componentId: core.component,
+    hp: 0,
+    maxHp: 80,
+    state: "destroyed",
+    performance: 0,
+    revision: 1n,
+    updatedMicros: 20n,
+  };
+  db.shipComponentDamage.insert(coreHit);
+  f.compile();
+  wakeShipPower(db, "ship");
+  tick(1);
+  expect(currentShipPower(ctx, "ship")?.corePowered).toBe(false);
+  tick(300);
+  expect(db.shipComponentDamage.id.find(coreHit.id)).toBeFalsy();
+  expect(report().patches).toBeLessThan(7);
+  expect(currentShipPower(ctx, "ship")?.corePowered).toBe(true);
   // A component repair restores just the matching fitting, including its revision barrier.
   db.constructionFlightBinding.insert({ shipId: "ship", revision: 8n });
   for (const mount of ["main-c", "main-p"])

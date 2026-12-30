@@ -36,6 +36,9 @@ export const derelictOrders = table(
     shipId: t.string().primaryKey(),
     characterId: t.string(),
     targets: t.array(t.string()),
+    connectionId: t.string(),
+    expiresMicros: t.u64(),
+    retryMicros: t.u64(),
   },
 );
 
@@ -150,9 +153,22 @@ export function orderDerelictSalvage(
   const actor = pilot(ctx, shipId, "cargo"),
     orders = ctx.db.derelictOrders,
     old = orders.shipId.find(shipId);
+  const connectionId = ctx.connectionId?.toHexString();
+  if (
+    !connectionId ||
+    connectionId !==
+      ctx.db.inputControl.characterId.find(actor.id)?.connectionId ||
+    !droneController(ctx, shipId, actor)
+  )
+    throw new SenderError("Current control of a powered ship required");
   if (old && old.characterId !== actor.id)
     throw new SenderError("Another operator has drone orders pending");
-  const pending = new Set(old?.targets);
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const pending = new Set(
+    old && old.connectionId === connectionId && old.expiresMicros > now
+      ? old.targets
+      : [],
+  );
   for (const target of new Set(targets)) {
     const pile = derelictFreight(ctx, shipId, actor, target);
     if (pile && !ctx.db.shipSalvageDrone.salvageId.find(pile.id))
@@ -161,19 +177,38 @@ export function orderDerelictSalvage(
   if (!pending.size)
     throw new SenderError("No accessible derelict freight selected");
   if (pending.size > 64) throw new SenderError("Drone queue full");
-  const row = { shipId, characterId: actor.id, targets: [...pending] };
+  const row = {
+    shipId,
+    characterId: actor.id,
+    targets: [...pending],
+    connectionId,
+    expiresMicros: now + 120_000_000n,
+    retryMicros: now,
+  };
   if (old) orders.shipId.update(row);
   else orders.insert(row);
   dispatch(ctx, row);
 }
 
-type Order = { shipId: string; characterId: string; targets: string[] };
+type Order = NonNullable<
+  ReturnType<Context["db"]["derelictOrders"]["shipId"]["find"]>
+>;
 function dispatch(ctx: Context, order: Order) {
   const { shipId, characterId, targets } = order,
     { db } = ctx,
     actor = db.character.id.find(characterId),
     now = ctx.timestamp.microsSinceUnixEpoch,
     report = (message: string) => noteShipMining(ctx, shipId, message, now);
+  if (
+    order.expiresMicros <= now ||
+    db.inputControl.characterId.find(characterId)?.connectionId !==
+      order.connectionId
+  ) {
+    db.derelictOrders.shipId.delete(shipId);
+    report("Derelict salvage order expired");
+    return;
+  }
+  if (now < order.retryMicros) return;
   if (
     !actor ||
     !droneController(ctx, shipId, actor) ||
@@ -193,6 +228,10 @@ function dispatch(ctx: Context, order: Order) {
     } catch (error) {
       if (!(error instanceof SenderError)) throw error;
       if (error.message.includes("All drones are busy")) {
+        db.derelictOrders.shipId.update({
+          ...order,
+          retryMicros: now + 250_000n,
+        });
         report("Derelict salvage queued — waiting for a drone");
         return;
       }

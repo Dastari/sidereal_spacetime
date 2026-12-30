@@ -73,7 +73,7 @@ function salvageDroneSpecFor(
   for (const row of ctx.db.shipRepairBay?.by_ship.filter(shipId) ?? []) {
     if (row.mountId !== mountId && row.mountId !== `mount:${mountId}`) continue;
     try {
-      const state = JSON.parse(row.stateJson) as {
+      const state = JSON.parse(row.stateJson || "{}") as {
         bay?: { drones?: readonly { quality?: string; itemLevel?: number }[] };
       };
       const d = state.bay?.drones?.[slot] ?? state.bay?.drones?.[0];
@@ -175,6 +175,8 @@ export function assignSalvageDrone(
     pile.systemId !== pose.systemId
   )
     return fail("It is no longer there");
+  if (pile.kind === "hatch_freight" && !routePile(salvageId))
+    fail("Derelict freight requires cargo door routing");
   if (routePile(salvageId) && unavailable(ctx, shipId))
     fail("Undock before collecting salvage");
   const heldDrone = drones.salvageId.find(salvageId);
@@ -195,7 +197,26 @@ export function assignSalvageDrone(
   if (enemyNearSalvage(ctx, shipId, actor.id, pose, pile, now))
     fail("Enemy near");
 
+  // Assigned repair steps use the complete available onboard fleet. Auto repair
+  // retains individual slot claims until the returning drone is back in its cradle.
+  const queue = ctx.db.shipBuildQueue?.shipId.find(shipId);
+  const usingFleet =
+    queue?.status === "active" &&
+    queue.droneCount > 0 &&
+    queue.droneTier !== "station";
   const activeByMount = new Map<string, Set<number>>();
+  for (const row of ctx.db.shipRepairBay?.by_ship.filter(shipId) ?? []) {
+    const mount = row.mountId.replace(/^mount:/, "");
+    const used = new Set<number>();
+    const state = JSON.parse(row.stateJson || "{}") as {
+      bay?: { drones?: { slot?: number; phase?: string }[] };
+    };
+    state.bay?.drones?.forEach((d, i) => {
+      if ((usingFleet && row.enabled) || (d.phase && d.phase !== "docked"))
+        used.add(d.slot ?? i);
+    });
+    activeByMount.set(mount, used);
+  }
   for (const job of drones.by_ship.filter(shipId)) {
     let used = activeByMount.get(job.mountId);
     if (!used) activeByMount.set(job.mountId, (used = new Set()));
@@ -319,17 +340,11 @@ export function stepShipSalvageDrones(ctx: Context) {
     if (
       attached &&
       (!pile ||
+        !routePile(salvageId) ||
         !pose ||
         !operator ||
         holdRefusal(ctx, pile, shipId) ||
-        enemyNearSalvage(ctx, shipId, operator.id, pose, pile, now) ||
-        hullBetween(
-          ctx,
-          pose.systemId,
-          { x: job.fromX, y: job.fromY },
-          pile,
-          shipId,
-        ))
+        enemyNearSalvage(ctx, shipId, operator.id, pose, pile, now))
     ) {
       noteShipMining(
         ctx,
@@ -366,7 +381,9 @@ export function stepShipSalvageDrones(ctx: Context) {
     const [bx, by] = shipToWorld(pose, bay.at);
     const apart = Math.hypot(pile.x - bx, pile.y - by);
     if (
-      apart > bay.rangeM * SALVAGE_DRONE_HOLD_MARGIN ||
+      (attached &&
+        hullBetween(ctx, pose.systemId, { x: bx, y: by }, pile, shipId)) ||
+      apart > bay.rangeM * (attached ? 1 : SALVAGE_DRONE_HOLD_MARGIN) ||
       idleBay(ctx, shipId, mountId)
     ) {
       end(true);

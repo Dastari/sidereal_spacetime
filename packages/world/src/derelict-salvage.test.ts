@@ -5,6 +5,7 @@ import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
 import { pilotedShip } from "./pilot-test-support";
 import { addGridCrate } from "./grid-storage-test-fixture";
+import { saveCharacter } from "./character-place";
 import { saveShipMotion } from "./ship-place";
 import { shipPrefabBinding, stepShipLogic } from "./ship-logic";
 import { stepShipSalvageDrones } from "./ship-salvage-drone";
@@ -28,7 +29,7 @@ function setup() {
   call((ctx) => {
     world.claimInputControl(ctx, {});
     const st = db.station.shipId.find(shipId)!;
-    db.character.id.update({
+    saveCharacter(ctx, {
       ...db.character.id.find(characterId)!,
       localX: st.localX,
       localY: st.localY,
