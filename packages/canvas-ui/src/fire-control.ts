@@ -1,3 +1,4 @@
+import { drawAimGlow } from "./aim-glow";
 import { drawSegmented } from "./kit/choices/toggles";
 import type { BarBadge } from "./bar";
 import { drawMeterBar } from "./kit/charts/meters";
@@ -43,6 +44,7 @@ export type BatterySlot = {
   badge?: BarBadge;
   /** Funding for the next turn, separate from magazine and cooldown. */
   warning?: BarBadge;
+  chargeStatus?: "Charging" | "Release to fire";
   /** Server-derived recharge / reload span until the next weapon in the group can fire. */
   timer?: RingTimer;
   /** Full group summary for the tooltip (loaded, spares aboard, multi-weapon timers). */
@@ -50,6 +52,10 @@ export type BatterySlot = {
 };
 type P = { x: number; y: number };
 export type FireCone = {
+  component?: string;
+  arc?: number;
+  aimFraction?: number;
+  charge?: number;
   origin: P;
   range: number;
   effective: number;
@@ -59,20 +65,12 @@ export type FireCone = {
   outer: (P | undefined)[];
   inner: (P | undefined)[];
 };
-export type FireOverlay = {
+export type FireOverlay = FireCone & {
   /** What the guns would hit: a part of the ship or station `of`. */
   part?: { name: string; percent: number; of?: string };
-  origin: P;
   pointer?: P;
   arc: number;
-  range: number;
-  effective: number;
-  distance: number;
   damage: number;
-  inside: boolean;
-  edges: P[];
-  outer: (P | undefined)[];
-  inner: (P | undefined)[];
   /** Further selected mounts, each with its own pivot and limits. */
   others?: FireCone[];
   /** Mounts of the group that can fire at the cursor, and all of them. */
@@ -184,6 +182,10 @@ export function fireLineRevision(
   return [f, ...(f.others ?? [])]
     .flatMap((o) => [
       key(o.origin),
+      o.component,
+      o.charge,
+      o.aimFraction !== undefined && Math.round(o.aimFraction * 500),
+      key(o.outer[0]),
       ...o.edges.map(key),
       key(o.inner[0]),
       key(o.inner[Math.floor(o.inner.length / 3)]),
@@ -204,36 +206,7 @@ export function drawFireLines(
   h: number,
 ) {
   const f = aimedBy(overlay, missile);
-  const at = (p: P) => ({ x: p.x * w, y: p.y * h });
-  const all = (points: readonly (P | undefined)[]) =>
-    points.map((p) => p && at(p));
-  function cone(f: FireCone, strength: number) {
-    const color = coneTone(f),
-      origin = at(f.origin),
-      outer = all(f.outer);
-    if (f.edges.length) {
-      pen.fill([origin, ...outer.filter((p) => p !== undefined)], {
-        color,
-        alpha: 0.06 * strength,
-      });
-      for (const edge of f.edges)
-        pen.stroke([origin, at(edge)], { color, alpha: 0.72 * strength });
-    }
-    pen.stroke(outer, { color: palette.gold, alpha: 0.7 * strength });
-    pen.stroke(all(f.inner), {
-      color: palette.blue,
-      alpha: 0.64 * strength,
-      dashed: true,
-    });
-  }
-  for (const other of f.others ?? []) cone(other, 0.62);
-  cone(f, 1);
-  if (f.pointer && f.distance > 1)
-    pen.stroke([at(f.origin), at(f.pointer)], {
-      color: coneTone(f),
-      alpha: 0.56,
-      dashed: true,
-    });
+  drawAimGlow(pen, f, w, h, coneTone(f));
 }
 
 /** Changes when the marks of `drawEnvelope` do. */

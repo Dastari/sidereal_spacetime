@@ -138,13 +138,14 @@ export interface WeaponGroupTelemetry {
   readonly chargeStartedMicros?: bigint;
   readonly chargeReadyMicros?: bigint;
   readonly chargeFunded?: boolean;
+  readonly chargeFundedJ?: number;
+  readonly altBanksMask?: number;
+  readonly rrLastGroupsMask?: number;
 }
 export function shotBudget(
   row: WeaponGroupTelemetry | undefined,
-  waking = false,
 ): ShotBudget | undefined {
   if (!row || row.switchedOn === false) return;
-  if (waking) return { bank: "", availableJ: 0, costJ: 0 };
   if (
     row.mountOnline === false ||
     (!row.unlimited && row.ammoLeft >= 0 && row.ammoLeft < row.roundsPerShot) ||
@@ -204,7 +205,6 @@ export function groupReadouts(
   telemetry: readonly WeaponGroupTelemetry[],
   options: {
     readonly switchedOff?: ReadonlySet<string>;
-    readonly cursor?: (group: number, mode: GroupMode) => number;
     readonly missilesLockedOut?: boolean;
     readonly railCharges?: readonly RailChargeTelemetry[];
     readonly sparesOf?: (component: string) => SpareRoundsInfo | undefined;
@@ -286,7 +286,15 @@ export function groupReadouts(
         return;
       return shotBudget(byMount.get(m.mount));
     };
-    const cursor = options.cursor?.(g.number, mode) ?? 0;
+    const bit = 1 << (g.number - 1);
+    const cursor =
+      mode === "Alternate"
+        ? Number(!!((rows[0].row.altBanksMask ?? 0) & bit))
+        : mode === "Round robin"
+          ? inGroup.findIndex(
+              (m) => !!((byMount.get(m.mount)?.rrLastGroupsMask ?? 0) & bit),
+            ) + 1
+          : 0;
     // Forecast the next eligible turn. If the entire group is cooling, retain
     // its energy warning alongside the ring until a shot becomes affordable.
     const next = planTurn(
@@ -307,7 +315,7 @@ export function groupReadouts(
     const turn = next.candidates
       ? next
       : planTurn({ ...g, mode, members: inGroup, budget }, cursor);
-    const funded = turn.shots.length;
+    const funded = turn.shots;
     const warning: BarBadge | undefined =
       funded >= turn.candidates
         ? undefined
@@ -398,16 +406,28 @@ export function groupReadouts(
     }
 
     // Per-mount recharge/reload timers (skipping fast guns < RING_TIMER_MIN_MS to avoid flicker).
+    let chargeStatus: BatterySlot["chargeStatus"];
     const waiting: RingTimer[] = [];
     const recentDone: RingTimer[] = [];
     let readyCount = 0;
 
     for (const { mount, row } of rows) {
-      const charge = chargeByMount.get(mount.mount);
+      const charge =
+        row.chargeStartedMicros && row.chargeReadyMicros
+          ? {
+              startedMicros: row.chargeStartedMicros,
+              readyMicros: row.chargeReadyMicros,
+            }
+          : chargeByMount.get(mount.mount);
       let mountTimer: RingTimer | undefined;
       if (charge && charge.readyMicros > charge.startedMicros) {
         const startedAt = toLocalMs(charge.startedMicros);
         const readyAt = toLocalMs(charge.readyMicros);
+        if (row.chargeStartedMicros) {
+          if (row.chargeFunded && now >= readyAt)
+            chargeStatus = "Release to fire";
+          else chargeStatus ??= "Charging";
+        }
         if (readyAt - startedAt >= RING_TIMER_MIN_MS)
           mountTimer = { startedAt, readyAt };
       }
@@ -468,10 +488,12 @@ export function groupReadouts(
       }
     }
 
+    if (chargeStatus) lines.push(chargeStatus);
     return {
       ...g,
       badge,
       warning,
+      chargeStatus,
       timer,
       detail: lines.join("\n"),
     };

@@ -88,7 +88,7 @@ test.each(["key", "mouse"] as const)(
     expect(off.active.count).toBe(0);
     expect(off.active.enabled).toEqual([]);
     trigger.hold(source, true);
-    trigger.offer("m", 100, off.active.enabled, () => 0, fire, vi.fn());
+    trigger.update(off.number ? "m" : "", 100, fire, vi.fn());
     expect(fire).not.toHaveBeenCalled();
     const reselected = controls(
       mounts,
@@ -97,7 +97,8 @@ test.each(["key", "mouse"] as const)(
       undefined,
       [],
     );
-    trigger.offer("m", 110, reselected.active.enabled, () => 0, fire, vi.fn());
+    trigger.hold(source, true);
+    trigger.update(reselected.number ? "m" : "", 110, fire, vi.fn());
     expect(fire).toHaveBeenCalledOnce();
     expect(toggleGroup(reselected.number, 1)).toBe(1);
     expect(toggleGroup(reselected.number, -1)).toBe(2);
@@ -433,7 +434,6 @@ const railRow = (
 const readTurn = (
   rows: WeaponGroupTelemetry[],
   mode: "Together" | "Alternate" | "Round robin" = "Together",
-  cursor = 0,
 ) =>
   groupReadouts(
     [{ number: 1, guns: rows.length, missiles: 0, mode }],
@@ -442,7 +442,6 @@ const readTurn = (
     [],
     rows,
     {
-      cursor: () => cursor,
       capacitors: { percent: 93, direction: 1 },
       now: 2000,
       toLocalMs: (m) => Number(m) / 1000,
@@ -459,7 +458,12 @@ test("one local shot cannot fund two rails, even at 93% global charge", () => {
   expect(readTurn(rows, "Round robin").warning).toBeUndefined();
   rows[2] = railRow("c", { energyBudgetId: "other" });
   expect(readTurn(rows, "Alternate").warning).toBeUndefined();
-  expect(readTurn(rows, "Alternate", 1).warning).toEqual({
+  expect(
+    readTurn(
+      rows.map((row) => ({ ...row, altBanksMask: 1 })),
+      "Alternate",
+    ).warning,
+  ).toEqual({
     text: "1/2",
     tone: "low",
   });
@@ -490,6 +494,14 @@ test("energy, ammo, timer and switches are distinct states including a committed
     heatPerShotJ: 25,
   });
   expect(readTurn([empty, funded]).warning).toBeUndefined();
+  expect(readTurn([funded]).chargeStatus).toBe("Release to fire");
+  expect(readTurn([{ ...funded, chargeReadyMicros: 3000000n }])).toMatchObject({
+    chargeStatus: "Charging",
+    timer: { startedAt: 500, readyAt: 3000 },
+  });
+  expect(readTurn([{ ...funded, chargeFunded: false }]).chargeStatus).toBe(
+    "Charging",
+  );
   expect(
     readTurn([{ ...empty, nextFireMicros: 0n }, funded]).warning?.text,
   ).toBe("1/2");

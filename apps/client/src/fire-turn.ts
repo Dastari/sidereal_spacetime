@@ -7,16 +7,14 @@ export interface ShotBudget {
   availableJ: number;
   costJ: number;
 }
-export interface FireGroup {
-  number: number;
-  waking?: boolean;
+interface FireGroup {
   mode: GroupMode;
   /** Installed order includes switched off and destroyed members. */
   members: readonly HelmMount[];
   budget: (m: HelmMount) => ShotBudget | undefined;
 }
 
-/** Forecast one turn in installed order. The reducer still checks each intent. */
+/** Forecast one turn in installed order. Only the ship computer picks mounts. */
 export function planTurn(group: FireGroup, cursor: number) {
   const { members, mode } = group;
   const turns =
@@ -25,7 +23,7 @@ export function planTurn(group: FireGroup, cursor: number) {
   for (let step = 0; step < turns; step++) {
     const index = (cursor + step) % turns;
     const spent = new Map<string, number>();
-    const shots: HelmMount[] = [];
+    let shots = 0;
     let candidates = 0;
     for (let i = index; i < members.length; i += turns) {
       const m = members[i];
@@ -36,11 +34,10 @@ export function planTurn(group: FireGroup, cursor: number) {
       const used = spent.get(bank) ?? 0;
       if (costJ > 0 && costJ + used > availableJ) continue;
       spent.set(bank, used + costJ);
-      shots.push(m);
+      shots++;
     }
-    if (shots.length)
-      return { shots, candidates, next: (index + 1) % turns, turns };
+    if (shots) return { shots, candidates };
     short = Math.max(short, candidates);
   }
-  return { shots: [], candidates: short, next: cursor, turns };
+  return { shots: 0, candidates: short };
 }

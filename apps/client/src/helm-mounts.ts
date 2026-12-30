@@ -12,10 +12,9 @@ import {
 } from "@sidereal/sim/ship-defense";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
-import { helmCharges, type ChargeAim, type ChargeCommand } from "./helm-charge";
-import { planTurn, type FireGroup } from "./fire-turn";
+import { isDamageUpdate, isStalePower } from "./pilot-power";
+import type { GroupMode } from "@sidereal/canvas-ui";
 import type { prefabShipOf } from "./prefab-objects";
-import { isDamageUpdate, isStalePower, SEAT_RETRY_MS } from "./pilot-power";
 
 export type Battery = "guns" | "missiles";
 type Socket = {
@@ -162,181 +161,109 @@ export function batteries(
   return { guns, missiles, selected };
 }
 
-// Rotary commands may overlap a slow acknowledgement and arrive slightly early.
-const ROTARY_IN_FLIGHT = 3;
-const ROTARY_EARLY_MS = 25;
-const RETRY_MS = 50;
-
-// Momentary command. All timers are local rate limits. Damage, ammo, arcs,
-// power, seat access and actual fire rate are checked again by the server.
 export type FireSource = "mouse" | "key" | "button" | "gamepad";
-export function helmTrigger() {
-  const charges = helmCharges();
-  const due = new Map<string, number>();
-  const busy = new Map<string, number>();
-  const held = new Set<string>();
-  const rotations = new Map<
-    number,
-    { mode: FireGroup["mode"]; cursor: number; pending: number; nextAt: number }
-  >();
-  let scope = "",
-    generation = 0;
+type Edge = "begin" | "hold" | "release" | "cancel";
+type Send = (action: Edge) => Promise<unknown>;
+export type GroupIntent = {
+  shipId: string;
+  group: number;
+  mode: string;
+  membersJson: string;
+  variant: string;
+  payload: string;
+  targetShipId: string;
+  action: Edge;
+  operationId: string;
+};
+
+/** All assigned mounts travel together, even when switched off or still slewing.
+ * The server chooses the firing bank and revalidates aim, power and authority. */
+export function groupIntent(
+  group: number,
+  mode: GroupMode,
+  members: readonly HelmMount[],
+  aim: (m: HelmMount) => {
+    heading: number | "turning" | undefined;
+    distance?: number;
+  },
+) {
   return {
-    hold(source: FireSource, down: boolean) {
-      // A fresh press may take a new turn immediately, subject to mount cooldowns.
-      if (down && !held.size)
-        for (const turn of rotations.values()) turn.nextAt = 0;
-      if (down) held.add(source);
-      else if (held.delete(source) && !held.size) charges.finish();
-    },
-    release(source: FireSource, aim: ChargeAim) {
-      if (held.delete(source) && !held.size) charges.finish(aim);
-    },
-    cancel() {
-      charges.finish();
-      held.clear();
-    },
-    reset() {
-      generation++;
-      charges.finish();
-      held.clear();
-      due.clear();
-      busy.clear();
-      rotations.clear();
-      scope = "";
-    },
-    cursor(group: number, mode: FireGroup["mode"]) {
-      const turn = rotations.get(group);
-      return turn?.mode === mode ? turn.cursor : 0;
-    },
+    group,
+    mode: mode === "Round robin" ? "round_robin" : mode.toLowerCase(),
+    membersJson: JSON.stringify(
+      members.map((m) => {
+        const { heading, distance } = aim(m);
+        const aimValid =
+          typeof heading === "number" && Number.isFinite(heading);
+        return {
+          mountId: m.mount,
+          localHeading: aimValid ? heading : 0,
+          aimM: distance,
+          aimValid,
+        };
+      }),
+    ),
+  };
+}
+
+/** A held trigger is a short lease on one ship and group. Only its final
+ * deliberate up edge can discharge. Heartbeats update aim, never rotation. */
+export function helmTrigger() {
+  const held = new Set<FireSource>();
+  let active:
+    { scope: string; send: Send; due: number; retry: boolean } | undefined;
+  function cancel() {
+    const old = active;
+    active = undefined;
+    held.clear();
+    if (old) void old.send("cancel").catch(() => {}); // Lease expires on transport loss.
+  }
+  return {
     get held() {
       return held.size > 0;
     },
-    offer(
-      id: string,
+    hold(source: FireSource, down: boolean) {
+      if (down) held.add(source);
+      else if (held.delete(source) && !held.size) cancel();
+    },
+    cancel,
+    reset: cancel,
+    update(
+      scope: string,
       now: number,
-      mounts: readonly HelmMount[],
-      aim: (mountId: string) => number | "turning" | undefined,
-      fire: (m: HelmMount, heading: number) => Promise<unknown>,
-      fail: (reason: unknown) => void,
-      charge?: ChargeCommand,
-      group?: FireGroup,
+      send: Send,
+      fail: (err: unknown) => void,
+      release?: FireSource,
     ) {
       if (!held.size) return;
-      if (scope !== id) {
-        if (scope) {
-          this.reset();
+      if (!scope || (active && active.scope !== scope)) return cancel();
+      if (release) {
+        if (!held.delete(release) || held.size || !active) return;
+        active = undefined;
+        void send("release").catch(fail);
+        return;
+      }
+      if (active && now < active.due) return;
+      const action = active && !active.retry ? "hold" : "begin";
+      const lease = (active ??= { scope, send, due: now, retry: false });
+      lease.retry = false;
+      lease.due = now + 50;
+      void send(action).catch((err) => {
+        if (active !== lease) return;
+        if (
+          isStalePower(err) ||
+          isDamageUpdate(err) ||
+          /outside firing arc|cooling down|travers|overheated|mount unavailable|not enough|empty|rounds left|reloading|no eligible|no ready|lock required/i.test(
+            String(err),
+          )
+        ) {
+          // A refused begin committed no turn. Holds alone cannot start a charge.
+          if (action === "begin") lease.retry = true;
           return;
         }
-        due.clear();
-        rotations.clear();
-        scope = id;
-      }
-      charges.tick(now, mounts);
-      const rotating = group && group.mode !== "Together";
-      let turn = group && rotations.get(group.number);
-      if (group && turn?.mode !== group.mode) {
-        turn = { mode: group.mode, cursor: 0, pending: 0, nextAt: 0 };
-        rotations.set(group.number, turn);
-      }
-
-      const headings = new Map<HelmMount, number>();
-      let inside = false;
-      for (const m of mounts) {
-        // A rotating group admits one charging turn per press. Ordinary
-        // weapons can continue their cadenced turns alongside that hold.
-        if (
-          m.chargeMs &&
-          (!charge || charges.has(m.mount) || (rotating && charges.holding))
-        )
-          continue;
-        const heading = aim(m.mount);
-        if (heading === undefined) continue;
-        inside = true;
-        const token = id + ":" + m.mount;
-        if (
-          heading === "turning" ||
-          (busy.get(token) ?? 0) >= (m.rotary ? ROTARY_IN_FLIGHT : 1) ||
-          now < (due.get(token) ?? 0) - (m.rotary ? ROTARY_EARLY_MS : 0)
-        )
-          continue;
-        headings.set(m, heading);
-      }
-      if (rotating && turn && (turn.pending || now < turn.nextAt))
-        return inside;
-      const plan =
-        group &&
-        planTurn(
-          {
-            ...group,
-            budget: (m) => (headings.has(m) ? group.budget(m) : undefined),
-          },
-          turn?.cursor ?? 0,
-        );
-      const shots = plan?.shots ?? [...headings.keys()];
-      if (rotating && turn) turn.pending = shots.length;
-      for (const m of shots) {
-        const token = id + ":" + m.mount;
-        const heading = headings.get(m)!;
-        // Run rotary bursts from the last deadline. Timer drift cannot open
-        // a gap, and a real pause starts a new schedule.
-        const from = m.rotary
-          ? Math.max(now - ROTARY_EARLY_MS, due.get(token) ?? now)
-          : now;
-        if (!m.chargeMs) due.set(token, from + m.cadenceMs);
-        busy.set(token, (busy.get(token) ?? 0) + 1);
-        const gen = generation;
-        const command = m.chargeMs
-          ? group?.waking
-            ? charge!(m.mount, "begin", heading)
-            : charges.begin(m.mount, heading, now, charge!, fail)
-          : fire(m, heading);
-        void command
-          .then(() => {
-            if (gen !== generation || scope !== id) return;
-            // Consume a turn on accepted fire only. The next held turn is
-            // spaced by weapon cadence, independent of render and input ticks.
-            if (rotating && turn && plan && !group.waking) {
-              turn.cursor = plan.next;
-              turn.nextAt =
-                now +
-                Math.min(...plan.shots.map((s) => s.cadenceMs)) / plan.turns;
-            }
-          })
-          .catch((err) => {
-            if (gen !== generation || scope !== id) return;
-            // Power and damage can be recomputed between shots. Let the
-            // next held input check the pilot and aim again, never replay a shot.
-            if (isStalePower(err) || isDamageUpdate(err)) {
-              due.set(token, now + SEAT_RETRY_MS);
-              return;
-            }
-            if (
-              /rail charging/i.test(String(err)) ||
-              ((m.chargeMs || m.rotary) && /cooling down/i.test(String(err)))
-            ) {
-              due.set(token, now + (m.rotary ? RETRY_MS : RETRY_MS * 3));
-              return;
-            }
-            if (
-              /cooling down|travers|laser charging|plasma charging|weapon overheated|mount unavailable|not enough capacitor energy|no capacitor connected|not enough power to charge|launcher empty|rounds left|reloading|magazine unavailable|live missile lock required/i.test(
-                String(err),
-              )
-            ) {
-              due.set(token, now + Math.min(400, m.cadenceMs));
-              return;
-            }
-            charges.finish();
-            held.clear();
-            fail(err);
-          })
-          .finally(() => {
-            if (rotating && turn) turn.pending--;
-            if (gen === generation)
-              busy.set(token, Math.max(0, (busy.get(token) ?? 1) - 1));
-          });
-      }
-      return inside;
+        cancel();
+        fail(err);
+      });
     },
   };
 }

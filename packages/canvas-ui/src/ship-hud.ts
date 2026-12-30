@@ -875,7 +875,7 @@ export function drawShipActions(
     energy?.tone === "empty"
       ? "Low energy"
       : energy
-        ? energy.text + " funded"
+        ? "Power for " + energy.text.replace("/", " of ")
         : undefined;
   const bankName = fire
     ? fire.number
@@ -911,8 +911,9 @@ export function drawShipActions(
       bankLabel = bankName + " · " + (bank.blocked || supply);
     }
   }
-  if (energyText && !bank?.blocked && !reading?.cold)
-    bankLabel = (r.w >= 350 ? bankName + " · " : "") + energyText;
+  const supplyStatus = active?.chargeStatus ?? energyText;
+  if (supplyStatus && !bank?.blocked && !reading?.cold)
+    bankLabel = (r.w >= 350 ? bankName + " · " : "") + supplyStatus;
   const aimColor = energy
     ? energy.tone === "empty"
       ? palette.red

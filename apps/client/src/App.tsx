@@ -66,6 +66,7 @@ import { onSettingsChanged } from "./settings-news";
 import { lessMotion, saveLessMotion } from "@sidereal/canvas-ui/settings";
 import { HELM_REACH_M } from "@sidereal/sim/construction-pilot";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
+import { shipPartIcon } from "@sidereal/content/item-models";
 import { shipAmmoItemId } from "@sidereal/content/ship-ammunition";
 import { lockerSound, lockerDesign } from "./fitting-audio";
 import { musicContacts } from "./combat-music";
@@ -76,8 +77,6 @@ import { createWorldSound, playTargetChange } from "./game-audio-events";
 import { createSensorPingView, hostileContacts } from "./sensor-ping-view";
 import {
   controls,
-  canOffer,
-  shotBudget,
   type WeaponGroupTelemetry,
   assignment as assignedGroup,
   toggleGroup,
@@ -94,7 +93,6 @@ import { chartHull, publishedChartHull } from "@sidereal/render/chart-hull";
 import { sentinelApproach } from "./faction-navigation";
 import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import type { MissileVariant } from "@sidereal/sim/ship-defense";
-import { weaponsCold } from "@sidereal/sim/running-dark";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import {
   isRackContainer,
@@ -118,6 +116,8 @@ import {
 import {
   helmLayout,
   helmTrigger,
+  groupIntent,
+  type GroupIntent,
   mountShots,
   type FireSource,
 } from "./helm-mounts";
@@ -3863,6 +3863,7 @@ export default function App({
       };
       prefabDetails.canChangeMode = seated;
     }
+    prefabDetails.image ??= shipPartIcon(inspected.component);
     prefabDetails.fireGroup = assignedGroup(inspected, bindings);
     prefabDetails.groupMode = groupModes[prefabDetails.fireGroup] ?? "Together";
     const power = prefabDetails.stats.find((r) => r.label === "Power draw");
@@ -4584,7 +4585,6 @@ export default function App({
                       {
                         railCharges,
                         switchedOff,
-                        cursor: trigger.cursor,
                         missilesLockedOut:
                           variant !== "standard" && !lock?.ready,
                         sparesOf: ammoSpareInfo,
@@ -7216,9 +7216,23 @@ export default function App({
                     if (dockedAtStation) return undefined;
                     if (envelopeMounts.length)
                       return view.current?.fireOverlay(
-                        envelopeMounts.map((m) =>
-                          m.group === "missiles" ? { ...m, variant } : m,
-                        ),
+                        envelopeMounts.map((m) => {
+                          if (m.group === "missiles") return { ...m, variant };
+                          const row: WeaponGroupTelemetry | undefined =
+                            live.current.weaponRows.find(
+                              (w) => w.mountId === m.mount,
+                            );
+                          return row?.chargeStartedMicros &&
+                            row.energyPerShotJ > 0
+                            ? {
+                                ...m,
+                                charge: Math.min(
+                                  1,
+                                  (row.chargeFundedJ ?? 0) / row.energyPerShotJ,
+                                ),
+                              }
+                            : m;
+                        }),
                         !!pinnedMount,
                         contacts,
                       );
@@ -9994,91 +10008,65 @@ export default function App({
         );
         return;
       }
-      if (release) {
-        view.current?.refreshHelmAim();
-        trigger.release(release, (id) => {
-          const row: WeaponGroupTelemetry | undefined =
-            conn.db.ownShipWeapons.mountId.find(id) ?? undefined;
-          if (
-            !row ||
-            row.mountOnline === false ||
-            row.switchedOn === false ||
-            !group.enabled.some((m) => m.mount === id) ||
-            (release === "mouse" && gui.current?.pointerBlocked())
-          )
-            return;
-          return view.current?.helmBearing(ship.id, id);
-        });
+      if (release === "mouse" && gui.current.pointerBlocked()) {
+        trigger.cancel();
         return;
       }
-      // The first shot from the dark only lights the ship up. Keep the trigger held
-      // until the weapons are warm.
-      const darkness = uiState.shipHud?.dark?.row;
-      if (
-        !darkness?.dark &&
-        weaponsCold(darkness, BigInt(Math.round(Date.now() * 1000)))
-      )
-        return;
+      if (release) view.current?.refreshHelmAim();
       const { variant, warhead, lock } = live.current;
-      const guided =
-        variant !== "standard" &&
-        group.enabled.some((m) => m.group === "missiles");
+      const guided = variant !== "standard";
       if (
+        !release &&
         guided &&
-        !lock?.ready &&
-        !group.enabled.some((m) => m.group === "guns")
+        !lock &&
+        group.enabled.every((m) => m.group === "missiles")
       ) {
-        if (!lock) {
-          trigger.cancel();
-          setError(
-            `Aim at a ship and press ${playerControls.word("lock")} to lock, or select Standard.`,
-            "fire",
-          );
-        }
+        trigger.cancel();
+        setError(
+          `Aim at a ship and press ${playerControls.word("lock")} to lock, or select Standard.`,
+          "fire",
+        );
         return;
       }
-      const now = performance.now();
-      const telemetry = (id: string): WeaponGroupTelemetry | undefined => {
-        const row = conn.db.ownShipWeapons.mountId.find(id);
-        return row?.shipId === ship.id ? row : undefined;
-      };
-      trigger.offer(
-        ship.id,
-        now,
-        group.enabled,
-        (id) => {
-          const row = telemetry(id);
-          if (
-            !row ||
-            (!darkness?.dark && !canOffer(row, now, serverMicrosToLocalMs))
-          )
-            return;
-          return guided &&
-            group.enabled.some((m) => m.mount === id && m.group === "missiles")
-            ? lock?.ready
-              ? (view.current?.helmCursorBearing(id) ?? 0)
-              : undefined
-            : view.current?.helmBearing(ship.id, id);
+      const targetShipId = guided && lock?.ready ? lock.targetShipId : "";
+      trigger.update(
+        JSON.stringify([
+          ship.id,
+          weapons.number,
+          group.mode,
+          variant,
+          warhead,
+          group.members.map((m) => m.mount),
+        ]),
+        performance.now(),
+        async (action) => {
+          // The matching generated bindings arrive with the server on the release train.
+          const reducers: typeof conn.reducers & {
+            shipFireGroup?: (intent: GroupIntent) => Promise<unknown>;
+          } = conn.reducers;
+          if (!reducers.shipFireGroup)
+            throw new Error("Ship computer unavailable");
+          return reducers.shipFireGroup({
+            ...groupIntent(weapons.number, group.mode, group.members, (m) => ({
+              heading:
+                guided && m.group === "missiles"
+                  ? targetShipId
+                    ? (view.current?.helmCursorBearing(m.mount) ?? 0)
+                    : undefined
+                  : view.current?.helmBearing(ship.id, m.mount),
+              distance: view.current?.helmAimDistance(m.mount),
+            })),
+            shipId: ship.id,
+            variant,
+            payload: warhead,
+            targetShipId,
+            action,
+            operationId:
+              action === "hold" || action === "cancel"
+                ? ""
+                : createOperationId(),
+          });
         },
-        (m, localHeading) =>
-          m.group === "missiles"
-            ? conn.reducers.launchShipMissileAtPoint({
-                shipId: ship.id,
-                mountId: m.mount,
-                aimM: view.current?.helmAimDistance(m.mount) ?? 0,
-                localHeading,
-                targetShipId: guided && lock?.ready ? lock.targetShipId : "",
-                variant,
-                payload: warhead,
-                operationId: createOperationId(),
-              })
-            : conn.reducers.fireShipMountAtPoint({
-                shipId: ship.id,
-                mountId: m.mount,
-                aimM: view.current?.helmAimDistance(m.mount) ?? 0,
-                localHeading,
-                operationId: createOperationId(),
-              }),
         (err) => {
           if (
             !isStalePower(err) &&
@@ -10087,37 +10075,7 @@ export default function App({
           )
             setError(String(err), "fire");
         },
-        async (mountId, action, localHeading) => {
-          // The Release 90 train adds this reducer with the private readings.
-          // Fail closed if the matched server bindings are not installed.
-          const reducers: typeof conn.reducers & {
-            shipChargeTrigger?: (args: {
-              shipId: string;
-              mountId: string;
-              action: string;
-              operationId: string;
-              localHeading: number;
-              aimM: number;
-            }) => Promise<unknown>;
-          } = conn.reducers;
-          if (!reducers.shipChargeTrigger)
-            throw new Error("Charge control unavailable");
-          return reducers.shipChargeTrigger({
-            shipId: ship.id,
-            mountId,
-            action,
-            localHeading,
-            aimM: mountId ? (view.current?.helmAimDistance(mountId) ?? 0) : 0,
-            operationId: createOperationId(),
-          });
-        },
-        {
-          number: weapons.number,
-          mode: group.mode,
-          members: group.members,
-          waking: darkness?.dark,
-          budget: (m) => shotBudget(telemetry(m.mount), darkness?.dark),
-        },
+        release,
       );
     };
     const press = (source: FireSource) => {
