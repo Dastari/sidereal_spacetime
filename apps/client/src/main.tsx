@@ -1,6 +1,6 @@
 import { mountNotice } from "@sidereal/canvas-ui/notice";
 import { finishSignInPopup } from "./auth-popup";
-import { gameAudio } from "./game-audio";
+import { entryAudio } from "./audio-session";
 import { installAssetDownloads } from "@sidereal/render/asset-downloads";
 import { installCursorTheme } from "@sidereal/canvas-ui/cursors";
 import { mountCanvasOverlay } from "@sidereal/canvas-ui/canvas-overlay";
@@ -18,7 +18,7 @@ document.body.style.margin = "0";
 // the game show this colour, not white.
 document.documentElement.style.background = "#142936";
 installCursorTheme();
-const removeAudio = gameAudio.install();
+const removeAudio = entryAudio.install();
 const root = document.getElementById("root")!;
 let client: { dispose(): void } | undefined;
 let disposed = false;

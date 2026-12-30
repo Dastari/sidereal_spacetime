@@ -8,6 +8,7 @@ import type { Surroundings } from "./room-echo";
 export type { RoomShape } from "./room-echo";
 import { createLightning } from "./lightning-sound";
 export type { ThunderFrame, ThunderPart } from "./lightning-sound";
+export { createMixer } from "./audio-mixer";
 import {
   createSceneMix,
   critical,
@@ -16,7 +17,6 @@ import {
   menuCues,
   type Buses,
 } from "./sound-engine";
-export { createMixer } from "./sound-engine";
 import { createFieldSound, type FieldState } from "./flight-sound";
 export { listMusic, type TalkStep } from "./game-sound-bed";
 import type {
@@ -149,11 +149,15 @@ export function createSoundscape(
   ctx: BaseAudioContext,
   buses: Buses,
   wave?: { output: GainNode; dip: AudioParam },
+  inherited?: {
+    beds: ReturnType<typeof createBeds>;
+    musicInput: AudioNode;
+  },
 ) {
   let disposed = false;
-  const mix = createSceneMix(ctx, buses);
+  const mix = createSceneMix(ctx, buses, inherited?.musicInput);
   const lightning = createLightning(ctx, mix.world, mix.ambience);
-  const beds = createBeds(ctx, mix.music);
+  const beds = inherited?.beds ?? createBeds(ctx, mix.music);
   const samples = shipSamples(ctx);
   const admitted = new Set<string>();
   let opusLeft = 715_103,
