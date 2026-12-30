@@ -13,6 +13,7 @@ from smoke_groups import private_smoke_server, _publish_group_database, _smoke_e
 # Only the throwaway build gets this operator command. Skip walking to 200 helms
 # during setup. Seat, power, control and every measured input use real reducers.
 PREPARE = """
+import { placeOnStation as crowdPlace } from "./station-plan-host";
 import { requireShipOperator as crowdOperator } from "./ship-operator";
 import { saveShipMotion as parkCrowd } from "./ship-place";
 import { spatialCell as crowdCell } from "@sidereal/sim/spatial-cells";
@@ -22,10 +23,15 @@ import { liveMap as crowdMap } from "./developer-draft-system";
 import { MAPPED_FIELDS as CROWD_FIELDS } from "@sidereal/content/mapped-fields";
 /** Something to shoot with for a fight that lasts the whole minute. */
 export const crowdArm = db.reducer(
-  { ids: t.array(t.string()), definitionId: t.string() },
-  (ctx, { ids, definitionId }) => {
+  { ids: t.array(t.string()), definitionId: t.string(), lanes: t.array(t.f64()) },
+  (ctx, { ids, definitionId, lanes }) => {
     crowdOperator(ctx);
-    for (const id of ids) {
+    for (const [i,id] of ids.entries()) {
+      if (lanes.length) {
+        const station = ctx.db.stationVisit.characterId.find(id)!.stationId;
+        if (!crowdPlace(ctx,id,station,{ deck: 2, x: lanes[i*2]!, y: lanes[i*2+1]!, exact:true }))
+          throw new SenderError("Blocked traffic lane " + i);
+      }
       const held = [...ctx.db.inventoryItem.by_character.filter(id)].find((i) => i.equipmentSlot === "hand");
       if (held) {
         ctx.db.inventoryItem.id.update({ ...held, definitionId });

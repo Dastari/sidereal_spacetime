@@ -1,3 +1,14 @@
+import {
+  stationStructure,
+  CLOSED_PASSAGES,
+  STATION_BODY_RADIUS_M,
+} from "../packages/sim/src/station-structure";
+import { stationDeckFrame } from "../packages/sim/src/station-walk";
+import {
+  canOccupyDeck,
+  walkDeckCircle,
+} from "../packages/sim/src/construction-collision";
+
 /** Run the same jobs concentrated around one port or shared among distant ports.
  * The first walkers at each station exchange fire while everyone else moves.
  * Each port has its own fight, never a target on a different station. */
@@ -40,4 +51,37 @@ export function trafficPlan(scene: string, count: number) {
     ];
   });
   return { sites, walkers, pilots, fighters, positions };
+}
+
+/** A short unobstructed walk either side of each start. The ordinary
+ * placement picks a free point but a tree can stop the first step. */
+export function atriumLanes() {
+  const station = stationStructure("keystone", 3)!;
+  const frame = stationDeckFrame(station, "traffic", 2, CLOSED_PASSAGES)!;
+  const lanes: number[][] = [];
+  for (let y = 69; y <= 95; y += 4)
+    for (let x = 118; x <= 150; x += 0.875) {
+      const start = {
+        shipId: "traffic",
+        deckId: frame.deckId,
+        position: [x, y] as [number, number],
+      };
+      if (!canOccupyDeck(frame, start, STATION_BODY_RADIUS_M)) continue;
+      if (
+        [-1.65, 1.65].every((dy) => {
+          const step = walkDeckCircle(
+            frame,
+            start,
+            [0, dy],
+            STATION_BODY_RADIUS_M,
+          );
+          return (
+            Math.abs(step.position[0] - x) < 1e-6 &&
+            Math.abs(step.position[1] - y - dy) < 1e-6
+          );
+        })
+      )
+        lanes.push([x, y]);
+    }
+  return lanes;
 }

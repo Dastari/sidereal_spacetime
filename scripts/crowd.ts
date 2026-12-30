@@ -1,5 +1,5 @@
 /** One measured minute after admission. Aggregate results only. */
-import { trafficPlan } from "./crowd-traffic";
+import { atriumLanes, trafficPlan } from "./crowd-traffic";
 import { crewSight } from "../packages/net/src/crew-sight";
 import { shipSight } from "../packages/net/src/ship-sight";
 import { spawn } from "node:child_process";
@@ -173,6 +173,7 @@ async function setup() {
   if (new Set(ids).size !== n) throw Error("Missing identities");
   if (traffic) {
     const system = first(players[0]!.c.db.ownWorldAdmission.iter()).systemId;
+    const lanes = atriumLanes();
     for (const site of traffic.sites) {
       placeKeystone(
         operator,
@@ -184,12 +185,27 @@ async function setup() {
         undefined,
         site.id,
       );
-      for (const p of players.slice(site.start, site.end))
+      const group = players.slice(site.start, site.end);
+      for (const p of group)
         await putAboard(operator, p, wait, site.id, "atrium");
+      // Give bystanders the same health so stray rounds cannot retire walkers.
+      if (group.length > lanes.length) throw Error("Too few clear lanes");
+      operator(
+        "crowd_arm",
+        JSON.stringify(ids.slice(site.start, site.end)),
+        '"carbine"',
+        JSON.stringify(lanes.slice(0, group.length).flat()),
+      );
+      await wait(
+        () =>
+          group.every(
+            (p, i) =>
+              p.actor().localX === lanes[i]![0] &&
+              p.actor().localY === lanes[i]![1],
+          ),
+        "atrium lanes",
+      );
     }
-    // Use the hall fixture's health for bystanders as well as shooters so
-    // stray rounds cannot remove walkers from the measured population.
-    operator("crowd_arm", JSON.stringify(ids.slice(0, walkers)), '"carbine"');
   } else if (walkers) {
     const system = first(players[0]!.c.db.ownWorldAdmission.iter()).systemId;
     placeKeystone(
@@ -207,7 +223,8 @@ async function setup() {
         `UPDATE character SET local_x = ${x}.0, local_y = 64.0 WHERE id = '${ids[n - throughDoor.length + i]}'`,
       );
   }
-  if (scene === "hall") operator("crowd_arm", JSON.stringify(ids), '"carbine"');
+  if (scene === "hall")
+    operator("crowd_arm", JSON.stringify(ids), '"carbine"', "[]");
   if (battle) {
     // The rock field belongs to a station of this name.
     const system = first(players[0]!.c.db.ownWorldAdmission.iter()).systemId;
@@ -384,12 +401,14 @@ async function run(players: Player[], waiting = 0) {
   told.clear();
   const motion = movementGaps(),
     responseMs: number[] = [];
+  const periods = new Uint8Array(players.length);
+  const start = performance.now();
   const moving = players.map(async ({ c, actor }, i) => {
     const pilot = i >= walkers,
       ship = actor().shipId,
       crossing = i >= n - throughDoor.length,
       mid = crossing ? 60 : actor().localY,
-      reachM = crossing ? 5 : 1;
+      reachM = crossing ? 5 : traffic ? 0.7 : 1;
     let sent = 0,
       accepted = false,
       moved = false;
@@ -397,6 +416,10 @@ async function run(players: Player[], waiting = 0) {
     const seen = () => {
       if (done) return;
       moved = true;
+      if (traffic)
+        periods[i] =
+          periods[i]! |
+          (1 << Math.min(3, Math.floor((performance.now() - start) / 15000)));
       if (!accepted) return;
       const delay = performance.now() - sent;
       responseMs.push(delay);
@@ -506,11 +529,16 @@ async function run(players: Player[], waiting = 0) {
   const cpu =
     cpus()[0]?.model + " (" + availableParallelism() + " logical CPUs)";
   console.info("PROFILE", cpu, JSON.stringify(perStep));
+  const sustained = periods.reduce(
+    (count, mask) => count + Number(mask === 15),
+    0,
+  );
   const result = {
     scene,
     waiting,
     ...(traffic && {
       ports: traffic.sites.length,
+      sustained,
       shooters: traffic.fighters,
       shots: firefights!.reduce((sum, f) => sum + f.shots, 0),
     }),
@@ -662,7 +690,7 @@ async function run(players: Player[], waiting = 0) {
   if (
     failed ||
     (traffic &&
-      (active !== n ||
+      (sustained !== n ||
         !firefights?.length ||
         firefights.reduce((sum, f) => sum + f.shooters, 0) !==
           traffic.fighters)) ||
@@ -720,14 +748,14 @@ if (traffic) {
     const count = (after.counters[key] ?? 0) - (before.counters[key] ?? 0);
     return count > 0 ? [{ view, count }] : [];
   });
+  const stepKey = "spacetime_reducer_plus_query_duration_sec:step_world";
   console.info(
     "AFTER_DISCONNECT",
     JSON.stringify({
       elapsedMs: after.at - before.at,
       steps:
-        histogramDeltas(before, after)[
-          "spacetime_reducer_plus_query_duration_sec:step_world"
-        ]?.count ?? 0,
+        (after.histograms[stepKey]?.count ?? 0) -
+        (before.histograms[stepKey]?.count ?? 0),
       queries: after.gauges.spacetime_active_queries ?? null,
       calls,
     }),
