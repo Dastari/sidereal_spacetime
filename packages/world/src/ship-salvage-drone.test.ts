@@ -743,19 +743,14 @@ describe("ship salvage drones (#1034)", () => {
       }
       addCargoCrate(db, shipId, "crate-alpha", 6, 6);
       const pose = (source = db) => source.shipWorldMotion.shipId.find(shipId)!;
-      const renewControl = () =>
-        harness.withReducerTx(alice.auth, (ctx) => {
-          worldModule.claimInputControl(ctx, {});
-        });
       const runDroneToReturn = (salvageId: string) => {
         const job = db.shipSalvageDrone.salvageId.find(salvageId)!;
-        worldCtx.advanceMicros(
-          job.returnMicros +
-            100_000n -
-            harness.clock.now().microsSinceUnixEpoch,
+        worldCtx.stepShipPowerTicks(
+          1,
+          job.returnMicros - harness.clock.now().microsSinceUnixEpoch + 50_000n,
         );
-        worldCtx.stepShipPowerTicks(1);
-        harness.withReducerTx(alice.auth, stepShipSalvageDrones);
+        harness.withReducerTx(worldCtx.operatorAuth, stepShipSalvageDrones);
+        worldCtx.stepWorldTicks(1);
       };
 
       // 1. Grade preservation & non-merging: seed Grade 1 Iron Ore in crate-alpha,
@@ -836,18 +831,6 @@ describe("ship salvage drones (#1034)", () => {
       });
       expect(g2Receipt.detail).toContain("(G2)");
 
-      // Unauthorized guest aboard cannot read private salvage receipt.
-      const guest = worldCtx.connectDevPlayer("guest-no-cargo");
-      const { shipId: guestShipId } = worldCtx.enterPlayer(guest, "Guest");
-      const guestChar = [...db.character.iter()].find(
-        (c) => c.shipId === guestShipId,
-      )!;
-      db.character.id.update({ ...guestChar, shipId });
-      expect(
-        worldModule.ownShipMiningNotice(harness.viewContext(guest.auth)),
-      ).toEqual([]);
-      db.character.id.update({ ...guestChar, shipId: guestShipId });
-
       // Contact mining pickup on the next tick does NOT wipe an unexpired salvage receipt!
       const contactOre = harness.withReducerTx(alice.auth, (ctx) => {
         const at = pose(ctx.db);
@@ -867,6 +850,8 @@ describe("ship salvage drones (#1034)", () => {
       harness.withReducerTx(worldCtx.operatorAuth, (ctx) => {
         expect(stepMiningContactCollect(ctx)).toBe(1);
       });
+      // Refresh authoritative flight mass + ship power after contact pickup changes cargo mass.
+      worldCtx.stepWorldTicks(1);
       expect(db.salvageContainer.id.find(contactOre.id)).toBeNull();
       expect(
         latestSalvageReceipt(
@@ -891,7 +876,6 @@ describe("ship salvage drones (#1034)", () => {
           ttlMicros: 600_000_000n,
         })!;
       });
-      renewControl();
       harness.withReducerTx(alice.auth, (ctx) => {
         worldModule.collectSalvageByDrone(ctx, {
           shipId,
@@ -951,7 +935,6 @@ describe("ship salvage drones (#1034)", () => {
         });
         return pile;
       });
-      renewControl();
       harness.withReducerTx(alice.auth, (ctx) => {
         worldModule.collectSalvageByDrone(ctx, {
           shipId,
@@ -1001,7 +984,6 @@ describe("ship salvage drones (#1034)", () => {
           ttlMicros: 600_000_000n,
         })!;
       });
-      renewControl();
       harness.withReducerTx(alice.auth, (ctx) => {
         worldModule.collectSalvageByDrone(ctx, {
           shipId,
@@ -1066,7 +1048,6 @@ describe("ship salvage drones (#1034)", () => {
           })!,
         ];
       });
-      renewControl();
       harness.withReducerTx(alice.auth, (ctx) => {
         worldModule.collectSalvageByDrone(ctx, { shipId, salvageId: simA.id });
         worldModule.collectSalvageByDrone(ctx, { shipId, salvageId: simB.id });
@@ -1076,11 +1057,12 @@ describe("ship salvage drones (#1034)", () => {
         db.shipSalvageDrone.salvageId.find(simB.id)!.returnMicros
           ? db.shipSalvageDrone.salvageId.find(simA.id)!.returnMicros
           : db.shipSalvageDrone.salvageId.find(simB.id)!.returnMicros;
-      worldCtx.advanceMicros(
-        dueBoth + 100_000n - harness.clock.now().microsSinceUnixEpoch,
+      worldCtx.stepShipPowerTicks(
+        1,
+        dueBoth - harness.clock.now().microsSinceUnixEpoch + 50_000n,
       );
-      worldCtx.stepShipPowerTicks(1);
-      harness.withReducerTx(alice.auth, stepShipSalvageDrones);
+      harness.withReducerTx(worldCtx.operatorAuth, stepShipSalvageDrones);
+      worldCtx.stepWorldTicks(1);
       const envelope = parseSalvageReceiptEnvelope(
         db.shipMiningNotice.shipId.find(shipId)?.message,
       )!;
@@ -1106,16 +1088,15 @@ describe("ship salvage drones (#1034)", () => {
           ttlMicros: 600_000_000n,
         })!;
       });
-      renewControl();
       harness.withReducerTx(alice.auth, (ctx) => {
         worldModule.collectSalvage(ctx, { shipId, salvageId: beamPile.id });
       });
       const beamRow = db.shipSalvageBeam.salvageId.find(beamPile.id)!;
-      worldCtx.advanceMicros(
-        beamRow.endMicros + 100_000n - harness.clock.now().microsSinceUnixEpoch,
+      worldCtx.stepShipPowerTicks(
+        1,
+        beamRow.endMicros - harness.clock.now().microsSinceUnixEpoch + 50_000n,
       );
-      worldCtx.stepShipPowerTicks(1);
-      harness.withReducerTx(alice.auth, stepShipSalvageBeams);
+      harness.withReducerTx(worldCtx.operatorAuth, stepShipSalvageBeams);
       expect(db.salvageContainer.id.find(beamPile.id)).toBeNull();
       const beamReceipt = latestSalvageReceipt(
         db.shipMiningNotice.shipId.find(shipId)?.message,
@@ -1133,6 +1114,18 @@ describe("ship salvage drones (#1034)", () => {
         grade: 3,
         containerId: "crate-alpha",
       });
+
+      // 6. Unauthorized guest aboard cannot read private salvage receipt.
+      const guest = worldCtx.connectDevPlayer("guest-no-cargo");
+      const { shipId: guestShipId } = worldCtx.enterPlayer(guest, "Guest");
+      const guestChar = [...db.character.iter()].find(
+        (c) => c.shipId === guestShipId,
+      )!;
+      db.character.id.update({ ...guestChar, shipId });
+      expect(
+        worldModule.ownShipMiningNotice(harness.viewContext(guest.auth)),
+      ).toEqual([]);
+      db.character.id.update({ ...guestChar, shipId: guestShipId });
     },
   );
 });
