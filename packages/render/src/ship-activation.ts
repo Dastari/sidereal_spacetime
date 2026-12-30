@@ -11,6 +11,12 @@ import {
   type ShieldImpactEvent,
   type StationField,
 } from "./ship-shield-wave";
+import {
+  createShieldHazardWaves,
+  type ShieldHazardKind,
+  type ShieldHazardLoad,
+  type ShieldHazardSector,
+} from "./ship-shield-hazard";
 import { shipFx } from "./ship-breaks";
 import type { FightDetail } from "./fight-budget";
 import {
@@ -21,7 +27,14 @@ import {
 } from "./ship-impacts";
 import type { StruckQuery } from "./struck-surface";
 import type { RoundEmitter } from "./game-sound-rounds";
-export type { MissileEvent, OrdnanceImpactEvent, ShieldImpactEvent };
+export type {
+  MissileEvent,
+  OrdnanceImpactEvent,
+  ShieldImpactEvent,
+  ShieldHazardKind,
+  ShieldHazardLoad,
+  ShieldHazardSector,
+};
 import { buildWhenQuiet } from "./shader-keeping";
 import { createEmptyTubes, type LoadedTubes } from "./loaded-tubes";
 export type { LoadedTubes };
@@ -103,6 +116,10 @@ export type MountFrame = {
   /** Launchers that are not full. */
   tubes?: readonly LoadedTubes[];
   shieldImpacts?: readonly ShieldImpactEvent[];
+  /** Steady environmental loads on shields (star radiation, plasma/thermal storms). */
+  shieldHazards?: readonly ShieldHazardLoad[];
+  /** Less-flashing setting (photosensitive players): calmer shield hazard waves. */
+  calm?: boolean;
   /** The field of a station's wing, by the id its impacts carry. */
   stationField?: (id: string) => StationField | undefined;
   /** The guns of a station, by the id its shots carry. */
@@ -892,6 +909,7 @@ export function createMountEffects(scene: Scene) {
   };
   const ordnance = createOrdnance(),
     shields = createShieldWaves(),
+    hazardShields = createShieldHazardWaves(),
     emptyTubes = createEmptyTubes(scene),
     // Where the guns of other ships were left when they fell silent.
     turned = new Map<string, ReadonlyMap<string, number>>(),
@@ -1225,8 +1243,16 @@ export function createMountEffects(scene: Scene) {
       const reloaded = emptyTubes.end();
       const missiles = frame.missiles ?? empty,
         impacts = frame.ordnanceImpacts ?? empty,
-        fields = frame.shieldImpacts ?? empty;
-      if (missiles.length || impacts.length || fields.length || fx.busy)
+        fields = frame.shieldImpacts ?? empty,
+        hazards = frame.shieldHazards ?? empty;
+      if (
+        missiles.length ||
+        impacts.length ||
+        fields.length ||
+        hazards.length ||
+        hazardShields.busy ||
+        fx.busy
+      )
         batch ??= createCombatBatch(scene);
       if (batch) {
         ordnance(
@@ -1251,6 +1277,20 @@ export function createMountEffects(scene: Scene) {
           frame.cabin ? own : undefined,
           arrival,
         );
+        if (hazards.length || hazardShields.busy)
+          hazardShields.update(
+            hazards,
+            fieldOf,
+            frame.x,
+            frame.y,
+            now,
+            batch,
+            pass.scale,
+            reduced,
+            !!(reduced || frame.calm),
+            frame.detail?.pieces ?? 1,
+            frame.cabin ? own : undefined,
+          );
         // Aboard, the outside of the own ship is not in the picture.
         if (!frame.cabin)
           fx.draw(

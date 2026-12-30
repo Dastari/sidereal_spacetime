@@ -16,6 +16,11 @@ import {
   shieldTint,
   type ShieldImpactEvent,
 } from "./ship-shield-wave";
+import {
+  createShieldHazardWaves,
+  hazardShieldColors,
+  type ShieldHazardLoad,
+} from "./ship-shield-hazard";
 
 const catalog = defaultPrefabComponentCatalog();
 const wren = prefabById("fed.s.wren")!;
@@ -182,4 +187,172 @@ it("runs its light round a large ship in few steps, and equally bright in every 
     last = brightest;
   }
   scene.getEngine().dispose();
+});
+
+it("shows waves on a charged shield for radiation, plasma and thermal loads, and none without charge or outside", () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine),
+      root = new TransformNode("target", scene),
+      batch = createCombatBatch(scene),
+      fullSectors = Array.from({ length: 8 }, (_, sector) => ({
+        sector,
+        charge: 0.9,
+      })),
+      emptySectors = Array.from({ length: 8 }, (_, sector) => ({
+        sector,
+        charge: 0,
+      })),
+      ribbons: { z: number; x: number; energy: number; colour: number }[] = [],
+      domes: { colour: number; age: number }[] = [],
+      flashes: { x: number; z: number; colour: number; power: number }[] = [],
+      sparks: number[] = [];
+
+    vi.spyOn(batch, "ribbon").mockImplementation((shape, _, a, b, colour) => {
+      expect(shape).toBe(Shape.Shield);
+      ribbons.push(
+        { x: a.x, z: a.z, energy: a.energy, colour },
+        { x: b.x, z: b.z, energy: b.energy, colour },
+      );
+    });
+    vi.spyOn(batch, "shieldSurface").mockImplementation(
+      (
+        _,
+        __,
+        ___,
+        ____,
+        _____,
+        ______,
+        _______,
+        ________,
+        _________,
+        colour,
+        age,
+      ) => {
+        domes.push({ colour, age });
+      },
+    );
+    vi.spyOn(batch, "flash").mockImplementation(
+      (x, _, z, __, colour, power) => {
+        flashes.push({ x, z, colour, power });
+      },
+    );
+    vi.spyOn(batch, "strip").mockImplementation((shape) => {
+      if (shape === Shape.Tracer) sparks.push(1);
+    });
+
+    const run = (
+      loads: readonly ShieldHazardLoad[],
+      opts?: {
+        steps?: number;
+        dt?: number;
+        startMs?: number;
+        reduced?: boolean;
+        calm?: boolean;
+        pieces?: number;
+        cabinShip?: string;
+      },
+    ) => {
+      ribbons.length = 0;
+      domes.length = 0;
+      flashes.length = 0;
+      sparks.length = 0;
+      const waves = createShieldHazardWaves(),
+        steps = opts?.steps ?? 80,
+        dt = opts?.dt ?? 50,
+        start = opts?.startMs ?? 1000;
+      for (let i = 0; i < steps; i++)
+        waves.update(
+          loads,
+          () => ({ root, doc: wren, catalog }),
+          0,
+          0,
+          start + i * dt,
+          batch,
+          1,
+          opts?.reduced ?? false,
+          opts?.calm ?? false,
+          opts?.pieces ?? 1,
+          opts?.cabinShip,
+        );
+    };
+
+    const baseLoad = (
+      kind: ShieldHazardLoad["kind"],
+      overrides?: Partial<ShieldHazardLoad>,
+    ): ShieldHazardLoad => ({
+      shipId: "ship",
+      kind,
+      dose: 0.7,
+      share: 0.75,
+      startsAtMs: 1000,
+      sourceX: kind === "radiation" ? 0 : undefined,
+      sourceY: kind === "radiation" ? 5000 : undefined,
+      sectors: fullSectors,
+      ...overrides,
+    });
+
+    // 1. Charged shield under each harm kind produces rim and dome waves.
+    for (const kind of ["radiation", "plasma", "thermal"] as const) {
+      run([baseLoad(kind)]);
+      expect(ribbons.length, `${kind} rim ribbons`).toBeGreaterThan(0);
+      expect(domes.length, `${kind} dome spans`).toBeGreaterThan(0);
+      expect(flashes.length, `${kind} contact glints`).toBeGreaterThan(0);
+      if (kind === "radiation") {
+        // Star is due North (+Y => Babylon -Z): every radiation contact stays on the star-facing side.
+        expect(flashes.every((f) => f.z < 0)).toBe(true);
+      } else {
+        // Storms strike from all sides (both North -Z and South +Z).
+        expect(flashes.some((f) => f.z < -1)).toBe(true);
+        expect(flashes.some((f) => f.z > 1)).toBe(true);
+      }
+    }
+
+    // 2. Plasma never puts cyan beside magenta on a full shield.
+    const plasmaFull = hazardShieldColors("plasma", 1);
+    const waveG = (plasmaFull.wave >> 8) & 255;
+    expect(waveG).toBeLessThan(110);
+    expect(plasmaFull.wave).not.toBe(hazardShieldColors("radiation", 1).wave);
+
+    // 3. Deeper inside is stronger and more frequent than near the edge.
+    run([baseLoad("radiation", { dose: 0.02, share: 0.15 })]);
+    const edgeFlashes = flashes.length,
+      edgePeak = Math.max(0, ...ribbons.map((r) => r.energy));
+    run([baseLoad("radiation", { dose: 0.9, share: 0.95 })]);
+    const deepFlashes = flashes.length,
+      deepPeak = Math.max(0, ...ribbons.map((r) => r.energy));
+    expect(deepFlashes).toBeGreaterThan(edgeFlashes);
+    expect(deepPeak).toBeGreaterThan(edgePeak);
+
+    // 4. Low quality has fewer waves, not none; cabin hides roof dome; calm hides dome.
+    run([baseLoad("plasma")], { pieces: 0.4 });
+    expect(ribbons.length).toBeGreaterThan(0);
+    run([baseLoad("radiation")], { cabinShip: "ship" });
+    expect(domes).toHaveLength(0);
+    expect(ribbons.length).toBeGreaterThan(0);
+    run([baseLoad("plasma")], { calm: true });
+    expect(domes).toHaveLength(0);
+    expect(ribbons.length).toBeGreaterThan(0);
+
+    // 5. Before startsAtMs, outside, or without shield charge: ZERO shield waves.
+    run([baseLoad("radiation", { startsAtMs: 99_999 })]);
+    expect(ribbons).toHaveLength(0);
+    expect(domes).toHaveLength(0);
+    run([]);
+    expect(ribbons).toHaveLength(0);
+    run([baseLoad("plasma", { dose: 0, share: 0 })]);
+    expect(ribbons).toHaveLength(0);
+    run([baseLoad("radiation", { sectors: emptySectors, bare: false })]);
+    expect(ribbons).toHaveLength(0);
+    expect(domes).toHaveLength(0);
+    expect(sparks).toHaveLength(0);
+
+    // 6. When shield is gone and bare hull takes radiation, no shield waves, only sparse hull sparks.
+    run([baseLoad("radiation", { sectors: emptySectors, bare: true })]);
+    expect(ribbons).toHaveLength(0);
+    expect(domes).toHaveLength(0);
+    expect(sparks.length).toBeGreaterThan(0);
+  } finally {
+    engine.dispose();
+  }
 });
