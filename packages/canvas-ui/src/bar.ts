@@ -1,3 +1,4 @@
+import { hotbarPath } from "./kit/display/hotbar-path";
 import { uiTheme } from "@sidereal/ui/theme";
 import type { Rect } from "./layout";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
@@ -18,13 +19,13 @@ import { alpha, drawText, textWidth } from "./kit/display/text";
 import { slotTone, type SlotFeedback } from "./slot-grid";
 import { palette, type CanvasUI } from "./toolkit";
 
-/** Compact status readout on a round cell (rounds loaded, tubes ready/total, capacitor share). */
+/** Compact status readout on a hotbar cell (rounds loaded, tubes ready/total, capacitor share). */
 export interface BarBadge {
   readonly text: string;
   readonly tone?: "normal" | "low" | "empty";
 }
 
-/** The bar of a wide screen: what the hands can do now, as rings of light. Nothing else stands in it,
+/** The bar of a wide screen: what the hands can do now, in compact cells. Nothing else stands in it,
  * so an empty or locked place shows only while the player arranges it. */
 export interface BarPlace {
   readonly id: string;
@@ -34,7 +35,7 @@ export interface BarPlace {
   readonly icon?: KitIcon;
   /** A picture instead of a sign. */
   readonly picture?: (box: Rect) => void;
-  /** Nothing lies there: a broken ring that takes something. */
+  /** Nothing lies there: a broken outline that takes something. */
   readonly empty?: boolean;
   /** In the hands, or set in advance. */
   readonly on?: boolean;
@@ -92,7 +93,7 @@ const radiusOf = (p: BarPlace, touch: boolean) =>
 export const barWidth = (places: number) =>
   places * 2 * SMALL + 2 * (BIG - SMALL) + (places - 1) * GAP + APART;
 
-/** Draws the compact ammo / tubes / energy pill at the lower rim of a circular cell. */
+/** Draws the compact ammo / tubes / energy pill at the lower rim of a hotbar cell. */
 export function drawBarBadge(
   ui: CanvasUI,
   cx: number,
@@ -165,7 +166,7 @@ export function drawBar(
     full = widthOf(places, touch),
     scale = Math.min(1, r.w / full),
     w = full * scale,
-    // A finger has no keys, so the rings stand where those were.
+    // A finger has no keys, so the cells stand where those were.
     key = touch ? 0 : KEY + 5,
     middle = r.y + r.h - key - BIG,
     taken = {
@@ -175,17 +176,6 @@ export function drawBar(
       h: 2 * BIG + key,
     };
   let left = taken.x;
-  const ring = (
-    c: CanvasRenderingContext2D,
-    x: number,
-    radius: number,
-    from: number,
-    to: number,
-  ) => {
-    c.beginPath();
-    c.arc(x, middle, radius, from, to);
-    c.stroke();
-  };
   // Keep every cell's soft shadow strictly inside half the gap so adjacent pieces never overlap.
   const haloPad = Math.max(2, Math.min(4, Math.floor((GAP * scale - 4) / 2)));
   places.forEach((place, i) => {
@@ -197,6 +187,10 @@ export function drawBar(
     const drawCell = () => {
       const c = ui.ctx;
       const { id, on, empty, feedback, badge } = place;
+      const border = (inset: number, progress = 1) => {
+        hotbarPath(c, x, middle, radius - inset, progress);
+        c.stroke();
+      };
       const timerState = sampleRingTimer(ui, id, place.timer);
       const waiting =
         timerState.phase === "waiting" || (!place.timer && !!place.wait);
@@ -228,8 +222,7 @@ export function drawBar(
       shade.addColorStop(0.72, alpha(uiTheme.open.ground, 0.34));
       shade.addColorStop(1, alpha(uiTheme.open.ground, 0));
       c.fillStyle = shade;
-      c.beginPath();
-      c.arc(x, middle, shadeR, 0, TURN);
+      hotbarPath(c, x, middle, shadeR);
       c.fill();
       const disc = c.createRadialGradient(x, middle, 0, x, middle, radius);
       disc.addColorStop(0, alpha(surface.panelTop, empty ? 0.5 : 0.9));
@@ -240,8 +233,7 @@ export function drawBar(
           : alpha(surface.panelBottom, empty ? 0.5 : 0.92),
       );
       c.fillStyle = disc;
-      c.beginPath();
-      c.arc(x, middle, radius, 0, TURN);
+      hotbarPath(c, x, middle, radius);
       c.fill();
       const color =
         feedback === "reject"
@@ -258,9 +250,9 @@ export function drawBar(
       c.strokeStyle = color;
       c.lineWidth = held || on || feedback === "accept" ? 2.5 : 1.5;
       if (empty || (outOfAmmo && timerState.phase !== "waiting")) {
-        // Broken ring without relying on colour. A refused place is crossed out.
+        // Broken outline without relying on colour. A refused place is crossed out.
         c.setLineDash([radius * 0.32, radius * 0.2]);
-        ring(c, x, radius - 1, 0, TURN);
+        border(1);
         c.setLineDash([]);
       } else if (timerState.phase === "waiting") {
         // Ring timer replaces the static border while recharging.
@@ -271,25 +263,25 @@ export function drawBar(
           ? alpha(palette.gold, 0.4)
           : alpha(palette.text, 0.22);
         c.lineWidth = 4;
-        ring(c, x, radius - 2, 0, TURN);
-        const end = Math.max(0, Math.min(1, place.part)) * TURN;
+        border(2);
+        const end = Math.max(0, Math.min(1, place.part));
         if (end) {
           c.strokeStyle = alpha(mark, 0.25);
           c.lineWidth = 9;
-          ring(c, x, radius - 2, -TURN / 4, end - TURN / 4);
+          border(2, end);
           c.strokeStyle = mark;
           c.lineWidth = 4;
-          ring(c, x, radius - 2, -TURN / 4, end - TURN / 4);
+          border(2, end);
         }
       } else {
         if (on) {
           c.strokeStyle = alpha(color, 0.25);
           c.lineWidth = 8;
-          ring(c, x, radius - 1, 0, TURN);
+          border(1);
           c.strokeStyle = color;
           c.lineWidth = 2.5;
         }
-        ring(c, x, radius - 1, 0, TURN);
+        border(1);
       }
       if (timerState.phase === "done")
         drawRingTimerArc(ui, x, middle, radius, timerState);

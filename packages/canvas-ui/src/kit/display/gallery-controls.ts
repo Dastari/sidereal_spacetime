@@ -611,7 +611,7 @@ const abilities = page("abilities", "Abilities and tiles", (ui) => {
           },
         },
         {
-          label: "Round bar cells with ring timers and weapon readouts",
+          label: "Hotbar · clipped corners, cooldown and weapon readouts",
           height: 102,
           wide: true,
           draw: (r) => {

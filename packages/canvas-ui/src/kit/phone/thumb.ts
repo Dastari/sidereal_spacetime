@@ -1,3 +1,4 @@
+import { hotbarPath } from "../display/hotbar-path";
 import type { Rect } from "../../layout";
 import type { CanvasUI } from "../../toolkit";
 import { drawBarBadge, type BarBadge } from "../../bar";
@@ -21,6 +22,7 @@ export function drawThumbGlass(
   r: Rect,
   look: {
     readonly color?: string;
+    readonly hotbar?: boolean;
     readonly on?: boolean;
     readonly down?: boolean;
   } = {},
@@ -30,6 +32,8 @@ export function drawThumbGlass(
     lit = look.on || look.down,
     round = r.h / 2,
     shape = (less: number) => {
+      if (look.hotbar)
+        return hotbarPath(c, r.x + r.w / 2, r.y + r.h / 2, round - less);
       c.beginPath();
       c.roundRect(
         ...([r.x + less, r.y + less, r.w - 2 * less, r.h - 2 * less] as const),
@@ -63,7 +67,7 @@ export function drawThumbGlass(
   c.stroke();
   c.restore();
 }
-/** Straight on the picture: a disc with its sign, the word under it. A large one has it inside. */
+/** Straight on the picture: a clipped square with its sign, the word under it. A large one has it inside. */
 function drawThumb(
   ui: CanvasUI,
   id: string,
@@ -84,6 +88,7 @@ function drawThumb(
     timerState = sampleRingTimer(ui, id, options.timer),
     waiting = timerState.phase === "waiting";
   drawThumbGlass(ui, disc, {
+    hotbar: true,
     ...{ on: lit, down },
     color: options.danger
       ? palette.red
