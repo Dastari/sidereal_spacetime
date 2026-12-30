@@ -1678,7 +1678,7 @@ export function createGameUI(
     return false;
   };
   // Inventory shares the screen with chat. Its focused fields still own Enter through ui.blocked().
-  const blocksChat = () =>
+  const blocksChat = (ignoreChart = false) =>
     !!chat?.open() ||
     trading() ||
     !!actions.readService?.() ||
@@ -1689,12 +1689,14 @@ export function createGameUI(
     networkInfo.open ||
     factions.open ||
     skills.open ||
-    tactical.open ||
+    (tactical.open && !ignoreChart) ||
     menu ||
     windowRow.reaching ||
-    ui.blocked();
-  const windowOpen = () =>
-    !!inventory?.isOpen() || blocksChat() || !!ui.phone?.accessOpen(ui, state);
+    ui.blocked(ignoreChart);
+  const windowOpen = (ignoreChart = false) =>
+    !!inventory?.isOpen() ||
+    blocksChat(ignoreChart) ||
+    !!ui.phone?.accessOpen(ui, state);
   const stopIdleInput =
     scene &&
     stationIdleInput(
@@ -5882,7 +5884,15 @@ export function createGameUI(
         ui.blocked(!!service?.allowWalking)
       );
     },
-    blocked: windowOpen,
+    // Only the held helm directions can pass the chart's modal layer.
+    // A second window, keyboard focus or a dialog still takes precedence.
+    helmWindow: () => {
+      if (!tactical.open) return windowOpen();
+      return atHelm() && state.status === "ready" && !windowOpen(true)
+        ? ("chart" as const)
+        : true;
+    },
+    blocked: () => windowOpen(),
     paintedTip: () => paintedTip,
     overTip: () => {
       const id = paintedTip?.id;

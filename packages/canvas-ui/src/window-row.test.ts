@@ -174,6 +174,30 @@ function shown(g: Game) {
 /** The quests have their key too; the game answers it outside of the interface. */
 const nameOf = (id: string) => id.replace("window-", "");
 
+it("only the pilot's held directions pass the chart, which still owns keys and pointer", () => {
+  const g = play(1280, 720, "helm");
+  expect(g.game.helmWindow()).toBe(false);
+  g.game.openChart();
+  expect(g.game.helmWindow()).toBe("chart");
+  g.settle();
+  expect(g.game.blocked()).toBe(true);
+  expect(g.game.movementBlocked()).toBe(true);
+  expect(g.game.pointerBlocked()).toBe(true);
+  for (const code of ["KeyW", "Space", "Digit0"]) {
+    expect(g.ui.shortcut(code)).toBe(true);
+    expect(g.game.helmWindow()).toBe("chart");
+  }
+  g.key("Tab");
+  expect(g.game.helmWindow()).toBe(true);
+  g.key("KeyM");
+  expect(g.game.helmWindow()).toBe(false);
+  g.key("KeyI");
+  expect(g.game.helmWindow()).toBe(true);
+  const foot = play(1280, 720);
+  foot.game.openChart();
+  expect(foot.game.helmWindow()).toBe(true);
+});
+
 it("opens each of them with the mouse and with a finger", () => {
   for (const pointer of ["mouse", "touch"] as const)
     for (const id of WINDOWS) {

@@ -1,4 +1,5 @@
 import { gameplayIntent } from "@sidereal/canvas-ui";
+import { DIRECTIONS } from "./flight-controls";
 import type { ContextNotice } from "@sidereal/canvas-ui";
 import {
   metres,
@@ -452,21 +453,36 @@ export function createAutopilotNotice() {
   };
 }
 
-// Windows own the keyboard while open.
+// Windows own new presses. Only directions already down at the helm can
+// continue through the chart, using the same live set that key-up updates.
 export function flightInput(
   keys: Set<string>,
   seated: boolean,
   interior: boolean,
   suspended: boolean,
-  windowOpen: boolean,
+  windowOpen: boolean | "chart",
   sceneLoading = false,
   stick?: { readonly x: number; readonly y: number },
   strafing = false,
 ) {
   // Suppress input during visual restoration, but remember a held walk key.
-  const blocked = suspended || windowOpen || sceneLoading;
-  if (suspended || windowOpen || (sceneLoading && seated)) keys.clear();
-  const intent = gameplayIntent(keys, seated, interior, blocked, stick);
+  const chart = seated && windowOpen === "chart";
+  const blocked = suspended || (!!windowOpen && !chart) || sceneLoading;
+  if (suspended || (windowOpen && !chart) || (sceneLoading && seated))
+    keys.clear();
+  else if (chart) {
+    // Dropping the brake must never turn a suppressed direction into thrust.
+    if (keys.has("brake")) keys.clear();
+    for (const key of keys)
+      if (!DIRECTIONS.some((direction) => direction === key)) keys.delete(key);
+  }
+  const intent = gameplayIntent(
+    keys,
+    seated,
+    interior,
+    blocked,
+    chart ? undefined : stick,
+  );
   const side =
     seated && strafing && !blocked
       ? Number(keys.has("right")) - Number(keys.has("left"))
