@@ -75,10 +75,12 @@ export function createFreightWindow(
       drawShopFront(ui, { x: r.x, y: r.y, w: r.w, h: FRONT }, view, "freight");
     const ship = view.ship && nameText(view.ship);
     const pick =
-      view.delivery?.retry ??
-      (view.delivery?.choose
-        ? () => destinations.open(view.delivery!)
-        : undefined);
+      mode === "waiting" || view.hauls.some((h) => h.state === "open")
+        ? view.delivery?.retry ??
+          (view.delivery?.choose
+            ? () => destinations.open(view.delivery!)
+            : undefined)
+        : undefined;
     const status = view.notice ?? {
       text:
         view.closed ??
@@ -127,15 +129,12 @@ export function createFreightWindow(
         width: r.w - 4,
       });
       const tabH = controlHeight(ui, "md");
-      const choice =
-        pick && mode === "waiting"
-          ? Math.max(136, Math.min(260, r.w - 330))
-          : 0;
+      const choice = pick ? Math.max(136, Math.min(260, r.w - 330)) : 0;
       if (choice)
         drawButton(
           ui,
           "freight-next-ship",
-          `Into ${ship ?? "your ship"}`,
+          `${mode === "haul" ? "Fare for" : "Into"} ${ship ?? "your ship"}`,
           {
             ...{ x: r.x + r.w - choice + 8, y: r.y + FRONT + 36 },
             ...{ w: choice - 8, h: tabH },
