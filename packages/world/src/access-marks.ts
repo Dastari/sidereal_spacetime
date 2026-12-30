@@ -70,6 +70,7 @@ export const WATCHED_TABLES = Object.keys(WATCHED);
 /** Pure in-memory signal for `stepCrewLooks` when dress/appearance tables change in any reducer.
  * Never writes `viewMark`, so it never invalidates views. */
 let currentDressEpoch = 0;
+let currentAuthSessionEpoch = 0;
 const dirtyDress = new Set<string>();
 const DRESS_TABLES = {
   inventoryItem: ["id", "characterId"],
@@ -83,6 +84,7 @@ const DRESS_TABLES = {
   Record<keyof Db, readonly [string, string | null]>
 >;
 export const dressEpoch = () => currentDressEpoch;
+export const authSessionEpoch = () => currentAuthSessionEpoch;
 export const isDressDirty = (characterId: string) =>
   dirtyDress.has(characterId);
 export const clearDressDirty = (characterId: string) => {
@@ -175,7 +177,9 @@ function watchedTable(
   table: Table & Record<string, Index>,
 ) {
   const [key, topics] = WATCHED[name];
+  const isAuthSession = name === "authSession";
   const note = (row: Row | null | undefined, gone = false) => {
+    if (isAuthSession) currentAuthSessionEpoch++;
     if (!row) return;
     for (const topic of topics(db, row))
       // What is taken away never makes a mark: a ship and its rows go one after the other.
@@ -236,8 +240,9 @@ function watchedTable(
 function forgetShip(db: Db, shipId: unknown) {
   if (typeof shipId === "string") db.viewMark.id.delete(aboardTopic(shipId));
 }
+const WATCHED_DB = Symbol("watchedDb");
 const watched = new WeakMap<object, object>();
-export const isWatchedDb = (db: object) => watched.get(db) === db;
+export const isWatchedDb = (db: object) => WATCHED_DB in db;
 /** The tables of a reducer, so that every write of a watched row moves its mark. */
 export function watchedDb<T extends object>(db: T): T {
   if (!(db as Partial<Db>).viewMark) return db;
@@ -259,6 +264,7 @@ export function watchedDb<T extends object>(db: T): T {
           value: dressWatchedTable(name, tables[name]!),
         };
     }
+    props[WATCHED_DB] = { value: true };
     out = Object.create(db, props) as object;
     watched.set(db, out);
     watched.set(out, out);

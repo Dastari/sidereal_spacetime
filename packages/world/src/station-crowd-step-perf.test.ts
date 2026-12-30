@@ -3,8 +3,11 @@ import { stationStructure } from "@sidereal/sim/station-structure";
 import { createWorldTestContext } from "./module-test-harness";
 import * as worldModule from "./index";
 import { saveCharacter } from "./character-place";
+import { isWatchedDb, watchedDb } from "./access-marks";
+import { expireSessions } from "./auth";
 import { stepCrewLooks } from "./crew-looks";
 import { rememberingRows } from "./step-memory";
+import { rememberingTables } from "./step-tables";
 import { stationStaff } from "./station-staff";
 import { syncOutlooks } from "./station-outlook";
 import { syncShipPlacesWithMotions } from "./ship-place";
@@ -363,6 +366,125 @@ describe("station crowd world-step hot-path parity (#1763, #1858)", () => {
         false,
       );
       expect(finds).toBe(1);
+    });
+  });
+
+  test("isWatchedDb stays true through rememberingTables wrapper", () => {
+    const { harness, operatorAuth } = setupKeystoneCrowd(1);
+    expect(isWatchedDb({})).toBe(false);
+    harness.withReducerTx(operatorAuth, (ctx) => {
+      const watched = watchedDb(ctx.db);
+      expect(isWatchedDb(watched)).toBe(true);
+      const wrappedCtx = { db: watched };
+      rememberingTables(wrappedCtx, () => {
+        expect(isWatchedDb(wrappedCtx.db)).toBe(true);
+      });
+    });
+  });
+
+  test("expireSessions skips quiet authSession scans and expires at exact deadline", () => {
+    const { harness, operatorAuth, players } = setupKeystoneCrowd(2);
+    harness.withReducerTx(operatorAuth, (ctx) => {
+      const session = [...ctx.db.authSession.iter()][0]!;
+      let iters = 0;
+      const spiedAuth = Object.create(ctx.db.authSession, {
+        iter: {
+          value: () => {
+            iters++;
+            return ctx.db.authSession.iter();
+          },
+        },
+      });
+      const baseDb = Object.create(ctx.db, {
+        authSession: { value: spiedAuth },
+      }) as typeof ctx.db;
+      const watched = watchedDb(baseDb);
+      const stepCtx = {
+        ...ctx,
+        db: watched,
+        timestamp: { microsSinceUnixEpoch: session.expiresMicros - 200_000n },
+      } as typeof ctx;
+      rememberingTables(stepCtx, () => {
+        // First scan primes nextExpiry
+        expireSessions(stepCtx);
+        expect(iters).toBe(1);
+        // Next step before expiry and within 1 s safety window skips iter()
+        stepCtx.timestamp = {
+          microsSinceUnixEpoch: session.expiresMicros - 100_000n,
+        } as typeof ctx.timestamp;
+        expireSessions(stepCtx);
+        expect(iters).toBe(1);
+        // Exact deadline triggers scan and expires the session
+        stepCtx.timestamp = {
+          microsSinceUnixEpoch: session.expiresMicros,
+        } as typeof ctx.timestamp;
+        expireSessions(stepCtx);
+        expect(iters).toBe(2);
+        expect(
+          stepCtx.db.authSession.connectionId.find(session.connectionId),
+        ).toBeFalsy();
+      });
+    });
+    expect(players).toHaveLength(2);
+  });
+
+  test("rememberingTables caches inventoryContainerScope by_instance_deck tuple filter and invalidates on write", () => {
+    const { harness, operatorAuth } = setupKeystoneCrowd(1);
+    harness.withReducerTx(operatorAuth, (ctx) => {
+      let filters = 0;
+      const origScope = ctx.db.inventoryContainerScope;
+      const spiedScope = Object.create(origScope, {
+        by_instance_deck: {
+          enumerable: true,
+          value: Object.create(origScope.by_instance_deck, {
+            filter: {
+              value: (key: [string, string]) => {
+                filters++;
+                return origScope.by_instance_deck.filter(key);
+              },
+            },
+          }),
+        },
+      });
+      const stepCtx = {
+        db: Object.create(ctx.db, {
+          inventoryContainerScope: { value: spiedScope, enumerable: true },
+        }) as typeof ctx.db,
+      };
+      rememberingTables(stepCtx, () => {
+        const key: [string, string] = ["station-1", "deck-0"];
+        const first = [
+          ...stepCtx.db.inventoryContainerScope.by_instance_deck.filter(key),
+        ];
+        const second = [
+          ...stepCtx.db.inventoryContainerScope.by_instance_deck.filter(key),
+        ];
+        expect(first).toEqual(second);
+        expect(filters).toBe(1);
+        stepCtx.db.inventoryContainerScope.insert({
+          containerId: "perf-test-scope",
+          rootContainerId: "perf-test-scope",
+          revision: 1n,
+          rootKind: "instance",
+          rootCharacterId: "",
+          instanceId: "station-1",
+          deckId: "deck-0",
+          placedObjectId: "locker:perf",
+          instanceRevision: 1n,
+          definitionRevision: "locker:v1",
+          accessX: 0,
+          accessY: 0,
+          accessZ: 0,
+          lifecycle: "active",
+        });
+        const third = [
+          ...stepCtx.db.inventoryContainerScope.by_instance_deck.filter(key),
+        ];
+        expect(third.some((r) => r.containerId === "perf-test-scope")).toBe(
+          true,
+        );
+        expect(filters).toBe(2);
+      });
     });
   });
 });

@@ -110,6 +110,8 @@ const nowMs = (ctx: Context) =>
  * step looks again. */
 const LOOK_MS = 300;
 const looked = new Map<string, number>();
+/** Last time a quiet beat was verified to stay quiet, so quiet beats check at DRONE_STEP_MS instead of 20 Hz. */
+const quietCheckedMs = new Map<string, number>();
 
 const floors = new WeakMap<CompiledStation, Floor[]>();
 function floorsOf(station: CompiledStation) {
@@ -345,10 +347,17 @@ export function stepStationWatch(ctx: Context, stationId: string) {
   securityLooks(ctx, stationId, station);
   const now = nowMs(ctx),
     last = looked.get(stationId) ?? 0;
+  let lookedNow = false;
   if (now >= last + LOOK_MS || now < last) {
     looked.set(stationId, now);
     look(ctx, stationId, station);
+    lookedNow = true;
   }
+  const hasReports =
+    typeof ctx.db.witnessReport?.count === "function"
+      ? ctx.db.witnessReport.count() > 0n
+      : true;
+  const alarm = watchAlarm(ctx, stationId);
   const floors = floorsOf(station);
   const dueFloors: {
     floor: Floor;
@@ -373,11 +382,19 @@ export function stepStationWatch(ctx: Context, stationId: string) {
         revision: 1n,
       });
     const since = now - open.steppedMs;
+    const quietAt = quietCheckedMs.get(arenaId);
+    const quietWait =
+      !lookedNow &&
+      !hasReports &&
+      !alarm &&
+      quietAt !== undefined &&
+      now >= quietAt &&
+      now - quietAt < DRONE_STEP_MS - 5;
     // The world steps twice as often as drones do.
-    if (since >= DRONE_STEP_MS - 5)
+    if (since >= DRONE_STEP_MS - 5 && !quietWait)
       dueFloors.push({ floor, arenaId, open, since });
   }
-  if (!dueFloors.length && !watchAlarm(ctx, stationId)) return;
+  if (!dueFloors.length && !alarm) return;
   const people = [...ctx.db.watchPerson.by_station.filter(stationId)].map(
     (row) => {
       if (!row.stage) return row;
@@ -390,14 +407,30 @@ export function stepStationWatch(ctx: Context, stationId: string) {
     },
   );
   if (!dueFloors.length) return;
-  const calls = [
-    ...(ctx.db.witnessReport?.by_station.filter(stationId) ?? []),
-  ].filter((r) => r.sent && r.until > now);
-  const activeWarnings = [
-    ...(ctx.db.areaWarning?.by_station.filter(stationId) ?? []),
-  ].filter(
-    (row) => row.forget > now && !!row.message && row.stage !== "escorted",
-  );
+  const calls = hasReports
+    ? [...(ctx.db.witnessReport?.by_station.filter(stationId) ?? [])].filter(
+        (r) => r.sent && r.until > now,
+      )
+    : [];
+  let activeWarnings:
+    | NonNullable<
+        ReturnType<Context["db"]["areaWarning"]["characterId"]["find"]>
+      >[]
+    | undefined;
+  const getActiveWarnings = () => {
+    if (activeWarnings !== undefined) return activeWarnings;
+    if (
+      !ctx.db.areaWarning ||
+      (typeof ctx.db.areaWarning.count === "function" &&
+        ctx.db.areaWarning.count() === 0n)
+    )
+      return (activeWarnings = []);
+    return (activeWarnings = [
+      ...ctx.db.areaWarning.by_station.filter(stationId),
+    ].filter(
+      (row) => row.forget > now && !!row.message && row.stage !== "escorted",
+    ));
+  };
   for (const { floor, arenaId, open, since } of dueFloors)
     stepFloor(
       ctx,
@@ -409,7 +442,7 @@ export function stepStationWatch(ctx: Context, stationId: string) {
       since,
       calls,
       people,
-      activeWarnings,
+      getActiveWarnings,
     );
 }
 /** The plan of the station has changed, and these patrols are not in it any more. */
@@ -620,7 +653,7 @@ function stepFloor(
   since: number,
   calls: Report[],
   people: PersonRow[],
-  activeWarnings: readonly NonNullable<
+  getActiveWarnings: () => readonly NonNullable<
     ReturnType<Context["db"]["areaWarning"]["characterId"]["find"]>
   >[],
 ) {
@@ -639,7 +672,11 @@ function stepFloor(
       return false;
     },
   );
-  if (quiet && rows.length >= beat.drones.length) return;
+  if (quiet && rows.length >= beat.drones.length) {
+    quietCheckedMs.set(arenaId, now);
+    return;
+  }
+  quietCheckedMs.delete(arenaId);
   const sent = replace(ctx, arenaId, floor, rows, open.sent, now);
   ctx.db.droneArena.arenaId.update({ ...open, steppedMs: now, sent });
 
@@ -673,7 +710,7 @@ function stepFloor(
     const target = local(row.characterId);
     if (target) (row.stage === "answered" ? answered : warned).push(target);
   }
-  for (const row of activeWarnings) {
+  for (const row of getActiveWarnings()) {
     if (!beat.rooms.includes(row.room)) continue;
     const target = local(row.characterId, row.room);
     if (!target) continue;
