@@ -1,6 +1,5 @@
 import { isPlayerCargoSizeClass } from "@sidereal/content/cargo-containers";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
-import { AMMO_CRATE_LABEL, AMMO_CRATE_SIZES } from "@sidereal/sim/ammo-crate";
 import { AMMO_MAGAZINE_KIND } from "@sidereal/sim/ship-ammo-store";
 import { HOLD_REFUSAL } from "@sidereal/sim/salvage";
 import type { DbConnection } from "@sidereal/net";
@@ -56,14 +55,9 @@ export function salvageHold(db: DbConnection["db"], shipId: string) {
       .filter((p) => p.fixtureKind === AMMO_MAGAZINE_KIND)
       .map((p) => p.containerId),
   );
-  // The upgrade labels its magazines. Prefer actual policy whenever in reach.
-  const ordinary = crates.filter(
-    (c) =>
-      !racks.has(c.id) &&
-      (reachable.has(c.id) ||
-        c.label !== AMMO_CRATE_LABEL ||
-        !AMMO_CRATE_SIZES.some((size) => size === c.sizeClass)),
-  );
+  // A player can name any dry crate "Ammunition crate". Only a visible
+  // legacy rack policy can establish that cargo is restricted.
+  const ordinary = crates.filter((c) => !racks.has(c.id));
   if (!ordinary.length) return { ore: HOLD_REFUSAL.ammo };
   if (!ordinary.every((c) => reachable.has(c.id))) return;
   const items = [...db.ownReachableCargoItems.iter()];

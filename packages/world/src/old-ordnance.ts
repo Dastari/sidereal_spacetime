@@ -3,6 +3,8 @@
  * eight shared the crate of a stack. Whatever still lies in the old way is laid out piece by piece
  * where it is, and its owner is paid for what no longer finds a place. Once after the module starts.
  */
+import { restoreAmmoGrid } from "./ammo-cargo";
+import { AMMO_MAGAZINE_KIND } from "@sidereal/sim/ship-ammo-store";
 import { CREDITS } from "@sidereal/content/currencies";
 import {
   shipAmmoItemId,
@@ -29,6 +31,12 @@ const apart = (a: Rect, b: Rect) =>
 export function layOutOldOrdnance(ctx: Context) {
   const { db } = ctx,
     boxes = new Set<string>();
+  // Include crates in station storage or transit, even when there is no
+  // active owner. Snapshot the keys before deleting any policy rows.
+  const legacy: string[] = [];
+  for (const row of db.inventoryContainerSlotPolicy?.iter() ?? [])
+    if (row.fixtureKind === AMMO_MAGAZINE_KIND) legacy.push(row.containerId);
+  for (const id of legacy) restoreAmmoGrid(ctx, id);
   for (const item of db.inventoryItem.iter())
     if (item.containerId && PIECES.has(item.definitionId))
       boxes.add(item.containerId);

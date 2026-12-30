@@ -379,10 +379,7 @@ function tryStack(
 }
 
 interface Inside {
-  /** Where the places do not fill the grid of the crate. */
-  readonly width?: number;
-  readonly height?: number;
-  readonly policy: ContainerSlotPolicy;
+  readonly policy?: ContainerSlotPolicy;
   readonly items: readonly PlannedStockItem[];
 }
 /** The places of a suit locker, with one suit. */
@@ -414,7 +411,7 @@ export function commitPiece(
   instance: InstanceRow,
   row: CargoRow,
   defs: ReturnType<typeof itemDefinitions>,
-  /** Places of its own, with what lies in them. */
+  /** Initial goods, with fixed places only for display fixtures. */
   inside: Inside | undefined = row.sizeClass === "suit-locker-wall"
     ? suitsInside(defs)
     : undefined,
@@ -443,8 +440,8 @@ export function commitPiece(
     parentItemId: "",
     kind: spec.reservoir ? "liquid" : "grid",
     name: row.label,
-    width: inside?.width ?? spec.gridWidth,
-    height: inside?.height ?? spec.gridHeight,
+    width: spec.gridWidth,
+    height: spec.gridHeight,
     maxMassKg: spec.maxMassKg,
     capacityLitres: spec.reservoir?.capacityLitres ?? 0,
     amountLitres: spec.reservoir?.capacityLitres ?? 0,
@@ -475,13 +472,14 @@ export function commitPiece(
     revision: 1n,
   });
   if (!inside) return;
-  ctx.db.inventoryContainerSlotPolicy.insert({
-    containerId: row.id,
-    instanceId: instance.id,
-    fixtureKind: inside.policy.fixtureKind,
-    policyJson: JSON.stringify(inside.policy),
-    revision: 1n,
-  });
+  if (inside.policy)
+    ctx.db.inventoryContainerSlotPolicy.insert({
+      containerId: row.id,
+      instanceId: instance.id,
+      fixtureKind: inside.policy.fixtureKind,
+      policyJson: JSON.stringify(inside.policy),
+      revision: 1n,
+    });
   insertShipStock(ctx, defs, container, scopeBase, [...inside.items]);
 }
 

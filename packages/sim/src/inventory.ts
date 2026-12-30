@@ -1,3 +1,4 @@
+import { SHIP_AMMO_DEFINITIONS } from "@sidereal/content/ship-ammunition";
 /** Pure bounded inventory placement and mass rules. A drag is an intent, never
  * a persistent item location; every instance has one container or equipment slot. */
 export interface GridItem {
@@ -21,6 +22,8 @@ export interface GridContainer {
   capacityLitres: number;
   amountLitres: number;
   liquidType: string;
+  /** True only on the root grid of a loose dry cargo crate. */
+  dryCargo?: boolean;
   /** Of the rules for its places only what counts for its stacks. */
   slotPolicy?: { readonly maxKgPerSlot?: number } | null;
 }
@@ -51,15 +54,34 @@ export interface InventorySnapshot {
  * the bags in them. A smaller number would lock a crate that is only full. */
 export const INVENTORY_LIMITS = Object.freeze({ items: 1024, containers: 512 });
 const MAX_DEPTH = 6;
-/** How many of one kind lie together here: a place in a gun or a magazine takes as many rounds as it
- * can carry, everything else keeps to the crate. */
+type StackDefinition = Pick<GridDefinition, "id" | "maxStack" | "massKg">;
+type StackContainer = Pick<GridContainer, "slotPolicy" | "dryCargo">;
+const shells = new Set(
+  SHIP_AMMO_DEFINITIONS.filter((d) => (d.maxStack ?? 1) > 1).map((d) => d.id),
+);
+export const denseShells = (
+  container: StackContainer | undefined,
+  id: string,
+) =>
+  !!container?.dryCargo && container.slotPolicy === undefined && shells.has(id);
+
+/** Crated shells retain their old 200 kg packing density on any free cargo
+ * grid. Carried packs keep the portable limit. A missile is always one item. */
+export function cargoStackLimit(d: StackDefinition) {
+  return shells.has(d.id) && (d.maxStack ?? 1) > 1 && d.massKg > 0
+    ? Math.max(1, Math.ceil(200 / d.massKg - 1e-9))
+    : (d.maxStack ?? 1);
+}
+
 export function stackLimit(
-  container: Pick<GridContainer, "slotPolicy"> | undefined,
-  { maxStack = 1, massKg }: Pick<GridDefinition, "maxStack" | "massKg">,
+  container: StackContainer | undefined,
+  d: StackDefinition,
 ) {
+  const { maxStack = 1, massKg } = d;
   const kg = container?.slotPolicy?.maxKgPerSlot;
-  return kg && maxStack > 1
-    ? Math.max(1, Math.ceil(kg / massKg - 1e-9))
+  if (kg && maxStack > 1) return Math.max(1, Math.ceil(kg / massKg - 1e-9));
+  return container?.dryCargo && container.slotPolicy === undefined
+    ? cargoStackLimit(d)
     : maxStack;
 }
 export function itemSize(item: GridItem, definition: GridDefinition) {

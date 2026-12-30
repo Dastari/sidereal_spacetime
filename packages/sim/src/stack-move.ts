@@ -5,6 +5,7 @@ import { gradedMaterial } from "@sidereal/content/material-stock";
  */
 import {
   definitionResolver,
+  denseShells,
   itemSize,
   stackLimit,
   validateInventory,
@@ -85,6 +86,8 @@ export function planStackMove(
     item.equipmentSlot ||
     (d.maxStack ?? 1) <= 1 ||
     (!gradedMaterial(item.definitionId) &&
+      !denseShells(from, item.definitionId) &&
+      !denseShells(into, item.definitionId) &&
       !(from?.slotPolicy?.maxKgPerSlot || into.slotPolicy?.maxKgPerSlot))
   )
     return undefined;

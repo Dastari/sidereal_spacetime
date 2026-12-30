@@ -47,7 +47,11 @@ import {
 } from "./combat-damage";
 import { shipPrefabBinding } from "./ship-logic";
 import { dropScrap, forgetShed, pieceShed, shedHull } from "./scrap";
-import { gridCorner, WREN_PLAN_JSON } from "./grid-storage-test-fixture";
+import {
+  addGridCrate,
+  gridCorner,
+  WREN_PLAN_JSON,
+} from "./grid-storage-test-fixture";
 import WREN_R2 from "./fixtures/fed-s-wren-r2.prefab.json";
 
 type Row = Record<string, any>;
@@ -1026,6 +1030,49 @@ describe("salvage world authority", () => {
     function pileRow() {
       return db.salvageContainer.id.find(id);
     }
+  });
+
+  it("recovers a dense shell stack only within the dry cargo limit", () => {
+    const { db, ctxFor } = makeFixture();
+    const ctx = ctxFor(OWNER);
+    db.constructionInstance.insert({
+      id: "ship-1",
+      owner: OWNER,
+      // The fixture caches the older, gridless Wren at ship-1 revision 1.
+      revision: 93n,
+      documentJson: WREN_PLAN_JSON,
+    });
+    db.gameShipAccess.insert({ shipId: "ship-1", deckId: "deck-1" });
+    addGridCrate(db, "ship-1", "hold");
+    layScrap(
+      ctx,
+      {
+        sourceId: "raider",
+        systemId: "sys-1",
+        x: 0,
+        y: 0,
+        sourceName: "Raider",
+        theme: "riftjack",
+        debris: "hull:900",
+      },
+      { "ship-ammo-pd-20mm": 1 },
+      24,
+    );
+    const [pile] = [...db.salvageContainer.iter()];
+    const [item] = [...db.inventoryItem.by_container.filter(pile.containerId)];
+    const collect = (quantity: number) => {
+      db.inventoryItem.id.update({ ...item, quantity });
+      return collectPile(ctx, pile.id, "ship-1", { causationId: "test" }, 1);
+    };
+    expect(collect(1668).moved).toBe(0);
+    expect(db.inventoryItem.id.find(item.id).containerId).toBe(
+      pile.containerId,
+    );
+    expect(collect(1667).moved).toBe(1);
+    expect(db.inventoryItem.id.find(item.id)).toMatchObject({
+      containerId: "hold",
+      quantity: 1667,
+    });
   });
 
   it("ore fills the open stacks of a crate, up to its last cell", () => {
