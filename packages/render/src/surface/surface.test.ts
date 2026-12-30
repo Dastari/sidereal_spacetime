@@ -25,7 +25,8 @@ import {
 import { ShipSurfaces } from "./ship-surfaces";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { selectionPose } from "../component-preview";
-import { surfaceOf, surfaceTier } from "./open-surfaces";
+import { sceneSurfaces, surfaceOf, surfaceTier } from "./open-surfaces";
+import { QUALITY, setSceneQuality } from "../quality-presets";
 import { tintShipPaint } from "../prefab-ship/ship-palette";
 import { surfaceSystem, surfacesWanted } from "./surface-system";
 import {
@@ -337,6 +338,26 @@ describe("one material system", () => {
     expect(surfacesWanted("?surfaces=1", "low", false)).toBe(true);
     expect(surfacesWanted("?surfaces=1", "low", true)).toBe(true);
     expect(surfacesWanted("?surfaces=0", "high", false)).toBe(false);
+  });
+
+  it("keeps the choice of the first ship when another graphics step is chosen while playing", () => {
+    vi.stubGlobal("location", { search: "" });
+    const engine = new NullEngine();
+    try {
+      for (const [first, then, wanted] of [
+        ["low", "high", false],
+        ["high", "low", true],
+      ] as const) {
+        const scene = new Scene(engine);
+        setSceneQuality(scene, QUALITY[first]);
+        expect(sceneSurfaces(scene).wanted).toBe(wanted);
+        setSceneQuality(scene, QUALITY[then]);
+        expect(sceneSurfaces(scene)).toEqual({ tier: first, wanted });
+      }
+    } finally {
+      engine.dispose();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("drops relief anisotropy to 1 on low tier and keeps 8 on high", () => {

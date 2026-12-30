@@ -3,6 +3,7 @@
  * is passed. */
 import type { Scene } from "@babylonjs/core/scene";
 import { qualityOf } from "../quality-presets";
+import { deviceQuality } from "../render-quality";
 import type { ShipRooms, SurfaceMesh } from "./ship-surfaces";
 import type { SurfaceTier } from "./surface-plugin";
 
@@ -41,12 +42,30 @@ const surfaceCode = () =>
     code = undefined;
     throw error;
   }));
-if (surfacesWanted()) surfaceCode().catch(() => {});
+// A computer on low quality does not even fetch the code.
+if (
+  surfacesWanted() &&
+  surfacesWanted(undefined, surfaceTier(deviceQuality().preset))
+)
+  surfaceCode().catch(() => {});
+
+/** The first ship of a scene decides, behind its loading screen. Another graphics step chosen while playing counts from
+ * the next load: otherwise a ship would mix both kinds of materials and prepare new ones in the middle of the game. */
+const decided = new WeakMap<Scene, { tier: SurfaceTier; wanted: boolean }>();
+export function sceneSurfaces(scene: Scene) {
+  let choice = decided.get(scene);
+  if (!choice) {
+    const tier = surfaceTier(qualityOf(scene).preset);
+    choice = { tier, wanted: surfacesWanted(undefined, tier) };
+    decided.set(scene, choice);
+  }
+  return choice;
+}
 
 /** Nothing when it is switched off or cannot be had: then the ship keeps the materials of today. */
 export async function openSurfaces(scene: Scene, rooms: ShipRooms) {
-  const tier = surfaceTier(qualityOf(scene).preset);
-  if (!surfacesWanted(globalThis.location?.search, tier)) return undefined;
+  const { tier, wanted } = sceneSurfaces(scene);
+  if (!wanted) return undefined;
   try {
     const [{ surfaceSystem }, { ShipSurfaces }] = await surfaceCode();
     return ShipSurfaces.open(
