@@ -273,24 +273,9 @@ export function createShopWindow(
           description: `${name}, ${moneyText(tile.currency, tile.amount)}${tile.note ? ", " + tile.note : ""}`,
           content: () => {
             if (b.y + b.h <= top || b.y >= bottom) return;
-            ui.ctx.save();
-            if (tile.dim) ui.ctx.globalAlpha *= 0.55;
-            drawInventoryIcon(ui, tile.definition, {
-              x: b.x + 10,
-              y: b.y + 8,
-              w: b.w - 20,
-              h: 62,
-            });
-            ui.ctx.restore();
             const { lines, size } = nameLines(ui, name, b.w - 14, 2, 15);
-            lines.forEach((line, n) =>
-              drawText(ui, line, b.x + b.w / 2, b.y + 74 + n * 16, {
-                size,
-                align: "center",
-                color: palette.text,
-              }),
-            );
-            // Let a long price take its full width before fitting a stock note.
+            // Keep the full price and a destination such as Ship Hall. When
+            // they need separate lines, take the extra space from the art.
             const paid = drawMoney(
               ui,
               tile.currency,
@@ -305,14 +290,39 @@ export function createShopWindow(
                   : { text: tile.amount.toLocaleString("en-AU") }),
               },
             );
+            const separate =
+              !!tile.note && textWidth(ui, tile.note, 13) > b.w - paid - 24;
+            const shift = separate && lines.length === 2 ? 16 : 0;
+            ui.ctx.save();
+            if (tile.dim) ui.ctx.globalAlpha *= 0.55;
+            drawInventoryIcon(ui, tile.definition, {
+              x: b.x + 10,
+              y: b.y + 8,
+              w: b.w - 20,
+              h: 62 - shift,
+            });
+            ui.ctx.restore();
+            lines.forEach((line, n) =>
+              drawText(ui, line, b.x + b.w / 2, b.y + 74 - shift + n * 16, {
+                size,
+                align: "center",
+                color: palette.text,
+              }),
+            );
             if (tile.note)
-              drawText(ui, tile.note, b.x + b.w - 9, b.y + TILE_H - 22, {
-                size: 13,
-                least: 11,
-                align: "right",
-                color: tile.noteColor ?? palette.muted,
-                width: Math.max(0, b.w - paid - 22),
-              });
+              drawText(
+                ui,
+                tile.note,
+                b.x + (separate ? b.w / 2 : b.w - 9),
+                b.y + (separate ? 91 : TILE_H - 22),
+                {
+                  size: 13,
+                  least: 11,
+                  align: separate ? "center" : "right",
+                  color: tile.noteColor ?? palette.muted,
+                  width: separate ? b.w - 14 : b.w - paid - 22,
+                },
+              );
           },
         });
       });

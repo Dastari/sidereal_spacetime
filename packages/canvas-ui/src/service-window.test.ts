@@ -218,7 +218,8 @@ it("wraps a service warning beside its icon before the next action", () => {
   );
   const lines: { text: string; x: number; y: number }[] = [];
   f.ui.ctx.fillText = (text, x, y) => {
-    if (warning.includes(text)) lines.push({ text, x, y });
+    const line = text.trim();
+    if (line && warning.includes(line)) lines.push({ text: line, x, y });
   };
   f.ui.draw = () => {
     lines.length = 0;
@@ -227,7 +228,7 @@ it("wraps a service warning beside its icon before the next action", () => {
   f.paint();
   const button = f.find("load").rect;
   expect(lines.length).toBeGreaterThan(1);
-  expect(lines.map((l) => l.text.trim()).join(" ")).toBe(warning);
+  expect(lines.map((l) => l.text).join(" ")).toBe(warning);
   for (const line of lines) {
     expect(line.x).toBeGreaterThan(button.x + 18);
     expect(line.y + 14).toBeLessThan(button.y);
