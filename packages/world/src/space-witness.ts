@@ -16,14 +16,19 @@ import { stationComputerOnline } from "./station-power";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 function observerComputerOnline(db: Context["db"], shipId: string) {
   if (prefabPowerReady({ db }, shipId)) return true;
+  const dirty = db.shipSystemsDirty?.shipId.find(shipId);
+  const power = db.shipPowerState?.shipId.find(shipId);
+  const justInstalledNpc =
+    dirty?.reason === "install" &&
+    !power &&
+    !db.shipPowerInstallation?.shipId.find(shipId) &&
+    (!!db.freighter?.shipId.find(shipId) ||
+      !!db.pirateShip?.shipId.find(shipId) ||
+      !!db.patrolShip?.shipId.find(shipId));
   // A strike in this same transaction marks ship_systems_dirty before stepShipPower
-  // runs; permit identification only if the last solve had core power AND at least one
-  // computer-core mount is still intact (never if the solve was dropped or core died).
-  if (
-    !db.shipSystemsDirty?.shipId.find(shipId) ||
-    !db.shipPowerState?.shipId.find(shipId)?.corePowered
-  )
-    return false;
+  // runs, and a newly spawned NPC ship waits 1 tick for its first power solve.
+  // Never permit if a solve was dropped after installation or corePowered is false.
+  if (!dirty || (!justInstalledNpc && !power?.corePowered)) return false;
   const doc = shipPrefabBinding(db, shipId)?.doc;
   if (!doc) return true;
   const cores = doc.mounts.filter((m) =>

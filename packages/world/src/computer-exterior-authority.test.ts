@@ -192,6 +192,7 @@ test("rock-ahead telemetry clears on computer loss and firstRockAhead requires a
   expect(sees()).toEqual([]);
 
   // firstRockAhead helper also refuses to compute telemetry without a powered computer.
+  const pose = v.motion();
   v.operator((ctx) => {
     const offlineDef = {
       status: "ready",
@@ -199,7 +200,7 @@ test("rock-ahead telemetry clears on computer loss and firstRockAhead requires a
       actuators: [],
       envelope: { forward: 10, reverse: 10, left: 10, right: 10, angular: 1 },
     } as unknown as Parameters<typeof firstRockAhead>[2];
-    expect(firstRockAhead(ctx.db, v.motion(), offlineDef)).toBeUndefined();
+    expect(firstRockAhead(ctx.db, pose, offlineDef)).toBeUndefined();
   });
 });
 
@@ -226,10 +227,10 @@ test("running dark refuses entry and ends immediately on computer loss", () => {
 
 test("helm tactical abilities and pacts enforce computer authority, preserve overcharge lockout and foot safety skills, and do not replay stale state on recovery", () => {
   const p = skilledWorld(
-    "called-shot",
     "shift-shields",
-    OVERCHARGE,
     CONVOY,
+    "called-shot",
+    OVERCHARGE,
     UMBRELLA,
     SCOOP,
     "emergency-restart",
@@ -771,7 +772,8 @@ test("NPC ships (pirate, patrol) and shipIdentifies require online computer whil
       aloneMicros: 0n,
     });
   });
-  v.stepWorldTicks(4);
+  // Step 3 ticks (< 200 ms pirate LOOK) so both NPCs compile & solve power while staying in warning/coming.
+  v.stepWorldTicks(3);
 
   const pirateNotices = () =>
     (world.ownPirateNotices as unknown as typeof ownPirateNotices)(
@@ -783,6 +785,7 @@ test("NPC ships (pirate, patrol) and shipIdentifies require online computer whil
     );
 
   // While all computers are online, NPCs identify the player and notices appear.
+  expect(v.db.pirateShip.shipId.find(pirateId)?.stage).toBe("warning");
   v.operator((ctx) => {
     expect(currentShipPower(ctx, pirateId)?.corePowered).toBe(true);
     expect(shipIdentifies(ctx, pirateId, v.shipId)).toBe(true);
