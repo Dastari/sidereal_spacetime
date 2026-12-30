@@ -10,7 +10,8 @@
  *   (`visible_eva_bodies.cycling`, matched to the nearest hatch).
  * - Other exterior doors (cargo doors): closed leaves in the deck view (the flight view keeps the
  *   component's own closed door), so the pressure hull reads sealed.
- * - Interior doors: sliding leaves in the deck view that open as any character approaches.
+ * - Interior doors: sliding leaves in the deck view that open as any character approaches. A door
+ *   one tile wide has a single leaf, see `door-leaves.ts`.
  *
  * All leaves of a ship are thin instances of one box per material slot (a handful of draws).
  * Frame: the view `root` (ship-local game frame: Babylon X = game x, Y up, Z = -game y).
@@ -30,6 +31,7 @@ import {
   prefabOrigin,
   SINGLE_DOOR_JAMB_M,
 } from "@sidereal/content/ship-prefab";
+import { singleLeaves, type DoorSlide } from "@sidereal/content/door-leaves";
 import {
   NORMAL_VECTOR,
   type FaceNormal,
@@ -60,6 +62,8 @@ export interface PrefabDoorSpec {
   normal: P2;
   /** Span length (m). */
   span: number;
+  /** One leaf instead of two, and where it goes: back or on along the span, or up (0). */
+  slide?: DoorSlide;
 }
 
 /** Deck floor top above the ship datum (m): 3 texels, the walking elevation. */
@@ -74,7 +78,8 @@ export const AIRLOCK_LEAF_M = 0.6;
 export const AIRLOCK_LEAF_OFFSET_M = 0.09;
 /** Interior door module: 2 m edge with 0.375 m jambs, so a 1.25 m opening (ship_kit idoor). */
 const INTERIOR_JAMB_M = 0.375;
-/** Width of one of the two leaves in an interior opening; a door one tile wide has the slim jamb. */
+/** Half of an interior opening: one of two leaves, or half of a single one. A door one tile wide has
+ * the slim jamb. */
 export const interiorLeafM = (span: number) =>
   Math.max(
     0.3,
@@ -105,7 +110,9 @@ export function prefabDoorSpecs(
     prefabEvaModel(doc, catalog).airlocks.map((a) => [a.id, a]),
   );
   const out: PrefabDoorSpec[] = [];
-  for (const door of deriveInterior(doc, 0, catalog).doors) {
+  const interior = deriveInterior(doc, 0, catalog);
+  const slides = singleLeaves(interior);
+  for (const door of interior.doors) {
     const kind = door.type.replace(/^door\./, "");
     if (kind === "forcefield") continue;
     const a = toShip(door.a);
@@ -117,6 +124,7 @@ export function prefabDoorSpecs(
       round((b[1] - a[1]) / span),
     ];
     const airlock = door.exterior ? airlocks.get(door.id) : undefined;
+    const slide = slides.get(door.id);
     let normal: P2 = [round(-along[1]), round(along[0])];
     if (airlock) normal = [...airlock.normal];
     else if (door.exterior) {
@@ -133,6 +141,7 @@ export function prefabDoorSpecs(
       along,
       normal,
       span,
+      ...(slide !== undefined && { slide }),
     });
   }
   return out.sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
@@ -301,7 +310,7 @@ function leafWidth(spec: PrefabDoorSpec, height: number) {
     ? height === AIRLOCK_FLIGHT_HEIGHT_M
       ? 0.79
       : AIRLOCK_LEAF_M
-    : interiorLeafM(spec.span);
+    : interiorLeafM(spec.span) * (spec.slide === undefined ? 1 : 2);
 }
 /** Mirrored pressure doors on modern hulls. Relief runs through both
  * faces so the inner and outer seals move together in the same five batches. */
@@ -446,11 +455,32 @@ function leafParts(
       {
         slot: "emit_b",
         u: -w * 0.22,
-        v: height * 0.77,
+        v: height * (spec.slide === undefined ? 0.77 : 0.87),
         w: 0.055,
         h: 0.035,
         t: LEAF_T + 0.021,
       },
+      // A single leaf has a window, from the same few materials.
+      ...(spec.slide === undefined
+        ? []
+        : [
+            {
+              slot: "metal" as const,
+              u: -w * 0.08,
+              v: height * 0.67,
+              w: w * 0.46,
+              h: height * 0.3,
+              t: LEAF_T + 0.018,
+            },
+            {
+              slot: "dark" as const,
+              u: -w * 0.08,
+              v: height * 0.67,
+              w: w * 0.38,
+              h: height * 0.26,
+              t: LEAF_T + 0.026,
+            },
+          ]),
     ];
   }
   if (spec.airlock)
@@ -480,7 +510,7 @@ function leafParts(
         t: LEAF_T + 0.03,
       },
     ];
-  const w = interiorLeafM(spec.span);
+  const w = leafWidth(spec, height);
   const body: ShipKitSlot =
     spec.kind === "blast"
       ? "metal"
@@ -619,10 +649,16 @@ export function createPrefabDoors(
         ? pressureLeaf(leafW, height)
         : leafParts(spec, height, referenceStyle));
       const travel = spec.exterior && !pressure ? leafW * 0.95 : leafW;
+      const { slide } = spec;
+      // Half of the way through: both leaves, or the only one.
+      const half = slide === undefined ? leafW : leafW / 2;
       let poseIndex = 0;
-      for (const side of [-1, 1]) {
+      for (const side of slide === undefined ? [-1, 1] : [slide]) {
         const center =
-          side * (leafW / 2 + (pressure ? 0 : 0.005) + d.open * travel);
+          slide === undefined
+            ? side * (leafW / 2 + (pressure ? 0 : 0.005) + d.open * travel)
+            : slide * d.open * travel;
+        const lift = slide === 0 ? d.open * height : 0;
         for (const p of parts) {
           let pose = d.poses[poseIndex++];
           if (!pose) {
@@ -633,16 +669,17 @@ export function createPrefabDoors(
             if (spec.airlock) mesh.metadata.flightDoor = true;
             rememberDoorPose(mesh, spec.id, pose);
           }
-          let u = center + (pressure ? side * p.u : p.u);
+          // The handle of a single leaf sits at the edge that leads.
+          let u = center + (pressure ? side * p.u : slide === 1 ? -p.u : p.u);
           let width = p.w;
           if (!spec.exterior || pressure) {
             // The wall pocket starts at the inner face of each jamb. Intersect
             // each box separately so the panel, handle and lights translate at
             // full speed until concealed, even beside glazing or a short return.
-            const left = Math.max(-leafW, u - p.w / 2);
-            const right = Math.min(leafW, u + p.w / 2);
+            const left = Math.max(-half, u - p.w / 2);
+            const right = Math.min(half, u + p.w / 2);
             width = right - left;
-            if (width <= 1e-6) {
+            if (width <= 1e-6 || p.v - p.h / 2 + lift >= height - 1e-6) {
               // Collapse fully concealed triangles at the jamb.
               Matrix.ScalingToRef(0, 0, 0, pose);
               pose.setTranslationFromFloats(cx, DOOR_FLOOR_M + p.v, cz);
@@ -652,7 +689,10 @@ export function createPrefabDoors(
           }
           const x = cx + X[0] * u;
           const z = cz + X[2] * u;
-          const y = DOOR_FLOOR_M + p.v;
+          // One that lifts goes behind the head of its frame.
+          const foot = p.v - p.h / 2 + lift;
+          const high = lift ? Math.min(p.h, height - foot) : p.h;
+          const y = DOOR_FLOOR_M + foot + high / 2;
           const list = matrices.get(p.slot) ?? [];
           matrices.set(p.slot, list);
           list.push(
@@ -661,7 +701,7 @@ export function createPrefabDoors(
             X[2] * width,
             0,
             0,
-            p.h,
+            high,
             0,
             0,
             Z[0] * p.t,

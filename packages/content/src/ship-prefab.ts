@@ -1906,6 +1906,9 @@ export interface DerivedDoor {
   exterior: boolean;
   /** Code-owned native profile clear width; absent retains the generic jamb rule. */
   clearWidthM?: number;
+  /** Code-owned native profile, whose walls are not in the plan: end of the door behind which its
+   * single leaf has room. */
+  pocket?: -1 | 1;
 }
 export interface DerivedSocket {
   designId: string;

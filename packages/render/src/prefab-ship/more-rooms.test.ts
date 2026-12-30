@@ -161,7 +161,20 @@ it("a guest who sees another room gets the same ship as if it was built anew, an
             m.getTotalIndices(),
             (m as Mesh).thinInstanceCount,
             ...["position", "color", "cabinWeights"].map((kind) =>
-              Array.from(m.getVerticesData(kind) ?? []).reduce(
+              // Copies have their own colours and light: one value for each copy.
+              Array.from(
+                (
+                  m as unknown as {
+                    _userThinInstanceBuffersStorage?: {
+                      data: Record<string, Float32Array>;
+                    };
+                  }
+                )._userThinInstanceBuffersStorage?.data[
+                  kind === "color" ? "instanceColor" : kind
+                ] ??
+                  m.getVerticesData(kind) ??
+                  [],
+              ).reduce(
                 (sum, v, i) => (sum * 31 + Math.round(v * 1024) + i) % 1e9,
                 7,
               ),
