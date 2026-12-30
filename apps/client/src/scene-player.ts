@@ -264,6 +264,7 @@ export function createScenePlayer(host: ScenePlayerHost) {
       return [
         {
           id: `scene-${active.playId}-${st.speech.cueId}`,
+          historyKey: `scene:${active.playId}:${st.speech.cueId}`,
           name: isPlayer ? host.playerName() : (npc?.name ?? st.speech.person),
           text: st.speech.text,
           shown: st.speech.shown,

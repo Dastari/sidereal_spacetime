@@ -2,6 +2,8 @@ import { aimRevision } from "./target-card";
 import { drawLockPanel, lockPanelHeight, type LockPanel } from "./lock-panel";
 import { skillReaders } from "./skill-link";
 import { createPlayerChat, type ChatActions } from "./player-chat";
+import type { ChatNote } from "./chat-history";
+export type { ChatNote } from "./chat-history";
 export type { PlayerLine } from "./player-chat";
 import { berthHoldsShip } from "@sidereal/sim/station-docking";
 import { askBeforeBinding } from "./item-binding";
@@ -2462,6 +2464,7 @@ export function createGameUI(
       leave: () => currentActions.talk?.leave(),
     },
     {
+      presented: (view) => chat?.history()?.talk(view),
       portrait: (...args) =>
         currentActions.talk?.portrait(...args) ?? { status: "empty" },
       life: () => state.vitals && state.vitals.health / state.vitals.maxHealth,
@@ -3102,6 +3105,19 @@ export function createGameUI(
             ],
           },
     );
+  // Use the same batch as the HUD, before a short screen folds it down to one line.
+  const reports = (
+    gain: ReturnType<typeof gainMessage.read>,
+    way?: ReturnType<typeof wayShown>,
+  ) => {
+    const batch = messagesNow(gain);
+    if (way?.form === "line") batch.push(wayMessage(way));
+    if (!menu && state.hasActor && state.connected && state.status === "ready")
+      chat
+        ?.history()
+        ?.status(batch, warned(), state.shipTrouble, incoming()?.text);
+    return batch;
+  };
   const drawMessageColumn = (
     bar: Rect | undefined,
     taken: readonly Rect[],
@@ -3116,10 +3132,7 @@ export function createGameUI(
       watched = noticeMeterShows(noticed),
       { lines, signs } = messagesShown(
         ui,
-        [
-          ...messagesNow(gain),
-          ...(way?.form === "line" ? [wayMessage(way)] : []),
-        ],
+        reports(gain, way),
         false,
         Math.max(
           1,
@@ -3214,11 +3227,7 @@ export function createGameUI(
     const way = wayShown(ui, notice),
       { line, signs } = messagesShown(
         ui,
-        [
-          ...messagesNow(gain),
-          ...extra,
-          ...(way?.form === "line" ? [wayMessage(way)] : []),
-        ],
+        [...reports(gain, way), ...extra],
         // Whoever shouts has the place. News wait until it is said.
         !!shout,
       ),
@@ -3477,6 +3486,7 @@ export function createGameUI(
     }
     if (ui.phone && menu) return drawSystemMenu();
     if (ui.phone && chat?.open()) {
+      reports(gain);
       ui.modal = true;
       own(() => chat.draw(ui.height));
       return;
@@ -4337,7 +4347,17 @@ export function createGameUI(
               ...placedBubbles,
             ],
           });
-          if (box) placedBubbles.push(box);
+          if (box) {
+            placedBubbles.push(box);
+            if (bubble.historyKey)
+              chat
+                ?.history()
+                ?.record({
+                  key: bubble.historyKey,
+                  name: bubble.name ?? "",
+                  body: bubble.text,
+                });
+          }
         }
         const star = tracked?.guide;
         for (const mark of frameTipValid ? frameMarks : marksNow())
@@ -5500,6 +5520,7 @@ export function createGameUI(
       contains(window, focused.rect.x + 1, focused.rect.y + 1);
   };
   return {
+    chatNote: (note: ChatNote) => chat?.history()?.record(note),
     invalidate: () => ui.invalidate(),
     /** The game goes on while another tool has the screen. */
     setVisible(visible: boolean) {

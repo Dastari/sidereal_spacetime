@@ -8,7 +8,7 @@ import { landsOnPads } from "@sidereal/content/landing-pads";
 import { gameAudio } from "./game-audio";
 import { middleOf } from "./places";
 import type { DbConnection } from "@sidereal/net";
-import type { ContextNotice } from "@sidereal/canvas-ui";
+import type { ChatNote, ContextNotice } from "@sidereal/canvas-ui";
 import type { DockingPanelState } from "@sidereal/canvas-ui/docking-panel";
 import type {
   StationCargoRow,
@@ -971,6 +971,7 @@ export function landingNotice(
 export function createDockingCommands(
   connection: () => DbConnection | null | undefined,
   changed: () => void,
+  record?: (note: ChatNote) => void,
 ) {
   const request = { pending: false, error: "" };
   let clear: ReturnType<typeof setTimeout> | undefined;
@@ -1000,11 +1001,29 @@ export function createDockingCommands(
         const near = around(c.db);
         if (near) {
           gameAudio.prepare("console");
-          await c.reducers.requestStationBerth({
-            stationId: near.host.stationId,
-            berthId,
-            operationId: createOperationId(),
+          const { stationId, name } = near.host;
+          const berth = near.plan.berths.find((b) => b.id === berthId);
+          const target = berth ? " at " + berthName(berth) : "";
+          record?.({
+            name: "You",
+            body: `${name}, requesting docking${target}.`,
           });
+          try {
+            await c.reducers.requestStationBerth({
+              stationId,
+              berthId,
+              operationId: createOperationId(),
+            });
+          } catch (error) {
+            const body = error instanceof Error ? error.message : String(error);
+            if (
+              c === connection() &&
+              activeCharacter(c.db)?.id === near.actor.id &&
+              !/too far away/i.test(body)
+            )
+              record?.({ name, body });
+            throw error;
+          }
         }
       }),
     cancelBerth: () =>

@@ -149,6 +149,7 @@ type Action = Pick<
   "id" | "text" | "danger" | "primary" | "icon" | "beside"
 > & {
   kind: "action";
+  dockingRequest?: string;
   send: (operationId: string) => Promise<unknown>;
 };
 type Row = Notice | Heading | Action;
@@ -723,6 +724,9 @@ function dockingRows(c: DbConnection, state: Contacts): Row[] {
             kind: "action",
             id: `dock:${shipId}:${entryId}:${targetShipId}:${targetEntryId}`,
             text: `Request docking · ${name} · ${metres(check.distanceM)}`,
+            dockingRequest:
+              c.db.visibleShipDescriptions.shipId.find(targetShipId)
+                ?.displayName || "Ship",
             icon: "dock",
             primary: true,
             send: (operationId) =>
@@ -915,6 +919,7 @@ export function openEvaLinksService(
   c: DbConnection,
   close: () => void,
   invalidate: () => void,
+  requested?: (to: string) => void,
 ) {
   let disposed = false;
   let pending = "";
@@ -943,6 +948,7 @@ export function openEvaLinksService(
     message = { text: "Waiting for confirmation…", tone: "neutral" };
     invalidate();
     try {
+      if (action.dockingRequest) requested?.(action.dockingRequest);
       await action.send(createOperationId());
       // Once accepted, the live link rows supply the current status. A saved
       // confirmation can contradict a subsequent reply from the other crew.

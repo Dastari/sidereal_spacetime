@@ -1,6 +1,7 @@
 import { hasCrewBerth, openShipRights, roleOf } from "./ship-rights";
 import { SHIP_RIGHT } from "@sidereal/sim/passenger-admission";
 import { HOME_SYSTEM, STAR_SYSTEMS } from "@sidereal/content/star-systems";
+import { watchDocking } from "./docking-history";
 import { chatInbox } from "./player-chat";
 import { createFrameReport } from "./frame-report";
 import { usePolledState } from "./polled-state";
@@ -588,6 +589,7 @@ import {
   radioChart,
   radioSuffix,
   radioReply,
+  radioResponse,
   radioNotice,
 } from "./flight-calls";
 import { pirateMark, pirateNotice } from "./pirate-notice";
@@ -1184,6 +1186,14 @@ export default function App({
       closeShop: () => closeServicePanel(),
       failed: (reason) => setError(cargoFailure(reason)),
       asked: () => setError(""),
+      reply: (body) => {
+        const owner = live.current.actor?.id,
+          sentMicros = BigInt(Date.now()) * 1000n;
+        return () => {
+          if (owner && live.current.actor?.id === owner)
+            gui.current?.chatNote({ name: "You", body, sentMicros });
+        };
+      },
       still: () => sceneState.current.reducedMotion ?? false,
       changed: () => gui.current?.invalidate(),
       // The music player that can do this comes with the soundplan.
@@ -1667,7 +1677,16 @@ export default function App({
             focus: controlFocus.current,
           });
         case "eva-links":
-          return openEvaLinksService(connection, closeServicePanel, invalidate);
+          return openEvaLinksService(
+            connection,
+            closeServicePanel,
+            invalidate,
+            (to) =>
+              gui.current?.chatNote({
+                name: "You",
+                body: `${to}, requesting docking.`,
+              }),
+          );
         case "eva-suit":
           return openEvaSuitService(connection, closeServicePanel, invalidate);
         case "ship-systems":
@@ -5529,6 +5548,16 @@ export default function App({
     autopilot.asked(!!goal);
     const epoch = connectionEpoch.current;
     const operationId = createOperationId();
+    const owner = live.current.actor?.id;
+    const station =
+      goal && typeof goal === "object" && "stationId" in goal
+        ? conn.db.visibleOwnStations.shipId.find(goal.stationId)?.name
+        : undefined;
+    if (station)
+      gui.current?.chatNote({
+        name: "You",
+        body: `${station}, requesting docking.`,
+      });
     void orderFromHelm(conn, control, (sequence) =>
       goal === "berth"
         ? conn.reducers.dockShipAutopilot({ sequence })
@@ -5545,6 +5574,15 @@ export default function App({
       if (conn !== connection.current || connectionEpoch.current !== epoch)
         return;
       autopilot.refused();
+      if (
+        station &&
+        owner === live.current.actor?.id &&
+        !/too far away/i.test(String(e))
+      )
+        gui.current?.chatNote({
+          name: station,
+          body: e instanceof Error ? e.message : String(e),
+        });
       setError(String(e), "autopilot");
       refresh((v) => v + 1);
     });
@@ -5735,9 +5773,32 @@ export default function App({
       createDockingCommands(
         () => connection.current,
         () => gui.current?.update(live.current.uiState),
+        (note) => gui.current?.chatNote(note),
       ),
     [],
   );
+  useEffect(() => {
+    if (
+      !ready ||
+      !c ||
+      !actor?.connected ||
+      !actor.shipId ||
+      stationHere ||
+      evaBody
+    )
+      return;
+    return watchDocking(c.db, actor.id, actor.shipId, (note) =>
+      gui.current?.chatNote(note),
+    );
+  }, [
+    ready,
+    c,
+    actor?.id,
+    actor?.shipId,
+    actor?.connected,
+    !!stationHere,
+    !!evaBody,
+  ]);
   useEffect(() => dockingCommands.dispose, [dockingCommands]);
   const inventoryCommand = () => ({
     expectedRevision: BigInt(live.current.uiState.inventory?.revision ?? "0"),
@@ -6754,6 +6815,8 @@ export default function App({
     if (!conn || !control?.canSend(conn) || !live.current.helmIdentity) return;
     const reply = radioReply(conn.db, key, row);
     if (!reply) return;
+    const response = radioResponse(conn.db, reply);
+    if (response) gui.current?.chatNote({ name: "You", body: response });
     void orderFromHelm(conn, control, (sequence) =>
       conn.reducers.answerFlightCall({ ...reply, sequence }),
     ).catch((e) => setError(String(e), "autopilot"));
@@ -7992,12 +8055,27 @@ export default function App({
                       await c.reducers.sendChat(args);
                     },
                   },
-                  speech: () => [
-                    ...(view.current?.speech() ?? []),
-                    ...scenePlayer.speechBubbles((x, y, deck) =>
-                      view.current?.projectStationPoint(x, y, deck),
-                    ),
-                  ],
+                  speech: () => {
+                    const speech = view.current?.speech() ?? [];
+                    const heard =
+                      speech.length &&
+                      connection.current?.db.ownHearing.iter().next().value;
+                    return [
+                      ...speech.map((line) =>
+                        heard &&
+                        line.id === heard.npcId &&
+                        line.text === heard.text
+                          ? {
+                              ...line,
+                              historyKey: `heard:${heard.talk}:${heard.line}`,
+                            }
+                          : line,
+                      ),
+                      ...scenePlayer.speechBubbles((x, y, deck) =>
+                        view.current?.projectStationPoint(x, y, deck),
+                      ),
+                    ];
+                  },
                   faces: () => view.current?.faces() ?? [],
                   warning: () =>
                     connection.current

@@ -6,6 +6,8 @@ import { palette, rgba, type CanvasUI } from "./toolkit";
 /** What somebody in the world says in passing (#877). */
 export interface SpeechBubble {
   id: string;
+  /** Only scripted or server-delivered dialogue may enter chat. */
+  historyKey?: string;
   /** Who says it. */
   name?: string;
   text: string;

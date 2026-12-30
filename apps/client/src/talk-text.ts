@@ -144,7 +144,15 @@ function linkPart(
                   : [],
                 note: way ? "Press to light the way on the floor." : undefined,
               },
-              ...(way && { pin: () => host.guide(room) }),
+              ...(way && {
+                pin: () => {
+                  // A place link may now outlive the visit in chat.
+                  if (
+                    host.spot()?.station.stationId === spot?.station.stationId
+                  )
+                    host.guide(room);
+                },
+              }),
             },
           }
         : (label ?? room);

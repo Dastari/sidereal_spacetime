@@ -199,3 +199,135 @@ it("reads both links from the receipt, opens the reader's skill and keeps draft 
     expect.objectContaining({ body: "{skill:brace} {item:my-id}" }),
   );
 });
+
+it.each([false, true])(
+  "keeps local dialogue and links beside player receipts without player actions (phone %s)",
+  (mobile) => {
+    if (mobile) touchScreen();
+    const f = mobile ? kitFixture(390, 844) : kitFixture();
+    if (mobile) f.ui.phone = phone;
+    const send = vi.fn(),
+      invite = vi.fn();
+    let actor = "one";
+    const at = BigInt(new Date(2026, 11, 30, 10, 11, 12).getTime()) * 1000n;
+    const rows = [
+      {
+        id: "pilot",
+        channel: "ship",
+        name: "Lee",
+        own: false,
+        speaker: "",
+        sentMicros: at + 1000000n,
+        body: "Ready?",
+      },
+    ];
+    const chat = createPlayerChat(f.ui, {
+      actor: () => actor,
+      read: () => rows,
+      send,
+      invite,
+      head: () => undefined,
+      release: vi.fn(),
+    });
+    const text = vi.spyOn(f.ui, "text");
+    f.ui.draw = () => chat.draw(f.ui.height);
+    const page = {
+      key: "first",
+      parts: [
+        "Try ",
+        {
+          label: "Medicine",
+          link: {
+            kind: "item" as const,
+            definition: inventoryDefinition("medkit"),
+          },
+        },
+      ],
+      name: "Iris",
+      role: "Medic",
+      mood: "neutral" as const,
+      choices: [],
+      history: [],
+      pending: false,
+      connected: true,
+    };
+    const history = chat.history()!;
+    history.talk(page);
+    history.talk({ ...page });
+    history.record({
+      name: "You",
+      body: "Keystone, requesting docking.",
+      sentMicros: at,
+    });
+    const read = () => {
+      text.mockClear();
+      f.paint();
+      return text.mock.calls.map((c) => c[0]);
+    };
+    chat.start();
+    const words = read();
+    expect(words.indexOf("10:11:12   System   YOU")).toBeGreaterThanOrEqual(0);
+    expect(words.indexOf("10:11:13   Ship   LEE")).toBeGreaterThan(
+      words.indexOf("10:11:12   System   YOU"),
+    );
+    expect(f.find("chat-history:local-1/body-link-0").label).toContain(
+      "Medicine",
+    );
+    expect(f.has("chat-history:local-1")).toBe(false);
+    expect(f.has("chat-history:local-2")).toBe(false);
+    expect(f.has("chat-history:pilot")).toBe(true);
+    expect(chat.bubbles()).toEqual([]);
+    chat.close();
+    f.paint();
+    chat.start();
+    expect(read().some((v) => v.includes("IRIS"))).toBe(true);
+    actor = "two";
+    chat.update();
+    chat.start();
+    expect(read().some((v) => v.includes("IRIS"))).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+    expect(invite).not.toHaveBeenCalled();
+  },
+);
+
+it.each([false, true])(
+  "keeps the reader's position through new arrivals, closing and eviction (phone %s)",
+  (mobile) => {
+    if (mobile) touchScreen();
+    const f = mobile ? kitFixture(390, 844) : kitFixture();
+    if (mobile) f.ui.phone = phone;
+    const rows: never[] = [];
+    const chat = createPlayerChat(f.ui, {
+      actor: () => "one",
+      read: () => rows,
+      send: vi.fn(),
+      release: vi.fn(),
+      head: () => undefined,
+    });
+    const text = vi.spyOn(f.ui, "text");
+    const add = (i: number) =>
+      chat.history()!.record({ name: "Control", body: `Line ${i}` });
+    f.ui.draw = () => chat.draw(f.ui.height);
+    for (let i = 1; i <= 200; i++) add(i);
+    const visible = () => {
+      text.mockClear();
+      f.paint();
+      return text.mock.calls
+        .filter((c) => c[0].startsWith("Line "))
+        .map((c) => [c[0], c[2]]);
+    };
+    chat.start();
+    expect(visible().some(([line]) => line === "Line 200")).toBe(true);
+    f.wheel(120, mobile ? 280 : 414, -450);
+    const before = visible();
+    expect(before.length).toBeGreaterThan(0);
+    expect(before.some(([line]) => line === "Line 200")).toBe(false);
+    chat.close();
+    add(201);
+    f.paint();
+    chat.start();
+    expect(visible()).toEqual(before);
+    f.wheel(120, mobile ? 280 : 414, -50000);
+    expect(visible()[0]?.[0]).toBe("Line 2");
+  },
+);

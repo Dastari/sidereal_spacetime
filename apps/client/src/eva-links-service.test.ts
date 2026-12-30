@@ -200,10 +200,12 @@ function setup() {
   };
   const close = vi.fn(),
     invalidate = vi.fn();
+  const requested = vi.fn();
   const { display, dispose } = openEvaLinksService(
     connection as unknown as DbConnection,
     close,
     invalidate,
+    requested,
   );
   function paint() {
     const buttons = new Map<string, () => Promise<void>>();
@@ -241,6 +243,7 @@ function setup() {
     data,
     connection,
     reducers,
+    requested,
     close,
     display,
     dispose,
@@ -259,7 +262,7 @@ function setup() {
 }
 
 it("uses published facing collars and rechecks motion, actor authority and admission before requesting", async () => {
-  const { data, partner, paint, reducers, entry } = setup();
+  const { data, partner, paint, reducers, entry, requested } = setup();
   const request = paint().get("Request docking");
   partner.vx += 5;
   await request();
@@ -278,7 +281,9 @@ it("uses published facing collars and rechecks motion, actor authority and admis
   data.ownWorldAdmission[0].revision++;
   await current();
   expect(reducers.requestShipDock).not.toHaveBeenCalled();
+  expect(requested).not.toHaveBeenCalled();
   await paint().get("Request docking")();
+  expect(requested).toHaveBeenCalledExactlyOnceWith("Bravo");
   expect(reducers.requestShipDock).toHaveBeenCalledWith({
     shipId: "a",
     targetShipId: "b",

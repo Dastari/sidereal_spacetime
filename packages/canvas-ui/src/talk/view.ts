@@ -69,6 +69,8 @@ export interface TalkFaction {
 export interface TalkView {
   /** Changes with every new node. */
   readonly key: string;
+  /** The same spoken line can have a refreshed set of answers. */
+  readonly historyKey?: string;
   readonly name: string;
   readonly role: string;
   readonly faction?: TalkFaction;
