@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   SALVAGE_LIMITS,
+  choosePickupDrone,
   isSalvageKind,
   isSalvageReachable,
   parseLootTableJson,
@@ -120,4 +121,27 @@ describe("salvage sim helpers", () => {
       isSalvageReachable({ x: Number.NaN, y: 0 }, { x: 0, y: 0 }, false),
     ).toBe(false);
   });
+});
+
+it("assigns the earliest complete pickup, including repeat trips and deterministic ties", () => {
+  const fast = {
+    mountId: "a",
+    slot: 1,
+    loadItems: 1,
+    startMicros: 100n,
+    returnMicros: 110n,
+  };
+  const hauler = {
+    ...fast,
+    mountId: "b",
+    slot: 0,
+    loadItems: 4,
+    returnMicros: 113n,
+  };
+  const same = { ...fast, slot: 0 };
+  expect(choosePickupDrone([], 4)).toBeUndefined();
+  expect(choosePickupDrone([hauler, fast], 1)).toBe(fast);
+  expect(choosePickupDrone([fast, hauler], 4)).toBe(hauler);
+  expect(choosePickupDrone([fast, same], 1)).toBe(same);
+  expect(choosePickupDrone([same, fast], 1)).toBe(same);
 });
