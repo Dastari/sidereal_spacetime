@@ -4,6 +4,7 @@ import {
   type WeaponSound,
 } from "@sidereal/content/weapon-sound";
 import { it, expect, vi } from "vitest";
+import { radiationShare } from "@sidereal/sim/stellar-radiation";
 import { hazardWarning, knownHazards } from "./star-radiation";
 import { createGameAudio, normalizeMix } from "./game-audio";
 import {
@@ -1343,7 +1344,7 @@ it("keeps the star and the private radiation notice with the occupied hull", () 
   tick(state, { ...meta, radiation: approach(500) });
   expect(update.mock.lastCall![0].radiation).toMatchObject({
     inside: true,
-    dose: 0.25,
+    dose: radiationShare(500, 1000),
   });
   tick.starMoment(undefined);
   expect(update.mock.lastCall![0].star).toBeUndefined();
