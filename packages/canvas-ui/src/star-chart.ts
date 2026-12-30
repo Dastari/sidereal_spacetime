@@ -271,6 +271,7 @@ export function drawStarChart(
       (placed[0]?.r ?? 0) * 2.1,
       Math.min(
         reach ? reach * 0.62 : 112,
+        112,
         Math.min(r.w, r.h) * (placed.length > 8 ? 0.11 : 0.15),
       ),
     );
