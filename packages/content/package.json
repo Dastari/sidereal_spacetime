@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./battle-marks": "./src/battle-marks.ts",
+    "./door-leaves": "./src/door-leaves.ts",
     ".": "./src/index.ts",
     "./crew-looks.json": "./src/crew-looks.json",
     "./furniture-names": "./src/furniture-names.ts",

@@ -981,6 +981,15 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
         return { mesh, material };
       };
     new ShipSkin(box("skin", "shipSkin", 2).material);
+    // The leaves of a door show a part of their picture while they move.
+    const leaf = box("leaf", "shipSkin", 2);
+    leaf.mesh.setVerticesData(
+      "skinWindow",
+      new Float32Array(leaf.mesh.getTotalVertices() * 4).fill(0.5),
+      false,
+      4,
+    );
+    new ShipSkin(leaf.material, undefined, undefined, undefined, true);
     new PanelCoating(
       box("panel", "panelRole", 1).material,
       { floor: 1, wear: 1 } as never,

@@ -64,6 +64,7 @@ const STRONG: Partial<Record<ShipThemeId, Strong>> = {
       "door.jamb": ["trim", 0.9],
       // Dark steel between them: in the red light of its rooms pale leaves turn pink.
       "door.leaf": ["primary", 0.42],
+      "door.leaf.warning.light": ["trim", 0.9],
       // Struts and stairs like the engines and guns, not dull grey.
       "gear.cheek": ["trim", 1],
       "gear.shield": ["trim", 1],
@@ -104,6 +105,8 @@ const STRONG: Partial<Record<ShipThemeId, Strong>> = {
     },
     parts: {
       "door.leaf": ["accent", 1],
+      // Its lamps are green.
+      "door.leaf.warning.light": ["accent", 1.3],
       "wall.low": ["accent", 0.94],
       "gate.leaf": ["primary", 1],
     },
@@ -114,6 +117,8 @@ const STRONG: Partial<Record<ShipThemeId, Strong>> = {
     },
   },
   crystalline: {
+    // Its lamps are as pale as its doors.
+    parts: { "door.leaf.warning.light": ["accent", 1.2] },
     floor: [0.005, 0.1, 0.135],
     hull: {
       secondary: [0.008, 0.12, 0.17],

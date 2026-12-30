@@ -62,6 +62,7 @@ function maps(scene: Scene) {
 
 class SkinDefines {
   SHIPSKIN = false;
+  SKINWINDOW = false;
 }
 export class ShipSkin extends MaterialPluginBase {
   /** Paint of dark metal and of stripes in the maps. Linear. */
@@ -76,6 +77,9 @@ export class ShipSkin extends MaterialPluginBase {
      * material shares them. */
     readonly dark: [number, number, number] = [0.02, 0.022, 0.03],
     readonly second: [number, number, number] = [0.4, 0.02, 0.03],
+    /** Every copy says which part of its picture it shows (`skinWindow`: factor and
+     * shift, across and up): a leaf that is half in its wall is not squeezed. */
+    private readonly windowed = false,
   ) {
     super(material, "ShipSkin", 189, new SkinDefines(), true, true);
     this.doNotSerialize = true;
@@ -83,7 +87,13 @@ export class ShipSkin extends MaterialPluginBase {
   }
   /** For `cloneShipMaterial`. */
   putOn(material: PBRMaterial) {
-    return new ShipSkin(material, this.options, this.dark, this.second);
+    return new ShipSkin(
+      material,
+      this.options,
+      this.dark,
+      this.second,
+      this.windowed,
+    );
   }
   override getClassName() {
     return "ShipSkin";
@@ -93,6 +103,7 @@ export class ShipSkin extends MaterialPluginBase {
   }
   override prepareDefines(defines: MaterialDefines) {
     defines.SHIPSKIN = true;
+    defines.SKINWINDOW = this.windowed;
   }
   override isReadyForSubMesh() {
     return (
@@ -101,6 +112,7 @@ export class ShipSkin extends MaterialPluginBase {
   }
   override getAttributes(attributes: string[]) {
     attributes.push("shipSkin");
+    if (this.windowed) attributes.push("skinWindow");
   }
   override getSamplers(samplers: string[]) {
     samplers.push("skinRelief", "skinPaint");
@@ -136,12 +148,26 @@ export class ShipSkin extends MaterialPluginBase {
     const gpu = language === ShaderLanguage.WGSL;
     if (type === "vertex")
       return {
-        CUSTOM_VERTEX_DEFINITIONS: gpu
-          ? "attribute shipSkin: vec2f;\nvarying vSkin: vec2f;"
-          : "attribute vec2 shipSkin; varying vec2 vSkin;",
-        CUSTOM_VERTEX_MAIN_END: gpu
-          ? "vertexOutputs.vSkin=vertexInputs.shipSkin;"
-          : "vSkin=shipSkin;",
+        CUSTOM_VERTEX_DEFINITIONS: `${
+          gpu
+            ? "attribute shipSkin: vec2f;\nvarying vSkin: vec2f;"
+            : "attribute vec2 shipSkin; varying vec2 vSkin;"
+        }
+#ifdef SKINWINDOW
+${gpu ? "attribute skinWindow: vec4f;" : "attribute vec4 skinWindow;"}
+#endif
+`,
+        CUSTOM_VERTEX_MAIN_END: `
+#ifdef SKINWINDOW
+${
+  gpu
+    ? "vertexOutputs.vSkin=vertexInputs.shipSkin*vertexInputs.skinWindow.xy+vertexInputs.skinWindow.zw;"
+    : "vSkin=shipSkin*skinWindow.xy+skinWindow.zw;"
+}
+#else
+${gpu ? "vertexOutputs.vSkin=vertexInputs.shipSkin;" : "vSkin=shipSkin;"}
+#endif
+`,
       };
     if (type !== "fragment") return null;
     const [f, v2, v3, v4] = gpu

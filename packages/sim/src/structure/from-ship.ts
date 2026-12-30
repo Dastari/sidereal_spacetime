@@ -16,6 +16,7 @@ import {
   COCKPIT_STYLES,
   type CockpitStyle,
 } from "@sidereal/content/ship-prefab";
+import { singleLeaves } from "@sidereal/content/door-leaves";
 import { CONSTRUCTION_GRAMMAR } from "@sidereal/content/construction-grammar";
 import { prefabById } from "@sidereal/content/prefabs";
 import { SHIP_SLOGANS, SHIP_THEMES } from "@sidereal/content/ship-themes";
@@ -491,12 +492,20 @@ function buildShipInput(
       }))
       .filter(inside),
     doors: interior.doors
-      .map(({ id, a, b }) => ({
-        id,
-        a: [a[0], a[1]] as Pt2,
-        b: [b[0], b[1]] as Pt2,
-        rooms: sides(a, b),
-      }))
+      .map(({ id, a, b, type }) => {
+        const slide = singleLeaves(interior).get(id);
+        return {
+          id,
+          a: [a[0], a[1]] as Pt2,
+          b: [b[0], b[1]] as Pt2,
+          rooms: sides(a, b),
+          ...(slide !== undefined && {
+            slide,
+            ...(type === "door.airlock" && { seals: "air" as const }),
+            ...(type === "door.blast" && { seals: "blast" as const }),
+          }),
+        };
+      })
       .filter(inside),
     mounts,
     buttons: [
