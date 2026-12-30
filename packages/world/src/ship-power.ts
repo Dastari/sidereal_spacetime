@@ -851,6 +851,7 @@ export function stepShipPower(
       const fastGuardsOk =
         checkedShip &&
         (!hasSystemsDirty || !ctx.db.shipSystemsDirty.shipId.find(shipId)) &&
+        (!hasDisruption || !hasActiveDisruption(ctx.db, shipId, now)) &&
         !stationOf(shipId)?.occupantId &&
         (!hasTransit ||
           ctx.db.shipTransit?.shipId.find(shipId)?.reason !== "") &&
@@ -1323,11 +1324,28 @@ export function stepShipPower(
         );
       }
     }
+    const coreIds = meta.coreIds;
+    // A damaged or patched computer still runs the ship (#422); a missing, destroyed,
+    // manually switched-off, EMP-disrupted, or unpowered core does not. Redundant cores
+    // keep the ship online as long as at least one intact, enabled, un-disrupted core has full supply.
+    const corePowered = coreIds.some((id) => {
+      const device = deviceById.get(id);
+      return (
+        !!device?.alive &&
+        !isolated.has(id) &&
+        !disrupted.has(id.replace(/^mount:/, "")) &&
+        (compiled.input.performance?.[id] ?? 1) > 0 &&
+        (supply[id] ?? 0) >= 1
+      );
+    });
     if (lines) {
-      supply[lines.id] = result.supply[lines.id] ?? 0;
+      supply[lines.id] = corePowered ? (result.supply[lines.id] ?? 0) : 0;
       noteLinesCooling(supply, devices);
     }
-    if (jumpDrive) supply[jumpDrive.id] = result.supply[jumpDrive.id] ?? 0;
+    if (jumpDrive)
+      supply[jumpDrive.id] = corePowered
+        ? (result.supply[jumpDrive.id] ?? 0)
+        : 0;
     for (const charge of chargeWeapons) charge(supply);
     const chargeChanged = saveCharge(
       ctx.db,
@@ -1336,12 +1354,6 @@ export function stepShipPower(
       pulses,
     );
     advanceBays?.(supply);
-    const coreIds = meta.coreIds;
-    // A damaged or patched computer still steers the ship (#422); a broken one gets nothing.
-    const corePowered = coreIds.some(
-      (id) =>
-        (compiled.input.performance?.[id] ?? 1) > 0 && (supply[id] ?? 0) >= 1,
-    );
     const pushed = pushedParts(ctx.db, shipId);
     const generators: ShieldGeneratorOutput[] = [];
     let delayS = 0,
@@ -1484,6 +1496,8 @@ export function stepShipPower(
       markShipFlightDirty(ctx, shipId);
     if (!corePowered || (previous && !previous.corePowered))
       clearShipControl(ctx.db, shipId);
+    if (!corePowered && previous?.corePowered)
+      for (const hook of CORE_LOSS_HOOKS) hook(ctx, shipId);
     const canRest =
       !solveChanged &&
       !figuresChanged &&
@@ -1600,10 +1614,55 @@ function dropSolve(ctx: Context, row: StateRow, fleetTick: bigint) {
   ctx.db.shipPowerState.shipId.delete(row.shipId);
   dropPowerLevel(ctx.db, row.shipId);
   wakeShipPower(ctx.db, row.shipId);
+  noteLampPower(ctx.db, row.shipId);
+  noteCameraPower(ctx.db, row.shipId);
   const marker = ctx.db.shipPowerInstallation.shipId.find(row.shipId);
   const lastSolvedTick = solvedTickOf(row, fleetTick);
   if (marker && marker.lastSolvedTick < lastSolvedTick)
     ctx.db.shipPowerInstallation.shipId.update({ ...marker, lastSolvedTick });
+}
+function hasActiveDisruption(db: Db, shipId: string, now: bigint): boolean {
+  if (!db.shipDisruption?.by_ship) return false;
+  for (const row of db.shipDisruption.by_ship.filter(shipId))
+    if (row.untilMicros > now) return true;
+  return false;
+}
+/** Called immediately when a computer core switch toggles or a mount receives EMP/lightning
+ * disruption. Always wakes ship power; if the last online core was lost, fails closed
+ * immediately without waiting for the next 50 ms power tick, while redundant online cores
+ * stay uninterrupted with zero flicker. */
+export function noteShipCoreChange(ctx: Context, shipId: string) {
+  wakeShipPower(ctx.db, shipId);
+  const previous = ctx.db.shipPowerState?.shipId.find(shipId);
+  if (!previous?.corePowered) return;
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  let supply: Record<string, number> = {};
+  try {
+    supply = JSON.parse(previous.supplyJson) as Record<string, number>;
+  } catch {
+    supply = {};
+  }
+  const hasOnlineCore = fittedDevices(ctx.db, shipId).some((device) => {
+    const component = device.definition.split("/").at(-1)?.split("@")[0] ?? "";
+    if (!component.startsWith("computer-core.")) return false;
+    if ((supply[device.mountId] ?? 0) < 1) return false;
+    if (
+      (ctx.db.shipComponentDamage?.id.find(`${shipId}|${device.mountId}`)
+        ?.performance ?? 1) <= 0
+    )
+      return false;
+    if (ctx.db.shipDeviceSwitch?.deviceId.find(device.id)?.enabled === false)
+      return false;
+    const bareMount = device.mountId.replace(/^mount:/, "");
+    const disruption = ctx.db.shipDisruption?.key.find(
+      `${shipId}|${bareMount}`,
+    );
+    if (disruption && disruption.untilMicros > now) return false;
+    return true;
+  });
+  if (!hasOnlineCore) {
+    invalidate(ctx, shipId, previous, fleetSolve(ctx.db)?.tick ?? 0n);
+  }
 }
 function clearShipControl(db: Db, shipId: string) {
   for (const actor of db.character.by_ship.filter(shipId)) {
@@ -1617,6 +1676,16 @@ function clearShipControl(db: Db, shipId: string) {
       });
   }
 }
+type CoreLossHook = (ctx: Context, shipId: string) => void;
+const CORE_LOSS_HOOKS = new Set<CoreLossHook>();
+/** Register an integration hook invoked immediately when a ship loses its last working
+ * computer core (switch-off, EMP, destruction, or solve invalidation). */
+export function registerCoreLossHook(hook: CoreLossHook): () => void {
+  CORE_LOSS_HOOKS.add(hook);
+  return () => {
+    CORE_LOSS_HOOKS.delete(hook);
+  };
+}
 function invalidate(
   ctx: Context,
   shipId: string,
@@ -1629,6 +1698,7 @@ function invalidate(
     markShipFlightDirty(ctx, shipId);
   }
   clearShipControl(ctx.db, shipId);
+  for (const hook of CORE_LOSS_HOOKS) hook(ctx, shipId);
 }
 type PowerReadContext = {
   db: ReadContext["db"];
@@ -1719,6 +1789,19 @@ export function currentShipPower(
   const solve = matchedSolve(ctx, shipId, instance);
   return solve && solveAge(ctx, solve) === "fresh" ? solve.row : undefined;
 }
+/** Read validated current ship power when the full power tables exist, or fall back cleanly
+ * for minimal unit-test databases that omit `shipPowerClock` / `shipSystemsState`. */
+export function solvedShipPower(
+  ctx: PowerReadContext,
+  shipId: string,
+  instance?: InstanceRow,
+) {
+  const db = ctx.db as Partial<Db>;
+  if (db.shipPowerClock && db.shipSystemsState)
+    return currentShipPower(ctx, shipId, instance);
+  if (db.shipSystemsDirty?.shipId.find(shipId)) return undefined;
+  return db.shipPowerState?.shipId.find(shipId) ?? undefined;
+}
 /** A clean powered solve that only grew too old. Never true for missing, dirty,
  * mismatched, inadmissible or future state. */
 export function shipPowerExpired(ctx: PowerReadContext, shipId: string) {
@@ -1764,6 +1847,15 @@ export function prefabPowerReady(
     !!currentShipPower(ctx, shipId, row)?.corePowered
   );
 }
+/** Authoritative predicate for whether a ship's main computer is online and ready to execute
+ * computer-mediated commands. Preserves `prefabPowerReady` semantics across reducers and views. */
+export function shipComputerOnline(
+  ctx: { db: ReadContext["db"]; timestamp?: Context["timestamp"] },
+  shipId: string,
+  instance?: InstanceRow | null,
+) {
+  return prefabPowerReady(ctx, shipId, instance);
+}
 /** The ship renews its air: the computer runs, and so does its life support, if it has one. */
 export function airPowerReady(
   ctx: { db: ReadContext["db"]; timestamp?: Context["timestamp"] },
@@ -1773,8 +1865,6 @@ export function airPowerReady(
   if (!instance || !prefabBindingOf(instance)) return true;
   const row = currentShipPower(ctx, shipId, instance);
   if (!row?.corePowered) return false;
-  // Without a shortage every load has what it needs.
-  if (!row.brownout) return true;
   const plants = fittedDevices(ctx.db, shipId).filter((d) =>
     d.definition.split("/").at(-1)!.startsWith("life-support."),
   );
@@ -2064,13 +2154,20 @@ export function ownShipInstruments(ctx: ReadContext) {
 /** Whether this reactor could make power now, whatever its switch says: whole, and with its fuel
  * line. The same rule as in every solve. */
 export function reactorCanRun(
-  ctx: Pick<Context, "db">,
+  ctx: Pick<Context, "db"> & { timestamp?: Context["timestamp"] },
   shipId: string,
   mountId: string,
 ) {
   const instance = ctx.db.constructionInstance.id.find(shipId);
   const binding = instance && prefabBindingOf(instance);
   if (!instance || !binding) return false;
+  if (ctx.db.shipDisruption?.key) {
+    const now = ctx.timestamp?.microsSinceUnixEpoch ?? 0n;
+    const disrupted = ctx.db.shipDisruption.key.find(
+      `${shipId}|${mountId.replace(/^mount:/, "")}`,
+    );
+    if (disrupted && disrupted.untilMicros > now) return false;
+  }
   const { devices } = prepareShipPowerDevices(
     ctx.db,
     shipId,
@@ -2153,7 +2250,7 @@ export function shipPowerIsDead(ctx: Pick<Context, "db">, shipId: string) {
     );
   return {
     dead:
-      !ctx.db.shipPowerState.shipId.find(shipId)?.corePowered &&
+      !solvedShipPower({ db: ctx.db }, shipId)?.corePowered &&
       installed.every((d) => !d.running && d.energyJ < 1),
     canWake: devices.some(
       (d) => d.alive && (d.generationW > 0 || (d.capacityJ > 0 && !d.reserve)),
@@ -2364,7 +2461,8 @@ export function availableJumpDrivePowerKw(
 ): number {
   // Nothing here writes.
   const db = ctx.db as Db;
-  const powerState = ctx.db.shipPowerState.shipId.find(shipId);
+  if (db.shipSystemsDirty?.shipId.find(shipId)) return 0;
+  const powerState = solvedShipPower(ctx, shipId);
   if (powerState) {
     if (!powerState.corePowered) return 0;
     const supply = JSON.parse(powerState.supplyJson) as Record<string, number>;
@@ -2374,6 +2472,14 @@ export function availableJumpDrivePowerKw(
         JUMP_DRIVE_NOMINAL_POWER_KW
       );
     }
+  } else if (
+    (db as Partial<Db>).shipPowerClock &&
+    (db as Partial<Db>).shipSystemsState &&
+    !shipPowerExpired(ctx, shipId)
+  ) {
+    // Only an otherwise valid, powered solve that aged out can be
+    // recalculated below. Never use stale supply to authorize charging.
+    return 0;
   }
 
   const instance = ctx.db.constructionInstance.id.find(shipId);
@@ -2385,7 +2491,7 @@ export function availableJumpDrivePowerKw(
   const serviceRoutes = persistedServiceRoutesOf(db, shipId);
   const compiled = compile({ db }, { instance, binding }, serviceRoutes);
   const fieldActive = ctx.db.shipTransit.shipId.find(shipId)?.reason === "";
-  const { devices } = prepareShipPowerDevices(
+  const { devices, isolated } = prepareShipPowerDevices(
     db,
     shipId,
     compiled,
@@ -2422,6 +2528,18 @@ export function availableJumpDrivePowerKw(
       running: r.running,
     })),
   );
+  const deviceById = new Map(devices.map((d) => [d.id, d]));
+  const trialCoreOnline = compiledMetaOf(compiled).coreIds.some((id) => {
+    const device = deviceById.get(id);
+    return (
+      !!device?.alive &&
+      !isolated.has(id) &&
+      !disrupted.has(id.replace(/^mount:/, "")) &&
+      (compiled.input.performance?.[id] ?? 1) > 0 &&
+      (trial.supply[id] ?? 0) >= 1
+    );
+  });
+  if (!trialCoreOnline) return 0;
   return (
     Math.max(0, Math.min(1, trial.supply[JUMP_DRIVE_POWER_DEVICE_ID] ?? 0)) *
     JUMP_DRIVE_NOMINAL_POWER_KW
@@ -2432,7 +2550,7 @@ export function availableJumpDrivePowerKw(
  * device on the live networks with no help from stored charge. */
 export function roomForPad(ctx: Context, shipId: string) {
   const db = ctx.db,
-    level = db.shipPowerState.shipId.find(shipId);
+    level = solvedShipPower(ctx, shipId);
   if (!level?.corePowered || level.brownout) return false;
   const compiled = compile(ctx, pinnedShip(ctx, shipId)),
     installed = devicesOf(db, shipId);
