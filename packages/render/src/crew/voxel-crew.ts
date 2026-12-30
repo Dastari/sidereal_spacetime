@@ -2401,15 +2401,22 @@ export async function createVoxelCrewVisual(
     shoot() {
       update(lastInput, undefined, true);
     },
-    /** Play a gesture once, over its own time or stretched to `lastsS` seconds. */
-    play(action: VoxelCrewAction, lastsS?: number) {
+    /** Play a gesture once. Late joiners seek into it and keep the original speed. */
+    play(action: VoxelCrewAction, leftS?: number, elapsedS = 0) {
       if (operatorPose || options.mannequin) return;
       const clip = resolveClip(action);
       const studyClip = CREW_STUDY.clips[clip];
       const ownS = isMedkitClip(clip)
         ? medkitClipSeconds(clip)
         : studyClip && studyClip.frames / studyClip.fps;
-      startOneShot(clip, lastMotion, lastsS && ownS ? ownS / lastsS : 1);
+      const duration = leftS && leftS + elapsedS;
+      startOneShot(clip, lastMotion, duration && ownS ? ownS / duration : 1);
+      if (duration && elapsedS > 0 && oneShot?.clip === clip) {
+        const { group } = oneShot;
+        group.goToFrame(
+          group.from + ((group.to - group.from) * elapsedS) / duration,
+        );
+      }
     },
     /** Struck by something that goes this way in the world. 1 is a shot of a rifle. */
     flinch(way: Vector3, strength?: number) {

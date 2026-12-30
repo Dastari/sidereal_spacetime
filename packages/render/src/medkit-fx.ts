@@ -17,12 +17,14 @@ export interface MedkitUseState {
   definitionId?: string;
   startedMicros: bigint;
   finishMicros: bigint;
+  /** Server start in performance.now() milliseconds. Offline clips may start on delivery. */
+  startedAt?: number;
 }
 interface Body {
   /** Ship-frame root of the body, at its feet. */
   root: TransformNode;
-  /** Play a clip once over this many seconds. Absent for a seated body. */
-  play?: (clip: MedkitClip, lastsS: number) => void;
+  /** Join the clip at its current phase. Absent for a seated body. */
+  play?: (clip: MedkitClip, leftS: number, elapsedS: number) => void;
   /** Break that clip off. */
   stop?: (clip: MedkitClip) => void;
 }
@@ -104,7 +106,7 @@ export function createMedkitFx(
     at: number;
     lastsS: number;
     clip: MedkitClip;
-    played: boolean;
+    playing?: TransformNode;
     node: TransformNode;
     ring: Mesh;
     mark: Mesh;
@@ -144,17 +146,23 @@ export function createMedkitFx(
   };
   const drop = (id: string, entry: Live) => {
     live.delete(id);
-    // Nothing is left to stop after a use that ran its full time.
-    if (entry.played) options.bodyOf(id)?.stop?.(entry.clip);
+    const body = options.bodyOf(id);
+    if (body && body.root === entry.playing) body.stop?.(entry.clip);
     entry.node.setEnabled(false);
-    spare.push(entry);
+    spare.push({ node: entry.node, ring: entry.ring, mark: entry.mark });
   };
   const place = (id: string, entry: Live) => {
     const body = options.bodyOf(id);
     const shown = !!body && !body.root.isDisposed() && body.root.isEnabled();
-    entry.node.setEnabled(shown);
-    if (!shown) return;
     const t = now();
+    const elapsedS = Math.max(0, (t - entry.at) / 1000);
+    if (elapsedS >= entry.lastsS) return drop(id, entry);
+    entry.node.setEnabled(shown);
+    if (!shown || !body.play) {
+      if (body && body.root === entry.playing) body.stop?.(entry.clip);
+      entry.playing = undefined;
+    }
+    if (!shown) return;
     entry.node.position.copyFrom(body.root.position);
     // Follow a body that floats at an angle in space.
     if (body.root.rotationQuaternion) {
@@ -169,11 +177,9 @@ export function createMedkitFx(
       : Math.sin(((t - entry.at) / 500) * Math.PI);
     entry.mark.scaling.setAll(1 + 0.12 * wave);
     entry.ring.scaling.setAll(1 + 0.05 * wave);
-    if (!entry.played) {
-      entry.played = true;
-      // A body that came into view late joins for the time that is left.
-      const left = entry.lastsS - (t - entry.at) / 1000;
-      if (left > 0.2) body.play?.(entry.clip, left);
+    if (body.play && entry.playing !== body.root) {
+      entry.playing = body.root;
+      body.play(entry.clip, entry.lastsS - elapsedS, elapsedS);
     }
   };
   const observer = scene.onBeforeRenderObservable.add(() => {
@@ -186,13 +192,15 @@ export function createMedkitFx(
         if (current.get(id)?.startedMicros !== entry.started) drop(id, entry);
       for (const use of uses) {
         if (live.has(use.characterId)) continue;
+        const at = Math.min(now(), use.startedAt ?? Infinity);
+        const lastsS = Number(use.finishMicros - use.startedMicros) / 1e6;
+        if (now() >= at + lastsS * 1000) continue;
         const entry: Live = {
           ...marker(),
           started: use.startedMicros,
-          at: now(),
-          lastsS: Number(use.finishMicros - use.startedMicros) / 1e6,
+          at,
+          lastsS,
           clip: CLIPS[use.definitionId ?? "medkit"] ?? CLIPS.medkit,
-          played: false,
         };
         live.set(use.characterId, entry);
         place(use.characterId, entry);
