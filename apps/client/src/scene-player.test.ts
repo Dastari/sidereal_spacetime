@@ -71,7 +71,7 @@ describe("createScenePlayer", () => {
     player.tick();
     player.skip();
     expect(setMusic.mock.calls).toEqual([
-      ["06-theme-finale-v02b"],
+      ["finale-foundry-29"],
       [undefined],
     ]);
     player.dispose();

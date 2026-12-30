@@ -53,7 +53,7 @@ elif '--new' in sys.argv:
     name = sys.argv[sys.argv.index('--new') + 1]
     supplements = [s for s in doc['supplements'] if s['path'] != f'assets/ci/{name}-lfs.tar.xz']
     pinned = {obj['sha256'] for pack in [doc, *supplements] for obj in pack['objects']}
-    scores = [json.loads((public / row['score']).read_text()) for row in index if row['format'] == 'tracker']
+    scores = [json.loads((public / row['score']).read_text()) for row in index if row['format'] == 'tracker' and 'bank' not in row]
     streamed = {clip['file'] for score in scores for clip in
                 [*(c for layer in score['recording'] for c in layer['clips']), *score.get('stingers', {}).values()]}
     archives = [(name, [public / f for f in sorted(streamed) if Path(f).stem not in pinned])]

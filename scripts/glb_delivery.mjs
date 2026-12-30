@@ -59,6 +59,7 @@ const TYPES = {
   ".woff2": "font/woff2",
   ".ttf": "font/ttf",
   ".opus": "audio/ogg",
+  ".bank": "application/octet-stream",
   ".mp3": "audio/mpeg",
   ".txt": "text/plain",
   ".webmanifest": "application/manifest+json",
