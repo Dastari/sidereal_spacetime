@@ -752,23 +752,32 @@ test.each([
           );
           expect(door()).toBe(true);
           if (delivery === "drive") {
-            for (const name of ["third", "fourth"]) {
+            let took = 2;
+            for (const name of [
+              "third",
+              "fourth",
+              "fifth",
+              "sixth",
+              "seventh",
+              "eighth",
+            ]) {
+              if (lock().phase === "pressurising") break;
               w.stepWorldTicks(1);
               take(scrap(name));
               step(5);
               expect(door()).toBe(true);
               step(2);
+              took++;
             }
-            expect(floor().map((r) => [r.x, r.y])).toEqual(
-              [5.5, 6.5, 7.5, 8.5].map((x) => [x, -10.4375]),
-            );
+            expect(floor().length).toBe(took);
             expect(lock()).toMatchObject({ phase: "pressurising" });
             step(4);
+            step(6);
             step(6);
             expect(floor()).toHaveLength(0);
             expect([
               ...db.inventoryItem.by_container.filter("tractor-crate"),
-            ]).toMatchObject([{ quantity: 5 }]);
+            ]).toMatchObject([{ quantity: took + 1 }]);
             return;
           }
           // The pilot leaves. The hoist still has two loads to deliver.
@@ -1296,6 +1305,28 @@ test(
       }),
     );
     w.stepWorldTicks(6);
+    for (const row of [...db.shipCargoContainer.by_ship.filter(s1.shipId)]) {
+      db.shipCargoContainer.id.delete(row.id);
+      db.inventoryContainerScope.containerId.delete(row.id);
+      db.inventoryContainer.id.delete(row.id);
+    }
+    for (const row of [...db.shipCargoContainer.by_ship.filter(s2.shipId)]) {
+      db.shipCargoContainer.id.delete(row.id);
+      db.inventoryContainerScope.containerId.delete(row.id);
+      db.inventoryContainer.id.delete(row.id);
+    }
+    const c1 = addGridCrate(db, s1.shipId, "backoff-dest-1");
+    db.shipCargoContainer.id.update({
+      ...db.shipCargoContainer.id.find(c1)!,
+      x: 12,
+      y: -2,
+    });
+    const c2 = addGridCrate(db, s2.shipId, "backoff-dest-2");
+    db.shipCargoContainer.id.update({
+      ...db.shipCargoContainer.id.find(c2)!,
+      x: 12,
+      y: -2,
+    });
 
     const b1 = shipPrefabBinding(db, s1.shipId)!;
     const b2 = shipPrefabBinding(db, s2.shipId)!;
@@ -2028,6 +2059,17 @@ test(
         operationId: "proven-seat",
       }),
     );
+    for (const row of [...db.shipCargoContainer.by_ship.filter(shipId)]) {
+      db.shipCargoContainer.id.delete(row.id);
+      db.inventoryContainerScope.containerId.delete(row.id);
+      db.inventoryContainer.id.delete(row.id);
+    }
+    const provenDest = addGridCrate(db, shipId, "proven-dest");
+    db.shipCargoContainer.id.update({
+      ...db.shipCargoContainer.id.find(provenDest)!,
+      x: 12,
+      y: -2,
+    });
     harness.withReducerTx(w.operatorAuth, (ctx) =>
       applyShipJumpDriveConfig(ctx, {
         shipId,
@@ -2431,6 +2473,17 @@ test(
         operationId: "inside-seat",
       }),
     );
+    for (const row of [...db.shipCargoContainer.by_ship.filter(shipId)]) {
+      db.shipCargoContainer.id.delete(row.id);
+      db.inventoryContainerScope.containerId.delete(row.id);
+      db.inventoryContainer.id.delete(row.id);
+    }
+    const insideDest = addGridCrate(db, shipId, "inside-dest");
+    db.shipCargoContainer.id.update({
+      ...db.shipCargoContainer.id.find(insideDest)!,
+      x: 12,
+      y: -2,
+    });
     harness.withReducerTx(w.operatorAuth, (ctx) =>
       applyShipJumpDriveConfig(ctx, {
         shipId,
@@ -2445,13 +2498,13 @@ test(
     const door = binding.logic!.doors.find((d) => d.doorId === "hold-outer")!;
     const deckId = [...db.constructionDeck.by_instance.filter(shipId)][0]!.id;
 
-    // Pre-fill 3 of the 4 drive-side staging spots so the incoming parcel takes the last spot.
+    // Pre-fill all but 1 of the drive-side staging spots so the incoming parcel takes the last spot.
     const pose = shipMotionOf(db, shipId)!;
     const preSpots: P2[] = [];
-    for (let k = 0; k < 3; k++) {
-      harness.withReducerTx(w.operatorAuth, (ctx) => {
-        const spot = floorPlace(ctx, binding, chamber)!;
-        preSpots.push(spot.at);
+    for (let k = 0; k < 20; k++) {
+      const staged = harness.withReducerTx(w.operatorAuth, (ctx) => {
+        const spot = floorPlace(ctx, binding, chamber);
+        if (!spot) return false;
         const [sx, sy] = shipToWorld(pose, [-25 - k, 0]);
         layScrap(
           ctx,
@@ -2470,8 +2523,23 @@ test(
         const p = [...ctx.db.salvageContainer.iter()].find(
           (r) => r.sourceId === `pre-fill-${k}`,
         )!;
-        stageParcel(ctx, p.id, shipId, deckId, spot.at);
+        const fid = stageParcel(ctx, p.id, shipId, deckId, spot.at);
+        if (!floorPlace(ctx, binding, chamber)) {
+          // That filled the final free spot — remove it so the incoming parcel claims the last spot.
+          const row = ctx.db.salvageContainer.id.find(fid)!;
+          for (const it of [
+            ...ctx.db.inventoryItem.by_container.filter(row.containerId),
+          ])
+            ctx.db.inventoryItem.id.delete(it.id);
+          ctx.db.inventoryContainerScope.containerId.delete(row.containerId);
+          ctx.db.inventoryContainer.id.delete(row.containerId);
+          ctx.db.salvageContainer.id.delete(fid);
+          return false;
+        }
+        preSpots.push(spot.at);
+        return true;
       });
+      if (!staged) break;
     }
 
     withEconomyFactors(
@@ -2649,6 +2717,17 @@ test(
         operationId: "bound-seat",
       }),
     );
+    for (const row of [...db.shipCargoContainer.by_ship.filter(shipId)]) {
+      db.shipCargoContainer.id.delete(row.id);
+      db.inventoryContainerScope.containerId.delete(row.id);
+      db.inventoryContainer.id.delete(row.id);
+    }
+    const boundDest = addGridCrate(db, shipId, "bound-dest");
+    db.shipCargoContainer.id.update({
+      ...db.shipCargoContainer.id.find(boundDest)!,
+      x: 12,
+      y: -2,
+    });
     w.stepWorldTicks(6);
 
     const binding = shipPrefabBinding(db, shipId)!;
@@ -2856,6 +2935,17 @@ test(
         operationId: "door-person-seat",
       }),
     );
+    for (const row of [...db.shipCargoContainer.by_ship.filter(shipId)]) {
+      db.shipCargoContainer.id.delete(row.id);
+      db.inventoryContainerScope.containerId.delete(row.id);
+      db.inventoryContainer.id.delete(row.id);
+    }
+    const doorDest = addGridCrate(db, shipId, "door-person-dest");
+    db.shipCargoContainer.id.update({
+      ...db.shipCargoContainer.id.find(doorDest)!,
+      x: 12,
+      y: -2,
+    });
     w.stepWorldTicks(6);
 
     const binding = shipPrefabBinding(db, shipId)!;

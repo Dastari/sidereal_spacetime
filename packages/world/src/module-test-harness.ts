@@ -9,6 +9,7 @@ import type { InferSchema } from "spacetimedb/server";
 import * as worldModule from "./index";
 import world from "./index";
 import { forgetAccess, watchedContext } from "./access-marks";
+import { forgetFixedCrateMigration } from "./migrate-fixed-crates";
 import { readEconomy } from "./developer-economy";
 import { forgetShipPrefabs } from "./ship-logic";
 import * as shipPower from "./ship-power";
@@ -152,6 +153,7 @@ export function createWorldTestContext(opts?: {
   // Every world here gives its ships the same ids.
   forgetShipPrefabs();
   forgetAccess();
+  forgetFixedCrateMigration();
   const clock = new TestClock(
     new Timestamp(opts?.startMicros ?? DEFAULT_TEST_START_MICROS),
   );

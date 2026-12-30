@@ -13,6 +13,7 @@
  * - If no spot is currently free (e.g. hold jammed or people standing everywhere), leaves the
  *   fixed crate untouched and retries later. Never deletes player items or containers.
  */
+import { sha256 } from "@noble/hashes/sha2.js";
 import type { Identity } from "spacetimedb";
 import {
   SenderError,
@@ -95,6 +96,23 @@ const deferredShips = new Map<string, { stamp: string; untilMicros: bigint }>();
 export function forgetMigratedCrateShips(): void {
   settledShips.clear();
   deferredShips.clear();
+}
+
+function deterministicMigratedCrateId(
+  shipId: string,
+  socketKey: string,
+): string {
+  const bytes = sha256(
+    new TextEncoder().encode(
+      `sidereal:migrated-crate:v1:${shipId}:${socketKey}`,
+    ),
+  );
+  bytes[6] = (bytes[6]! & 0x0f) | 0x50;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = Array.from(bytes.slice(0, 16), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
 
 export function isFixedCrateSocket(
@@ -604,7 +622,7 @@ export function migrateFixedCratesOnShip(
       }
       convertedIds.push(containerId);
     } else {
-      const containerId = ctx.newUuidV4().toString();
+      const containerId = deterministicMigratedCrateId(shipId, socket.key);
       if (
         db.shipCargoContainer.id.find(containerId) ||
         db.inventoryContainer.id.find(containerId)
@@ -749,6 +767,12 @@ export function migrateFixedCratesOfOwner(ctx: Context, owner: Identity): void {
   for (const { shipId } of [...ctx.db.gameShipAccess.by_owner.filter(owner)]) {
     migrateFixedCratesOnShip(ctx, shipId);
   }
+}
+
+/** Test helper: reset in-memory migration caches between isolated test worlds. */
+export function forgetFixedCrateMigration(): void {
+  settledShips.clear();
+  deferredShips.clear();
 }
 
 /**

@@ -2,6 +2,7 @@ import { rebindSurfaces } from "./surface-damage";
 import { fitFirstCrate } from "./first-cargo";
 import {
   isFixedCrateSocket,
+  isMigratedCrateTombstonesOnly,
   promotedCrateName,
   SMALL_CRATE_CLASS,
 } from "./migrate-fixed-crates";
@@ -1736,10 +1737,14 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
     return;
   }
   if (plan.refusals.length) fail(plan.refusals.join("; "));
-  if (
-    (!fleet && plan.summary.furnishingState.present) ||
-    args.fromDryRunOperationId
-  ) {
+  const hasUserFurnishings =
+    plan.furnishingAfter !== "null" &&
+    !isMigratedCrateTombstonesOnly(
+      plan.targetPrefab,
+      prefabComponentCatalogFor(plan.target.catalogRevision),
+      plan.furnishings.overrides,
+    );
+  if ((!fleet && hasUserFurnishings) || args.fromDryRunOperationId) {
     const prior =
       args.fromDryRunOperationId &&
       ctx.db.shipOperatorOperation.operationId.find(args.fromDryRunOperationId);

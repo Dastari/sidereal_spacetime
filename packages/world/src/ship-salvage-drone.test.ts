@@ -196,6 +196,13 @@ describe("ship salvage drones (#1034)", () => {
 
       // Step world once so power is fresh, then seat Alice at the helm.
       worldCtx.stepWorldTicks(2);
+      for (const row of [
+        ...harness.db.shipCargoContainer.by_ship.filter(shipId),
+      ]) {
+        harness.db.shipCargoContainer.id.delete(row.id);
+        harness.db.inventoryContainerScope.containerId.delete(row.id);
+        harness.db.inventoryContainer.id.delete(row.id);
+      }
       const pose = () => harness.db.shipWorldMotion.shipId.find(shipId)!;
       const spawnPile = (dx: number, dy: number, units = 30) => {
         const at = pose();
@@ -313,6 +320,13 @@ describe("ship salvage drones (#1034)", () => {
         expect(harness.db.salvageContainer.id.find(pileNoBay)).toBeTruthy();
       }
       worldCtx.stepWorldTicks(2);
+      for (const row of [
+        ...harness.db.shipCargoContainer.by_ship.filter(shipId),
+      ]) {
+        harness.db.shipCargoContainer.id.delete(row.id);
+        harness.db.inventoryContainerScope.containerId.delete(row.id);
+        harness.db.inventoryContainer.id.delete(row.id);
+      }
       if (staged)
         withEconomyFactors(
           { "setting:salvage-route:enabled": { price: 2 } },
