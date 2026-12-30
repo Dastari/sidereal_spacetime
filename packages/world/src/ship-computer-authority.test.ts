@@ -9,6 +9,7 @@
  */
 import { expect, test } from "vitest";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { compileConstruction } from "@sidereal/sim/construction-transactions";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { prefabPilotPose } from "@sidereal/sim/construction-pilot";
 import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
@@ -396,10 +397,12 @@ test("redundant cores keep ship online with zero flicker when one core fails, an
         docWithTwoCores,
         defaultPrefabComponentCatalog(),
       );
+      const snapshot = compileConstruction(JSON.stringify(built));
       saveInstance(ctx, {
         ...inst,
         revision: inst.revision + 1n,
-        documentJson: JSON.stringify(built),
+        blueprintSha256: snapshot.sha256,
+        documentJson: snapshot.canonical,
       });
       const flight = ctx.db.constructionFlightBinding?.shipId.find(h.shipId);
       if (flight?.lifecycle === "active")
@@ -483,10 +486,12 @@ test("missing computer core solves corePowered false even with running reactor",
       docWithoutCore,
       defaultPrefabComponentCatalog(),
     );
+    const snapshot = compileConstruction(JSON.stringify(built));
     saveInstance(ctx, {
       ...inst,
       revision: inst.revision + 1n,
-      documentJson: JSON.stringify(built),
+      blueprintSha256: snapshot.sha256,
+      documentJson: snapshot.canonical,
     });
     const flight = ctx.db.constructionFlightBinding?.shipId.find(h.shipId);
     if (flight?.lifecycle === "active")
@@ -503,6 +508,7 @@ test("missing computer core solves corePowered false even with running reactor",
     h.w.harness.viewContext(h.owner.auth) as any,
     h.shipId,
   );
+  expect(power?.generationW).toBeGreaterThan(0);
   expect(power?.corePowered).toBe(false);
   expect(
     shipComputerOnline(h.w.harness.viewContext(h.owner.auth) as any, h.shipId),
