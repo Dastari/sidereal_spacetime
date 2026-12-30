@@ -543,3 +543,20 @@ test("switching demands on one layout exactly matches fresh solves and leaves ea
     sequence.map((ask) => allocateThrust([...list], mass, ask)),
   );
 });
+
+test("strafe rotates with the hull and commands no yaw or extra diagonal speed", () => {
+  const move = (heading: number, strafe: number, throttle = 0) =>
+    pilotDesiredMotion(
+      { x: 0, y: 0, vx: 0, vy: 0, heading, omega: 0 },
+      { throttle, turn: 0, strafe },
+      30,
+      12,
+      1,
+    );
+  expect(move(0, -1)).toMatchObject({ vx: -12, angularVelocity: 0 });
+  expect(move(Math.PI / 2, 1).vy).toBeCloseTo(12);
+  expect(move(Math.PI / 2, 1).vx).toBeCloseTo(0);
+  const diagonal = move(0, 1, 1);
+  expect(Math.hypot(diagonal.vx, diagonal.vy)).toBeLessThanOrEqual(30);
+  expect(() => move(0, NaN)).toThrow();
+});

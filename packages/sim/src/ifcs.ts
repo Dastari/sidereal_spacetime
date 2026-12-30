@@ -707,12 +707,13 @@ export function integrateWrench(
   };
 }
 
-/** Pilot axes are intents: a yaw-rate setpoint (where the nose should point) and a speed
+export type HelmIntent = Intent & { strafe?: number };
+/** Pilot axes request a yaw rate, lateral speed and speed
  * along the current heading (how fast to go). Released keys request rest, so opposing
  * engines brake residual motion. The IFCS realises both through allocated thrust only. */
 export function pilotDesiredMotion(
   state: Motion,
-  intent: Intent,
+  intent: HelmIntent,
   maxForwardSpeed: number,
   maxReverseSpeed: number,
   maxAngularSpeed: number,
@@ -722,6 +723,7 @@ export function pilotDesiredMotion(
   finite([
     intent.throttle,
     intent.turn,
+    intent.strafe ?? 0,
     maxForwardSpeed,
     maxReverseSpeed,
     maxAngularSpeed,
@@ -729,15 +731,21 @@ export function pilotDesiredMotion(
   if (Math.min(maxForwardSpeed, maxReverseSpeed, maxAngularSpeed) < 0)
     throw new Error("Invalid pilot flight envelope");
   const throttle = clamp(intent.throttle, -1, 1);
-  const speed = throttle * (throttle >= 0 ? maxForwardSpeed : maxReverseSpeed);
+  // Starboard is local +X. Use the manoeuvring speed limit astern and
+  // sideways, and keep diagonal input inside the same speed envelope.
+  const side = clamp(intent.strafe ?? 0, -1, 1);
+  const scale = side ? Math.max(1, Math.hypot(throttle, side)) : 1;
+  const across = (side * maxReverseSpeed) / scale;
+  const speed =
+    (throttle * (throttle >= 0 ? maxForwardSpeed : maxReverseSpeed)) / scale;
   const angularVelocity = clamp(
     clamp(intent.turn, -1, 1) * maxAngularSpeed,
     -turnRate,
     turnRate,
   );
   return {
-    vx: -Math.sin(state.heading) * speed,
-    vy: Math.cos(state.heading) * speed,
+    vx: -Math.sin(state.heading) * speed + Math.cos(state.heading) * across,
+    vy: Math.cos(state.heading) * speed + Math.sin(state.heading) * across,
     angularVelocity,
   };
 }

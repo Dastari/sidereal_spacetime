@@ -9641,7 +9641,7 @@ export default function App({
             acceptedAt = performance.now();
             errorNote.worked("move");
             view.current?.walkAnswered(
-              intent.dx !== 0 || intent.dy !== 0,
+              !seated && (intent.dx !== 0 || intent.dy !== 0),
               order === walkOrder.current,
             );
           });
@@ -9722,7 +9722,7 @@ export default function App({
         isEditableTarget(document.activeElement) ||
         (seated ? gui.current?.blocked() : gui.current?.movementBlocked()) ===
           true;
-      const { blocked, intent } = flightInput(
+      const { blocked, intent, strafe } = flightInput(
         keys,
         seated,
         interior,
@@ -9730,6 +9730,7 @@ export default function App({
         windowOpen,
         loadingRef.current || !gui.current,
         playerControls.move,
+        playerControls.strafing,
       );
       const evaPhase = live.current.evaPhase;
       if (evaPhase) {
@@ -9777,13 +9778,17 @@ export default function App({
         return;
       }
       // A hand on the controls takes over from the autopilot.
-      if (seated && autopilot.active && (intent.throttle || intent.turn))
+      if (
+        seated &&
+        autopilot.active &&
+        (intent.throttle || intent.turn || strafe)
+      )
         orderAutopilot();
       const field = live.current.transit;
       if (seated && (field || fieldRequest.current === "enter")) {
         // Losing power, the seat or the lease is the server's decision. Only a
         // deliberate control ends the run from here.
-        if (intent.throttle) stopField();
+        if (intent.throttle || strafe) stopField();
         const burn = fieldRequest.current !== "exit";
         // Let go: what the ship is to do as soon as the field is gone.
         const after =
@@ -9835,8 +9840,8 @@ export default function App({
         {
           throttle,
           turn: intent.turn,
-          dx: walk.dx,
-          dy: walk.dy,
+          dx: seated ? strafe : walk.dx,
+          dy: seated ? 0 : walk.dy,
           sprint: seated ? cruise.active : intent.sprint,
         },
         seated,
@@ -10227,7 +10232,10 @@ export default function App({
       send();
     };
     characters?.onUpdate(crossed);
-    const unlisten = playerControls.subscribe({ press: act });
+    const unlisten = playerControls.subscribe({
+      press: act,
+      steeringChanged: send,
+    });
     window.addEventListener("focus", focus);
     window.addEventListener("blur", blur);
     document.addEventListener("visibilitychange", visibility);

@@ -2051,6 +2051,7 @@ export const setSupercruise = db.reducer(
             sequence,
             throttle: online && cruises ? 1 : 0,
             turn: 0,
+            dx: 0,
             sprint: online && cruises,
             updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
           });
@@ -2242,6 +2243,8 @@ export const setAfterburner = db.reducer(
       combatDamage.isDead(ctx, actor.id)
     )
       throw new SenderError("Occupy the helm first");
+    if (!canRecordConstructionPilot(ctx, actor.id))
+      throw new SenderError(pilotRefusal(ctx, actor.id, NO_FIELD));
     const row = {
       mode: "",
       heat: 0,
@@ -2351,6 +2354,12 @@ export const setIntent = db.reducer(
     const boundFlight = !!ctx.db.constructionFlightBinding.shipId.find(
       actor.shipId,
     );
+    // At the occupied helm dx is hull-relative strafe. Walking and EVA own
+    // both axes everywhere else. A lateral command never doubles as yaw.
+    const strafe = !jetpack && seat?.occupantId === actor.id && args.dx !== 0;
+    if (strafe && (args.dy || args.turn))
+      throw new SenderError("Invalid helm axes");
+    const steering = args.throttle !== 0 || args.turn !== 0 || strafe;
     const controlled =
       !!(args.throttle || args.turn || args.dx || args.dy) &&
       !evaBody &&
@@ -2359,7 +2368,7 @@ export const setIntent = db.reducer(
       (boundFlight
         ? canRecordConstructionPilot(ctx, actor.id)
         : flightComputerOnline(ctx, actor.shipId));
-    if ((args.throttle !== 0 || args.turn !== 0) && !controlled && !jetpack) {
+    if (steering && !controlled && !jetpack) {
       const reason =
         !evaBody &&
         seat?.operational &&
@@ -2383,7 +2392,7 @@ export const setIntent = db.reducer(
       !inputControl.canRecordInput(ctx, actor.id, args.sequence)
     )
       return;
-    if (controlled && (args.throttle !== 0 || args.turn !== 0))
+    if (controlled && steering)
       endShipAutopilot(ctx.db, actor.shipId, "Manual control");
     progression.noteActivity(ctx, actor.id, command, args);
     ctx.db.input.characterId.update({
@@ -2395,7 +2404,7 @@ export const setIntent = db.reducer(
         args.sprint &&
         !evaBody &&
         (controlled
-          ? args.throttle > 0 && args.dx === 0 && args.dy === 0
+          ? args.throttle > 0 && args.dy === 0
           : args.dx !== 0 || args.dy !== 0),
       ...paid,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
@@ -3027,6 +3036,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     if (ctx.db.ship.count() !== shipCountBeforeEconomy) {
       shipExistsCache.clear();
       stationCache.clear();
+      for (const row of ctx.db.station.iter())
+        stationCache.set(row.shipId, row);
     }
     // Each star system's contact island advances once for all admitted ships/bodies,
     // never inside the legacy per-owner loop below. The first one keeps the statistics.
@@ -3219,6 +3230,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
                   ...prior,
                   throttle: 0,
                   turn: 0,
+                  dx: 0,
                   sprint: false,
                 });
             }

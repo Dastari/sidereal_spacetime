@@ -1055,13 +1055,14 @@ export function stepSharedWorld(
     if (piloted && !steered && !inField) hooks.flownByHand?.(ship, definition);
     const enabled = piloted || !!steered;
     const command = steered ?? (enabled && age < 300000n ? input! : undefined);
+    const strafe = piloted && !steered && !inField && command ? input!.dx : 0;
     if (definition.status === "ready") {
       const dark = !inField && !!hooks.runningDark?.(ship.shipId);
       const ordinary: SystemFlightControl = {
         bodyId: ship.shipId,
         enabled,
         intent: command
-          ? { throttle: command.throttle, turn: command.turn }
+          ? { throttle: command.throttle, turn: command.turn, strafe }
           : { throttle: 0, turn: 0 },
         ...(steered?.desired && { desired: steered.desired }),
         mass: definition.mass,
@@ -1135,7 +1136,7 @@ export function stepSharedWorld(
         piloted &&
         !steered &&
         command &&
-        (command.throttle || command.turn)
+        (command.throttle || command.turn || strafe)
       ) {
         wakeShipFlight(ctx.db, ship.shipId);
         flightSafetyRecheck.delete(ship.shipId);
@@ -1145,6 +1146,7 @@ export function stepSharedWorld(
         !steered &&
         command?.throttle === 0 &&
         command.turn === 0 &&
+        !strafe &&
         candidate.speed === 0 &&
         ship.omega === 0;
       if (

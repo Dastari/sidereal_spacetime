@@ -232,14 +232,20 @@ export function zeroShipPilotInputs(
 }
 /** What people aboard still held down does nothing. */
 export function releaseSticks(ctx: Context, shipId: string) {
+  const pilot = ctx.db.station?.shipId.find(shipId)?.occupantId;
   const now = ctx.timestamp.microsSinceUnixEpoch;
   for (const actor of ctx.db.character.iter()) {
     if (actor.shipId !== shipId) continue;
     const input = ctx.db.input.characterId.find(actor.id);
     if (!input) continue;
-    if (input.throttle !== 0 || input.turn !== 0) {
+    if (
+      input.throttle !== 0 ||
+      input.turn !== 0 ||
+      (pilot === actor.id && (input.dx || input.sprint))
+    ) {
       ctx.db.input.characterId.update({
         ...input,
+        ...(pilot === actor.id && { dx: 0, sprint: false }),
         throttle: 0,
         turn: 0,
         updatedMicros: now,

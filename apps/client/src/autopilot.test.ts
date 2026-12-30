@@ -208,3 +208,23 @@ it("suppresses walking during scene restore and resumes without keyboard repeat"
   flightInput(keys, true, false, false, false, true);
   expect(keys.size).toBe(0);
 });
+
+it("Alt changes helm directions only, and a blocking window releases them", () => {
+  const keys = new Set(["left", "forward"]);
+  const read = (seated: boolean, alt: boolean, blocked = false) =>
+    flightInput(keys, seated, true, false, blocked, false, undefined, alt);
+  expect(read(true, false)).toMatchObject({ intent: { turn: 1 }, strafe: 0 });
+  expect(read(true, true)).toMatchObject({
+    intent: { throttle: 1, turn: 0 },
+    strafe: -1,
+  });
+  expect(read(false, true)).toMatchObject({
+    intent: { horizontal: -1 },
+    strafe: 0,
+  });
+  expect(read(true, true, true)).toMatchObject({
+    intent: { turn: 0 },
+    strafe: 0,
+  });
+  expect(keys.size).toBe(0);
+});
