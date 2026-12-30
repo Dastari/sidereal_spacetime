@@ -1229,7 +1229,16 @@ it("hears berth allocation, station capture and release only on the listener's o
   ) =>
     tick(ship, {
       cruise: false,
-      berth: { shipId, stationId: "s", berthId, phase, collar },
+      berth: {
+        shipId,
+        stationId: "s",
+        berthId,
+        phase,
+        kind: collar ? "collar" : "cargo",
+        phaseMicros: 1n,
+        elapsed: 0,
+        collarOut: false,
+      },
     });
   phase("docked");
   phase("hold");
@@ -1237,15 +1246,15 @@ it("hears berth allocation, station capture and release only on the listener's o
   phase("assigned");
   phase("clamping");
   phase("docked");
+  expect(tick.dockingNotice()).toBeUndefined();
   phase("docked");
   phase("releasing");
   phase("departing");
   expect(play.mock.calls.map(([key]) => key)).toEqual([
     "console",
     "dock-clamp",
-    "confirm",
+    "collar-out",
     "dock-release",
-    "berth-push",
   ]);
   play.mockClear();
   phase("clamping", "2");
@@ -1254,6 +1263,61 @@ it("hears berth allocation, station capture and release only on the listener's o
   phase("releasing", "4", false);
   phase("departing", "4", false);
   expect(play).not.toHaveBeenCalled();
+});
+
+it("only confirms a connected bridge for the same listener still aboard", () => {
+  const play = vi.fn(),
+    tick = createWorldSound({ ...createGameAudio(), play });
+  const ship = { ...deck, selfCharacterId: "me", mountShipId: "mine" };
+  const frame = (
+    phase: string,
+    collarOut = false,
+    listener: Partial<SceneState> = {},
+    entered = true,
+  ) =>
+    tick(
+      { ...ship, ...listener },
+      {
+        cruise: false,
+        entered,
+        berth: {
+          shipId: "mine",
+          stationId: "s",
+          berthId: "N2",
+          phase,
+          kind: "gate",
+          phaseMicros: 42n,
+          elapsed: collarOut ? 2.5 : 0,
+          collarOut,
+        },
+      },
+    );
+  for (const change of [
+    { mountShipId: "other" },
+    { selfCharacterId: "other" },
+    { dead: true },
+  ]) {
+    frame("clamping");
+    frame("docked", false, change);
+    frame("docked", true);
+    expect(tick.dockingNotice()).toBeUndefined();
+  }
+  frame("clamping");
+  frame("docked", false, {}, false);
+  frame("docked", true);
+  expect(tick.dockingNotice()).toBeUndefined();
+  expect(play).not.toHaveBeenCalled();
+  frame("clamping");
+  frame("docked");
+  expect(tick.dockingNotice()).toBeUndefined();
+  frame("docked", true);
+  frame("docked", true);
+  expect(tick.dockingNotice()).toBe("mine:42");
+  expect(play.mock.calls.map(([key]) => key)).toEqual([
+    "collar-out",
+    "clamps",
+    "collar-seal",
+  ]);
 });
 
 it("limits field motion to the living listener's own ship", () => {

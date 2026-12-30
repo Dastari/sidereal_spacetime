@@ -562,6 +562,7 @@ export type GameUIState = {
   /** The ship flies itself: goal and time left, for everybody aboard. */
   autopilot?: string;
   contextNotice?: ContextNotice;
+  dockingNotice?: string;
   /** Damage of the ship around the player, worst first, and the repair going on. */
   shipTrouble?: ShipTroubleState;
   accountKind?: "oidc" | "development";
@@ -3037,6 +3038,7 @@ export function createGameUI(
             : undefined,
       },
       quest: currentActions.questNotice?.(),
+      docking: connected ? state.dockingNotice : undefined,
       gain,
       skill: state.skillNote,
       // A phone has its own button for it, and beside the berth panel it says nothing new.

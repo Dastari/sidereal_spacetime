@@ -43,6 +43,7 @@ export interface MessageSources {
   /** What a skill that runs does now, or what somebody else's does for the player. */
   readonly skill?: string;
   readonly quest?: Passing;
+  readonly docking?: string;
   readonly gain?: Passing;
   /** A place that is near and not selected. */
   readonly near?: TargetHint;
@@ -164,6 +165,11 @@ export function gameMessages(s: MessageSources): Message[] {
       ...(said.failed && { icon: "close", tone: "danger" }),
       ...{ title: said.title, text: said.detail || undefined },
       ...{ event: true, seconds: NEWS_S },
+    });
+  if (s.docking)
+    out.push({
+      ...{ id: "docking:" + s.docking, icon: "check", tone: "good" },
+      ...{ title: "Docking complete", event: true, seconds: NEWS_S },
     });
   passing("quest", "check", "good", s.quest);
   passing("gain", "star", "warning", s.gain);

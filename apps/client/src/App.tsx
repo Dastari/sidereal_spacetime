@@ -45,7 +45,6 @@ import { chartView } from "./chart-view";
 import { targetWindowChoice } from "./target-window-choice";
 import { openOwnStationService, ownStationHere } from "./own-station-service";
 import { letGoMark } from "./let-go";
-import { planOf } from "./station-plan";
 import { courseTo, goalPlaces, placeAt, placesOf } from "./places";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
@@ -93,7 +92,6 @@ import {
   rackContainerId,
   stationRacks,
 } from "@sidereal/sim/station-racks";
-import { berthOpensToSpace } from "@sidereal/content/station-plan";
 import { berthHoldsShip } from "@sidereal/sim/station-docking";
 import {
   hasStationPlan,
@@ -9183,13 +9181,18 @@ export default function App({
         !stationHere && !evaBody ? uiState.shipHud?.shields : undefined;
       const capacity = sectors?.reduce((sum, b) => sum + b.capacityHp, 0);
       const claim =
-        ready && c && ship && !stationHere && !evaBody
+        ready &&
+        c &&
+        actor?.connected &&
+        ship &&
+        actor.shipId === ship.id &&
+        !stationHere &&
+        !evaBody
           ? c.db.ownStationBerth.shipId.find(ship.id)
           : undefined;
-      const host =
-        claim && c?.db.visibleStations.stationId.find(claim.stationId);
-      const berth =
-        host && planOf(host)?.berths.find((b) => b.id === claim?.berthId);
+      const elapsed = claim
+        ? serverSeconds([claim.phaseMicros]) - Number(claim.phaseMicros) / 1e6
+        : 0;
       const rounds =
         combat && combat.shotCost > 0
           ? Math.floor(combat.energy / combat.shotCost)
@@ -9299,25 +9302,23 @@ export default function App({
             : undefined,
         crouched: !!stances.get(actor?.id ?? "")?.crouched,
         tractor: ready && c ? ownTractorLink(c.db)?.targetId : undefined,
-        berth:
-          claim && claim.shipId === actor?.shipId
-            ? {
-                shipId: claim.shipId,
-                stationId: claim.stationId,
-                berthId: claim.berthId,
-                phase: claim.phase,
-                collar: !!berth && !berthOpensToSpace(berth.kind),
-                pad:
-                  berth?.kind === "pad"
-                    ? {
-                        elapsed:
-                          serverSeconds([claim.phaseMicros]) -
-                          Number(claim.phaseMicros) / 1e6,
-                        approach: claim.moveSeconds,
-                      }
-                    : undefined,
-              }
-            : undefined,
+        berth: claim
+          ? {
+              shipId: claim.shipId,
+              stationId: claim.stationId,
+              berthId: claim.berthId,
+              phase: claim.phase,
+              kind: claim.kind,
+              phaseMicros: claim.phaseMicros,
+              collarOut: claim.collarOut,
+              elapsed,
+              hatch: berthWay?.exit,
+              pad:
+                claim.kind === "pad"
+                  ? { elapsed, approach: claim.moveSeconds }
+                  : undefined,
+            }
+          : undefined,
         weaponDefinitionId: combat?.weaponDefinitionId,
         cabin:
           !stationHere && constructionInstance && constructionVisit
@@ -9349,6 +9350,8 @@ export default function App({
         powered: shipPower?.corePowered,
       };
       worldSound(sceneState.current, soundOptions);
+      // A stationary helm may have no other visual change to trigger a paint.
+      uiState.dockingNotice = worldSound.dockingNotice();
       const guiStart = gap ? performance.now() : 0;
       gap?.({ gapSoundMs: guiStart - soundStart });
       gui.current?.update(uiState);
