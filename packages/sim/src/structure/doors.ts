@@ -250,13 +250,13 @@ function singleLeaf(
     board = (
       part: string,
       slot: StructureSlot,
-      /** From the edge that leads, or from the left of a leaf that lifts. */
+      /** From the edge that leads, or that has the handle. */
       [d0, d1]: Range,
       across: Range,
       [z0, z1]: Range,
       look: Look = {},
     ) => {
-      const [u0, u1] = slide < 0 ? [to - d1, to - d0] : [from + d0, from + d1],
+      const [u0, u1] = slide > 0 ? [from + d0, from + d1] : [to - d1, to - d0],
         by = open * w * slide,
         up = lifts ? open * (top - floor) : 0;
       // What has passed the frame is not drawn.
@@ -271,12 +271,14 @@ function singleLeaf(
         { skip: "<", ...look },
       );
     },
-    /** The window, clear of the handle. */
-    pane: Range = lifts
-      ? [w / 2 - 3, w / 2 + 3]
-      : [4.6, Math.min(9.9, w - 1.6)],
+    // Between broad posts: the window has no room beside the handle, only over it.
+    narrow = w < 10,
+    pane: Range = narrow ? [1.8, w - 1.6] : [4.4, Math.min(9.4, w - 1.8)],
     /** A blast door has only a slit. */
-    [z0, z1]: Range = [floor + (seals === "blast" ? 19.5 : 15), wall - 6];
+    [z0, z1]: Range = [
+      floor + (narrow || seals === "blast" ? 19.5 : 15),
+      wall - 6,
+    ];
   board("door.leaf", "primary", [0, w], [0, 0.8], [floor, wall - 1.5], {
     soft: [0.3, 0.3],
     shade: 0.96,
@@ -320,29 +322,15 @@ function singleLeaf(
     [z0 + 0.5, z1 - 0.5],
     { skip: "<|", shade: 3 },
   );
-  // The seal of the edge that leads, and the handle beside it.
-  const m = w / 2,
-    [plate, bar]: [[Range, Range], [Range, Range]] = lifts
-      ? [
-          [
-            [m - 2.6, m + 2.6],
-            [floor + 3.2, floor + 5.6],
-          ],
-          [
-            [m - 1.9, m + 1.9],
-            [floor + 4, floor + 4.8],
-          ],
-        ]
-      : [
-          [
-            [1.3, 3.1],
-            [floor + 12.2, floor + 18.6],
-          ],
-          [
-            [1.8, 2.6],
-            [floor + 13, floor + 17.8],
-          ],
-        ];
+  board(
+    "door.leaf.glint",
+    "glass",
+    [pane[0] + 1.6, pane[0] + 1.9],
+    [0.95, 1],
+    [z0 + 0.5, z1 - 0.5],
+    { skip: "<|", shade: 2 },
+  );
+  // The seal of the edge that leads, and the handle over the grip in its picture.
   board(
     "door.leaf.edge",
     "dark",
@@ -350,10 +338,21 @@ function singleLeaf(
     [0, 1.2],
     lifts ? [floor, floor + 0.7] : [floor, top],
   );
-  board("door.leaf.lock", "dark", plate[0], [0.8, 1.2], plate[1]);
-  board("door.leaf.handle", "metal", bar[0], [1.2, 1.85], bar[1], {
-    shade: 1.3,
-  });
+  board(
+    "door.leaf.lock",
+    "dark",
+    [0.85, 2.9],
+    [0.8, 1.2],
+    [floor + 11.4, floor + 17.8],
+  );
+  board(
+    "door.leaf.handle",
+    "metal",
+    [1.5, 2.3],
+    [1.2, 1.85],
+    [floor + 12.3, floor + 16.9],
+    { shade: 1.3 },
+  );
   if (!seals) return;
   // Stripes under the band: behind this door the air or a fight may be another one.
   const stripes: Range = [floor + 6.3, floor + 8.3],
@@ -362,20 +361,23 @@ function singleLeaf(
   board("door.leaf.warning", "dark", [start, w], [0.8, 0.95], stripes);
   for (let k = 1; k < 9; k += 2)
     board(
-      "door.leaf.warning",
-      "trim",
+      "door.leaf.warning.light",
+      "emit_b",
       [start + k * one, start + (k + 1) * one],
       [0.95, 1.1],
       stripes,
+      { shade: 0.75 },
     );
-  if (seals === "blast")
-    board(
-      "door.leaf.bolt",
-      "metal",
-      [pane[0] - 0.8, pane[1] + 0.8],
-      [0.8, 1.6],
-      [floor + 13.4, floor + 15.6],
-    );
+  // Ribs across a blast door, under its slit.
+  if (seals === "blast" && !narrow)
+    for (const z of [12.6, 15.2])
+      board(
+        "door.leaf.rib",
+        "secondary",
+        [pane[0] - 0.8, pane[1] + 0.8],
+        [0.8, 1.5],
+        [floor + z, floor + z + 1.3],
+      );
 }
 /** A door to the outside. Its leaves are called `gate`, to tell them from those of
  * a room door: they move by their own rules and wear the paint of the hull. */

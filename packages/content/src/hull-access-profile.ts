@@ -82,6 +82,8 @@ export function hullAccessInterior(base: DerivedInterior): DerivedInterior {
       rooms: [m.id === "cargo" ? "cargo" : "utility", "hall"],
       exterior: false,
       clearWidthM: m.innerSpan - 0.125,
+      // Its low wall aft of the door is long enough for the leaf.
+      ...(m.innerSpan <= 1 && { pocket: -1 }),
     });
   }
   return { ...base, floors, doors };

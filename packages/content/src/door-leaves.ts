@@ -93,7 +93,9 @@ function solve({
   // Two doors can look at the same short wall: it holds only one of their leaves.
   const alone = (way: { long: number; door?: string | undefined }) =>
     !way.door || way.long >= 2 * LEAF_POCKET_M;
+  for (const { id, pocket } of single) if (pocket) slides.set(id, pocket);
   for (const { id, ways } of open) {
+    if (slides.has(id)) continue;
     const way = ways.find(alone);
     if (way) slides.set(id, way.slide);
   }
