@@ -10,6 +10,7 @@ import {
   bayPoint,
   hatchOffsets,
   suitBays,
+  stepApron,
   type SuitBay,
 } from "@sidereal/sim/station-airlock";
 import { stationToWorld, worldToStation } from "@sidereal/sim/station-docking";
@@ -198,9 +199,10 @@ export function crossBay(
       if (Math.abs(side) > bay.halfM + 0.001) continue;
       if (admits(ctx, host, bay, body)) {
         if (end.out > 0) return;
-        if (bay.berth.kind === "pad" && bay.apronM >= 1) {
+        if (bay.apron) {
           closeVisor(ctx, body.characterId);
-          return foot(body, host, bay, side, -0.45, "bay");
+          const entry = Math.max(-bay.halfM, Math.min(bay.halfM, side));
+          return foot(body, host, bay, entry, -0.45, "bay");
         }
         if (bay.berth.kind === "cargo") {
           const [x, y] = bayPoint(bay, side, -0.65);
@@ -222,7 +224,7 @@ export function crossBay(
   }
 }
 
-/** Walking on the strip of fixed floor in front of a lift. Never follow
+/** Walking on the fixed floor around a lift. Never follow
  * the plate down, never use the ship's claim, even during a change of traffic. */
 export function walkApron(
   ctx: Context,
@@ -240,14 +242,8 @@ export function walkApron(
       continue;
     const here = worldToStation(host, [body.x, body.y]);
     for (const bay of suitBays(station.plan)) {
-      if (!bay.apronM) continue;
+      if (!bay.apron) continue;
       const start = hatchOffsets(bay.frame, here);
-      if (
-        start.out > 0.001 ||
-        start.out < -bay.apronM ||
-        Math.abs(start.side) > bay.halfM + 0.002
-      )
-        continue;
       const { dx, dy } = input,
         step =
           (WALK_SPEED_MPS * EVA.tickSeconds) / Math.max(1, Math.hypot(dx, dy));
@@ -255,8 +251,9 @@ export function walkApron(
         bay.frame,
         worldToStation(host, [body.x + dx * step, body.y + dy * step]),
       );
-      const side = Math.max(-bay.halfM, Math.min(bay.halfM, next.side));
-      const out = Math.max(-bay.apronM + EVA.bodyRadiusM, next.out);
+      const moved = stepApron(bay, start, next);
+      if (!moved) continue;
+      const { side, out } = moved;
       if (out >= 0) {
         closeVisor(ctx, body.characterId);
         departureReserve(ctx, body.characterId);
