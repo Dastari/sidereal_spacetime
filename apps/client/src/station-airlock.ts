@@ -7,6 +7,7 @@ import {
   cargoExit,
   hatchOffsets,
   suitBays,
+  onApron,
   hatchFromInside,
   hatchFromOutside,
   hatchMouth,
@@ -101,9 +102,9 @@ export function stationAirlockAction(input: {
         for (const bay of suitBays(plan)) {
           const { out, side } = hatchOffsets(bay.frame, point);
           if (
-            out > 0.6 ||
-            out < -bay.apronM ||
-            Math.abs(side) > bay.halfM + 0.01
+            body.phase === "bay"
+              ? !onApron(bay, { side, out })
+              : out > 0.6 || out < 0 || Math.abs(side) > bay.halfM + 0.01
           )
             continue;
           const at = stationToWorld(row, bayPoint(bay, side, 0));

@@ -2512,13 +2512,18 @@ describe("landing on foot at the force curtain", () => {
       suit = () => db.evaSuit.characterId.find(who.id);
     Object.assign(suit(), { mode: "free", helmetSealed: true });
     const visit = () => db.stationVisit.characterId.find(who.id);
-    function walk(direction: number) {
-      for (let i = 0; i < 24; i++) {
+    const at = () =>
+      hatchOffsets(
+        frame,
+        rotate([body().x - HOST.x, body().y - HOST.y], -HOST.heading),
+      );
+    function walk(direction: number, along = 0, ticks = 24) {
+      for (let i = 0; i < ticks; i++) {
         const motion = {
           characterId: who.id,
           updatedMicros: f.now(),
-          dx: dx * direction,
-          dy: dy * direction,
+          dx: dx * direction + dy * along,
+          dy: dy * direction - dx * along,
           turn: 0,
         };
         if (db.input.characterId.find(who.id))
@@ -2527,7 +2532,7 @@ describe("landing on foot at the force curtain", () => {
         f.run(0.05);
       }
     }
-    return { f, who, visit, body, suit, walk, actor };
+    return { f, who, visit, body, suit, walk, actor, at };
   }
   it("stands only on the apron, then walks out after closure with both tanks empty", () => {
     const { f, visit, body, walk, suit } = approach("P1");
@@ -2546,6 +2551,46 @@ describe("landing on foot at the force curtain", () => {
     ).toBeLessThan(1);
     expect(suit().oxygenLitres).toBeGreaterThan(0);
     expect(suit().helmetSealed).toBe(true);
+  });
+  it("walks the rim during a landing, reconnects at the rear and leaves by the other side", () => {
+    const { f, who, visit, body, walk, actor, at } = approach("P1");
+    f.run(0.05);
+    walk(-1);
+    walk(-1, 1, 125);
+    expect(at().side).toBeCloseTo(19.2);
+    expect(at().out).toBeLessThan(-3);
+    const pilot = f.install(2, poseAt("P1", 5));
+    f.ask(pilot, "P1");
+    f.run(3);
+    expect(f.claim(pilot).phase).toBe("sinking");
+    walk(0, -1);
+    expect(at().side).toBeCloseTo(17.3);
+    expect(body().phase).toBe("bay");
+    walk(-1, 0, 220);
+    expect(at().out).toBeCloseTo(-51.2);
+    walk(0, -1, 72);
+    walk(1);
+    expect(at().out).toBeCloseTo(-49.3);
+    const saved = at();
+    actor().connected = false;
+    walk(0, 1);
+    f.run(0.5);
+    actor().connected = true;
+    f.run(0.5);
+    expect(at()).toEqual(saved);
+    expect(body()).toMatchObject({ phase: "bay", exitShipId: who.shipId });
+    expect(f.claim(pilot).phase).toBe("docked");
+    expect(hangarsOf(f.context(who.owner), who.id, STATION)).toHaveLength(0);
+    expect(visit()).toBeFalsy();
+    walk(0, -1, 90);
+    expect(at().side).toBeCloseTo(-19.2);
+    walk(1, 0, 200);
+    expect(at().out).toBeCloseTo(-1.3);
+    expect(body().phase).toBe("bay");
+    walk(1, 0, 6);
+    expect(body()).toMatchObject({ phase: "free", exitShipId: who.shipId });
+    expect(at().out).toBeGreaterThan(0);
+    expect(visit()).toBeFalsy();
   });
   it("turns a cargo arrival into an ordinary public walk and uses the same return ship", () => {
     const { f, who, body, visit, actor } = approach("C1");

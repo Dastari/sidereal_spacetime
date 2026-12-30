@@ -734,6 +734,19 @@ it("takes the roof off a landing bay for its pilot nearby, and for everybody whi
   expect([...openHangars(state({ pose }), walking, "maglocked")]).toEqual([
     "pad-bay-P1",
   ]);
+  for (const at of [
+    { x: 25, y: 15 },
+    { x: 25, y: -21 },
+    { x: 51, y: -3 },
+  ])
+    expect([...openHangars(pad(1), at, "maglocked")]).toEqual(["pad-bay-P1"]);
+  for (const at of [
+    { x: 25, y: -3 },
+    { x: 25, y: 14.2 },
+    { x: 52.3, y: -3 },
+    { x: 41, y: 143 },
+  ])
+    expect([...openHangars(pad(1), at, "maglocked")]).toEqual([]);
   expect([...openHangars(pad(1), walking, "free")]).toEqual([]);
   expect([...openHangars(pad(1), { x: -900, y: 60 })]).toEqual([]);
 });

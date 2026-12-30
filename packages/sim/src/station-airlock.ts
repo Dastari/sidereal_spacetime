@@ -18,9 +18,14 @@ import {
   type BerthFrame,
   type StationPose,
 } from "./station-docking";
-import { stationDockDeck } from "./station-structure";
+import { stationDockDeck, stationRectCorners } from "./station-structure";
 import { padRect } from "./station-pad";
 import { EVA } from "./eva";
+import {
+  canOccupyDeck,
+  sweepDeckCircle,
+  type DeckCollisionFrame,
+} from "./construction-collision";
 
 export const STATION_AIRLOCK = {
   /** Inside, to each side of the middle of the hatch and away from the wall: from here on the hatch
@@ -304,8 +309,10 @@ export interface SuitBay {
   frame: BerthFrame;
   deck: number;
   halfM: number;
-  /** Clear floor between the curtain and the edge of a lowering platform. */
+  /** Distance from the curtain to the near edge of the lift. */
   apronM: number;
+  /** In metres along and out from the curtain. Cargo uses the station deck. */
+  apron?: DeckCollisionFrame;
   depthM: number;
 }
 const curtains = new WeakMap<StationPlan, SuitBay[]>();
@@ -325,12 +332,29 @@ export function suitBays(plan: StationPlan) {
     const apronM = pad
       ? (depthM - (east ? pad[2] - pad[0] : pad[3] - pad[1])) / 2
       : 0;
+    const halfWidth = (east ? y1 - y : x1 - x) / 2 - BAY_WALL_M;
+    const frame = berthFrame(plan, berth);
+    // Berth axes are rounded for docking. Keep the inverse exact on repeated
+    // world round trips, especially at contact on a rotated wing.
+    const length = Math.hypot(...frame.out);
+    const nx = frame.out[0] / length,
+      ny = frame.out[1] / length;
     bays.push({
       berth,
-      frame: berthFrame(plan, berth),
+      frame: { at: frame.at, out: [nx, ny], along: [ny, -nx] },
       deck: room.deck,
-      halfM: (east ? y1 - y : x1 - x) / 2 - BAY_WALL_M - EVA.bodyRadiusM,
+      halfM: halfWidth - EVA.bodyRadiusM,
       apronM,
+      apron:
+        pad && apronM >= 1
+          ? apronFrame(
+              berth,
+              halfWidth,
+              depthM,
+              apronM,
+              (east ? pad[3] - pad[1] : pad[2] - pad[0]) / 2,
+            )
+          : undefined,
       depthM,
     });
   }
@@ -340,6 +364,78 @@ export function suitBays(plan: StationPlan) {
 export const BAY_WALL_M = 0.5;
 export const bayPoint = (bay: SuitBay, side: number, out: number) =>
   point(bay.frame, side, out);
+
+/** The same centred cutout as padRect, at every lift height. Extend the
+ * floor past the open mouth for the last step out. If neither side fits
+ * a suit, end the floor at the near lip so the far pocket is unreachable. */
+function apronFrame(
+  berth: StationBerth,
+  half: number,
+  depth: number,
+  front: number,
+  padHalf: number,
+): DeckCollisionFrame {
+  const back = -depth + BAY_WALL_M;
+  const end = half - padHalf < 2 * EVA.bodyRadiusM ? -front : back;
+  const walls = stationRectCorners([-half, back, half, 1]);
+  const pit = stationRectCorners([-padHalf, front - depth, padHalf, -front]);
+  const edges = (points: StationPoint[], id: string) =>
+    points.map((a, i) => ({
+      id: id + i,
+      a,
+      b: points[(i + 1) % points.length]!,
+      halfWidthM: 0,
+    }));
+  return {
+    shipId: berth.id,
+    deckId: berth.room,
+    elevationM: 0,
+    fingerprint: berth.room,
+    floors: [stationRectCorners([-half, end, half, 1])],
+    obstacles: [{ id: "pad", definitionId: "pad", vertices: pit }],
+    // Edge 2 runs across the curtain.
+    segments: [
+      ...edges(walls, "wall").filter((_, i) => i !== 2),
+      ...edges(pit, "pad"),
+    ],
+  };
+}
+
+type BayOffsets = ReturnType<typeof hatchOffsets>;
+function apronLocation(bay: SuitBay, { side, out }: BayOffsets) {
+  const frame = bay.apron;
+  if (!frame || out > 0) return;
+  const { shipId, deckId } = frame;
+  const position: StationPoint = [side, out];
+  const at = { shipId, deckId, position };
+  if (canOccupyDeck(frame, at, EVA.bodyRadiusM)) return at;
+
+  // Older saves at the front stop used rounded docking axes and a 1 mm
+  // jamb tolerance. Restore contact there without moving across a corner.
+  const stop = -bay.apronM + EVA.bodyRadiusM;
+  if (out < stop - 0.0001 || Math.abs(side) > bay.halfM + 0.0011) return;
+  position[0] = Math.max(-bay.halfM, Math.min(bay.halfM, side));
+  position[1] = Math.max(stop, out);
+  if (canOccupyDeck(frame, at, EVA.bodyRadiusM)) return at;
+}
+
+export function onApron(bay: SuitBay, at: BayOffsets) {
+  return !!apronLocation(bay, at);
+}
+
+/** Sweep even when both ends are clear: the chord at a corner can cross
+ * the opening. Contact slides along the lip or wall. */
+export function stepApron(bay: SuitBay, start: BayOffsets, next: BayOffsets) {
+  const at = apronLocation(bay, start);
+  if (!bay.apron || !at) return;
+  const [side, out] = sweepDeckCircle(
+    bay.apron,
+    at,
+    [next.side - start.side, next.out - start.out],
+    EVA.bodyRadiusM,
+  ).position;
+  return { side, out };
+}
 
 /** The E action at an air curtain is on the floor side of a public cargo bay. */
 export function cargoExit(

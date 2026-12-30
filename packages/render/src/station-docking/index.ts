@@ -52,6 +52,7 @@ import {
   stationHatches,
   hatchOffsets,
   suitBays,
+  onApron,
 } from "@sidereal/sim/station-airlock";
 import type { BerthPassages } from "@sidereal/sim/station-berth-floor";
 import { stationToWing } from "@sidereal/sim/station-structure";
@@ -189,13 +190,7 @@ export function openHangars(
   if (suit) {
     if (suit === "maglocked")
       for (const bay of suitBays(plan)) {
-        if (!bay.apronM) continue;
-        const { side, out } = hatchOffsets(bay.frame, [x, y]);
-        if (
-          Math.abs(side) <= bay.halfM + 0.01 &&
-          out >= -bay.apronM &&
-          out <= 0.01
-        )
+        if (onApron(bay, hatchOffsets(bay.frame, [x, y])))
           open.add(bay.berth.room);
       }
     return open;
