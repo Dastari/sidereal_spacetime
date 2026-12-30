@@ -16,7 +16,6 @@ import {
 } from "@sidereal/render/quality-presets";
 import { drawSettingList, type SettingItem } from "../kit/forms/setting-list";
 import { drawButton, drawText } from "../kit/display";
-import type { KitIcon } from "../kit/display/icon";
 import type { Rect } from "../layout";
 import { palette, type CanvasUI } from "../toolkit";
 import {
@@ -36,24 +35,14 @@ import {
 
 export const SETTINGS_PAGES = [
   "Display",
+  "Gameplay",
   "Graphics",
   "Sound",
   "Controls",
-  "Gameplay",
   "Comfort",
   "Account",
 ] as const;
 export type SettingsPage = (typeof SETTINGS_PAGES)[number];
-export const PAGE_ICONS: Readonly<Record<SettingsPage, KitIcon>> = {
-  Display: "eye",
-  Graphics: "sliders",
-  Sound: "volume",
-  Controls: "keyboard",
-  Gameplay: "route",
-  Comfort: "user",
-  Account: "key",
-};
-
 export type AudioMix = Record<
   "master" | "music" | "ambience" | "effects" | "ui",
   number

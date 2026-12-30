@@ -1,14 +1,12 @@
-import { SETTINGS_PAGES, PAGE_ICONS } from "../settings/pages";
+import { SETTINGS_PAGES } from "../settings/pages";
 import type { SettingsPage } from "../settings/pages";
 import type { MenuPage, SystemMenuProps } from "../system-menu";
 import type { CanvasUI } from "../toolkit";
 import type { Rect } from "../layout";
 import type { KitIcon } from "../kit/display/icon";
-import { drawButton } from "../kit/display/button";
 import { thumbButton } from "../kit/phone/thumb";
 import { frame } from "../kit/phone/frame";
 import { local, scrollState, scrollView } from "../kit/overlays/parts";
-import { rect } from "./play";
 
 export interface MenuNav {
   readonly page: MenuPage;
@@ -28,7 +26,13 @@ export function menu(ui: CanvasUI, p: SystemMenuProps, nav: MenuNav) {
   const a = frame(
     ui,
     {
-      ...{ id: "system-menu", title: "Settings" },
+      id: "system-menu",
+      title: "Settings",
+      tabs: {
+        items: SETTINGS_PAGES.map((id) => ({ id, label: id })),
+        value: nav.page,
+        change: (id) => nav.choose(id as SettingsPage),
+      },
       headerAction: back && {
         ...{ id: "settings-reset", label: "Reset page", compactLabel: "Reset" },
         onActivate() {
@@ -39,37 +43,7 @@ export function menu(ui: CanvasUI, p: SystemMenuProps, nav: MenuNav) {
     },
     nav.back,
   );
-  const tall = a.h > a.w,
-    gap = tall ? 6 : 4,
-    count = SETTINGS_PAGES.length,
-    columns = tall ? 3 : a.h < count * (44 + gap) - gap ? 2 : 1,
-    rows = Math.ceil(count / columns),
-    side = columns === 1 ? Math.min(164, a.w * 0.3) : Math.min(230, a.w * 0.4),
-    width = tall ? a.w : side,
-    w = (width + gap) / columns - gap,
-    h = tall ? 48 : Math.min(48, (a.h + gap) / rows - gap);
-  SETTINGS_PAGES.forEach((id, i) =>
-    drawButton(
-      ui,
-      "tab-" + id,
-      id,
-      rect(
-        a.x + (i % columns) * (w + gap),
-        a.y + Math.floor(i / columns) * (h + gap),
-        i === count - 1 && i % columns === 0 ? width : w,
-        h,
-      ),
-      () => nav.choose(id),
-      {
-        icon: w >= 118 ? PAGE_ICONS[id] : undefined,
-        align: w >= 118 ? "start" : "center",
-        ...{ selected: id === nav.page, fontSize: 16, a11y: { role: "tab" } },
-      },
-    ),
-  );
-  const top = tall ? rows * (h + gap) + 8 : 0,
-    left = tall ? 0 : side + 20;
-  nav.draw(rect(a.x + left, a.y + top, a.w - left, a.h - top));
+  nav.draw(a);
 }
 function home(ui: CanvasUI, p: SystemMenuProps, nav: MenuNav) {
   const page = frame(ui, { id: "system-menu", title: "Menu" }, nav.back);
