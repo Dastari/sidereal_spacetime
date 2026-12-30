@@ -244,6 +244,7 @@ export function oreCollector() {
     }
   }
   return {
+    stop,
     active: () => order?.rock,
     async collect(c: DbConnection, shipId: string, id: string) {
       const rock = c.db.visibleSalvageContainers.id.find(id)?.oreRock;
