@@ -36,14 +36,14 @@ export function createMarquee() {
 }
 
 /** Bind before world gestures. A captured drag owns just its starting pointer. */
-export function bindMarquee(
+export function bindMarquee<T extends string>(
   ui: CanvasUI,
   enabled: () => boolean,
-  armed: () => boolean,
-  finish: (box: Rect | undefined) => void,
+  intent: (event: PointerEvent) => T | undefined,
+  finish: (mode: T, box: Rect) => void,
 ) {
   const selection = createMarquee();
-  let pointer: number | undefined;
+  let pointer: number | undefined, mode: T | undefined;
   const cancel = () => {
     if (pointer === undefined) return;
     if (ui.canvas.hasPointerCapture(pointer))
@@ -53,10 +53,11 @@ export function bindMarquee(
     ui.invalidate();
   };
   const handle = (event: PointerEvent) => {
+    if (event.type !== "pointerdown" && pointer !== event.pointerId) return;
     const r = ui.canvas.getBoundingClientRect();
     const p = {
-      x: (event.clientX - r.left) / ui.scale,
-      y: (event.clientY - r.top) / ui.scale,
+      x: Math.max(0, Math.min(ui.width, (event.clientX - r.left) / ui.scale)),
+      y: Math.max(0, Math.min(ui.height, (event.clientY - r.top) / ui.scale)),
     };
     if (event.type === "pointerdown") {
       if (
@@ -65,13 +66,14 @@ export function bindMarquee(
         !event.isPrimary ||
         event.button !== 0 ||
         event.buttons !== 1 ||
-        (!event.ctrlKey && !armed()) ||
         !enabled() ||
         ui.blocked() ||
         ui.hits.some((h) => contains(h.rect, p.x, p.y)) ||
         ui.panels.some((panel) => contains(panel, p.x, p.y))
       )
         return;
+      mode = intent(event);
+      if (!mode) return;
       pointer = event.pointerId;
       ui.canvas.setPointerCapture(pointer);
       selection.begin(p);
@@ -88,7 +90,7 @@ export function bindMarquee(
     if (event.type === "pointerup") {
       const box = selection.box;
       cancel();
-      finish(box);
+      if (box && mode) finish(mode, box);
     } else ui.invalidate();
   };
   const events = [
@@ -102,6 +104,9 @@ export function bindMarquee(
   window.addEventListener("blur", cancel);
   return {
     selection,
+    get mode() {
+      return pointer === undefined ? undefined : mode;
+    },
     cancel,
     dispose() {
       cancel();
