@@ -10,6 +10,7 @@ import { uiTheme } from "@sidereal/ui/theme";
 import type { TouchLayout } from "../input/touch-controls";
 import { drawShade, type AlarmPlace } from "../kit/display/hud";
 import { drawRingGauge, type RingGaugeState } from "../kit/display/ring-gauge";
+import type { RingTimer } from "../kit/display/ring-timer";
 import { healthColor } from "../eva-reserves";
 import { drawIcon, type KitIcon } from "../kit/display/icon";
 import { alpha, drawText, textWidth } from "../kit/display/text";
@@ -246,7 +247,7 @@ export function press(controls: PlayerControls, id: ActionId) {
   controls.touchDown(id);
   controls.touchUp(id);
 }
-export function trigger(p: Play, r: Rect) {
+export function trigger(p: Play, r: Rect, timer?: RingTimer) {
   thumbButton(
     p.ui,
     "phone-fire",
@@ -254,7 +255,7 @@ export function trigger(p: Play, r: Rect) {
     "crosshair",
     r,
     () => press(p.controls, "fire"),
-    { danger: true, pressed: p.controls.isHeld("fire") },
+    { danger: true, pressed: p.controls.isHeld("fire"), timer },
   );
 }
 

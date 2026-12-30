@@ -1,4 +1,5 @@
 import type { ControlVariant } from "@sidereal/ui/theme";
+import { drawBar } from "../../bar";
 import { grid } from "../../layout";
 import { drawSlot } from "../../slot-grid";
 import { palette } from "../../toolkit";
@@ -568,6 +569,60 @@ const abilities = page("abilities", "Abilities and tiles", (ui) => {
               );
               drawCooldownSweep(ui, box, remaining, 20);
             }),
+        },
+        {
+          label: "Round bar cells with ring timers and weapon readouts",
+          height: 102,
+          wide: true,
+          draw: (r) => {
+            const now = ui.now;
+            drawBar(ui, r, [
+              {
+                id: "gal-guns",
+                label: "Group 1",
+                hint: "1",
+                icon: "guns",
+                on: true,
+                badge: { text: "120", tone: "normal" },
+                tip: {
+                  title: "Group 1",
+                  text: "120 / 300 loaded · 600 aboard",
+                },
+              },
+              {
+                id: "gal-missiles",
+                label: "Group 2",
+                hint: "2",
+                icon: "missile",
+                badge: { text: "2/4", tone: "low" },
+                timer: { startedAt: now - 7200, readyAt: now + 2800 },
+                tip: {
+                  title: "Group 2",
+                  text: "2 / 4 tubes · 8 aboard",
+                  waitPrefix: true,
+                },
+              },
+              {
+                id: "gal-empty",
+                label: "Group 3",
+                hint: "3",
+                icon: "guns",
+                badge: { text: "0", tone: "empty" },
+                tip: { title: "Group 3", text: "EMPTY · 0 aboard" },
+              },
+              {
+                id: "gal-ping",
+                label: "Sensor ping",
+                hint: "9",
+                icon: "scan",
+                small: true,
+                apart: true,
+                timer: { startedAt: now - 4000, readyAt: now + 8000 },
+                lockWhileWaiting: true,
+                tip: { title: "Sensor ping", text: "Sweep for contacts" },
+              },
+            ]);
+          },
         },
         {
           label: "Equipment tiles",

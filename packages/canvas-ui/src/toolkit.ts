@@ -1338,6 +1338,13 @@ export class CanvasUI {
   fluid = false;
   /** Motion preference. The game may replace it with its own setting. */
   reducedMotion: () => boolean = () => lessMotion();
+  /** Reduced-flashing preference. Defaults to `reducedMotion` when not set. */
+  reducedFlash: () => boolean = () => this.reducedMotion();
+  private frameTime = 0;
+  /** Monotonic timestamp for the current paint or piece pass, stable across dry/verify runs. */
+  get now() {
+    return this.frameTime || performance.now();
+  }
   private wakeAt = 0;
   /** Repaint once after `ms`, unless something else repaints first. Slow
    * animation and delays use this instead of holding the 30 Hz cadence. */
@@ -2937,8 +2944,9 @@ export class CanvasUI {
     if (this.part && this.widgets?.size)
       for (const { due } of this.widgets.values())
         if (due !== undefined) this.dirty = true;
-    const now = performance.now(),
-      pieces = !this.dirty && !this.part && !fluid && this.widgets?.size,
+    const now = performance.now();
+    this.frameTime = now;
+    const pieces = !this.dirty && !this.part && !fluid && this.widgets?.size,
       moved =
         (followed ? (pieces ? this.follow(now) : false) : true) &&
         (pieceFollowed
@@ -2965,6 +2973,7 @@ export class CanvasUI {
     )
       return;
     this.lastPaint = performance.now();
+    this.frameTime = this.lastPaint;
     if (projectionChanged) this.because("words over the picture");
     if (typeof broken === "string")
       this.because(`${broken}, beside something else`);

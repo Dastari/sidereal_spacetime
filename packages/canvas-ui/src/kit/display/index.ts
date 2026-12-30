@@ -25,6 +25,7 @@ export * from "./load-bar";
 export * from "./loading";
 export * from "./media";
 export * from "./rich-text";
+export * from "./ring-timer";
 export * from "./status";
 export * from "./strip";
 export {

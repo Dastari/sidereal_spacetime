@@ -80,6 +80,9 @@ import {
   assignment as assignedGroup,
   toggleGroup,
   validGroup,
+  darkTimerFromRow,
+  groupReadouts,
+  pingTimerFromRow,
   readBindings,
   weaponReadings,
 } from "./fire-control";
@@ -315,6 +318,8 @@ import {
   opensHangar,
   hatchesIntoStation,
   stationDockingScene,
+  serverMicrosToLocalMs,
+  serverNowMs,
   serverSeconds,
 } from "./station-docking";
 import {
@@ -3994,15 +3999,18 @@ export default function App({
       ? (c.db.ownShipRearm.shipId.find(ship.id) ?? undefined)
       : undefined;
   /** Rounds for this weapon in crates on the cargo grid, as the helm knows them. */
-  const roundsAboard = (component: string): number | undefined => {
+  const ammoSpareInfo = (component: string) => {
     const type =
       prefabShip &&
       shipComponentCatalogFor(prefabShip.catalog.revision).components.find(
         (part) => part.id === component,
       )?.weapon?.ammoType;
     if (!magazine || !type) return undefined;
-    return JSON.parse(magazine.aboardJson)[shipAmmoItemId(type)] ?? 0;
+    const aboard = JSON.parse(magazine.aboardJson)[shipAmmoItemId(type)] ?? 0;
+    return { ammoType: type, aboard };
   };
+  const roundsAboard = (component: string): number | undefined =>
+    ammoSpareInfo(component)?.aboard;
   if (inspected && prefabDetails && bindingsKey) {
     const row = weaponRows.find((r) => r.mountId === inspected.mount),
       missile = inspected.group === "missiles";
@@ -4711,28 +4719,68 @@ export default function App({
           weapons: seated && ready && prefabShip ? weapons : undefined,
           fire:
             seated && ready && prefabShip && helmMounts.length
-              ? {
-                  groups: weapons.groups,
-                  number: weapons.number,
-                  active: {
-                    count: weapons.active.count,
-                    blocked: weapons.active.blocked,
-                  },
-                  missile: launcher
-                    ? {
-                        variant,
-                        warhead,
-                        target: lock?.targetShipId,
-                        ready: lock?.ready,
-                        alone: weapons.active.enabled.every(
-                          (m) => m.group === "missiles",
-                        ),
-                        name: contacts.find(
-                          (t) => t.shipId === lock?.targetShipId,
-                        )?.name,
-                      }
-                    : undefined,
-                }
+              ? (() => {
+                  const now = performance.now();
+                  const pingRow =
+                    c && actor
+                      ? c.db.ownSensorPing.shipId.find(actor.shipId)
+                      : undefined;
+                  const darkRow =
+                    c && actor
+                      ? c.db.ownShipRunningDark.shipId.find(actor.shipId)
+                      : undefined;
+                  const stamps: bigint[] = [];
+                  if (pingRow?.startMicros) stamps.push(pingRow.startMicros);
+                  if (darkRow?.sinceMicros) stamps.push(darkRow.sinceMicros);
+                  for (const w of weaponRows)
+                    if (w.lastFiredMicros) stamps.push(w.lastFiredMicros);
+                  const railCharges =
+                    c && ship
+                      ? [...c.db.visibleShipRailCharges.iter()].filter(
+                          (r) => r.shipId === ship.id,
+                        )
+                      : [];
+                  for (const rc of railCharges)
+                    if (rc.startedMicros) stamps.push(rc.startedMicros);
+                  if (stamps.length) serverSeconds(stamps);
+                  const toLocalMs = (m: bigint) =>
+                    serverMicrosToLocalMs(m, now);
+                  return {
+                    groups: groupReadouts(
+                      weapons.groups,
+                      helmMounts,
+                      bindings,
+                      currentShipDamage ?? [],
+                      weaponRows,
+                      {
+                        railCharges,
+                        sparesOf: ammoSpareInfo,
+                        capacitors: helmStores?.capacitors,
+                        now,
+                        toLocalMs,
+                      },
+                    ),
+                    number: weapons.number,
+                    active: {
+                      count: weapons.active.count,
+                      blocked: weapons.active.blocked,
+                    },
+                    missile: launcher
+                      ? {
+                          variant,
+                          warhead,
+                          target: lock?.targetShipId,
+                          ready: lock?.ready,
+                          alone: weapons.active.enabled.every(
+                            (m) => m.group === "missiles",
+                          ),
+                          name: contacts.find(
+                            (t) => t.shipId === lock?.targetShipId,
+                          )?.name,
+                        }
+                      : undefined,
+                  };
+                })()
               : undefined,
           rearm:
             weapons.number !== 0 && magazine && left !== undefined && left >= 0
@@ -4756,15 +4804,35 @@ export default function App({
           defense: shipDefense,
           ping:
             seated && c && ready && prefabShip
-              ? (c.db.ownSensorPing.shipId.find(actor.shipId) ?? undefined)
+              ? (() => {
+                  const row = c.db.ownSensorPing.shipId.find(actor.shipId);
+                  if (!row) return undefined;
+                  if (row.startMicros) serverSeconds([row.startMicros]);
+                  const now = performance.now();
+                  return {
+                    ...row,
+                    timer: pingTimerFromRow(row, (m) =>
+                      serverMicrosToLocalMs(m, now),
+                    ),
+                  };
+                })()
               : undefined,
           dark:
             seated && c && ready && prefabShip
-              ? {
-                  row:
+              ? (() => {
+                  const row =
                     c.db.ownShipRunningDark.shipId.find(actor.shipId) ??
-                    undefined,
-                }
+                    undefined;
+                  if (row?.sinceMicros) serverSeconds([row.sinceMicros]);
+                  const now = performance.now();
+                  return {
+                    row,
+                    timer: darkTimerFromRow(row, (m) =>
+                      serverMicrosToLocalMs(m, now),
+                    ),
+                    nowMs: serverNowMs(now),
+                  };
+                })()
               : undefined,
           lamps:
             seated && c && ready && prefabShip
