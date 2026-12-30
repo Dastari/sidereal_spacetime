@@ -1655,6 +1655,14 @@ async function buildWorld(
       localShipId: () =>
         vesselPresented ? sharedShips!.localShipId() : undefined,
       warmShipId: sharedShips!.warmShipId,
+      entryDeck: (id) => {
+        const ahead = vesselAhead.value;
+        return entryDoor &&
+          stationVessel &&
+          ahead?.input.construction?.instanceId === id
+          ? { root: ahead.root, door: entryDoor }
+          : undefined;
+      },
       exteriorLogic: sharedShips!.exteriorLogic,
       accessResolver: publishedAccessBytes,
       covers: sharedShips!.covers,
@@ -6309,6 +6317,7 @@ async function buildWorld(
     return fn;
   };
   const aheadFrame = new TransformNode("vessel-ahead", scene);
+  let entryDoor: string | undefined;
   let doorstep: StationDoorstep | undefined,
     stationAhead: ReturnType<typeof createStationAhead> | undefined;
   /** The player's own ship kept ready in a slot of its own, separate from station hatches. */
@@ -6936,7 +6945,10 @@ async function buildWorld(
         begin: boolean;
         quiet?: boolean;
       };
+      /** Current private return-ship plan at a docked berth only. */
+      entryDoor?: string;
     }) {
+      entryDoor = next?.entryDoor;
       doorstep = next?.at;
       vesselAhead.want(next?.input, next?.begin);
       evaReturn.want(next?.own);
