@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -140,11 +141,11 @@ let phase = "bootstrap",
 const report: Record<string, unknown> = {
   schemaVersion: 1,
   status: "running",
-  sourceBase: "e749d5d877ef18ac7421fb003f55effd7e01a404",
+  moduleManifestSha256: required("SIDEREAL_CAPACITY_MODULE_SHA256"),
   candidateDriverManifestSha256: required("SIDEREAL_CAPACITY_DRIVER_SHA256"),
   population,
   scope:
-    "Node SDK; 57 actor views +1 fixture input ack plus production spatial binder; Wren-only fixture passenger qualification",
+    "Node SDK; game views plus fixture input ack and production spatial binder; production passenger qualification",
   compression: "gzip",
   network:
     "same-host loopback; payload bytes exclude WebSocket/TCP/TLS/HTTP headers",
@@ -425,22 +426,35 @@ function verifyPrivacy(clients: Client[], hosts: Client[]) {
   };
 }
 async function staleLeaseOracle(client: Client) {
-  const shadow = await connect(client.token, true);
+  phase = "input-lease";
+  // Older worlds allow an extra page to take the lease. With gameplay
+  // admission the original page must keep it and reject the second one.
+  const exclusive = "claimGameplay" in client.connection.reducers;
+  const shadow = await connect(client.token, !exclusive);
+  const current = exclusive ? client : shadow;
+  const stale = exclusive ? shadow : client;
   try {
-    await shadow.connection.reducers.claimInputControl({});
+    if (shadow.identity !== client.identity)
+      throw Error("CAPACITY_SHADOW_IDENTITY");
+    await current.connection.reducers.claimInputControl({});
     await wait(
-      () => one(shadow.connection.db.ownCapacityInput.iter()).leaseHeld,
-      "CAPACITY_SHADOW_LEASE",
+      () => one(current.connection.db.ownCapacityInput.iter()).leaseHeld,
+      "CAPACITY_CURRENT_LEASE",
     );
-    const before = one(shadow.connection.db.ownCapacityInput.iter()).sequence;
+    if (exclusive)
+      await assert.rejects(
+        stale.connection.reducers.claimInputControl({}),
+        /Account already playing/,
+      );
+    const before = one(current.connection.db.ownCapacityInput.iter()).sequence;
     const lease = one(
-      shadow.connection.db.ownCapacityInput.iter(),
+      current.connection.db.ownCapacityInput.iter(),
     ).leaseSequence;
     await wait(() => {
-      const own = one(client.connection.db.ownCapacityInput.iter());
+      const own = one(stale.connection.db.ownCapacityInput.iter());
       return own.sequence === before && own.leaseSequence === lease;
     }, "CAPACITY_LEASE_BASELINE");
-    await client.connection.reducers.setIntent({
+    const attempted = stale.connection.reducers.setIntent({
       sequence: before + 1n,
       throttle: 0,
       turn: 0,
@@ -448,11 +462,16 @@ async function staleLeaseOracle(client: Client) {
       dy: 0,
       sprint: false,
     });
+    if (exclusive) await assert.rejects(attempted, /Account already playing/);
+    else await attempted;
     // The SDK applies the issuing socket's Ok.transactionUpdate before the
     // reducer promise resolves; a delayed shadow projection cannot hide a write.
-    if (one(client.connection.db.ownCapacityInput.iter()).sequence !== before)
+    if (
+      one(current.connection.db.ownCapacityInput.iter()).sequence !== before ||
+      one(stale.connection.db.ownCapacityInput.iter()).sequence !== before
+    )
       throw Error("CAPACITY_STALE_LEASE_ACCEPTED");
-    await shadow.connection.reducers.setIntent({
+    await current.connection.reducers.setIntent({
       sequence: before + 1n,
       throttle: 0,
       turn: 0,
@@ -462,12 +481,13 @@ async function staleLeaseOracle(client: Client) {
     });
     await wait(
       () =>
-        one(shadow.connection.db.ownCapacityInput.iter()).sequence ===
+        one(current.connection.db.ownCapacityInput.iter()).sequence ===
         before + 1n,
       "CAPACITY_CURRENT_LEASE_REJECTED",
     );
     report.inputLeaseOracle = {
-      staleSocketNoOp: true,
+      staleSocketNoOp: !exclusive,
+      duplicateGameplayRefused: exclusive,
       currentSocketAccepted: true,
       extraSamePrincipalSocketOutsideTiming: true,
     };
@@ -953,7 +973,7 @@ try {
   report.normalBoardingRecovery = {
     passed: true,
     productionReducers: true,
-    pinnedFixtureQualification: true,
+    productionQualification: true,
   };
   for (let n = 1; n < guests.length; n++) {
     const owner = hosts[Math.floor(n / 4)],

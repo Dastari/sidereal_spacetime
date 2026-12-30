@@ -826,11 +826,8 @@ def main():
                 except ValueError as error:
                     parser.error(str(error))
     # --private-server starts a server of its own; every publish to it is checked again.
-    if command in SMOKE_COMMANDS and not args.private_server:
+    if command in SMOKE_COMMANDS and not (args.private_server or args.capacity):
         require_isolated_smoke_target(DB_URL)
-    if args.capacity:
-        from capacity_smoke_module import validate_target
-        validate_target(sys.modules[__name__])
     if command.endswith('-serve'):
         return serve(command.removesuffix('-serve'))
     if command.startswith('restore-review-'):
@@ -886,18 +883,29 @@ def main():
         publish(CFG['project']['database'] + '-smoke', reset=True)
     elif command in ('smoke', 'smoke-restart', 'smoke-auth-admission'):
         if args.capacity:
-            from capacity_smoke_module import publish as publish_capacity, finalize_driver_run
+            from capacity_smoke_module import publish as publish_capacity, finalize_driver_run, validate_target
             from fresh_smoke import reserve
-            try:
-                import tempfile
-                capacity_servers = STATE / 'capacity-servers'
-                capacity_servers.mkdir(exist_ok=True, mode=0o700)
-                server_directory = Path(tempfile.mkdtemp(prefix='run-', dir=capacity_servers))
-                require_isolated_smoke_target(DB_URL, data_dir=server_directory)
-                database_up(publish_module=False, data_dir=server_directory)
-                fixture = reserve(sys.modules[__name__], args.smoke_name)
+            from smoke_groups import private_smoke_server, pick_private_port
+            from types import SimpleNamespace
+            require_development()
+            host = '127.0.0.1'
+            port = pick_private_port(host, args.private_port)
+            private_url = f'http://{host}:{port}'
+            require_isolated_smoke_target(private_url)
+            # Keep the configured lifecycle untouched, including on failed startup.
+            target = SimpleNamespace(
+                ROOT=ROOT, STATE=STATE, DB_URL=private_url, cli=cli, run=run,
+                CFG={**CFG, 'server': {'host': host, 'port': port}},
+                load=load, alive=alive, ensure_local_cli_identity=ensure_local_cli_identity, cli_env=cli_env,
+                OPERATOR_IDENTITY_ENV_KEY=OPERATOR_IDENTITY_ENV_KEY,
+            )
+            validate_target(target)
+            with private_smoke_server(sys.modules[__name__], host=host, port=port) as url:
+                if url != private_url:
+                    raise RuntimeError('Capacity server address changed')
+                fixture = reserve(target, args.smoke_name)
                 print(json.dumps({'freshCapacitySmoke': fixture}), flush=True)
-                bindings = publish_capacity(sys.modules[__name__], fixture['database'], fixture['evidenceDirectory'])
+                bindings = publish_capacity(target, fixture['database'], fixture['evidenceDirectory'])
                 import hashlib
                 driver_paths = sorted([*list((ROOT/'packages/net/src').rglob('*.ts')), *list((ROOT/'scripts').glob('capacity-*.ts')), ROOT/'scripts/capacity_smoke_module.py', ROOT/'scripts/dev.py', ROOT/'package-lock.json'])
                 driver_hashes = {path.relative_to(ROOT).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest() for path in driver_paths}
@@ -906,7 +914,9 @@ def main():
                 driver_manifest.chmod(0o600)
                 driver_digest = hashlib.sha256(driver_manifest.read_bytes()).hexdigest()
                 env = os.environ.copy()
-                env.update(SIDEREAL_CAPACITY_DRIVER_SHA256=driver_digest, SIDEREAL_SMOKE_URL=DB_URL, SIDEREAL_SMOKE_DATABASE=fixture['database'],
+                manifest = Path(fixture['evidenceDirectory']) / 'capacity-module-manifest.json'
+                env['SIDEREAL_CAPACITY_MODULE_SHA256'] = hashlib.sha256(manifest.read_bytes()).hexdigest()
+                env.update(SIDEREAL_CAPACITY_DRIVER_SHA256=driver_digest, SIDEREAL_SMOKE_URL=private_url, SIDEREAL_SMOKE_DATABASE=fixture['database'],
                            SIDEREAL_SMOKE_EVIDENCE_DIR=fixture['evidenceDirectory'],
                            SIDEREAL_IFCS_TEST_BINDINGS=bindings, SIDEREAL_CAPACITY_CLIENTS=str(args.clients))
                 driver_failed = False
@@ -919,8 +929,6 @@ def main():
                     raise RuntimeError('Capacity driver sources changed during run')
                 if driver_failed or driver_status != 'passed':
                     raise RuntimeError('Capacity driver failed; inspect the sanitized capacity-result.json') from None
-            finally:
-                down('database')
             return
         if command == 'smoke' and (args.group is not None or args.parallel or args.private_server) and not args.prefab and not args.capacity:
             from smoke_groups import parse_groups, private_smoke_server, run_smoke_groups

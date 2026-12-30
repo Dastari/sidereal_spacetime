@@ -8,20 +8,30 @@ from urllib.parse import urlsplit
 
 import fresh_smoke
 
-WREN_SHA256 = 'd7edc7f62636b1d2a780bdd30eac67bff16cf8527db7d66c426a8cc42be0c3d2'
+WREN_SHA256 = '70663bc2f13863f5ffc85df7dc56b4777464db45acba7518c6729c454fd267c3'
 PACKAGES = ('world', 'content', 'sim', 'scripting')
 SCHEMA_MARKER = re.compile(r'const db = schema\(\s*\{')
 TABLES = '''
 // Private fixture metadata. These tables are absent from the production schema.
 const capacityHost = table({name:"capacity_host",public:false}, {
-  index:t.u32().primaryKey(),shipId:t.string(),owner:t.identity(),characterId:t.string(),
+  index:t.u32().primaryKey(),shipId:t.string(),owner:t.identity(),characterId:t.string().unique(),
 });
 const capacityMember = table({name:"capacity_member",public:false,indexes:[
   {accessor:"by_ship",algorithm:"btree",columns:["shipId"]},
 ]}, {characterId:t.string().primaryKey(),owner:t.identity(),shipId:t.string(),slot:t.u32()});
 '''
 
+ASSETS = (
+    'assets/runtime/hull-access/r002/wayfarer.json',
+    'assets/runtime/hull-access/r002/manifest.json',
+    'assets/runtime/ship-access/r002/manifest.json',
+    'assets/runtime/wayfarer-access/r003/doors.json',
+    'assets/runtime/ship-study/template-authored-r001/manifest.json',
+    'assets/runtime/ship-study/wayfarer-dorsal-r001/descriptor.json',
+)
+
 ADDON = '''
+import { SHARED_SYSTEM_SEED } from "@sidereal/content/shared-system";
 import type { InferSchema as CapacitySchema, ReducerCtx as CapacityReducer } from "spacetimedb/server";
 import { installPrefabShip as capacityInstall, trustedPrefabTemplate as capacityTemplate } from "./prefab-ship-authority";
 import { acceptedPassengerAccess as capacityAccess } from "./construction-passenger-access";
@@ -52,12 +62,12 @@ export const smokeCapacityInstallHost = db.reducer({index:t.u32()},(ctx,args)=>{
   const a=capacityShipless(ctx);
   if(args.index>20 || ctx.db.capacityHost.index.find(args.index))
     throw new SenderError("Unused bounded capacity host index required");
-  if(capacityTemplate("fed.s.wren").snapshot.sha256!==CAPACITY_WREN_SHA)
+  if(capacityTemplate("fed.s.wren-plan").snapshot.sha256!==CAPACITY_WREN_SHA)
     throw new SenderError("Pinned capacity Wren source required");
   if(ctx.db.shipWorldMotion.count()>=60n || ctx.db.capacityHost.count()>=21n)
     throw new SenderError("Preserved canonical ship capacity required");
   const [x,y]=args.index===20 ? [-40,0] : [(args.index%5)*40,Math.floor(args.index/5)*40];
-  const installed=capacityInstall(ctx,a,{prefabId:"fed.s.wren",pose:{
+  const installed=capacityInstall(ctx,a,{prefabId:"fed.s.wren-plan",pose:{
     kind:"at",systemId:SHARED_SYSTEM_SEED.systemId,x,y,heading:0,
   }});
   if(ctx.db.shipWorldMotion.count()>60n)
@@ -115,12 +125,13 @@ export const smokeCapacityJoinPassenger = db.reducer({hostShipId:t.string(),slot
     sourceInstanceRevision:0n,sourceSha256:"",sourceSystemId:"",sourceX:0,sourceY:0,
     revision:1n,recoveryReason:"",retryAfterMicros:0n});
   ctx.db.constructionLocation.insert({characterId:a.id,visitId,instanceId:i.id,deckId:d.id,
-    returnShipId:"",returnX:0,returnY:0,revision:1n});
+    gantryVisit:"",returnShipId:"",returnX:0,returnY:0,revision:1n});
   ctx.db.worldAdmission.insert({characterId:a.id,owner:ctx.sender,shipId:i.id,systemId:m.systemId,revision:1n});
   commitFlightCharacter(ctx,{...a,shipId:i.id,localX:point[0],localY:point[1],sprinting:false},
-    (row)=>ctx.db.character.id.update(row));
+    (row)=>saveCharacter(ctx,row));
   const command=ctx.db.input.characterId.find(a.id);
   const inputRow={characterId:a.id,sequence:command?.sequence??0n,throttle:0,turn:0,dx:0,dy:0,
+    brake:false,walkDueMicros:0n,walkFloorId:"",walkOwedMicros:0n,
     updatedMicros:ctx.timestamp.microsSinceUnixEpoch,sprint:false};
   if(command)ctx.db.input.characterId.update(inputRow);else ctx.db.input.insert(inputRow);
   ctx.db.capacityMember.insert({characterId:a.id,owner:ctx.sender,shipId:i.id,slot:args.slot});
@@ -131,10 +142,11 @@ const capacityInputProjection=t.row("CapacityInput",{characterId:t.string().prim
   sequence:t.u64(),leaseSequence:t.u64(),leaseHeld:t.bool()});
 export const ownCapacityInput=db.view({name:"own_capacity_input",public:true},t.array(capacityInputProjection),(ctx)=>{
   if(!auth.canReadGame(ctx))return [];
-  const actors=[...ctx.db.character.by_owner.filter(ctx.sender)];
+  // Input acknowledgements do not depend on every movement of the character.
+  const actors=[...ctx.db.characterPlace.by_owner.filter(ctx.sender)];
   if(actors.length!==1)return [];
   const a=actors[0], member=ctx.db.capacityMember.characterId.find(a.id),
-    host=[...ctx.db.capacityHost.iter()].find(h=>h.characterId===a.id&&h.owner.isEqual(ctx.sender));
+    host=ctx.db.capacityHost.characterId.find(a.id)?.owner.isEqual(ctx.sender);
   if(!a.connected || (!host&&!member?.owner.isEqual(ctx.sender)))return [];
   const command=ctx.db.input.characterId.find(a.id),lease=ctx.db.inputControl.characterId.find(a.id),
     presence=lease&&ctx.db.connectionPresence.connectionId.find(lease.connectionId),
@@ -196,7 +208,7 @@ def validate_target(dev, database=None, evidence=None, *, public_port=3100):
     server = dev.CFG['server']
     if (url.scheme != 'http' or url.hostname not in ('127.0.0.1', 'localhost', '::1')
             or url.username or url.password or url.query or url.fragment or url.path not in ('', '/')
-            or port is None or not 1024 <= port <= 65535 or port == public_port
+            or port is None or not 1024 <= port <= 65535 or port in (public_port, 3100, 3200)
             or server['host'] != url.hostname or type(server['port']) is not int or server['port'] != port):
         raise ValueError('Capacity fixture requires a distinct owned loopback server port')
     if database is None and evidence is None:
@@ -227,16 +239,9 @@ def integrate_index(source):
     )
 
 
-def qualify_passengers(source):
-    marker = '  return false;'
-    if source.count(marker) != 1 or 'function shipFeatureQualified(' not in source:
-        raise ValueError('Capacity passenger qualification marker changed')
-    return source.replace(marker, '  // Isolated load fixture only: exact original Wren passengers.\n'
-                          f'  return _feature === "passengers" && _blueprintSha256 === "{WREN_SHA256}";', 1)
-
-
 def source_hashes(root):
     paths = [root / 'tsconfig.json', root / 'package-lock.json']
+    paths.extend(root / asset for asset in ASSETS)
     for name in PACKAGES:
         package = root / 'packages' / name
         paths.extend([package / 'package.json', package / 'tsconfig.json'])
@@ -262,6 +267,9 @@ def stage_module(dev, database, evidence, *, public_port=3100):
     stage.mkdir(mode=0o700)
     shutil.copy2(dev.ROOT / 'tsconfig.json', stage / 'tsconfig.json')
     shutil.copy2(dev.ROOT / 'package-lock.json', stage / 'package-lock.json')
+    for asset in ASSETS:
+        (stage / asset).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(dev.ROOT / asset, stage / asset)
     for name in PACKAGES:
         source, target = dev.ROOT / 'packages' / name, stage / 'packages' / name
         shutil.copytree(source / 'src', target / 'src')
@@ -282,15 +290,16 @@ def stage_module(dev, database, evidence, *, public_port=3100):
     scope.mkdir()
     for name in PACKAGES:
         (scope / name).symlink_to(stage / 'packages' / name, target_is_directory=True)
+    # Compile the fixture entry graph. Unit tests import client-only helpers outside the snapshot.
+    config = stage / 'packages/world/tsconfig.json'
+    config.write_text(json.dumps({**json.loads(config.read_text()), 'include': ['src/index.ts']}))
     index = stage / 'packages/world/src/index.ts'
     index.write_text(integrate_index(index.read_text()))
-    qualification = stage / 'packages/world/src/ship-feature-qualification.ts'
-    qualification.write_text(qualify_passengers(qualification.read_text()))
     manifest = {'schema': 'sidereal.capacity-module.v1', 'wrenBlueprintSha256': WREN_SHA256,
                 'sourceFiles': before, 'stagedFiles': source_hashes(stage),
                 'sdkVersion': sdk_version, 'sdkFiles': sdk_before,
                 'fixtureSha256': hashlib.sha256(ADDON.encode()).hexdigest(),
-                'fixturePassengerQualification': 'exact-wren-only'}
+                'fixturePassengerQualification': 'production'}
     path = Path(evidence) / 'capacity-module-manifest.json'
     path.write_text(json.dumps(manifest, indent=2) + '\n')
     path.chmod(0o600)
@@ -302,7 +311,8 @@ def publish(dev, database, evidence, *, public_port=3100):
     world = stage / 'packages/world'
     dev.run(['node', str(dev.ROOT / 'node_modules/typescript/bin/tsc'), '--noEmit', '-p', str(world / 'tsconfig.json')])
     dev.cli('publish', database, '--server', dev.DB_URL, '--module-path', str(world),
-            '--yes', '--no-config', '--delete-data=never')
+            '--yes', '--no-config', '--delete-data=never',
+            env=dev.cli_env({dev.OPERATOR_IDENTITY_ENV_KEY: dev.ensure_local_cli_identity(dev.DB_URL)}))
     # The isolated replication baseline needs 50/100 players plus an observer.
     dev.cli('call', '--server', dev.DB_URL, '--yes', '--no-config', database,
             'operator_set_player_limit', '"capacity-limit"', '0')

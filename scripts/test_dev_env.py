@@ -184,6 +184,58 @@ class DevEnvironmentTests(unittest.TestCase):
         cli.assert_not_called()
         publish.assert_not_called()
 
+    def capacity(self, *args):
+        self.invoke('smoke', '--capacity', '--fresh-smoke', '--smoke-name', 'load', '--clients', '50', *args)
+
+    def test_capacity_refuses_protected_ports_before_startup(self):
+        with patch('smoke_groups.private_smoke_server') as server, patch.object(dev, 'down') as down, \
+                patch.object(dev, 'LIVE_SERVER_PORT', 54321):
+            for port in ('3100', '3200', '54321'):
+                with self.subTest(port=port), self.assertRaises((ValueError, RuntimeError)):
+                    self.capacity('--private-server', '--private-port', port)
+        server.assert_not_called()
+        down.assert_not_called()
+
+    def test_capacity_owns_only_its_private_server_even_on_failure(self):
+        url = dev.DB_URL
+        config = dev.CFG['server'].copy()
+        for flags in ((), ('--private-server', '--private-port', '54001')):
+            with self.subTest(flags=flags), patch.object(dev, 'load', return_value={}), \
+                    patch('smoke_groups.pick_private_port', return_value=54001), \
+                    patch('smoke_groups.private_smoke_server') as server, \
+                    patch('fresh_smoke.reserve', side_effect=RuntimeError('allocation failed')) as reserve, \
+                    patch.object(dev, 'down') as down, patch.object(dev, 'database_up') as up:
+                server.return_value.__enter__.return_value = 'http://127.0.0.1:54001'
+                with self.assertRaisesRegex(RuntimeError, 'allocation failed'):
+                    self.capacity(*flags)
+                target, label = reserve.call_args.args
+                self.assertEqual(label, 'load')
+                self.assertEqual(target.DB_URL, 'http://127.0.0.1:54001')
+                self.assertEqual(target.CFG['server'], {'host': '127.0.0.1', 'port': 54001})
+                self.assertEqual(dev.DB_URL, url)
+                self.assertEqual(dev.CFG['server'], config)
+                server.return_value.__exit__.assert_called_once()
+                up.assert_not_called()
+                down.assert_not_called()
+
+    def test_capacity_snapshot_uses_current_starter_and_unchanged_passenger_rules(self):
+        import capacity_smoke_module as capacity
+        import fresh_smoke
+        with TemporaryDirectory() as temporary, patch.object(dev, 'STATE', Path(temporary)), \
+                patch.object(dev, 'DB_URL', 'http://127.0.0.1:54001'), \
+                patch.dict(dev.CFG, server={'host': '127.0.0.1', 'port': 54001}):
+            fixture = fresh_smoke.reserve(dev, 'load', exists=lambda *_: False)
+            stage = capacity.stage_module(dev, fixture['database'], fixture['evidenceDirectory'])
+            rules = 'packages/world/src/ship-feature-qualification.ts'
+            self.assertEqual((stage / rules).read_bytes(), (dev.ROOT / rules).read_bytes())
+            for asset in capacity.ASSETS:
+                self.assertEqual((stage / asset).read_bytes(), (dev.ROOT / asset).read_bytes())
+            pins = (stage / 'packages/world/src/prefab-ship-pins.ts').read_text()
+            starter = pins.split('export const FED_WREN_PLAN_PIN:')[1].split('};')[0]
+            self.assertIn(capacity.WREN_SHA256, starter)
+            self.assertIn('fed.s.wren-plan', starter)
+            self.assertIn('fed.s.wren-plan', capacity.ADDON)
+
     def test_smoke_schema_markers_match_real_world_index_with_typed_env(self):
         import capacity_smoke_module
         import prefab_smoke_module
