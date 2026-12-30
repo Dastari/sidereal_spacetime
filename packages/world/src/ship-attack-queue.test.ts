@@ -18,6 +18,7 @@ import {
   setMissileLock,
   stepMissileLocks,
 } from "./ship-mount-activation";
+import { stepMissileFlights } from "./missile-flight";
 
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
@@ -58,11 +59,19 @@ const hullOwner = (id: string) => ({
 });
 
 function compileRig(
-  prefabId: string,
+  prefabIdOrDoc: string | NonNullable<ReturnType<typeof prefabById>>,
   mountSlots: PersistedMountSlotInput[] = [],
 ) {
-  const doc = prefabById(prefabId)!;
-  const compiled = compilePrefabShipSystems(doc, catalog, [], { mountSlots });
+  const doc =
+    typeof prefabIdOrDoc === "string"
+      ? prefabById(prefabIdOrDoc)!
+      : prefabIdOrDoc;
+  const compiled = compilePrefabShipSystems(
+    doc,
+    catalog,
+    [],
+    mountSlots.length ? { mountSlots } : undefined,
+  );
   const devices = powerDevices(compiled.input);
   const runtime = stepPower(
     devices,
@@ -125,6 +134,7 @@ let fixtureRevision = 500n;
 
 function setupWorld(options?: {
   ownPrefab?: string;
+  ownDoc?: NonNullable<ReturnType<typeof prefabById>>;
   mountSlots?: PersistedMountSlotInput[];
   contacts?: Array<{
     shipId: string;
@@ -139,7 +149,10 @@ function setupWorld(options?: {
 }) {
   const ownPrefab = options?.ownPrefab ?? "fed.s.wren";
   const mountSlots = options?.mountSlots ?? [];
-  const { doc, compiled, devices, runtime } = compileRig(ownPrefab, mountSlots);
+  const { doc, compiled, devices, runtime } = compileRig(
+    options?.ownDoc ?? ownPrefab,
+    mountSlots,
+  );
   const shipId = "own-ship";
   const rev = ++fixtureRevision;
 
@@ -475,7 +488,7 @@ test("rejects queueing when only protected, own, docked, wrecked, or unidentifie
   db.stationBerthClaim.insert({
     shipId: "berth-pirate",
     stationId: "st-1",
-    phase: "clamped",
+    phase: "docked",
   });
 
   expect(() =>
@@ -565,25 +578,20 @@ test("ship computer assigns eligible guns, fires real shots, respects cooldown/t
 });
 
 test("preserves manual hold-release for lasers and railguns (never auto-fires charged weapons)", () => {
-  // Replace Wren's guns with a laser-cannon.sm (charged weapon in R90) on its turret slot.
+  // Arm Wren exclusively with laser-cannon.sm (hold-to-charge weapon in R90).
   const wrenDoc = prefabById("fed.s.wren")!;
-  const weaponMounts = wrenDoc.mounts.filter((m) =>
-    /autocannon|point-defense|laser|railgun|missile|flak|plasma|side-cannon/.test(
-      m.component,
+  const laserDoc = {
+    ...wrenDoc,
+    mounts: wrenDoc.mounts.map((m) =>
+      /autocannon|point-defense|laser|railgun|missile|flak|plasma|side-cannon/.test(
+        m.component,
+      )
+        ? { ...m, component: "laser-cannon.sm" }
+        : m,
     ),
-  );
-  const mountSlots: PersistedMountSlotInput[] = weaponMounts.map((m) => {
-    const tile = wrenDoc.mountTiles?.find((t) => t.id === m.tile);
-    return {
-      mountId: m.id,
-      deckId: "main",
-      frameKind: `roof.${tile?.kind ?? "turret"}.${(tile?.size ?? "MD").toLowerCase()}`,
-      componentDefinitionId: "laser-cannon.sm",
-      socketedItemId: `item-${m.id}`,
-    };
-  });
+  };
 
-  const { ctx, db, shipId, advance } = setupWorld({ mountSlots });
+  const { ctx, db, shipId, advance } = setupWorld({ ownDoc: laserDoc });
 
   enqueueShipAttackTargets(ctx, {
     shipId,
@@ -705,6 +713,7 @@ test("guided missile launcher engages queued target ONLY with a live ready serve
 
   // Without a live lock, the missile pod MUST NOT fire.
   stepShipAttackQueue(ctx);
+  stepMissileFlights(ctx);
   expect([...db.shipMissileFlight.iter()]).toEqual([]);
 
   // Acquire and mature a live server missile lock on pirate-1.
@@ -717,6 +726,7 @@ test("guided missile launcher engages queued target ONLY with a live ready serve
   advance(1_000_000n);
   stepMissileLocks(ctx);
   stepShipAttackQueue(ctx);
+  stepMissileFlights(ctx);
 
   expect([...db.shipMissileFlight.iter()].length).toBeGreaterThan(0);
 });
