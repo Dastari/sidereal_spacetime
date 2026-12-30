@@ -13,6 +13,7 @@ from smoke_groups import private_smoke_server, _publish_group_database, _smoke_e
 # Only the throwaway build gets this operator command. Skip walking to 200 helms
 # during setup. Seat, power, control and every measured input use real reducers.
 PREPARE = """
+import { placeOnStation as crowdPlace } from "./station-plan-host";
 import { requireShipOperator as crowdOperator } from "./ship-operator";
 import { saveShipMotion as parkCrowd } from "./ship-place";
 import { spatialCell as crowdCell } from "@sidereal/sim/spatial-cells";
@@ -22,10 +23,15 @@ import { liveMap as crowdMap } from "./developer-draft-system";
 import { MAPPED_FIELDS as CROWD_FIELDS } from "@sidereal/content/mapped-fields";
 /** Something to shoot with for a fight that lasts the whole minute. */
 export const crowdArm = db.reducer(
-  { ids: t.array(t.string()), definitionId: t.string() },
-  (ctx, { ids, definitionId }) => {
+  { ids: t.array(t.string()), definitionId: t.string(), lanes: t.array(t.f64()) },
+  (ctx, { ids, definitionId, lanes }) => {
     crowdOperator(ctx);
-    for (const id of ids) {
+    for (const [i,id] of ids.entries()) {
+      if (lanes.length) {
+        const station = ctx.db.stationVisit.characterId.find(id)!.stationId;
+        if (!crowdPlace(ctx,id,station,{ deck: 2, x: lanes[i*2]!, y: lanes[i*2+1]!, exact:true }))
+          throw new SenderError("Blocked traffic lane " + i);
+      }
       const held = [...ctx.db.inventoryItem.by_character.filter(id)].find((i) => i.equipmentSlot === "hand");
       if (held) {
         ctx.db.inventoryItem.id.update({ ...held, definitionId });
@@ -71,14 +77,15 @@ export const crowdRing = db.reducer(
   },
 );
 export const crowdPrepare = db.reducer(
-  { ids: t.array(t.string()), localX: t.f64(), localY: t.f64() },
-  (ctx, { ids, localX, localY }) => {
+  { ids: t.array(t.string()), localX: t.f64(), localY: t.f64(), positions: t.array(t.f64()) },
+  (ctx, { ids, localX, localY, positions }) => {
     crowdOperator(ctx);
     ids.forEach((id, index) => {
       const actor = ctx.db.character.id.find(id)!;
       const motion = shipMotionOf(ctx.db, actor.shipId)!;
       // Every other row starts one metre short of an area border.
-      const x = 100000 + (index % 15) * 1500, y = 99999 + Math.floor(index / 15) * 1500;
+      const x = positions[2 * index] ?? 100000 + (index % 15) * 1500,
+        y = positions[2 * index + 1] ?? 99999 + Math.floor(index / 15) * 1500;
       const { cellX, cellY } = crowdCell({x, y});
       parkCrowd(ctx.db, {...motion, x, y, vx:0, vy:0, heading:0, omega:0, cellX:BigInt(cellX), cellY:BigInt(cellY)});
       saveCharacter(ctx, {...actor, localX, localY});
@@ -97,7 +104,10 @@ FIGHT = [
 
 
 def build():
-    edits = [("packages/world/src/index.ts", None, PREPARE), *(FIGHT if sys.argv[2] in ("hall", "battle") else [])]
+    # Only the carbine energy override is needed for station fights in traffic.
+    scene = sys.argv[2]
+    patches = FIGHT[:1] if scene in ("port", "routes") else FIGHT if scene in ("hall", "battle") else []
+    edits = [("packages/world/src/index.ts", None, PREPARE), *patches]
     originals = {name: (dev.ROOT / name).read_text() for name, *_ in edits}
     try:
         for name, old, new in edits:
