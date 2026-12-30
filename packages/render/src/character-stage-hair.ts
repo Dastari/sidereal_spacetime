@@ -13,6 +13,6 @@ export function lightStageHair(material: Material | null) {
   if (!(material instanceof PBRMaterial) || !isHair(material)) return;
   material.clearCoat.isEnabled = false;
   material.roughness = 1;
-  material.directIntensity = 1.1;
+  material.directIntensity = 1.4;
   material.environmentIntensity = 0.7;
 }

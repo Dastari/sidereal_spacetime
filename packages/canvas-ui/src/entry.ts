@@ -602,7 +602,7 @@ export function createCanvasEntryUI(
         },
       );
       const w = (width - gap * (rest.length - 1)) / rest.length;
-      rest.forEach((button, i) =>
+      rest.reverse().forEach((button, i) =>
         drawButton(
           ui,
           button.id,
@@ -616,6 +616,10 @@ export function createCanvasEntryUI(
           button.run,
           {
             fontSize: 15,
+            ...(button.id === "entry-back" && {
+              ...{ bare: true, variant: "ghost" as const },
+              icon: button.icon,
+            }),
             disabled: button.disabled,
             pending: button.pending,
           },
@@ -623,74 +627,39 @@ export function createCanvasEntryUI(
       );
       return;
     }
-    if (l.shape === "wide") {
-      const [main, ...rest] = buttons,
-        put = (button: BarButton, x: number, w: number) =>
-          drawButton(
-            ui,
-            button.id,
-            button.label,
-            { x, y: bar.y, w, h: bar.h },
-            button.run,
-            {
-              icon: button.primary ? undefined : button.icon,
-              variant: button.primary ? "primary" : "ghost",
-              bare: !button.primary,
-              align: button.primary ? undefined : "start",
-              ...{ disabled: button.disabled, pending: button.pending },
-              fontSize: 17,
-            },
-          );
-      let left = bar.x;
-      // Back stands at the edge on every page.
-      for (const button of rest.reverse()) {
-        const w = button.id === "entry-back" ? 112 : 200;
-        put(button, button.id === "entry-back" ? left - 14 : left, w);
-        left += w + 12;
-      }
-      put(main, bar.x + bar.w - 260, 260);
-      if (tone === palette.red)
-        drawProblem(
-          ui,
-          { ...bar, x: bar.x + bar.w - 440, w: 440 },
-          message,
-          "That did not work",
-        );
-      else {
-        const { free } = l;
-        drawText(ui, message, free.x + free.w / 2, bar.y + 18, {
-          ...{ size: 15, color: tone, align: "center", width: free.w - 40 },
-        });
-      }
-      return;
-    }
-    const gap = 8;
-    const height = ui.phone ? 48 : 44;
-    const end = bar.w - l.margin;
-    const w = Math.min(
-      400,
-      (end - l.margin - gap * (buttons.length - 1)) / buttons.length,
-    );
-    let x = l.margin;
-    const y = bar.y + (bar.h - height) / 2;
-    if (message)
-      ui.text(message, l.free.x + 6, bar.y - 20, 14, tone, l.free.w - 12, true);
-    for (const button of buttons) {
-      drawButton(
-        ui,
-        button.id,
-        button.label,
-        { x, y, w, h: height },
-        button.run,
-        {
+    const [main, ...rest] = buttons,
+      wide = l.shape === "wide",
+      h = wide ? bar.h : ui.phone ? 48 : 44,
+      y = bar.y + (bar.h - h) / 2,
+      end = wide ? bar.x + bar.w : bar.w - l.margin,
+      put = (button: BarButton, x: number, w: number) =>
+        drawButton(ui, button.id, button.label, { x, y, w, h }, button.run, {
           icon: button.primary ? undefined : button.icon,
-          variant: button.primary ? "primary" : "secondary",
-          disabled: button.disabled,
-          pending: button.pending,
-        },
-      );
-      x += w + gap;
+          variant: button.primary ? "primary" : "ghost",
+          bare: !button.primary,
+          align: button.primary ? undefined : "start",
+          ...{ disabled: button.disabled, pending: button.pending },
+          fontSize: 17,
+        });
+    let left = wide ? bar.x : l.margin + 14;
+    // Back stands at the edge on every page.
+    for (const button of rest.reverse()) {
+      const back = button.id === "entry-back";
+      put(button, back ? left - 14 : left, back ? 112 : 200);
+      left += back ? 124 : 212;
     }
+    put(main, end - 260, 260);
+    if (tone === palette.red)
+      drawProblem(
+        ui,
+        { x: end - 440, y, w: 440, h },
+        message,
+        "That did not work",
+      );
+    else if (wide)
+      drawText(ui, message, l.free.x + l.free.w / 2, bar.y + 18, {
+        ...{ size: 15, color: tone, align: "center", width: l.free.w - 40 },
+      });
   }
   /** Name plates and actions follow the same projection as the crew. */
   function drawStage(
@@ -994,7 +963,6 @@ export function createCanvasEntryUI(
       );
       return;
     }
-    if (!wide) drawStageShade(ui, l.left, "patch");
     const pad = wide ? 0 : 10;
     editor()?.draw(
       {
@@ -1011,7 +979,6 @@ export function createCanvasEntryUI(
     const x = l.right.x + side,
       w = l.right.w - side * 2;
     const r = l.right;
-    if (!wide) drawStageShade(ui, r, "patch");
     if (!wide)
       drawText(ui, "New character", x, r.y + 10, {
         ...{ name: true, size: 19, width: w },
@@ -1500,9 +1467,12 @@ export function createCanvasEntryUI(
     const error = state.error;
     // On short screens the heading would extend into the rising beam.
     if (mode === "select" && state.busy === "enter") return drawBrand(l, "");
-    if (mode !== "select" && l.shape === "wide" && characterParts) {
+    const sides = mode !== "select" && l.shape !== "tall";
+    if (sides) {
       drawStageShade(ui, l.left, "patch");
-      drawStageShade(ui, { ...l.right, h: 230 }, "patch");
+      drawStageShade(ui, { ...l.right, h: Math.min(230, l.right.h) }, "patch");
+    }
+    if (sides && l.shape === "wide" && characterParts) {
       drawSteps(l, !!state.busy);
     } else drawBrand(l, mode === "select" ? "Character select" : "Name & look");
     drawStage(l, state, id);
