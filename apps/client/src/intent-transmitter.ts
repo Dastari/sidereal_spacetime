@@ -3,6 +3,9 @@ import { isDamageUpdate, isStalePower, SEAT_RETRY_MS } from "./pilot-power";
 const BEHIND_MS = 400;
 /** This long without any answer, a connection counts as dead. */
 const STALLED_MS = 8_000;
+const MAX_PENDING = 32;
+// Leave space for a turn followed by a stop even when no replies are arriving.
+const REPEAT_LIMIT = MAX_PENDING - 2;
 export type MovementIntent = {
   throttle: number;
   turn: number;
@@ -70,17 +73,23 @@ export function createIntentTransmitter<T extends object>(options: {
         if (now - stale.at < SEAT_RETRY_MS) return false;
       }
       const isIdle = !piloting && idle(intent);
-      if (previous && same(previous.intent, intent)) {
+      const repeat =
+        previous &&
+        previous.piloting === piloting &&
+        same(previous.intent, intent);
+      if (previous && repeat) {
         if (isIdle && previous.acknowledged) return false;
-        const heartbeat = piloting || moving(intent) ? 100 : 1000;
-        const enteredPiloting = piloting && !previous.piloting;
-        if (!enteredPiloting && now - previous.at < heartbeat) return false;
+        // Slow repeats when replies fall behind without waiting for an ACK.
+        // Keep braking and held movement fresh even when replies are slow.
+        const activeMs = pending.size >= 4 ? 200 : 100;
+        const heartbeat = piloting || moving(intent) ? activeMs : 1000;
+        if (now - previous.at < heartbeat) return false;
       }
       // Bound SDK requests if the socket stops acknowledging. Reconnect instead
       // of dropping the queue and accumulating another batch on the same socket.
       // A busy server gets time to catch up first: the next offer after its
       // answer carries the controls of that moment.
-      if (pending.size >= 32) {
+      if (pending.size >= (repeat ? REPEAT_LIMIT : MAX_PENDING)) {
         const [oldest] = pending;
         if (now - oldest!.at < STALLED_MS) return false;
         stalled = true;
