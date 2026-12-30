@@ -4,6 +4,7 @@ import {
   buildShipComponentCatalog,
   SHIP_COMPONENT_CATALOG_REVISIONS,
 } from "./ship-components-source";
+import { mountTraceRange } from "@sidereal/sim/ship-defense";
 import { every } from "./test-every";
 
 test("every part of every catalogue has a group and a sentence, and every group has parts", () => {
@@ -16,7 +17,7 @@ test("every part of every catalogue has a group and a sentence, and every group 
       ),
     ),
     (_name, def) => {
-      const purpose = partPurpose(def)!;
+      const purpose = partPurpose(def, mountTraceRange)!;
       expect(groups).toContain(purpose.group);
       // One or two short sentences with real numbers in them.
       expect(purpose.does).toMatch(/^[A-Z].{8,110}\.$/);

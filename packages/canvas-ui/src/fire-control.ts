@@ -41,7 +41,7 @@ export type FireOverlay = {
   inner: (P | undefined)[];
   /** Further selected mounts, each with its own pivot and limits. */
   others?: FireCone[];
-  /** Mounts of the group that can fire at the cursor, and all of them. */
+  /** Mounts with the cursor in arc and range, out of the selected group. */
   bearing?: { count: number; of: number };
   contacts: (P & {
     name: string;
@@ -129,9 +129,9 @@ export function aimReading(
   const f = overlay && aimedBy(overlay, missile);
   if (!f?.pointer || f.distance <= 1 || !f.inside) return;
   if (f.distance > f.range) return "Out of range";
-  // Some guns of the group bear and some do not: say how many can fire.
+  // Reach is geometric. The ship computer decides which mounts can fire.
   const { count = 0, of = 0 } = f.bearing ?? {};
-  if (count && count < of) return `${count} of ${of} can fire`;
+  if (count && count < of) return `${count} of ${of} in range`;
   const percent = Math.max(10, Math.round(10 * f.damage) * 10);
   return percent === 100 ? undefined : `${percent}% damage`;
 }

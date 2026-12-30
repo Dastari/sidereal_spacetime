@@ -1,3 +1,6 @@
+import { partPurpose } from "@sidereal/content/part-purposes";
+import { shipPart } from "@sidereal/content/ship-part-items";
+import { mountTraceRange } from "@sidereal/sim/ship-defense";
 import { gradeMark } from "@sidereal/content/material-stock";
 import { iconPainter } from "../kit/display/icon";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
@@ -281,7 +284,12 @@ export function bag(ui: CanvasUI, p: Bag) {
         let dy = 0;
         if (n.page === "details") {
           p.art(current, rect(r.x, r.y, 60));
-          const desc = itemDescription(d),
+          // The phone shows prose without the desktop card's stat grid.
+          const part = shipPart(d.id),
+            purpose = part?.weapon && partPurpose(part, mountTraceRange),
+            desc = purpose
+              ? purpose.does + " " + itemDescription(d)
+              : itemDescription(d),
             lines = ui.wrap(desc, r.w - 80, 15, "body");
           ui.paragraph(
             desc,

@@ -14,6 +14,7 @@ import { economyFactors } from "@sidereal/content/economy-factors";
 import { capacitorPulseJ, PULSE_FALLBACK } from "@sidereal/content/pulse-power";
 import type { ShipComponentDefinition } from "@sidereal/content/ship-components";
 import { tables, type DbConnection } from "@sidereal/net";
+import { mountTraceRange } from "@sidereal/sim/ship-defense";
 import { kilowatts } from "@sidereal/sim/component-control";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
@@ -21,7 +22,7 @@ import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { addComponentSignature } from "@sidereal/sim/sensor-signature";
 import { shipAboard, shipFitments, shipSwitch } from "./component-control-ship";
 import { gameAudio } from "./game-audio";
-import { shieldShare, shipNumbers, withRealReach } from "./ship-numbers";
+import { shieldShare, shipNumbers } from "./ship-numbers";
 import { partDamageDirectoryEntries } from "./ship-repair-fit";
 import { meteredDevices, roughTime, storeTime } from "./ship-stores";
 import { partSpots } from "./ship-window-place";
@@ -52,7 +53,7 @@ export function partFacts(
   const { weapon, tool, shield, sensor, power, heat, fluids, propulsion } = def,
     pulse = capacitorPulseJ(def),
     rows: [string, string | false | 0 | null | undefined][] = [
-      ["Reach", weapon && distance(weapon.rangeM)],
+      ["Reach", weapon && distance(mountTraceRange(weapon))],
       ["Each shot", !!pulse && `${kilojoules(pulse)} from the capacitor`],
       ["Reach", tool && tool.rangeM > 0 && distance(tool.rangeM)],
       [
@@ -288,8 +289,8 @@ export function readShip(db: Db): ShipWindowReading | undefined {
   for (const spot of spots.values()) {
     const id = `mount:${spot.id}`,
       number = numbers.get(id),
-      def = number && withRealReach(number.def),
-      use = def && partPurpose(def),
+      def = number?.def,
+      use = def && partPurpose(def, mountTraceRange),
       entry = entries.get(id);
     if (!def || !use || (told && !entry)) continue;
     const hit = damage.get(id),

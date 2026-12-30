@@ -75,9 +75,8 @@ export function fireEnvelope(
 
 export type EnvelopeMount = PilotMount & { variant?: MissileVariant };
 /** One cone per selected mount. The first mount that bears owns the cursor
- * readout, unless the caller pins the leading mount. `bearing` counts the
- * mounts that can fire at the cursor, so the readout never says the group
- * cannot fire while one of its guns can. An all-round mount has no limits to
+ * readout if it can reach the pointer. A pinned mount always leads.
+ * `bearing` counts mounts in both arc and range. An all-round mount has no limits to
  * draw: it shows only while it owns the readout. */
 export function fireEnvelopes(
   mounts: readonly EnvelopeMount[],
@@ -94,12 +93,17 @@ export function fireEnvelopes(
     );
     return cone ? [cone] : [];
   });
-  const main = pinned ? all[0] : (all.find((f) => f.inside) ?? all[0]);
+  // Check each pivot and payload. Keep an in-arc lead for the out-of-range
+  // warning if none can reach. Manual aim still follows the bearing alone.
+  const inRange = all.filter((f) => f.inside && f.distance <= f.range);
+  const main = pinned
+    ? all[0]
+    : (inRange[0] ?? all.find((f) => f.inside) ?? all[0]);
   return (
     main && {
       ...main,
       others: all.filter((f) => f !== main && f.edges.length > 0),
-      bearing: { count: all.filter((f) => f.inside).length, of: all.length },
+      bearing: { count: inRange.length, of: all.length },
     }
   );
 }

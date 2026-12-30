@@ -267,7 +267,7 @@ it("the weapon bar says why a shot is less than full, in steps", () => {
   expect(says({ damage: 0.62 })).toBe("60% damage");
   expect(says({ damage: 0.01 })).toBe("10% damage");
   expect(says({ distance: 200 })).toBe("Out of range");
-  expect(says({ bearing: { count: 1, of: 3 } })).toBe("1 of 3 can fire");
+  expect(says({ bearing: { count: 1, of: 3 } })).toBe("1 of 3 in range");
   expect(says({ bearing: { count: 3, of: 3 } })).toBeUndefined();
   // The bar itself says that they do not bear.
   expect(says({ inside: false })).toBeUndefined();

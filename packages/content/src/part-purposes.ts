@@ -33,7 +33,6 @@ const count = (value: number) =>
 /** "800 m", "4.2 km". */
 export const distance = (m: number) =>
   m >= 1000 ? `${count(m / 1000)} km` : `${count(m)} m`;
-const reach = (d: Def) => distance(d.weapon!.rangeM);
 const NUMBERS = "no one two three four five six seven eight nine ten".split(
   " ",
 );
@@ -44,58 +43,58 @@ const variantOf = (d: Def) => d.id.split(".")[1];
 
 type Entry = readonly [
   group: PartGroupId,
-  does: (d: Def) => string,
+  does: (d: Def, reach: string) => string,
   words: string,
 ];
 const PURPOSES: Readonly<Record<string, Entry>> = {
   autocannon: [
     "weapons",
-    (d) => `Fast gun for every fight, up to ${reach(d)}.`,
+    (_d, reach) => `Fast gun for every fight, up to ${reach}.`,
     "gun turret shoot rounds",
   ],
   "laser-cannon": [
     "weapons",
-    (d) =>
-      `Hits at once and needs no rounds, up to ${reach(d)}.` +
+    (d, reach) =>
+      `Hits at once and needs no rounds, up to ${reach}.` +
       (capacitorPulseJ(d) ? " Every shot takes a pulse of power." : ""),
     "gun turret shoot beam energy",
   ],
   railgun: [
     "weapons",
-    (d) =>
-      `One heavy shot, up to ${reach(d)}. Every shot takes a pulse of power.`,
+    (_d, reach) =>
+      `One heavy shot, up to ${reach}. Every shot takes a pulse of power.`,
     "gun turret shoot slug long range",
   ],
   "missile-pod": [
     "weapons",
-    (d) =>
-      `Fires ${several(d.weapon!.projectilesPerShot, "missile")} at once, up to ${reach(d)}.`,
+    (d, reach) =>
+      `Fires ${several(d.weapon!.projectilesPerShot, "missile")} at once, up to ${reach}.`,
     "rocket launcher shoot homing",
   ],
   "torpedo-launcher": [
     "weapons",
-    (d) => `Slow, heavy torpedoes against large ships, up to ${reach(d)}.`,
+    (_d, reach) => `Slow, heavy torpedoes against large ships, up to ${reach}.`,
     "rocket missile shoot bomb",
   ],
   "flak-cannon": [
     "weapons",
-    (d) => `Bursts against small craft and missiles, up to ${reach(d)}.`,
+    (_d, reach) => `Bursts against small craft and missiles, up to ${reach}.`,
     "gun turret shoot anti air fighter",
   ],
   "point-defense": [
     "weapons",
-    (d) => `Shoots down missiles by itself, up to ${reach(d)}.`,
+    (_d, reach) => `Shoots down missiles by itself, up to ${reach}.`,
     "gun turret automatic anti missile defence defense",
   ],
   "plasma-turret": [
     "weapons",
-    (d) =>
-      `Very strong at short range, up to ${reach(d)}. Gets hot, and every shot takes a pulse of power.`,
+    (_d, reach) =>
+      `Very strong at short range, up to ${reach}. Gets hot, and every shot takes a pulse of power.`,
     "gun shoot energy",
   ],
   "side-cannon": [
     "weapons",
-    (d) => `Broadside gun. Fires to its own side only, up to ${reach(d)}.`,
+    (_d, reach) => `Broadside gun. Fires to its own side only, up to ${reach}.`,
     "gun shoot broadside",
   ],
   magazine: [
@@ -352,7 +351,17 @@ const PURPOSES: Readonly<Record<string, Entry>> = {
 };
 
 /** Undefined for a kind that nobody described. A test holds the catalogue against that. */
-export function partPurpose(def: Def): PartPurpose | undefined {
+export function partPurpose(
+  def: Def,
+  // The simulation owns shot limits. Never take reach from the raw catalogue.
+  traceRange: (weapon: NonNullable<Def["weapon"]>) => number,
+): PartPurpose | undefined {
   const entry = PURPOSES[def.kind];
-  return entry && { group: entry[0], does: entry[1](def), words: entry[2] };
+  return (
+    entry && {
+      group: entry[0],
+      does: entry[1](def, def.weapon ? distance(traceRange(def.weapon)) : ""),
+      words: entry[2],
+    }
+  );
 }
