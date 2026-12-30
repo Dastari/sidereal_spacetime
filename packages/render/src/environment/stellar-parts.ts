@@ -9,8 +9,9 @@ export interface StarPart {
   root: TransformNode;
   meshes: Mesh[];
   materials: ShaderMaterial[];
-  /** `eye`: the camera seen from the middle of the star, in its radii. `pixels`: half its size. */
-  update(time: number, eye: Vector3, pixels: number): void;
+  /** `eye` and `ship`: the camera and the own ship seen from the middle of the star, in its radii. `pixels`: half its
+   * size. */
+  update(time: number, eye: Vector3, pixels: number, ship: Vector3): void;
 }
 /** The sky as it is now, for a star that bends it: its pictures and tints for a shader with `skyPlates`. */
 export interface StarSky {

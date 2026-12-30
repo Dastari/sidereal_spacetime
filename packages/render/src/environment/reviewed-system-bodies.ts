@@ -83,6 +83,9 @@ type AdmittedSlot = {
   projected: number;
 };
 const MAX_RETAINED = 3;
+function sizePlanet(root: TransformNode, { radius, kind }: SpaceBodyState) {
+  if (kind !== "star" && root.scaling.x !== radius) root.scaling.setAll(radius);
+}
 /** The ship is already in the next system, and the list of its bodies comes a moment later. */
 const AHEAD_KEPT_MS = 5000;
 /** Where the ship will be. `bodies`: those of that place, when it lies in another star system. */
@@ -92,9 +95,11 @@ export interface ArrivalAhead {
   y: number;
   bodies?: readonly SpaceBodyState[];
 }
+/** A planet of another size is the same planet, only scaled. The matter of a star depends on its size. */
 const signatureOf = (body: SpaceBodyState) =>
   [
-    ...[body.appearance, body.seed, body.radius],
+    ...[body.appearance, body.seed],
+    starKind(body.appearance) ? body.radius : 0,
     ...[body.star?.temperatureK, body.star?.ageGyr, body.star?.colour],
   ].join(":");
 function frustumEnvelope(body: Pick<SpaceBodyState, "kind" | "appearance">) {
@@ -551,6 +556,7 @@ export function createReviewedSystemBodies(
           void start(entry, signature);
         if (entry.active?.runtime) {
           entry.active.runtime.root.position.copyFrom(position);
+          sizePlanet(entry.active.runtime.root, body);
           if (body.kind === "planet")
             entry.active.runtime.root.rotation.y =
               body.heading + planetAxialAngle(body.seed, rotationAge);
@@ -558,6 +564,7 @@ export function createReviewedSystemBodies(
         }
         if (entry.pending?.runtime) {
           entry.pending.runtime.root.position.copyFrom(position);
+          sizePlanet(entry.pending.runtime.root, body);
           if (body.kind === "planet")
             entry.pending.runtime.root.rotation.y =
               body.heading + planetAxialAngle(body.seed, rotationAge);
