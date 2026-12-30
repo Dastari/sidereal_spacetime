@@ -25,14 +25,13 @@ const HEAD_UP_M = 10.5,
   /** Half the head of a tower, where the girder meets it. */
   HEAD_HALF_M = 3.1,
   GIRDER_M = 2,
-  GIRDER_TOP_M = 10.38,
   /** From a tower's head to the board with the name of the gate, and half its size. */
   BOARD_ARM_M = 2.6,
   BOARD_HALF_M = [11.7, 3.3] as const;
 /** Height of a row of print on the board; its longest name just fits. */
 export const GATE_PRINT = { heightM: 5.4, upM: HEAD_UP_M + 0.12 } as const;
-/** Height of the dark lens in a floating lamp, and its size beside the way and at every third. */
-const LAMP = { topM: 1, small: 0.95, big: 1.35, pier: 0.8 };
+/** Height of the dark lens in a floating lamp, and the scale of each housing. */
+const LAMP = { topM: 1, lane: 0.72, pier: 0.8 };
 
 type Gate = ReturnType<typeof laneGates>[number];
 const point = (
@@ -51,6 +50,20 @@ export function gateBoard(gate: Gate) {
       Math.abs(north[1]) * BOARD_HALF_M[1],
     from = gate.halfM + HEAD_HALF_M;
   return { north, from, at: point(gate, north, from + BOARD_ARM_M + half) };
+}
+
+/** Leave the HOLD lettering clear of a nearby gate sign (notably Nelcynda F4).
+ * Only the lettering moves, within the ring. */
+export function holdLabel(at: StationPoint, gate?: Gate): StationPoint {
+  if (!gate) return at;
+  const [x, y] = gateBoard(gate).at;
+  const dy = at[1] - y;
+  if (
+    Math.abs(at[0] - x) > BOARD_HALF_M[0] + 7 ||
+    Math.abs(dy) > BOARD_HALF_M[1] + 6
+  )
+    return at;
+  return [at[0], at[1] + (dy >= 0 ? 4 : -4)];
 }
 
 /** Every piece of the gates, in the frame of the station. */
@@ -102,10 +115,10 @@ export const gatePieces =
 /** Where the floating lamps are: the lens of each just below its light. */
 export function lampMatrices(plan: StationPlan) {
   const places = [
-    ...laneLamps(plan).map(({ at, big }) => ({
+    ...laneLamps(plan).map(({ at }) => ({
       at,
       up: LANE_UP_M + 0.8,
-      size: big ? LAMP.big : LAMP.small,
+      size: LAMP.lane,
     })),
     // The piers of a cargo bay carry the same lamps.
     ...berthLamps(plan)
@@ -174,13 +187,13 @@ export const GATE_SHAPES: Record<LaneSignal, GlowShape> = {
   closed: GlowShape.Cross,
 };
 
-/** The light of a gate: the signal on both heads with its halo, and a line across the lane. */
+/** Keep the signal on the two heads. The girder itself spans the whole clearance. */
 export function gateLights(
   gate: Gate,
-): { quad: GlowQuad; gain: number; part: "face" | "halo" | "line" }[] {
+): { quad: GlowQuad; gain: number; part: "face" | "halo" }[] {
   const side = across(gate),
     [x, y] = gate.dir;
-  const heads = [-1, 1].flatMap((s) => {
+  return [-1, 1].flatMap((s) => {
     const at = point(gate, side, gate.halfM * s);
     const lens = (shape: GlowShape, half: number, up: number): GlowQuad => ({
       shape,
@@ -195,24 +208,10 @@ export function gateLights(
         part: "face" as const,
       },
       {
-        quad: lens(GlowShape.Halo, 9, HEAD_UP_M + 0.3),
+        quad: lens(GlowShape.Halo, 6, HEAD_UP_M + 0.3),
         gain: 0.5,
         part: "halo" as const,
       },
     ];
   });
-  const half = gate.halfM - HEAD_HALF_M;
-  return [
-    ...heads,
-    {
-      quad: {
-        shape: GlowShape.Bar,
-        at: [...gate.at, GIRDER_TOP_M + 0.04],
-        right: [x * 0.9, y * 0.9, 0],
-        up: [side[0] * half, side[1] * half, 0],
-      },
-      gain: 0.9,
-      part: "line",
-    },
-  ];
 }
