@@ -1,4 +1,8 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import { SenderError } from "spacetimedb/server";
+import * as beam from "./ship-salvage-beam";
+import { salvageProjectors } from "@sidereal/sim/salvage-projector";
+import { shipPrefabBinding } from "./ship-logic";
 import * as worldModule from "./index";
 import {
   createWorldTestContext,
@@ -39,13 +43,16 @@ function seat(
     });
   });
 }
-function setup() {
+function setup(withBay = false) {
   const w = createWorldTestContext(),
     { harness } = w,
     { db } = harness;
   w.configureStarterPrefab(FED_BASTION_PIN);
-  const pilot = w.connectDevPlayer("pickup-pilot");
-  const { shipId } = w.enterPlayer(pilot, "Pilot");
+  const session = w.connectDevPlayer("pickup-pilot");
+  const { shipId } = w.enterPlayer(session, "Pilot");
+  const pilot = withBay
+    ? w.upgradeBastionToRepairBay(session, shipId).session
+    : session;
   w.stepWorldTicks(2);
   seat(harness, shipId, pilot);
   // Recompiling the flight requires a real deck and a scoped inventory root.
@@ -77,7 +84,14 @@ function setup() {
       worldModule.orderShipPickups(ctx, { shipId, salvageIds, drone }),
     );
   const step = () => harness.withReducerTx(w.operatorAuth, stepShipPickups);
-  return { w, db, harness, shipId, pilot, pile, read, enqueue, step };
+  const [projector] = salvageProjectors(shipPrefabBinding(db, shipId)!.doc);
+  // The unstacked branch has one pull per projector. Run the same test
+  // against the fitted emitter definition when integrated with #3203.
+  const capacity =
+    projector && "capacity" in projector
+      ? (projector.capacity as { maximum: number }).maximum
+      : 1;
+  return { w, db, harness, shipId, pilot, pile, read, enqueue, step, capacity };
 }
 test(
   "visible explicit IDs only, deduplicated across methods, immediate dispatch and cancellation",
@@ -96,7 +110,12 @@ test(
     });
     expect(db.shipSalvageBeam.salvageId.find(first)).toBeTruthy();
     enqueue([first, second], true);
-    expect(read()?.remaining).toEqual([first, second]);
+    expect(read()).toMatchObject({
+      remaining: [first],
+      total: 2,
+      skipped: 2,
+      reason: "This ship has no drone bay",
+    });
     step();
     expect(db.shipSalvageDrone.salvageId.find(second)).toBeFalsy();
     expect(db.shipSalvageBeam.salvageId.find(other)).toBeFalsy();
@@ -122,8 +141,9 @@ test(
   "skips refusals, revisits visibility and stops after control loss",
   { timeout: 40000 },
   () => {
-    const { db, shipId, pile, read, enqueue, step } = setup();
-    const a = pile(60),
+    const { db, shipId, pile, read, enqueue, step, capacity } = setup();
+    const initial = Array.from({ length: capacity }, (_, i) => pile(60 + i));
+    const a = initial.at(-1)!,
       b = pile(70),
       c = pile(80),
       d = pile(90);
@@ -133,13 +153,17 @@ test(
       skipped: 1,
       reason: "This ship has no drone bay",
     });
-    enqueue([a, b, c, d]);
+    enqueue([...initial, b, c, d]);
+    expect(
+      [...db.shipSalvageBeam.by_ship.filter(shipId)]
+        .map((x) => x.salvageId)
+        .sort(),
+    ).toEqual([...initial].sort());
     db.shipSalvageBeam.salvageId.delete(a);
     db.salvageContainer.id.delete(b);
     step();
     expect(read()).toMatchObject({
-      remaining: [c, d],
-      status: "Tractor pulling",
+      remaining: [...initial.slice(0, -1), c, d],
       reason: "No longer visible",
     });
     const id = db.shipPickupQueue.shipId.find(shipId)!.characterId;
@@ -172,10 +196,14 @@ test(
   "a pile staged aboard is processed once, not reported as skipped or added to the next order",
   { timeout: 40000 },
   () => {
-    const { db, harness, w, shipId, pile, read, enqueue, step } = setup();
-    const id = pile(60),
+    const { db, harness, w, shipId, pile, read, enqueue, step, capacity } =
+      setup();
+    const initial = Array.from({ length: capacity }, (_, i) => pile(60 + i));
+    const id = initial[0]!,
       next = pile(70);
-    enqueue([id, next]);
+    enqueue([...initial, next]);
+    const rest = [...initial.slice(1), next];
+    expect(db.shipSalvageBeam.salvageId.find(next)).toBeFalsy();
     db.shipSalvageBeam.salvageId.delete(id);
     db.salvageContainer.id.update({
       ...db.salvageContainer.id.find(id)!,
@@ -188,13 +216,75 @@ test(
     );
     expect(db.constructionFlightDirty.shipId.find(shipId)).toBeTruthy();
     step();
-    expect(read()).toMatchObject({ remaining: [next], reason: "", skipped: 0 });
+    expect(read()).toMatchObject({ remaining: rest, reason: "", skipped: 0 });
     const claim = db.shipSalvageBeam.salvageId.find(next);
     expect(claim).toBeTruthy();
     expect(db.constructionFlightDirty.shipId.find(shipId)).toBeFalsy();
     step();
     enqueue([id, next]);
-    expect([...db.shipSalvageBeam.by_ship.filter(shipId)]).toEqual([claim]);
-    expect(read()?.remaining).toEqual([next]);
+    expect(db.shipSalvageBeam.salvageId.find(id)).toBeFalsy();
+    expect(db.shipSalvageBeam.salvageId.find(next)).toEqual(claim);
+    expect(read()?.remaining).toEqual(rest);
+  },
+);
+
+test(
+  "a blocked direction cannot starve a later pickup or steal a slot twice",
+  { timeout: 40000 },
+  () => {
+    const { db, shipId, pile, read, enqueue, step } = setup();
+    const blocked = pile(60),
+      free = pile(70);
+    // Simulate the per-projector arc refusal, then use the actual equipment
+    // reducer for both assignments. The queue never needs to know the arc.
+    const dispatch = vi
+      .spyOn(beam, "collectSalvage")
+      .mockImplementationOnce((_ctx, args) => {
+        expect(args.salvageId).toBe(blocked);
+        throw new SenderError("The beam still has something");
+      });
+    try {
+      enqueue([blocked, free, blocked]);
+      expect(db.shipSalvageBeam.salvageId.find(free)).toBeTruthy();
+      expect(db.shipSalvageBeam.salvageId.find(blocked)).toBeFalsy();
+      expect(read()).toMatchObject({ remaining: [free, blocked], skipped: 0 });
+      enqueue([free, blocked]);
+      expect(dispatch).toHaveBeenCalledTimes(2);
+      db.shipSalvageBeam.salvageId.delete(free);
+      db.salvageContainer.id.delete(free);
+      step();
+      expect(dispatch).toHaveBeenCalledTimes(3);
+      expect(db.shipSalvageBeam.salvageId.find(blocked)?.shipId).toBe(shipId);
+      expect(read()).toMatchObject({ remaining: [blocked], skipped: 0 });
+    } finally {
+      dispatch.mockRestore();
+    }
+  },
+);
+
+test(
+  "tracks simultaneous tractor and drone orders and frees them independently",
+  { timeout: 40000 },
+  () => {
+    const { db, shipId, pile, read, enqueue, step } = setup(true);
+    const a = pile(60),
+      b = pile(70),
+      c = pile(80);
+    enqueue([a]);
+    enqueue([a, b, c], true);
+    expect(read()).toMatchObject({
+      remaining: [a, b, c],
+      status: "Tractor pulling · 1 drone",
+      skipped: 0,
+    });
+    const first = db.shipSalvageBeam.salvageId.find(a);
+    expect(first?.shipId).toBe(shipId);
+    expect(db.shipSalvageDrone.salvageId.find(b)?.shipId).toBe(shipId);
+    db.shipSalvageDrone.salvageId.delete(b);
+    db.salvageContainer.id.delete(b);
+    step();
+    expect(db.shipSalvageDrone.salvageId.find(c)?.shipId).toBe(shipId);
+    expect(db.shipSalvageBeam.salvageId.find(a)).toEqual(first);
+    expect(read()).toMatchObject({ remaining: [a, c], skipped: 0 });
   },
 );
