@@ -129,8 +129,9 @@ class Roadmap(unittest.TestCase):
             item(10, 1), item(11, 1, 2), item(12, 3, 4), item(13, 3),
             item(14, 5), item(15, 5, release=90),
             item(1), item(2), item(3), item(4), item(5), item(6), item(16, 1),
+            item(7), item(17, 7),
         ]
-        direct = {n: f"{n:016x}" for n in (1, 10, 12, 14, 15)}
+        direct = {n: f"{n:016x}" for n in (1, 7, 10, 12, 14, 15)}
         attach_samples(cards, direct, {
             "pr11": {"sampleFrom": 1}, "issue3": {"sampleFrom": 12},
             "issue6": {"sampleFrom": 15},
@@ -142,8 +143,9 @@ class Roadmap(unittest.TestCase):
         self.assertEqual(out[11]["sampleFrom"], 1)
         self.assertEqual(out[3]["sampleFrom"], 12)
         self.assertEqual(out[5]["sampleFrom"], 14)
-        self.assertEqual(out[16]["sampleFrom"], 1)
-        for n in (2, 4, 6, 13):
+        self.assertEqual(out[17]["sampleFrom"], 7)
+        # Issue 1 has several PRs, so its picture says nothing about this one.
+        for n in (2, 4, 6, 13, 16):
             self.assertNotIn("sample", out[n])
             self.assertNotIn("sampleFrom", out[n])
 

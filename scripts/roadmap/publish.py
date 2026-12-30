@@ -246,7 +246,8 @@ def attach_samples(items, direct, assignments):
             if type(preferred) is int and preferred in links and preferred in direct:
                 item["sampleFrom"] = preferred
             continue
-        if item["pr"] and len(links) != 1:
+        # Many PRs of one umbrella issue each show something else than its picture.
+        if item["pr"] and (len(links) != 1 or len(related[links[0]]) != 1):
             continue
         candidates = [
             by_id[n] for n in links
