@@ -16,6 +16,7 @@ import type { resolveShipFlightDefinition } from "./construction-flight-resolver
 import type world from "./index";
 import { shipPrefabBinding } from "./ship-logic";
 import type { ShipMotionRow } from "./ship-motion";
+import { prefabPowerReady } from "./ship-power";
 import { ownWorldAdmission } from "./shared-world-views";
 import { rockInStation } from "./station-rocks";
 
@@ -43,7 +44,12 @@ export function firstRockAhead(
   definition: ReturnType<typeof resolveShipFlightDefinition>,
   minimumM = 0,
 ) {
-  if (definition.status !== "ready") return;
+  if (
+    definition.status !== "ready" ||
+    !definition.computer.installed ||
+    !definition.computer.powered
+  )
+    return;
   const to = warnedWay(
     ship,
     compiledCruiseSpeed(definition.actuators),
@@ -118,7 +124,8 @@ export function ownRockAhead(ctx: ReadContext) {
   const { shipId, systemId, characterId } = admitted,
     rock = ctx.db.shipRockAhead.shipId.find(shipId);
   return rock?.systemId === systemId &&
-    ctx.db.station.shipId.find(shipId)?.occupantId === characterId
+    ctx.db.station.shipId.find(shipId)?.occupantId === characterId &&
+    prefabPowerReady(ctx, shipId)
     ? [{ distanceM: rock.distanceM }]
     : [];
 }

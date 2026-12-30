@@ -3,6 +3,7 @@ import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { activeCharacterIdFor } from "./active-character";
 import { connectedActor } from "./cargo-containers";
+import { prefabPowerReady } from "./ship-power";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -11,7 +12,7 @@ type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 export function reportStationAttack(ctx: Context, shipId: string) {
   const { db } = ctx,
     station = db.ownStation?.shipId.find(shipId);
-  if (!station) return;
+  if (!station || !prefabPowerReady(ctx, shipId)) return;
   const startedMicros = ctx.timestamp.microsSinceUnixEpoch;
   for (const mark of db.stationAttacker.by_station.filter(shipId))
     if (mark.untilMicros > startedMicros) return;

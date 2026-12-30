@@ -6,6 +6,7 @@ import type world from "./index";
 import { sightPastGiants } from "./giant-asteroids";
 import { shipMotionOf } from "./ship-motion";
 import { scannersSee } from "./ship-mount-activation";
+import { prefabPowerReady } from "./ship-power";
 import { isRunningDark } from "./ship-running-dark";
 import { distanceToStation } from "./station-near";
 import { stationStructureFor } from "./station-plans";
@@ -23,14 +24,13 @@ export function shipIdentifies(ctx: Context, observer: string, source: string) {
     sightPastGiants(db, at.systemId, () => at, true)?.(other) === false
   )
     return false;
+  const computerOnline = prefabPowerReady(ctx, observer);
   return (
     (Math.hypot(at.x - other.x, at.y - other.y) <= EYES &&
-      (!!db.station?.shipId.find(observer)?.occupantId ||
-        !!db.freighter?.shipId.find(observer) ||
-        !!db.patrolShip?.shipId.find(observer) ||
-        !!db.pirateShip?.shipId.find(observer) ||
-        !!db.shipPowerState?.shipId.find(observer)?.corePowered)) ||
-    (!isRunningDark(db, source) && scannersSee(ctx, at, other))
+      (!!db.station?.shipId.find(observer)?.occupantId || computerOnline)) ||
+    (!isRunningDark(db, source) &&
+      computerOnline &&
+      scannersSee(ctx, at, other))
   );
 }
 
