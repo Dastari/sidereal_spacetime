@@ -289,6 +289,40 @@ describe("remote crew", () => {
     }
   });
 
+  it("raises a stowed gun for a simultaneous aim and shot without replaying the counter", async () => {
+    const s = scene();
+    s.activeCamera = new FreeCamera("review", new Vector3(0, 1, -5), s);
+    const remote = createRemoteCrew(s, new TransformNode("deck", s), {
+      combatActions: true,
+    });
+    const start = mate({ heldItem: "compact-carbine", crouched: true });
+    const aiming = { ...start, aimActive: true, aimAngle: 0.25 };
+    try {
+      remote.sync([start]);
+      await vi.waitFor(
+        () => expect(remote.diagnostics()[0].itemPhase).toBe("stowed"),
+        { timeout: 10000 },
+      );
+      await loadAllStudyAnimations(s);
+      remote.frame(true);
+      s.render();
+      remote.sync([{ ...aiming, shotSequence: 1n }]);
+      remote.shoot(start.id);
+      const { crew, held } = remote.body(start.id)!;
+      expect(crew.root.rotation.y).toBe(-0.25);
+      expect(held?.phase).toBe("held");
+      remote.frame(true);
+      s.render();
+      expect(crew.activeClips).toContain("carbine.shoot:upper");
+      crew.stop(crew.acting!.clip);
+      remote.sync([aiming]);
+      remote.frame(true);
+      expect(crew.activeClips).not.toContain("carbine.shoot:upper");
+    } finally {
+      remote.dispose();
+    }
+  });
+
   it("changes remote attachments on the next frame without replaying a draw or put-away", async () => {
     const s = scene();
     s.activeCamera = new FreeCamera("review", new Vector3(0, 1, -5), s);

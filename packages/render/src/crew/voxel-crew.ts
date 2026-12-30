@@ -1741,7 +1741,11 @@ export async function createVoxelCrewVisual(
   let sitsDown = false,
     openSeat = false,
     fell: VoxelCrewAction | undefined;
-  const update = (input: VoxelCrewMotion, owningToken?: symbol) => {
+  const update = (
+    input: VoxelCrewMotion,
+    owningToken?: symbol,
+    fired = false,
+  ) => {
     if (operatorPose && operatorPose.token !== owningToken) return;
     if (options.mannequin || disposed) return;
     let motion = override ? { ...input, ...override } : input;
@@ -1907,9 +1911,10 @@ export async function createVoxelCrewVisual(
     }
     // one-shot triggers
     if (
-      motion.shotSequence !== undefined &&
-      lastShot !== undefined &&
-      motion.shotSequence !== lastShot &&
+      (fired ||
+        (motion.shotSequence !== undefined &&
+          lastShot !== undefined &&
+          motion.shotSequence !== lastShot)) &&
       (weapon !== "none" || !!armedClass) &&
       !locked
     ) {
@@ -2391,6 +2396,10 @@ export async function createVoxelCrewVisual(
         oneShot = undefined;
       armedClass = cls;
       update(lastInput);
+    },
+    /** Deck combat has already identified a live shot, independently of the equipped item's counter. */
+    shoot() {
+      update(lastInput, undefined, true);
     },
     /** Play a gesture once, over its own time or stretched to `lastsS` seconds. */
     play(action: VoxelCrewAction, lastsS?: number) {

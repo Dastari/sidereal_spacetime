@@ -2918,6 +2918,7 @@ async function buildWorld(
       onVisor: options.onVisor,
       onEffectMesh: (mesh) => includeLocalGlowMesh(mesh),
       // Shots of other bodies play the r001 weapon FX from visible_combat_actions.
+      combatActions: !!heldItem,
       tracers: false,
     });
   if (crewOutfit && crew && !assetFailure) {
@@ -2977,6 +2978,7 @@ async function buildWorld(
             return {
               root: avatar,
               held: heldItem,
+              shoot: () => crew?.shoot(),
               joints: "joints" in crew ? crew.joints : undefined,
               // A seated body keeps its seat: a clip would stand it up.
               play: (clip, lastsS) =>
@@ -2992,6 +2994,7 @@ async function buildWorld(
             ? {
                 root: body.crew.root,
                 held: body.held,
+                shoot: () => remoteCrew?.shoot(id),
                 joints: body.crew.joints,
                 play: (clip, lastsS) =>
                   !(
@@ -4295,7 +4298,10 @@ async function buildWorld(
         sprinting,
         dead: state.dead ?? false,
         reducedMotion: state.reducedMotion,
-        shotSequence: state.combat?.shotSequence,
+        shotSequence:
+          combatFx && state.interior && state.combatActions
+            ? undefined
+            : state.combat?.shotSequence,
         ground:
           onFoot && !eva && !ladder
             ? stationVessel?.groundAt(
@@ -7926,10 +7932,11 @@ async function buildWorld(
       prefabPicker?.select(selection);
       stationInspector.select(selection);
       combatFx?.sync(
-        next.drones?.length
-          ? [...(next.combatActions ?? []), ...droneActions(next.drones)]
-          : (next.combatActions ?? []),
+        next.combatActions ?? [],
         next.interior ? next.selfCharacterId : undefined,
+        next.crewmates ?? [],
+        next.constructionDeckId,
+        next.drones?.length ? droneActions(next.drones) : undefined,
       );
       combatFx?.syncEffects(next.itemEffects ?? []);
       arrivals.sync(

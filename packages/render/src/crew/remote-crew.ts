@@ -240,6 +240,8 @@ export function createRemoteCrew(
     line?: (id: string) => SpaceHold | undefined;
     /** Draw the plain green tracer per shot (off where the r001 weapon FX play instead). */
     tracers?: boolean;
+    /** The deck action stream triggers the rig directly. */
+    combatActions?: boolean;
   } = {},
 ) {
   const now = options.now ?? (() => performance.now());
@@ -281,6 +283,7 @@ export function createRemoteCrew(
   let lastFrameAt: number | undefined;
   const outside = options.line;
   const onEffectMesh = options.onEffectMesh;
+  const usesCombatActions = options.combatActions;
   /** Some bodies are drawn in other meshes. All lists are made anew for it, once in a picture. */
   let rejoined = false;
   const changed = () => {
@@ -975,7 +978,7 @@ export function createRemoteCrew(
           dead: state.dead,
           reducedMotion,
           asideS: options.aside ? dt : undefined,
-          shotSequence: state.shotSequence,
+          shotSequence: usesCombatActions ? undefined : state.shotSequence,
           ground:
             state.eva || state.seated || ladder
               ? undefined
@@ -983,6 +986,7 @@ export function createRemoteCrew(
         });
         if (
           entry.lastShot !== undefined &&
+          !usesCombatActions &&
           state.shotSequence !== entry.lastShot
         )
           fireTracer(entry);
@@ -1040,6 +1044,18 @@ export function createRemoteCrew(
             .getChildMeshes()
             .filter((m) => !m.name.startsWith("remote-crew-label")) ?? [],
       );
+    },
+    /** Aim and fire may arrive in the same transaction, before the next pose frame. */
+    shoot(id: string) {
+      const entry = entries.get(id);
+      if (!entry?.crew || entry.leaving || !entry.crew.root.isEnabled()) return;
+      const { state, crew, held } = entry;
+      if (state.dead || state.seated) return;
+      if (state.aimActive) {
+        crew.root.rotation.y = -state.aimAngle;
+        held?.setStowed(false);
+      }
+      crew.shoot();
     },
     /** A loaded body on this deck: its crew visual, held item and ship-frame position. */
     body(id: string) {
