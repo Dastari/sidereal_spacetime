@@ -1023,6 +1023,17 @@ export function createDockingCommands(
     request.pending = false;
     changed();
   }
+  const samePoweredShip = (
+    c: DbConnection,
+    actorId: string | undefined,
+    shipId: string | undefined,
+  ) => {
+    if (!actorId || !shipId || c !== connection() || !c.isActive) return false;
+    const current = activeCharacter(c.db);
+    if (!current || current.id !== actorId || current.shipId !== shipId)
+      return false;
+    return !!c.db.ownShipPower.shipId.find(shipId)?.corePowered;
+  };
   return {
     request,
     send: (run: (c: DbConnection) => Promise<unknown>) => void send(run),
@@ -1039,28 +1050,6 @@ export function createDockingCommands(
             body: `${name}, requesting docking${target}.`,
           });
           const operationId = createOperationId();
-          const shipPowerOk = () => {
-            if (
-              c !== connection() ||
-              !c.isActive ||
-              activeCharacter(c.db)?.id !== near.actor.id
-            )
-              return false;
-            const table = (
-              c.db as {
-                ownShipPower?: {
-                  shipId?: {
-                    find?: (
-                      id: string,
-                    ) => { corePowered?: boolean } | undefined;
-                  };
-                };
-              }
-            ).ownShipPower;
-            return table?.shipId?.find
-              ? !!table.shipId.find(near.shipId)?.corePowered
-              : true;
-          };
           try {
             await enterOnFreshPower(
               () =>
@@ -1069,7 +1058,7 @@ export function createDockingCommands(
                   berthId,
                   operationId,
                 }),
-              shipPowerOk,
+              () => samePoweredShip(c, near.actor.id, near.shipId),
             );
           } catch (error) {
             const body = dockingReply(error);
@@ -1094,29 +1083,7 @@ export function createDockingCommands(
         const operationId = createOperationId();
         return enterOnFreshPower(
           () => c.reducers.leaveStationBerth({ operationId }),
-          () => {
-            if (
-              c !== connection() ||
-              !c.isActive ||
-              (actor && activeCharacter(c.db)?.id !== actor.id)
-            )
-              return false;
-            if (!shipId) return true;
-            const table = (
-              c.db as {
-                ownShipPower?: {
-                  shipId?: {
-                    find?: (
-                      id: string,
-                    ) => { corePowered?: boolean } | undefined;
-                  };
-                };
-              }
-            ).ownShipPower;
-            return table?.shipId?.find
-              ? !!table.shipId.find(shipId)?.corePowered
-              : true;
-          },
+          () => samePoweredShip(c, actor?.id, shipId),
         );
       }),
     moveCargo: (load: boolean) =>

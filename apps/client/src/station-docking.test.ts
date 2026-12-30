@@ -80,6 +80,7 @@ function world(options: {
   warnings?: Record<string, unknown>[];
   hangars?: object[];
   order?: Record<string, unknown>[];
+  power?: Record<string, unknown>[];
   /** What the ship shows of itself from afar. */
   looks?: { publishedExteriorAssetId: string; appearanceRevision: bigint };
   document?: string;
@@ -155,6 +156,10 @@ function world(options: {
     ownStationCargo: table("containerId", options.own),
     ownStationWarnings: table("stationId", options.warnings),
     ownShipAutopilot: table("shipId", options.order),
+    ownShipPower: table(
+      "shipId",
+      options.power ?? [{ shipId: "wren", corePowered: true }],
+    ),
     ownShipCargoContainers: table("id", options.aboard),
   };
   return db as unknown as DbConnection["db"];
@@ -804,6 +809,99 @@ it("retries requestBerth and leaveBerth on transient server-behind power with th
     "Docking requires a working ship computer",
   );
   commands.dispose();
+});
+
+it("stops retrying requestBerth and leaveBerth when the character changes ships or loses power/actor (#3246)", async () => {
+  const stale = new Error(
+    "Ship power state is stale; wait for the next server power tick",
+  );
+
+  // 1. Changing ship between requestBerth attempt 1 and retry stops immediately.
+  const dbRequest = world({
+    power: [
+      { shipId: "wren", corePowered: true },
+      { shipId: "other-ship", corePowered: true },
+    ],
+  });
+  const actorRequest = [...dbRequest.ownCharacters.iter()][0] as {
+    id: string;
+    shipId: string;
+  };
+  const requestStationBerth = vi.fn().mockImplementation(async () => {
+    actorRequest.shipId = "other-ship";
+    throw stale;
+  });
+  const cRequest = {
+    db: dbRequest,
+    isActive: true,
+    reducers: { requestStationBerth },
+  } as unknown as DbConnection;
+  const cmdRequest = createDockingCommands(() => cRequest, vi.fn(), vi.fn());
+  cmdRequest.requestBerth("P1");
+  await vi.advanceTimersByTimeAsync(500);
+  expect(requestStationBerth).toHaveBeenCalledTimes(1);
+  expect(cmdRequest.request.error).toBe(stale.message);
+  cmdRequest.dispose();
+
+  // 2. Changing ship between leaveBerth attempt 1 and retry stops immediately.
+  const dbLeave = world({
+    power: [
+      { shipId: "wren", corePowered: true },
+      { shipId: "other-ship", corePowered: true },
+    ],
+  });
+  const actorLeave = [...dbLeave.ownCharacters.iter()][0] as {
+    id: string;
+    shipId: string;
+  };
+  const leaveStationBerth = vi.fn().mockImplementation(async () => {
+    actorLeave.shipId = "other-ship";
+    throw stale;
+  });
+  const cLeave = {
+    db: dbLeave,
+    isActive: true,
+    reducers: { leaveStationBerth },
+  } as unknown as DbConnection;
+  const cmdLeave = createDockingCommands(() => cLeave, vi.fn(), vi.fn());
+  cmdLeave.leaveBerth();
+  await vi.advanceTimersByTimeAsync(500);
+  expect(leaveStationBerth).toHaveBeenCalledTimes(1);
+  expect(cmdLeave.request.error).toBe(stale.message);
+  cmdLeave.dispose();
+
+  // 3. Missing ship power row fails closed (no retry).
+  const dbNoPower = world({ power: [] });
+  const leaveNoPower = vi.fn().mockRejectedValue(stale);
+  const cNoPower = {
+    db: dbNoPower,
+    isActive: true,
+    reducers: { leaveStationBerth: leaveNoPower },
+  } as unknown as DbConnection;
+  const cmdNoPower = createDockingCommands(() => cNoPower, vi.fn(), vi.fn());
+  cmdNoPower.leaveBerth();
+  await vi.advanceTimersByTimeAsync(500);
+  expect(leaveNoPower).toHaveBeenCalledTimes(1);
+  expect(cmdNoPower.request.error).toBe(stale.message);
+  cmdNoPower.dispose();
+
+  // 4. Missing actor fails closed (no retry).
+  const dbNoActor = {
+    ...world({}),
+    ownCharacters: table("id", []),
+  } as unknown as DbConnection["db"];
+  const leaveNoActor = vi.fn().mockRejectedValue(stale);
+  const cNoActor = {
+    db: dbNoActor,
+    isActive: true,
+    reducers: { leaveStationBerth: leaveNoActor },
+  } as unknown as DbConnection;
+  const cmdNoActor = createDockingCommands(() => cNoActor, vi.fn(), vi.fn());
+  cmdNoActor.leaveBerth();
+  await vi.advanceTimersByTimeAsync(500);
+  expect(leaveNoActor).toHaveBeenCalledTimes(1);
+  expect(cmdNoActor.request.error).toBe(stale.message);
+  cmdNoActor.dispose();
 });
 
 it("mirrors queue and allocation on the current ship only, without replaying snapshots, readouts or completion", () => {
