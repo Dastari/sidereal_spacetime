@@ -298,8 +298,12 @@ test("a convoy jumps together at the pace of the slowest ship, and only those wh
       cooldownUntilMicros: 0n,
     });
   });
-  // A busy server: the last look at the power of the ships is a moment old.
+  // Even a consented convoy needs a current solve before initiating a jump.
   p.w.advanceMicros(150_000n);
+  expect(jump("stale")).toMatch(/control station required/);
+  expect(drive(mate.shipId).phase).toBe("standby");
+  expect(drive(p.shipId).phase).toBe("standby");
+  p.w.stepWorldTicks(1);
   expect(jump("second")).toBe("");
   expect(drive(mate.shipId)).toMatchObject({
     phase: "charging",
