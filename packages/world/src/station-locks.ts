@@ -1,3 +1,4 @@
+import { lockAdvice } from "./station-lock-advice";
 import { deriveInterior } from "@sidereal/content/ship-prefab";
 import { openGaps } from "./surface-damage-tables";
 import { stationStaff } from "./station-staff";
@@ -24,7 +25,6 @@ import { isOwnStation } from "./own-station";
 import { shipPrefabBinding } from "./ship-logic";
 import { isTestCopy } from "./armoury";
 import {
-  ticket,
   lockKey,
   areaRight,
   validPass,
@@ -234,15 +234,16 @@ export function ownLockPanel(ctx: Read) {
         grade: 0,
         status: notice.message,
         actions: [],
+        advice: [],
       },
     ];
   const focus = ctx.db.lockFocus.characterId.find(id);
   if (!focus) return [];
-  const { target, label, grade, status, actions } = focus;
-  return [{ target, label, grade, status, actions }];
+  const { target, label, grade, status, actions, advice } = focus;
+  return [{ target, label, grade, status, actions, advice }];
 }
 
-function describeLock(ctx: Read, actor: Actor, lock: Lock) {
+function describeLock(ctx: Context, actor: Actor, lock: Lock, staff: boolean) {
   const work = ctx.db.lockWork?.characterId.find(actor.id);
   if (work && !lock.property && work.target === lock.target) {
     const pulse = work.action === "Bypass";
@@ -265,8 +266,7 @@ function describeLock(ctx: Read, actor: Actor, lock: Lock) {
   const screen = consolePanel(ctx, actor, lock);
   if (screen) return [screen];
   const { target, label, grade } = lock;
-  const pass =
-    !lock.property && ctx.db.accessPass?.id.find(ticket(actor.id, target));
+  const pass = !lock.property && validPass(ctx, actor.id, target);
   const broken =
     lock.kind === "door" &&
     !lock.property &&
@@ -276,7 +276,7 @@ function describeLock(ctx: Read, actor: Actor, lock: Lock) {
     : !lock.powered
       ? "No power"
       : pass
-        ? lock.kind === "vault" && pass.source === "card"
+        ? lock.kind === "vault" && pass === "card"
           ? "Card accepted"
           : lock.kind === "computer"
             ? "Ready to sign in"
@@ -290,7 +290,7 @@ function describeLock(ctx: Read, actor: Actor, lock: Lock) {
       label: lock.privateRoom ? "Private room" : label,
       grade,
       status,
-      actions: options(lock, stationStaff(ctx.db, actor.owner)),
+      actions: options(lock, staff),
     },
   ];
 }
@@ -304,8 +304,10 @@ function closePanel(ctx: Context, id: string) {
 function showPanel(ctx: Context, actor: Actor, lock: Lock) {
   const characterId = actor.id,
     table = ctx.db.lockFocus;
-  const [panel] = describeLock(ctx, actor, lock);
-  const row = { characterId, localId: lock.localId, ...panel };
+  const staff = stationStaff(ctx.db, actor.owner);
+  const [panel] = describeLock(ctx, actor, lock, staff);
+  const advice = lockAdvice(ctx, actor, lock, panel.actions, staff);
+  const row = { characterId, localId: lock.localId, ...panel, advice };
   const old = table.characterId.find(characterId);
   if (!old) table.insert(row);
   else if (
@@ -314,7 +316,15 @@ function showPanel(ctx: Context, actor: Actor, lock: Lock) {
     old.status !== row.status ||
     old.grade !== row.grade ||
     old.actions.length !== row.actions.length ||
-    old.actions.some((action, i) => action !== row.actions[i])
+    old.actions.some((action, i) => action !== row.actions[i]) ||
+    old.advice.length !== advice.length ||
+    old.advice.some(
+      (a, i) =>
+        a.enabled !== advice[i].enabled ||
+        a.detail !== advice[i].detail ||
+        a.warning !== advice[i].warning ||
+        a.requirement !== advice[i].requirement,
+    )
   )
     table.characterId.update(row);
 }

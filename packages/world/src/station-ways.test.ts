@@ -1,7 +1,8 @@
+import { lockAdvice } from "./station-lock-advice";
 import { beforeEach, expect, test, vi } from "vitest";
 import { ownLockPanel, operateLock, stepLockPanels } from "./station-locks";
 import { stepLockWork } from "./station-lock-work";
-import { learnCode } from "./station-lock-rights";
+import { issuePass, learnCode } from "./station-lock-rights";
 import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
@@ -595,6 +596,14 @@ test("a learned code releases only its door and only for its reader in reach", (
   };
   learnCode(ctx, "c0", "keystone", "traffic");
   expect(ownLockPanel(as(0))).toEqual(ownLockPanel(as(1)));
+  stepLockPanels(ctx);
+  const known = (n: number) =>
+    ownLockPanel(as(n))[0].advice.find((a) => a.action === "Use code")!.enabled;
+  expect(known(0)).toBe(true);
+  expect(known(1)).toBe(false);
+  expect(JSON.stringify(ownLockPanel(as(0)))).not.toContain(
+    db.accessPass.iter()[0].source,
+  );
   expect(() => operateLock(as(1), args)).toThrow();
   operateLock(as(0), args);
   expect(ownLockPanel(as(0))[0].status).toBe("Released");
@@ -634,6 +643,7 @@ test("a pulse is timed only on the server and a walk away ends automatic work", 
   ask("Bypass");
   expect(Object.keys(ownLockPanel(as(0))[0]).sort()).toEqual([
     "actions",
+    "advice",
     "grade",
     "label",
     "status",
@@ -728,4 +738,153 @@ test("an owner's storage has no visitor action even with the exact target and a 
   ask(0, "Dismiss");
   expect(ownLockPanel(as(0))).toEqual([]);
   expect(() => inspect(1, "bin")).toThrow();
+});
+
+test("computer advice tracks the hand, tool wear, training and staff permission", () => {
+  db.lockWear = table("itemId");
+  db.inventoryItem = table("id", { by_character: "characterId" });
+  db.inventoryContainer = table("id", { by_character: "characterId" });
+  db.characterSkill = table("id", { by_character: "characterId" });
+  db.accessCard = table("itemId");
+  db.accessPass = table("id");
+  db.lockWork = table("characterId", { by_station: "stationId" });
+  put(0, 128.5, 109.6, 3);
+  const [panel] = inspect(0, "counter/top.monitor-1");
+  const read = (action: string) =>
+    ownLockPanel(as(0))[0].advice.find((a) => a.action === action)!;
+  expect(panel.grade).toBe(2);
+  expect(read("Bypass")).toMatchObject({
+    enabled: false,
+    warning: expect.stringContaining("Illegal"),
+    detail: expect.stringContaining("3 pulses · 0.9 s"),
+  });
+  expect(read("Bypass").detail).not.toContain("alarm");
+  expect(read("Bypass").requirement).toContain("No skill or perk");
+  expect(read("Automatic").detail).toContain("19.5 s");
+  expect(read("Sign in").enabled).toBe(false);
+  expect(read("Issue card")).toBeUndefined();
+  const hand = {
+    id: "private-tool-id",
+    definitionId: "bypass-tool",
+    characterId: "c0",
+    equipmentSlot: "hand",
+  };
+  db.inventoryItem.insert(hand);
+  staff(0);
+  db.characterSkill.insert({
+    id: "skill",
+    characterId: "c0",
+    skill: "engineering",
+    experience: 55000n,
+  });
+  stepLockPanels(ctx);
+  expect(read("Bypass")).toMatchObject({
+    enabled: true,
+    warning: expect.stringContaining("Permitted"),
+    detail: expect.stringContaining("1.8 s"),
+  });
+  expect(read("Bypass").requirement).toContain("Bypass tool held");
+  expect(read("Automatic").detail).toContain("12.675 s");
+  expect(read("Sign in").enabled).toBe(true);
+  expect(read("Issue card").enabled).toBe(false);
+  expect(JSON.stringify(ownLockPanel(as(0)))).not.toContain(hand.id);
+  const args = {
+    target: panel.target,
+    action: "Automatic",
+    operationId: "test",
+    expectedRevision: 0n,
+  };
+  operateLock(as(0), args);
+  const work = db.lockWork.characterId.find("c0");
+  expect(work.due - work.started).toBe(12675);
+  operateLock(as(0), { ...args, action: "Stop" });
+  db.lockWear.itemId.update({ itemId: hand.id, uses: 24 });
+  expect(() => operateLock(as(0), args)).toThrow("worn out");
+  stepLockPanels(ctx);
+  expect(read("Automatic").enabled).toBe(false);
+  expect(read("Automatic").requirement).toContain("worn out");
+  db.inventoryItem.id.update({ ...hand, definitionId: "key-card" });
+  stepLockPanels(ctx);
+  expect(read("Issue card").enabled).toBe(true);
+  db.accessCard.insert({
+    itemId: hand.id,
+    target: "other private target",
+    until: 2000000n,
+  });
+  db.inventoryContainer.insert({ id: "bag", characterId: "c0", carried: true });
+  for (const [id, definitionId] of [
+    ["spare", "key-card"],
+    ["copier", "card-copier"],
+  ])
+    db.inventoryItem.insert({
+      id,
+      characterId: "c0",
+      containerId: "bag",
+      definitionId,
+    });
+  stepLockPanels(ctx);
+  expect(read("Use card").enabled).toBe(false);
+  expect(read("Issue card").enabled).toBe(false);
+  expect(read("Copy card").enabled).toBe(true);
+  expect(JSON.stringify(ownLockPanel(as(0)))).not.toContain(
+    "other private target",
+  );
+  ctx.timestamp.microsSinceUnixEpoch = 2000000n;
+  stepLockPanels(ctx);
+  expect(read("Copy card").enabled).toBe(false);
+  expect(read("Issue card").enabled).toBe(true);
+});
+
+test("higher grades distinguish a conditional alarm, paired vault access and cutter limits", () => {
+  db.accessPass = table("id");
+  db.inventoryItem = table("id", { by_character: "characterId" });
+  db.inventoryContainer = table("id", { by_character: "characterId" });
+  put(0, 128.5, 109.6, 3);
+  const lock = {
+    target: "target",
+    localId: "local",
+    kind: "vault",
+    grade: 5,
+    label: "Vault",
+    room: "counter",
+    powered: true,
+    property: false,
+    mode: "Card + bypass",
+  };
+  const actor = db.character.id.find("c0");
+  const advice = (action: string) =>
+    lockAdvice(ctx, actor, lock, [action], true)[0];
+  const held = {
+    id: "tool",
+    characterId: "c0",
+    equipmentSlot: "hand",
+    definitionId: "precision-bypass",
+  };
+  db.inventoryItem.insert(held);
+  expect(advice("Bypass").enabled).toBe(false);
+  expect(advice("Open storage").enabled).toBe(false);
+  issuePass(ctx, actor.id, lock.target, "card");
+  expect(advice("Open storage").enabled).toBe(false);
+  expect(advice("Bypass").enabled).toBe(true);
+  expect(advice("Bypass").requirement).toContain("stay valid");
+  expect(advice("Bypass").detail).toContain("if heard or monitored");
+  expect(advice("Automatic").detail).not.toContain("alarm");
+  issuePass(ctx, actor.id, lock.target, "paired");
+  expect(advice("Open storage").enabled).toBe(true);
+  lock.kind = "door";
+  expect(advice("Bypass").enabled).toBe(false);
+  lock.grade = 3;
+  db.inventoryItem.id.update({ ...held, definitionId: "bypass-tool" });
+  expect(advice("Automatic").enabled).toBe(false);
+  expect(advice("Automatic").requirement).toContain("precision bypass tool");
+  db.inventoryItem.id.update({ ...held, definitionId: "utility-cutter" });
+  expect(advice("Cut")).toMatchObject({
+    enabled: true,
+    detail: expect.stringContaining("18 s"),
+  });
+  expect(advice("Cut").warning).toContain("breaks the lock");
+  db.brokenLock = table("id");
+  db.brokenLock.insert({ id: lock.target });
+  expect(advice("Cut").enabled).toBe(false);
+  expect(advice("Repair").detail).toContain("lock module");
 });
