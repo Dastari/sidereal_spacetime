@@ -461,12 +461,16 @@ export function flightInput(
   windowOpen: boolean,
   sceneLoading = false,
   stick?: { readonly x: number; readonly y: number },
+  strafing = false,
 ) {
   // Suppress input during visual restoration, but remember a held walk key.
   const blocked = suspended || windowOpen || sceneLoading;
   if (suspended || windowOpen || (sceneLoading && seated)) keys.clear();
-  return {
-    blocked,
-    intent: gameplayIntent(keys, seated, interior, blocked, stick),
-  };
+  const intent = gameplayIntent(keys, seated, interior, blocked, stick);
+  const side =
+    seated && strafing && !blocked
+      ? Number(keys.has("right")) - Number(keys.has("left"))
+      : 0;
+  if (side) intent.turn = 0;
+  return { blocked, intent, strafe: side };
 }

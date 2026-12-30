@@ -560,6 +560,29 @@ describe("server jump-drive authority", () => {
     });
   });
 
+  it("loss of the computer during charge aborts without spending jump fuel", () => {
+    const f = createFixture(albatross);
+    f.fit(280, "large");
+    requestShipJumpDrive(f.ctx(f.pilotOwner), {
+      operationId: "jump-loss",
+      shipId: f.shipId,
+      targetSystemId: ACUBENS.id,
+      targetX: ACUBENS.gate.x,
+      targetY: ACUBENS.gate.y,
+      targetName: "",
+    });
+    // From now on require the real grid. No solve is available.
+    Object.assign(f.db, { shipPowerClock: mockTable("id") });
+    f.db.shipPowerState.shipId.delete(f.shipId);
+    f.advance(50_000n);
+    stepShipJumpDrives(f.ctx());
+    expect(f.db.shipJumpDrive.shipId.find(f.shipId)).toMatchObject({
+      phase: "standby",
+      fuelL: 280,
+      reasonCode: "helm_left",
+    });
+  });
+
   it("runs a complete large-ship jump to Acubens with crew, deducts fuel once, and writes zero rows during cooldown", () => {
     const f = createFixture(albatross);
     f.fit(280, "large");
@@ -622,6 +645,9 @@ describe("server jump-drive authority", () => {
     expect(isShipInTheLight(f.db as any, f.shipId)).toBe(true);
     expect(isShipLockedInTransit(f.db as any, f.shipId)).toBe(true);
 
+    // Once committed the independent transit must finish, even without a solve.
+    Object.assign(f.db, { shipPowerClock: mockTable("id") });
+    f.db.shipPowerState.shipId.delete(f.shipId);
     // Transit completes -> arrival in Acubens with crew, a few km off target.
     // The time follows the distance, as at a gate.
     const travel = f.db.shipJumpDrive.shipId.find(f.shipId).phaseDurationMicros;

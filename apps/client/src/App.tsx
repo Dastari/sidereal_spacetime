@@ -10355,7 +10355,7 @@ export default function App({
             acceptedAt = performance.now();
             errorNote.worked("move");
             view.current?.walkAnswered(
-              intent.dx !== 0 || intent.dy !== 0,
+              !seated && (intent.dx !== 0 || intent.dy !== 0),
               order === walkOrder.current,
             );
           });
@@ -10436,7 +10436,7 @@ export default function App({
         isEditableTarget(document.activeElement) ||
         (seated ? gui.current?.blocked() : gui.current?.movementBlocked()) ===
           true;
-      const { blocked, intent } = flightInput(
+      const { blocked, intent, strafe } = flightInput(
         keys,
         seated,
         interior,
@@ -10444,6 +10444,7 @@ export default function App({
         windowOpen,
         loadingRef.current || !gui.current,
         playerControls.move,
+        playerControls.strafing,
       );
       const evaPhase = live.current.evaPhase;
       if (evaPhase) {
@@ -10498,7 +10499,7 @@ export default function App({
         if (brakingHeld) {
           autopilot.asked(false);
           spaceBrake.reset();
-        } else if (intent.throttle || intent.turn) {
+        } else if (intent.throttle || intent.turn || strafe) {
           orderAutopilot();
         }
       }
@@ -10507,7 +10508,7 @@ export default function App({
         // Losing power, the seat or the lease is the server's decision. Only a
         // deliberate control ends the run from here. Space brake ends the field
         // atomically inside setSpaceBrake (LET_GO) without dropping brake.
-        if (intent.throttle && !brakingHeld) stopField();
+        if ((intent.throttle || strafe) && !brakingHeld) stopField();
         if (brakingHeld) {
           cruise.cancel();
           if (field && !field.ending) spaceBrake.reset();
@@ -10592,8 +10593,8 @@ export default function App({
         {
           throttle,
           turn: intent.turn,
-          dx: walk.dx,
-          dy: walk.dy,
+          dx: seated ? (brakingHeld ? 0 : strafe) : walk.dx,
+          dy: seated ? 0 : walk.dy,
           sprint: seated ? !brakingHeld && cruise.active : intent.sprint,
         },
         seated,
@@ -11039,7 +11040,10 @@ export default function App({
       send();
     };
     characters?.onUpdate(crossed);
-    const unlisten = playerControls.subscribe({ press: act });
+    const unlisten = playerControls.subscribe({
+      press: act,
+      steeringChanged: send,
+    });
     window.addEventListener("focus", focus);
     window.addEventListener("blur", blur);
     document.addEventListener("visibilitychange", visibility);

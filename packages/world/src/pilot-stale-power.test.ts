@@ -112,8 +112,7 @@ test("all pilot() helm commands report stale power instead of lost pilot control
   ).toBe("");
   expect(read).toBe(0);
 
-  // A ship can miss several physics turns while the fleet still solves its
-  // power. Only an identical, live command may use the heartbeat path.
+  // Even unchanged controls require a live solve.
   let sequence = 0n;
   const steer = (throttle: number) =>
     call(
@@ -130,34 +129,13 @@ test("all pilot() helm commands report stale power instead of lost pilot control
   read = 0;
   expect(steer(0.5)).toBe("");
   expect(read).toBe(0);
-  w.advanceMicros(120_000n);
-  expect(steer(0.5)).toBe("");
-  expect(steer(0.6)).toBe(STALE_SHIP_POWER_ERROR);
-  w.advanceMicros(100_000n);
-  expect(steer(0.5)).toBe("");
-  expect(db.input.characterId.find(me.characterId).sequence).toBe(sequence);
-  // The fleet solved power 120 ms ago, but this ship last flew 220 ms ago.
-  // Reproduce a skipped physics turn without creating another 60 ships.
-  w.harness.withReducerTx(w.operatorAuth, (ctx) => {
-    const clock = ctx.db.worldStep.id.find(0)!;
-    ctx.db.worldStep.id.update({ ...clock, last: clock.last + 100_000n });
-  });
-  read = 0;
-  expect(steer(0.5)).toBe("");
-  expect(read).toBe(0);
-  expect(steer(0.6)).toBe(STALE_SHIP_POWER_ERROR);
-  expect(db.input.characterId.find(me.characterId).throttle).toBe(0.5);
-  // The previous packet expired. A new sequence for the same held axes
-  // may queue for the next solve, but a replay cannot extend that packet.
-  w.advanceMicros(350_000n);
-  expect(steer(0.5)).toBe("");
   const held = db.input.characterId.find(me.characterId);
-  expect(held.sequence).toBe(sequence);
-  w.advanceMicros(30_000n);
-  sequence--;
-  expect(steer(0.5)).toBe("");
-  expect(db.input.characterId.find(me.characterId)).toEqual(held);
+  w.advanceMicros(120_000n);
+  expect(steer(0.5)).toBe(STALE_SHIP_POWER_ERROR);
   expect(steer(0.6)).toBe(STALE_SHIP_POWER_ERROR);
+  w.advanceMicros(350_000n);
+  expect(steer(0.5)).toBe(STALE_SHIP_POWER_ERROR);
+  expect(db.input.characterId.find(me.characterId)).toEqual(held);
   expect(steer(0)).toBe("");
   expect(steer(0.5)).toBe(STALE_SHIP_POWER_ERROR);
   expect(db.input.characterId.find(me.characterId).throttle).toBe(0);

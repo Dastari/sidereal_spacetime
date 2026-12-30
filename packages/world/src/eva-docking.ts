@@ -38,6 +38,7 @@ import { shipFeatureQualified } from "./ship-feature-qualification";
 import { spaceObserver, visibleShipIds } from "./shared-world-views";
 import { recordLifecycleEvent } from "./lifecycle";
 import { grantShipPassenger } from "./construction-passenger-authority";
+import { flightComputerOnline } from "./flight-computer";
 import { pilotHoldsHelm } from "./pilot-intent-guard";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 
@@ -231,14 +232,16 @@ export function zeroShipPilotInputs(
 }
 /** What people aboard still held down does nothing. */
 export function releaseSticks(ctx: Context, shipId: string) {
+  const pilot = ctx.db.station?.shipId.find(shipId)?.occupantId;
   const now = ctx.timestamp.microsSinceUnixEpoch;
   for (const actor of ctx.db.character.iter()) {
     if (actor.shipId !== shipId) continue;
     const input = ctx.db.input.characterId.find(actor.id);
     if (!input) continue;
-    if (input.throttle !== 0 || input.turn !== 0 || input.brake) {
+    if (input.throttle !== 0 || input.turn !== 0 || input.brake || (pilot === actor.id && (input.dx || input.sprint))) {
       ctx.db.input.characterId.update({
         ...input,
+        ...(pilot === actor.id && { dx: 0, sprint: false }),
         throttle: 0,
         turn: 0,
         brake: false,
@@ -345,6 +348,8 @@ export function requestShipDock(
   if (!hasShipDockAuthority(ctx, actor, args.shipId)) {
     throw new SenderError("Ship ownership or active pilot control required");
   }
+  if (!flightComputerOnline(ctx, args.shipId))
+    throw new SenderError("Docking requires a working ship computer");
   // Nothing is said of a ship that is not in sight, not even that it is there (#1786).
   if (!visibleShipIds(ctx).includes(args.targetShipId))
     throw new SenderError(
@@ -399,6 +404,8 @@ export function requestShipDock(
 
   const immediate =
     toStation || hasShipDockAuthority(ctx, actor, args.targetShipId);
+  if (!toStation && !flightComputerOnline(ctx, args.targetShipId))
+    throw new SenderError("Docking requires working computers on both ships");
   const linkId = couple(ctx, actor, a, b, immediate, check.coupledB);
   writeReceipt(ctx, actor.id, args.operationId, requestJson, linkId, 1n);
 }
@@ -507,6 +514,11 @@ export function acceptShipDock(
     );
   }
 
+  if (
+    !flightComputerOnline(ctx, link.shipAId) ||
+    !flightComputerOnline(ctx, link.shipBId)
+  )
+    throw new SenderError("Docking requires working computers on both ships");
   const a = loadDockableShip(ctx.db, link.shipAId, link.entryAId);
   const b = loadDockableShip(ctx.db, link.shipBId, link.entryBId);
   const check = evaluateDockingAlignment(a.state, a.entry, b.state, b.entry);
@@ -706,7 +718,10 @@ export function stepDockedShips(ctx: Context) {
       continue;
     }
     if (link.state !== "docked") {
-      if (now - link.createdMicros >= DOCK_REQUEST_TTL_MICROS) {
+      if (
+        now - link.createdMicros >= DOCK_REQUEST_TTL_MICROS ||
+        !flightComputerOnline(ctx, link.shipAId)
+      ) {
         ctx.db.shipDockingLink.id.delete(link.id);
         wakeShip(ctx.db, link.shipAId);
         wakeShip(ctx.db, link.shipBId);

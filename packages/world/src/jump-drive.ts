@@ -86,6 +86,7 @@ import {
 } from "./cargo-in-beam";
 import { clearAim } from "./combat";
 import { isDead, isShipDestroyed, requireAlive } from "./combat-damage";
+import { flightComputerOnline } from "./flight-computer";
 import { pilotHoldsHelm } from "./pilot-intent-guard";
 import { isShipLockedInTransit } from "./gate-hold";
 import { isQuantumTankDestroyed } from "./jump-drive-parts";
@@ -280,7 +281,7 @@ export function isShipInAnyGate(
 }
 
 function pilotAtHelm(ctx: Context, pilotCharacterId: string, shipId: string) {
-  if (!pilotCharacterId) return;
+  if (!pilotCharacterId || !flightComputerOnline(ctx, shipId)) return;
   const actor = ctx.db.character.id.find(pilotCharacterId);
   if (!actor?.connected || actor.shipId !== shipId) return;
   if (isDead(ctx, pilotCharacterId)) return;
@@ -754,7 +755,7 @@ export function startShipJump(
   const asking = actor.owner.isEqual(ctx.sender)
     ? ctx
     : { ...ctx, databaseIdentity, sender: databaseIdentity };
-  if (!pilotHoldsHelm(asking, actor.id, args.shipId)) {
+  if (!pilotHoldsHelm(asking, actor.id, args.shipId, true)) {
     fail("Active occupied control station required to start the jump drive");
   }
   requireMovable(ctx.db, args.shipId);

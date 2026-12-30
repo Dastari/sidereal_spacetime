@@ -344,3 +344,23 @@ it("matches the helm's route time and stages, uses real closing speed by hand, a
     }),
   ).toBe("20 s");
 });
+
+it("Alt changes helm directions only, and a blocking window releases them", () => {
+  const keys = new Set(["left", "forward"]);
+  const read = (seated: boolean, alt: boolean, blocked = false) =>
+    flightInput(keys, seated, true, false, blocked, false, undefined, alt);
+  expect(read(true, false)).toMatchObject({ intent: { turn: 1 }, strafe: 0 });
+  expect(read(true, true)).toMatchObject({
+    intent: { throttle: 1, turn: 0 },
+    strafe: -1,
+  });
+  expect(read(false, true)).toMatchObject({
+    intent: { horizontal: -1 },
+    strafe: 0,
+  });
+  expect(read(true, true, true)).toMatchObject({
+    intent: { turn: 0 },
+    strafe: 0,
+  });
+  expect(keys.size).toBe(0);
+});

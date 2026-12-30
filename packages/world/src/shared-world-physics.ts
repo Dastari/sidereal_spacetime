@@ -453,6 +453,8 @@ export function stepSharedWorld(
   systemId: string = SHARED_SYSTEM_SEED.systemId,
   hooks: {
     transit?: TransitHooks;
+    /** Live grid authority is independent of the cached physical definition. */
+    computerOnline?(shipId: string): boolean;
     afterburner?: AfterburnerHooks;
     /** Somebody at the helm steers this ship in this step, in ordinary flight. */
     flownByHand?(
@@ -970,6 +972,7 @@ export function stepSharedWorld(
       ...(berth ? { contactMassFactor: STATION_KEEPING.massFactor } : {}),
       ...(untouchable && { solidFor: NOBODY }),
     });
+    const online = hooks.computerOnline?.(ship.shipId) ?? true;
     if (berth) {
       // Unmanned platforms accept no helm, transit or overdrive. Their keeper is
       // the installed flight computer flying the real powered actuators: thrust
@@ -978,7 +981,9 @@ export function stepSharedWorld(
       // Without a ready, installed and powered computer the hull simply coasts.
       if (definition.status === "ready") {
         const berthEnabled =
-          definition.computer.installed && definition.computer.powered;
+          online &&
+          definition.computer.installed &&
+          definition.computer.powered;
         controls.push({
           bodyId: ship.shipId,
           enabled: berthEnabled,
@@ -1025,6 +1030,7 @@ export function stepSharedWorld(
     );
     if (!helm) unflown.add(ship.shipId);
     const piloted = !!(
+      online &&
       helm &&
       actor &&
       definition.status === "ready" &&
@@ -1033,9 +1039,12 @@ export function stepSharedWorld(
       hooks.canPilot(actor.id, ship.shipId, definition, ship)
     );
     // The order of the ship itself goes first; a hand on the controls has already ended it.
-    let steered = hooks.autopilot?.steer(ship, definition, inField);
+    let steered = online
+      ? hooks.autopilot?.steer(ship, definition, inField)
+      : undefined;
     // A slow connection is no empty seat: until then the ship coasts on and waits for its pilot.
     if (
+      online &&
       !piloted &&
       !inField &&
       !untouchable &&
@@ -1053,6 +1062,7 @@ export function stepSharedWorld(
       !inField &&
       (command as { brake?: boolean } | undefined)?.brake
     );
+    const strafe = !spaceBraking && piloted && !steered && !inField && command ? input!.dx : 0;
     if (definition.status === "ready") {
       const dark = !inField && !!hooks.runningDark?.(ship.shipId);
       const ordinary: SystemFlightControl = {
@@ -1061,6 +1071,7 @@ export function stepSharedWorld(
         intent: command
           ? {
               throttle: spaceBraking ? 0 : command.throttle,
+              strafe,
               turn: command.turn,
             }
           : { throttle: 0, turn: 0 },
@@ -1168,7 +1179,7 @@ export function stepSharedWorld(
         piloted &&
         !steered &&
         command &&
-        (command.throttle || command.turn || spaceBraking)
+        (command.throttle || command.turn || strafe || spaceBraking)
       ) {
         wakeShipFlight(ctx.db, ship.shipId);
         flightSafetyRecheck.delete(ship.shipId);
@@ -1179,6 +1190,7 @@ export function stepSharedWorld(
         command?.throttle === 0 &&
         command.turn === 0 &&
         !spaceBraking &&
+        !strafe &&
         candidate.speed === 0 &&
         ship.omega === 0;
       if (

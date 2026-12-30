@@ -10,7 +10,7 @@ import {
   type ActionId,
 } from "./input/actions";
 import type { ControlSettings, InputDevice } from "./input/bindings";
-import type { PlayerControls } from "./input/controls";
+import { helmSteeringHelp, type PlayerControls } from "./input/controls";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -219,7 +219,10 @@ export function createControlsMenu(ui: CanvasUI) {
     );
     y += ui.phone ? 60 : 54;
     const key = (id: ActionId) => hintLabel(bindings.current("keys", id));
-    const flying = `In EVA, hold ${key("forward")} to fly toward the pointer, ${key("back")} to back away or ${key("left")}/${key("right")} to strafe. Move the mouse to steer. Release to brake with the stabiliser on or drift with it off. At the helm, hold ${key("brake")} to brake to a halt, or ${key("afterburner")}+${key("brake")} for an emergency stop. ${key("back")} or ${key("brake")} ends cruise; ${key("forward")}, ${key("left")}, ${key("back")}, ${key("right")} or ${key("brake")} ends the autopilot.`;
+    const steering = helmSteeringHelp((id) =>
+      bindings.hints(id, "keyboard", "helm"),
+    );
+    const flying = `In EVA, hold ${key("forward")} to fly toward the pointer, ${key("back")} to back away or ${key("left")}/${key("right")} to strafe. Move the mouse to steer. Release to brake with the stabiliser on or drift with it off. At the helm, hold ${key("brake")} to brake to a halt, or ${key("afterburner")}+${key("brake")} for an emergency stop. ${key("back")} or ${key("brake")} ends cruise. ${steering} ${key("forward")}, ${key("left")}, ${key("back")}, ${key("right")} or ${key("brake")} ends the autopilot.`;
     const notes = NOTES[device];
     for (const note of device === "keyboard" ? [flying, ...notes] : notes) {
       for (const line of ui.wrap(note, r.w, NOTE, "body")) {
