@@ -175,3 +175,13 @@ test("a large panel turned away cannot capture live input", () => {
   expect(setup(screen({}), 1).pages.high("a")).toBeGreaterThan(0);
   expect(setup(screen({ facingDeg: 0 }), 1).pages.high("a")).toBe(0);
 });
+
+test("turning around a reachable station glass leaves the layout scale fixed", () => {
+  const front = setup(screen({}), 1).pages.high("a");
+  for (const facingDeg of [145, 210, 245]) {
+    expect(setup(screen({ facingDeg }), 1).pages.high("a")).toBeCloseTo(
+      front,
+      8,
+    );
+  }
+});

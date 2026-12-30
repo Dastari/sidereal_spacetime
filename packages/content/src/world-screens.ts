@@ -16,6 +16,7 @@ export type ScreenTheme =
 export const placeTheme = (
   plan:
     | {
+        readonly id?: string;
         readonly screenTheme?: ScreenTheme;
         readonly wings?: readonly { id: string; factionId?: string }[];
       }
@@ -33,7 +34,12 @@ export const placeTheme = (
   (room?.district === "medical" ? "medical" : factionTheme(room?.factionId)) ??
   factionTheme(plan?.wings?.find((w) => w.id === room?.wing)?.factionId) ??
   plan?.screenTheme ??
-  "plain";
+  // Published station revisions predate the screen themes. Keep their layout intact.
+  (plan?.id === "keystone"
+    ? "federation"
+    : plan?.id === "tumbe"
+      ? "trade"
+      : "plain");
 export const factionTheme = (faction: string | undefined) =>
   faction && Object.hasOwn(UNIQUE_FACTIONS, faction)
     ? (faction as ScreenTheme)

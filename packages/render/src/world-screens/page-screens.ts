@@ -535,6 +535,13 @@ export function attachPageScreens(
       ) *
       Math.tan(camera.fov / 2));
 
+  // A station display is read from the character's position. Orbiting the
+  // character changes perspective, never which page is open or how it fits.
+  // Use the same zoom for the public canvas and the reachability check.
+  const stationHeight = (screen: PageScreen, camera: ArcRotateCamera) =>
+    screen.heightM /
+    (2 * Math.max(0.01, camera.radius) * Math.tan(camera.fov / 2));
+
   return {
     /** Before the camera is final: on the way to the glass in use, and back. Gives
      * the metres before the camera in which nothing is drawn. */
@@ -669,7 +676,12 @@ export function attachPageScreens(
           (high * facing * screen.widthM) / screen.heightM < least
         )
           continue;
-        if (screen.viewer !== "own") screen.highPx = high * facing;
+        if (screen.viewer !== "own")
+          screen.highPx =
+            screen.owner.kind === "station"
+              ? stationHeight(screen, camera) *
+                scene.getEngine().getRenderHeight()
+              : high * facing;
         if (
           mode === "on" &&
           high >= least &&
@@ -759,6 +771,8 @@ export function attachPageScreens(
         0,
         Vector3.Dot(front.normalize(), offset.normalize()),
       );
+      if (it.screen.owner.kind === "station")
+        return cosine > 0 ? stationHeight(it.screen, player) : 0;
       return (
         (it.screen.heightM * cosine) /
         (2 *

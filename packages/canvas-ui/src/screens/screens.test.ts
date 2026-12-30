@@ -705,3 +705,23 @@ test("a map is as high as the glass where its keys have room beside it", () => {
   expect(heightOf({ back: () => {} })).toBeLessThan(r.h - 40);
   expect(heightOf({ pictureShape: undefined })).toBeLessThan(r.h - 40);
 });
+
+test("the wide berth board shows all nine locations and keeps the player's ship controls private", () => {
+  const size = { widthM: 3.76, heightM: 1.78 };
+  const board = open("ships", size, "federation");
+  board.press("tab-berths");
+  expect(board.keys()).not.toContain("key-next");
+  for (const id of ["1A", "2A", "3A", "4A", "5A", "1B", "2B", "3B", "4B"])
+    expect(board.said).toContain(id);
+  expect(board.said).toContain("3 of 9 free");
+  board.screen.highPx = 186;
+  board.paint();
+  expect(board.keys()).not.toContain("key-next");
+  expect(board.said).toContain("4B");
+  expect(board.faults).toEqual([]);
+  board.press("tab-ships");
+  expect(board.said).toContain("WAYFARER");
+  const busy = open("ships", size, "federation", "busy");
+  expect(busy.keys()).toEqual([]);
+  expect(busy.said).not.toContain("WAYFARER");
+});

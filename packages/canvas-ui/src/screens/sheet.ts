@@ -3,6 +3,7 @@
  * place of long lists. A page is plain data; this lays it out for any glass. What
  * has no room goes to the next page. Letters never become smaller for it.
  */
+import { drawDirectory } from "./directory";
 import { drawButton } from "../kit/display/button";
 import { drawIcon, type KitIcon } from "../kit/display/icon";
 import { clampLines, drawText, textWidth } from "../kit/display/text";
@@ -110,6 +111,8 @@ export interface ScreenSheet {
   };
   /** One or two short sentences. */
   readonly text?: string;
+  /** A read-only address and status board. Fall back to paged tiles on small screens. */
+  readonly directory?: boolean;
   readonly tiles?: readonly ScreenTile[];
   /** More to press beside the picture, on a glass that has room for all of it. */
   readonly extra?: readonly ScreenTile[];
@@ -193,6 +196,14 @@ export function drawSheet(
     shown?: (count: number, of: number) => void;
   },
 ): number {
+  if (
+    sheet.directory &&
+    !sheet.keys?.length &&
+    !sheet.back &&
+    sheet.tiles &&
+    drawDirectory(ui, r, sheet.tiles, sheet.note)
+  )
+    return 1;
   const upright = r.h > r.w,
     keys = sheet.keys ?? [],
     // The lowest row has the way back and the page keys, when there are any.
