@@ -369,6 +369,7 @@ export function spaceObserver(ctx: SharedViewContext) {
       center,
       observerId,
       fromShip: true,
+      enclosed: undefined,
       seesShip,
       sees,
       named,
@@ -387,6 +388,7 @@ export function spaceObserver(ctx: SharedViewContext) {
       center,
       observerId,
       fromShip: !from,
+      enclosed: sight?.enclosed,
       seesShip,
       sees,
       named,
@@ -413,18 +415,19 @@ function shipContacts(ctx: SharedViewContext): ShipMotionRow[] {
     // not every pilot moving elsewhere in its system. Keep the same shared
     // candidate order and work bound as soon as any cell has a ship.
     empty =
-      !origin.fromShip &&
-      origin.observerId !== undefined &&
-      remembers(ctx.db) &&
-      origin.cells.every(({ cellX, cellY }) => {
-        for (const _ of shipMotionsAt(ctx.db, [
-          systemId,
-          BigInt(cellX),
-          BigInt(cellY),
-        ]))
-          return false;
-        return true;
-      }),
+      origin.enclosed?.() ||
+      (!origin.fromShip &&
+        origin.observerId !== undefined &&
+        remembers(ctx.db) &&
+        origin.cells.every(({ cellX, cellY }) => {
+          for (const _ of shipMotionsAt(ctx.db, [
+            systemId,
+            BigInt(cellX),
+            BigInt(cellY),
+          ]))
+            return false;
+          return true;
+        })),
     shared =
       !empty && remembers(ctx.db)
         ? shipsForViews<ShipMotionRow>(ctx.db, systemId)

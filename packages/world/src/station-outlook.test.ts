@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test, vi } from "vitest";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { chamberSpot } from "@sidereal/sim/station-airlock";
 import {
@@ -139,6 +139,45 @@ describe("what somebody on foot in Keystone is sent of space (#797)", () => {
       move("north", NORTH);
       move("south", SOUTH);
       move("held", [134, -140]);
+    }
+  });
+  test("skips motion scans only while the room has no view of outside traffic", () => {
+    const scans = () => {
+      const ctx = harness.viewContext(sessions.visitor.auth);
+      const source = ctx.db.shipWorldMotion;
+      const cell = vi.fn(source.by_cell.filter.bind(source.by_cell));
+      const system = vi.fn(source.by_system.filter.bind(source.by_system));
+      const watched = Object.create(source, {
+        by_cell: { value: { filter: cell } },
+        by_system: { value: { filter: system } },
+      });
+      const db = Object.create(ctx.db, { shipWorldMotion: { value: watched } });
+      const actual = show("nearShipMotion", { ...ctx, db });
+      expect(actual).toBe(show("nearShipMotion", ctx));
+      expect(actual).toContain(ships.visitor);
+      return cell.mock.calls.length + system.mock.calls.length;
+    };
+    enter("belts");
+    expect(scans()).toBe(0);
+    // The atrium has a sight line even though it is well inside the station.
+    enter("atrium");
+    expect(scans()).toBeGreaterThan(0);
+    expect(seen("nearShipMotion")).toEqual(["visitor", "north"]);
+    enter("belts");
+    expect(scans()).toBe(0);
+  });
+  test("a malformed outlook cannot take away the return ship", () => {
+    enter("belts");
+    const row = db.stationOutlook.characterId.find(characters.visitor);
+    const set = (outlookJson: string) =>
+      operator((ctx) => {
+        ctx.db.stationOutlook.characterId.update({ ...row, outlookJson });
+      });
+    try {
+      set("{");
+      expect(seen("nearShipMotion")).toEqual(["visitor"]);
+    } finally {
+      set(row.outlookJson);
     }
   });
   test("only their own ship in a room without a window", () => {

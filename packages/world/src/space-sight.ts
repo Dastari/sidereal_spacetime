@@ -24,6 +24,7 @@ type Point = { x: number; y: number };
 
 /** From the middle of a ship to its bow: that of the largest that a berth takes. */
 const SHIP_REACH_M = 40;
+const NO_OUTLOOK_JSON = JSON.stringify(NO_OUTLOOK);
 /** People in suits, crates and beams. */
 const THING_REACH_M = 5;
 
@@ -40,19 +41,19 @@ export function sightFromStation(
     station = stationStructureFor(db, host);
   let outlook: StationOutlook | undefined,
     held: ReadonlySet<string> | undefined;
-  const read = () => {
+  let source: string | undefined;
+  const readSource = () => {
     const row = db.stationOutlook?.characterId.find(characterId);
-    return row?.stationId === stationId
-      ? (JSON.parse(row.outlookJson) as StationOutlook)
-      : NO_OUTLOOK;
+    return row?.stationId === stationId ? row.outlookJson : NO_OUTLOOK_JSON;
   };
+  const read = () => JSON.parse((source ??= readSource())) as StationOutlook;
   const claims = () =>
     [...(db.stationBerthClaim?.by_station.filter(stationId) ?? [])].filter(
       ({ kind, phase }) => !inOwnHangar(kind, phase),
     );
   /** A ship at a collar or gate is known to everybody on the station and part of the way aboard;
    * one in a bay belongs to the bay. */
-  const atBerth = (shipId: string) =>
+  const heldShips = () =>
     (held ??= new Set(
       claims().flatMap((claim) => {
         const room = station?.plan.berths.find(
@@ -65,7 +66,7 @@ export function sightFromStation(
           ? [claim.shipId]
           : [];
       }),
-    )).has(shipId);
+    ));
   const thing = ({ x, y }: Point, reachM = THING_REACH_M) =>
     !!station &&
     outlookShows(
@@ -76,8 +77,14 @@ export function sightFromStation(
     );
   return {
     thing,
+    // Read both dependencies before dropping the motion subscription. The next
+    // window, open hatch or held ship must wake the view even if nobody moves.
+    // Recognize only the exact empty row that station-outlook writes. Old or
+    // malformed rows still take the normal per-contact validation path.
+    enclosed: () =>
+      (source ??= readSource()) === NO_OUTLOOK_JSON && !heldShips().size,
     ship: (ship: Point & { shipId: string }) =>
-      thing(ship, SHIP_REACH_M) || atBerth(ship.shipId),
+      thing(ship, SHIP_REACH_M) || heldShips().has(ship.shipId),
     /** Ships that the boards name, in sight or not, as `visible_station_berths` gives them: a
      * reservation names nobody. */
     named: () =>
