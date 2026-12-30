@@ -1,6 +1,11 @@
-import { drawPlate } from "./kit/display/hud";
+import { builds } from "./later-builds";
+import { loadBuilds } from "./control-builds";
+import { uiTheme } from "@sidereal/ui/theme";
+import { drawCircuit } from "./kit/display/circuit";
 import { drawButton } from "./kit/display/button";
-import { drawSeparator, drawText, nameText } from "./kit/display/text";
+import { drawIcon, type KitIcon } from "./kit/display/icon";
+import { alpha, drawText, nameText } from "./kit/display/text";
+import { drawTabs } from "./kit/overlays/tabs";
 import { local, scrollState, scrollView } from "./kit/overlays/parts";
 import { palette, type CanvasUI } from "./toolkit";
 import type { Rect } from "./layout";
@@ -20,16 +25,11 @@ export interface LockPanel {
   grade: number;
   advice?: readonly Advice[];
 }
-const words: Record<string, string> = {
-  Bypass: "Manual",
-  "Sign in": "Use computer",
-};
-const sections = [
+const groups = [
   ["Access", "Sign in", "Open storage", "Use card", "Use code"],
-  ["Bypass", "Bypass", "Automatic"],
-  ["Force entry", "Cut"],
-  ["Cards", "Copy card"],
-  ["Staff", "Issue card", "Lock", "Unlock", "Repair"],
+  ["Bypass", "Bypass", "Automatic", "Cut"],
+  ["Cards", "Copy card", "Issue card", "Write card"],
+  ["Staff", "Lock", "Unlock", "Repair"],
   [
     "Owner",
     "Open",
@@ -47,209 +47,369 @@ const sections = [
     "Lock doors",
     "Lights off",
     "Cameras off",
-    "Write card",
     "Sign out",
   ],
-  ["", "Pulse", "Stop"],
+  ["Signal", "Pulse", "Stop"],
 ];
+const labels: Record<string, string> = {
+  "Sign in": "Use computer",
+  Bypass: "Manual",
+};
+const icons: Record<string, KitIcon> = {
+  "Sign in": "fingerprint",
+  "Use card": "key",
+  "Use code": "keyboard",
+  Bypass: "scan",
+  Automatic: "clock",
+  Pulse: "bolt",
+  Stop: "close",
+  "Open storage": "cargo",
+  Cut: "repair",
+  "Copy card": "key",
+  "Issue card": "key",
+};
+type Options = { phone?: boolean; pending?: boolean; error?: string };
+function choices(panel: LockPanel) {
+  return groups
+    .map(([id, ...actions]) => ({
+      id,
+      label: id,
+      actions: actions.filter((a) => panel.actions.includes(a)),
+    }))
+    .filter((g) => g.actions.length);
+}
+const adviceFor = (panel: LockPanel, action: string) =>
+  panel.advice?.find((a) => a.action === action);
+function viewFor(ui: CanvasUI, p: LockPanel) {
+  const view = local(ui, "lock-console", () => ({
+    key: "",
+    tab: "",
+    scroll: scrollState(),
+  }));
+  const sections = choices(p);
+  const key = p.target + "/" + p.actions.join("/");
+  if (view.key !== key) {
+    view.key = key;
+    view.scroll = scrollState();
+    const ready = sections.find((g) =>
+      g.actions.some((a) => adviceFor(p, a)?.enabled),
+    );
+    view.tab =
+      adviceFor(p, "Bypass")?.enabled && p.actions.includes("Bypass")
+        ? "Bypass"
+        : (ready?.id ?? sections[0]?.id ?? "");
+  }
+  return {
+    view,
+    sections,
+    actions: sections.find((g) => g.id === view.tab)?.actions ?? [],
+  };
+}
 
-export const lockStatus = (panel: LockPanel) =>
-  (panel.grade ? "Grade " + panel.grade + " · " : "") +
-  (panel.status === "Automatic in progress"
-    ? "Automatic bypass in progress"
-    : panel.status);
-export const lockScreen = (panel: LockPanel) =>
-  panel.target + "/" + panel.actions.join("/");
-
-/** Measure and paint the same wrapped rows. Only the server's offered actions can
- * produce hits. All missing items and consequences stay in the reading order. */
-export function lockRows(
+function content(
   ui: CanvasUI,
-  area: Rect,
-  panel: LockPanel,
+  r: Rect,
+  p: LockPanel,
+  actions: string[],
+  options: Options,
   choose?: (action: string) => void,
-  options: { phone?: boolean; pending?: boolean } = {},
-): number {
-  const { phone, pending } = options;
-  // On a short, wide phone the whole bypass decision fits beside access.
-  // Keep each method together with its equipment, cost and risks.
-  if (phone && area.w >= 680 && panel.actions.includes("Bypass")) {
-    const tools = (action: string) =>
-      ["Bypass", "Automatic", "Cut"].includes(action);
-    const left = panel.actions.filter((a) => !tools(a));
-    if (left.length) {
-      const w = (area.w - 24) / 2;
-      return Math.max(
-        lockRows(
+) {
+  const { x, w } = r,
+    { phone, pending, error } = options;
+  let y = r.y + 10;
+  const height = phone ? 48 : 36;
+  const size = phone ? 16 : 15;
+  const c = ui.ctx;
+  function note(value: string, color: string, icon?: KitIcon) {
+    if (!value) return;
+    const inset = icon ? 25 : 0;
+    if (choose && icon)
+      drawIcon(ui, { x, y: y + 1, w: 17, h: 17 }, icon, { color });
+    for (const line of ui.wrap(value, w - inset, size, "body")) {
+      if (choose)
+        drawText(ui, line, x + inset, y, {
+          size,
+          color,
+          width: w - inset,
+          face: "body",
+        });
+      y += size + 5;
+    }
+    y += 4;
+  }
+  if (error) note(error, palette.red, "warning");
+  const shared = actions.includes("Bypass")
+    ? adviceFor(p, "Bypass")
+    : actions.includes("Automatic")
+      ? adviceFor(p, "Automatic")
+      : undefined;
+  if (shared) {
+    const requirements = shared.requirement.split("\n");
+    for (const line of requirements) {
+      // Present the training explanation on demand with the method's accessible description.
+      if (line === "Training speeds work, widens pulses and cuts noise.")
+        continue;
+      const skill = line.includes("Engineering");
+      note(
+        line,
+        skill || line.startsWith("Stay close")
+          ? palette.muted
+          : shared.enabled
+            ? palette.green
+            : palette.text,
+        skill ? "gear" : line.startsWith("Stay close") ? "bolt" : "key",
+      );
+    }
+    if (shared.warning)
+      note(
+        shared.warning,
+        shared.warning.includes("Illegal") ? palette.red : palette.gold,
+        "warning",
+      );
+    y += 4;
+  }
+  if (actions.includes("Pulse")) {
+    note("Press on NOW. Early or missed pulses fail.", palette.text);
+    y += 6;
+  }
+  for (const action of actions) {
+    const a = adviceFor(p, action),
+      enabled = a?.enabled ?? true;
+    const label = labels[action] ?? action;
+    const detail = a?.detail ?? "";
+    const warning =
+      shared && ["Bypass", "Automatic"].includes(action)
+        ? ""
+        : (a?.warning ?? "");
+    const hasInfo = !!(detail || warning);
+    const buttonW = hasInfo ? Math.min(148, Math.floor(w * 0.41)) : w;
+    const tw = w - buttonW - 14;
+    const lines = (s: string) => (s ? ui.wrap(s, tw, size, "body") : []);
+    const info = lines(detail),
+      risk = lines(warning);
+    const textH = (info.length + risk.length) * (size + 4);
+    const h = Math.max(height, textH);
+    const primary = ["Pulse", "Bypass", "Sign in", "Open storage"].includes(
+      action,
+    );
+    const tone =
+      action === "Pulse" && p.status.startsWith("NOW")
+        ? palette.green
+        : palette.blue;
+    if (choose) {
+      const rect = { x, y: y + (h - height) / 2, w: buttonW, h: height };
+      if (enabled) {
+        drawButton(
           ui,
-          { ...area, w },
-          { ...panel, actions: left },
-          choose,
-          options,
-        ),
-        lockRows(
+          "lock-" + p.target + "-" + action,
+          label,
+          rect,
+          () => choose(action),
+          {
+            icon: icons[action],
+            disabled: pending,
+            shape: "square",
+            build: primary ? "fill" : "flat",
+            variant:
+              action === "Stop"
+                ? "ghost"
+                : tone === palette.green
+                  ? "success"
+                  : primary
+                    ? "primary"
+                    : "secondary",
+            fontSize: size,
+            description: [label, a?.requirement, detail, a?.warning]
+              .filter(Boolean)
+              .join(". "),
+          },
+        );
+      } else {
+        drawIcon(ui, { x: x + 4, y: y + h / 2 - 8, w: 16, h: 16 }, "lock", {
+          color: palette.muted,
+        });
+        drawText(ui, label, x + 28, y + (h - size) / 2, {
+          size,
+          width: buttonW - 28,
+          least: 12,
+          color: palette.muted,
+        });
+      }
+      [...info, ...risk].forEach((line, i) =>
+        drawText(
           ui,
-          { ...area, x: area.x + w + 24, w },
-          { ...panel, actions: panel.actions.filter(tools) },
-          choose,
-          options,
+          line,
+          x + buttonW + 14,
+          y + (h - textH) / 2 + i * (size + 4),
+          {
+            width: tw,
+            size,
+            face: "body",
+            color:
+              i >= info.length
+                ? palette.gold
+                : enabled
+                  ? palette.text
+                  : palette.muted,
+          },
         ),
       );
     }
-  }
-  const { x, w } = area;
-  const size = phone ? 16 : 15,
-    line = size + 3;
-  const buttonH = phone ? 48 : 36;
-  const labelW = Math.min(132, Math.floor(w * 0.41));
-  let y = area.y;
-  function lines(text: string, width: number) {
-    return text
-      ? text.split("\n").flatMap((part) => ui.wrap(part, width, size))
-      : [];
-  }
-  function note(text: string, color: string) {
-    for (const value of lines(text, w)) {
-      if (choose) drawText(ui, value, x, y, { size, color, width: w });
-      y += line;
+    y += h + 8;
+    if (choose && action !== actions.at(-1)) {
+      c.fillStyle = alpha(palette.muted, 0.16);
+      c.fillRect(x, y, w, 1);
     }
+    y += 8;
   }
-  for (const [heading, ...order] of sections) {
-    const actions = order.filter((a) => panel.actions.includes(a));
-    if (!actions.length) continue;
-    if (heading) {
-      if (choose) drawSeparator(ui, { x, y, w, h: 24 }, { label: heading });
-      y += 24;
-    }
-    const bypass = heading === "Bypass";
-    const shared = bypass && panel.advice?.find((a) => a.action === actions[0]);
-    if (shared && shared.requirement) {
-      const [equipment, ...conditions] = shared.requirement.split("\n");
-      note(equipment, shared.enabled ? palette.green : palette.text);
-      note(conditions.join("\n"), palette.muted);
-      y += 3;
-      note(shared.warning, palette.gold);
-      y += 5;
-    }
-    for (const action of actions) {
-      const advice = panel.advice?.find((a) => a.action === action);
-      const enabled = advice?.enabled ?? true;
-      const label = words[action] ?? action;
-      if (action === "Pulse") {
-        note("Press Pulse only on NOW.", palette.text);
-        y += 6;
-      }
-      const detail = advice?.detail ?? "";
-      const warning = bypass ? "" : (advice?.warning ?? "");
-      const side = !!(detail || warning);
-      const width = side ? labelW : w,
-        textW = w - width - 10;
-      const info = lines(detail, textW),
-        risk = lines(warning, textW);
-      const textH = (info.length + risk.length) * line;
-      const height = Math.max(textH, enabled ? buttonH : phone ? 32 : 24);
-      if (choose) {
-        if (enabled) {
-          drawButton(
-            ui,
-            "lock-" + panel.target + "-" + action,
-            label,
-            { x, y: y + (height - buttonH) / 2, w: width, h: buttonH },
-            () => choose(action),
-            {
-              selected: action === "Pulse" && panel.status.startsWith("NOW"),
-              disabled: pending,
-              variant:
-                action === "Sign in" || action === "Open storage"
-                  ? "primary"
-                  : "secondary",
-              fontSize: phone ? 16 : 15,
-              description: [label, advice?.requirement, detail, advice?.warning]
-                .filter(Boolean)
-                .join(". "),
-            },
-          );
-        } else {
-          drawText(ui, label, x + 4, y + (height - size) / 2, {
-            size,
-            color: palette.muted,
-            width: width - 4,
-          });
-        }
-        [...info, ...risk].forEach((value, i) =>
-          drawText(
-            ui,
-            value,
-            x + width + 10,
-            y + (height - textH) / 2 + i * line,
-            {
-              width: textW,
-              size,
-              color:
-                i >= info.length
-                  ? palette.gold
-                  : enabled
-                    ? palette.text
-                    : palette.muted,
-            },
-          ),
-        );
-      }
-      y += height + (phone ? 7 : 5);
-    }
-  }
-  if (!panel.actions.length && panel.grade)
+  if (!p.actions.length && p.grade)
     note("No controls available", palette.muted);
-  return y - area.y;
+  return y - r.y;
 }
-
-const head = 58,
-  pad = 12;
-export function lockPanelHeight(ui: CanvasUI, panel: LockPanel, w: number) {
-  return head + lockRows(ui, { x: 0, y: 0, w: w - pad * 2, h: 0 }, panel) + 9;
-}
-export function drawLockPanel(
-  ui: CanvasUI,
-  r: Rect,
-  panel: LockPanel,
-  choose: (action: string) => void,
-) {
-  drawPlate(ui, r, { accent: palette.gold });
-  if (panel.grade)
-    ui.button(
-      "lock-close",
-      "×",
-      { x: r.x + r.w - 46, y: r.y + 8, w: 36, h: 36 },
-      () => choose("Dismiss"),
-    );
-  drawText(ui, nameText(panel.label), r.x + pad, r.y + 10, {
-    size: 18,
-    width: r.w - 64,
-    color: palette.text,
-  });
-  drawText(ui, lockStatus(panel), r.x + pad, r.y + 32, {
-    size: 15,
-    width: r.w - 64,
-    color: panel.status.startsWith("NOW") ? palette.green : palette.gold,
-  });
-  const view = local(ui, "lock-rows", () => ({
-    key: "",
-    scroll: scrollState(),
-  }));
-  const key = lockScreen(panel);
-  if (key !== view.key) {
-    view.key = key;
-    view.scroll = scrollState();
-  }
-  scrollView(
-    ui,
-    "lock-rows",
-    { x: r.x + pad, y: r.y + head, w: r.w - pad * 2, h: r.h - head - 9 },
-    view.scroll,
-    (area) => lockRows(ui, area, panel, choose),
+export function lockPanelHeight(ui: CanvasUI, p: LockPanel, w: number) {
+  if (!p.grade) return 50 + ui.wrap(p.status, w - 40, 15, "body").length * 19;
+  const { sections } = viewFor(ui, p);
+  return (
+    66 +
+    146 +
+    (sections.length > 1 ? 44 : 0) +
+    Math.max(
+      45,
+      ...sections.map((g) =>
+        content(ui, { x: 0, y: 0, w: w - 40, h: 0 }, p, g.actions, {}),
+      ),
+    ) +
+    12
   );
 }
 
+export function drawLockPanel(
+  ui: CanvasUI,
+  r: Rect,
+  p: LockPanel,
+  choose: (action: string) => void,
+  options: Options = {},
+) {
+  if (!builds.control) loadBuilds();
+  const { view, sections, actions } = viewFor(ui, p);
+  const { phone } = options;
+  const c = ui.ctx,
+    bounds = phone ? { x: 0, y: 0, w: ui.width, h: ui.height } : r;
+  ui.panels.push(bounds);
+  c.save();
+  c.beginPath();
+  c.rect(bounds.x, bounds.y, bounds.w, bounds.h);
+  c.clip();
+  c.fillStyle = alpha(uiTheme.colors.background, 0.975);
+  c.fillRect(bounds.x, bounds.y, bounds.w, bounds.h);
+  const pad = phone ? 0 : Math.min(20, r.w * 0.05);
+  const x = r.x + pad,
+    w = r.w - pad * 2;
+  const pulse = /^(NOW|Wait) · (\d+) \/ (\d+)$/.exec(p.status);
+  const good =
+    pulse?.[1] === "NOW" ||
+    ["Released", "Ready to open", "Local controls", "Unlocked"].includes(
+      p.status,
+    );
+  const tone = !p.grade ? palette.red : good ? palette.green : palette.gold;
+  if (!phone) {
+    c.fillStyle = alpha(palette.blue, 0.34);
+    c.fillRect(r.x, r.y, r.w, 1);
+    c.fillStyle = palette.blue;
+    c.fillRect(r.x, r.y, Math.min(64, r.w), 2);
+  }
+  const head = 62;
+  const status = pulse
+    ? "Pulse " + pulse[2] + " / " + pulse[3]
+    : p.status === "Automatic in progress"
+      ? "Automatic bypass in progress"
+      : p.status;
+  drawText(ui, nameText(p.label), x, r.y + 9, {
+    size: 21,
+    tracking: 1.4,
+    width: w - 50,
+    color: palette.text,
+    least: 14,
+  });
+  if (!p.grade) {
+    ui.wrap(p.status, w, 15, "body").forEach((line, i) =>
+      drawText(ui, line, x, r.y + 36 + i * 19, {
+        size: 15,
+        face: "body",
+        color: tone,
+        width: w,
+      }),
+    );
+    c.restore();
+    return;
+  }
+  drawText(
+    ui,
+    "GRADE " +
+      String(p.grade).padStart(2, "0") +
+      "   /   " +
+      status.toUpperCase(),
+    x,
+    r.y + 36,
+    { size: 13, tracking: 1, width: w - 46, color: tone, least: 11 },
+  );
+  drawButton(
+    ui,
+    phone ? "access-close" : "lock-close",
+    "",
+    { x: x + w - 44, y: r.y + 6, w: 44, h: 48 },
+    () => choose("Dismiss"),
+    { icon: "close", variant: "ghost", build: "flat", description: "Close" },
+  );
+  const split = w >= 640 && r.h < 500;
+  const tabsH = sections.length > 1 ? (phone ? 48 : 44) : 0;
+  const left = split ? Math.floor(w * 0.36) : 0;
+
+  const instrument = split
+    ? Math.min(204, r.h - head)
+    : Math.max(
+        0,
+        Math.min(
+          phone ? 204 : 146,
+          r.h - head - tabsH - (actions.includes("Pulse") ? 162 : 120),
+        ),
+      );
+  const bx = x + left,
+    bw = w - left;
+  if (instrument >= 36)
+    drawCircuit(
+      ui,
+      { x, y: r.y + head, w: split ? left - 18 : w, h: instrument },
+      {
+        icon: good ? "unlock" : p.actions.includes("Stop") ? "clock" : "lock",
+        tone,
+        phase: pulse?.[1].toUpperCase(),
+        step: pulse ? Number(pulse[2]) : undefined,
+        total: pulse ? Number(pulse[3]) : undefined,
+      },
+    );
+  const by = r.y + head + (split ? 0 : instrument);
+  if (tabsH)
+    drawTabs(
+      ui,
+      "lock-tab",
+      { x: bx, y: by, w: bw, h: tabsH },
+      {
+        items: sections,
+        value: view.tab,
+        change: (id) => {
+          view.tab = id;
+          view.scroll = scrollState();
+          ui.invalidate();
+        },
+      },
+    );
+  const body = { x: bx, y: by + tabsH, w: bw, h: r.y + r.h - by - tabsH - 6 };
+  scrollView(ui, "lock-rows", body, view.scroll, (area) =>
+    content(ui, area, p, actions, options, choose),
+  );
+  c.restore();
+}
 export const lockPage: import("./kit/gallery-page").KitPage = {
   id: "locks",
   title: "Locks and security",
@@ -301,7 +461,7 @@ export const lockPage: import("./kit/gallery-page").KitPage = {
     };
     let panel = sample;
     return ({ area }) => {
-      const w = Math.min(368, area.w);
+      const w = Math.min(504, area.w);
       const h = Math.min(area.h, lockPanelHeight(ui, panel, w));
       drawLockPanel(ui, { ...area, w, h }, panel, (action) => {
         if (action === "Bypass")

@@ -4078,13 +4078,14 @@ export function createGameUI(
         !talking()
       ) {
         const panel = state.lockPanel;
-        const width = Math.min(368, w - 24);
+        const width = Math.min(504, w - 24);
         const available = beside(width, 0).y - topHud.bottom - 6;
         drawLockPanel(
           ui,
           beside(width, Math.min(available, lockPanelHeight(ui, panel, width))),
           panel,
           (action) => currentActions.operateLock?.(panel.target, action),
+          { pending: state.pending },
         );
       } else if (stationStaff && state.connected) {
         const width = Math.min(170, w - 24);

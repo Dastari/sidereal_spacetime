@@ -15,12 +15,11 @@ import { drawText, nameText } from "../kit/display/text";
 import { palette, type CanvasUI } from "../toolkit";
 import type { Rect } from "../layout";
 import { GOAL_LEAST } from "./goal";
-import { lockRows, lockScreen, lockStatus } from "../lock-panel";
+import { drawLockPanel } from "../lock-panel";
 
 const panel = (ui: CanvasUI) =>
   local(ui, "station-access", () => ({
     open: "",
-    screen: "",
     scroll: scrollState(),
   }));
 function offered(s: GameUIState, tip?: ObjectTipState) {
@@ -79,16 +78,18 @@ export function accessPage(
     return;
   }
   const [id, title] = choice;
-  if (lock && panel(ui).open) open(ui, "");
-  const back = () =>
-    lock ? m.operateLock?.(lock.target, "Dismiss") : open(ui, "");
-  const r = frame(ui, { id: "access", title }, back);
-  const nav = panel(ui);
-  const screen = lock ? lockScreen(lock) : "";
-  if (nav.screen !== screen) {
-    nav.screen = screen;
-    nav.scroll = scrollState();
+  if (lock) {
+    if (panel(ui).open) open(ui, "");
+    return drawLockPanel(
+      ui,
+      room(ui),
+      lock,
+      (action) => m.operateLock?.(lock.target, action),
+      { phone: true, pending: s.pending, error: s.error },
+    );
   }
+  const r = frame(ui, { id: "access", title }, () => open(ui, ""));
+  const nav = panel(ui);
   scrollView(ui, "station-controls", r, nav.scroll, (area) => {
     const { x, w } = area;
     let y = area.y;
@@ -98,19 +99,7 @@ export function accessPage(
       y += h + 10;
     };
     if (s.error) note(s.error, palette.red);
-    if (lock) {
-      note(
-        lockStatus(lock),
-        lock.status.startsWith("NOW") ? palette.green : palette.gold,
-      );
-      y += lockRows(
-        ui,
-        { ...area, y },
-        lock,
-        (action) => m.operateLock?.(lock.target, action),
-        { phone: true, pending: s.pending },
-      );
-    } else if (s.stationLift) {
+    if (s.stationLift) {
       const lift = s.stationLift;
       y += drawStationLiftPanel(ui, { ...area, y }, lift, (d) =>
         m.chooseLiftDeck?.(lift.liftId, d),
