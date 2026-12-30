@@ -55,7 +55,6 @@ import { aimIsFresh } from "@sidereal/sim/combat";
 import { completedWorldSteps } from "./world-clock";
 import { activeCharacterFor } from "./active-character";
 import { bodyInStance } from "./crew-stance";
-import { visibleBodiesToDraw } from "./construction-passenger-views";
 import { hasSilencer } from "./gun-looks";
 import { stationPassages } from "./station-passages";
 import { stationPower } from "./station-power";
@@ -729,12 +728,20 @@ export function visibleWatchingCameras(
     const room = eyes.get(cameraId)?.room;
     return room !== undefined && sight.seesRoom(room);
   });
-  let others: ReadonlySet<string> | undefined;
-  const known = (id: string) =>
-    id === visit.characterId ||
-    (others ??= new Set(
-      visibleBodiesToDraw(ctx)?.bodies.map(({ body }) => body.id),
-    )).has(id);
+  // The lens can follow a sound alone. For a named subject use the same
+  // hangar and person visibility as stationPeople and visibleStationBodies,
+  // without subscribing to the movements of everyone else in the station.
+  const known = (id: string) => {
+    if (!id || id === visit.characterId) return true;
+    if (!actor?.connected || !actor.owner.isEqual(ctx.sender)) return false;
+    const subject = stationPlaceOf(ctx, id);
+    return (
+      !!subject &&
+      subject.stationId === place.stationId &&
+      (!subject.hangarId || subject.hangarId === place.hangarId) &&
+      sight.seesPerson(subject)
+    );
+  };
   return rows.map(
     ({ cameraId, characterId, fromYaw, goalYaw, atMs, seen }) => ({
       cameraId,
