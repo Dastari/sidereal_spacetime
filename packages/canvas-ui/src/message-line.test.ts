@@ -178,3 +178,37 @@ it("shows one passing docking event per completed visit, even with repeated pain
   expect(read("wren:1", 5100)).toHaveLength(0);
   expect(read("wren:2", 6200)).toHaveLength(1);
 });
+
+it("consecutive event notices with the same title and distinct ids both appear", () => {
+  const memory = createMessageMemory();
+  const receipt = (id: string, detail: string) =>
+    gameMessages({
+      notice: {
+        id,
+        event: true,
+        title: "Salvage stored",
+        lines: [detail],
+        short: detail,
+        icon: "cargo",
+        tone: "good",
+        seconds: 6,
+        knownS: 0,
+      },
+    });
+  const first = memory.read(
+    receipt("salvage-receipt:1", "10 Iron Ore -> Small crate"),
+    0,
+  ).line!;
+  expect(first.id).toBe("salvage-receipt:1");
+  expect(first.tone).toBe("good");
+  const second = memory.read(
+    receipt("salvage-receipt:2", "8 Iron Ore -> Small crate"),
+    1000,
+    false,
+    3,
+  ).lines;
+  expect(second.map((m) => m.id)).toEqual([
+    "salvage-receipt:1",
+    "salvage-receipt:2",
+  ]);
+});

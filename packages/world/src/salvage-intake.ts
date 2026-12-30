@@ -66,9 +66,10 @@ import {
   stageParcel,
   receivingCrate,
   parcelCrates,
-  collectPile,
+  collectPileDetailed,
   deleteEmptySalvageContainer,
 } from "./salvage";
+import { recordSalvageTransferReceipt } from "./salvage-receipt";
 import { outsideHull } from "./scrap";
 import {
   batchSize,
@@ -1100,7 +1101,8 @@ export function deliverFreight(ctx: Context, limit: number) {
       else if (result === "blocked") paused(blockedInside);
       continue;
     }
-    const delivery = collectPile(
+    const sourceName = pile.sourceName;
+    const delivery = collectPileDetailed(
       ctx,
       salvageId,
       shipId,
@@ -1109,11 +1111,21 @@ export function deliverFreight(ctx: Context, limit: number) {
       id,
     );
     moved += delivery.moved;
-    if (
+    const emptied =
       !ctx.db.salvageContainer.id.find(salvageId) ||
-      deleteEmptySalvageContainer(ctx, salvageId)
-    )
-      dropIntake(ctx, salvageId);
+      deleteEmptySalvageContainer(ctx, salvageId);
+    if (delivery.moved > 0)
+      recordSalvageTransferReceipt(ctx, {
+        shipId,
+        salvageId,
+        method: path.kind === "drone" ? "drone" : "beam",
+        sourceName,
+        delivery,
+        stopReason: emptied ? undefined : noCrate,
+        continuing: false,
+        now,
+      });
+    if (emptied) dropIntake(ctx, salvageId);
     else paused(noCrate);
   }
   return moved;

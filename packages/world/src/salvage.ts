@@ -1406,6 +1406,72 @@ function stow(
       });
     }
   }
+  // Re-root any nested containers carried inside this item so their contents
+  // remain reachable inside the destination container.
+  if (ctx.db.inventoryContainer?.by_parent_item) {
+    const queue: { parentItemId: string; depth: number }[] = [
+      { parentItemId: item.id, depth: 0 },
+    ];
+    while (queue.length) {
+      const next = queue.shift()!;
+      if (next.depth >= MAX_NESTING_DEPTH) continue;
+      for (const child of [
+        ...ctx.db.inventoryContainer.by_parent_item.filter(next.parentItemId),
+      ]) {
+        ctx.db.inventoryContainer.id.update({
+          ...child,
+          characterId: ownerId,
+          shipId: dest.shipId,
+          localX: dest.localX,
+          localY: dest.localY,
+        });
+        if (destScope && ctx.db.inventoryContainerScope) {
+          const prevScope = ctx.db.inventoryContainerScope.containerId.find(
+            child.id,
+          );
+          const nextScope = {
+            ...destScope,
+            containerId: child.id,
+            revision: prevScope ? prevScope.revision + 1n : 1n,
+            rootContainerId: destRootId,
+          };
+          if (prevScope)
+            ctx.db.inventoryContainerScope.containerId.update(nextScope);
+          else ctx.db.inventoryContainerScope.insert(nextScope);
+        }
+        for (const nested of itemsInContainer(ctx, child.id)) {
+          if (nested.characterId !== ownerId)
+            ctx.db.inventoryItem.id.update({
+              ...nested,
+              characterId: ownerId,
+            });
+          if (ctx.db.inventoryItemMembership) {
+            const nestedMem = ctx.db.inventoryItemMembership.itemId.find(
+              nested.id,
+            );
+            if (nestedMem) {
+              ctx.db.inventoryItemMembership.itemId.update({
+                ...nestedMem,
+                containerId: child.id,
+                rootContainerId: destRootId,
+                rootCharacterId: ownerId,
+                revision: nestedMem.revision + 1n,
+              });
+            } else {
+              ctx.db.inventoryItemMembership.insert({
+                itemId: nested.id,
+                revision: 1n,
+                containerId: child.id,
+                rootContainerId: destRootId,
+                rootCharacterId: ownerId,
+              });
+            }
+          }
+          queue.push({ parentItemId: nested.id, depth: next.depth + 1 });
+        }
+      }
+    }
+  }
 
   const nextSalvageRevision = salvage.revision + 1n;
   ctx.db.salvageContainer.id.update({
@@ -1502,6 +1568,7 @@ function fillStacks(
   dest: ContainerRow,
   shipId: string,
   cause: LifecycleCause,
+  transfers?: CollectPileTransfer[],
 ): ItemRow | undefined {
   const joins = openStacks(ctx, item, dest);
   if (!joins.length) return item;
@@ -1526,6 +1593,14 @@ function fillStacks(
     const quantity = (stack.quantity ?? 1) + units;
     left -= units;
     ctx.db.inventoryItem.id.update({ ...stack, quantity });
+    transfers?.push({
+      itemId: stack.id,
+      definitionId: item.definitionId,
+      units,
+      grade: item.grade ?? 1,
+      containerId: dest.id,
+      stacked: true,
+    });
     const member = ctx.db.inventoryItemMembership?.itemId.find(stack.id);
     if (member)
       ctx.db.inventoryItemMembership.itemId.update({
@@ -1690,6 +1765,132 @@ function tookSalvage(
   if (pile.kind !== "ore_chunk") questDeed(ctx, characterId, "salvage", count);
 }
 
+export interface CollectPileTransfer {
+  readonly itemId: string;
+  readonly definitionId: string;
+  readonly units: number;
+  readonly grade: number;
+  readonly containerId: string;
+  readonly stacked: boolean;
+}
+
+export interface CollectPileLanded {
+  readonly kind: "crate" | "item";
+  readonly containerId: string;
+  readonly label: string;
+  readonly itemCount: number;
+  readonly besideContainerId?: string;
+}
+
+export interface CollectPileDetailedResult {
+  readonly moved: number;
+  readonly done: boolean;
+  readonly transfers: readonly CollectPileTransfer[];
+  readonly landed?: CollectPileLanded;
+  readonly remainingItems: number;
+}
+
+/**
+ * Detailed variant of `collectPile`: commits the exact same inventory/cargo
+ * mutations and also returns authoritative per-item and landed-load transfer
+ * records so callers can emit truthful private receipts (#3174).
+ */
+export function collectPileDetailed(
+  ctx: Context,
+  salvageId: string,
+  shipId: string,
+  cause: LifecycleCause,
+  maxItems: number,
+  crateId?: string,
+): CollectPileDetailedResult {
+  const pile = ctx.db.salvageContainer.id.find(salvageId);
+  if (!pile) return { moved: 0, done: true, transfers: [], remainingItems: 0 };
+  const holds = shipHolds(ctx, shipId).filter(
+    (d) => !crateId || d.id === crateId,
+  );
+  if (pile.id.startsWith("load:")) {
+    if (maxItems <= 0)
+      return { moved: 0, done: false, transfers: [], remainingItems: 1 };
+    const scopedHold =
+      holds.find((h) =>
+        ctx.db.inventoryContainerScope?.containerId.find(h.id),
+      ) ?? holds[0];
+    const crate = ctx.db.shipCargoContainer?.id.find(pile.containerId);
+    const loadItems = itemsInContainer(ctx, pile.containerId);
+    if (
+      crateBindings(ctx, pile.containerId).length ||
+      !landFreight(ctx, shipId, pile.containerId, scopedHold?.id)
+    )
+      return { moved: 0, done: true, transfers: [], remainingItems: 1 };
+    unregisterSalvageExpiry(ctx, salvageId);
+    ctx.db.salvageContainer.id.delete(salvageId);
+    const landed: CollectPileLanded = crate
+      ? {
+          kind: "crate",
+          containerId: crate.id,
+          label: crate.label || pile.sourceName || "Crate",
+          itemCount: loadItems.length,
+        }
+      : {
+          kind: "item",
+          containerId: pile.containerId,
+          label: pile.sourceName || "Load",
+          itemCount: loadItems.length,
+          besideContainerId: scopedHold?.id,
+        };
+    return {
+      moved: 1,
+      done: true,
+      transfers: [],
+      landed,
+      remainingItems: 0,
+    };
+  }
+  let moved = 0;
+  const transfers: CollectPileTransfer[] = [];
+  for (const item of itemsInContainer(ctx, pile.containerId)) {
+    if (item.characterId || holdsBoundItem(ctx, item.id)) continue;
+    if (moved >= maxItems) {
+      if (cause.actorId) tookSalvage(ctx, cause.actorId, pile, moved);
+      return {
+        moved,
+        done: false,
+        transfers,
+        remainingItems: itemsInContainer(ctx, pile.containerId).length,
+      };
+    }
+    let rest: ItemRow | undefined = item;
+    for (const dest of holds)
+      rest &&= fillStacks(ctx, salvageId, rest, dest, shipId, cause, transfers);
+    if (rest?.quantity !== item.quantity) moved++;
+    if (!rest) continue;
+    for (const dest of holds) {
+      // Every move counts up the revision of the pile.
+      const now = ctx.db.salvageContainer.id.find(salvageId)!;
+      const to = { dest, ownerId: "", carried: false, shipId, cause };
+      if (stow(ctx, now, rest, to).refusal === undefined) {
+        transfers.push({
+          itemId: rest.id,
+          definitionId: rest.definitionId,
+          units: rest.quantity ?? 1,
+          grade: rest.grade ?? 1,
+          containerId: dest.id,
+          stacked: false,
+        });
+        if (rest === item) moved++;
+        break;
+      }
+    }
+  }
+  if (moved && cause.actorId) tookSalvage(ctx, cause.actorId, pile, moved);
+  return {
+    moved,
+    done: true,
+    transfers,
+    remainingItems: itemsInContainer(ctx, pile.containerId).length,
+  };
+}
+
 /**
  * Takes what fits of a pile into the hold of a ship, at most `maxItems` in one go. It does not ask
  * who does it: the beam of a ship today, a drone when there is one (#981). The caller checks that
@@ -1703,46 +1904,15 @@ export function collectPile(
   maxItems: number,
   crateId?: string,
 ): { moved: number; done: boolean } {
-  const pile = ctx.db.salvageContainer.id.find(salvageId);
-  if (!pile) return { moved: 0, done: true };
-  const holds = shipHolds(ctx, shipId).filter(
-    (d) => !crateId || d.id === crateId,
+  const { moved, done } = collectPileDetailed(
+    ctx,
+    salvageId,
+    shipId,
+    cause,
+    maxItems,
+    crateId,
   );
-  if (pile.id.startsWith("load:")) {
-    if (maxItems <= 0) return { moved: 0, done: false };
-    if (
-      crateBindings(ctx, pile.containerId).length ||
-      !landFreight(ctx, shipId, pile.containerId, holds[0]?.id)
-    )
-      return { moved: 0, done: true };
-    unregisterSalvageExpiry(ctx, salvageId);
-    ctx.db.salvageContainer.id.delete(salvageId);
-    return { moved: 1, done: true };
-  }
-  let moved = 0;
-  for (const item of itemsInContainer(ctx, pile.containerId)) {
-    if (item.characterId || holdsBoundItem(ctx, item.id)) continue;
-    if (moved >= maxItems) {
-      if (cause.actorId) tookSalvage(ctx, cause.actorId, pile, moved);
-      return { moved, done: false };
-    }
-    let rest: ItemRow | undefined = item;
-    for (const dest of holds)
-      rest &&= fillStacks(ctx, salvageId, rest, dest, shipId, cause);
-    if (rest?.quantity !== item.quantity) moved++;
-    if (!rest) continue;
-    for (const dest of holds) {
-      // Every move counts up the revision of the pile.
-      const now = ctx.db.salvageContainer.id.find(salvageId)!;
-      const to = { dest, ownerId: "", carried: false, shipId, cause };
-      if (stow(ctx, now, rest, to).refusal === undefined) {
-        if (rest === item) moved++;
-        break;
-      }
-    }
-  }
-  if (moved && cause.actorId) tookSalvage(ctx, cause.actorId, pile, moved);
-  return { moved, done: true };
+  return { moved, done };
 }
 
 /**

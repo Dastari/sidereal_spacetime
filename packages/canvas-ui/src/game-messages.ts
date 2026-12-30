@@ -121,10 +121,10 @@ export function gameMessages(s: MessageSources): Message[] {
       ...{ text: s.error, answer: true, hide: s.dismissError },
     });
   if (s.notice) {
-    const { title, lines, short, ...more } = s.notice,
+    const { title, lines, short, id, ...more } = s.notice,
       advice = lines.join(" ");
     out.push({
-      ...{ id: "notice:" + (more.action?.id ?? title), icon: "info" },
+      ...{ id: id ?? "notice:" + (more.action?.id ?? title), icon: "info" },
       ...{ title, text: short ?? advice, advice, ...more },
     });
   }
