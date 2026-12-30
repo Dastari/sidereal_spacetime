@@ -241,3 +241,30 @@ export function pilotRefusal(
       return otherwise;
   }
 }
+
+/**
+ * Explain why `flightComputerOnline(ctx, shipId)` returned false without weakening it.
+ * Returns a transient server-behind message ONLY when the ship has an active prefab flight
+ * binding and a clean, revision- and inputHash-matched powered solve (`corePowered`) whose
+ * only defect is a late server tick (`age > 100 ms`) or a queued command (`age < -300 ms`).
+ * Missing solves, dirty systems, mismatched revisions, future clocks, unpowered/disrupted
+ * cores and inactive bindings always return `otherwise`.
+ */
+export function flightComputerRefusal(
+  ctx: ReducerCtx<InferSchema<typeof world>>,
+  shipId: string,
+  otherwise: string,
+): string {
+  if (!ctx.db.shipPowerClock) return otherwise;
+  const binding = ctx.db.constructionFlightBinding?.shipId.find(shipId);
+  const instance = shipPlan(ctx.db, shipId);
+  if (
+    !instance ||
+    !prefabBindingOf(instance) ||
+    binding?.lifecycle !== "active"
+  )
+    return otherwise;
+  if (shipPowerExpired(ctx, shipId)) return STALE_SHIP_POWER_ERROR;
+  if (shipPowerPassedCommand(ctx, shipId)) return LATE_COMMAND_ERROR;
+  return otherwise;
+}

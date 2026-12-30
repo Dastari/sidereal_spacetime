@@ -20,8 +20,10 @@ import {
   gameTime,
   goAboard,
   goAshore,
+  leaveBerthFresh,
   operation,
   patient,
+  requestBerthFresh,
   subscribeBerths,
   takeSeat,
 } from "./station-dock-smoke";
@@ -140,7 +142,7 @@ export async function stationPadSmoke(
   };
   /** From the pilot's seat. */
   const leave = async (p: StationPlayer) => {
-    await p.c.reducers.leaveStationBerth({ operationId: operation() });
+    await leaveBerthFresh(p, "station-pad:leave-berth");
     await wait(() => phase(p) === "rising", p.name + " goes up");
     await wait(() => phase(p) === "departing", p.name + " is let go");
     // The nose points at the back wall: out the way they came.
@@ -178,11 +180,7 @@ export async function stationPadSmoke(
     );
     await Promise.all(players.map(takeSeat));
     const ask = (p: StationPlayer) =>
-      p.c.reducers.requestStationBerth({
-        stationId,
-        berthId: PAD_ID,
-        operationId: operation(),
-      });
+      requestBerthFresh(p, stationId, PAD_ID, "station-pad:request-berth");
     await ask(a);
     await wait(() => phase(a) === "assigned", "the pad is reserved");
     await ask(b);
@@ -272,7 +270,7 @@ export async function stationPadSmoke(
     await back(a, 0);
     await takeSeat(a);
     await assert.rejects(
-      a.c.reducers.leaveStationBerth({ operationId: operation() }),
+      leaveBerthFresh(a, "station-pad:leave-berth-guest-guard"),
       /still in your hangar/,
     );
     await pass(false);

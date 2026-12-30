@@ -75,6 +75,7 @@ import {
   zeroShipPilotInputs,
 } from "./eva-docking";
 import { flightComputerOnline } from "./flight-computer";
+import { flightComputerRefusal } from "./pilot-intent-guard";
 import { HOME_PAD_PLAN, coreOfPad } from "@sidereal/content/home-pad";
 import { padPowered } from "./home-pad-power";
 import { recordLifecycleEvent } from "./lifecycle";
@@ -458,7 +459,13 @@ export function requestStationBerth(
   const request = JSON.stringify({ kind: "station_berth_request", ...args });
   if (checkReceipt(ctx, actor.id, args.operationId, request)) return;
   if (!flightComputerOnline(ctx, shipId))
-    fail("Docking requires a working ship computer");
+    fail(
+      flightComputerRefusal(
+        ctx,
+        shipId,
+        "Docking requires a working ship computer",
+      ),
+    );
   if (isShipLockedInTransit(ctx.db, shipId)) fail(GATE_HOLD_TEXT);
   requireMovable(ctx.db, shipId);
   const host = ctx.db.stationPlanHost.stationId.find(args.stationId);
@@ -546,7 +553,13 @@ export function leaveStationBerth(ctx: Context, args: { operationId: string }) {
   if (claim?.phase !== "docked")
     throw new SenderError("Your ship is not docked");
   if (!flightComputerOnline(ctx, shipId))
-    fail("Departure requires a working ship computer");
+    fail(
+      flightComputerRefusal(
+        ctx,
+        shipId,
+        "Departure requires a working ship computer",
+      ),
+    );
   const host = ctx.db.stationPlanHost.stationId.find(claim.stationId);
   const plan = host && planOf(ctx.db, host);
   if (

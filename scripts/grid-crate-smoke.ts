@@ -32,7 +32,7 @@ import {
   STARTER_PREFAB,
   walkStarterTo,
 } from "./native-starter-smoke";
-import { patient, takeSeat } from "./station-dock-smoke";
+import { patient, requestBerthFresh, takeSeat } from "./station-dock-smoke";
 import {
   leaveStationCleanly,
   placeKeystone,
@@ -107,11 +107,7 @@ export async function gridCrateSmoke(
       "the station is known",
     );
     await takeSeat(p);
-    await c.reducers.requestStationBerth({
-      stationId,
-      berthId: "N2",
-      operationId: operation(),
-    });
+    await requestBerthFresh(p, stationId, "N2", "grid-crate:request-berth");
     await wait(
       () => c.db.ownStationBerth.shipId.find(shipId)?.phase === "docked",
       "held at the berth",
