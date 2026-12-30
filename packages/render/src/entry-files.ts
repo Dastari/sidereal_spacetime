@@ -8,24 +8,36 @@ import {
 import { prefabById } from "@sidereal/content/prefabs";
 import { FIRST_SHIP } from "@sidereal/content/ship-starts";
 import { SHIP_KIT_REVISION } from "@sidereal/content/ship-kit";
+import type {
+  PrefabComponentCatalog,
+  ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
 import { fetchAhead } from "./asset-downloads";
 import { ROOM_LIGHT_URL } from "./environment/room-light";
 import { SKY_URLS } from "./environment";
-import { TEMPLATE_DOCUMENT_URLS } from "./prefab-ship/authored-template-assets";
+import { studioEnvironmentHdrUrl } from "./molded-plastic";
+import {
+  TEMPLATE_DOCUMENT_URLS,
+  templateAssets,
+} from "./prefab-ship/authored-template-assets";
 import { SKIN_URLS } from "./structure/skin";
 import { fleetSurface } from "./prefab-ship/fleet-components";
-import { shipModelUrls } from "./prefab-ship/ship-models";
+import {
+  shipNonFleetModelUrls,
+  warmShipModelPins,
+} from "./prefab-ship/ship-models";
 import {
   hostedStation,
   type StationPlanRef,
 } from "@sidereal/sim/station-structure";
 import {
   STATION_FURNISH_URLS,
+  stationFurnishAhead,
+  stationFurnishAheadAt,
   stationFurnishFilesAt,
   stationFurnishFilesOf,
-  stationFurnishAhead,
 } from "./station-furnish/game-furnish";
-import { STATION_INSIDE_URLS } from "./station-kit/game-kit";
+import { STATION_INSIDE_URLS, stationKitOrNone } from "./station-kit/game-kit";
 
 /** Light, sky, the body and its first moves: every place needs them. All other moves
  * follow the first picture (`loadAllStudyAnimations`). */
@@ -37,7 +49,19 @@ export const WORLD_URLS: readonly string[] = [
   ...Object.values(SKY_URLS),
 ];
 /** Known before the server says where the player stands, so asked for at sign-in. */
-export const fetchWorldFiles = () => fetchAhead(WORLD_URLS, "auto");
+export function fetchWorldFiles() {
+  if (typeof navigator !== "undefined" && "gpu" in navigator) {
+    void import("./webgpu-backend")
+      .then((m) => m.prepareWebGPUCompilers())
+      .catch(() => {});
+  }
+  if (typeof requestIdleCallback === "function") {
+    requestIdleCallback(() => void studioEnvironmentHdrUrl(), {
+      timeout: 2000,
+    });
+  }
+  return fetchAhead(WORLD_URLS, "auto");
+}
 
 /** What every ship reads one after another. */
 export const SHIP_URLS: readonly string[] = [
@@ -50,24 +74,53 @@ export const SHIP_URLS: readonly string[] = [
   ...SKIN_URLS,
 ];
 /** As soon as the player is known to be aboard a ship, or to start on one: a new player
- * always starts on the same. */
-export function fetchShipFiles(newcomer = false) {
+ * always starts on the same. When the active character's ship plan is already known,
+ * prefetch and verify its pinned component models off-thread as well. */
+export function fetchShipFiles(
+  newcomer = false,
+  plan?: Pick<ShipPrefabDocumentV1, "mounts" | "fixtures">,
+) {
   // The program first: these parts are small, and nothing is drawn without them.
   for (const part of [
     import("./prefab-ship/ship-view"),
+    import("./prefab-ship/remote-exteriors"),
+    import("./prefab-ship/doors"),
+    import("./prefab-ship/logic-panels"),
     import("./structure/ship"),
     import("./structure/draw"),
     import("./structure/doors"),
   ])
     part.catch(() => {});
-  const first = newcomer ? prefabById(FIRST_SHIP) : undefined;
+  const target = plan ?? (newcomer ? prefabById(FIRST_SHIP) : undefined);
 
   // Whoever needs it asks again and hears of a failure.
   fleetSurface().catch(() => {});
+  templateAssets().catch(() => {});
+  if (target) warmShipModelPins(target);
   return fetchAhead(
-    first ? [...shipModelUrls(first), ...SHIP_URLS] : SHIP_URLS,
+    target ? [...shipNonFleetModelUrls(target), ...SHIP_URLS] : SHIP_URLS,
     "auto",
   );
+}
+/** Off-thread worker prebuild of the active ship's layered structure and pure
+ * dressing cache while idle on the character screen. Skips if the caller is no
+ * longer idle (e.g. departure beam started while imports were still settling). */
+export function prewarmShipStructure(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  shouldRun?: () => boolean,
+): void {
+  void Promise.all([
+    import("./structure/ship"),
+    import("@sidereal/sim/ship-dresser"),
+  ])
+    .then(([{ warmShipStructure }, { dressShip }]) => {
+      if (shouldRun && !shouldRun()) return;
+      dressShip(doc, { catalog });
+      if (shouldRun && !shouldRun()) return;
+      warmShipStructure(doc, catalog);
+    })
+    .catch(() => {});
 }
 export interface StationPlace {
   station: StationPlanRef;
@@ -78,6 +131,18 @@ export interface StationPlace {
 /** As soon as a jump to another star system is ordered: a station there can then be put together on the way,
  * and does not wait for its furniture after the arrival. The server tells which stations it has only later. */
 export const fetchJumpFiles = stationFurnishAhead;
+/** Pre-parse the station inside kit and visible-room furniture GLBs while idle
+ * on the character screen so entering a station after the departure beam hits
+ * warm in-memory kits immediately. */
+export function prewarmStationInside(
+  place?: StationPlace,
+  shouldRun?: () => boolean,
+): void {
+  if (shouldRun && !shouldRun()) return;
+  void stationKitOrNone();
+  if (place)
+    stationFurnishAheadAt(place.station, place.deck, [place.x, place.y]);
+}
 /** Walls and the furniture in view, as soon as the player is known to be on a station.
  * The rest comes with the outside, after the first picture. For somebody on their way in
  * there is time, so they get all furniture of that station. */
@@ -88,7 +153,7 @@ export function fetchStationFiles(
   const next = ahead && hostedStation(ahead);
   return fetchAhead(
     [
-      ...STATION_INSIDE_URLS,
+      ...(place ? STATION_INSIDE_URLS : []),
       ...(place
         ? stationFurnishFilesAt(place.station, place.deck, [place.x, place.y])
         : next

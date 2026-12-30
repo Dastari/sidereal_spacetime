@@ -243,6 +243,12 @@ export async function stationFurnishPieces(): Promise<
 /** Asks for every file that is still missing: 3.6 MB for all of them together (2026-12-28). */
 export const stationFurnishAhead = () =>
   void loader.ready(STATION_FURNISH_URLS);
+/** Asks for only the furniture files visible from a station spot. */
+export const stationFurnishAheadAt = (
+  ref: StationPlanRef,
+  deck: number,
+  at: StationPoint,
+) => void loader.ready(stationFurnishFilesAt(ref, deck, at));
 export async function stationFurnishKit() {
   await loader.load(STATION_FURNISH_URLS);
   return loader.kit;

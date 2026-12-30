@@ -37,3 +37,15 @@ it("knows the machines and the furniture of the first ship of a player", () => {
       true,
     );
 });
+
+it("resolves existing runtime model URLs for larger prefabs such as Bastion", () => {
+  const bastion = prefabById("fed.l.bastion-plan");
+  expect(bastion).toBeDefined();
+  const urls = shipModelUrls(bastion!);
+  expect(urls.length).toBeGreaterThan(0);
+  expect(new Set(urls).size).toBe(urls.length);
+  for (const url of urls.filter((url) => url.endsWith(".glb")))
+    expect(existsSync(url.replace("/assets/", "assets/runtime/")), url).toBe(
+      true,
+    );
+});

@@ -2,7 +2,9 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Scene } from "@babylonjs/core/scene";
 import { useNativeShaders } from "./native-shaders";
 
 import { ENTRY_BEAM_MS } from "@sidereal/sim/body";
@@ -138,26 +140,19 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
 }`,
 };
 
-/** A depth-tested volume in the subject's own coordinate frame. No mutation
- * survives the draw pass, so the camera, controls and simulation use the deck pose. */
-export function createEntryBeam(
-  subject: TransformNode,
-  arrival: boolean,
-  volume?: BeamVolume,
-) {
-  const scene = subject.getScene();
+interface PreparedBeam {
+  column: Mesh;
+  material: ShaderMaterial;
+  inUse: boolean;
+}
+const preparedBeams = new WeakMap<Scene, PreparedBeam>();
+
+function createBeamResources(scene: Scene) {
   const column = CreateCylinder(
     "entry-transit",
     { height: 6, diameter: 1.16, tessellation: 48, cap: 0 },
     scene,
   );
-  column.parent = subject.parent;
-  if (volume)
-    column.scaling.set(
-      volume.radius / 0.58,
-      volume.height / 6,
-      volume.length / 0.58,
-    );
   column.isPickable = false;
   const native = useNativeShaders(scene);
   const material = new ShaderMaterial(
@@ -174,8 +169,58 @@ export function createEntryBeam(
   material.alphaMode = Constants.ALPHA_ADD;
   material.backFaceCulling = false;
   material.disableDepthWrite = true;
-  material.setFloat("landing", arrival && volume ? 1 : 0);
+  material.setFloat("phase", 0);
+  material.setFloat("landing", 0);
   column.material = material;
+  return { column, material };
+}
+
+/** Pre-create and compile the departure column mesh and shader before the first
+ * press so frame 0 of the beam incurs no shader compile or geometry upload. */
+export function prepareEntryBeam(scene: Scene): Promise<void> {
+  let entry = preparedBeams.get(scene);
+  if (!entry || entry.column.isDisposed()) {
+    const { column, material } = createBeamResources(scene);
+    column.setEnabled(false);
+    entry = { column, material, inUse: false };
+    preparedBeams.set(scene, entry);
+    scene.onDisposeObservable.addOnce(() => preparedBeams.delete(scene));
+  }
+  return entry.material.forceCompilationAsync(entry.column).catch(() => {});
+}
+
+/** A depth-tested volume in the subject's own coordinate frame. No mutation
+ * survives the draw pass, so the camera, controls and simulation use the deck pose. */
+export function createEntryBeam(
+  subject: TransformNode,
+  arrival: boolean,
+  volume?: BeamVolume,
+) {
+  const scene = subject.getScene();
+  const pooled = !arrival && !volume ? preparedBeams.get(scene) : undefined;
+  const reuse = !!pooled && !pooled.inUse && !pooled.column.isDisposed();
+  let column: Mesh;
+  let material: ShaderMaterial;
+  if (reuse && pooled) {
+    pooled.inUse = true;
+    column = pooled.column;
+    material = pooled.material;
+    column.scaling.set(1, 1, 1);
+    column.rotation.set(0, 0, 0);
+    material.setFloat("phase", 0);
+    material.setFloat("landing", 0);
+    column.setEnabled(true);
+  } else {
+    ({ column, material } = createBeamResources(scene));
+  }
+  column.parent = subject.parent;
+  if (volume)
+    column.scaling.set(
+      volume.radius / 0.58,
+      volume.height / 6,
+      volume.length / 0.58,
+    );
+  material.setFloat("landing", arrival && volume ? 1 : 0);
   const scale = subject.scaling.clone();
   let start: number | undefined,
     elapsed = 0,
@@ -184,6 +229,14 @@ export function createEntryBeam(
   function dispose() {
     if (released) return;
     released = true;
+    if (reuse && pooled && !scene.isDisposed && !column.isDisposed()) {
+      column.setEnabled(false);
+      column.parent = null;
+      material.setFloat("phase", 0);
+      material.setFloat("landing", 0);
+      pooled.inUse = false;
+      return;
+    }
     column.dispose();
     material.dispose();
   }
@@ -208,7 +261,11 @@ export function createEntryBeam(
       }
       // A spectator may first see a landing halfway through it.
       start ??= returning ? now + elapsed : (startedAt ?? now);
-      elapsed = returning ? start - now : Math.min(ENTRY_BEAM_MS, now - start);
+      // Keep the beam clock monotonic: a late or jittered frame never jumps
+      // backward and never stretches the departure past ENTRY_BEAM_MS.
+      elapsed = returning
+        ? Math.max(0, Math.min(elapsed, start - now))
+        : Math.min(ENTRY_BEAM_MS, Math.max(elapsed, now - start));
       if (
         (arrival && elapsed >= ENTRY_BEAM_MS) ||
         (returning && elapsed <= 0)

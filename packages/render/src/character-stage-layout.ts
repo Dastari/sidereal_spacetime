@@ -215,6 +215,17 @@ function clearArc(
   return true;
 }
 
+export type StageLayoutCommand =
+  | { type: "arrange"; next: StageArrangement }
+  | {
+      type: "aim";
+      size: { w: number; h: number };
+      next: PlateView;
+      framing: "glide" | "snap" | "hide";
+    }
+  | { type: "turn"; id: string; delta: number }
+  | { type: "resetTurn"; id: string };
+
 export function createStageLayout() {
   let arrangement: StageArrangement = { ids: [] };
   /** Characters by standing place: centre, left, right, rear. */
@@ -230,6 +241,17 @@ export function createStageLayout() {
     reduced = false,
     placed = false;
   let revision = 0;
+  let lastAim:
+    | {
+        size: { w: number; h: number };
+        next: PlateView;
+        framing: "glide" | "snap" | "hide";
+      }
+    | undefined;
+  const listeners = new Set<(cmd: StageLayoutCommand) => void>();
+  const emit = (cmd: StageLayoutCommand) => {
+    for (const listener of listeners) listener(cmd);
+  };
   /** An arrangement that arrived during a move. The move finishes first, so every
    * move starts from a standing place; only the newest one waits. */
   let waiting: StageArrangement | undefined;
@@ -410,6 +432,7 @@ export function createStageLayout() {
       const key = JSON.stringify(next);
       if (key === JSON.stringify(waiting ?? arrangement) && placed) return;
       const copy = { ...next, ids: [...next.ids] };
+      emit({ type: "arrange", next: copy });
       if (arriving()) {
         waiting = copy;
         revision++;
@@ -439,6 +462,8 @@ export function createStageLayout() {
         !resized
       )
         return;
+      lastAim = { size: { ...size }, next: { ...next }, framing };
+      emit({ type: "aim", ...lastAim });
       viewFrom =
         resized ||
         visibilityChanged ||
@@ -464,10 +489,31 @@ export function createStageLayout() {
     turn(id: string, delta: number) {
       if (!Number.isFinite(delta) || !delta) return;
       turns.set(id, ((turns.get(id) ?? 0) + delta) % (Math.PI * 2));
+      emit({ type: "turn", id, delta });
       revision++;
     },
     resetTurn(id: string) {
-      if (turns.delete(id)) revision++;
+      if (turns.delete(id)) {
+        emit({ type: "resetTurn", id });
+        revision++;
+      }
+    },
+    /** Mirror every layout mutation (for an OffscreenCanvas stage worker). */
+    onCommand(listener: (cmd: StageLayoutCommand) => void) {
+      if (placed)
+        listener({
+          type: "arrange",
+          next: {
+            ...(waiting ?? arrangement),
+            ids: [...(waiting ?? arrangement).ids],
+          },
+        });
+      if (lastAim) listener({ type: "aim", ...lastAim });
+      for (const [id, delta] of turns) listener({ type: "turn", id, delta });
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
     },
     project: (p: StagePoint) => projectStage(p, view),
     /** Screen area of the character on a platform, for selection and dragging. */

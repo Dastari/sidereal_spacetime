@@ -23,7 +23,7 @@ import {
 import { downloads } from "@sidereal/render/asset-downloads";
 import { loadProgress } from "@sidereal/render/load-progress";
 import { createEntryProgress } from "./entry-progress";
-import type { CharacterStage } from "@sidereal/render/character-stage";
+import type { WorkerStageHandle } from "@sidereal/render/character-stage-worker";
 /** A 3D load that takes longer than this is reported, with a retry. */
 const STAGE_TIMEOUT_MS = 30_000;
 const FAILED_STAGE: EntryStage = {
@@ -80,11 +80,12 @@ export function startCanvasClient(parent: HTMLElement) {
     development: allowDevelopment,
   };
   let presentation: GamePresentation | undefined;
-  let stage: CharacterStage | undefined;
+  let stage: WorkerStageHandle | undefined;
   let stageCharacters: typeof import("./character-roster").stageCharacters;
   let stageGeneration = 0,
     stageLoading = false,
     stageFailed = false,
+    workerStageFailed = false,
     /** Characters still loading at the deadline count as failed. */
     stalled = false;
   let stageTimer: ReturnType<typeof setTimeout> | undefined;
@@ -180,19 +181,41 @@ export function startCanvasClient(parent: HTMLElement) {
     const generation = ++stageGeneration;
     const current = () => !disposed && generation === stageGeneration;
     watchStage();
+    const useWorker =
+      !workerStageFailed &&
+      typeof Worker === "function" &&
+      typeof HTMLCanvasElement !== "undefined" &&
+      typeof HTMLCanvasElement.prototype.transferControlToOffscreen ===
+        "function";
     Promise.all([
-      import("@sidereal/render/character-stage"),
+      useWorker
+        ? import("@sidereal/render/character-stage-worker").then((m) => ({
+            create: m.createWorkerCharacterStage,
+          }))
+        : import("@sidereal/render/character-stage").then((m) => ({
+            create: m.createCharacterStage,
+          })),
       import("./character-roster"),
     ])
-      .then(([{ createCharacterStage }, roster]) => {
+      .then(([{ create }, roster]) => {
         if (!current()) return;
         stageCharacters = roster.stageCharacters;
         stageLoading = false;
-        stage = createCharacterStage({
+        stage = create({
           layout: ui.layout,
           measure: deviceStorage(),
           onInvalidate: invalidateEntry,
           reducedMotion: lessMotion,
+          ...(useWorker
+            ? {
+                onWorkerFailure: () => {
+                  if (!current() || workerStageFailed) return;
+                  workerStageFailed = true;
+                  disposeStage();
+                  updateStage();
+                },
+              }
+            : {}),
         });
         stage.canvas.style.cssText =
           "position:fixed;inset:0;width:100%;height:100%;display:block;z-index:8999;pointer-events:none";
@@ -202,7 +225,14 @@ export function startCanvasClient(parent: HTMLElement) {
         ui.invalidate();
       })
       .catch(() => {
-        if (current()) failStage();
+        if (!current()) return;
+        if (useWorker && !workerStageFailed) {
+          workerStageFailed = true;
+          stageLoading = false;
+          updateStage();
+          return;
+        }
+        failStage();
       });
   }
   const viewStage = (): EntryStage | undefined => {
@@ -562,7 +592,12 @@ export function startCanvasClient(parent: HTMLElement) {
             update();
           }, delay),
         };
-        presentation?.enter(true);
+        // When the stage runs on its own OffscreenCanvas worker thread, start
+        // world building right away (holdWorld = false) so press->open pays no
+        // beam delay while the worker draws the beam smoothly. On main-thread
+        // fallback, hold world building until the beam completes.
+        if (stage?.offscreen) presentation?.enter(true, false);
+        else presentation?.enter(true);
         update();
       },
       cancel: () => {
