@@ -11,11 +11,36 @@ import { syncTargetProjection } from "./target-projection";
 describe("syncTargetProjection", () => {
   it("matches Camera.getProjectionMatrix across handedness, half-Z, reverse depth, fovMode and viewport", () => {
     const cases = [
-      { rightHanded: false, halfZ: false, reverseDepth: false, fovMode: Camera.FOVMODE_VERTICAL_FIXED },
-      { rightHanded: true, halfZ: false, reverseDepth: false, fovMode: Camera.FOVMODE_VERTICAL_FIXED },
-      { rightHanded: true, halfZ: true, reverseDepth: false, fovMode: Camera.FOVMODE_VERTICAL_FIXED },
-      { rightHanded: true, halfZ: true, reverseDepth: true, fovMode: Camera.FOVMODE_VERTICAL_FIXED },
-      { rightHanded: false, halfZ: true, reverseDepth: true, fovMode: Camera.FOVMODE_HORIZONTAL_FIXED },
+      {
+        rightHanded: false,
+        halfZ: false,
+        reverseDepth: false,
+        fovMode: Camera.FOVMODE_VERTICAL_FIXED,
+      },
+      {
+        rightHanded: true,
+        halfZ: false,
+        reverseDepth: false,
+        fovMode: Camera.FOVMODE_VERTICAL_FIXED,
+      },
+      {
+        rightHanded: true,
+        halfZ: true,
+        reverseDepth: false,
+        fovMode: Camera.FOVMODE_VERTICAL_FIXED,
+      },
+      {
+        rightHanded: true,
+        halfZ: true,
+        reverseDepth: true,
+        fovMode: Camera.FOVMODE_VERTICAL_FIXED,
+      },
+      {
+        rightHanded: false,
+        halfZ: true,
+        reverseDepth: true,
+        fovMode: Camera.FOVMODE_HORIZONTAL_FIXED,
+      },
     ] as const;
 
     for (const cfg of cases) {

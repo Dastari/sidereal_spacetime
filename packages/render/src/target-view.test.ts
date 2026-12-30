@@ -197,82 +197,105 @@ it("opens the card before preparing the picture and only waits for its first dra
 });
 
 it.each([
-  { label: "ultrawide 2752x991 with 2:1 box", sw: 2752, sh: 991, bw: 312, bh: 150 },
-  { label: "ultrawide 2752x991 with 1:1 box", sw: 2752, sh: 991, bw: 180, bh: 180 },
-  { label: "1080p 1920x1080 with 2:1 box", sw: 1920, sh: 1080, bw: 312, bh: 150 },
+  {
+    label: "ultrawide 2752x991 with 2:1 box",
+    sw: 2752,
+    sh: 991,
+    bw: 312,
+    bh: 150,
+  },
+  {
+    label: "ultrawide 2752x991 with 1:1 box",
+    sw: 2752,
+    sh: 991,
+    bw: 180,
+    bh: 180,
+  },
+  {
+    label: "1080p 1920x1080 with 2:1 box",
+    sw: 1920,
+    sh: 1080,
+    bw: 312,
+    bh: 150,
+  },
   { label: "phone 390x844 with 2:1 box", sw: 390, sh: 844, bw: 312, bh: 150 },
   { label: "phone 390x844 with 1:1 box", sw: 390, sh: 844, bw: 150, bh: 150 },
-])("keeps a sphere round and frames every target kind ($label)", ({ sw, sh, bw, bh }) => {
-  const engine = new NullEngine({
-      renderWidth: sw,
-      renderHeight: sh,
-      textureSize: 512,
-      deterministicLockstep: false,
-      lockstepMaxSteps: 1,
-    }),
-    scene = new Scene(engine),
-    camera = new ArcRotateCamera("game", 0, 1, 90, Vector3.Zero(), scene);
-  scene.useRightHandedSystem = true;
-  engine.getRenderingCanvasClientRect = () =>
-    ({ width: sw, height: sh }) as DOMRect;
-  CreateBox("subject", { size: 10 }, scene);
+])(
+  "keeps a sphere round and frames every target kind ($label)",
+  ({ sw, sh, bw, bh }) => {
+    const engine = new NullEngine({
+        renderWidth: sw,
+        renderHeight: sh,
+        textureSize: 512,
+        deterministicLockstep: false,
+        lockstepMaxSteps: 1,
+      }),
+      scene = new Scene(engine),
+      camera = new ArcRotateCamera("game", 0, 1, 90, Vector3.Zero(), scene);
+    scene.useRightHandedSystem = true;
+    engine.getRenderingCanvasClientRect = () =>
+      ({ width: sw, height: sh }) as DOMRect;
+    CreateBox("subject", { size: 10 }, scene);
 
-  const radius = 36;
-  const view = createTargetView(scene, camera, () => ({
-    x: 0,
-    y: 0,
-    z: 0,
-    radius,
-  }));
-  const box = { x: 12, y: 80, w: bw, h: bh };
+    const radius = 36;
+    const view = createTargetView(scene, camera, () => ({
+      x: 0,
+      y: 0,
+      z: 0,
+      radius,
+    }));
+    const box = { x: 12, y: 80, w: bw, h: bh };
 
-  // Check roundness using the eye's actual forced projection matrix (as ObjectRenderer.initRender uses).
-  expect(view.show("space:body:planet", box, box)).toBe(true);
-  view.frame(0);
-  const picture = scene.customRenderTargets[0]!;
-  const eye = picture.activeCamera!;
-  const vp = eye.getViewMatrix(true).multiply(eye.getProjectionMatrix(true));
-  const at = (point: Vector3) => {
-    const p = Vector3.TransformCoordinates(point, vp);
-    return [(p.x * bw) / 2, (p.y * bh) / 2] as const;
-  };
-  const [cx, cy] = at(Vector3.Zero());
-  const [rx] = at(eye.getDirection(Vector3.Right()).scale(radius));
-  const [, uy] = at(eye.getDirection(Vector3.Up()).scale(radius));
-  expect(Math.abs(rx - cx) / Math.abs(uy - cy)).toBeCloseTo(1, 3);
+    // Check roundness using the eye's actual forced projection matrix (as ObjectRenderer.initRender uses).
+    expect(view.show("space:body:planet", box, box)).toBe(true);
+    view.frame(0);
+    const picture = scene.customRenderTargets[0]!;
+    const eye = picture.activeCamera!;
+    const vp = eye.getViewMatrix(true).multiply(eye.getProjectionMatrix(true));
+    const at = (point: Vector3) => {
+      const p = Vector3.TransformCoordinates(point, vp);
+      return [(p.x * bw) / 2, (p.y * bh) / 2] as const;
+    };
+    const [cx, cy] = at(Vector3.Zero());
+    const [rx] = at(eye.getDirection(Vector3.Right()).scale(radius));
+    const [, uy] = at(eye.getDirection(Vector3.Up()).scale(radius));
+    expect(Math.abs(rx - cx) / Math.abs(uy - cy)).toBeCloseTo(1, 3);
 
-  // Check framing across all target kinds: whole target visible (<= 0.96 of box) and not tiny (>= 0.30).
-  const kinds = ["body", "ship", "station", "gate", "salvage"] as const;
-  kinds.forEach((kind, idx) => {
-    expect(view.show(`space:${kind}:t${idx}`, box, box)).toBe(true);
-    view.frame((idx + 1) * 5000);
-    const tEye = scene.customRenderTargets[0]!.activeCamera!;
-    const tVp = tEye.getViewMatrix(true).multiply(tEye.getProjectionMatrix(true));
-    const rightNdc = Math.abs(
-      Vector3.TransformCoordinates(
-        tEye.getDirection(Vector3.Right()).scale(radius),
-        tVp,
-      ).x,
-    );
-    const upNdc = Math.abs(
-      Vector3.TransformCoordinates(
-        tEye.getDirection(Vector3.Up()).scale(radius),
-        tVp,
-      ).y,
-    );
-    // Horizontal extent (ships/stations can span full radius horizontally) must never clip.
-    expect(rightNdc).toBeLessThanOrEqual(0.96);
-    // Vertical extent for spherical bodies/gates/salvage must never clip.
-    if (kind === "body" || kind === "gate" || kind === "salvage") {
-      expect(upNdc).toBeLessThanOrEqual(0.96);
-    }
-    // Target must remain clearly visible, not tiny.
-    expect(Math.max(rightNdc, upNdc)).toBeGreaterThanOrEqual(0.35);
-  });
+    // Check framing across all target kinds: whole target visible (<= 0.96 of box) and not tiny (>= 0.30).
+    const kinds = ["body", "ship", "station", "gate", "salvage"] as const;
+    kinds.forEach((kind, idx) => {
+      expect(view.show(`space:${kind}:t${idx}`, box, box)).toBe(true);
+      view.frame((idx + 1) * 5000);
+      const tEye = scene.customRenderTargets[0]!.activeCamera!;
+      const tVp = tEye
+        .getViewMatrix(true)
+        .multiply(tEye.getProjectionMatrix(true));
+      const rightNdc = Math.abs(
+        Vector3.TransformCoordinates(
+          tEye.getDirection(Vector3.Right()).scale(radius),
+          tVp,
+        ).x,
+      );
+      const upNdc = Math.abs(
+        Vector3.TransformCoordinates(
+          tEye.getDirection(Vector3.Up()).scale(radius),
+          tVp,
+        ).y,
+      );
+      // Horizontal extent (ships/stations can span full radius horizontally) must never clip.
+      expect(rightNdc).toBeLessThanOrEqual(0.96);
+      // Vertical extent for spherical bodies/gates/salvage must never clip.
+      if (kind === "body" || kind === "gate" || kind === "salvage") {
+        expect(upNdc).toBeLessThanOrEqual(0.96);
+      }
+      // Target must remain clearly visible, not tiny.
+      expect(Math.max(rightNdc, upNdc)).toBeGreaterThanOrEqual(0.35);
+    });
 
-  view.dispose();
-  engine.dispose();
-});
+    view.dispose();
+    engine.dispose();
+  },
+);
 
 it("includes a planet's night shade, re-aims it for the target eye, and restores it after unbind", () => {
   const engine = new NullEngine({
