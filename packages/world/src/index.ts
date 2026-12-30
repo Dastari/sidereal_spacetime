@@ -3625,12 +3625,12 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     if (placesResult.changed)
       shipMountActivations.syncScannerSight(ctx, placesResult.motionsById);
     if (secondChanged) {
+      stationWays.checkStationSights(ctx.db);
+      systemMap.checkSystemScapes(ctx.db);
       pruneExpiredReceipts(
         ctx.db as unknown as Record<string, unknown>,
         ctx.timestamp.microsSinceUnixEpoch,
       );
-      stationWays.checkStationSights(ctx.db);
-      systemMap.checkSystemScapes(ctx.db);
       findPlaces(ctx);
       if (hasOwnStations) ownedStations.findOwnStations(ctx);
       knowledge.stepLeads(ctx, connected);
