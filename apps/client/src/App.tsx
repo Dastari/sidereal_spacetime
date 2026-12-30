@@ -10039,7 +10039,11 @@ export default function App({
         arenaBoard:
           c && stationVisit ? [...c.db.arenaBoard.iter()][0] : undefined,
         medkitUses,
-        abilityCues,
+        abilityCues: abilityCues.map((cue) =>
+          cue.ability === "throw-medkit" || cue.ability === "last-stand"
+            ? { ...cue, startedAt: serverMicrosToLocalMs(cue.startedMicros) }
+            : cue,
+        ),
         placedGear,
         airCaches,
         shipWakes,
