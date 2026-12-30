@@ -1183,23 +1183,6 @@ export function createMovementSync(
         return false;
       if (nextSoundOpts) {
         let shieldRatio = nextSoundOpts.shield;
-        if (radRow || nextScene.shieldHazards?.length) {
-          const nextHazards = radRow
-            ? shipShieldHazards({
-                row: radRow,
-                hazards: ctx.knownSpaceHazards,
-                bodies: ctx.systemPlaces.bodies,
-                zones: nextScene.spaceRegion?.zones,
-                ship: nextShip,
-                shields: nextShields,
-                piloted: ctx.seated,
-              })
-            : undefined;
-          if (nextHazards || nextScene.shieldHazards) {
-            nextScene = { ...nextScene, shieldHazards: nextHazards };
-            sceneDirty = true;
-          }
-        }
         if (shieldChanged) {
           const cap = nextShields.reduce((s, b) => s + b.capacityHp, 0);
           shieldRatio = cap

@@ -69,6 +69,7 @@ export interface ShieldHazardInput {
         powered: boolean;
         chargeHp: number;
         capacityHp: number;
+        updatedMicros?: bigint;
       }[]
     | undefined;
   piloted: boolean;
@@ -87,8 +88,15 @@ export function shipShieldHazards({
 }: ShieldHazardInput): ShieldHazardLoad[] | undefined {
   if (!row || !ship || row.shipId !== ship.id) return undefined;
   const told = row.harmMicros - BigInt(HAZARD.tellS * 1e6);
+  const times: bigint[] = [told];
+  if (shields) {
+    for (const s of shields) {
+      if (s.updatedMicros !== undefined && s.updatedMicros > 0n)
+        times.push(s.updatedMicros);
+    }
+  }
   const startsAtMs =
-    nowMs + (Number(row.harmMicros) / 1e6 - serverSeconds([told])) * 1000;
+    nowMs + (Number(row.harmMicros) / 1e6 - serverSeconds(times)) * 1000;
   let sectors: { sector: number; charge: number }[] | undefined;
   let hasCharge = false;
   const loads: ShieldHazardLoad[] = [];

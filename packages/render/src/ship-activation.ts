@@ -1246,14 +1246,17 @@ export function createMountEffects(scene: Scene) {
         fields = frame.shieldImpacts ?? empty,
         hazards = frame.shieldHazards ?? empty;
       if (
-        missiles.length ||
-        impacts.length ||
-        fields.length ||
-        hazards.length ||
-        hazardShields.busy ||
-        fx.busy
-      )
-        batch ??= createCombatBatch(scene);
+        !batch &&
+        (missiles.length ||
+          impacts.length ||
+          fields.length ||
+          hazards.length ||
+          hazardShields.busy ||
+          fx.busy)
+      ) {
+        batch = createCombatBatch(scene);
+        batch.budget.begin(now, frame, frame.detail ?? ALL);
+      }
       if (batch) {
         ordnance(
           missiles,
