@@ -214,11 +214,16 @@ export function createPickupControls(
       const rocks = [...p.selected].filter((key) =>
         key.startsWith("asteroid:"),
       ).length;
+      const items = count - rocks;
       line(
-        count -
-          rocks +
-          " pickups" +
-          (rocks ? " · " + rocks + " rocks · mine separately" : ""),
+        items +
+          (items === 1 ? " pickup" : " pickups") +
+          (rocks
+            ? " · " +
+              rocks +
+              (rocks === 1 ? " rock" : " rocks") +
+              " · mine separately"
+            : ""),
       );
       const [a, b, c] = grid({ x, y: y + 21, w, h }, 3, 3, 4);
       drawButton(

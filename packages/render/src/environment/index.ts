@@ -876,17 +876,15 @@ export function createSpaceEnvironment(
       return ready;
     },
     bodyPosition(id: string) {
-      const root = entries.get(id)?.node;
-      return root?.isEnabled()
-        ? root.position
-        : reviewedSystem.bodyPosition(id);
+      const root = rockFades.presentedNode(id, entries.get(id)?.node);
+      return root?.position ?? reviewedSystem.bodyPosition(id);
     },
     /** Include rocks whose cut surface has taken over from the field. */
     *lampRocks(bodies: readonly SpaceBodyState[]) {
       for (const { id, kind } of bodies) {
         if (kind !== "asteroid") continue;
-        const node = entries.get(id)?.node ?? rockFades.cutNode(id);
-        if (!node?.isEnabled()) continue;
+        const node = rockFades.presentedNode(id, entries.get(id)?.node);
+        if (!node) continue;
         const blocker = rockShadow(node, rockFades.share(id, node));
         if (blocker) yield blocker;
       }
