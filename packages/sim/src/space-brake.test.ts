@@ -43,6 +43,7 @@ function simulateStop(
   mode: "letgo" | "space" | "emergency",
   options: {
     withHeat?: boolean;
+    heat0?: number;
     turn?: number;
     maxSteps?: number;
     heading0?: number;
@@ -65,7 +66,7 @@ function simulateStop(
   let flipEnds = 0;
   let flipChanges = 0;
   let totalRotationRad = 0;
-  let heat = { heat: 0, locked: false };
+  let heat = { heat: options.heat0 ?? 0, locked: false };
   let steps = 0;
   for (; steps < maxSteps; steps++) {
     const speed = Math.hypot(motion.vx, motion.vy);
@@ -722,4 +723,199 @@ describe("space brake and emergency stop", () => {
     }
     console.log("SWEEP SUMMARY:\n" + rows.join("\n"));
   }, 120_000);
+
+  it("handles real heat cycles (mid-flip overheat pause/resume) and initial spin without ever being slower than plain Space", () => {
+    const cathedral = compilePrefabFlight(
+      prefabById("au.l.cathedral-plan")!,
+      catalog,
+    );
+    const mule = compilePrefabFlight(prefabById("ind.m.mule-plan")!, catalog);
+    const albatross5x = {
+      ...albatross,
+      mass: {
+        ...albatross.mass,
+        massKg: albatross.mass.massKg * 5,
+        inertiaKgM2: albatross.mass.inertiaKgM2 * 5,
+      },
+      envelope: {
+        forward: albatross.envelope.forward / 5,
+        reverse: albatross.envelope.reverse / 5,
+        left: albatross.envelope.left / 5,
+        right: albatross.envelope.right / 5,
+        angularPositive: albatross.envelope.angularPositive / 5,
+        angularNegative: albatross.envelope.angularNegative / 5,
+      },
+    };
+
+    const reviewRepros = [
+      {
+        name: "Albatross v=200 h=0 w=0 heat0=0.7",
+        ship: albatross,
+        v: 200,
+        vAng: 0,
+        heading0: 0,
+        omega0: 0,
+        heat0: 0.7,
+        maxRotDeg: 215,
+      },
+      {
+        name: "Cathedral v=146.7 vAng=0.66 h=-0.36 w=1.08",
+        ship: cathedral,
+        v: 146.7,
+        vAng: 0.66,
+        heading0: -0.36,
+        omega0: 1.08,
+        heat0: 0,
+        maxRotDeg: undefined,
+      },
+      {
+        name: "Albatross 5x-mass v=200 h=0 w=0",
+        ship: albatross5x,
+        v: 200,
+        vAng: 0,
+        heading0: 0,
+        omega0: 0,
+        heat0: 0,
+        maxRotDeg: 205,
+      },
+      {
+        name: "Albatross v=285.3 vAng=4.12 h=-2.86 w=-1.99",
+        ship: albatross,
+        v: 285.3,
+        vAng: 4.12,
+        heading0: -2.86,
+        omega0: -1.99,
+        heat0: 0,
+        maxRotDeg: undefined,
+      },
+      {
+        name: "Bastion v=266.7 vAng=2.50 h=-0.23 w=-1.98",
+        ship: bastion,
+        v: 266.7,
+        vAng: 2.5,
+        heading0: -0.23,
+        omega0: -1.98,
+        heat0: 0,
+        maxRotDeg: undefined,
+      },
+      {
+        name: "Mule v=11.2 vAng=5.55 h=-0.58 w=-1.25",
+        ship: mule,
+        v: 11.2,
+        vAng: 5.55,
+        heading0: -0.58,
+        omega0: -1.25,
+        heat0: 0,
+        maxRotDeg: undefined,
+      },
+    ];
+
+    for (const c of reviewRepros) {
+      const vx0 = -c.v * Math.sin(c.vAng);
+      const vy0 = c.v * Math.cos(c.vAng);
+      const sp = simulateStop(
+        c.ship.mass,
+        c.ship.actuators,
+        c.ship.envelope,
+        vx0,
+        vy0,
+        "space",
+        {
+          withHeat: true,
+          heat0: c.heat0,
+          heading0: c.heading0,
+          omega0: c.omega0,
+          maxSteps: 30_000,
+        },
+      );
+      const em = simulateStop(
+        c.ship.mass,
+        c.ship.actuators,
+        c.ship.envelope,
+        vx0,
+        vy0,
+        "emergency",
+        {
+          withHeat: true,
+          heat0: c.heat0,
+          heading0: c.heading0,
+          omega0: c.omega0,
+          maxSteps: 30_000,
+        },
+      );
+      expect(em.finalSpeed, `${c.name} finalSpeed`).toBe(0);
+      expect(em.seconds, `${c.name} Em <= Space`).toBeLessThanOrEqual(
+        sp.seconds + 1e-9,
+      );
+      if (c.maxRotDeg !== undefined) {
+        expect(
+          em.totalRotationDeg,
+          `${c.name} totalRotationDeg`,
+        ).toBeLessThanOrEqual(c.maxRotDeg);
+      } else {
+        expect(
+          em.totalRotationDeg,
+          `${c.name} rot bounded vs Space`,
+        ).toBeLessThanOrEqual(sp.totalRotationDeg + 205);
+      }
+    }
+
+    // Real-heat sweep across 5 plans, speeds, headings, and initial spins.
+    const heatPlans = [
+      ["Wren (S)", wren],
+      ["Mule (M)", mule],
+      ["Bastion (L)", bastion],
+      ["Albatross (L)", albatross],
+      ["Cathedral (L)", cathedral],
+    ] as const;
+    const speeds = [15, 60, 150, 220];
+    const headings = [-0.4, 0, 1.5, Math.PI];
+    const omegas = [-1.5, 0, 1.2];
+    const summary: string[] = [];
+
+    for (const [name, ship] of heatPlans) {
+      let cases = 0;
+      let worstEmMinusSpace = -Infinity;
+      let maxFinalV = 0;
+      for (const speed of speeds) {
+        for (const heading0 of headings) {
+          for (const omega0 of omegas) {
+            cases++;
+            const sp = simulateStop(
+              ship.mass,
+              ship.actuators,
+              ship.envelope,
+              0,
+              speed,
+              "space",
+              { withHeat: true, heading0, omega0, maxSteps: 20_000 },
+            );
+            const em = simulateStop(
+              ship.mass,
+              ship.actuators,
+              ship.envelope,
+              0,
+              speed,
+              "emergency",
+              { withHeat: true, heading0, omega0, maxSteps: 20_000 },
+            );
+            const tag = `${name} heat v=${speed} h=${heading0.toFixed(2)} w=${omega0}`;
+            maxFinalV = Math.max(maxFinalV, em.finalSpeed);
+            worstEmMinusSpace = Math.max(
+              worstEmMinusSpace,
+              em.seconds - sp.seconds,
+            );
+            expect(em.finalSpeed, `${tag} finalSpeed`).toBe(0);
+            expect(em.seconds, `${tag} Em <= Space`).toBeLessThanOrEqual(
+              sp.seconds + 1e-9,
+            );
+          }
+        }
+      }
+      summary.push(
+        `${name}: cases=${cases}, maxFinalV=${maxFinalV}, worstEmMinusSpace=${worstEmMinusSpace.toFixed(2)}s`,
+      );
+    }
+    console.log("REAL-HEAT SWEEP SUMMARY:\n" + summary.join("\n"));
+  }, 180_000);
 });

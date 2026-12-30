@@ -9806,19 +9806,27 @@ export default function App({
         return;
       }
       const brakingHeld = seated && !blocked && keys.has("brake");
-      // A hand on the controls takes over from the autopilot.
-      if (
-        seated &&
-        autopilot.active &&
-        (intent.throttle || intent.turn || brakingHeld)
-      )
-        orderAutopilot();
+      // A hand on the controls takes over from the autopilot. Space brake ends
+      // autopilot atomically inside setSpaceBrake ("Manual control") so
+      // stopShipAutopilot ("Stopped", letGoOfStick) never races with brake.
+      if (seated && autopilot.active) {
+        if (brakingHeld) {
+          autopilot.asked(false);
+          spaceBrake.reset();
+        } else if (intent.throttle || intent.turn) {
+          orderAutopilot();
+        }
+      }
       const field = live.current.transit;
       if (seated && (field || fieldRequest.current === "enter")) {
         // Losing power, the seat or the lease is the server's decision. Only a
-        // deliberate control ends the run from here.
-        if (intent.throttle || brakingHeld) stopField();
-        if (brakingHeld) cruise.cancel();
+        // deliberate control ends the run from here. Space brake ends the field
+        // atomically inside setSpaceBrake (LET_GO) without dropping brake.
+        if (intent.throttle && !brakingHeld) stopField();
+        if (brakingHeld) {
+          cruise.cancel();
+          if (field && !field.ending) spaceBrake.reset();
+        }
         spaceBrake.offer(c, brakingHeld, relation, (enabled) =>
           c.reducers.setSpaceBrake({
             enabled,
@@ -10259,6 +10267,23 @@ export default function App({
       )
         send();
       else {
+        const c = connection.current,
+          control = movementControl.current;
+        if (seated && c && control?.canSend(c)) {
+          const relation = live.current.cruiseRelation;
+          spaceBrake.offer(c, false, relation, (enabled) =>
+            c.reducers.setSpaceBrake({
+              enabled,
+              sequence: control.nextSequence(c),
+            }),
+          );
+          burner.offer(c, false, relation, (enabled) =>
+            c.reducers.setAfterburner({
+              enabled,
+              sequence: control.nextSequence(c),
+            }),
+          );
+        }
         spaceBrake.reset();
         burner.reset();
         movementControl.current?.activate(null);
@@ -10275,7 +10300,11 @@ export default function App({
     };
     const visibility = () => {
       keys.clear();
-      if (document.hidden) playerControls.blur();
+      if (document.hidden) {
+        playerControls.blur();
+        blur();
+        return;
+      }
       send();
     };
     // Stop the old walk as soon as the crossing arrives. Waiting for the next

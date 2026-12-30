@@ -2630,17 +2630,7 @@ export const useStation = db.reducer((ctx) => {
       sprinting: false,
     });
   combat.clearAim(ctx, actor.id);
-  const command = ctx.db.input.characterId.find(actor.id);
-  if (command)
-    ctx.db.input.characterId.update({
-      ...command,
-      throttle: 0,
-      turn: 0,
-      dx: 0,
-      dy: 0,
-      sprint: false,
-      brake: false,
-    });
+  releaseAllControls(ctx.db, actor.id);
 });
 export const renameShip = db.reducer(
   {

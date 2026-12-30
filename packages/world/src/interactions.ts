@@ -7,6 +7,7 @@ import {
   releaseConstructionSeat,
 } from "./construction-interactions";
 import { clearAim } from "./combat";
+import { releaseAllControls } from "./input-release";
 import { interactWithStationSeat, leaveStationSeat } from "./station-seats";
 import {
   SenderError,
@@ -16,17 +17,17 @@ import {
   type InferSchema,
 } from "spacetimedb/server";
 import type world from "./index";
-import { LAB_INTERACTIONS } from "../../content/src/interactions";
+import { LAB_INTERACTIONS } from "@sidereal/content/interactions";
 import {
   DEFAULT_INTERACTION_REACH_M,
+  interactionLineOfSight,
   validateInteraction,
-} from "../../sim/src/interactions";
+} from "@sidereal/sim/interactions";
 import {
   interactionRules,
   pinNewInteractionObject,
 } from "./interaction-definitions";
-import { interactionLineOfSight } from "../../sim/src/interactions";
-import { CABIN_PARTITIONS } from "../../content/src/interior";
+import { CABIN_PARTITIONS } from "@sidereal/content/interior";
 const cabinLineOfSight = (ax: number, ay: number, bx: number, by: number) =>
   interactionLineOfSight(ax, ay, bx, by, CABIN_PARTITIONS);
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -51,17 +52,7 @@ export function seedInteractions(ctx: Context, shipId: string) {
     }
 }
 export function clearInteractionInput(ctx: Context, characterId: string) {
-  const input = ctx.db.input.characterId.find(characterId);
-  if (input)
-    ctx.db.input.characterId.update({
-      ...input,
-      dx: 0,
-      dy: 0,
-      throttle: 0,
-      turn: 0,
-      sprint: false,
-      brake: false,
-    });
+  releaseAllControls(ctx.db, characterId);
 }
 export function leaveCouch(
   ctx: Context,

@@ -22,6 +22,7 @@ import {
   releaseAllControls,
   releasePilotControls,
 } from "./input-release";
+import { burnerOf } from "./ship-running";
 import * as worldModule from "./index";
 
 describe("world space brake authority and zero-write idle behavior", () => {
@@ -570,5 +571,88 @@ describe("world space brake authority and zero-write idle behavior", () => {
     expect(releasePilotControls(mockDb, "c", true)).toBe(false);
     expect(releasePilotControls(mockDb, "c", false)).toBe(false);
     expect(writes).toBe(0);
+  }, 30_000);
+
+  it("clears shipAfterburner.requested on releaseInputControl/reclaim so plain W and plain Space never stuck-ignite emergency stop", () => {
+    clearSpaceBrakeFlip();
+    const s = pilotedShip("space-brake-reclaim-1", undefined, 23);
+    const setMoving = () => s.move({ vx: 0, vy: 28, heading: 0, omega: 0 });
+
+    // Hold Shift+Space while moving -> emergency stop active & burner requested
+    setMoving();
+    s.run(s.pilot.auth, (ctx) =>
+      worldModule.setSpaceBrake(ctx, { enabled: true, sequence: s.next() }),
+    );
+    s.run(s.pilot.auth, (ctx) =>
+      worldModule.setAfterburner(ctx, { enabled: true, sequence: s.next() }),
+    );
+    s.stepWorldTicks(3);
+    const activeBurner = burnerOf(s.db, s.shipId);
+    expect(activeBurner?.requested).toBe(true);
+    expect(activeBurner?.brakeMode).toBe("emergency");
+    expect(activeBurner?.mode).toBe("burn");
+    const heatBeforeBlur = activeBurner?.heat ?? 0;
+    expect(heatBeforeBlur).toBeGreaterThan(0);
+
+    // Simulate window blur releasing control WITHOUT the client calling setAfterburner(false)
+    s.run(s.pilot.auth, (ctx) => worldModule.releaseInputControl(ctx, {}));
+    expect(s.db.input.characterId.find(s.characterId)?.brake).toBe(false);
+    expect(burnerOf(s.db, s.shipId)?.requested).toBe(false);
+
+    // Simulate tab refocus reclaiming control
+    s.run(s.pilot.auth, (ctx) => worldModule.claimInputControl(ctx, {}));
+    const afterReclaim = burnerOf(s.db, s.shipId);
+    expect(afterReclaim?.requested).toBe(false);
+
+    // Plain W (no Shift) must NOT ignite afterburner (ordinary rated warmth only)
+    const heatAtReclaim = afterReclaim?.heat ?? 0;
+    s.run(s.pilot.auth, (ctx) =>
+      worldModule.setIntent(ctx, {
+        throttle: 1,
+        turn: 0,
+        dx: 0,
+        dy: 0,
+        sprint: false,
+        sequence: s.next(),
+      }),
+    );
+    s.stepWorldTicks(6);
+    const afterPlainW = burnerOf(s.db, s.shipId);
+    expect(afterPlainW?.requested).toBe(false);
+    expect(afterPlainW?.mode).toBe("");
+    // 6 ticks of afterburner would add ~0.048 heat; rated W adds < 0.015.
+    expect((afterPlainW?.heat ?? 0) - heatAtReclaim).toBeLessThan(0.02);
+
+    // Plain Space (no Shift) must enter plain "brake", NOT "emergency"
+    setMoving();
+    s.run(s.pilot.auth, (ctx) =>
+      worldModule.setSpaceBrake(ctx, { enabled: true, sequence: s.next() }),
+    );
+    s.stepWorldTicks(3);
+    const afterPlainSpace = burnerOf(s.db, s.shipId);
+    expect(afterPlainSpace?.requested).toBe(false);
+    expect(afterPlainSpace?.brakeMode).toBe("brake");
+    expect(afterPlainSpace?.mode).toBe("");
+
+    // Also verify autopilot takeover via setSpaceBrake reports "Manual control" and keeps brake=true
+    s.run(s.pilot.auth, (ctx) =>
+      worldModule.setSpaceBrake(ctx, { enabled: false, sequence: s.next() }),
+    );
+    const pos = s.motion();
+    s.run(s.pilot.auth, (ctx) =>
+      worldModule.startShipAutopilot(ctx, {
+        goalX: pos.x + 1500,
+        goalY: pos.y + 1500,
+        sequence: s.next(),
+      }),
+    );
+    expect(s.db.shipAutopilot.shipId.find(s.shipId)?.active).toBe(true);
+    s.run(s.pilot.auth, (ctx) =>
+      worldModule.setSpaceBrake(ctx, { enabled: true, sequence: s.next() }),
+    );
+    const ap = s.db.shipAutopilot.shipId.find(s.shipId);
+    expect(ap?.active).toBe(false);
+    expect(ap?.reason).toBe("Manual control");
+    expect(s.db.input.characterId.find(s.characterId)?.brake).toBe(true);
   }, 30_000);
 });

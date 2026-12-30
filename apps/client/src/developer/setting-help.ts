@@ -29,8 +29,6 @@ const specific: Readonly<Record<string, string>> = {
     "Minimum fraction of stopping time saved before emergency stop flips to burn main drives.",
   "space-brake:flipGainSeconds":
     "Minimum seconds saved before emergency stop flips to burn main drives.",
-  "space-brake:flipHoldShare":
-    "Hysteresis margin that keeps an active flip-and-burn committed without flickering.",
   "space-brake:flipMinSpeedMs":
     "Minimum ship speed before emergency stop considers flipping to burn main drives.",
   "space-brake:flipReleaseSpeedMs":

@@ -18,6 +18,7 @@ interface Actor {
   owner: Identity;
   connected: boolean;
   sprinting: boolean;
+  shipId?: string;
 }
 interface Motion {
   characterId: string;
@@ -101,16 +102,17 @@ function clearMotion(
   sequence?: bigint,
 ) {
   const motion = ctx.db.input.characterId.find(characterId);
-  if (motion)
-    releaseAllControls(
-      ctx.db,
-      characterId,
-      {
-        sequence: sequence ?? motion.sequence,
-        updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
-      },
-      sequence !== undefined,
-    );
+  releaseAllControls(
+    ctx.db,
+    characterId,
+    motion
+      ? {
+          sequence: sequence ?? motion.sequence,
+          updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+        }
+      : undefined,
+    Boolean(motion) && sequence !== undefined,
+  );
   const actor = ctx.db.character.id.find(characterId);
   if (actor?.sprinting) saveCharacter(ctx, { ...actor, sprinting: false });
 }
