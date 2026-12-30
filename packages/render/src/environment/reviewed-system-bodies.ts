@@ -1,4 +1,5 @@
 import { planetAxialAngle } from "./planet-rotation";
+import { isWatchedInScene } from "../scene-watchers";
 import { createDistantStar } from "./distant-star";
 import { createReviewedUploadLifetime } from "./reviewed-native/upload-lifetime";
 import type { Scene } from "@babylonjs/core/scene";
@@ -594,13 +595,12 @@ export function createReviewedSystemBodies(
         }
         const active = entry.active?.runtime;
         if (active) {
+          // Disabling the root also hides it from mounted cameras looking away from the player.
+          const envelope = body.radius * frustumEnvelope(body);
           const inView =
             !unseen(body) &&
-            sphereInFrustum(
-              position,
-              body.radius * frustumEnvelope(body),
-              activeFrustum,
-            );
+            (sphereInFrustum(position, envelope, activeFrustum) ||
+              isWatchedInScene(scene, position, envelope, active.root));
           let showNow = inView;
           if (showNow && !entry.shown && !active.root.isEnabled(false)) {
             const prewarm = getWebGPUPipelinePrewarm(scene);

@@ -9,6 +9,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { createAppearFades } from "../appear-fade";
+import { registerSceneWatcher } from "../scene-watchers";
 import { createWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { createReviewedSystemBodies } from "./reviewed-system-bodies";
 import { createStarRuntime } from "./stellar-runtime";
@@ -459,6 +460,17 @@ it("hides off-screen bodies outside the camera frustum while keeping them retain
     await Promise.resolve();
     f.update([behind]);
     expect(f.manager.stats().retainedBodies).toBe(1);
+    expect(star.root.isEnabled()).toBe(false);
+    // A mounted camera can see the star behind the player.
+    const stop = registerSceneWatcher(f.scene, {
+      active: () => true,
+      watchesPoint: (point, radius) =>
+        point.z === -400 && radius >= behind.radius,
+    });
+    f.update([behind]);
+    expect(star.root.isEnabled()).toBe(true);
+    stop();
+    f.update([behind]);
     expect(star.root.isEnabled()).toBe(false);
     // Panning / moving into view re-enables immediately without rebuilding.
     f.update([inFront]);
