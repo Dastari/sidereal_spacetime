@@ -402,6 +402,14 @@ async function run(players: Player[], waiting = 0) {
   const motion = movementGaps(),
     responseMs: number[] = [];
   const periods = new Uint8Array(players.length);
+  const helm = {
+    sent: 0,
+    accepted: 0,
+    stalePower: 0,
+    otherRefusals: 0,
+    replies: 0,
+  };
+  const acceptedPilots = new Set<number>();
   const start = performance.now();
   const moving = players.map(async ({ c, actor }, i) => {
     const pilot = i >= walkers,
@@ -424,6 +432,7 @@ async function run(players: Player[], waiting = 0) {
       const delay = performance.now() - sent;
       responseMs.push(delay);
       worst = Math.max(worst, delay);
+      if (pilot) helm.replies++;
       replies++;
       sent = 0;
       accepted = false;
@@ -451,6 +460,7 @@ async function run(players: Player[], waiting = 0) {
         sign = actor().localY > mid ? -1 : 1;
       const now = performance.now();
       if (!sent) sent = now;
+      if (pilot) helm.sent++;
       inputs++;
       try {
         await c.reducers.setIntent({
@@ -464,10 +474,17 @@ async function run(players: Player[], waiting = 0) {
         });
         // Only count a changed position after a reducer reply. One outstanding
         // probe per player, never reset its clock on a heartbeat.
+        if (pilot) {
+          helm.accepted++;
+          acceptedPilots.add(i);
+        }
         if (sent) accepted = true;
       } catch (error) {
         if (!accepted) sent = 0;
-        if (String(error).includes("power state is stale")) stalePower++;
+        if (String(error).includes("power state is stale")) {
+          stalePower++;
+          if (pilot) helm.stalePower++;
+        } else if (pilot) helm.otherRefusals++;
         refused++;
       }
       await sleep(Math.max(0, 100 - (performance.now() - now)));
@@ -538,6 +555,14 @@ async function run(players: Player[], waiting = 0) {
     waiting,
     ...(traffic && {
       ports: traffic.sites.length,
+      helmSent: helm.sent,
+      helmAccepted: helm.accepted,
+      helmStalePower: helm.stalePower,
+      helmOtherRefusals: helm.otherRefusals,
+      helmReplies: helm.replies,
+      pilotsAccepted: acceptedPilots.size,
+      pilotsSustained: periods.slice(walkers).filter((mask) => mask === 15)
+        .length,
       sustained,
       shooters: traffic.fighters,
       shots: firefights!.reduce((sum, f) => sum + f.shots, 0),
@@ -687,7 +712,7 @@ async function run(players: Player[], waiting = 0) {
         .map(([key, rows]) => table([key, rows / step.count]))
         .join(""),
   );
-  if (
+  const incomplete =
     failed ||
     (traffic &&
       (sustained !== n ||
@@ -697,13 +722,12 @@ async function run(players: Player[], waiting = 0) {
     !views.length ||
     !active ||
     !replies ||
-    (!gaps.longest && !peak)
-  )
-    throw Error("Incomplete measurement");
-  return result;
+    (!gaps.longest && !peak);
+  if (!traffic && incomplete) throw Error("Incomplete measurement");
+  return { ...result, incomplete };
 }
 const players = await setup();
-await run(players);
+const trial = await run(players);
 const line: Awaited<ReturnType<typeof socket>>[] = [];
 // A pair compares the minute above. The line of waiting people has its own run.
 if (!traffic && n === 40 && !process.env.CROWD_BASE) {
@@ -761,4 +785,6 @@ if (traffic) {
     }),
   );
 }
+// Keep disconnect evidence even if the world was too slow to sustain movement.
+if (trial.incomplete) throw Error("Incomplete measurement");
 process.exit(0);

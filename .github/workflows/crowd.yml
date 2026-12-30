@@ -12,6 +12,10 @@ on:
         type: choice
         options: [all, traffic, port, routes, fights, atrium, door, space, mixed, hall, battle]
         default: all
+      helm:
+        description: Count helm input age and consumption in the throwaway server
+        type: boolean
+        default: false
       phases:
         description: Profile exclusive step phases and decoded rows in the private build
         type: boolean
@@ -29,7 +33,7 @@ on:
         type: boolean
         default: false
 concurrency:
-  group: crowd-${{ github.ref }}-${{ inputs.scene }}-${{ inputs.shared }}-${{ inputs.phases }}-${{ inputs.paths }}-${{ inputs.base }}
+  group: crowd-${{ inputs.helm }}-${{ github.ref }}-${{ inputs.scene }}-${{ inputs.shared }}-${{ inputs.phases }}-${{ inputs.paths }}-${{ inputs.base }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -56,6 +60,7 @@ jobs:
         env:
           PLAYERS: ${{ matrix.players || (matrix.scene == 'hall' && 20 || 12) }}
           SCENE: ${{ matrix.scene }}
+          CROWD_HELM: ${{ inputs.helm }}
           CROWD_PHASES: ${{ inputs.phases }}
           CROWD_PATHS: ${{ inputs.paths }}
           CROWD_BASE: ${{ inputs.base }}

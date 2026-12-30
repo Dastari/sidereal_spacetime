@@ -1,4 +1,5 @@
 """One fresh server per runner. No target argument, reusable data or live publish."""
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -103,11 +104,55 @@ FIGHT = [
 ]
 
 
+# Optional counters at the point of flight consumption. Leave every decision and
+# clock unchanged and emit aggregates only, never an actor, ship or position.
+PHYSICS = "packages/world/src/shared-world-physics.ts"
+HELM = [
+    (PHYSICS, "let totalActuators = 0;", """
+    let totalActuators = 0;
+    const crowdHelm = { seated: 0, idle: 0, future: 0, expired: 0, lost: 0,
+      offline: 0, denied: 0, automatic: 0, selected: 0 };
+    """),
+    (PHYSICS, "const spaceBraking =", """
+    if (station?.occupantId) {
+      crowdHelm.seated++;
+      if (!input?.throttle) crowdHelm.idle++;
+      else if (age < 0n) crowdHelm.future++;
+      else if (age >= 300000n) crowdHelm.expired++;
+      else if (!helm) crowdHelm.lost++;
+      else if (!online) crowdHelm.offline++;
+      else if (!piloted) crowdHelm.denied++;
+      else if (steered) crowdHelm.automatic++;
+      else if (command) crowdHelm.selected++;
+    }
+    const spaceBraking ="""),
+    (PHYSICS, "bodies.push(...rockBodies);", """
+    if (crowdHelm.seated) console.info("crowd_helm " + JSON.stringify(crowdHelm));
+    bodies.push(...rockBodies);"""),
+]
+
+
+def report_helm(logs, windows):
+    for window in windows:
+        counts = Counter()
+        for line in logs.splitlines():
+            if "crowd_helm " not in line:
+                continue
+            row = json.loads(line)
+            if window["start"] <= row["ts"] < window["end"] and row["message"].startswith("crowd_helm "):
+                counts.update(json.loads(row["message"].split(" ", 1)[1]))
+        print("HELM", json.dumps(counts), flush=True)
+        if not counts["seated"]:
+            raise ValueError("No occupied helm samples")
+
+
 def build():
     # Only the carbine energy override is needed for station fights in traffic.
     scene = sys.argv[2]
     patches = FIGHT[:1] if scene in ("port", "routes") else FIGHT if scene in ("hall", "battle") else []
     edits = [("packages/world/src/index.ts", None, PREPARE), *patches]
+    if os.environ.get("CROWD_HELM") == "true":
+        edits.extend(HELM)
     originals = {name: (dev.ROOT / name).read_text() for name, *_ in edits}
     try:
         for name, old, new in edits:
@@ -141,13 +186,21 @@ def play(bundle, title):
         database = "crowd-smoke"
         _publish_group_database(dev, database, url, reset=False, env=_smoke_env_for_url(dev, url),
                                 module=module)
-        dev.run(["node_modules/.bin/tsx", "scripts/crowd.ts", *sys.argv[1:]],
-                env=dict(env, SIDEREAL_SMOKE_URL=url, SIDEREAL_SMOKE_DATABASE=database))
-        windows = [json.loads(line) for line in Path(env["CROWD_WINDOWS"]).read_text().splitlines()]
-        if profile or paths:
-            logs = dev.run(dev.CLI + ["logs", "--server", url, "--format", "json", "--no-config", database],
-                           stdout=subprocess.PIPE, text=True)
-            report(logs.stdout, windows)
+        try:
+            dev.run(["node_modules/.bin/tsx", "scripts/crowd.ts", *sys.argv[1:]],
+                    env=dict(env, SIDEREAL_SMOKE_URL=url, SIDEREAL_SMOKE_DATABASE=database))
+        finally:
+            # Even a failed sustained-motion check can tell us why a ship did not move.
+            path = Path(env["CROWD_WINDOWS"])
+            windows = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+            helm = os.environ.get("CROWD_HELM") == "true"
+            if windows and (profile or paths or helm):
+                logs = dev.run(dev.CLI + ["logs", "--server", url, "--format", "json", "--no-config", database],
+                               stdout=subprocess.PIPE, text=True)
+                if helm:
+                    report_helm(logs.stdout, windows)
+                if profile or paths:
+                    report(logs.stdout, windows)
         return windows
 
 
