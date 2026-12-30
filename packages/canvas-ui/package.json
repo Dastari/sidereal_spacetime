@@ -11,6 +11,7 @@
     "./hangar-panel": "./src/hangar-panel.ts",
     "./comms-window": "./src/comms-window.ts",
     "./target-window": "./src/target-window.ts",
+    "./attack-queue": "./src/attack-queue.ts",
     "./rescue-panel": "./src/rescue-panel.ts",
     "./shared-entry": "./src/shared-entry.ts",
     "./cursors": "./src/cursors.ts",

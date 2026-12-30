@@ -91,6 +91,7 @@ import ClaimStarterKitReducer from "./claim_starter_kit_reducer";
 import ClaimStationJobReducer from "./claim_station_job_reducer";
 import ClaimTestAllowanceReducer from "./claim_test_allowance_reducer";
 import ClearDronesReducer from "./clear_drones_reducer";
+import ClearShipAttackQueueReducer from "./clear_ship_attack_queue_reducer";
 import CloseStationGateReducer from "./close_station_gate_reducer";
 import CollectArenaPrizeReducer from "./collect_arena_prize_reducer";
 import CollectResearchReducer from "./collect_research_reducer";
@@ -121,6 +122,7 @@ import EditShipServiceRouteReducer from "./edit_ship_service_route_reducer";
 import EndSceneReducer from "./end_scene_reducer";
 import EndTalkReducer from "./end_talk_reducer";
 import EngageTractorBeamReducer from "./engage_tractor_beam_reducer";
+import EnqueueShipAttackTargetsReducer from "./enqueue_ship_attack_targets_reducer";
 import EnterAuthoredPilotReducer from "./enter_authored_pilot_reducer";
 import EnterDeveloperReducer from "./enter_developer_reducer";
 import EnterLabReducer from "./enter_lab_reducer";
@@ -324,6 +326,7 @@ import SetTransitGateServiceReducer from "./set_transit_gate_service_reducer";
 import SetWalkFloorReducer from "./set_walk_floor_reducer";
 import SignOutGameReducer from "./sign_out_game_reducer";
 import SignalArrivalReadyReducer from "./signal_arrival_ready_reducer";
+import SkipShipAttackTargetReducer from "./skip_ship_attack_target_reducer";
 import SnapTractorCargoToGridReducer from "./snap_tractor_cargo_to_grid_reducer";
 import SocketShipComponentReducer from "./socket_ship_component_reducer";
 import SpawnConstructionBlueprintReducer from "./spawn_construction_blueprint_reducer";
@@ -540,6 +543,7 @@ import OwnSceneRow from "./own_scene_table";
 import OwnScreenFeedsRow from "./own_screen_feeds_table";
 import OwnSensorPingRow from "./own_sensor_ping_table";
 import OwnShipAtmosphereRow from "./own_ship_atmosphere_table";
+import OwnShipAttackQueueRow from "./own_ship_attack_queue_table";
 import OwnShipAutopilotRow from "./own_ship_autopilot_table";
 import OwnShipBuildQueueRow from "./own_ship_build_queue_table";
 import OwnShipCargoContainersRow from "./own_ship_cargo_containers_table";
@@ -1647,6 +1651,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipAtmosphereRow),
+  ownShipAttackQueue: __table({
+    name: 'own_ship_attack_queue',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipAttackQueueRow),
   ownShipAutopilot: __table({
     name: 'own_ship_autopilot',
     indexes: [
@@ -2758,6 +2769,7 @@ const reducersSchema = __reducers(
   __reducerSchema("claim_station_job", ClaimStationJobReducer),
   __reducerSchema("claim_test_allowance", ClaimTestAllowanceReducer),
   __reducerSchema("clear_drones", ClearDronesReducer),
+  __reducerSchema("clear_ship_attack_queue", ClearShipAttackQueueReducer),
   __reducerSchema("close_station_gate", CloseStationGateReducer),
   __reducerSchema("collect_arena_prize", CollectArenaPrizeReducer),
   __reducerSchema("collect_research", CollectResearchReducer),
@@ -2788,6 +2800,7 @@ const reducersSchema = __reducers(
   __reducerSchema("end_scene", EndSceneReducer),
   __reducerSchema("end_talk", EndTalkReducer),
   __reducerSchema("engage_tractor_beam", EngageTractorBeamReducer),
+  __reducerSchema("enqueue_ship_attack_targets", EnqueueShipAttackTargetsReducer),
   __reducerSchema("enter_authored_pilot", EnterAuthoredPilotReducer),
   __reducerSchema("enter_developer", EnterDeveloperReducer),
   __reducerSchema("enter_lab", EnterLabReducer),
@@ -2991,6 +3004,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_walk_floor", SetWalkFloorReducer),
   __reducerSchema("sign_out_game", SignOutGameReducer),
   __reducerSchema("signal_arrival_ready", SignalArrivalReadyReducer),
+  __reducerSchema("skip_ship_attack_target", SkipShipAttackTargetReducer),
   __reducerSchema("snap_tractor_cargo_to_grid", SnapTractorCargoToGridReducer),
   __reducerSchema("socket_ship_component", SocketShipComponentReducer),
   __reducerSchema("spawn_construction_blueprint", SpawnConstructionBlueprintReducer),

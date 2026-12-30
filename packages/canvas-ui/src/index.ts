@@ -184,6 +184,17 @@ export type {
   TargetReading,
   TargetView,
 } from "./target-window";
+import {
+  attackQueueRect,
+  drawAttackQueuePanel,
+  type AttackQueueActions,
+  type AttackQueueHudState,
+} from "./attack-queue";
+export type {
+  AttackQueueActions,
+  AttackQueueHudState,
+  AttackQueueTargetView,
+} from "./attack-queue";
 import { drawStepper, drawBearing } from "./glass-controls";
 import type { CanvasServiceView } from "./ship-systems";
 import {
@@ -668,6 +679,8 @@ export type GameUIState = {
     /** The stabiliser is off: the body keeps its drift. */
     free?: boolean;
   };
+  /** Compact targeting-computer attack queue at the helm (#3182). */
+  attackQueue?: AttackQueueHudState;
   status: string;
   error: string;
   modelStatus: string;
@@ -804,6 +817,10 @@ export type GameUIActions = FireActions &
     };
     /** What is selected in space: its state, its numbers and its actions. */
     target?: TargetActions;
+    /** Ctrl-drag selection rectangle in canvas CSS pixels for the targeting computer (#3182). */
+    attackBox?: (box: Rect) => void;
+    /** Skip, clear or focus targets in the onboard ship computer attack queue (#3182). */
+    attackQueue?: AttackQueueActions;
     /** Whose attention is on the player on a station, read each frame. */
     noticed?: () => NoticeMeterState | undefined;
     /** What somebody shouts at the player, with the time they give; read each frame. */
@@ -3553,6 +3570,16 @@ export function createGameUI(
           alarm: showAlarm,
         };
       onPicture(ui, undefined, () => page(play));
+      if (state.seated && state.attackQueue) {
+        const phoneTop = ui.height > ui.width ? 196 : 64;
+        const baseRect = attackQueueRect(ui.width, phoneTop, state.attackQueue);
+        drawAttackQueuePanel(
+          ui,
+          { ...baseRect, x: Math.round((ui.width - baseRect.w) / 2) },
+          state.attackQueue,
+          atHelm() ? actions.attackQueue : { select: actions.attackQueue?.select },
+        );
+      }
       instruments = [
         ...ui.hits.map((h) => h.rect),
         ...ui.phone.zones(ui, controls, state),
@@ -5232,6 +5259,15 @@ export function createGameUI(
             use,
           );
         if (row) instruments.push(row);
+        if (state.attackQueue) {
+          const aqRect = drawAttackQueuePanel(
+            ui,
+            attackQueueRect(w, underButtons + 10, state.attackQueue),
+            state.attackQueue,
+            atHelm() ? actions.attackQueue : { select: actions.attackQueue?.select },
+          );
+          if (aqRect) instruments.push(aqRect);
+        }
         // The heat runs on without a new row from the server.
         const { next } = darkReading(state.shipHud.dark) ?? {};
         if (next) ui.wake(next);
