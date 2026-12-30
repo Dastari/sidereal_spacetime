@@ -22,9 +22,11 @@ import type { Rect } from "./layout";
 import { type CanvasUI, palette } from "./toolkit";
 
 export interface OwnStationView {
+  readonly id: string;
   readonly name: string;
   readonly pays: number;
   readonly refusal?: string;
+  readonly system?: string;
 }
 export interface CoreSite {
   readonly ship: StationPlace & { name: string };
@@ -36,7 +38,7 @@ export interface OwnStationOrder extends StationPlace {
 }
 export interface OwnStationActions {
   place?(order: OwnStationOrder): void;
-  sell?(credits: number): void;
+  sell?(shipId: string, credits: number): void;
   close?(): void;
 }
 interface Shared {
@@ -94,7 +96,8 @@ export function createOwnStationPage(ui: CanvasUI) {
     /** How far from the ship the suggested place lies. The map keeps its scale when they choose another. */
     suggestedM = 0,
     name = "",
-    sure = false;
+    sure = false,
+    asking = "";
   let todo: OwnStationActions = {};
   let steps: ReturnType<typeof import("./phone/core").coreSteps> | undefined;
   function drawMap(r: Rect, view: CoreSite) {
@@ -161,7 +164,7 @@ export function createOwnStationPage(ui: CanvasUI) {
           })),
           {
             ...{ id: "place", at: [at.x, at.y] as const, size: 30 },
-            label: "Your station",
+            label: "New station",
             icon: "home" as const,
             color: wrong ? palette.red : palette.green,
           },
@@ -279,7 +282,7 @@ export function createOwnStationPage(ui: CanvasUI) {
     const block =
       shared.block ??
       wrong ??
-      (name.trim() ? badName : "Give your station a name first");
+      (name.trim() ? badName : "Give the station a name first");
     drawButton(
       ui,
       "own-station-deploy",
@@ -303,58 +306,112 @@ export function createOwnStationPage(ui: CanvasUI) {
   function drawCard(r: Rect, own: OwnStationView, shared: Shared) {
     const h = ui.phone ? 48 : controlHeight(ui, "lg"),
       x = r.x + PAD,
-      w = r.w - PAD * 2;
-    const message = !sure
-      ? ""
-      : own.refusal ||
-        `The yard takes ${nameText(own.name)} apart and pays ${number(own.pays)} credits. Collect its contents at the Freight exchange. You cannot get the station back.`;
-    const lines = message
-      ? clampLines(ui, message, w, 12, 15, "label").lines
+      w = r.w - PAD * 2,
+      open = asking === own.id && !own.refusal;
+    const lead = own.refusal
+      ? own.pays > 0
+        ? `Worth ${number(own.pays)} credits to the yard, but cannot be sold now:`
+        : ""
+      : open
+        ? `The yard takes ${nameText(own.name)} apart and pays ${number(own.pays)} credits. Collect its contents at the Freight exchange. You cannot get the station back.`
+        : `The yard pays ${number(own.pays)} credits for it.`;
+    const leadLines = lead
+      ? clampLines(ui, lead, w, 12, 15, "label").lines
       : [];
-    const cardH =
-      68 + h + lines.length * 19 + (sure && !own.refusal ? h + 10 : 0);
-    drawSurface(ui, { ...r, h: cardH }, { kind: "raised", active: true });
+    const refusalLines = own.refusal
+      ? clampLines(
+          ui,
+          own.refusal.endsWith(".") ? own.refusal : `${own.refusal}.`,
+          w,
+          12,
+          15,
+          "label",
+        ).lines
+      : [];
+    const textH = (leadLines.length + refusalLines.length) * 19;
+    const buttonsH = own.refusal ? 0 : h + (open ? h + 10 : 0);
+    const cardH = 62 + textH + (buttonsH ? buttonsH + 10 : 4);
+    drawSurface(ui, { ...r, h: cardH }, { kind: "raised", active: open });
     drawText(ui, own.name, x, r.y + 12, { name: true, size: 19, width: w });
-    drawText(ui, "Your station", x, r.y + 36, {
-      size: 14,
-      color: palette.muted,
-      width: w,
-    });
+    drawText(
+      ui,
+      own.system ? `Your station · ${own.system}` : "Your station",
+      x,
+      r.y + 36,
+      {
+        size: 14,
+        color: palette.muted,
+        width: w,
+      },
+    );
     let y = r.y + 56;
-    for (const line of lines) {
-      drawText(ui, line, x, y, {
-        size: 15,
-        color: own.refusal ? palette.gold : palette.text,
-      });
+    for (const line of leadLines) {
+      drawText(ui, line, x, y, { size: 15, color: palette.text });
       y += 19;
     }
-    drawButton(
-      ui,
-      "own-station-ask",
-      !sure ? "Sell" : own.refusal ? "Close" : "Keep it",
-      { x, y, w: Math.min(140, w), h },
-      () => {
-        sure = !sure;
-        ui.invalidate();
-      },
-      { variant: "secondary" },
-    );
-    if (sure && !own.refusal)
+    for (const line of refusalLines) {
+      drawText(ui, line, x, y, { size: 15, color: palette.gold });
+      y += 19;
+    }
+    if (!own.refusal) {
+      y += 6;
       drawButton(
         ui,
-        "own-station-sell",
-        shared.block ?? `Yes, sell ${nameText(own.name)}`,
-        { x, y: y + h + 8, w: Math.min(320, w), h },
+        `own-station-ask-${own.id}`,
+        open ? "Keep it" : "Sell",
+        { x, y, w: Math.min(140, w), h },
         () => {
-          sure = false;
-          todo.sell?.(own.pays);
+          asking = open ? "" : own.id;
+          ui.invalidate();
         },
+        { variant: "secondary" },
+      );
+      if (open)
+        drawButton(
+          ui,
+          `own-station-sell-${own.id}`,
+          shared.block ?? `Yes, sell ${nameText(own.name)}`,
+          { x, y: y + h + 8, w: Math.min(320, w), h },
+          () => {
+            asking = "";
+            todo.sell?.(own.id, own.pays);
+          },
+          {
+            ...{ variant: "danger", icon: "station", pending: shared.pending },
+            ...{ disabled: !!shared.block, reason: shared.block },
+          },
+        );
+    }
+    return cardH;
+  }
+
+  function drawCards(
+    r: Rect,
+    stations: readonly OwnStationView[],
+    shared: Shared,
+  ) {
+    if (!stations.length) return 0;
+    let y = r.y;
+    const title = stations.length > 1 ? "Your stations" : "Your station";
+    drawText(ui, title, r.x + 2, y, { size: 17, face: "title" });
+    if (stations.length > 1)
+      drawText(
+        ui,
+        `You own ${stations.length} stations`,
+        r.x + r.w - 2,
+        y + 2,
         {
-          ...{ variant: "danger", icon: "station", pending: shared.pending },
-          ...{ disabled: !!shared.block, reason: shared.block },
+          size: 14,
+          align: "right",
+          color: palette.muted,
+          width: r.w - 4,
         },
       );
-    return cardH;
+    y += 28;
+    for (const own of stations) {
+      y += drawCard({ ...r, y }, own, shared) + 10;
+    }
+    return y - r.y - 10;
   }
 
   return {
@@ -363,6 +420,7 @@ export function createOwnStationPage(ui: CanvasUI) {
     },
     drawPlace,
     drawCard,
+    drawCards,
   };
 }
 

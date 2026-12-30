@@ -11,6 +11,7 @@ import {
 } from "spacetimedb";
 
 export default {
+  shipId: __t.string(),
   expectedCredits: __t.u64(),
   operationId: __t.string(),
 };

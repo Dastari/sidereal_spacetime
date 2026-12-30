@@ -5,7 +5,7 @@ import {
   type ReducerCtx,
 } from "spacetimedb/server";
 import type world from "./index";
-import { ownStationOf } from "./own-station";
+import { ownsStation } from "./own-station";
 import { prefabWalkFrame } from "@sidereal/sim/prefab-construction";
 import { walkFrom } from "@sidereal/sim/ship-build-check";
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
@@ -19,7 +19,7 @@ export function atStationBuilder(db: Db, characterId: string, shipId: string) {
     !!shipId &&
     actor?.connected &&
     actor.shipId === shipId &&
-    ownStationOf(db, characterId)?.shipId === shipId &&
+    ownsStation(db, characterId, shipId) &&
     db.constructionLocation.characterId.find(characterId)?.instanceId ===
       shipId &&
     !db.evaBody.characterId.find(characterId)

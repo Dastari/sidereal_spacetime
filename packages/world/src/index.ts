@@ -7559,11 +7559,11 @@ export const stampHomePad = db.reducer(
   auth.gameAction(alive(installHomePad)),
 );
 export const sellOwnStation = db.reducer(
-  { expectedCredits: t.u64(), operationId: t.string() },
+  { shipId: t.string(), expectedCredits: t.u64(), operationId: t.string() },
   auth.gameAction(alive(ownStationTrade.sellOwnStation)),
 );
 export const setStationGuest = db.reducer(
-  { name: t.string(), allow: t.bool(), uses: t.bool() },
+  { shipId: t.string(), name: t.string(), allow: t.bool(), uses: t.bool() },
   auth.gameAction(ownedStations.setStationGuest),
 );
 export const visibleOwnStations = db.view(

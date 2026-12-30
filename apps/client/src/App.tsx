@@ -43,7 +43,7 @@ import { createHelmTap, enemyNear } from "./helm-tap";
 import { flushSync } from "react-dom";
 import { chartView } from "./chart-view";
 import { targetWindowChoice } from "./target-window-choice";
-import { openOwnStationService, ownStationHere } from "./own-station-service";
+import { openOwnStationService, ownStationsHere } from "./own-station-service";
 import { letGoMark } from "./let-go";
 import { planOf } from "./station-plan";
 import { courseTo, goalPlaces, placeAt, placesOf } from "./places";
@@ -1567,6 +1567,14 @@ export default function App({
           ),
           dispose: () => knowledge.stop(),
         };
+      if (servicePanel.startsWith("own-station:"))
+        return openOwnStationService(
+          connection,
+          closeServicePanel,
+          invalidate,
+          () => openBuilder.current(),
+          { shipId: servicePanel.slice("own-station:".length) },
+        );
       switch (servicePanel) {
         case "inventory-operations":
           return openInventoryOperations(
@@ -1592,6 +1600,14 @@ export default function App({
             closeServicePanel,
             invalidate,
             deck,
+          );
+        case "place-station-core":
+          return openOwnStationService(
+            connection,
+            closeServicePanel,
+            invalidate,
+            () => openBuilder.current(),
+            { mode: "place" },
           );
         case "own-station":
           return openOwnStationService(
@@ -3741,16 +3757,28 @@ export default function App({
         ...(actor?.shipId
           ? [{ id: "eva-links", label: "Docking & rescue" }]
           : []),
-        ...(ready && c && ownStationHere(c.db)
-          ? [{ id: "own-station", label: "Your station" }]
+        ...(ready &&
+        c &&
+        seated &&
+        [...c.db.ownStationOffers.iter()].some((row) => !row.ownId)
+          ? [{ id: "place-station-core", label: "Place station core" }]
+          : []),
+        ...(ready && c && ownStationsHere(c.db).length
+          ? [
+              {
+                id: "own-station",
+                label:
+                  ownStationsHere(c.db).length > 1
+                    ? "Your stations"
+                    : "Your station",
+              },
+            ]
           : ready &&
               c &&
               seated &&
-              [...c.db.ownStationOffers.iter()].some((row) => !row.ownId)
-            ? [{ id: "own-station", label: "Place station core" }]
-            : ready && c && seated
-              ? [{ id: "own-station", label: "How to build a station" }]
-              : []),
+              ![...c.db.ownStationOffers.iter()].some((row) => !row.ownId)
+            ? [{ id: "own-station", label: "How to build a station" }]
+            : []),
         ...(evaSuitRow ? [{ id: "eva-suit", label: "EVA suit" }] : []),
         ...developer.menu,
       ];
@@ -4293,8 +4321,15 @@ export default function App({
             onStation: stationHere
               ? (() => {
                   const ownShip = c
-                    ? [...c.db.ownShips.iter()].find(
-                        (s) => s.id !== stationHere.stationId,
+                    ? (stationVisit?.returnShipId &&
+                        !c.db.visibleOwnStations.shipId.find(
+                          stationVisit.returnShipId,
+                        ) &&
+                        c.db.ownShips.id.find(stationVisit.returnShipId)) ||
+                      [...c.db.ownShips.iter()].find(
+                        (s) =>
+                          s.id !== stationHere.stationId &&
+                          !c.db.visibleOwnStations.shipId.find(s.id),
                       )
                     : undefined;
                   const motion =
@@ -6865,7 +6900,9 @@ export default function App({
         return;
       }
       case STATION_GUESTS:
-        return openServicePanel("own-station");
+        return openServicePanel(
+          "own-station:" + key.slice("space:ship:".length),
+        );
       case GATE_OPEN:
       case GATE_STOP:
         return gateCommand(
