@@ -302,7 +302,8 @@ export function attachScreens(
           }
           const px = own.pxPerM * screen.heightM * part.h;
           slot.close =
-            !!part.main &&
+            (!!part.main ||
+              (f.inUse === screen.id && own.slots.length === 1)) &&
             (f.inUse === screen.id ||
               px > (slot.close ? CLOSE_PX.until : CLOSE_PX.from));
           const request = (id: string) => {
@@ -374,7 +375,9 @@ export function attachScreens(
       const own = shown.get(id);
       return !!own?.slots.some(
         ({ displayed, state }, i) =>
-          own.screen.slots[i]!.main && state === "live" && displayed === camera,
+          (own.screen.slots[i]!.main || own.slots.length === 1) &&
+          state === "live" &&
+          displayed === camera,
       );
     },
     stats: feeds.stats,

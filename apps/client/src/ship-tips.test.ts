@@ -508,3 +508,59 @@ it("turns the cameras of the ship at the desk with a click, and leaves the key t
     },
   ]);
 });
+
+it("pointing at the side console body offers its main page by rights, and leaves the decorative opposite console unselectable", () => {
+  const catalog = defaultPrefabComponentCatalog(),
+    ship = { doc: BASTION_PLAN, catalog, furnishings: {} },
+    boxes = shipObjectBoxes(ship),
+    sideObjs = [...boxes.keys()].filter((id) => {
+      const box = boxes.get(id)!;
+      return box[5] > 1.1 && Math.abs(box[3] - box[0]) < 0.7;
+    });
+  const ask = (opts: { owner?: boolean; cameras?: boolean }) =>
+    shipTips({
+      at: { x: 0.4, y: 17 },
+      ship,
+      ...{ interactions: [], containers: [], cargo: [], ground: [] },
+      machines: [],
+      ...opts,
+      details: (id) => ({
+        placementId: id,
+        name: "Command post, side",
+        category: "Furniture",
+        stats: [],
+        actions: [],
+      }),
+    });
+  const ownerHits = sideObjs.flatMap((id) => {
+    const offers = ask({ owner: true, cameras: true }).object(id)?.offers ?? [];
+    return offers.length ? [{ id, offers }] : [];
+  });
+  expect(ownerHits).toHaveLength(1);
+  expect(ownerHits[0]!.offers[0]).toMatchObject({
+    id: "use-screen",
+    run: {
+      kind: "panel",
+      panel: expect.stringContaining("page:post-s/side|power"),
+    },
+  });
+  const crewHits = sideObjs.flatMap((id) => {
+    const offers =
+      ask({ owner: false, cameras: true }).object(id)?.offers ?? [];
+    return offers.length ? [{ id, offers }] : [];
+  });
+  expect(crewHits).toHaveLength(1);
+  expect(crewHits[0]!.offers[0]).toMatchObject({
+    id: "use-screen",
+    run: {
+      kind: "panel",
+      panel: expect.stringContaining("post-s/watch|cameras"),
+    },
+  });
+  // Guest sees no action on either side console body.
+  expect(
+    sideObjs.flatMap(
+      (id) => ask({ owner: false, cameras: false }).object(id)?.offers ?? [],
+    ),
+  ).toEqual([]);
+});

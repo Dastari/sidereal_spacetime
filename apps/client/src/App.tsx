@@ -507,7 +507,10 @@ import {
 } from "./tractor-beam-service";
 import { BENCH_PANEL, READ_PANEL, stationTips } from "./station-tips";
 import {
+  consoleSiblings,
   createPageScreens,
+  nearestLookedGlass,
+  nextConsoleGlass,
   type PageOptions,
   pageScreenDetails,
   pageScreenThing,
@@ -515,6 +518,8 @@ import {
   withGlasses,
   readPageThing,
   readScreenPanel,
+  screenPanelFor,
+  screenTitleOf,
   type ScreenStand,
 } from "./page-screens";
 import {
@@ -859,11 +864,32 @@ export default function App({
   }, []);
   /** Pages of wall panels that no window has. */
   const panelPages = useRef<ReturnType<typeof createPanelPages>>(undefined);
+  /** A large screen near the player that is usable from where they stand. */
+  const [screenHere, setScreenHere] = usePolledState<string>(""),
+    screenHereRef = useRef(""),
+    dismissedScreenHere = useRef(""),
+    keyboardGlass = useRef<string | undefined>(undefined),
+    /** The screens on this deck, and in which of the two ways the one above is used. */
+    screenPlaces = useRef<readonly PageScreenPlace[]>([]),
+    screenStand = useRef<ScreenStand>("window"),
+    screenDisplay = useRef(false);
+  screenHereRef.current = screenHere;
   const pageScreens = useMemo(
     () =>
       createPageScreens({
         view: () => view.current ?? undefined,
-        leave: closeServicePanel,
+        leave: () => {
+          if (servicePanelOpen.current) {
+            closeServicePanel();
+            return;
+          }
+          const hereId = readScreenPanel(screenHereRef.current)?.id ?? "";
+          if (hereId) {
+            dismissedScreenHere.current = hereId;
+            screenStand.current = "window";
+            setScreenHere("");
+          }
+        },
         heard: (sound, id, text) =>
           worldSound.screen(
             sound,
@@ -874,15 +900,8 @@ export default function App({
         own: (id, page) => panelPages.current?.(id, page),
         reducedMotion: () => sceneState.current.reducedMotion ?? false,
       }),
-    [closeServicePanel, worldSound],
+    [closeServicePanel, worldSound, setScreenHere],
   );
-  /** Screens whose page is there without going close: the one in the window about it,
-   * or else a large one near the player. */
-  const [screenHere, setScreenHere] = usePolledState<string>(""),
-    /** The screens on this deck, and in which of the two ways the one above is used. */
-    screenPlaces = useRef<readonly PageScreenPlace[]>([]),
-    screenStand = useRef<ScreenStand>("window"),
-    screenDisplay = useRef(false);
   const shownPanel = openPanel || screenHere;
   const openDeveloper = useRef<() => unknown>(() => {});
   const openBuilder = useRef(async () => {});
@@ -905,6 +924,10 @@ export default function App({
       }
       const person = talkOfPanel(name);
       if (person) return talk.start(person);
+      if (readScreenPanel(name)) {
+        dismissedScreenHere.current = "";
+        keyboardGlass.current = undefined;
+      }
       supplyRequest.current = supplyId;
       cargoDrag.current = undefined;
       furnishingCancel.current?.();
@@ -1787,7 +1810,27 @@ export default function App({
           })
         : undefined;
     screenDisplay.current = !!source;
-    if (source) pageScreens.open(onScreen!.id, source);
+    if (source) {
+      const siblings = consoleSiblings(screenPlaces.current, onScreen!.id),
+        next =
+          siblings.length > 1
+            ? nextConsoleGlass(siblings, onScreen!.id, 1)
+            : undefined;
+      pageScreens.open(
+        onScreen!.id,
+        source,
+        next
+          ? {
+              label: screenTitleOf(next.page),
+              run: () => openServicePanel(screenPanelFor(next)),
+              step: (by) => {
+                const target = nextConsoleGlass(siblings, onScreen!.id, by);
+                if (target) openServicePanel(screenPanelFor(target));
+              },
+            }
+          : undefined,
+      );
+    }
     // Where a page is used is decided below, without making it again.
     serviceDisplay.current =
       source || !service.display
@@ -6497,17 +6540,37 @@ export default function App({
       facing = view.current?.playerFacing() ?? 0,
       previous = last.tip?.by === "pointer" ? last.tip.object.id : undefined,
       over =
-        mode === "pointer" && previous && gui.current?.overTip() === previous,
-      pointer = over
-        ? previous
-        : playerControls.device !== "keyboard" || gui.current?.pointerBlocked()
-          ? undefined
-          : (pointerAsks() && canvas.current?.dataset.prefabObject) ||
-            (uiState.seated && view.current?.salvageAtPointer()) ||
-            (pointerAsks() &&
-              view.current?.pointedAt(tipsOnce()?.projected ?? [], previous)
-                ?.id) ||
-            undefined;
+        mode === "pointer" && previous && gui.current?.overTip() === previous;
+    const hovered = pointerAsks()
+      ? canvas.current?.dataset.prefabObject || undefined
+      : undefined;
+    if (hovered) keyboardGlass.current = undefined;
+    const focusedGlass =
+      mode === "pointer" &&
+      !over &&
+      !hovered &&
+      !selectedObject &&
+      keyboardGlass.current
+        ? (() => {
+            const page = readPageThing(
+              tipsOnce()?.object(keyboardGlass.current),
+            );
+            if (page && !page.far) return keyboardGlass.current;
+            keyboardGlass.current = undefined;
+            return undefined;
+          })()
+        : undefined;
+    const pointer = over
+      ? previous
+      : playerControls.device !== "keyboard" || gui.current?.pointerBlocked()
+        ? undefined
+        : hovered ||
+          (uiState.seated && view.current?.salvageAtPointer()) ||
+          (pointerAsks() &&
+            view.current?.pointedAt(tipsOnce()?.projected ?? [], previous)
+              ?.id) ||
+          focusedGlass ||
+          undefined;
     const waiting = onePressAtATime.shown();
     if (waiting)
       return mode === "nearest" ||
@@ -6571,35 +6634,21 @@ export default function App({
     }
     return asked.current.here;
   };
-  /** The page of the thing whose window is open, and why it cannot be used. */
-  const screenOf = (id: string) => {
-    const thing = readPageThing(tipsOnce()?.object(id)),
-      place =
-        thing?.place ??
-        screenPlaces.current.find(
-          (screen) =>
-            screen.id === thing?.id || pageScreenThing(screen.id) === id,
-        );
-    return place && { place, far: thing?.far };
-  };
   useEffect(() => {
     if (!c) return;
     // Which screen can be used from where the player stands.
     const look = () => {
-      const { selectedObject, combatEnabled } = live.current,
+      const { combatEnabled } = live.current,
         renderer = view.current,
         open = servicePanelOpen.current,
         here =
           renderer &&
-          (selectedObject || renderer.hasPageScreens()) &&
+          renderer.hasPageScreens() &&
           !entryBlocked.current &&
           !loadingRef.current &&
           (!open || !!readScreenPanel(open))
             ? tipsOnce()
-            : undefined,
-        inspected = readPageThing(
-          selectedObject ? here?.object(selectedObject) : undefined,
-        );
+            : undefined;
       const large = here?.near.flatMap((thing) => {
         const page = readPageThing(thing),
           place = screenPlaces.current.find(({ id }) => id === page?.id);
@@ -6615,9 +6664,15 @@ export default function App({
           ? [page.panel]
           : [];
       })[0];
-      const next = (!inspected?.far && inspected?.panel) || large || "";
-      // In both ways at once: on the glass and in the window about it.
-      screenStand.current = next && next === large ? "here" : "window";
+      const largeId = large ? readScreenPanel(large)?.id : undefined;
+      if (
+        dismissedScreenHere.current &&
+        dismissedScreenHere.current !== largeId
+      )
+        dismissedScreenHere.current = "";
+      const next =
+        large && largeId !== dismissedScreenHere.current ? large : "";
+      screenStand.current = next ? "here" : "window";
       if (!servicePanelOpen.current) pageScreens.stand(screenStand.current);
       setScreenHere(next);
     };
@@ -7178,7 +7233,58 @@ export default function App({
     }
     const tip = readTip(),
       row = [...(tip?.rows ?? []), tip?.leave].find((r) => r?.key === key);
-    if (!tip || !row) return false;
+    if (!tip || !row) {
+      // Keyboard on foot without mouse aim: E opens the nearest glass looked at,
+      // and X cycles among the glasses of a multi-glass console.
+      if (
+        playerControls.device === "keyboard" &&
+        !talk.read() &&
+        !servicePanelOpen.current &&
+        !live.current.uiState.seated &&
+        !live.current.evaPhase
+      ) {
+        const here = tipsOnce(),
+          facing = view.current?.playerFacing() ?? 0,
+          usable = (place: PageScreenPlace) => {
+            const page = readPageThing(here?.object(pageScreenThing(place.id)));
+            return !!page && !page.far;
+          };
+        if (key === "E" && !tip && here) {
+          const glass = nearestLookedGlass(
+            screenPlaces.current,
+            here.at,
+            facing,
+            usable,
+          );
+          if (glass) {
+            setSelectedObject(undefined);
+            openServicePanel(screenPanelFor(glass));
+            return true;
+          }
+        }
+        if (key === "X" && here) {
+          const currentId = tip?.object.id ?? keyboardGlass.current,
+            current =
+              screenPlaces.current.find(
+                (place) => pageScreenThing(place.id) === currentId,
+              ) ??
+              nearestLookedGlass(screenPlaces.current, here.at, facing, usable),
+            siblings = current
+              ? consoleSiblings(screenPlaces.current, current.id).filter(usable)
+              : [];
+          if (current && siblings.length > 1) {
+            const next = nextConsoleGlass(siblings, current.id, 1);
+            if (next) {
+              keyboardGlass.current = pageScreenThing(next.id);
+              lastTip.current = {};
+              gui.current?.invalidate();
+              return true;
+            }
+          }
+        }
+      }
+      return false;
+    }
     if (
       playerControls.device === "keyboard" &&
       key === "E" &&
@@ -7880,7 +7986,6 @@ export default function App({
                   changeCharacter: () => location.reload(),
                   signOut: () => onSignOutRef.current(),
                   nearPage: pageScreens.near,
-                  eachFrame: pageScreens.tick,
                   trade: (intent) => {
                     const conn = connection.current;
                     if (conn)
@@ -7894,16 +7999,6 @@ export default function App({
                       () => view.current?.shipMap,
                     )(refresh, close),
                   objectDetails: {
-                    page: {
-                      shape(id) {
-                        const place = screenOf(id)?.place;
-                        return place && place.heightM / place.widthM;
-                      },
-                      draw(ui, id, r) {
-                        const { place, far } = screenOf(id) ?? {};
-                        if (place) pageScreens.inspect(ui, r, place, far);
-                      },
-                    },
                     preview: (id, invalidate) =>
                       view.current?.objectPreview(id, invalidate),
                     live: (id, at, seen) =>
@@ -8679,6 +8774,21 @@ export default function App({
               if (id?.startsWith("ground:")) {
                 objectCommand("pickup", id);
                 return;
+              }
+              if (id) {
+                const thing = tipsOnce()?.object(id),
+                  primary = thing?.offers.find((o) => !o.clickOnly);
+                if (
+                  primary?.run.kind === "panel" &&
+                  readScreenPanel(primary.run.panel) &&
+                  !primary.blocked &&
+                  !primary.refusal &&
+                  primary.distanceM <= primary.reachM
+                ) {
+                  setSelectedObject(undefined);
+                  openServicePanel(primary.run.panel);
+                  return;
+                }
               }
               setSelectedObject(id);
             },

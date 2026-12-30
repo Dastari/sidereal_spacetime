@@ -2,6 +2,7 @@
  * nothing of them. */
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import type { ScreenFeedRow } from "@sidereal/content/world-screens";
+import { isShipPageScreen } from "@sidereal/sim/page-screens";
 import {
   shipCameras,
   shipScreens,
@@ -55,7 +56,7 @@ const labelled = ({ id, name, part }: ShipCamera) => ({
   name: part === "outside" ? `${name}, outside` : name,
 });
 
-/** What the page "Cameras" of a wall screen offers. */
+/** What the page "Cameras" of a ship camera screen (wall or desk) offers. */
 export function shipPanelCameras(
   doc: ShipPrefabDocumentV1,
   row: ShipScreensRow | undefined,
@@ -63,10 +64,15 @@ export function shipPanelCameras(
   screenId: string,
 ): PanelCameras | undefined {
   const screen = shipScreens(doc).find(({ id }) => id === screenId);
-  if (!screen?.page || !row) return undefined;
-  const wired = row.panels.find((p) => p.screenId === screenId)?.wired ?? [],
-    all = shipCameras(doc),
-    chosen = shipScreenPicks(row).get(`${screenId}:0`),
+  if (!screen || isShipPageScreen(screen.id) || !row) return undefined;
+  const all = shipCameras(doc),
+    wall = screen.page === "cameras",
+    wired = wall
+      ? (row.panels.find((p) => p.screenId === screenId)?.wired ?? [])
+      : all.map(({ id }) => id),
+    chosen =
+      shipScreenPicks(row).get(`${screenId}:0`) ??
+      (wall ? undefined : screen.slots[0]?.camera),
     shown = all.find(({ id }) => id === chosen);
   return {
     // A wired camera in a hidden room gets its label once it is selected.
@@ -74,23 +80,21 @@ export function shipPanelCameras(
       const camera = all.find((c) => c.id === id);
       return camera ? labelled(camera) : { id, name: `Camera ${i + 1}` };
     }),
-    ...(shown && { chosen: shown.id }),
+    ...(chosen && { chosen }),
     state: shown ? pictureOf(shown, row, states, screenId) : "no-signal",
   };
 }
-/** Every camera of the ship, for the owner who connects them. */
+/** Every camera of the ship, for the owner who connects them to a wall screen. */
 export function shipWirableCameras(
   doc: ShipPrefabDocumentV1,
   row: ShipScreensRow | undefined,
   screenId: string,
 ) {
-  const wired = new Set(
-    row?.panels.find((p) => p.screenId === screenId)?.wired,
-  );
-  return row
-    ? shipCameras(doc).map((camera) => ({
-        ...labelled(camera),
-        wired: wired.has(camera.id),
-      }))
-    : [];
+  const screen = shipScreens(doc).find(({ id }) => id === screenId);
+  if (!screen?.page || !row) return [];
+  const wired = new Set(row.panels.find((p) => p.screenId === screenId)?.wired);
+  return shipCameras(doc).map((camera) => ({
+    ...labelled(camera),
+    wired: wired.has(camera.id),
+  }));
 }

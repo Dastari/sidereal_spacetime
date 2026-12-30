@@ -117,3 +117,39 @@ test("the inspect window drops the repeated heading name from actions while keep
   expect(f.find("object-action-open-storage").label).toBe("Open gun locker");
   expect(f.find("object-action-take").label).toBe("Take 5.7 mm rifle");
 });
+
+test("a screen inspect window has one close button, no nested screen or Full window, and every control works", () => {
+  const f = kitFixture(1440, 900);
+  let closed = 0;
+  const chosen: string[] = [];
+  const card = createObjectDetailsUI(f.ui, {
+    action() {},
+    close: () => void closed++,
+    choose: (id) => chosen.push(id),
+  });
+  const rows: ActionTipRow[] = [
+    { id: "use-screen", label: "Use the screen", key: "E", allowed: true },
+  ];
+  const screenThing = {
+    placementId: "station:machine:page:post-s/side",
+    name: "Power console",
+    category: "Screen",
+    noPicture: true,
+    distance: 0.8,
+    stats: [],
+    actions: [],
+  };
+  f.ui.draw = () => card.draw(screenThing, false, rows);
+  f.paint();
+  const labels = f.ui.hits.map((h) => h.label);
+  const closeHits = f.ui.hits.filter(
+    (h) => h.id.includes("close") || /^close/i.test(h.label),
+  );
+  expect(closeHits).toHaveLength(1);
+  expect(f.ui.hits.some((h) => h.id === "screen-page")).toBe(false);
+  expect(labels.some((l) => /full window/i.test(l))).toBe(false);
+  f.click("Use the screen");
+  expect(chosen).toEqual(["use-screen"]);
+  closeHits[0]!.action?.();
+  expect(closed).toBe(1);
+});

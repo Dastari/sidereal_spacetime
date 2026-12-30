@@ -622,6 +622,64 @@ test("the screens round the pilot's chair: owner and crew choose, a guest learns
     }),
   ).toMatch(/Only the owner/);
 
+  // Desk camera glass (`post-s/watch`) can be claimed in reach by owner and crew;
+  // power glass (`page:post-s/side`) only by owner; guests get neither.
+  const sideScreen = shipScreens(doc).find(({ id }) => id.endsWith("/side"))!;
+  const useScreen = (session: TestSession, screenId: string) =>
+    act(session, "setScreenUse", { screenId });
+  const busyIds = (session: TestSession) =>
+    [
+      ...worldModule.visibleBusyScreens(w.harness.viewContext(session.auth)),
+    ].map((r: any) => r.screenId);
+  const standBefore = (id: string, target: typeof screen) =>
+    w.harness.withReducerTx(w.operatorAuth, (ctx: any) => {
+      const way = (target.facingDeg * Math.PI) / 180;
+      saveCharacter(ctx, {
+        ...ctx.db.character.id.find(id),
+        localX: target.at[0] + Math.sin(way) * 0.9,
+        localY: target.at[1] + Math.cos(way) * 0.9,
+      });
+    });
+  // Crew stands at watch & side: can use camera screen, refused on owner-only power screen.
+  standBefore(characterId, screen);
+  expect(useScreen(guest, screen.id)).toBe("");
+  expect(busyIds(owner)).toContain(screen.id);
+  expect(useScreen(guest, "")).toBe("");
+  standBefore(characterId, sideScreen);
+  expect(useScreen(guest, `page:${sideScreen.id}`)).toMatch(/Go to the screen/);
+  expect(busyIds(owner)).not.toContain(`page:${sideScreen.id}`);
+  // Owner can use both watch and side.
+  standBefore(mine.characterId, sideScreen);
+  expect(useScreen(owner, `page:${sideScreen.id}`)).toBe("");
+  expect(busyIds(guest)).toContain(`page:${sideScreen.id}`);
+  expect(useScreen(owner, "")).toBe("");
+  standBefore(mine.characterId, screen);
+  expect(useScreen(owner, screen.id)).toBe("");
+  expect(busyIds(guest)).toContain(screen.id);
+  expect(useScreen(owner, "")).toBe("");
+  // Revoke crew grant -> guest is refused on watch glass.
+  expect(
+    act(owner, "setShipInventoryGrant", {
+      ...{ shipId, granteeId: characterId, allow: false },
+      ...{
+        durationSeconds: 600,
+        expectedRevision: 1n,
+        operationId: "desk-off",
+      },
+    }),
+  ).toBe("");
+  standBefore(characterId, screen);
+  expect(useScreen(guest, screen.id)).toMatch(/Go to the screen/);
+  expect(busyIds(owner)).not.toContain(screen.id);
+  // Restore crew grant for the wall screen checks below.
+  expect(
+    act(owner, "setShipInventoryGrant", {
+      ...{ shipId, granteeId: characterId, allow: true },
+      ...{ durationSeconds: 600, expectedRevision: 2n, operationId: "desk-on" },
+    }),
+  ).toBe("");
+  stand(characterId, 1);
+
   // A screen on a wall is empty until its owner connects cameras to it.
   screen = shipScreens(doc).find(({ page }) => page === "cameras")!;
   const wire = (session: TestSession, cameraId: string, wired = true) =>

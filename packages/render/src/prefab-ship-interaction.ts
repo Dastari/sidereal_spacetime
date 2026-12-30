@@ -843,6 +843,8 @@ export function createPrefabObjectPicker(
     onLost?(): void;
     /** True while the user is actively turning the camera. */
     isCameraTurning?(): boolean;
+    /** True while a higher-priority picker (e.g. a screen glass) owns the pointer. */
+    yieldsHover?(): boolean;
     /** Clock in ms for hover throttling (defaults to performance.now). */
     now?(): number;
   } = {},
@@ -1104,6 +1106,10 @@ export function createPrefabObjectPicker(
     if (wasTurning) {
       wasTurning = false;
       if (lastPointer) pointerDirty = true;
+    }
+    if (asks.yieldsHover?.()) {
+      hover(undefined);
+      return;
     }
     if (!lastPointer) return;
     const camera = scene.activeCamera;
