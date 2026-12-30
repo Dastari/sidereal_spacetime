@@ -7078,6 +7078,12 @@ export const ShipSalvageDrone = __t.object("ShipSalvageDrone", {
   departMicros: __t.u64(),
   returnMicros: __t.u64(),
   loadItems: __t.u32(),
+  returnPath: __t.string(),
+  returnStartMicros: __t.u64(),
+  returnEndMicros: __t.u64(),
+  returnDoorId: __t.string(),
+  returnRevision: __t.u64(),
+  continueAfterReturn: __t.bool(),
 });
 export type ShipSalvageDrone = __Infer<typeof ShipSalvageDrone>;
 
@@ -9728,6 +9734,8 @@ export const VisibleShipSalvageDroneStatus = __t.object("VisibleShipSalvageDrone
   arriveMicros: __t.u64(),
   departMicros: __t.u64(),
   returnMicros: __t.u64(),
+  routePath: __t.string(),
+  routeStartMicros: __t.u64(),
 });
 export type VisibleShipSalvageDroneStatus = __Infer<typeof VisibleShipSalvageDroneStatus>;
 

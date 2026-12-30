@@ -34,7 +34,10 @@ import {
 import {
   blocked,
   distance,
+  DRONE_CENTER_CARRY_H,
+  DRONE_LOAD_CARRY_H,
   pullPosition,
+  pullPosition3D,
   receivingDoor,
   routeAround,
   xy,
@@ -85,6 +88,10 @@ import {
   type FloorPlace,
 } from "./salvage-staging";
 import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
+import { mountWithoutPower } from "./ship-mount-activation";
+import { wakeShipPower } from "./ship-rest";
+import { prefabPowerReady, shipPowerExpired } from "./ship-power";
+
 /** Freight follows the same door cycle as ordinary salvage, even empty crates. */
 export const routePile = (_id: string) => useIntake();
 
@@ -190,6 +197,8 @@ function forgetBlocked(salvageId: string) {
   blockedPlans.delete(salvageId + ":pre-in");
   blockedPlans.delete(salvageId + ":pre-in-alt");
   blockedPlans.delete(salvageId + ":pre-out");
+  blockedPlans.delete(salvageId + ":redirect");
+  blockedPlans.delete(salvageId + ":exit");
 }
 
 function planInsideWay(
@@ -413,6 +422,7 @@ export function startIntake(
   pile: { x: number; y: number },
   mount: P2,
   droneSpeed?: number,
+  droneSlot?: number,
 ) {
   const { shipId, salvageId, mountId, characterId } = job;
   if (unavailable(ctx, shipId)) return "Ship unavailable for salvage";
@@ -449,8 +459,11 @@ export function startIntake(
     });
   const way = plan(salvageId, walls, start, end, r);
   if (!way) return "No clear path to the hold";
+  const isDrone = droneSpeed !== undefined;
   const h = entry
-    ? height()
+    ? isDrone
+      ? DRONE_LOAD_CARRY_H
+      : height()
     : Math.max(0, ...b.eva.hull.map((part) => part.roofM)) + r;
   let seconds = lift();
   const points = [point(start, 0, 0), point(start, h, seconds)];
@@ -461,10 +474,11 @@ export function startIntake(
   const path: PullPath = {
     shipId,
     mountId,
-    kind: droneSpeed ? "drone" : "beam",
+    kind: isDrone ? "drone" : "beam",
     doorId: entry?.id ?? "",
     phase: "approach",
     points,
+    ...(isDrone ? { carrying: true, slot: droneSlot ?? 0, salvageId } : {}),
   };
   const startMicros = ctx.timestamp.microsSinceUnixEpoch,
     endMicros = startMicros + micros(seconds);
@@ -508,12 +522,20 @@ export function dropIntake(ctx: Context, salvageId: string) {
  * Always clears the doorway before returning so a door never closes through a
  * parcel, and triggers immediate `return_air` if the last staging spot filled.
  */
-export function releaseIntake(ctx: Context, salvageId: string) {
+export function releaseIntake(
+  ctx: Context,
+  salvageId: string,
+  includeReleased = false,
+) {
   const route = ctx.db.salvageIntake?.salvageId.find(salvageId);
   if (!route) return;
   if (onDeck(route)) {
     dropIntake(ctx, salvageId);
     return;
+  }
+  if (!includeReleased && route.transfer) {
+    const transfer = JSON.parse(route.transfer) as Transfer;
+    if (transfer.droneReleased) return;
   }
   const pile = ctx.db.salvageContainer.id.find(salvageId);
   const pose = shipMotionOf(ctx.db, route.shipId);
@@ -607,6 +629,7 @@ export function releaseIntake(ctx: Context, salvageId: string) {
           });
         }
         if (
+          path.kind !== "drone" &&
           ctx.db.salvageDoor.key.find(keyOf(route.shipId, route.doorId)) &&
           !floorPlace(ctx, b, chamber, undefined, frame)
         )
@@ -792,14 +815,17 @@ export function stepSalvageDoors(ctx: Context) {
     const jobs = [...ctx.db.salvageIntake.by_ship.filter(shipId)].filter(
       (r) => r.doorId === doorId,
     );
+    const dronesAtDoor = [
+      ...(ctx.db.shipSalvageDrone?.by_ship.filter(shipId) ?? []),
+    ].filter((d) => d.returnDoorId === doorId && d.returnPath !== "");
     const batch = jobs.filter(onDeck);
-    const busy = jobs.length > batch.length;
+    const busy = jobs.length > batch.length || dronesAtDoor.length > 0;
     // Even with another pile approaching, restore air at the limit. A
-    // parcel already crossing the threshold must finish first.
+    // parcel already crossing the threshold or a drone inside/exiting must finish first.
     const full = batchFull(batch, now);
-    const crossing = jobs.some(
-      (r) => !onDeck(r) && JSON.parse(r.path).phase === "inside",
-    );
+    const crossing =
+      jobs.some((r) => !onDeck(r) && JSON.parse(r.path).phase === "inside") ||
+      dronesAtDoor.length > 0;
     if (!stop && full && !crossing) {
       signalShipLogic(ctx, shipId, controllerId, "return_air");
       continue;
@@ -817,10 +843,11 @@ export function stepSalvageDoors(ctx: Context) {
       continue;
     }
     if (!stop && lock.phase === "vacuum" && now < row.closeMicros) continue;
-    // Never close a door through a parcel: if we are aborting the cycle while a
-    // load is crossing the doorway, release it to one of the two sides first.
+    // Never close a door through a parcel or an exiting drone: if we are aborting
+    // the cycle while crossing the doorway, clear the threshold first.
     if (stop) {
       const door = b.logic?.doors.find((d) => d.doorId === doorId);
+      const entry = b.eva.entries.find((e) => e.id === doorId);
       if (door) {
         for (const r of jobs) {
           if (onDeck(r)) continue;
@@ -836,6 +863,28 @@ export function stepSalvageDoors(ctx: Context) {
             ctx.db.shipSalvageBeam.salvageId.delete(r.salvageId);
           if (ctx.db.shipSalvageDrone?.salvageId.find(r.salvageId))
             ctx.db.shipSalvageDrone.salvageId.delete(r.salvageId);
+        }
+        if (entry) {
+          for (const d of dronesAtDoor) {
+            const p = JSON.parse(d.returnPath) as PullPath;
+            if (p.phase !== "exit") continue;
+            const [lx, ly, lh] = pullPosition3D(
+              p.points,
+              Number(now - d.returnStartMicros) / 1e6,
+            );
+            if (!inDoorway(door, [lx, ly], 0.5)) continue;
+            ctx.db.shipSalvageDrone.salvageId.update({
+              ...d,
+              continueAfterReturn: false,
+              returnStartMicros: now,
+              returnEndMicros: now,
+              returnPath: JSON.stringify({
+                ...p,
+                phase: "exit_hold",
+                points: [point(entry.inside, lh, 0)],
+              }),
+            });
+          }
         }
       }
     }
@@ -857,6 +906,11 @@ type Transfer = {
   /** A legacy route can already be inside when the module is upgraded. */
   delivering?: boolean;
   floor?: FloorPlace;
+  crateId?: string;
+  /** Set once a carrying salvage drone drops a remote non-floor load inside the bay and begins exiting before return_air. */
+  droneReleased?: boolean;
+  /** Drone trip item cap preserved while the released load finishes pressurisation & stowage. */
+  tripCap?: number;
 };
 
 /** Once admitted, a staged parcel belongs to the ship. A safe, open route
@@ -1027,31 +1081,36 @@ export function advanceIntake(
 ) {
   const { shipId, doorId, characterId } = route,
     now = ctx.timestamp.microsSinceUnixEpoch;
+  const released = route.transfer
+    ? !!(JSON.parse(route.transfer) as Transfer).droneReleased
+    : false;
   const actor = ctx.db.character.id.find(characterId),
     seat = ctx.db.station.shipId.find(shipId);
   if (
     !useIntake() ||
-    !actor ||
-    !seat?.operational ||
-    isDead(ctx, characterId) ||
-    ctx.db.evaBody.characterId.find(characterId) ||
-    (seat.occupantId !== characterId &&
-      !atShipConsole(
-        { db: ctx.db, sender: actor.owner },
-        characterId,
-        shipId,
-        "cargo",
-        now,
-      )) ||
     b.revision !== route.revision ||
     unavailable(ctx, shipId, b) ||
-    (doorId && broken(ctx, b, doorId))
+    (doorId && broken(ctx, b, doorId)) ||
+    (!released &&
+      (!actor ||
+        !seat?.operational ||
+        isDead(ctx, characterId) ||
+        ctx.db.evaBody.characterId.find(characterId) ||
+        (seat.occupantId !== characterId &&
+          !atShipConsole(
+            { db: ctx.db, sender: actor.owner },
+            characterId,
+            shipId,
+            "cargo",
+            now,
+          ))))
   )
     return "drop";
-  if (doorId) {
+  if (doorId && !released) {
     const door = b.logic?.doors.find((d) => d.doorId === doorId);
     if (
       !door ||
+      !actor ||
       !propertyAllows(
         { db: ctx.db, sender: actor.owner },
         shipId,
@@ -1141,7 +1200,7 @@ export function advanceIntake(
     const lock = logicDeviceState(ctx.db, b, transfer.controllerId);
     if (lock?.kind !== "airlock-controller") return "drop";
     if (!transfer.delivering) {
-      if (lock.phase === "vacuum") {
+      if (lock.phase === "vacuum" && !transfer.droneReleased) {
         const chamber = b.logic?.chambers.find(
           (c) => c.controllerId === transfer.controllerId,
         );
@@ -1155,7 +1214,10 @@ export function advanceIntake(
           return "drop";
       }
       if (now < route.endMicros)
-        return lock.phase === "vacuum" ? "wait" : "drop";
+        return lock.phase === "vacuum" &&
+          logicDoorOpen(ctx.db, b, doorId) === true
+          ? "wait"
+          : "drop";
       if (transfer.floor) {
         const chamber = b.logic?.chambers.find(
           (c) => c.controllerId === transfer.controllerId,
@@ -1187,9 +1249,11 @@ export function advanceIntake(
             points: [point(transfer.floor.at, 0, 0)],
           }),
         });
-        // Start refilling on the last free spot. Otherwise the next parcel
-        // has to reach the door before the controller notices the full chamber.
+        // Start refilling on the last free spot for tractor beams. For salvage drones,
+        // keep the outer door open so the drone can exit through the open door first;
+        // stepSalvageDoors triggers return_air as soon as the drone clears the doorway.
         if (
+          path.kind !== "drone" &&
           ctx.db.salvageDoor.key.find(keyOf(shipId, doorId)) &&
           !floorPlace(ctx, b, chamber, undefined, frame)
         )
@@ -1198,6 +1262,28 @@ export function advanceIntake(
       }
       if (now - route.endMicros > micros(timeout())) return "drop";
       if (lock.phase === "vacuum") {
+        if (path.kind === "drone") {
+          if (!transfer.droneReleased) {
+            const job = ctx.db.shipSalvageDrone?.salvageId.find(
+              route.salvageId,
+            );
+            ctx.db.salvageIntake.salvageId.update({
+              ...route,
+              endMicros: now,
+              transfer: JSON.stringify({
+                ...transfer,
+                droneReleased: true,
+                tripCap: Math.max(1, job?.loadItems ?? 1),
+              }),
+            });
+            return "released";
+          }
+          // Keep the outer door open until the released drone finishes exiting the doorway!
+          const droneExiting = [
+            ...(ctx.db.shipSalvageDrone?.by_ship.filter(shipId) ?? []),
+          ].some((d) => d.returnDoorId === doorId && d.returnPath !== "");
+          if (droneExiting) return "wait";
+        }
         if (ctx.db.salvageDoor.key.find(keyOf(shipId, doorId)))
           signalShipLogic(ctx, shipId, transfer.controllerId, "return_air");
         return "wait";
@@ -1289,8 +1375,12 @@ export function advanceIntake(
     const jobs = [...ctx.db.salvageIntake.by_ship.filter(shipId)].filter(
       (r) => r.doorId === doorId,
     );
+    const droneExiting = [
+      ...(ctx.db.shipSalvageDrone?.by_ship.filter(shipId) ?? []),
+    ].some((d) => d.returnDoorId === doorId && d.returnPath !== "");
     const batch = jobs.filter(onDeck);
     if (
+      droneExiting ||
       (lock.phase === "pressurised" && batch.length) ||
       batchFull(batch, now) ||
       jobs.some(
@@ -1381,7 +1471,8 @@ export function advanceIntake(
     if (!ctx.db.salvageDoor.key.find(key))
       return wait("Waiting for the crew to finish using the airlock.");
     const opened = logicDoorOpenSince(ctx.db, b, doorId);
-    if (opened === undefined) return "drop";
+    if (opened === undefined)
+      return broken(ctx, b, doorId) ? "drop" : wait("Cycling the cargo door.");
     if (now < opened + micros(doorTravel()))
       return wait("Cycling the cargo door.");
     const target = destination(ctx, b, route.salvageId, doorId);
@@ -1451,5 +1542,489 @@ export function advanceIntake(
     }
   } else inside.push(point(front, 0, duration));
   update("inside", inside, "");
+  return "wait";
+}
+
+type DroneJob = NonNullable<
+  ReturnType<Context["db"]["shipSalvageDrone"]["salvageId"]["find"]>
+>;
+
+function droneBayHeights(
+  b: ShipPrefabBinding,
+  bayAt: P2,
+  bayHOverride?: number,
+  bayAnchorZM?: number,
+) {
+  const maxRoofM = Math.max(0, ...b.eva.hull.map((part) => part.roofM));
+  const bayRoofM = hullSurfaceAt(b.eva, bayAt) ?? maxRoofM;
+  const bayBaseZM = bayAnchorZM ?? bayRoofM;
+  const bayH = bayHOverride ?? Math.max(1.8, bayBaseZM + 1.1);
+  // Clear open vertical bay door leaves (LG leaves reach anchorZ/16 + 2.26 m; MD + 1.70 m,
+  // plus mounted tile height via anchorZM) before descending straight vertically into the lift opening.
+  const overHullH = Math.max(2.4, maxRoofM + 2.5, bayBaseZM + 3.0, bayH + 1.0);
+  return { overHullH, bayH };
+}
+
+function buildReturnBayPath(
+  job: Pick<DroneJob, "shipId" | "mountId" | "slot" | "salvageId">,
+  b: ShipPrefabBinding,
+  bayAt: P2,
+  from: P2,
+  fromH: number,
+  speedMs: number,
+  bayHOverride?: number,
+  bayAnchorZM?: number,
+): { path: PullPath; durationS: number } {
+  const { overHullH, bayH } = droneBayHeights(
+    b,
+    bayAt,
+    bayHOverride,
+    bayAnchorZM,
+  );
+  const vSpeed = Math.max(2.5, speedMs * 0.6);
+  const cSpeed = Math.max(2.0, speedMs);
+  const s1 = Math.max(0.4, Math.abs(overHullH - fromH) / vSpeed);
+  const s2 = s1 + Math.max(0.3, distance(from, bayAt) / cSpeed);
+  const s3 = s2 + Math.max(0.4, Math.abs(overHullH - bayH) / vSpeed);
+  const points: PullPoint[] = [
+    point(from, fromH, 0),
+    point(from, overHullH, s1),
+    point(bayAt, overHullH, s2),
+    point(bayAt, bayH, s3),
+  ];
+  return {
+    path: {
+      shipId: job.shipId,
+      mountId: job.mountId,
+      kind: "drone",
+      doorId: "",
+      phase: "return_bay",
+      carrying: false,
+      slot: job.slot,
+      salvageId: job.salvageId,
+      points,
+    },
+    durationS: s3,
+  };
+}
+
+function buildDroneExitPath(
+  ctx: Context,
+  job: Pick<DroneJob, "shipId" | "mountId" | "slot" | "salvageId">,
+  b: ShipPrefabBinding,
+  doorId: string,
+  from: P2,
+  fromH: number,
+  speedMs: number,
+):
+  | { status: "ok"; path: PullPath; durationS: number }
+  | { status: "blocked" | "deferred" } {
+  const entry = b.eva.entries.find((e) => e.id === doorId);
+  if (!entry) return { status: "blocked" };
+  const r = clearance();
+  const front: P2 = [
+    entry.hatch[0] + entry.normal[0] * (r + 1),
+    entry.hatch[1] + entry.normal[1] * (r + 1),
+  ];
+  let legs: P2[];
+  if (distance(from, entry.inside) <= 0.15) {
+    legs = [entry.inside];
+  } else {
+    const planned = planInsideWay(
+      ctx,
+      job.salvageId + ":exit",
+      job.shipId,
+      from,
+      [],
+      entry.inside,
+    );
+    if (planned.status !== "ok") return { status: planned.status };
+    legs = planned.legs;
+  }
+  let s = 0;
+  const points: PullPoint[] = [point(from, fromH, 0)];
+  if (Math.abs(fromH - DRONE_CENTER_CARRY_H) > 0.02) {
+    s += 0.35;
+    points.push(point(from, DRONE_CENTER_CARRY_H, s));
+  }
+  const pace = Math.min(5, Math.max(2.0, speedMs));
+  let cur: P2 = from;
+  for (const to of legs) {
+    const seg = distance(cur, to);
+    if (seg > 1e-4) {
+      s += seg / pace;
+      points.push(point(to, DRONE_CENTER_CARRY_H, s));
+      cur = to;
+    }
+  }
+  const doorPace = pace;
+  const d1 = distance(cur, entry.hatch);
+  const d2 = distance(entry.hatch, front);
+  const crossTotal = Math.max(0.6, (d1 + d2) / doorPace);
+  const ratio = d1 + d2 > 1e-4 ? d1 / (d1 + d2) : 0.4;
+  s += crossTotal * ratio;
+  points.push(point(entry.hatch, DRONE_CENTER_CARRY_H, s));
+  s += crossTotal * (1 - ratio);
+  points.push(point(front, DRONE_CENTER_CARRY_H, s));
+  return {
+    status: "ok",
+    path: {
+      shipId: job.shipId,
+      mountId: job.mountId,
+      kind: "drone",
+      doorId,
+      phase: "exit",
+      carrying: false,
+      slot: job.slot,
+      salvageId: job.salvageId,
+      points,
+    },
+    durationS: s,
+  };
+}
+
+/**
+ * Inspect where a carrying salvage drone currently is on its intake route
+ * before `releaseIntake` / `dropIntake` deletes the intake row.
+ */
+export function inspectDroneIntake(
+  ctx: Context,
+  route: Route,
+  b: ShipPrefabBinding,
+  now: bigint,
+): {
+  localAt: P2;
+  loadH: number;
+  insideChamber: boolean;
+  doorId: string;
+} {
+  const path = JSON.parse(route.path) as PullPath;
+  const elapsed = Number(now - route.startMicros) / 1e6;
+  const [lx, ly, lh] = pullPosition3D(path.points, elapsed);
+  const entry = b.eva.entries.find((e) => e.id === route.doorId);
+  const chamber = entry && b.logic?.chambers.find((c) => c.room === entry.room);
+  const transfer = route.transfer
+    ? (JSON.parse(route.transfer) as Transfer)
+    : undefined;
+  // For single-handover inner deliveries, the drone stayed inside the cargo bay
+  // (at the chamber interior point, clear of the doorway wall) while the ship's
+  // indoor hoist moved the cargo through inner doors.
+  if (transfer?.delivering && !transfer.floor && entry && chamber) {
+    const door = b.logic?.doors.find((d) => d.doorId === route.doorId);
+    const stay =
+      path.points.find(
+        (p) =>
+          inChamber(chamber, [p.x, p.y]) &&
+          (!door || !inDoorway(door, [p.x, p.y], 0.25)),
+      ) ?? point(entry.inside, 0, 0);
+    return {
+      localAt: xy(stay),
+      loadH: 0,
+      insideChamber: true,
+      doorId: route.doorId,
+    };
+  }
+  const localAt: P2 = [lx, ly];
+  const insideChamber = !!chamber && inChamber(chamber, localAt);
+  return { localAt, loadH: lh, insideChamber, doorId: route.doorId };
+}
+
+/**
+ * Transition an empty salvage drone into its post-drop return sequence:
+ * - If inside a cargo bay (`doorId !== ""` and `!alreadyOutside`): enter `exit_hold`,
+ *   immediately advancing to `exit` if the outer cargo door is already open & clear.
+ * - If outside or using roof intake (`alreadyOutside || !doorId`): fly up over the
+ *   hull directly to the drone bay (`return_bay`).
+ */
+export function beginDroneReturn(
+  ctx: Context,
+  job: DroneJob,
+  b: ShipPrefabBinding,
+  bayAt: P2,
+  doorId: string,
+  from: P2,
+  fromH: number,
+  speedMs: number,
+  continueAfterReturn: boolean,
+  alreadyOutside: boolean,
+  bayH?: number,
+  bayAnchorZM?: number,
+) {
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  if (alreadyOutside || !doorId) {
+    const { path, durationS } = buildReturnBayPath(
+      job,
+      b,
+      bayAt,
+      from,
+      fromH,
+      speedMs,
+      bayH,
+      bayAnchorZM,
+    );
+    const endMicros = now + micros(durationS);
+    ctx.db.shipSalvageDrone.salvageId.update({
+      ...job,
+      returnPath: JSON.stringify(path),
+      returnStartMicros: now,
+      returnEndMicros: endMicros,
+      returnMicros: endMicros,
+      returnDoorId: "",
+      returnRevision: b.revision,
+      continueAfterReturn,
+    });
+    return;
+  }
+  const holdPath: PullPath = {
+    shipId: job.shipId,
+    mountId: job.mountId,
+    kind: "drone",
+    doorId,
+    phase: "exit_hold",
+    carrying: false,
+    slot: job.slot,
+    salvageId: job.salvageId,
+    points: [point(from, fromH, 0)],
+  };
+  const updated: DroneJob = {
+    ...job,
+    returnPath: JSON.stringify(holdPath),
+    returnStartMicros: now,
+    returnEndMicros: now,
+    returnDoorId: doorId,
+    returnRevision: b.revision,
+    continueAfterReturn,
+  };
+  ctx.db.shipSalvageDrone.salvageId.update(updated);
+  // If the outer cargo door is already open and clear, begin exiting right away.
+  stepDroneReturn(ctx, updated, b, bayAt, speedMs, bayH, bayAnchorZM);
+}
+
+/**
+ * Advance an empty salvage drone through `exit_hold` -> `exit` (through the OPEN
+ * cargo door) -> `return_bay` (up over the hull to its drone bay).
+ * Never crosses a closed door, never vents unsuited crew, never passes through a
+ * person in the doorway, and never silently teleports on power/door blocks.
+ */
+export function stepDroneReturn(
+  ctx: Context,
+  job: DroneJob,
+  b: ShipPrefabBinding,
+  bayAt: P2,
+  speedMs: number,
+  bayH?: number,
+  bayAnchorZM?: number,
+): "wait" | "docked" | "drop" {
+  const { shipId, mountId } = job;
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  if (
+    !useIntake() ||
+    b.revision !== job.returnRevision ||
+    unavailable(ctx, shipId, b) ||
+    ctx.db.shipComponentDamage.id.find(`${shipId}|mount:${mountId}`)?.state ===
+      "destroyed"
+  )
+    return "drop";
+
+  const path = JSON.parse(job.returnPath) as PullPath;
+  const elapsed = Number(now - job.returnStartMicros) / 1e6;
+  const hasPower =
+    prefabPowerReady(ctx, shipId) &&
+    !mountWithoutPower(ctx, shipId, mountId, "drone bay");
+
+  if (!hasPower) {
+    if (shipPowerExpired(ctx, shipId)) wakeShipPower(ctx.db, shipId);
+    const [cx, cy, ch] = pullPosition3D(path.points, elapsed);
+    if (path.phase === "return_bay" && path.points.length > 1) {
+      ctx.db.shipSalvageDrone.salvageId.update({
+        ...job,
+        continueAfterReturn: false,
+        returnStartMicros: now,
+        returnEndMicros: now,
+        returnPath: JSON.stringify({
+          ...path,
+          points: [point([cx, cy], ch, 0)],
+        }),
+      });
+    } else if (path.phase === "exit") {
+      const doorId = job.returnDoorId;
+      const entry = b.eva.entries.find((e) => e.id === doorId);
+      const chamber =
+        entry && b.logic?.chambers.find((c) => c.room === entry.room);
+      const door = b.logic?.doors.find((d) => d.doorId === doorId);
+      const cur: P2 = [cx, cy];
+      const insideOrDoor =
+        (!!chamber && inChamber(chamber, cur)) ||
+        (!!door && inDoorway(door, cur, 0.5));
+      if (insideOrDoor && entry) {
+        const safeAt: P2 =
+          door && inDoorway(door, cur, 0.5) ? entry.inside : cur;
+        ctx.db.shipSalvageDrone.salvageId.update({
+          ...job,
+          continueAfterReturn: false,
+          returnStartMicros: now,
+          returnEndMicros: now,
+          returnPath: JSON.stringify({
+            ...path,
+            phase: "exit_hold",
+            points: [point(safeAt, ch, 0)],
+          }),
+        });
+      }
+    } else if (job.continueAfterReturn) {
+      ctx.db.shipSalvageDrone.salvageId.update({
+        ...job,
+        continueAfterReturn: false,
+      });
+    }
+    return "wait";
+  }
+
+  if (path.phase === "return_bay") {
+    // Resuming after a power pause: rebuild smooth over-hull trajectory from held spot.
+    if (path.points.length <= 1) {
+      const p0 = path.points[0]!;
+      const rebuilt = buildReturnBayPath(
+        job,
+        b,
+        bayAt,
+        xy(p0),
+        p0.h,
+        speedMs,
+        bayH,
+        bayAnchorZM,
+      );
+      const endMicros = now + micros(rebuilt.durationS);
+      ctx.db.shipSalvageDrone.salvageId.update({
+        ...job,
+        returnPath: JSON.stringify(rebuilt.path),
+        returnStartMicros: now,
+        returnEndMicros: endMicros,
+        returnMicros: endMicros,
+      });
+      return "wait";
+    }
+    return now >= job.returnEndMicros ? "docked" : "wait";
+  }
+
+  const doorId = job.returnDoorId;
+  const entry = b.eva.entries.find((e) => e.id === doorId);
+  const chamber = entry && b.logic?.chambers.find((c) => c.room === entry.room);
+  const door = b.logic?.doors.find((d) => d.doorId === doorId);
+  if (!entry || !chamber || !door) return "drop";
+
+  if (path.phase === "exit") {
+    if (
+      logicDoorOpen(ctx.db, b, doorId) !== true ||
+      broken(ctx, b, doorId) ||
+      personInCargoDoor(ctx, shipId, door)
+    ) {
+      // Never cross or complete exit through a closed/broken door or a person in the opening,
+      // even across a coarse tick delta.
+      const [cx, cy, ch] = pullPosition3D(path.points, elapsed);
+      const cur: P2 = [cx, cy];
+      const safeAt: P2 =
+        inChamber(chamber, cur) && !inDoorway(door, cur, 0.5)
+          ? cur
+          : entry.inside;
+      ctx.db.shipSalvageDrone.salvageId.update({
+        ...job,
+        returnStartMicros: now,
+        returnEndMicros: now,
+        returnPath: JSON.stringify({
+          ...path,
+          phase: "exit_hold",
+          points: [point(safeAt, ch, 0)],
+        }),
+      });
+      return "wait";
+    }
+    if (now < job.returnEndMicros) return "wait";
+    // Drone has cleared the open cargo door and is outside at `front`: fly up over the hull to its bay.
+    const last = path.points[path.points.length - 1]!;
+    const bayRoute = buildReturnBayPath(
+      job,
+      b,
+      bayAt,
+      xy(last),
+      last.h,
+      speedMs,
+      bayH,
+      bayAnchorZM,
+    );
+    const endMicros = now + micros(bayRoute.durationS);
+    ctx.db.shipSalvageDrone.salvageId.update({
+      ...job,
+      returnPath: JSON.stringify(bayRoute.path),
+      returnStartMicros: now,
+      returnEndMicros: endMicros,
+      returnMicros: endMicros,
+      returnDoorId: "",
+    });
+    return "wait";
+  }
+
+  // phase === "exit_hold": wait safely inside until outer cargo door is OPEN and clear.
+  if (broken(ctx, b, doorId)) return "wait";
+  if (unsafe(ctx, shipId, chamber)) return "wait";
+  if (personInCargoDoor(ctx, shipId, door)) return "wait";
+  const jobs = [...ctx.db.salvageIntake.by_ship.filter(shipId)].filter(
+    (r) => r.doorId === doorId,
+  );
+  if (
+    jobs.some(
+      (r) =>
+        !onDeck(r) &&
+        r.salvageId !== job.salvageId &&
+        !(r.transfer && (JSON.parse(r.transfer) as Transfer).droneReleased) &&
+        (JSON.parse(r.path) as PullPath).phase === "inside",
+    )
+  )
+    return "wait";
+
+  const { controllerId } = chamber;
+  const key = keyOf(shipId, doorId);
+  const lock = logicDeviceState(ctx.db, b, controllerId);
+  if (lock?.kind !== "airlock-controller") return "drop";
+
+  if (lock.phase === "pressurised") {
+    const restored = logicChangedAt(ctx.db, b, controllerId);
+    if (restored && now < restored + micros(crewDelay())) return "wait";
+    // Let any actively moving indoor hoist parcel finish before venting.
+    const hoistMoving = jobs.some((r) => {
+      if (!onDeck(r) || !r.transfer) return false;
+      const t = JSON.parse(r.transfer) as Transfer;
+      return !!t.delivering;
+    });
+    if (hoistMoving) return "wait";
+    if (!ctx.db.salvageDoor.key.find(key)) {
+      ctx.db.salvageDoor.insert({
+        shipId,
+        key,
+        doorId,
+        controllerId,
+        revision: b.revision,
+        closeMicros: 0n,
+      });
+      signalShipLogic(ctx, shipId, controllerId, "open_outer");
+    }
+    return "wait";
+  }
+
+  if (lock.phase !== "vacuum") return "wait";
+  const opened = logicDoorOpenSince(ctx.db, b, doorId);
+  if (opened === undefined || now < opened + micros(doorTravel()))
+    return "wait";
+
+  const p0 = path.points[0]!;
+  const built = buildDroneExitPath(ctx, job, b, doorId, xy(p0), p0.h, speedMs);
+  if (built.status !== "ok") return "wait";
+  ctx.db.shipSalvageDrone.salvageId.update({
+    ...job,
+    returnPath: JSON.stringify(built.path),
+    returnStartMicros: now,
+    returnEndMicros: now + micros(built.durationS),
+    returnDoorId: doorId,
+  });
   return "wait";
 }

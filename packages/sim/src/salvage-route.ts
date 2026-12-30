@@ -19,26 +19,131 @@ import type { ShipLogicModel } from "./ship-logic-model";
 
 export type InnerDoor = { id: string; at: P2; toward: P2 };
 export type PullPoint = { x: number; y: number; h: number; s: number };
+export type PullPhase =
+  "approach" | "hold" | "inside" | "exit_hold" | "exit" | "return_bay";
 export type PullPath = {
   shipId: string;
   mountId: string;
   kind: "beam" | "drone";
   doorId: string;
-  phase: "approach" | "hold" | "inside";
+  phase: PullPhase;
   points: PullPoint[];
+  /** Present on drone paths: true while carrying cargo, false on empty exit/return. */
+  carrying?: boolean;
+  /** Present on drone paths: bay slot index (0-based). */
+  slot?: number;
+  /** Present on drone paths: salvage container id being served. */
+  salvageId?: string;
 };
+/** Load base height under a carrying salvage drone (metres above deck; clears 2.4 m gate). */
+export const DRONE_LOAD_CARRY_H = 0.45;
+/** Salvage drone centre height while carrying or exiting through a cargo door (metres above deck). */
+export const DRONE_CENTER_CARRY_H = 1.65;
+/** Salvage drone centre height while hovering over a pile during gather (matches GATHER_Z_M). */
+export const DRONE_GATHER_CENTER_H = 1.2;
+/** Vertical offset from load base to drone centre while carrying (1.65 - 0.45 = 1.2 m). */
+const DRONE_CARRY_OFFSET_M = DRONE_CENTER_CARRY_H - DRONE_LOAD_CARRY_H;
+/** Drone centre height at cargo drop-off (continuous from inside to exit_hold/exit). */
+export const droneDropHeight = (dropLoadH: number, doorId = "door") =>
+  doorId
+    ? Math.min(2.0, Math.max(DRONE_GATHER_CENTER_H, dropLoadH + 1.0))
+    : Math.max(DRONE_GATHER_CENTER_H, dropLoadH + DRONE_CARRY_OFFSET_M);
+
 export const distance = (a: P2, b: P2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 export const xy = (p: PullPoint): P2 => [p.x, p.y];
 export function pullPosition(points: PullPoint[], seconds: number): P2 {
   let a = points[0];
   for (const b of points.slice(1)) {
     if (seconds < b.s) {
-      const t = Math.max(0, seconds - a.s) / (b.s - a.s);
+      const span = b.s - a.s;
+      const t = span > 0 ? Math.max(0, seconds - a.s) / span : 1;
       return [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t];
     }
     a = b;
   }
   return xy(a);
+}
+export function pullPosition3D(
+  points: PullPoint[],
+  seconds: number,
+): [number, number, number] {
+  let a = points[0];
+  for (const b of points.slice(1)) {
+    if (seconds < b.s) {
+      const span = b.s - a.s;
+      const t = span > 0 ? Math.max(0, seconds - a.s) / span : 1;
+      return [
+        a.x + (b.x - a.x) * t,
+        a.y + (b.y - a.y) * t,
+        a.h + (b.h - a.h) * t,
+      ];
+    }
+    a = b;
+  }
+  return [a.x, a.y, a.h];
+}
+
+/**
+ * Derive the timed drone-centre PullPath from a loaded cargo-base PullPath.
+ * Ensures zero height jump at gather -> approach (starts at 1.2 m) and keeps
+ * both load base (0.45 m) and drone centre (1.65 m) aligned inside the 2.4 m gate.
+ * When `holdAt` is given (single-handover indoor hoist delivering beyond inner doors),
+ * the drone waits inside the cargo bay at `holdAt` rather than flying through inner doors.
+ */
+export function dronePathFromLoad(
+  loadPath: PullPath,
+  slot: number,
+  salvageId: string,
+  holdAt?: P2,
+): PullPath {
+  const { doorId, phase } = loadPath;
+  if (holdAt) {
+    return {
+      ...loadPath,
+      kind: "drone",
+      phase: "inside",
+      carrying: false,
+      slot,
+      salvageId,
+      points: [{ x: holdAt[0], y: holdAt[1], h: DRONE_GATHER_CENTER_H, s: 0 }],
+    };
+  }
+  const lastIdx = loadPath.points.length - 1;
+  const points = loadPath.points.map((p, i): PullPoint => {
+    if (phase === "approach") {
+      if (i === 0) return { ...p, h: DRONE_GATHER_CENTER_H };
+      return {
+        ...p,
+        h: doorId ? DRONE_CENTER_CARRY_H : p.h + DRONE_CARRY_OFFSET_M,
+      };
+    }
+    if (phase === "hold") {
+      return {
+        ...p,
+        h: doorId ? DRONE_CENTER_CARRY_H : p.h + DRONE_CARRY_OFFSET_M,
+      };
+    }
+    if (phase === "inside") {
+      if (i === lastIdx && lastIdx > 0) {
+        return { ...p, h: droneDropHeight(p.h, doorId) };
+      }
+      return {
+        ...p,
+        h: doorId
+          ? Math.min(2.0, Math.max(DRONE_CENTER_CARRY_H, p.h + 1.0))
+          : p.h + DRONE_CARRY_OFFSET_M,
+      };
+    }
+    return p;
+  });
+  return {
+    ...loadPath,
+    kind: "drone",
+    carrying: phase === "approach" || phase === "hold" || phase === "inside",
+    slot,
+    salvageId,
+    points,
+  };
 }
 
 /** Prefer a freight door, then a personnel lock. A remote grid is served at

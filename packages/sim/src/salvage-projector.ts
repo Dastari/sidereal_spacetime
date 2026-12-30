@@ -17,7 +17,9 @@ import {
 
 export interface SalvageProjector {
   mountId: string;
+  /** Fitted mount centre in ship-local XY metres (aligned with `placeMount`). */
   at: P2;
+  /** Fitted roof/host base elevation in metres (`placed.anchorZ / 16`). */
   anchorZM?: number;
   rangeM: number;
   capacity: ReturnType<typeof tractorCapacity>;

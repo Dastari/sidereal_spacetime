@@ -113,7 +113,7 @@ it("a new ship comes with one empty crate, the biggest that its cargo grid takes
       for (const chamber of binding.logic?.chambers ?? []) {
         for (const enabled of [false, true])
           withEconomyFactors(
-            { "setting:salvage-route:enabled": { price: enabled ? 2 : 1 } },
+            { "setting:salvage-route:enabled": { price: enabled ? 1 : 0 } },
             () => {
               for (const [signal, phase] of [
                 ["open_outer", "vacuum"],
