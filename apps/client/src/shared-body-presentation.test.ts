@@ -1,3 +1,7 @@
+import {
+  economySettings,
+  withEconomyFactors,
+} from "@sidereal/content/economy-factors";
 import { SharedWorldStore } from "@sidereal/net";
 import { expect, it } from "vitest";
 import {
@@ -5,7 +9,7 @@ import {
   sharedBodyPresentation,
 } from "./shared-body-presentation";
 
-it("reuses navigation only for the same admitted descriptions and motion", () => {
+function fixture() {
   const store = new SharedWorldStore(() => 0);
   const admission = {
     characterId: "c",
@@ -37,6 +41,66 @@ it("reuses navigation only for the same admitted descriptions and motion", () =>
   store.upsert("bodyDescription", body);
   store.upsert("bodyMotion", { ...motion, bodyId: body.bodyId });
   const navigation = () => sharedBodyPresentation(store, 200, false);
+  return { store, body, motion, admission, navigation };
+}
+
+it("refreshes cached body sizes when the tuning changes", () => {
+  const { navigation } = fixture();
+  const first = navigation();
+  const size = economySettings.get("setting:space:body-size:planet")!;
+  withEconomyFactors({ [size.id]: { price: size.factor(3) } }, () => {
+    expect(navigation()[0]?.radius).toBe(6);
+  });
+  expect(navigation()[0]?.radius).toBe(first[0]?.radius);
+});
+
+it("shares only unchanged body data across navigation updates", () => {
+  const { store, navigation, body, motion } = fixture();
+  // Sorted tables can arrive separately. Only matching, admitted IDs belong.
+  const star = {
+    ...body,
+    bodyId: "star",
+    kind: "star",
+    starJson: '{"radiationM":42}',
+  };
+  store.upsert("bodyDescription", star);
+  store.upsert("bodyDescription", { ...body, bodyId: "missing" });
+  store.upsert("bodyMotion", { ...motion, bodyId: "orphan" });
+  store.upsert("bodyMotion", { ...motion, bodyId: "star" });
+  const previous = navigation();
+  expect(previous.map((row) => row.id)).toEqual(["planet", "star"]);
+  store.upsert("bodyMotion", {
+    ...motion,
+    bodyId: "star",
+    x: 3,
+    y: 9,
+    vx: 1,
+    vy: 2,
+    heading: 1.2,
+    omega: 3,
+    serverTick: 2n,
+  });
+  const moved = navigation();
+  expect(moved[0]).toBe(previous[0]);
+  expect(moved[1]).toMatchObject({
+    x: 3,
+    y: 9,
+    vx: 1,
+    vy: 2,
+    heading: 1.2,
+    omega: 3,
+    star: { radiationM: 42 },
+  });
+  expect(moved[1]?.star).toBe(previous[1]?.star);
+  expect(previous[1]?.x).toBe(1);
+  store.upsert("bodyDescription", { ...star, starJson: '{"radiationM":84}' });
+  expect(navigation()[1]?.star?.radiationM).toBe(84);
+  store.remove("bodyMotion", body.bodyId);
+  expect(navigation().map((row) => row.id)).toEqual(["star"]);
+});
+
+it("reuses navigation only for the same admitted descriptions and motion", () => {
+  const { store, navigation, body, motion, admission } = fixture();
   const first = navigation();
   store.upsert("shipMotion", { ...motion, shipId: "s" });
   expect(navigation()).toBe(first);
