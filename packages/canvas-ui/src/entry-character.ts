@@ -6,3 +6,4 @@ export { createBackgroundDraft } from "./entry-background";
 export { quietLook } from "./screens/quiet-look";
 export { drawCameraSigns, drawProblem, drawSteps } from "./entry-making";
 export { drawStageShade } from "./kit/display/stage-shade";
+export { drawNamePlate } from "./kit/display/stage";

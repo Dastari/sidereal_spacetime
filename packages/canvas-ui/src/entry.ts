@@ -21,7 +21,6 @@ import {
   clampLines,
   drawButton,
   drawIconButton,
-  drawNamePlate,
   drawSeparator,
   drawText,
   type KitButtonOptions,
@@ -695,7 +694,7 @@ export function createCanvasEntryUI(
           : Math.max(0, 1 - 4 * Math.min(spot.focus, 1 - spot.focus));
         const action = active ? "enter-world" : "stage-" + target;
         const hot = !busy && (ui.hover === action || ui.focus === action);
-        drawNamePlate(ui, plate, {
+        characterParts?.drawNamePlate(ui, plate, {
           name:
             person.name.toUpperCase() +
             (person.level === undefined ? "" : "  ·  LV " + person.level),
