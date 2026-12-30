@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { Scene } from "@babylonjs/core/scene";
 import { labelJumpShader } from "./jump-pipelines";
-import { visiblePipelines } from "./visible-pipelines";
+import { recordPipelineMisses, visiblePipelines } from "./visible-pipelines";
 
 it("records each visible synchronous creation and restores Babylon's factory at disposal", () => {
   const sky = { fragmentSource: "secret shader source" };
@@ -48,11 +48,21 @@ it("records each visible synchronous creation and restores Babylon's factory at 
     atMs: expect.any(Number),
   });
   view = "jump";
+  const past = recordPipelineMisses(scene, performance.now() - 500, 100)!;
+  draw();
+  expect(past()).toEqual({ total: 0, events: [] });
+  const current = recordPipelineMisses(scene, performance.now(), 10000)!;
   effect.name = sky;
   draw();
-  expect(entries?.[2]?.name).toContain("jump-sky");
+  expect(entries?.[3]?.name).toContain("jump-sky");
   expect(JSON.stringify(entries)).not.toContain("secret");
   dispose!();
+  draw();
+  expect(recordPipelineMisses(scene, performance.now(), 10000)).toBeUndefined();
+  expect(current()).toMatchObject({
+    total: 1,
+    events: [{ view: "jump", shader: "jump-sky" }],
+  });
   expect(Object.hasOwn(cache, "_createRenderPipeline")).toBe(false);
   expect(entries).toEqual([]);
   engine.isWebGPU = false;
