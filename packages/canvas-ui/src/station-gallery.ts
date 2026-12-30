@@ -1020,9 +1020,9 @@ const bench: KitPage = {
         }),
         { pay: () => {}, close: () => {} },
       ).paint;
-    const [damaged, busy, whole] = [
-      view({ offer: MEND }),
-      view({ working: true }),
+    const [damaged, busy, unavailable] = [
+      view({ offer: { ...MEND, repairs: 11, short: ["copper cathode"] } }),
+      view({ progress: "Repair 2 of 9" }),
       view({}),
     ];
     return ({ area }) =>
@@ -1031,12 +1031,16 @@ const bench: KitPage = {
         area,
         [
           {
-            label: "A damaged ship",
-            height: 190,
+            label: "Partial repair",
+            height: 230,
             draw: (r) => void damaged(ui, r),
           },
           { label: "Paid", height: 60, draw: (r) => void busy(ui, r) },
-          { label: "A whole ship", height: 60, draw: (r) => void whole(ui, r) },
+          {
+            label: "No offer",
+            height: 60,
+            draw: (r) => void unavailable(ui, r),
+          },
         ],
         420,
       );

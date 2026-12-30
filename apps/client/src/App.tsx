@@ -8012,19 +8012,22 @@ export default function App({
                         );
                     },
                   },
-                  repairDrones: (order) => {
+                  repairDrones: (order, credits) => {
                     const c = connection.current,
                       shipId = live.current.ship?.id;
                     if (!c || !shipId) return;
+                    if (order === "pay") {
+                      if (credits !== undefined)
+                        void mend(() => buyStationRepair(c, shipId, credits));
+                      return;
+                    }
                     const args = { shipId, operationId: createOperationId() };
                     void mend(() =>
-                      order === "pay"
-                        ? buyStationRepair(c, shipId)
-                        : order === "send"
-                          ? c.reducers.startShipRepairQueue(args)
-                          : order === "stop"
-                            ? c.reducers.cancelShipBuildQueue(args)
-                            : c.reducers.resumeShipBuildQueue(args),
+                      order === "send"
+                        ? c.reducers.startShipRepairQueue(args)
+                        : order === "stop"
+                          ? c.reducers.cancelShipBuildQueue(args)
+                          : c.reducers.resumeShipBuildQueue(args),
                     );
                   },
                   callTow: () =>

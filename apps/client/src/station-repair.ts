@@ -7,21 +7,27 @@ import type { DbConnection } from "@sidereal/net";
 import { activeCharacter } from "./character-roster";
 import { gameAudio } from "./game-audio";
 import { createOperationId } from "./operation-id";
+import { repairStep } from "./ship-trouble";
 import { createOrders } from "./station-shop-service";
 
 const nameOf = (id: string) => inventoryDefinition(id).name.toLowerCase();
 
 /** What the station asks for mending this ship at its berth (#1442). */
 export function stationRepairOffer(
-  db: Pick<DbConnection["db"], "ownRepairOffer">,
+  db: Pick<DbConnection["db"], "ownRepairOffer" | "ownCharacterWallet">,
   shipId: string,
 ): StationRepair | undefined {
   const row = [...db.ownRepairOffer.iter()].find((r) => r.shipId === shipId);
   if (!row) return;
   const goods = JSON.parse(row.goodsJson) as Record<string, number>,
     short = JSON.parse(row.shortJson) as string[];
+  const [wallet] = db.ownCharacterWallet.iter();
   return {
     ...row,
+    creditGap:
+      wallet && row.affordable < row.possible
+        ? Math.max(0, row.possibleCredits - Number(wallet.credits))
+        : undefined,
     goods: Object.entries(goods).map(([id, quantity]) => ({
       name: (id.startsWith("part.") ? "new " : "") + nameOf(id),
       quantity,
@@ -30,19 +36,36 @@ export function stationRepairOffer(
   };
 }
 
-/** For the sum that the player saw, which is the one of the offer here if none is given. */
+/** An absent offer alone says nothing about the condition of a ship. */
+export function repairProgress(
+  db: Pick<DbConnection["db"], "ownShipBuildQueue">,
+  shipId: string,
+) {
+  const q = db.ownShipBuildQueue.shipId.find(shipId);
+  const step = q && repairStep(q);
+  if (!q || !step) return;
+  const paused = q.status !== "active";
+  return {
+    paused,
+    text: paused
+      ? `Paused · ${q.statusReason || q.currentLabel}`
+      : `Repair ${step}`,
+  };
+}
+
+/** Always cap the order at the sum displayed, even if a new offer just arrived. */
 export async function buyStationRepair(
   connection: DbConnection,
   shipId: string,
-  credits?: number,
+  credits: number,
 ): Promise<void> {
   const offer = stationRepairOffer(connection.db, shipId);
-  if (!offer) throw Error("The station has nothing to repair here");
+  if (!offer) throw Error("No repair quote. Check the berth and drone queue.");
   const buyer = activeCharacter(connection.db);
   gameAudio.prepare("buy");
   await connection.reducers.buyShipRepair({
     ...{ shipId, stationId: offer.stationId },
-    mostCredits: credits ?? offer.credits,
+    mostCredits: credits,
     operationId: createOperationId(),
   });
   // The accepted order starts a queue. The repair crew already sounds its
@@ -80,36 +103,37 @@ export function openBenchRepair(
 ) {
   const { db } = connection,
     orders = createOrders(connection, host);
-  let last = benchWork(db, stationId);
+  const ship = benchWork(db, stationId);
   const display = createRepairWindow(
     () => {
-      last = benchWork(db, stationId) ?? last;
-      const at =
-        last &&
-        [...db.ownShipBuildQueue.iter()].some((q) => q.shipId === last!.shipId);
       return {
-        ship: last?.name ?? "Your ship",
+        ship: ship?.name ?? "Your ship",
         ...orders.state(),
         connected: connection.isActive,
-        offer: last && stationRepairOffer(db, last.shipId),
-        working: !!at,
+        offer: ship && stationRepairOffer(db, ship.shipId),
+        progress: ship && repairProgress(db, ship.shipId)?.text,
       };
     },
     {
       pay(credits) {
-        const { shipId } = last ?? {};
+        const { shipId } = ship ?? {};
         if (shipId)
-          void orders.send("Paid. The drones begin.", () =>
+          void orders.send("", () =>
             buyStationRepair(connection, shipId, credits),
           );
       },
       close: host.close,
     },
   );
-  const tables = [db.ownRepairOffer, db.ownShipBuildQueue];
+  const tables = [
+    db.ownRepairOffer,
+    db.ownShipBuildQueue,
+    db.ownCharacterWallet,
+  ];
   for (const t of tables) {
     t.onInsert(host.invalidate);
     t.onDelete(host.invalidate);
+    t.onUpdate(host.invalidate);
   }
   return {
     display,
@@ -118,6 +142,7 @@ export function openBenchRepair(
       for (const t of tables) {
         t.removeOnInsert(host.invalidate);
         t.removeOnDelete(host.invalidate);
+        t.removeOnUpdate(host.invalidate);
       }
     },
   };

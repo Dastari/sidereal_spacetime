@@ -23,6 +23,12 @@ function desk() {
         name,
         {
           iter: () => tables[name]!,
+          shipId: {
+            find: (id: string) =>
+              tables[name]!.find(
+                (row) => (row as { shipId: string }).shipId === id,
+              ),
+          },
           id: {
             find: (id: string) =>
               tables[name]!.find((row) => (row as { id: string }).id === id),
@@ -84,19 +90,52 @@ test("fuel and repair are ordered for the price shown, and the answer of the ser
 
   const offer = {
     ...{ shipId: "a", stationId: "k", goodsJson: "{}", shortJson: "[]" },
-    ...{ repairs: 9, possible: 9, affordable: 4, credits: 340 },
+    ...{
+      repairs: 9,
+      possible: 9,
+      possibleCredits: 1340,
+      affordable: 4,
+      credits: 340,
+    },
   };
   tables.ownRepairOffer = [offer];
-  expect(row().cells[1]).toBe("Damaged");
+  expect(row().cells[1]).toBe("Partial repair");
   row().action!.menu![0]!.run();
+  expect(buyShipRepair).not.toHaveBeenCalled();
+  expect(page.sheet()).toMatchObject({
+    figure: { value: "340 cr", label: "4 of 9 repairs" },
+    text: "5 left out. Need 340 cr more.",
+  });
+  page.sheet().keys![0]!.run();
   await vi.waitFor(() =>
-    expect(page.sheet().figure).toMatchObject({ value: "Paid 340 cr" }),
+    expect(page.sheet().figure).toMatchObject({ value: "Order accepted" }),
   );
   expect(buyShipRepair.mock.lastCall![0]).toMatchObject({ mostCredits: 340 });
-  page.sheet().keys![0]!.run();
   // Drones at work, then nothing that the station has the parts for.
   tables.ownRepairOffer = [];
-  tables.ownShipBuildQueue = [{ shipId: "a" }];
+  tables.ownShipBuildQueue = [
+    {
+      shipId: "a",
+      currentLabel: "Repair hull",
+      status: "active",
+      currentStep: 1,
+      totalSteps: 4,
+    },
+  ];
+  expect(page.sheet().text).toBe("Repair 2 of 4");
+  tables.ownShipBuildQueue = [
+    {
+      ...tables.ownShipBuildQueue[0],
+      status: "paused_undocked",
+      statusReason: "Return to the berth",
+    },
+  ];
+  expect(page.sheet().text).toContain("Return to the berth");
+  page.sheet().keys![0]!.run();
+  expect(row().cells[1]).toBe("Paused");
+  tables.ownShipBuildQueue = [
+    { ...tables.ownShipBuildQueue[0], status: "active" },
+  ];
   expect(row().cells[1]).toBe("In repair");
   tables.ownShipBuildQueue = [];
   tables.ownRepairOffer = [{ ...offer, possible: 0, affordable: 0 }];
@@ -104,8 +143,67 @@ test("fuel and repair are ordered for the price shown, and the answer of the ser
   tables.ownRepairOffer = [
     { ...offer, possible: 0, affordable: 0, shortJson: '["nickel-ingot"]' },
   ];
-  expect(row().cells[1]).toBe("No nickel ingot");
+  row().action!.menu![0]!.run();
+  expect(page.sheet().text).toContain("Short of nickel ingot");
+  expect(page.sheet().keys).toHaveLength(0);
+  page.back!();
   tables.ownDockedShips = [{ ...SHIP, remainingL: 1_000 }];
   tables.ownRepairOffer = [];
-  expect([row().cells[1], row().action]).toEqual(["Ready", undefined]);
+  expect([row().cells[1], row().action]).toEqual(["Docked", undefined]);
+});
+
+test("33 of 35 shows the shortage before payment and reads fresh remaining work", async () => {
+  const { tables, page, row, buyShipRepair } = desk();
+  tables.ownDockedShips = [SHIP];
+  tables.ownCharacterWallet = [{ credits: 20_000n }];
+  const offer = {
+    shipId: "a",
+    stationId: "k",
+    goodsJson: "{}",
+    shortJson: '["copper-cathode"]',
+    repairs: 35,
+    possible: 33,
+    possibleCredits: 10281,
+    affordable: 33,
+    credits: 10281,
+  };
+  tables.ownRepairOffer = [offer];
+  expect(row().action!.menu![0]!.cells).toEqual([
+    "33 of 35 repairs",
+    "10,281 cr",
+  ]);
+  row().action!.menu![0]!.run();
+  expect(page.room().title).toBe("Berths");
+  expect(page.sheet()).toMatchObject({
+    figure: { value: "10,281 cr", label: "33 of 35 repairs" },
+    text: "2 left out. Short of copper cathode.",
+  });
+  tables.ownRepairOffer = [];
+  expect(page.sheet().keys).toHaveLength(0);
+  tables.ownRepairOffer = [offer];
+  page.sheet().keys![0]!.run();
+  expect(buyShipRepair.mock.lastCall![0]).toMatchObject({ mostCredits: 10281 });
+  tables.ownRepairOffer = [
+    { ...offer, repairs: 2, possible: 0, affordable: 0, credits: 0 },
+  ];
+  await vi.waitFor(() => expect(page.sheet().text).toBe("2 still damaged."));
+});
+
+test("a full repair still takes one tap", () => {
+  const { tables, row, buyShipRepair } = desk();
+  tables.ownDockedShips = [SHIP];
+  tables.ownRepairOffer = [
+    {
+      shipId: "a",
+      stationId: "k",
+      goodsJson: "{}",
+      shortJson: "[]",
+      repairs: 2,
+      possible: 2,
+      affordable: 2,
+      credits: 20,
+    },
+  ];
+  row().action!.menu![0]!.run();
+  expect(buyShipRepair.mock.lastCall![0]).toMatchObject({ mostCredits: 20 });
 });

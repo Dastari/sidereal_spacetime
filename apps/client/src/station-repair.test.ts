@@ -18,19 +18,24 @@ it("receipts an accepted repair only for the buyer still aboard", async () => {
   const connection = {
     isActive: true,
     db: {
+      ownCharacterWallet: { iter: () => [] },
       ownCharacters: { iter: () => [actor] },
       ownRepairOffer: { iter: () => [offer] },
     },
     reducers: { buyShipRepair },
   } as unknown as DbConnection;
   buyShipRepair.mockRejectedValueOnce(new Error("price changed"));
-  await expect(buyStationRepair(connection, "ship")).rejects.toThrow(
+  await expect(buyStationRepair(connection, "ship", 25)).rejects.toThrow(
     "price changed",
   );
-  const accepted = buyStationRepair(connection, "ship");
+  offer.credits = 40;
+  const accepted = buyStationRepair(connection, "ship", 25);
   expect(gameAudio.play).not.toHaveBeenCalled();
   await accepted;
-  const stale = buyStationRepair(connection, "ship");
+  expect(buyShipRepair).toHaveBeenCalledWith(
+    expect.objectContaining({ mostCredits: 25 }),
+  );
+  const stale = buyStationRepair(connection, "ship", 25);
   actor.shipId = "other";
   await stale;
   expect(gameAudio.play).toHaveBeenCalledExactlyOnceWith("buy", 0.6);

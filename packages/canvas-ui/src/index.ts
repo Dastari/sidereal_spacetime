@@ -893,7 +893,10 @@ export type GameUIActions = FireActions &
     patchShip?(targetId: string): void;
     cancelShipRepair?(): void;
     /** Repair drones of the ship or the station. */
-    repairDrones?(order: "send" | "resume" | "stop" | "pay"): void;
+    repairDrones?(
+      order: "send" | "resume" | "stop" | "pay",
+      credits?: number,
+    ): void;
     /** Stop the medkit in use. The medkit is kept. */
     cancelMedkit?: () => void;
     selectShipWeapon?: (group: ShipWeaponGroup) => void;
@@ -4668,7 +4671,7 @@ export function createGameUI(
           cancel: () => currentActions.cancelShipRepair?.(),
           drones:
             actions.repairDrones &&
-            ((order) => currentActions.repairDrones?.(order)),
+            ((order, credits) => currentActions.repairDrones?.(order, credits)),
           open: hasShipSystems()
             ? () => actions.openService?.("ship-systems")
             : undefined,

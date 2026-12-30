@@ -1,6 +1,11 @@
 /** A service desk: the ships of whoever stands at it, and what can be done for each. The
  * server decides every order and its price. */
 import { nameText } from "../../kit/display/text";
+import {
+  repairQuote,
+  NO_REPAIR_OFFER,
+  type StationRepair,
+} from "../../station-repair";
 import type { ScreenAction, ScreenTable } from "../parts";
 import type { ScreenSource } from "../sheet-view";
 import type { ScreenSheet, ScreenTone } from "../sheet";
@@ -10,9 +15,11 @@ export interface ServiceShip {
   readonly name: string;
   readonly berth: string;
   readonly state: { readonly word: string; readonly tone?: ScreenTone };
+  readonly progress?: string;
   readonly services: readonly {
     readonly id: string;
     readonly label: string;
+    readonly repair?: StationRepair;
     /** How much of it, and its price. */
     readonly cells: readonly string[];
     readonly run: () => void;
@@ -32,8 +39,11 @@ export function createShipsSource(
   change: () => void,
 ): ScreenSource {
   let open: string | undefined,
+    review: string | undefined,
     /** What was ordered, until its answer was read. */
-    asked: { ship: string; what: string; price?: string } | undefined;
+    asked:
+      | { ship: string; what: string; price?: string; repairShip?: string }
+      | undefined;
   const toggle = (id?: string) => {
     open = id;
     change();
@@ -42,8 +52,27 @@ export function createShipsSource(
     asked = undefined;
     change();
   };
+  const closeReview = () => {
+    review = undefined;
+    change();
+  };
+  function order(ship: ServiceShip, service: ServiceShip["services"][number]) {
+    asked = {
+      ship: nameText(ship.name),
+      what: service.label,
+      price: service.cells.at(-1),
+      repairShip: service.repair && ship.id,
+    };
+    review = undefined;
+    toggle();
+    service.run();
+  }
   return {
     back() {
+      if (review) {
+        closeReview();
+        return true;
+      }
       if (asked && !read().pending) goOn();
       else if (open) toggle();
       else return false;
@@ -52,14 +81,56 @@ export function createShipsSource(
     sheet(): ScreenSheet {
       const { place, purse, ships, pending, answer } = read(),
         head = { title: place, icon: "ship", purse } as const;
+      if (review) {
+        // Look up the current quote each frame. A new queue can withdraw it.
+        const ship = ships.find((s) => s.id === review),
+          service = ship?.services.find((s) => s.repair),
+          offer = service?.repair;
+        return {
+          ...head,
+          id: "repair-review",
+          title: ship ? nameText(ship.name) : "Repair",
+          back: closeReview,
+          ...(offer
+            ? repairQuote(offer)
+            : { text: ship?.progress ?? NO_REPAIR_OFFER }),
+          keys:
+            ship && service && offer?.affordable
+              ? [
+                  {
+                    id: "repair",
+                    label: "Repair",
+                    variant: "primary",
+                    disabled: pending,
+                    run: () => order(ship, service),
+                  },
+                ]
+              : [],
+        };
+      }
       if (asked && answer && !pending) {
-        const { ship, what, price } = asked,
-          { text, refused } = answer;
+        const { ship, what, price, repairShip } = asked,
+          { refused } = answer,
+          current = ships.find((s) => s.id === repairShip),
+          remaining = current?.services.find((s) => s.repair)?.repair,
+          text =
+            repairShip && !refused
+              ? (current?.progress ??
+                (remaining
+                  ? `${remaining.repairs} still damaged.`
+                  : NO_REPAIR_OFFER))
+              : answer.text;
         return {
           ...{ ...head, id: "answer", text },
           figure: {
             ...{ art: refused ? "close" : "check", label: `${what}, ${ship}` },
-            value: refused ? "Refused" : price ? `Paid ${price}` : "Done",
+            value: refused
+              ? "Refused"
+              : repairShip
+                ? "Order accepted"
+                : price
+                  ? `Paid ${price}`
+                  : "Done",
             tone: refused ? "danger" : "good",
           },
           keys: [
@@ -73,30 +144,31 @@ export function createShipsSource(
           { label: "State", part: 4 },
           { label: "Berth", part: 2 },
         ],
-        rows: ships.map(({ id, name, berth, state, services }) => ({
-          ...{
-            id,
-            cells: [nameText(name), state.word, berth],
-            tone: state.tone,
-          },
-          action: services.length
-            ? ({
-                // The dialog says that it is on its way.
-                ...{ id, label: "Service", disabled: pending },
-                menu: services.map((s) => ({
-                  ...s,
-                  run: () => {
-                    asked = {
-                      ...{ ship: nameText(name), what: s.label },
-                      price: s.cells.at(-1),
-                    };
-                    toggle();
-                    s.run();
-                  },
-                })),
-              } satisfies ScreenAction)
-            : undefined,
-        })),
+        rows: ships.map((ship) => {
+          const { id, name, berth, state, services } = ship;
+          return {
+            ...{
+              id,
+              cells: [nameText(name), state.word, berth],
+              tone: state.tone,
+            },
+            action: services.length
+              ? ({
+                  // The dialog says that it is on its way.
+                  ...{ id, label: "Service", disabled: pending },
+                  menu: services.map((s) => ({
+                    ...s,
+                    run: () => {
+                      if (s.repair && s.repair.affordable < s.repair.repairs) {
+                        review = id;
+                        toggle();
+                      } else order(ship, s);
+                    },
+                  })),
+                } satisfies ScreenAction)
+              : undefined,
+          };
+        }),
         ...{ open, toggle },
       };
       return {

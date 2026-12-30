@@ -133,3 +133,29 @@ test("on a narrow screen it is one line with the worst fault, its patch, and a t
   ui.hits[0]!.action?.();
   expect(set).toHaveBeenLastCalledWith(false);
 });
+
+test("quick pay wraps the shortage and passes the displayed limit on a phone", () => {
+  const { ui } = kitFixture(320, 568),
+    words = vi.spyOn(ui, "text"),
+    drones = vi.fn(),
+    detail = "33 of 35 repairs. 2 left out. Short of copper cathode.";
+  drawShipTrouble(
+    ui,
+    { ...area, w: 286 },
+    {
+      items,
+      drones: { title: "Partial repair", detail, order: "pay", credits: 10281 },
+    },
+    { drones, fold: { open: true, set() {} } },
+  );
+  const button = ui.hits.find((h) => h.id === "repair-drones")!;
+  expect(
+    words.mock.calls
+      .map(([text]) => text)
+      .join(" ")
+      .replace(/\s+/g, " "),
+  ).toContain(detail);
+  expect(button.label).toContain("10,281 cr");
+  button.action!();
+  expect(drones).toHaveBeenCalledExactlyOnceWith("pay", 10281);
+});

@@ -52,7 +52,11 @@ import {
   restingParts,
 } from "./ship-stores";
 import { quantumTankState, runFillQuantumTank } from "./quantum-tank";
-import { buyStationRepair, stationRepairOffer } from "./station-repair";
+import {
+  buyStationRepair,
+  repairProgress,
+  stationRepairOffer,
+} from "./station-repair";
 import { isCrewHere } from "./component-control-ship";
 import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
 /** What each part gets of the power it asks for, when that is not all. */
@@ -427,6 +431,9 @@ export function openShipSystemsService(
               crew,
             })
           : undefined,
+      repairProgress: actor?.shipId
+        ? repairProgress(connection.db, actor.shipId)?.text
+        : undefined,
       repair: actor?.shipId
         ? stationRepairOffer(connection.db, actor.shipId)
         : undefined,
@@ -764,6 +771,7 @@ export function openShipSystemsService(
     connection.db.ownShipTanks,
     connection.db.ownRearmStation,
     connection.db.ownRepairOffer,
+    connection.db.ownShipBuildQueue,
     connection.db.ownCharacterWallet,
     connection.db.visibleShipCovers,
     connection.db.ownInventoryState,

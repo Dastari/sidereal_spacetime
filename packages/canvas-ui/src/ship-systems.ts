@@ -157,6 +157,7 @@ export type ShipSystemsState = {
   fuel?: ShipFuelState;
   /** At the berth of a station, as long as something on the ship is damaged. */
   repair?: StationRepair;
+  repairProgress?: string;
   /** Only on a ship with a jump drive. */
   quantum?: QuantumTankState;
   canInspect: boolean;
@@ -422,7 +423,15 @@ export function createShipSystemsWindow(
 
   function repair(ui: CanvasUI, r: Row, state: ShipSystemsState) {
     const offer = state.repair;
-    if (!offer) return 0;
+    if (!offer)
+      return state.repairProgress
+        ? drawCallout(
+            ui,
+            "repair-progress",
+            { ...r, h: 0 },
+            { tone: "warning", title: state.repairProgress },
+          ) + 16
+        : 0;
     const y = r.y + heading(ui, r, "Repair", `${offer.repairs} damaged`);
     return (
       y +
