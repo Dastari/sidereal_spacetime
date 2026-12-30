@@ -49,6 +49,10 @@ it("tells ore and crates from salvage, and an opened crate from a sealed one", (
   expect(minedFind({ kind: "ore_chunk", revision: 3n })).toEqual({
     find: "ore",
   });
+  expect(minedFind({ kind: "ore_chunk", oreRock: "field:1" })).toEqual({
+    find: "ore",
+    oreRock: "field:1",
+  });
   expect(minedFind({ kind: "loot_crate", revision: 1n })).toEqual({
     find: "crate",
     open: false,

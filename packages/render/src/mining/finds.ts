@@ -44,6 +44,7 @@ export interface Find {
   x: number;
   y: number;
   find: "ore" | "crate";
+  oreRock?: string;
   look: string;
   theme: ShipThemeId;
   open: boolean;
@@ -281,7 +282,7 @@ export function createFinds(
       time: number,
       still: boolean,
       batch: () => FeelBatch,
-      cutAt: (x: number, y: number) => Cut | undefined,
+      cutAt: (x: number, y: number, oreRock?: string) => Cut | undefined,
     ) {
       if (!finds.length && !shown.size && !crates.size && !pieces()) return;
       let other = false;
@@ -302,7 +303,10 @@ export function createFinds(
         }
         if (state) state.find = find;
         else {
-          const from = find.find === "ore" ? cutAt(find.x, find.y) : undefined;
+          const from =
+            find.find === "ore" && !find.taken
+              ? cutAt(find.x, find.y, find.oreRock)
+              : undefined;
           // One that was already open when it came into view does not open again.
           shown.set(
             find.id,
@@ -341,7 +345,8 @@ export function createFinds(
             0.42 * Math.cos(phase * 0.6 + other2 * 5),
             turn,
           );
-          size.setAll((0.9 + 0.35 * seed) * (0.25 + 0.75 * way));
+          // The cut releases a solid lump. Its trip changes position, not size.
+          size.setAll(0.9 + 0.35 * seed);
           Matrix.ComposeToRef(size, turn, place, matrix);
           const share = copies.share(find.id);
           copies.mark(find.id, matrix);
