@@ -210,6 +210,76 @@ it("suppresses walking during scene restore and resumes without keyboard repeat"
   expect(keys.size).toBe(0);
 });
 
+it("keeps only held helm directions through the chart and honours each release", () => {
+  const keys = new Set(["forward", "left", "afterburner"]);
+  const read = (chart: boolean, alt = false) =>
+    flightInput(
+      keys,
+      true,
+      false,
+      false,
+      chart ? "chart" : false,
+      false,
+      chart ? { x: 1, y: 1 } : undefined,
+      alt,
+    );
+  const before = read(false);
+  expect(read(true)).toEqual(before);
+  expect([...keys]).toEqual(["forward", "left"]);
+  expect(read(false)).toEqual(before);
+  expect(read(true, true)).toMatchObject({
+    intent: { throttle: 1, turn: 0 },
+    strafe: -1,
+  });
+  keys.delete("forward");
+  expect(read(true, true)).toMatchObject({
+    intent: { throttle: 0, turn: 0 },
+    strafe: -1,
+  });
+  keys.delete("left");
+  expect(read(true)).toMatchObject({
+    intent: { throttle: 0, turn: 0 },
+    strafe: 0,
+  });
+  expect(read(false)).toEqual(read(true));
+});
+
+it("continues reverse and right turn without a repeat across multiple map toggles", () => {
+  const keys = new Set(["back", "right"]);
+  for (const window of [false, "chart", false, "chart", false] as const)
+    expect(flightInput(keys, true, true, false, window).intent).toMatchObject({
+      throttle: -1,
+      turn: -1,
+    });
+});
+
+it("a chart cannot override a safety stop or carry a walk into the helm", () => {
+  for (const [seated, suspended, loading, brake] of [
+    [false, false, false, false],
+    [true, true, false, false],
+    [true, false, true, false],
+    [true, false, false, true],
+  ] as const) {
+    const keys = new Set(["forward", "right"]);
+    if (brake) keys.add("brake");
+    const { intent } = flightInput(
+      keys,
+      seated,
+      true,
+      suspended,
+      "chart",
+      loading,
+    );
+    expect(intent).toMatchObject({
+      throttle: 0,
+      turn: 0,
+      horizontal: 0,
+      vertical: 0,
+    });
+    expect(keys.size).toBe(0);
+  }
+});
+
 it("matches the helm's route time and stages, uses real closing speed by hand, and stays steady", () => {
   let now = 0;
   const routeOf = createShipRoute(),

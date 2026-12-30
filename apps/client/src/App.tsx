@@ -838,6 +838,7 @@ export default function App({
   const [variant, setVariant] = useState<MissileVariant>("standard");
   const [warhead, setWarhead] = useState<"he" | "emp" | "cluster">("he");
   const [trigger] = useState(helmTrigger);
+  const stopHelmFire = useRef<() => void>(undefined);
   const [autopilot] = useState(createAutopilot);
   const [starsOf] = useState(createStarChart);
   const [starCourse] = useState(createStarCourse);
@@ -8331,6 +8332,10 @@ export default function App({
                   chartHull: (kind) => chartHull(kind, live.current.prefabShip),
                   chartView,
                   chart: (characterId, systemId, invalidate) => {
+                    // Even a chart opened and closed between two input ticks
+                    // cancels a delayed target tap and any charged weapon.
+                    stopHelmFire.current?.();
+                    playerControls.ignoreHeldMove();
                     const conn = connection.current;
                     return conn?.isActive
                       ? openExploration(
@@ -10675,14 +10680,17 @@ export default function App({
         !focused ||
         (seated && !!servicePanelOpen.current) ||
         isEditableTarget(document.activeElement) ||
-        (seated ? gui.current?.blocked() : gui.current?.movementBlocked()) ===
-          true;
+        (seated ? gui.current?.helmWindow() : gui.current?.movementBlocked()) ||
+        false;
       const { blocked, intent, strafe } = flightInput(
         keys,
         seated,
         interior,
         suspended,
-        windowOpen,
+        windowOpen === "chart" &&
+          (!current.helmIdentity || current.driveOffline)
+          ? true
+          : windowOpen,
         loadingRef.current || !gui.current,
         playerControls.move,
         playerControls.strafing,
@@ -10996,6 +11004,7 @@ export default function App({
       helmTap.cancel();
       trigger.cancel();
     };
+    stopHelmFire.current = stop;
     // Lifting one finger must not stop the one that fires.
     const leave = (event: PointerEvent) => {
       if (event.pointerType !== "touch") stop();
@@ -11083,6 +11092,9 @@ export default function App({
       const afoot =
         !seated && interior && !live.current.couch && !live.current.evaPhase;
       if (held) {
+        // A press consumed by the chart (or cleared by a safety stop) must
+        // not start thrust or boost on the first OS repeat after closing.
+        if (seated && repeat) return true;
         if (id === "afterburner" && !repeat)
           burnerAt =
             performance.now() +
@@ -11311,8 +11323,8 @@ export default function App({
         );
     }, 50);
     return () => {
-      helmTap.cancel();
-      trigger.cancel();
+      stopHelmFire.current = undefined;
+      stop();
       // A replacement effect sets a surviving command again before the next frame.
       view.current?.setWalkCommand();
       ticker.dispose();
