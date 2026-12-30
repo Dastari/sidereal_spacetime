@@ -73,16 +73,18 @@ export function haulsOf(
     .map((row): ShopOrder => {
       const mine = row.state !== "open",
         spec = cargoContainerSpec(row.sizeClass),
-        there = row.state === "here";
+        carried = row.state === "carried",
+        there = carried || row.state === "here";
       return {
         id: row.id,
         definition: inventoryDefinition(row.definitionId),
         quantity: row.quantity,
         credits: Number(row.credits),
         state: mine ? "mine" : "open",
-        have: there && row.aboard ? row.quantity : 0,
+        have: there && (carried || row.aboard) ? row.quantity : 0,
         haul: {
           to: row.toName,
+          carried,
           ...{ gate: gate(row.toName) },
           deposit: Number(row.deposit),
           size: spec
@@ -94,14 +96,17 @@ export function haulsOf(
           leftS: Math.max(0, Number(row.endsMicros) / 1e6 - now / 1000),
         }),
         refusal:
-          !mine && full
-            ? "You have two crates on the way"
-            : row.refusal || undefined,
+          mine && Number(row.endsMicros) / 1000 <= now
+            ? "Time expired"
+            : !mine && full
+              ? "You have two crates on the way"
+              : row.refusal || undefined,
       };
     })
     .sort(
       (a, b) =>
         PLACE[a.state] - PLACE[b.state] ||
+        +!!b.haul!.carried - +!!a.haul!.carried ||
         +!!a.haul!.away - +!!b.haul!.away ||
         (a.definition.name < b.definition.name ? -1 : 1) ||
         b.quantity - a.quantity,

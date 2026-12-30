@@ -7756,6 +7756,10 @@ export const deliverStationHaul = db.reducer(
   { haulId: t.string(), operationId: t.string() },
   auth.gameAction(alive(stationHauls.deliverStationHaul)),
 );
+export const handOverStationHaul = db.reducer(
+  { haulId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(stationHauls.handOverStationHaul)),
+);
 /** Additive (#1438): the rare pieces that players sold to the shops in this room. */
 export const visibleSecondHand = db.view(
   { name: "visible_second_hand", public: true },

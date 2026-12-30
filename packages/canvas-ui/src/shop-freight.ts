@@ -82,6 +82,9 @@ export function createFreightWindow(
     const status = view.notice ?? {
       text:
         view.closed ??
+        (mode === "haul" && view.hauls.some((h) => h.haul?.carried)
+          ? "Carrying sealed freight"
+          : undefined) ??
         view.delivery?.explanation ??
         (view.delivery?.blocked && !view.delivery.choices
           ? view.delivery.label

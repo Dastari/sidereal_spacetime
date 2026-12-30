@@ -112,3 +112,34 @@ describe("freight window", () => {
     expect(f.ui.hits.some((h) => h.id.startsWith("freight-load"))).toBe(false);
   });
 });
+
+it.each([
+  [1280, 720],
+  [320, 568],
+])(
+  "shows the handoff, net reward and total refund at %i × %i",
+  (width, height) => {
+    const sample = sampleFreight({ invalidate: vi.fn() }).view().hauls[1]!;
+    const haul = {
+      ...sample,
+      state: "mine" as const,
+      have: sample.quantity,
+      credits: 47,
+      haul: { ...sample.haul!, carried: true, deposit: 434 },
+      leftS: 60,
+    };
+    const f = open({ ship: undefined, hauls: [haul] }, [width, height]);
+    const text: string[] = [];
+    f.ui.ctx.fillText = ((s: string) => void text.push(s)) as never;
+    f.paint();
+    expect(text.join(" ")).toContain("Reward +47 cr");
+    expect(text.join(" ")).toContain("Refundable deposit 434 cr");
+    expect(text.join(" ")).toContain("On delivery 481 cr");
+    expect(text.join(" ")).not.toMatch(/Dock your ship|Not on the cargo grid/);
+    const button = f.find("shop-order-glass");
+    expect(button.label).toBe("Hand over crate");
+    expect(button.rect.x + button.rect.w).toBeLessThanOrEqual(width);
+    f.click(button.id);
+    expect(f.actions.hauls.deliver).toHaveBeenCalledWith("glass", true);
+  },
+);

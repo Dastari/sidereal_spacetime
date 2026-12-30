@@ -1019,3 +1019,44 @@ it("closes the quartermaster to an enemy of the faction, and no other shop", () 
   world("weapons", { ownFactions });
   expect(windows.read().closed).toBeUndefined();
 });
+
+it("uses only the hand action for carried freight and reports the reward separately from the refund", async () => {
+  const row = {
+    id: "glass-1",
+    definitionId: "glass",
+    quantity: 40,
+    credits: 47n,
+    deposit: 434n,
+    state: "carried",
+    aboard: false,
+    toName: "Tumbe",
+    refusal: "",
+    endsMicros: BigInt(NOW + 60000) * 1000n,
+  };
+  const { connection } = world("freight", {
+    visibleStationHauls: [{ ...row, id: "glass-2", state: "here" }, row],
+  });
+  const hand = vi.fn(async () => {}),
+    grid = vi.fn(async () => {});
+  Object.assign(connection.reducers, {
+    handOverStationHaul: hand,
+    deliverStationHaul: grid,
+  });
+  expect(windows.read().hauls).toMatchObject([
+    { id: "glass-1", have: 40, haul: { carried: true } },
+    { id: "glass-2", have: 0 },
+  ]);
+  windows.actions.hauls.deliver("glass-1", true);
+  windows.actions.hauls.deliver("glass-1", true);
+  await settled();
+  expect(hand).toHaveBeenCalledTimes(1);
+  expect(hand).toHaveBeenCalledWith(
+    expect.objectContaining({ haulId: "glass-1" }),
+  );
+  expect(grid).not.toHaveBeenCalled();
+  expect(windows.read().notice.text).toContain(
+    "Reward +47 cr · Deposit returned 434 cr",
+  );
+  row.endsMicros = BigInt(NOW) * 1000n;
+  expect(windows.read().hauls[0].refusal).toBe("Time expired");
+});

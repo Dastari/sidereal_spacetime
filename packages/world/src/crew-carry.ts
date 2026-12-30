@@ -225,7 +225,8 @@ function refreshPack(ctx: Context, id: string) {
       revision: suit.revision + 1n,
     });
 }
-function forget(ctx: Context, characterId: string) {
+/** Only after the load has been placed or consumed in this transaction. */
+export function clearCarriedLoad(ctx: Context, characterId: string) {
   failedDrops.delete(characterId);
   noFloorAt.delete(characterId);
   ctx.db.crewCarry.characterId.delete(characterId);
@@ -553,7 +554,7 @@ function putDown(
     if (row.kind === "crate")
       putStationCrate(ctx, station, row.subjectId, zone, args.quarterTurns);
     else lay(ctx, row.subjectId, { ...at, x: zone.x, y: zone.y });
-    forget(ctx, actor.id);
+    clearCarriedLoad(ctx, actor.id);
     return;
   }
   if (!mayStand(ctx, actor, at.shipId))
@@ -562,7 +563,7 @@ function putDown(
     if (args.containerId) fail("A crate stands on a floor");
     if (!canLeaveCrate(ctx, actor, row.subjectId, at.shipId))
       fail("Keep bound goods on your own ship");
-    forget(ctx, actor.id);
+    clearCarriedLoad(ctx, actor.id);
     standCrate(ctx, row.subjectId, { ...at, ...args });
     // Out of reach: the whole step is taken back, and the load is still in the arms.
     assertPhysicalContainerReachable(
@@ -591,7 +592,7 @@ function putDown(
       if (!Number.isFinite(elevationM)) fail("No free floor there");
       Object.assign(at, { x: args.x, y: args.y, elevationM });
     }
-    forget(ctx, actor.id);
+    clearCarriedLoad(ctx, actor.id);
     lay(ctx, row.subjectId, at);
   }
 }
@@ -1126,7 +1127,7 @@ export function letGo(
     body = ctx.db.evaBody?.characterId.find(characterId);
   if (body) {
     floatFreight(ctx, body, row);
-    forget(ctx, characterId);
+    clearCarriedLoad(ctx, characterId);
     refreshPack(ctx, characterId);
     return true;
   }
@@ -1169,7 +1170,7 @@ export function letGo(
       }
     }
   } else lay(ctx, row.subjectId, at);
-  forget(ctx, characterId);
+  clearCarriedLoad(ctx, characterId);
   return true;
 }
 /** Crates stand on ships whose cargo the carrier may use. On a station its beams and lifts carry
@@ -1242,7 +1243,7 @@ export function stepCarried(ctx: Context) {
       actor = ctx.db.character.id.find(id),
       last = ctx.db.crewCarryStep.characterId.find(id);
     if (!there) {
-      forget(ctx, id);
+      clearCarriedLoad(ctx, id);
       continue;
     }
     const now = counters(ctx, id),
