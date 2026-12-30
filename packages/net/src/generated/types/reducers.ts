@@ -199,7 +199,9 @@ import OperatorSupplyFactoryLineReducer from "../operator_supply_factory_line_re
 import OperatorSupplyRepairBayReducer from "../operator_supply_repair_bay_reducer";
 import OperatorUpgradePrefabShipReducer from "../operator_upgrade_prefab_ship_reducer";
 import OperatorWipePlayerShipsReducer from "../operator_wipe_player_ships_reducer";
+import OrderDerelictSalvageReducer from "../order_derelict_salvage_reducer";
 import OrderDockCraneReducer from "../order_dock_crane_reducer";
+import OrderDroneRepairsReducer from "../order_drone_repairs_reducer";
 import OrderFactoryMachineReducer from "../order_factory_machine_reducer";
 import PickupGroundItemReducer from "../pickup_ground_item_reducer";
 import PlaceCargoContainerReducer from "../place_cargo_container_reducer";
@@ -544,7 +546,9 @@ export type OperatorSupplyFactoryLineParams = __Infer<typeof OperatorSupplyFacto
 export type OperatorSupplyRepairBayParams = __Infer<typeof OperatorSupplyRepairBayReducer>;
 export type OperatorUpgradePrefabShipParams = __Infer<typeof OperatorUpgradePrefabShipReducer>;
 export type OperatorWipePlayerShipsParams = __Infer<typeof OperatorWipePlayerShipsReducer>;
+export type OrderDerelictSalvageParams = __Infer<typeof OrderDerelictSalvageReducer>;
 export type OrderDockCraneParams = __Infer<typeof OrderDockCraneReducer>;
+export type OrderDroneRepairsParams = __Infer<typeof OrderDroneRepairsReducer>;
 export type OrderFactoryMachineParams = __Infer<typeof OrderFactoryMachineReducer>;
 export type PickupGroundItemParams = __Infer<typeof PickupGroundItemReducer>;
 export type PlaceCargoContainerParams = __Infer<typeof PlaceCargoContainerReducer>;

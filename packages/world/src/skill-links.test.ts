@@ -325,6 +325,16 @@ test("a drone foreman says what is fixed first, and lends the drones to a docked
     /** Where the drones are going. */
     goals = (): string[] =>
       state().bay.drones.flatMap((d: any) => (d.target ? [d.target] : []));
+  expect(bay.enabled).toBe(false);
+  expect(
+    p.call((ctx) =>
+      worldModule.setRepairBay(ctx, {
+        deviceId: bay.deviceId,
+        enabled: true,
+        expectedRevision: bay.revision,
+      }),
+    ),
+  ).toBe("");
   hurt(p.shipId, far.id, far.componentId!, 900);
   hurt(p.shipId, near.id, near.componentId!, 300);
   expect(aim(far.id)).toBe("Learn Drone Foreman first");

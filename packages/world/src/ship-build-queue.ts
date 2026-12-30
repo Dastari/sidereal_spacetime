@@ -169,6 +169,7 @@ import {
 } from "./ship-operator";
 import { pourInto, shipStoresOf, type ShipStores } from "./ship-power";
 import { devicesOf } from "./ship-running";
+import { pilot } from "./ship-mount-activation";
 import { enemyNearSalvage } from "./ship-salvage-drone";
 import { berthClaimOf } from "./station-berths";
 import { freightRow, keepFreight, takeFreight } from "./station-freight";
@@ -297,6 +298,8 @@ export function clearQueueWake(db: Db, shipId: string) {
 // ------------------------------------------------------------------ drones & power
 
 interface StoredBayDrone {
+  readonly slot?: number;
+  readonly phase?: string;
   readonly quality?: string;
   readonly itemLevel?: number;
 }
@@ -326,17 +329,35 @@ export function shipBayDrones(
       fleet: [],
       problem: "Dock at a station or install a drone bay to build here",
     };
+  const away = new Set(
+    [...(ctx.db.shipSalvageDrone?.by_ship.filter(shipId) ?? [])].map(
+      (job) => job.mountId.replace(/^mount:/, "") + ":" + job.slot,
+    ),
+  );
   let enabledBays = 0;
   const fleet: DroneSpec[] = [];
   let activeKw = 0;
   for (const row of bays) {
-    if (!row.enabled) continue;
     const dev = ctx.db.shipPowerDevice.id.find(row.deviceId);
-    if (!dev || !dev.definition.includes("/drone-bay.")) continue;
+    if (
+      !dev ||
+      dev.shipId !== shipId ||
+      dev.mountId !== row.mountId ||
+      !dev.definition.includes("/drone-bay.") ||
+      ctx.db.shipDeviceSwitch.deviceId.find(dev.id)?.enabled === false ||
+      ctx.db.shipComponentDamage.id.find(shipId + "|" + dev.mountId)?.state ===
+        "destroyed"
+    )
+      continue;
     enabledBays++;
     const state = JSON.parse(row.stateJson) as DroneBayState;
     const drones = state.bay?.drones ?? [];
-    for (const d of drones) {
+    for (const [index, d] of drones.entries()) {
+      if (
+        away.has(row.mountId.replace(/^mount:/, "") + ":" + (d.slot ?? index))
+      )
+        continue;
+      if (d.phase && d.phase !== "docked") continue;
       const q: DroneQuality =
         d.quality && isDroneQuality(d.quality) && d.quality !== "station"
           ? d.quality
@@ -495,6 +516,7 @@ function sourceContainers(
   shipId: string,
   stationId: string,
   includeParts = false,
+  aboardOnly = false,
 ): { id: string; isShip: boolean; boxed?: boolean }[] {
   const { db } = ctx;
   const seen = new Set<string>();
@@ -506,6 +528,12 @@ function sourceContainers(
     seen.add(id);
     out.push({ id, isShip });
   };
+  // Ship computer orders never borrow from a berth, a neighbouring ship or a pack.
+  if (aboardOnly) {
+    for (const { container } of gridStorageOf(db, shipId))
+      if (!container.characterId) push(container.id, true);
+    return out;
+  }
   // 1. Containers on the cargo grid
   // A new hull has no cargo grid. At home the source is the station,
   // including its owner's docked ships, never the inventory of a visitor.
@@ -619,14 +647,16 @@ export function availableMaterials(
   actorId: string,
   shipId: string,
   stationId: string,
+  aboardOnly = false,
 ): Map<string, number> {
   const counts = new Map<string, number>();
   const add = (id: string, qty: number) => {
     if (qty > 0) counts.set(id, (counts.get(id) ?? 0) + qty);
   };
-  for (const [id, n] of Object.entries(keptWithShip(ctx, shipId))) add(id, n);
+  if (!aboardOnly)
+    for (const [id, n] of Object.entries(keptWithShip(ctx, shipId))) add(id, n);
   // Station storage counts while docked.
-  if (stationId && !isOwnStation(ctx.db, stationId)) {
+  if (!aboardOnly && stationId && !isOwnStation(ctx.db, stationId)) {
     for (const row of ctx.db.stationFreight.by_character.filter(actorId)) {
       if (
         row.stationId === stationId &&
@@ -642,8 +672,10 @@ export function availableMaterials(
     shipId,
     stationId,
     true,
+    aboardOnly,
   )) {
     for (const item of ctx.db.inventoryItem.by_container.filter(id)) {
+      if (aboardOnly && item.characterId) continue;
       if (item.equipmentSlot || (item.grade ?? 1) !== 1) continue;
       if ([...ctx.db.inventoryContainer.by_parent_item.filter(item.id)].length)
         continue;
@@ -762,6 +794,7 @@ export function reserveAvailableMaterials(
   /** Not for what is paid back whole to the owner: that would set free what stays with the ship. */
   useKept = true,
   reserveBoxes = false,
+  aboardOnly = false,
 ): {
   reserved: Bill;
   missing: { definitionId: string; quantity: number }[];
@@ -773,20 +806,21 @@ export function reserveAvailableMaterials(
     shipId,
     stationId,
     reserveBoxes,
+    aboardOnly,
   );
   const touchedShip = new Set<string>();
   const origins = noOrigins();
   const reserved: Bill = {};
   const missing: { definitionId: string; quantity: number }[] = [];
   let touchedPersonal = false;
-  const kept = useKept ? takeKept(ctx, shipId, bill) : {};
+  const kept = useKept && !aboardOnly ? takeKept(ctx, shipId, bill) : {};
 
   for (const [definitionId, needed] of Object.entries(bill)) {
     let took = kept[definitionId] ?? 0;
     let left = needed - took;
     if (needed <= 0) continue;
     // 1. Station storage while docked
-    if (stationId && !isOwnStation(ctx.db, stationId)) {
+    if (!aboardOnly && stationId && !isOwnStation(ctx.db, stationId)) {
       const f = freightRow(ctx, actor.id, stationId, definitionId, COMMON);
       if (f && f.quantity > 0) {
         const take = Math.min(left, f.quantity);
@@ -803,6 +837,7 @@ export function reserveAvailableMaterials(
       const items = [...ctx.db.inventoryItem.by_container.filter(containerId)]
         .filter(
           (i) =>
+            (!aboardOnly || !i.characterId) &&
             i.definitionId === definitionId &&
             (i.grade ?? 1) === 1 &&
             !i.equipmentSlot &&
@@ -1242,8 +1277,11 @@ function queueBlocker(
             reason: HAND_WORK_REASON,
           };
     const bay = shipBayDrones(ctx, shipId);
-    if (bay.problem) {
-      return { status: "paused_no_power", reason: bay.problem };
+    if (bay.problem || bay.count < queue.droneCount) {
+      return {
+        status: "paused_no_power",
+        reason: bay.problem ?? "Waiting for drones to return",
+      };
     }
   }
   return undefined;
@@ -1873,15 +1911,26 @@ function repairWork(
   { design, catalog }: DamagedShip,
   { tier, itemLevel, count, fleet }: Fleet,
   available: ReadonlyMap<string, number>,
+  selected?: ReadonlySet<string>,
 ) {
-  const voxels = [...db.shipVoxelDamage.by_ship.filter(shipId)],
+  const voxels = [...db.shipVoxelDamage.by_ship.filter(shipId)].filter(
+      (row) => !selected || (selected.has(row.id) && row.integrity < 1),
+    ),
     components = [...db.shipComponentDamage.by_ship.filter(shipId)].filter(
       (row) =>
+        (!selected ||
+          (selected.has(row.id) &&
+            row.hp < row.maxHp &&
+            design.mounts.some(
+              (m) =>
+                "mount:" + m.id === row.objectId &&
+                m.component === row.componentId,
+            ))) &&
         // Item-backed sockets take the actual item through socketShipComponent.
-        row.state !== "detached" ||
-        !db.shipMountSlot?.key?.find(
-          mountSlotKey(shipId, row.objectId.slice(6)),
-        ),
+        (row.state !== "detached" ||
+          !db.shipMountSlot?.key?.find(
+            mountSlotKey(shipId, row.objectId.slice(6)),
+          )),
     ),
     drone = buildDroneSpecFor(tier, itemLevel);
   const { steps } = repairQueueSteps(
@@ -1893,7 +1942,7 @@ function repairWork(
     { fleet, availableOf: (id) => available.get(id) ?? 0 },
     REPAIRS,
   );
-  const extra = surfaceSteps(db, shipId, prefabOrigin(design));
+  const extra = selected ? [] : surfaceSteps(db, shipId, prefabOrigin(design));
   const work = extra.length
     ? timeRepairSteps([...steps, ...extra], catalog, drone, count, fleet)
     : steps;
@@ -1917,7 +1966,12 @@ function repairWork(
 }
 
 /** Everything that must hold before drones start to mend a ship, at a berth or in space. */
-function prepareRepair(ctx: Context, actor: Actor, shipId: string) {
+function prepareRepair(
+  ctx: Context,
+  actor: Actor,
+  shipId: string,
+  selected?: ReadonlySet<string>,
+) {
   const { db } = ctx;
   if (db.shipBuildQueue.shipId.find(shipId))
     fail("A drone build or repair queue is already running on this ship");
@@ -1942,11 +1996,25 @@ function prepareRepair(ctx: Context, actor: Actor, shipId: string) {
   const catalog = prefabComponentCatalogFor(rawDoc.prefab.catalog);
 
   const claim = berthClaimOf(db, shipId);
-  const stationId = claim?.phase === "docked" ? claim.stationId : "";
+  const stationId =
+    !selected && claim?.phase === "docked" ? claim.stationId : "";
   const drones = buildDronesForShip(ctx, shipId, !!stationId);
   if (drones.problem) fail(drones.problem);
-  const available = availableMaterials(ctx, actor.id, shipId, stationId);
-  const work = repairWork(ctx, shipId, { design, catalog }, drones, available);
+  const available = availableMaterials(
+    ctx,
+    actor.id,
+    shipId,
+    stationId,
+    !stationId,
+  );
+  const work = repairWork(
+    ctx,
+    shipId,
+    { design, catalog },
+    drones,
+    available,
+    selected,
+  );
   if (!work.steps.length) fail("This ship has no damage to repair");
   return { instance, design, stationId, drones, available, ...work };
 }
@@ -2071,13 +2139,41 @@ export function startShipRepairQueue(
   args: StartShipRepairQueueArgs,
 ) {
   const actor = connectedActor(ctx);
+  return startRepairs(ctx, actor, args);
+}
+
+/** The ship computer assigns the fleet and computes the bill from the selected damage only. */
+export function orderDroneRepairs(
+  ctx: Context,
+  args: StartShipRepairQueueArgs & { damageIds: string[] },
+) {
+  if (
+    !args.damageIds.length ||
+    args.damageIds.length > 1024 ||
+    args.damageIds.some((id) => !id || id.length > 256)
+  )
+    fail("Invalid damage selection");
+  const actor = pilot(ctx, args.shipId, "cargo");
+  return startRepairs(ctx, actor, args, new Set(args.damageIds));
+}
+
+function startRepairs(
+  ctx: Context,
+  actor: Actor,
+  args: StartShipRepairQueueArgs,
+  selected?: ReadonlySet<string>,
+) {
   const { shipId } = args;
-  const request = JSON.stringify([shipId, "repair"]);
+  const request = JSON.stringify([
+    shipId,
+    "repair",
+    ...(selected ? [[...selected].sort()] : []),
+  ]);
   const operationId = `ship-repair-queue:${args.operationId}`;
   const receipt = checkStationReceipt(ctx, actor.id, operationId, request);
   if (receipt.replay) return;
 
-  const plan = prepareRepair(ctx, actor, shipId);
+  const plan = prepareRepair(ctx, actor, shipId, selected);
   const material = reserveAvailableMaterials(
     ctx,
     actor,
@@ -2086,6 +2182,7 @@ export function startShipRepairQueue(
     remainingStepsNeed(plan.steps, 0),
     true,
     isOwnStation(ctx.db, shipId),
+    !plan.stationId,
   );
   queueRepair(ctx, actor, shipId, operationId, { ...plan, ...material });
   writeStationReceipt(ctx, {
@@ -2374,7 +2471,15 @@ export function waitForMaterial(
     return true;
   }
   {
-    const availNow = availableMaterials(ctx, actor.id, shipId, liveStationId);
+    const aboardOnly = !queue.stationId && !!steps[0]?.repair;
+    if (aboardOnly) liveStationId = "";
+    const availNow = availableMaterials(
+      ctx,
+      actor.id,
+      shipId,
+      liveStationId,
+      aboardOnly,
+    );
     const claimedParts = new Map<string, number>();
     let stepsChanged = false;
     const wakeCatalog = catalogOf();
@@ -2486,6 +2591,7 @@ export function waitForMaterial(
       shortfall,
       true,
       isOwnStation(ctx.db, shipId) || isOwnStation(ctx.db, liveStationId),
+      aboardOnly,
     );
     addBill(reserved, topUp.reserved);
     addOrigins(origins, topUp.origins);
@@ -2547,6 +2653,17 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     return;
   }
   const isRepairQueue = steps.every((s) => !!s.repair);
+  if (isRepairQueue && !queue.stationId) {
+    const access = db.gameShipAccess.shipId.find(shipId);
+    if (
+      !db.ship.id.find(shipId)?.owner.isEqual(actor.owner) ||
+      access?.characterId !== actor.id ||
+      access.lifecycle !== "active"
+    ) {
+      pauseQueue(ctx, queue, "paused_occupied", "Repair access lost", now);
+      return;
+    }
+  }
 
   // 1. Check undock, combat, occupied, or power blockers before advancing.
   const blocker = queueBlocker(ctx, queue, actor, now, isRepairQueue);

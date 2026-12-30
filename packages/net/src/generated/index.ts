@@ -227,7 +227,9 @@ import OperatorSupplyFactoryLineReducer from "./operator_supply_factory_line_red
 import OperatorSupplyRepairBayReducer from "./operator_supply_repair_bay_reducer";
 import OperatorUpgradePrefabShipReducer from "./operator_upgrade_prefab_ship_reducer";
 import OperatorWipePlayerShipsReducer from "./operator_wipe_player_ships_reducer";
+import OrderDerelictSalvageReducer from "./order_derelict_salvage_reducer";
 import OrderDockCraneReducer from "./order_dock_crane_reducer";
+import OrderDroneRepairsReducer from "./order_drone_repairs_reducer";
 import OrderFactoryMachineReducer from "./order_factory_machine_reducer";
 import PickupGroundItemReducer from "./pickup_ground_item_reducer";
 import PlaceCargoContainerReducer from "./place_cargo_container_reducer";
@@ -2894,7 +2896,9 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_supply_repair_bay", OperatorSupplyRepairBayReducer),
   __reducerSchema("operator_upgrade_prefab_ship", OperatorUpgradePrefabShipReducer),
   __reducerSchema("operator_wipe_player_ships", OperatorWipePlayerShipsReducer),
+  __reducerSchema("order_derelict_salvage", OrderDerelictSalvageReducer),
   __reducerSchema("order_dock_crane", OrderDockCraneReducer),
+  __reducerSchema("order_drone_repairs", OrderDroneRepairsReducer),
   __reducerSchema("order_factory_machine", OrderFactoryMachineReducer),
   __reducerSchema("pickup_ground_item", PickupGroundItemReducer),
   __reducerSchema("place_cargo_container", PlaceCargoContainerReducer),

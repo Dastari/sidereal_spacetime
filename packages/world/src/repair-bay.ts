@@ -104,6 +104,8 @@ type Read = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Binding = NonNullable<ReturnType<typeof prefabBindingOf>>;
 type Point = [number, number];
 type State = {
+  /** Legacy enabled rows allowed manufacturing by default, never evidence of consent. */
+  automatic?: boolean;
   stock: Bill;
   bench: Workcell;
   bay?: RepairBay;
@@ -295,6 +297,8 @@ export function supplyRepairBay(
   args: { deviceId: string; operationId: string },
 ) {
   requireShipOperator(ctx);
+  if (ctx.env?.SIDEREAL_TEST_REPAIR_STOCK !== "1")
+    throw new SenderError("Test stock is disabled on this database");
   const { deviceId, operationId } = args,
     { db } = ctx;
   const kind = "supply-repair-bay",
@@ -393,7 +397,14 @@ export function setRepairBay(
   args: { deviceId: string; enabled: boolean; expectedRevision: bigint },
 ) {
   const { row, save } = ownBay(ctx, args.deviceId, args.expectedRevision);
-  if ((row?.enabled ?? true) !== args.enabled) save({ enabled: args.enabled });
+  if (
+    !row ||
+    row.enabled !== args.enabled ||
+    unpack(row).automatic !== args.enabled
+  )
+    save({ enabled: args.enabled }, (state) => {
+      state.automatic = args.enabled;
+    });
 }
 
 /** Rush Job (#471): the pace of every batch that starts from now on. */
@@ -847,7 +858,7 @@ export function ownRepairBays(ctx: Read) {
       deviceId: device.id,
       shipId: device.shipId,
       mountId: device.mountId,
-      enabled: row?.enabled ?? true,
+      enabled: !!row?.enabled && !!state.automatic,
       revision: row?.revision ?? 0n,
       componentId: componentIdOf(device.definition),
       manufacturing: bench.job?.product ?? "",
@@ -1166,11 +1177,19 @@ export function prepareRepairBays(
     ]));
     bay.origin = [...mount.position];
     const { bench, stock } = state;
-    if (
+    const away = new Set(
+      [...(ctx.db.shipSalvageDrone?.by_ship.filter(shipId) ?? [])]
+        .filter(
+          (job) => "mount:" + job.mountId === d.id || job.mountId === d.id,
+        )
+        .map((job) => job.slot),
+    );
+    const available = bay.drones.filter((drone) => !away.has(drone.slot));
+    const automatic =
       row.enabled &&
-      !bench.job &&
-      !(stock["patch-kit"] && bay.drones.length)
-    ) {
+      state.automatic === true &&
+      !ctx.db.shipBuildQueue?.shipId.find(shipId);
+    if (automatic && !bench.job && !(stock["patch-kit"] && bay.drones.length)) {
       // Goods come from the cargo grid only while something waits for repair (#1241).
       if (!dispatchTick) steady = false;
       const wanted =
@@ -1214,9 +1233,9 @@ export function prepareRepairBays(
     const crafting = row.enabled && (bench.job || build);
     const airborne = bay.drones.some((drone) => drone.phase !== "docked");
     const canDispatch =
-      row.enabled &&
+      automatic &&
       stock["patch-kit"] > 0 &&
-      bay.drones.some((drone) => drone.phase === "docked");
+      available.some((drone) => drone.phase === "docked");
     const scan = canDispatch && dispatchTick;
     if (canDispatch && !dispatchTick) steady = false;
     if (!airborne && !crafting && !scan) continue;
@@ -1234,12 +1253,12 @@ export function prepareRepairBays(
         if (state.focus && !first) delete state.focus;
         const previous = bay.drones.map((drone) => drone.target);
         stepRepairBay(
-          bay,
+          { ...bay, drones: available },
           ship,
           stock,
           50,
           bay.activeKw,
-          row.enabled,
+          automatic,
           claimed,
           scan,
           (key, cell) => {

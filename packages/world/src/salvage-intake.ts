@@ -2,6 +2,8 @@
  * touches the deck or reaches a local crate. Only a change of phase writes a new trajectory. */
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
+import { giantById } from "./giant-asteroids";
+import { salvageWalls } from "./giant-salvage-route";
 import { numberSetting, useIntake } from "./salvage-doorway";
 import {
   hullSurfaceAt,
@@ -318,7 +320,9 @@ function obstacles(
     []) {
     if (Math.hypot(rock.x - pose.x, rock.y - pose.y) > reach + rock.radius)
       continue;
-    add(rockModel(rock.radius), {
+    const inside = Math.hypot(rock.x - pose.x, rock.y - pose.y) < rock.radius;
+    const giant = inside && giantById(ctx.db, "giant:" + rock.id);
+    add(giant ? salvageWalls(giant) : rockModel(rock.radius), {
       x: rock.x,
       y: rock.y,
       heading: 0,

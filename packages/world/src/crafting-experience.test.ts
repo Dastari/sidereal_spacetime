@@ -1,3 +1,4 @@
+import { withTestModuleEnv } from "./module-test-harness";
 import { expect, test } from "vitest";
 import { EXPERIENCE } from "@sidereal/content/progression";
 import { BASTION_REPAIR_FIT } from "@sidereal/content/prefabs";
@@ -52,10 +53,12 @@ test(
       )!;
 
     harness.withReducerTx(world.operatorAuth, (ctx) =>
-      worldModule.operatorSupplyRepairBay(ctx, {
-        deviceId,
-        operationId: "crafting-supply",
-      }),
+      withTestModuleEnv({ SIDEREAL_TEST_REPAIR_STOCK: "1" }, () =>
+        worldModule.operatorSupplyRepairBay(ctx, {
+          deviceId,
+          operationId: "crafting-supply",
+        }),
+      ),
     );
     enable(false);
     const [[localX, localY]] = planRectToShip(

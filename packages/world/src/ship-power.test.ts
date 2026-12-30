@@ -1720,7 +1720,11 @@ test("installed bay escrows parts, pauses on isolation, launches once and repair
   const device = f.device("rad-a");
   expect(device.definition).toContain("drone-bay.md");
   const args = { deviceId: device.id, operationId: "test-drone-1" };
-  const op = { ...ctx, sender: Identity.fromString(SHIP_OPERATOR) };
+  const op = {
+    ...ctx,
+    env: { SIDEREAL_TEST_REPAIR_STOCK: "1" },
+    sender: Identity.fromString(SHIP_OPERATOR),
+  };
   expect(() => supplyRepairBay(ctx, args)).toThrow(/operator/);
   supplyRepairBay(op, args);
   supplyRepairBay(op, args);

@@ -7,6 +7,7 @@ import {
   unavailable,
   intakePosition,
 } from "./salvage-intake";
+import { recheckFreight } from "./derelict-salvage";
 import { noteShipMining } from "./mining";
 import { mayAboard } from "./ship-crew-access";
 /**
@@ -146,16 +147,29 @@ export function collectSalvageByDrone(
 ) {
   const actor = pilot(ctx, shipId, "cargo"),
     now = ctx.timestamp.microsSinceUnixEpoch,
-    drones = ctx.db.shipSalvageDrone,
-    binding = shipPrefabBinding(ctx.db, shipId),
-    pose = shipMotionOf(ctx.db, shipId),
     pile = ctx.db.salvageContainer.id.find(salvageId);
   if (!canAccessShipCargo(ctx, shipId, actor, now))
     fail("You may not use the hold of this ship");
+  if (!pile) return fail("It is no longer there");
+  assignSalvageDrone(ctx, shipId, actor, pile);
+}
+
+export function assignSalvageDrone(
+  ctx: Context,
+  shipId: string,
+  actor: ReturnType<typeof pilot>,
+  pile: NonNullable<
+    ReturnType<Context["db"]["salvageContainer"]["id"]["find"]>
+  >,
+) {
+  const now = ctx.timestamp.microsSinceUnixEpoch,
+    salvageId = pile.id,
+    drones = ctx.db.shipSalvageDrone,
+    binding = shipPrefabBinding(ctx.db, shipId),
+    pose = shipMotionOf(ctx.db, shipId);
   if (
     !binding ||
     !pose ||
-    !pile ||
     pile.shipId ||
     pile.expiresMicros <= now ||
     pile.systemId !== pose.systemId
@@ -293,11 +307,39 @@ export function stepShipSalvageDrones(ctx: Context) {
       },
       binding = shipPrefabBinding(ctx.db, shipId),
       pose = shipMotionOf(ctx.db, shipId),
-      pile = ctx.db.salvageContainer.id.find(salvageId),
+      original = ctx.db.salvageContainer.id.find(salvageId),
       bay =
         binding &&
         salvageDroneBays(binding.doc).find((b) => b.mountId === mountId);
     const operator = ctx.db.character.id.find(job.characterId);
+    const attached = original?.kind === "hatch_freight";
+    const pile = attached
+      ? recheckFreight(ctx, shipId, operator ?? undefined, original)
+      : original;
+    if (
+      attached &&
+      (!pile ||
+        !pose ||
+        !operator ||
+        holdRefusal(ctx, pile, shipId) ||
+        enemyNearSalvage(ctx, shipId, operator.id, pose, pile, now) ||
+        hullBetween(
+          ctx,
+          pose.systemId,
+          { x: job.fromX, y: job.fromY },
+          pile,
+          shipId,
+        ))
+    ) {
+      noteShipMining(
+        ctx,
+        shipId,
+        "Derelict salvage cancelled — target or hold unavailable",
+        now,
+      );
+      end(true);
+      continue;
+    }
     if (
       !operator?.connected ||
       operator.shipId !== shipId ||
@@ -381,7 +423,18 @@ export function stepShipSalvageDrones(ctx: Context) {
     );
     left -= moved;
 
-    const rest = ctx.db.salvageContainer.id.find(salvageId);
+    const remaining = ctx.db.salvageContainer.id.find(salvageId);
+    const rest =
+      attached && remaining
+        ? recheckFreight(ctx, shipId, operator, remaining)
+        : remaining;
+    if (attached)
+      noteShipMining(
+        ctx,
+        shipId,
+        moved ? "Derelict freight delivered" : "No room for derelict freight",
+        now,
+      );
     if (
       !rest ||
       moved === 0 ||
