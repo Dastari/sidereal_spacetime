@@ -1,4 +1,4 @@
-import { uiTheme } from "@sidereal/ui/theme";
+import { uiTheme, withSkin, wornSkin } from "@sidereal/ui/theme";
 import { drawGlassFocusRing } from "./glass-focus";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import {
@@ -197,6 +197,13 @@ export interface DrawItemActionsOptions {
 
 /** Compact menu for inventory, windows, and scene targets. Hosts reproject available intents on each paint. */
 export function drawItemActions(ui: CanvasUI, options: DrawItemActionsOptions) {
+  // A world target has no parent window. Keep the active skin for nested menus.
+  return withSkin(wornSkin() ?? ui.looks?.own, () =>
+    paintItemActions(ui, options),
+  );
+}
+
+function paintItemActions(ui: CanvasUI, options: DrawItemActionsOptions) {
   const { entries, pending, close } = options;
   const dismiss = () => {
     ui.releaseActionMenu?.();

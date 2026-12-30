@@ -1,4 +1,5 @@
 import { wornSkin } from "@sidereal/ui/theme";
+import { drawItemActions } from "./item-actions";
 import { createServiceWindow } from "./service-window";
 import { afterEach, expect, it, vi } from "vitest";
 import {
@@ -487,5 +488,29 @@ it("leaves long warnings readable without putting scrolling in the action order"
   key("Tab");
   key("Enter");
   expect(accept).toHaveBeenCalledOnce();
+  ui.dispose();
+});
+
+it("dresses scene menus like personal windows and respects a themed parent", () => {
+  const { ui } = fixture();
+  const own = { colors: { primary: "#13bdff" } };
+  const place = { colors: { primary: "#fb8d34" } };
+  const painted: unknown[] = [];
+  vi.spyOn(ui, "panel").mockImplementation(() => {
+    painted.push(wornSkin());
+  });
+  const show = () =>
+    drawItemActions(ui, {
+      anchor: { x: 16, y: 28, w: 0, h: 0 },
+      entries: [{ id: "open", label: "Open", action: () => {} }],
+      close() {},
+    });
+  ui.looks = { own, place };
+  show();
+  expect(wornSkin()).toBeUndefined();
+  ui.dress("place", show);
+  ui.looks = undefined;
+  show();
+  expect(painted).toEqual([own, place, undefined]);
   ui.dispose();
 });
