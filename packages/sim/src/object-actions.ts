@@ -22,6 +22,7 @@ export type ActionVerb =
   /** The button or the crank of a station's door. */
   | "door"
   | "lift"
+  | "talk"
   /** Consoles, maps, boards and shop counters: they open a window. */
   | "screen"
   /** Racks, lockers and stands of a station. */
@@ -121,6 +122,7 @@ export const ACTION_RULES: ActionRules = {
     "door",
     "lift",
     "screen",
+    "talk",
     "rack",
   ]),
   lying: new Set(["stand", "switch", "button", "door"]),
@@ -139,6 +141,8 @@ export function poseReachM(
   rules: ActionRules = ACTION_RULES,
 ): number | undefined {
   if (!sits(pose)) return reachM;
+  if (pose === "seated" && verb === "talk" && rules.seated.has(verb))
+    return reachM;
   // Not with an arm: the ship's own beam does it.
   if (pose === "helm" && verb === "salvage") return reachM;
   return rules[pose].has(verb) ? Math.min(reachM, rules.armM) : undefined;

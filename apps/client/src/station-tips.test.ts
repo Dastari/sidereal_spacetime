@@ -93,6 +93,106 @@ test("a hit on a drone names the drone", () => {
   expect(droneName(drones, "gone")).toBe("Drone");
 });
 
+test("Market Row: aiming at the clerk or walking up from behind offers Talk, without desk services", () => {
+  const station = stationStructure("keystone", 3)!;
+  const npc = npcPlaces(station).get("keystone.freight")!;
+  const pointer = stationThingId("staff", "freight");
+  function read(y: number, evacuated = false) {
+    const at = { x: npc.x, y };
+    const tips = stationTips(station, {
+      spot: {
+        station: { stationId: "s", planId: "keystone", planRevision: 3 },
+        deck: npc.deck,
+        ...at,
+      },
+      people: [],
+      lines: [],
+      evacuated,
+      sentTo: new Set([npc.id]),
+      shops: {
+        counter: (shop) => ({ panel: shop.id, label: "Open", trade: "Trade" }),
+        ware: () => undefined,
+      },
+    });
+    return {
+      ...tips,
+      at,
+      actor: { pose: "standing" as const },
+      facing: Math.PI,
+    };
+  }
+  const behind = read(npc.y + 1);
+  for (const input of [
+    behind,
+    { ...behind, mode: "pointer" as const, pointer },
+    { ...behind, selected: pointer },
+  ]) {
+    const tip = readObjectTip(input)!;
+    expect(tip.rows).toMatchObject([{ id: "talk", key: "E", allowed: true }]);
+    expect(tip.commands.get("talk")).toEqual({
+      kind: "panel",
+      panel: "talk:keystone.freight",
+    });
+  }
+  expect(behind.object(pointer)?.offers[0]?.distanceM).toBeCloseTo(1);
+  expect(read(npc.y + 1, true).object(pointer)).toBeUndefined();
+  const front = read(npc.y - 3);
+  expect(
+    readObjectTip({
+      ...front,
+      actor: { pose: "seated" },
+      pointer,
+    })?.commands.has("talk"),
+  ).toBe(true);
+  expect(
+    readObjectTip({
+      ...front,
+      actor: { pose: "lying" },
+      pointer,
+    })?.commands.has("talk"),
+  ).toBe(false);
+  expect(
+    readObjectTip({ ...read(npc.y - 3.9), pointer })?.commands.has("talk"),
+  ).toBe(false);
+});
+test("a visiting captain's prompt follows the latest port position and deck", () => {
+  const station = stationStructure("tumbe", 3)!;
+  const captain = {
+    stationId: "s",
+    npcId: "captain.redwing",
+    room: "hall",
+    deck: 2,
+    x: 19.9,
+    y: 10.9,
+  };
+  const at = { x: 19.9, y: 11.55 };
+  const pointer = stationThingId("staff", captain.npcId);
+  function talk(changes: Partial<typeof captain>) {
+    const tips = stationTips(station, {
+      spot: {
+        station: { stationId: "s", planId: "tumbe", planRevision: 3 },
+        deck: 2,
+        ...at,
+      },
+      people: [],
+      lines: [],
+      captains: [{ ...captain, ...changes }],
+    });
+    return readObjectTip({
+      ...tips,
+      at,
+      actor: { pose: "standing" },
+      facing: 0,
+      selected: pointer,
+      mode: "pointer",
+    })?.commands.get("talk");
+  }
+  expect(talk({})).toEqual({ kind: "panel", panel: "talk:captain.redwing" });
+  expect(talk({ x: 25 })).toBeUndefined();
+  expect(talk({ deck: 1 })).toBeUndefined();
+  expect(talk({ stationId: "another" })).toBeUndefined();
+});
+
 test("open trade leaves E for the messenger at both port counters", () => {
   const plan = NELCYNDA_PLAN,
     station = stationStructure(plan.id, plan.revision)!;

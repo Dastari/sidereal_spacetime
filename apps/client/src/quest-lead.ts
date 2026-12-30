@@ -3,7 +3,6 @@
  * thing or a person on the deck while they walk. Only for the eye; the server judges the step.
  */
 import { nameText } from "@sidereal/canvas-ui/kit";
-import { DESK_REACH_M } from "@sidereal/content/station-shop-layout";
 import type { ChartedField } from "@sidereal/sim/asteroid-fields";
 import { canStartTalk, npcPlaces } from "@sidereal/sim/npc-places";
 import { hostedStation, wingToStation } from "@sidereal/sim/station-structure";
@@ -142,7 +141,12 @@ export function questLead(input: LeadInput): QuestLead {
       goal = point
         ? station.roomAt(point.deck, point.x, point.y)?.id
         : place?.room,
-      next = goal && goal !== here ? stationNextStep(spot, goal) : undefined;
+      next =
+        goal &&
+        goal !== here &&
+        !(person && canStartTalk(person, { ...spot, room: here }))
+          ? stationNextStep(spot, goal)
+          : undefined;
     if (next) {
       const { direction, ...step } = next;
       const room = station.plan.rooms.find((r) => r.id === goal);
@@ -161,27 +165,6 @@ export function questLead(input: LeadInput): QuestLead {
     }
     if (point) {
       const { x, y, deck } = point;
-      // The pilot can walk right up to the keeper from behind a counter.
-      // Point at the customer side until talking from here is possible.
-      if (
-        person?.shopId &&
-        deck === spot.deck &&
-        person.rooms.includes(here ?? "") &&
-        Math.hypot(x - spot.x, y - spot.y) <= DESK_REACH_M &&
-        !canStartTalk(person, { ...spot, room: here })
-      ) {
-        const desk = person.desks[0];
-        if (desk)
-          return {
-            deck: {
-              x: desk[0],
-              y: desk[1],
-              deck,
-              label: "To the counter",
-              waypoint: true,
-            },
-          };
-      }
       return {
         deck: {
           x,

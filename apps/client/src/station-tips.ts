@@ -34,9 +34,14 @@ import {
   stationThingText,
 } from "@sidereal/content/station-things";
 import { stationServicesOf } from "@sidereal/content/station-services";
+import { canReachOnDeck } from "@sidereal/sim/construction-collision";
 import { PART_SWITCH_REACH_M } from "@sidereal/sim/component-control";
 import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
-import { npcPlaces } from "@sidereal/sim/npc-places";
+import {
+  canStartTalk,
+  npcPlaces,
+  TALK_START_M,
+} from "@sidereal/sim/npc-places";
 import {
   READ_REACH_M,
   readablePlaces,
@@ -205,7 +210,7 @@ const ON_A_DESK: ReadonlySet<string> = new Set([
 ]);
 /** Goods of one shelf in the list: the nearest ones. */
 const MOST_WARES = 5;
-/** Nothing is used from farther away than this, but the shuttle (m). */
+/** Default search distance for nearby furniture (m). */
 const NEAR_M = 2.8;
 
 const colourOf = (id: string | undefined) => {
@@ -220,6 +225,7 @@ interface Things {
   byId: Map<string, Thing>;
   byDeck: Map<number, Thing[]>;
   byGlass: Map<string, Thing>;
+  counters: Map<string, Thing>;
 }
 const indexes = new WeakMap<CompiledStation, Things>(),
   begun = new WeakMap<CompiledStation, Generator<void, Things>>();
@@ -246,7 +252,8 @@ function* thingSteps(station: CompiledStation): Generator<void, Things> {
   const { plan } = station,
     byId = new Map<string, Thing>(),
     byDeck = new Map<number, Thing[]>(),
-    byGlass = new Map<string, Thing>();
+    byGlass = new Map<string, Thing>(),
+    counters = new Map<string, Thing>();
   const wingOf = (id: string) => plan.wings.find((w) => w.id === id)!;
   /** The thing with this id; made when it is asked for the first time. */
   const thing = (
@@ -499,6 +506,7 @@ function* thingSteps(station: CompiledStation): Generator<void, Things> {
           [x, y] = wingToStation(wing, desk.at);
         if (!made) continue;
         made.shop!.desks.push({ x, y });
+        if (!counters.has(shop.id)) counters.set(shop.id, made);
         // The shop has one name everywhere. The person there is who one talks with (#915, #2528).
         const npc = shopNpc(shop, plan);
         if (npc) made.note = `${npc.name}, ${npc.role.toLowerCase()}`;
@@ -527,16 +535,10 @@ function* thingSteps(station: CompiledStation): Generator<void, Things> {
         b[4] = Math.max(b[4]!, y + 0.2);
       }
     }
-  const things = { byId, byDeck, byGlass };
+  const things = { byId, byDeck, byGlass, counters };
   indexes.set(station, things);
   return things;
 }
-
-/** The staff of a shop, who is asked instead of the counter. */
-const counterOf = (station: CompiledStation, shopId: string) =>
-  [...thingsOf(station).byId.values()].find(
-    ({ shop }) => shop?.shop.id === shopId && shop.desks.length,
-  );
 
 export function stationTips(
   station: CompiledStation,
@@ -572,7 +574,7 @@ export function stationTips(
       near: curtain ? [curtain] : [],
       object: (id) => (curtain?.id === id ? curtain : undefined),
     };
-  const { byId, byDeck, byGlass } = things,
+  const { byId, byDeck, byGlass, counters } = things,
     away = (p: { x: number; y: number }) =>
       Math.hypot(p.x - spot.x, p.y - spot.y);
   const occupied = (seat: StationSeat) =>
@@ -644,34 +646,42 @@ export function stationTips(
         : input.work?.has(npc.id)
           ? { priority: 1 }
           : {};
-  function shopOffers({ shop: at }: Thing): TipOffer[] {
+  const listener = { ...spot, room };
+  const places = npcPlaces(station);
+  function shopOffers({ shop: at }: Thing, staff = false): TipOffer[] {
     if (!at || !shops) return [];
     const outside = !at.rooms.includes(room ?? ""),
       offers: TipOffer[] = [];
     if (at.desks.length) {
-      const npc = shopNpc(at.shop, station.plan),
+      const npc = !input.evacuated && shopNpc(at.shop, station.plan),
+        keeper = npc && places.get(npc.id),
         counter = shops.counter(at.shop),
-        { panel, label, object, detail, spoken, refusal } = npc
-          ? talkWith(npc, counter)
-          : counter;
+        distance = Math.min(...at.desks.map(away)),
+        // At the far end of a long desk one can still use the shop.
+        withinVoice = keeper && canStartTalk(keeper, listener),
+        talk = keeper && (staff || withinVoice),
+        { panel, label, object, detail, spoken, refusal } =
+          talk && npc ? talkWith(npc, counter) : counter;
       const desk: TipOffer = {
-        id: npc ? "talk" : "shop",
-        verb: "screen",
+        id: talk ? "talk" : "shop",
+        verb: talk ? "talk" : "screen",
         label,
         ...(object !== undefined && { object }),
         ...(detail !== undefined && { detail }),
         ...(spoken !== undefined && { spoken }),
-        distanceM: Math.min(...at.desks.map(away)),
-        reachM: DESK_REACH_M,
-        blocked: outside,
+        distanceM: talk ? away(keeper) : distance,
+        reachM: talk ? TALK_START_M : DESK_REACH_M,
+        blocked: talk ? !withinVoice : outside,
         refusal,
         run: { kind: "panel", panel },
       };
       offers.push(desk);
-      if (counter.trade && !outside && desk.distanceM <= desk.reachM)
+      if (counter.trade && !outside && distance <= DESK_REACH_M)
         offers.push({
-          ...desk,
           id: "contraband",
+          verb: "screen",
+          distanceM: distance,
+          reachM: DESK_REACH_M,
           label: counter.trade,
           object: undefined,
           detail: undefined,
@@ -1103,9 +1113,9 @@ export function stationTips(
       offers: call ? [{ ...call, object: name }] : [],
     };
   }
-  /** Guards and dock staff: one talks with them where they stand. */
+  /** Pick the body independently of the furniture, including from behind the desk. */
   const persons = [
-    ...npcPlaces(station).values(),
+    ...places.values(),
     ...(input.captains ?? [])
       .filter((c) => c.stationId === stationId)
       .map((c) => ({
@@ -1115,20 +1125,18 @@ export function stationTips(
         rooms: [c.room],
         shopId: undefined,
       })),
-  ].filter((npc) => !npc.shopId && npc.deck === spot.deck && !input.evacuated);
+  ].filter((npc) => npc.deck === spot.deck && !input.evacuated);
   /** Whoever walks up to somebody wants the person, not the computer, the screen
    * or the note on the desk. Those still answer when they are pointed at. */
   function afterPeople(things: TipObject[]): TipObject[] {
-    const talks =
-      persons.some(
-        (npc) => npc.rooms.includes(room ?? "") && away(npc) <= DESK_REACH_M,
-      ) ||
-      (byDeck.get(spot.deck) ?? []).some(
-        ({ shop: at }) =>
-          at?.rooms.includes(room ?? "") &&
-          !!shopNpc(at.shop, station.plan) &&
-          at.desks.some((desk) => away(desk) <= DESK_REACH_M),
-      );
+    const talks = things.some((thing) =>
+      thing.offers.some(
+        (offer) =>
+          offer.verb === "talk" &&
+          !offer.blocked &&
+          offer.distanceM <= TALK_START_M,
+      ),
+    );
     if (!talks) return things;
     // The lock of a door and a board on the wall are not on a desk.
     const walls = new Set(
@@ -1144,10 +1152,24 @@ export function stationTips(
         : thing,
     );
   }
+  // Visiting captains stand on open floor. As on the server, a solid
+  // obstacle between them and the player stops the conversation.
+  function captainInReach(at: { x: number; y: number }) {
+    const { frame } = rackSight;
+    if (!frame) return false;
+    const location = { shipId: stationId, deckId: frame.deckId };
+    return canReachOnDeck(
+      frame,
+      { ...location, position: [spot.x, spot.y] },
+      { ...location, position: [at.x, at.y] },
+      TALK_START_M,
+    );
+  }
   function personThing(id: string): TipObject | undefined {
-    const at = persons.find((npc) => npc.pieceId === id),
+    const at = persons.find((npc) => (npc.shopId ?? npc.pieceId) === id),
       npc = at && npcProfile(at.id);
     if (!npc) return undefined;
+    const counter = shops && at.shopId && counters.get(at.shopId);
     const { panel, label, object, spoken } = talkOffer(npc);
     return {
       id: stationThingId("staff", id),
@@ -1155,19 +1177,24 @@ export function stationTips(
       note: npc.role,
       ...hasWork(at),
       box: [at.x - 0.3, at.y - 0.3, 0, at.x + 0.3, at.y + 0.3, 1.7],
-      offers: [
-        {
-          id: "talk",
-          verb: "screen",
-          label,
-          object,
-          spoken,
-          distanceM: away(at),
-          reachM: DESK_REACH_M,
-          blocked: !at.rooms.includes(room ?? ""),
-          run: { kind: "panel", panel },
-        },
-      ],
+      offers: counter
+        ? shopOffers(counter, true)
+        : [
+            {
+              id: "talk",
+              verb: "talk",
+              label,
+              object,
+              spoken,
+              distanceM: away(at),
+              reachM: TALK_START_M,
+              blocked:
+                "blocksTalk" in at
+                  ? !canStartTalk(at, listener)
+                  : at.room !== room || !captainInReach(at),
+              run: { kind: "panel", panel },
+            },
+          ],
     };
   }
   let machines: TipObject[] | undefined;
@@ -1197,7 +1224,7 @@ export function stationTips(
   const pageThing = (place: PageScreenPlace) =>
     pageScreenTip(place, glassUse(place));
   function glassUse(place: PageScreenPlace) {
-    const counter = counterOf(station, place.about)?.shop,
+    const counter = counters.get(place.about)?.shop,
       board = place.mount !== "desk" || place.page === "switches";
     return {
       distanceM:
@@ -1276,9 +1303,9 @@ export function stationTips(
               away({ x: place.at[0], y: place.at[1] }) <= NEAR_M + 1,
           )
           .map(glassThing),
-        ...persons.flatMap(({ pieceId }) => {
-          const person = personThing(pieceId);
-          return person && here(person.box) <= NEAR_M ? [person] : [];
+        ...persons.flatMap((at) => {
+          if (away(at) > TALK_START_M) return [];
+          return personThing(at.shopId ?? at.pieceId) ?? [];
         }),
       ]);
     },
@@ -1305,10 +1332,8 @@ export function stationTips(
           );
         case "store":
           return storeThings().find((store) => store.id === id);
-        case "staff": {
-          const counter = counterOf(station, about.id);
-          return counter ? { ...read(counter), id } : personThing(about.id);
-        }
+        case "staff":
+          return personThing(about.id);
         default:
           return undefined;
       }

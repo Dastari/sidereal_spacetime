@@ -6,6 +6,7 @@ import {
   canStartTalk,
   npcPlaces,
   TALK_LEAVE_M,
+  TALK_START_M,
 } from "./npc-places";
 import { stationStructure } from "./station-structure";
 
@@ -35,30 +36,46 @@ test("guards and dock staff are talked with where they stand, visitors not at al
   expect(canStartTalk(guard, before(guard.id, 5))).toBe(false);
   expect(places.has("keystone.visitor-atrium")).toBe(false);
 });
-test("a talk begins where the goods are sold and may go on a step further away", () => {
-  for (const { id } of npcsOf("keystone")) {
-    const npc = places.get(id);
-    if (!npc) continue;
-    for (const [x, y] of npc.desks) {
-      const room = station.roomAt(npc.deck, x, y)?.id;
-      expect(canStartTalk(npc, { deck: npc.deck, x, y, room }), id).toBe(true);
-    }
-    expect(canGoOnTalking(npc, { ...before(id, 1), deck: npc.deck + 1 })).toBe(
-      false,
-    );
-    expect(canStartTalk(npc, { ...before(id, 1), room: "elsewhere" })).toBe(
-      false,
-    );
+test("voice range is centred on the person and stops at walls, room limits and deck changes", () => {
+  const npc = places.get("keystone.freight")!;
+  const behind = before(npc.id, -1);
+  expect(behind.room).toBe("exchange");
+  expect(canStartTalk(npc, behind)).toBe(true);
+  const deck = station.decks.get(npc.deck)!;
+  const decks = new Map(station.decks);
+  decks.set(npc.deck, {
+    ...deck,
+    walls: [
+      ...deck.walls,
+      {
+        ...deck.walls[0]!,
+        kind: "wall",
+        a: [npc.x - 1, npc.y + 0.5],
+        b: [npc.x + 1, npc.y + 0.5],
+      },
+    ],
+  });
+  const separated = npcPlaces({ ...station, decks }).get(npc.id)!;
+  for (const may of [canStartTalk, canGoOnTalking]) {
+    expect(may(npc, before(npc.id, 3))).toBe(true);
+    expect(may(npc, { ...behind, deck: npc.deck + 1 })).toBe(false);
+    expect(may(npc, { ...behind, room: "elsewhere" })).toBe(false);
+    expect(may(separated, behind)).toBe(false);
   }
-  // Straight ahead of somebody at a short counter.
-  const id = "keystone.orion-quartermaster",
-    npc = places.get(id)!,
-    ends = (may: typeof canStartTalk) => {
-      let metres = 1;
-      while (may(npc, before(id, metres))) metres += 0.05;
-      return metres;
-    };
-  expect(ends(canGoOnTalking)).toBeGreaterThan(TALK_LEAVE_M);
-  expect(ends(canGoOnTalking)).toBeGreaterThan(ends(canStartTalk) + 0.3);
-  expect(ends(canGoOnTalking)).toBeLessThan(6);
+});
+test("walking away ends a conversation even at another part of a long bar", () => {
+  const npc = places.get("keystone.zenith-bar")!;
+  const [x, y] = npc.desks[3]!;
+  const far = {
+    x,
+    y,
+    deck: npc.deck,
+    room: station.roomAt(npc.deck, x, y)?.id,
+  };
+  expect(canStartTalk(npc, far)).toBe(false);
+  expect(canGoOnTalking(npc, far)).toBe(false);
+  const step = before(npc.id, TALK_START_M + 0.2);
+  expect(canStartTalk(npc, step)).toBe(false);
+  expect(canGoOnTalking(npc, step)).toBe(true);
+  expect(canGoOnTalking(npc, before(npc.id, TALK_LEAVE_M + 0.1))).toBe(false);
 });
