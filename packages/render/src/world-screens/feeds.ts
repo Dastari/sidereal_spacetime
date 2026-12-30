@@ -15,6 +15,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { withoutSeePlayer } from "../see-player";
 import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { registerSceneWatcher } from "../scene-watchers";
+import { syncTargetProjection } from "../target-projection";
 import { Frustum } from "@babylonjs/core/Maths/math.frustum";
 import { Plane } from "@babylonjs/core/Maths/math.plane";
 
@@ -261,6 +262,7 @@ export function createCameraFeeds(
     eye.parent = parent;
     eye.minZ = 0.2;
     texture.activeCamera = eye;
+    syncTargetProjection(eye, texture);
     return {
       ...{ id, camera, shape, texture, eye, size, everyMs: 0 },
       ...{ drawnAt: -Infinity, passes: 0, drawn: false },
@@ -290,6 +292,8 @@ export function createCameraFeeds(
     let ready = false;
     const there = world.withRoom(pose.room, (meshes) => {
       eye.computeWorldMatrix();
+      eye.getViewMatrix();
+      syncTargetProjection(eye, texture);
       texture.renderList = meshes.filter((mesh) => {
         // The player's camera leaves these out as well: black shapes that only stop
         // the glow, and what is drawn in a batch.
