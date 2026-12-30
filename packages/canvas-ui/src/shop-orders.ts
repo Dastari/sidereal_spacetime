@@ -1,4 +1,4 @@
-import { CREDITS } from "@sidereal/content/currencies";
+import { CREDITS, moneyText } from "@sidereal/content/currencies";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { drawInventoryIcon } from "./inventory";
 import { drawMeterBar } from "./kit/charts/meters";
@@ -33,6 +33,7 @@ export interface ShopOrder {
     readonly to: string;
     /** The jump gate on the way, when that station is in another star system. */
     readonly gate?: string;
+    readonly carried?: boolean;
     readonly deposit: number;
     /** Its floor, "1 × 1 m". */
     readonly size: string;
@@ -43,7 +44,7 @@ export interface ShopOrder {
 }
 export interface ShopOrderActions {
   take(id: string): void;
-  deliver(id: string): void;
+  deliver(id: string, byHand?: boolean): void;
   drop(id: string): void;
 }
 
@@ -66,16 +67,18 @@ function haulLine({ haul, state }: ShopOrder, ready: boolean) {
   if (state !== "mine")
     return [
       gate && `${to} lies behind the ${nameText(gate)}.`,
-      `A sealed crate of ${size} goes on the cargo grid of your docked ship. The deposit comes back with the pay.`,
+      `A sealed crate of ${size} goes on the cargo grid of your docked ship. You lose the deposit if the crate is lost or late.`,
     ]
       .filter(Boolean)
       .join(" ");
+  if (haul!.carried)
+    return "You’re carrying this sealed crate. Hand it to the freight clerk.";
   if (ready) return "The crate stands on your cargo grid.";
   if (back)
     return `Fly it to ${to} and hand it over there. As long as you are docked here, you can give it back for the whole deposit.`;
   return away
     ? `Fly it to ${to} and hand it over there. If you give it up, the goods are yours and the deposit is gone.`
-    : "Dock here with the crate on the cargo grid of your ship.";
+    : "Carry this sealed crate to the clerk or leave it on your docked ship’s cargo grid.";
 }
 export const orderReady = (order: ShopOrder) =>
   order.state === "mine" && order.have >= order.quantity;
@@ -140,19 +143,40 @@ export function drawShopOrders(
         "label",
       ).lines,
       payY = 40 + (title.length - 1) * 22,
-      // A narrow card gives the pay, the deposit and the time a line each, and
-      // the words the whole width under the picture.
-      extra = (haul ? 1 : 0) + (mine && order.leftS !== undefined ? 1 : 0),
+      timed = mine && order.leftS !== undefined,
       under = narrow && order.state !== "taken",
       lineX = under ? r.x + 16 : textX,
       lineW = under ? r.w - 32 : textW,
       lines = clampLines(ui, line, lineW, 6, 15).lines,
-      lineY = under ? Math.max(ICON + 26, payY + 28 + extra * 22) : payY + 26,
+      payTop = under && haul ? Math.max(ICON + 26, payY) : payY,
+      amounts = haul
+        ? [
+            `Reward +${moneyText(CREDITS, order.credits)}`,
+            `Refundable deposit ${moneyText(CREDITS, haul.deposit)}`,
+            `On delivery ${moneyText(CREDITS, haul.deposit + order.credits)}`,
+          ]
+        : [],
+      moneyLines = haul
+        ? clampLines(
+            ui,
+            amounts.join(narrow ? "\n" : "   ·   "),
+            lineW,
+            6,
+            15,
+            "label",
+          ).lines
+        : [],
+      lineY = haul
+        ? payTop + 4 + (moneyLines.length + Number(timed)) * 22
+        : under
+          ? Math.max(ICON + 26, payY + 28 + Number(timed) * 22)
+          : payY + 26,
       buttonsY = Math.max(
         ICON + 28,
         lineY + lines.length * 19 + 8 + (mine && !haul ? 30 : 0),
       ),
-      stacked = narrow && mine,
+      canDrop = mine && !haul?.carried,
+      stacked = narrow && canDrop,
       cardH =
         buttonsY +
         (order.state === "taken" ? 0 : h + 14 + (stacked ? h + 8 : 0)),
@@ -172,26 +196,32 @@ export function drawShopOrders(
       }),
     );
     let spot = { x: textX, y: card.y + payY };
-    const next = (used: number) => {
-      spot = narrow
-        ? { x: textX, y: spot.y + 22 }
-        : { x: spot.x + used + 20, y: spot.y };
-    };
-    const sum = (label: string, amount: number) => {
-      const said = drawText(ui, label, spot.x, spot.y, {
+    if (haul) {
+      spot = { x: lineX, y: card.y + payTop };
+      for (const text of moneyLines) {
+        drawText(ui, text, spot.x, spot.y, {
+          size: 15,
+          width: lineW,
+          color: palette.text,
+        });
+        spot.y += 22;
+      }
+    } else {
+      const said = drawText(ui, "Pays", spot.x, spot.y, {
         size: 15,
         color: palette.muted,
       });
-      next(
-        said +
-          12 +
-          drawMoney(ui, CREDITS, amount, spot.x + said + 12, spot.y - 1, {
-            size: 16,
-          }),
+      const paid = drawMoney(
+        ui,
+        CREDITS,
+        order.credits,
+        spot.x + said + 12,
+        spot.y - 1,
+        { size: 16 },
       );
-    };
-    sum("Pays", order.credits);
-    if (haul) sum("Deposit", haul.deposit);
+      if (narrow) spot.y += 22;
+      else spot.x += said + 12 + paid + 20;
+    }
     if (mine && order.leftS !== undefined)
       drawText(ui, timeLeft(order.leftS), spot.x, spot.y, {
         size: 15,
@@ -236,9 +266,9 @@ export function drawShopOrders(
     };
     const whole = narrow ? card.w - 32 : Math.min(470, textW),
       w =
-        stacked || (narrow && !mine)
+        stacked || (narrow && !canDrop)
           ? whole
-          : mine
+          : canDrop
             ? (whole - 10) / 2
             : Math.min(260, whole),
       block =
@@ -247,18 +277,31 @@ export function drawShopOrders(
         (haul?.away
           ? `On the way to ${nameText(haul.to)}`
           : mine && !ready
-            ? "Not on the cargo grid yet"
+            ? haul
+              ? "Bring the sealed crate"
+              : "Not on the cargo grid yet"
             : undefined);
     drawButton(
       ui,
       `shop-order-${order.id}`,
       block ??
-        (mine ? "Hand it over" : haul ? "Take the crate" : "Take the order"),
+        (haul?.carried
+          ? "Hand over crate"
+          : mine
+            ? "Hand it over"
+            : haul
+              ? "Take the crate"
+              : "Take the order"),
       { ...at, w },
-      () => (mine ? p.actions.deliver(order.id) : p.actions.take(order.id)),
+      () =>
+        haul?.carried
+          ? p.actions.deliver(order.id, true)
+          : mine
+            ? p.actions.deliver(order.id)
+            : p.actions.take(order.id),
       { variant: "primary", pending: p.pending, disabled: !!block },
     );
-    if (!mine) continue;
+    if (!canDrop) continue;
     const sure = p.asking === order.id;
     drawButton(
       ui,
