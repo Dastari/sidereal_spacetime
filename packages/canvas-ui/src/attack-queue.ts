@@ -140,7 +140,7 @@ export function drawAttackQueuePanel(
         () => actions.select?.(active.id),
         {
           align: "start",
-          size: "compact",
+          size: "sm",
           fontSize: 13,
           description: `Focus active target ${active.name}`,
         },
@@ -199,7 +199,7 @@ export function drawAttackQueuePanel(
     { x, y, w: btnW, h: btnH },
     () => actions.skip?.(),
     {
-      size: "compact",
+      size: "sm",
       fontSize: 13,
       disabled: !hasTargets || !actions.skip,
       description: "Skip active attack target and advance to next",
@@ -212,7 +212,7 @@ export function drawAttackQueuePanel(
     { x: x + btnW + gap, y, w: btnW, h: btnH },
     () => actions.clear?.(),
     {
-      size: "compact",
+      size: "sm",
       fontSize: 13,
       variant: "danger",
       disabled: !actions.clear,

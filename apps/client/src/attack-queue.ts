@@ -11,10 +11,6 @@ import type { AttackQueueHudState } from "@sidereal/canvas-ui/attack-queue";
 import { rangeLabel } from "@sidereal/canvas-ui/target-window";
 import { gateLookOfPlan } from "@sidereal/content/jump-gates";
 import type { DbConnection } from "@sidereal/net";
-import type {
-  ScreenFrame,
-  SpaceTrack,
-} from "@sidereal/render/space-projection";
 import {
   selectContactsInScreenBox,
   type ProjectedAttackCandidate,
@@ -22,6 +18,18 @@ import {
 } from "@sidereal/sim/attack-queue";
 import { middleOf } from "./places";
 import { attackers, type Observer } from "./space-targets";
+
+export interface ProjectedTrackInput {
+  readonly key: string;
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface ProjectedScreenFrame {
+  readonly x: number;
+  readonly y: number;
+  readonly size: number;
+}
 
 type Db = DbConnection["db"];
 
@@ -61,7 +69,7 @@ export function eligibleAttackCandidates(
     const scan = db.ownScannerContacts?.shipId.find(row.shipId);
     const isHostileScan =
       scan?.sourceId === observer.shipId && (scan.hostile || scan.atWar);
-    const isDark = !!db.visibleShipsRunningDark?.shipId.find(row.shipId)?.dark;
+    const isDark = !!db.visibleShipsRunningDark?.shipId.find(row.shipId);
 
     if (!isAttacker && (isDark || !isHostileScan)) continue;
 
@@ -108,8 +116,8 @@ export function hitTestAttackBox(
   viewport: { readonly width: number; readonly height: number },
   candidates: readonly AttackBoxCandidate[],
   projectFrames: (
-    tracks: readonly SpaceTrack[],
-  ) => readonly (ScreenFrame | "gone" | undefined)[] | undefined,
+    tracks: readonly ProjectedTrackInput[],
+  ) => readonly (ProjectedScreenFrame | "gone" | undefined)[] | undefined,
 ): string[] {
   if (!candidates.length) return [];
   const frames = projectFrames(

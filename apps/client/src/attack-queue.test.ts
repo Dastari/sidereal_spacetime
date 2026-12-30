@@ -104,7 +104,7 @@ describe("client attack-queue hit-test and HUD projection", () => {
         },
       ]),
       visibleShipsRunningDark: mockTable("shipId", [
-        { shipId: "dark-hostile", dark: true },
+        { shipId: "dark-hostile" },
       ]),
       visibleShipMountTraces: mockTable("key", []),
       ownIncomingMissiles: mockTable("shipId", []),
