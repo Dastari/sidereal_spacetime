@@ -242,8 +242,8 @@ export function createMining(
       for (const [id, { at }] of contacts)
         if (time - at > 6) contacts.delete(id);
       beams.keep(on, dt);
-      finds.update([...found], origin, time, plain, fx, (x, y) =>
-        rocks.freshCut(x, y, time),
+      finds.update([...found], origin, time, plain, fx, (x, y, oreRock) =>
+        rocks.freshCut(x, y, time, oreRock),
       );
       if (beams.busy) beams.draw(fx(), origin, time, dt, scale, plain);
       const drawn = batch?.flush(time),

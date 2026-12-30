@@ -41,6 +41,8 @@ export interface SalvagePileSceneState {
   };
   /** Ore that a mining laser cut off, or a crate that was in a rock: `./mining/finds` draws these. */
   find?: "ore" | "crate";
+  /** Public original rock id when the observer may weigh loose ore. */
+  oreRock?: string;
   /** The crate has been opened. */
   open?: boolean;
   /** A crate of a hold that floats here, let go by hand. */
@@ -77,6 +79,8 @@ interface Shown {
   theme: ShipThemeId;
   debris: string;
   find?: "ore" | "crate";
+  /** Public original rock id when the observer may weigh loose ore. */
+  oreRock?: string;
   /** The theme as it was sent: for ore the look of its vein. */
   look: string;
   open: boolean;
@@ -415,6 +419,7 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
         pull,
         local = false,
         find,
+        oreRock,
         open = false,
         crate,
       } of near) {
@@ -448,6 +453,7 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
         pile.theme = themeOf(theme);
         pile.debris = debris;
         pile.find = local ? undefined : find;
+        pile.oreRock = oreRock;
         pile.look = theme;
         pile.open = open;
         pile.crate = crate;

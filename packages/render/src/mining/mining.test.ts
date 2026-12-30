@@ -1,5 +1,9 @@
 import { readFileSync } from "node:fs";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { createAppearFades } from "../appear-fade";
+import * as models from "./model";
+import type { Find } from "./finds";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -253,3 +257,149 @@ it.each(["strongbox", "crystal-chest"])(
       ).toEqual(["chest", "glow"]);
   },
 );
+it.each(["bodies first", "gap", "bare stone", "plain", "beam first"])(
+  "hands a broken rock directly to its pieces when the updates arrive apart (%s)",
+  (order) => {
+    const fades = createAppearFades(scene);
+    fades.settle();
+    const views = createRockFades(scene),
+      mining = createMining(scene, () => {}, views),
+      child = { ...rock, id: "rock~3.0", x: 3 },
+      state = {
+        beams: [],
+        rocks: [
+          { id: child.id, left: 10, total: 10, form: form(eaten(30), 3) },
+        ],
+      },
+      previous =
+        order === "bare stone"
+          ? {
+              beams: [],
+              rocks: [
+                { id: rock.id, left: 0, total: 0, form: form(eaten(20)) },
+              ],
+            }
+          : mined(20),
+      draw = (bodies: RockBody[], rows: MiningSceneState) => {
+        const whole = frame(mining, bodies, rows, order === "plain");
+        views.begin(bodies, origin);
+        views.finish();
+        return whole;
+      };
+    try {
+      draw([rock], previous);
+      for (let ms = 0; ms <= 1100; ms += 100) fades.step(ms);
+      const parent = views.cutNode(rock.id)!;
+      if (order === "gap") {
+        draw([], { beams: [], rocks: [] });
+        expect(scene.getTransformNodeByName("rock-crumb")).toBeTruthy();
+      } else {
+        // Real ids are available through sharedWorld.bodies before the scene update.
+        const early =
+          order === "beam first"
+            ? {
+                rocks: [],
+                beams: previous.beams.map((beam) => ({
+                  ...beam,
+                  rockId: child.id,
+                  rock: child,
+                })),
+              }
+            : previous;
+        for (let i = 0; i < 5; i++) expect(draw([child], early)).toEqual([]);
+        expect(parent.isEnabled()).toBe(true);
+        expect(scene.getTransformNodeByName("rock-crumb")).toBeNull();
+      }
+      expect(draw([child], state)).toEqual([]);
+      expect(parent.isDisposed()).toBe(true);
+      expect(scene.getTransformNodeByName("rock-crumb")).toBeNull();
+      const node = views.cutNode(child.id)!;
+      expect(node.position.x).toBeCloseTo(order === "plain" ? child.x : 0);
+      expect(fades.share(node)).toBe(1);
+      expect(rockMeshes()).toHaveLength(1);
+      draw([], { beams: [], rocks: [] });
+      expect(fades.leaving(node)).toBe(true);
+      for (let ms = 1200; ms <= 1800; ms += 100) fades.step(ms);
+      expect(node.isDisposed()).toBe(true);
+    } finally {
+      mining.dispose();
+      fades.dispose();
+    }
+  },
+);
+
+it("bounds the wait when a fragment shape never arrives", () => {
+  const mining = createMining(scene, () => {}),
+    child = { ...rock, id: "rock~3.0" };
+  frame(mining, [rock], mined(20));
+  for (let i = 0; i < 32; i++) frame(mining, [child], mined(20));
+  expect(rockMeshes()).toHaveLength(0);
+  expect(frame(mining, [child], mined(20))).toEqual([child.id]);
+  mining.dispose();
+});
+
+it("releases only the matching ore at full size, then reuses the draw for a range arrival", async () => {
+  const triangle = {
+    positions: [0, 0, 0, 1, 0, 0, 0, 1, 0],
+    normals: [0, 0, 1, 0, 0, 1, 0, 0, 1],
+    indices: [0, 1, 2],
+    shades: [1, 1, 1],
+    paint: "stone",
+  };
+  const load = vi
+    .spyOn(models, "loadPieces")
+    .mockResolvedValue(new Map([["crust-iron", [triangle]]]));
+  const fades = createAppearFades(scene),
+    mining = createMining(scene, () => {}),
+    child = { ...rock, id: "rock~3.0", x: 3 },
+    rows = {
+      beams: [],
+      rocks: [{ id: child.id, left: 12, total: 12, form: form(eaten(30), 3) }],
+    },
+    ore: Find = {
+      id: "ore",
+      x: 12,
+      y: 30,
+      find: "ore",
+      oreRock: rock.id,
+      look: "iron",
+      theme: "federation",
+      open: false,
+    },
+    draw = (...items: Find[]) => {
+      mining.bodies([child], rows, origin, 0.05, false);
+      mining.update(items, origin, 0.05, 6, false);
+    };
+  try {
+    fades.settle();
+    for (let ms = 0; ms <= 1100; ms += 100) fades.step(ms);
+    frame(mining, [rock], mined(20));
+    for (let i = 0; i < 10; i++) draw();
+    draw(ore);
+    await Promise.resolve();
+    draw(ore);
+    const mesh = scene.meshes.find((m) => m.name.startsWith("ore-")) as Mesh;
+    expect(mesh.thinInstanceCount).toBe(1);
+    const first = mesh.thinInstanceGetWorldMatrices()[0]!;
+    expect(first.m[15]).toBe(1);
+    expect(first.getTranslation().x).toBeCloseTo(0, 1);
+    expect(
+      Math.hypot(first.m[0]!, first.m[1]!, first.m[2]!),
+    ).toBeGreaterThanOrEqual(0.89);
+    draw({ ...ore, taken: true });
+    draw();
+    expect(mesh.isEnabled()).toBe(false);
+    draw({ ...ore, oreRock: "different" });
+    expect(mesh.thinInstanceCount).toBe(1);
+    expect(scene.getTransformNodeByName("fade:ore")).toBeTruthy();
+    draw();
+    expect(mesh.isEnabled()).toBe(false);
+    for (let i = 0; i < 32; i++) draw();
+    draw(ore);
+    expect(scene.getTransformNodeByName("fade:ore")).toBeTruthy();
+  } finally {
+    mining.dispose();
+    fades.dispose();
+    load.mockRestore();
+  }
+});
