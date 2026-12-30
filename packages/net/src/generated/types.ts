@@ -2137,6 +2137,9 @@ export const DerelictOrders = __t.object("DerelictOrders", {
   shipId: __t.string(),
   characterId: __t.string(),
   targets: __t.array(__t.string()),
+  connectionId: __t.string(),
+  expiresMicros: __t.u64(),
+  retryMicros: __t.u64(),
 });
 export type DerelictOrders = __Infer<typeof DerelictOrders>;
 

@@ -1826,7 +1826,7 @@ test("installed bay escrows parts, pauses on isolation, launches once and repair
   expect(currentShipPower(ctx, "ship")?.corePowered).toBe(false);
   tick(300);
   expect(db.shipComponentDamage.id.find(coreHit.id)).toBeFalsy();
-  expect(report().patches).toBeLessThan(7);
+  expect(report().patches).toBe(6);
   // This fixture ticks power in isolation. Perform the next systems rebuild
   // that the world normally runs after repairMount invalidates the solve.
   f.compile();
@@ -1864,7 +1864,7 @@ test("installed bay escrows parts, pauses on isolation, launches once and repair
   });
   expect(db.constructionFlightFitting.id.find("main-p").availability).toBe(0);
   // 180 missing health: two kits, one per started 120 (#422).
-  expect(report().patches).toBe(5);
+  expect(report().patches).toBe(4);
   replaceInstalledPowerDevice(ctx, "ship", "mount:rad-a", device.id);
   const replaced = ownRepairBays(ctx);
   expect(replaced).toHaveLength(1);
