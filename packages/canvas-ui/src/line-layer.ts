@@ -1,10 +1,16 @@
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { useNativeShaders } from "@sidereal/render/native-shaders";
+import {
+  getWebGPUPipelinePrewarm,
+  prewarmDrawPipeline,
+} from "@sidereal/render/webgpu-pipeline-prewarm";
 import { Buffer } from "@babylonjs/core/Buffers/buffer";
 import { DrawWrapper } from "@babylonjs/core/Materials/drawWrapper";
 import { Material } from "@babylonjs/core/Materials/material";
 import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
 import { Layer } from "@babylonjs/core/Layers/layer";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { Observer } from "@babylonjs/core/Misc/observable";
 import type { Scene } from "@babylonjs/core/scene";
 import { LINE_DASH, LINE_STRIDE, LINE_WIDTH, LineStrips } from "./line-pen";
 
@@ -101,6 +107,8 @@ export class LineLayer extends Layer {
   private corners = 0;
   private size: [number, number] = [1, 1];
   private wrapper?: DrawWrapper;
+  private warmed = false;
+  private prepObserver?: Observer<Scene>;
   constructor(
     name: string,
     private readonly scene: Scene,
@@ -155,9 +163,94 @@ export class LineLayer extends Layer {
     );
     return !!wrapper.effect?.isReady();
   }
+  /** Start compiling the line shader and asynchronously prewarm its WebGPU
+   * pipeline on the first render tick where the effect is ready, so switching
+   * to flight/top-down view never builds the pipeline synchronously. */
+  prepare(): () => void {
+    if (this.warmed || this.prepObserver || this.scene.isDisposed)
+      return () => {};
+    const engine = this.scene.getEngine();
+    if (
+      !engine ||
+      typeof engine.createEffect !== "function" ||
+      typeof (engine as { createDrawContext?: unknown }).createDrawContext !==
+        "function"
+    )
+      return () => {};
+    this.isReady();
+    const stop = () => {
+      if (!this.prepObserver) return;
+      this.scene.onAfterRenderObservable.remove(this.prepObserver);
+      this.prepObserver = undefined;
+    };
+    const tryWarm = () => {
+      if (this.warmed || this.scene.isDisposed) return stop();
+      if (!this.isReady()) return;
+      const effect = this.wrapper?.effect;
+      if (!effect) return;
+      const engine = this.scene.getEngine();
+      if (!engine.isWebGPU) {
+        this.warmed = true;
+        return stop();
+      }
+      const prewarmer = getWebGPUPipelinePrewarm(this.scene);
+      if (prewarmer) {
+        const snap = prewarmer.snapshot();
+        if (!snap.prewarmEnabled) {
+          this.warmed = true;
+          return stop();
+        }
+        // Defer while the loading cover is still active so load time is unaffected.
+        if (!snap.firstFrameReady) return;
+      }
+      const buf = new Buffer(
+        engine,
+        new Float32Array(3 * LINE_STRIDE),
+        true,
+        LINE_STRIDE,
+        false,
+      );
+      const mesh = new Mesh(NAME + "-warm", this.scene);
+      mesh.setEnabled(false);
+      try {
+        for (const vb of Object.values(partsOf(buf))) {
+          mesh.setVerticesBuffer(vb);
+        }
+        const sampleCount =
+          (engine as { _mainPassSampleCount?: number })._mainPassSampleCount ??
+          1;
+        const jobs = prewarmDrawPipeline(this.scene, {
+          mesh,
+          effect,
+          alphaMode: this.alphaBlendingMode,
+          depthTest: false,
+          depthWrite: false,
+          cullEnabled: false,
+          cullFace: 1,
+          frontFace: 1,
+          sampleCount,
+        });
+        // Defer while the loading cover is still active so load time is unaffected.
+        if (jobs === undefined) return;
+        this.warmed = true;
+        stop();
+        void Promise.allSettled(jobs);
+      } catch {
+        // Fall back to normal draw if the device cannot prewarm.
+        this.warmed = true;
+        stop();
+      } finally {
+        mesh.dispose();
+        buf.dispose();
+      }
+    };
+    this.prepObserver = this.scene.onAfterRenderObservable.add(tryWarm);
+    return stop;
+  }
   override render() {
     if (!this.isEnabled || !this.corners || !this.buffer || !this.isReady())
       return;
+    this.warmed = true;
     const engine = this.scene.getEngine(),
       wrapper = this.wrapper!,
       effect = wrapper.effect!,
@@ -184,6 +277,10 @@ export class LineLayer extends Layer {
     this.send(...this.size);
   }
   override dispose() {
+    if (this.prepObserver) {
+      this.scene.onAfterRenderObservable.remove(this.prepObserver);
+      this.prepObserver = undefined;
+    }
     this.buffer?.dispose();
     this.buffer = undefined;
     super.dispose();

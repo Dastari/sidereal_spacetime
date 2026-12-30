@@ -122,4 +122,6 @@ it("keeps the complete production actor baseline and conditional review view", (
     review.indexOf("ownIdentityLinks") - 1,
   );
   expect(gameViewKeys()).not.toContain("ownWorldAdmission");
+  expect(GAME_VIEW_KEYS).not.toContain("ownEvaAirlockCycle");
+  expect(GAME_VIEW_KEYS).not.toContain("ownEditReceipts");
 });

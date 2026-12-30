@@ -7,7 +7,7 @@
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
-import type { FireSceneRow } from "@sidereal/sim/ship-fire";
+import { flameWidth, type FireSceneRow } from "@sidereal/sim/ship-fire";
 import type { WallQuery } from "../hit-surface";
 import { WALL_RAYS } from "../ship-lamps/choose";
 import type { Lamp } from "../ship-lamps/types";
@@ -15,6 +15,9 @@ import { flashReduced, weaponFeelSettings } from "../weapon-feel/settings";
 import { createFireBoards } from "./boards";
 import { createFireBatch, type FireBatch, type Rgb } from "./batch";
 import { FireShape } from "./shaders";
+import { createSoot, type SootPlace } from "./soot";
+
+export type { SootPlace } from "./soot";
 
 const FLAME: Rgb = [1, 0.3, 0.035],
   EMBER: Rgb = [1, 0.42, 0.06],
@@ -69,7 +72,7 @@ export function fireSize(strength: number) {
   const s = Math.min(1, Math.max(0, strength));
   return {
     /** Metres round the middle that burn, and how high the highest tongue is. */
-    wide: 0.24 + 1.36 * s,
+    wide: flameWidth(s),
     tall: 0.62 + 1.2 * s,
     embers: Math.round(3 + 15 * s),
     puffs: Math.round(4 + 8 * s + 16 * s * s),
@@ -160,6 +163,8 @@ export interface RoomFireInput {
   muzzle?: (characterId: string) => Vector3 | undefined;
   /** For players who want less motion: slower, and the light does not waver. */
   still: boolean;
+  /** Surfaces that show themselves where it burnt (#2969). True when they do: then nothing lies over them. */
+  blacken?: (places: readonly SootPlace[] | undefined) => boolean;
 }
 
 export function createRoomFire(
@@ -179,7 +184,10 @@ export function createRoomFire(
       }
     >(),
     sprays = new Map<string, Spray>(),
-    puffs: Puff[] = [];
+    puffs: Puff[] = [],
+    soot = createSoot(seedOf);
+  /** The surfaces of the ship show the burnt places. */
+  let inSurface = false;
   /** Powder where the cloud came down. It is swept away by the air of the ship. */
   const powder: { x: number; z: number; amount: number; seed: number }[] = [];
   const root = new TransformNode("room-fire", scene);
@@ -330,8 +338,11 @@ export function createRoomFire(
     for (const mark of marks.values()) {
       const { row, shown, seed } = mark,
         z = -row.y,
-        r = markSize(shown);
-      for (const { dx, dy, near, from, to } of mark.walls) {
+        r = markSize(inSurface ? (soot.of(row.id) ?? shown) : shown),
+        heat = still ? 0.5 * heatOf(row) : heatOf(row);
+      // The surfaces are black there already: only what still glows is missing.
+      if (inSurface && heat <= 0) continue;
+      for (const { dx, dy, near, from, to } of inSurface ? [] : mark.walls) {
         // Not over a corner or a door.
         if (near > 1.25 || from < 0.2 || to < 0.2) continue;
         const wide = Math.min(0.42 + 0.5 * shown, from + 0.1, to + 0.1),
@@ -363,11 +374,11 @@ export function createRoomFire(
         0,
         seed * TURN,
         // How deep it went: brown and grey after a small fire, black after a large one.
-        [Math.min(1, Math.max(0, (shown - 0.12) / 0.55)), 0, 0],
+        [Math.min(1, Math.max(0, (shown - 0.12) / 0.55)), +inSurface, 0],
         Math.min(1, 0.8 + 0.6 * shown),
         r,
         r,
-        still ? 0.5 * heatOf(row) : heatOf(row),
+        heat,
         seed,
       );
     }
@@ -870,6 +881,7 @@ export function createRoomFire(
       if (!rows) {
         fires.clear();
         marks.clear();
+        soot.clear();
         sprays.clear();
         puffs.length = powder.length = 0;
         boards.set([]);
@@ -915,6 +927,7 @@ export function createRoomFire(
             else sprays.set(row.id, { row, owed: 1, tip: new Vector3() });
           }
         }
+        soot.see(rows, input.wall, step, shows);
         for (const id of [...marks.keys()]) if (!kept.has(id)) marks.delete(id);
         for (const id of [...sprays.keys()])
           if (!kept.has(id)) sprays.delete(id);
@@ -953,6 +966,8 @@ export function createRoomFire(
         for (let i = powder.length - 1; i >= 0; i--)
           if ((powder[i]!.amount -= step / 28) <= 0) powder.splice(i, 1);
       }
+      inSurface = input.blacken?.(soot.news()) ?? false;
+      if (!inSurface) soot.again();
       if (fires.size || marks.size || puffs.length || powder.length) {
         batch ??= createFireBatch(scene, root, 900);
         root.computeWorldMatrix(true);
@@ -1013,19 +1028,6 @@ export function createRoomFire(
             walls: () => f.walls,
           };
         });
-    },
-    /** How burnt a place is, 0 to 1, for materials that show it themselves. */
-    burntAt(x: number, y: number) {
-      let burnt = 0;
-      for (const { row, shown } of marks.values()) {
-        const r = markSize(shown),
-          far = Math.hypot(row.x - x, row.y - y);
-        burnt = Math.max(
-          burnt,
-          shown * Math.max(0, 1 - (far / (r * 1.25)) ** 2),
-        );
-      }
-      return burnt;
     },
     dispose() {
       boards.dispose();

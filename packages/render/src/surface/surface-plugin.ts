@@ -21,6 +21,7 @@ import { WEAR_SIZE, type WearMap } from "@sidereal/content/surface-wear";
 import { SURFACE_MATERIALS } from "@sidereal/content/surface-materials";
 import { applySurfaceFinish, SURFACE_FINISHES } from "../molded-plastic";
 import { REFLECTANCE } from "../prefab-ship/ship-finishes";
+import { shaderBudget } from "../shader-budget";
 import {
   layersIn,
   RELIEF_FILES,
@@ -34,7 +35,9 @@ import {
   readers,
   STATE_ROW,
   surfaceCode,
+  FIRE_COLUMN,
   SURFACE_COLOURS,
+  SURFACE_FIRES,
   SURFACE_GLOBALS,
   SURFACE_LAMPS,
   SURFACE_VARYINGS,
@@ -72,9 +75,20 @@ export interface SurfaceState {
  * materials of today. */
 export const SURFACE_PARTS = 4 * STATE_ROW,
   SURFACE_COLOUR_PLACES = 254;
+/** Where fire was, in the metres of the ship's meshes. */
+export interface BurntPlace {
+  x: number;
+  z: number;
+  /** 0 to 1: how far it reaches and how deep it went. */
+  strength: number;
+  /** 0 to 1, for an outline of its own. */
+  seed: number;
+  /** The walls round it: soot does not get into the next room. */
+  room: readonly [x0: number, x1: number, z0: number, z1: number];
+}
 const PARTS = SURFACE_PARTS,
   COLOURS = 256,
-  WIDTH = COLOURS + 2 * SURFACE_LAMPS,
+  WIDTH = FIRE_COLUMN + 2 * SURFACE_FIRES,
   /** The last two places of a palette row say where the ship or station lies. */
   FREE = SURFACE_COLOUR_PLACES,
   /** Ships and stations at the same time: each has a row of the palette and a layer of drawn wear. */
@@ -267,7 +281,7 @@ export class SurfaceStore {
           Texture.TRILINEAR_SAMPLINGMODE,
         ),
       );
-      this.relief.anisotropicFilteringLevel = 8;
+      this.relief.anisotropicFilteringLevel = file === "marks" ? 1 : 8;
       this.relief.wrapU = this.relief.wrapV = Texture.WRAP_ADDRESSMODE;
       this.wear = keep(
         new RawTexture2DArray(
@@ -390,6 +404,18 @@ export class SurfaceStore {
     if (within(paint, PAINTS) && this.lamps[paint]![at])
       this.write(paint, COLOURS + 2 * at, look);
   }
+  /** Where fire was on this ship. None: it is clean again. */
+  burn(paint: number, places: readonly BurntPlace[]) {
+    if (!within(paint, PAINTS)) return;
+    if (places.length) this.used();
+    const most = [...places]
+      .sort((a, b) => b.strength - a.strength)
+      .slice(0, SURFACE_FIRES);
+    most.forEach(({ x, z, strength, seed, room }, i) =>
+      this.write(paint, FIRE_COLUMN + 2 * i, [x, z, strength, seed, ...room]),
+    );
+    this.write(paint, FREE + 1, [this.floors[paint]!, most.length, 0, 0]);
+  }
   /** A place for the state of one part, which looks new until `set` says otherwise. When all are taken it is 0, the
    * place of everything that never gets a state: no part ever shows what happened to another. */
   takePart() {
@@ -407,6 +433,7 @@ export class SurfaceStore {
   /** A ship or station: the height of its deck in its own metres, and the wear drawn for it, if any. */
   place(paint: number, floor: number, wear?: WearMap) {
     if (!within(paint, PAINTS)) return;
+    this.floors[paint] = floor;
     this.write(
       paint,
       FREE,
@@ -424,6 +451,8 @@ export class SurfaceStore {
     if (wear) this.worn.add(paint);
     else this.worn.delete(paint);
   }
+  /** The height of the deck of each. */
+  private readonly floors = new Float32Array(PAINTS);
   /** Rows with drawn wear. */
   private readonly worn = new Set<number>();
   private redrawn = false;
@@ -502,6 +531,7 @@ export const SURFACE_TEXT = {
 };
 
 export class SurfacePlugin extends MaterialPluginBase {
+  private readonly budget: ReturnType<typeof shaderBudget>;
   constructor(
     material: PBRMaterial,
     readonly store: SurfaceStore,
@@ -526,6 +556,7 @@ export class SurfacePlugin extends MaterialPluginBase {
       false,
     );
     this.doNotSerialize = true;
+    this.budget = shaderBudget(store.scene);
     // Only now are `store` and `tier` set, which the code needs.
     this._pluginManager._addPlugin(this);
     this._enable(true);
@@ -548,6 +579,14 @@ export class SurfacePlugin extends MaterialPluginBase {
     defines.SURFACE_ROUND = t.round;
     defines.SURFACE_PARALLAX = !!t.parallax;
     defines.SURFACE_SKIN = this.skin;
+    // This shader keeps narrow highlights calm by itself, with the fine relief in it. Babylon turns its own way on for
+    // every material when the first glass comes, so what the material says about it does not count here.
+    defines.SPECULARAA = false;
+    // Babylon keeps the falloff of a lamp that went out. The same shader would be built again under another name.
+    for (let i = +defines.LIGHTCOUNT || 0; i < defines.MAXLIGHTCOUNT; i++)
+      for (const kind of ["GLTF", "PHYSICAL", "STANDARD"])
+        if (defines[`LIGHT_FALLOFF_${kind}${i}`])
+          defines[`LIGHT_FALLOFF_${kind}${i}`] = false;
   }
   override getAttributes(attributes: string[]) {
     attributes.push("surfaceKey", "surfacePart", "surfacePlate");
@@ -570,7 +609,8 @@ export class SurfacePlugin extends MaterialPluginBase {
     textures.push(...this.pictures);
   }
   override isReadyForSubMesh() {
-    return this.pictures.every((t) => t.isReady());
+    // Before Babylon looks for its shader. One for other lamps than it will be drawn with is never used.
+    return !this.budget.dark && this.pictures.every((t) => t.isReady());
   }
   override bindForSubMesh(buffer: UniformBuffer) {
     const { table, state, palette, relief, wear } = this.store;
@@ -685,9 +725,7 @@ export function surfaceMaterial(
 ) {
   const material = new PBRMaterial(name, store.scene);
   material.albedoColor.set(1, 1, 1);
-  // The shader does the last one itself, with the fine relief in it. It has to stay so when F3 puts the finish on
-  // again: otherwise each of these materials wants another shader in that picture.
-  applySurfaceFinish(material, "plastic-light", { specularAA: false });
+  applySurfaceFinish(material, "plastic-light");
   skin?.(material);
   new SurfacePlugin(material, store, tier, !!skin);
   return material;

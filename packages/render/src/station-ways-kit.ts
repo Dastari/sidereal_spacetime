@@ -1026,13 +1026,22 @@ export function stationWaysKit(
     // Tinted panes hide a person too: a lift has four of them, one behind the other.
     if (material === materials.clear && mesh.metadata.seePlayer === undefined)
       alwaysOpens(mesh);
+    mesh.computeWorldMatrix(true);
+    mesh.freezeWorldMatrix();
     return mesh;
   };
   const LAYERS = ["solid", "clear"] as const;
+  const stampScale = new Vector3();
+  const stampRot = new Quaternion();
+  const stampPos = new Vector3();
+  const stampMat = new Matrix();
 
   /** Moving pieces: one mesh for each kind, one matrix for each place. */
   function stamps(node: TransformNode, name: string) {
-    const kinds = new Map<string, { meshes: Mesh[]; room: number }>();
+    const kinds = new Map<
+      string,
+      { meshes: Mesh[]; room: number; matrices?: Float32Array }
+    >();
     type Placed = StationStamp & {
       row: number;
       /** Rows of the rooms before and behind it, where it takes their light. */
@@ -1078,15 +1087,19 @@ export function stationWaysKit(
           });
           kinds.set(key, (kind = { meshes, room: 0 }));
         }
-        if (mine.length > kind.room) kind.room = Math.ceil(mine.length / 8) * 8;
-        const matrices = new Float32Array(kind.room * 16);
-        mine.forEach(({ x, y, z, turn, stretch }, i) =>
-          Matrix.Compose(
-            new Vector3(stretch[0], stretch[2], stretch[1]),
-            Quaternion.RotationAxis(Vector3.Up(), turn),
-            new Vector3(x, z, -y),
-          ).copyToArray(matrices, i * 16),
-        );
+        if (mine.length > kind.room || !kind.matrices) {
+          kind.room = Math.max(8, Math.ceil(mine.length / 8) * 8);
+          kind.matrices = new Float32Array(kind.room * 16);
+        }
+        const matrices = kind.matrices;
+        for (let i = 0; i < mine.length; i++) {
+          const { x, y, z, turn, stretch } = mine[i]!;
+          stampScale.set(stretch[0], stretch[2], stretch[1]);
+          Quaternion.RotationAxisToRef(Vector3.UpReadOnly, turn, stampRot);
+          stampPos.set(x, z, -y);
+          Matrix.ComposeToRef(stampScale, stampRot, stampPos, stampMat);
+          stampMat.copyToArray(matrices, i * 16);
+        }
         for (const mesh of kind.meshes) {
           mesh.thinInstanceSetBuffer("matrix", matrices, 16, false);
           mesh.thinInstanceCount = mine.length;
@@ -1394,6 +1407,7 @@ export function stationWaysKit(
           });
         },
         step: stepSolids,
+        busy: () => !!(work || wanted),
         settled: complete,
         dispose: () => void work?.return({ made: [], glow: [] }),
         glow: (place) => [

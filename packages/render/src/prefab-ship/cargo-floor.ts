@@ -13,6 +13,7 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { setMeshRole } from "../mesh-roles";
+import { keepForScene } from "../molded-plastic";
 import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "../pbr-light-budget";
 import { prefabToShipLocal } from "./frames";
 import type { AuthoredRange } from "./wayfarer-authored-study";
@@ -82,7 +83,12 @@ function atlas(scene: Scene) {
     );
     texture.name = "Cargo deck markings";
     texture.anisotropicFilteringLevel = 4;
+    const end = keepForScene(texture);
     textures.set(scene, texture);
+    scene.onDisposeObservable.addOnce(() => {
+      end();
+      textures.delete(scene);
+    });
   }
   return texture;
 }

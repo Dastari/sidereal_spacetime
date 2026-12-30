@@ -10,6 +10,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { createCompactMesh, pointsOf } from "../compact-geometry";
 import { canReadPackedLight } from "../packed-light";
 import { setMeshRole } from "../mesh-roles";
+import { paintPart } from "../station-people/body-merge-core";
 
 /** The space one good may fill: along the rack, up, and out from the wall. */
 export type GoodsBox = readonly [number, number, number];
@@ -55,42 +56,22 @@ export function painted(mesh: Mesh, data: VertexData, place: Matrix) {
     : (pbr?.albedoColor ??
       // Without a material the points carry the whole colour.
       (data.colors ? Color3.White() : new Color3(0.4, 0.4, 0.4)));
-  const count = data.positions!.length / 3;
-  const own = glows ? null : data.colors;
-  const colors = new Float32Array(count * 4);
-  for (let i = 0; i < count; i++) {
-    colors[i * 4] = Math.min(1, tint.r * (own?.[i * 4] ?? 1));
-    colors[i * 4 + 1] = Math.min(1, tint.g * (own?.[i * 4 + 1] ?? 1));
-    colors[i * 4 + 2] = Math.min(1, tint.b * (own?.[i * 4 + 2] ?? 1));
-    colors[i * 4 + 3] = 1;
-  }
+  const built = paintPart({
+    kind: glows ? "glow" : "lit",
+    tint: [tint.r, tint.g, tint.b],
+    glows,
+    positions: data.positions!,
+    normals: data.normals ?? null,
+    colors: data.colors ?? null,
+    indices: data.indices!,
+    matrix: place.m,
+  });
   const part = new VertexData();
-  // Keep double precision for the facing test, even for float32 input.
-  const positions = data.positions!;
-  part.positions = new Array<number>(positions.length);
-  for (let i = 0; i < positions.length; i++) part.positions[i] = positions[i]!;
-  part.normals = data.normals;
-  part.indices = data.indices!;
-  part.colors = colors;
-  part.transform(place);
-  // The faces must turn the same way as the model's own shading says.
-  const facing = new Array<number>(positions.length);
-  VertexData.ComputeNormals(part.positions, part.indices, facing);
-  if (part.normals) {
-    let agree = 0;
-    for (let i = 0; i < facing.length; i++)
-      agree += facing[i]! * part.normals[i]!;
-    if (agree < 0) {
-      const turned = new Array<number>(part.indices.length);
-      for (let i = 0; i < turned.length; i += 3) {
-        turned[i] = part.indices[i + 1]!;
-        turned[i + 1] = part.indices[i]!;
-        turned[i + 2] = part.indices[i + 2]!;
-      }
-      part.indices = turned;
-    }
-  } else part.normals = facing;
-  return { kind: glows ? ("glow" as const) : ("lit" as const), part };
+  part.positions = Array.from(built.positions);
+  part.normals = Array.from(built.normals);
+  part.indices = Array.from(built.indices);
+  part.colors = built.colors;
+  return { kind: built.kind, part };
 }
 /**
  * One item as one or two meshes that carry their colours in the points. The

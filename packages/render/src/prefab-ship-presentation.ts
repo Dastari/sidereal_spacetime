@@ -7,6 +7,7 @@ import { shipBatchesEnabled } from "./prefab-ship/ship-palette";
 import { playback } from "./orbital-motion";
 import { sessionTemplate } from "./orbital-session";
 import { shipSystems } from "./prefab-ship/orbital-systems";
+import type { SootPlace } from "./room-fire/soot";
 import { engineLight, usesShipStructure } from "./structure/switch";
 import { isWayfarerHullAccessProfile } from "@sidereal/content/hull-access-profile";
 import { readFurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
@@ -84,6 +85,8 @@ export interface PrefabShipViewHandle {
   /** Progressively compile shaders on inactive view banks without blocking startup or switches. */
   warmInactiveBank?(budget?: number): boolean;
   updateSystems(...state: Parameters<ReturnType<typeof shipSystems>>): boolean;
+  /** Surfaces that show a burnt room themselves (#2969). False when this ship has none. */
+  blacken?(places: readonly SootPlace[] | undefined): boolean;
   /** The same ship with other rooms known (#493), made out of view. `show` puts it in place within
    * one frame. `cabin` gives the new meshes the light of the rooms. Undefined: this ship has to
    * be built anew. */
@@ -174,15 +177,20 @@ export function bankWarmup<T>(queue: T[], ready: (item: T) => boolean) {
  * a first turn before its repeats. Keep every mesh in the queue because
  * a shared effect can still draw with another vertex layout or winding. */
 export function firstFinishes(meshes: AbstractMesh[]) {
-  const first: AbstractMesh[] = [],
+  const batches: AbstractMesh[] = [],
+    first: AbstractMesh[] = [],
     repeat: AbstractMesh[] = [];
   const seen = new Set<unknown>();
   for (const mesh of meshes) {
+    if (mesh.metadata?.helmBatch) {
+      batches.push(mesh);
+      continue;
+    }
     const effect = mesh.subMeshes?.[0]?.effect ?? mesh.material ?? mesh;
     (seen.has(effect) ? repeat : first).push(mesh);
     seen.add(effect);
   }
-  return first.concat(repeat);
+  return batches.concat(first, repeat);
 }
 
 /** On deck the exterior strips are disabled. The flight shaders still
@@ -393,6 +401,30 @@ export async function loadPrefabShipPresentation(
     const local =
       !visualVariant && sessionTemplate(scene.getEngine().getRenderingCanvas());
     if (!visualVariant && !local) controls.plume = engineLight(scene, doc);
+    const holdModule = doc.rooms.some((r) => r.tallHold)
+      ? import("./albatross-hall")
+      : undefined;
+    const bowModule =
+      doc.id === "ind.s.station-core"
+        ? import("./prefab-ship/bow-door")
+        : undefined;
+    const usesStructure =
+      !visualVariant && !local && usesShipStructure(scene, doc);
+    const structureDoorsModule = usesStructure
+      ? import("./structure/doors")
+      : undefined;
+    const wayfarerAccessModule =
+      !usesStructure &&
+      (isWayfarerHullAccessProfile(doc) || isWayfarerAccessProfile(doc))
+        ? import("./prefab-ship/wayfarer-access-doors")
+        : undefined;
+    for (const mod of [
+      holdModule,
+      bowModule,
+      structureDoorsModule,
+      wayfarerAccessModule,
+    ])
+      mod?.catch(() => {});
     const view = await createPrefabShipView(scene, doc, {
       playback: controls,
       localTemplate: local ? { ...local, playback: controls } : undefined,
@@ -410,20 +442,13 @@ export async function loadPrefabShipPresentation(
       accessResolver,
     });
     cleanups.push(() => view.dispose());
-    const hold = doc.rooms.some((r) => r.tallHold)
-      ? await (
-          await import("./albatross-hall")
-        ).attachHall(scene, view.root, doc)
+    const hold = holdModule
+      ? await (await holdModule).attachHall(scene, view.root, doc)
       : undefined;
     if (hold) cleanups.push(hold.dispose);
-    const bow =
-      doc.id === "ind.s.station-core"
-        ? (await import("./prefab-ship/bow-door")).createBowDoor(
-            scene,
-            view.root,
-            doc.theme,
-          )
-        : undefined;
+    const bow = bowModule
+      ? (await bowModule).createBowDoor(scene, view.root, doc.theme)
+      : undefined;
     if (bow) {
       bow.setInside(interior);
       cleanups.push(bow.dispose);
@@ -438,15 +463,14 @@ export async function loadPrefabShipPresentation(
       },
     );
     cleanups.push(() => exhaust.dispose());
-    const structureDoors =
-      !visualVariant && !local && usesShipStructure(scene, doc)
-        ? (await import("./structure/doors")).createStructureDoors
-        : undefined;
+    const structureDoors = structureDoorsModule
+      ? (await structureDoorsModule).createStructureDoors
+      : undefined;
     let doors = structureDoors
       ? structureDoors(scene, view.root, doc, catalog, { controls })
       : isWayfarerHullAccessProfile(doc)
         ? await (
-            await import("./prefab-ship/wayfarer-access-doors")
+            await wayfarerAccessModule!
           ).createWayfarerHullAccessDoors(
             scene,
             view.root,
@@ -456,7 +480,7 @@ export async function loadPrefabShipPresentation(
           )
         : isWayfarerAccessProfile(doc)
           ? await (
-              await import("./prefab-ship/wayfarer-access-doors")
+              await wayfarerAccessModule!
             ).createWayfarerAccessDoors(scene, view.root, accessResolver!)
           : accessResolver && usesFleetAccessDoors(doc)
             ? await createFederationFleetAccessDoors(
@@ -544,31 +568,8 @@ export async function loadPrefabShipPresentation(
     if (far) cleanups.push(() => far.dispose());
     const flightScale = createFlightScale(far, detail);
     let scale = Infinity;
-    if (!local && !visualVariant) {
-      let guns: ReturnType<typeof turningBatches> | undefined,
-        outside: TransformNode | undefined;
-      // After the guns were turned and their lamps set.
-      const turned = scene.onBeforeRenderObservable.add(() => {
-        if (!outside) {
-          outside = flightBank(view.root);
-          guns = outside && turningBatches(outside);
-          if (outside && interior)
-            warmFlightDraws(
-              scene,
-              view.root,
-              outside,
-              () => !disposed && interior,
-            );
-        }
-        // From afar a dish or a fan stays where it is until a corner has moved a quarter of a point.
-        if (outside?.isEnabled())
-          guns?.update(true, scale < 12 ? 0.25 / scale : 0);
-      });
-      cleanups.push(() => {
-        scene.onBeforeRenderObservable.remove(turned);
-        guns?.dispose();
-      });
-    }
+    let guns: ReturnType<typeof turningBatches> | undefined,
+      outside: TransformNode | undefined;
     const glowBatches = createShipGlowOccluders(
       scene,
       view.root,
@@ -706,19 +707,22 @@ export async function loadPrefabShipPresentation(
       for (const mesh of emissive) includeGlowMesh(mesh);
     };
     adapt();
-    // (#2969) The one material of the solid parts has few shaders. The one of a torn hull is made with them behind the
-    // loading screen, and when the ship is built again in play it waits for quiet.
+    // (#2969) The shaders of a torn hull in the one material of the solid parts. The loading screen does not wait for
+    // them: they are made in quiet pictures after it.
     const solid = view.root.getChildMeshes().filter(surfaceOf);
     if (solid.length) {
-      const torn = paintAhead(scene);
-      void torn.askEarly(
+      const torn = paintAhead(scene),
+        budget = shaderBudget(scene);
+      torn.ask(
         solid.map((mesh) => ({
           mesh,
           role: mesh.metadata.role,
           coloured: true,
         })),
       );
-      const turns = scene.onBeforeRenderObservable.add(() => torn.step());
+      const turns = scene.onBeforeRenderObservable.add(() => {
+        if (!budget.covered) torn.step();
+      });
       cleanups.push(() => {
         scene.onBeforeRenderObservable.remove(turns);
         torn.dispose();
@@ -781,6 +785,33 @@ export async function loadPrefabShipPresentation(
         },
       );
     let systems = systemsOf();
+    if (!local && !visualVariant) {
+      // Build the exterior turning batches before the first frame so the loading-cover
+      // inactive-bank prewarmer sees and compiles their WebGPU pipelines ahead of Tab.
+      outside = flightBank(view.root);
+      guns = outside && turningBatches(outside);
+      let warmedFlight = false;
+      // After the guns were turned and their lamps set.
+      const turned = scene.onBeforeRenderObservable.add(() => {
+        if (!warmedFlight) {
+          warmedFlight = true;
+          if (outside && interior)
+            warmFlightDraws(
+              scene,
+              view.root,
+              outside,
+              () => !disposed && interior,
+            );
+        }
+        // From afar a dish or a fan stays where it is until a corner has moved a quarter of a point.
+        if (outside?.isEnabled())
+          guns?.update(true, scale < 12 ? 0.25 / scale : 0);
+      });
+      cleanups.push(() => {
+        scene.onBeforeRenderObservable.remove(turned);
+        guns?.dispose();
+      });
+    }
     const shutters = createShipShutters(
       view.root,
       SHIP_THEMES[doc.theme].slots,
@@ -812,6 +843,7 @@ export async function loadPrefabShipPresentation(
         if (!interior) shutters.update(controls.dark ?? 0);
         return changed;
       },
+      blacken: (places) => interior && systems.blacken(places, shipRoot),
       setCovers: (kinds) => covers.set(kinds),
       setWounds(text) {
         const whole = woundText === "";

@@ -1,6 +1,6 @@
 import { pickProjected } from "@sidereal/render/object-on-screen";
 import { expect, test } from "vitest";
-import { shipTips } from "./ship-tips";
+import { shipTips, spaceTips } from "./ship-tips";
 import {
   boxAt,
   projectedTips,
@@ -202,4 +202,34 @@ test("every object command has a mouse route even without a mesh or id prefix", 
   expect(projectedTips(input, "pointer")).toHaveLength(0);
   expect(readObjectTip(input)?.object).toBe(noArea);
   expect(readObjectTip({ ...input, mode: "aim" })).toBeUndefined();
+});
+
+test("offers the door a suit floats at without pointing, also with a gun in hand", () => {
+  const hatch = spaceTips({
+    ship: { x: 0, y: 0, heading: 0 } as never,
+    hatch: {
+      id: "T1",
+      stationId: "s",
+      name: "Airlock",
+      label: "Go into Keystone",
+      x: 0,
+      y: 5,
+    },
+  });
+  const actor = { pose: "space", dead: false } as const;
+  const crate = { ...hatch[0]!, id: "crate", facingBody: undefined };
+  const input = {
+    near: [crate, ...hatch],
+    object: () => undefined,
+    actor,
+    at: { x: 0, y: 0 },
+    facing: 0,
+  };
+  for (const mode of ["pointer", "aim", "nearest"] as const)
+    expect(
+      readObjectTip({ ...input, near: hatch, mode })?.commands.get("airlock"),
+    ).toEqual({ kind: "airlock", stationId: "s" });
+  expect(readObjectTip({ ...input, mode: "pointer" })?.object.id).toBe(
+    "hatch:T1",
+  );
 });

@@ -375,7 +375,11 @@ export function attachStationMachines(
     }
     const made: Movers[] = [];
     const shining = lampMesh(`station-machines:${id}:lamps`, lamps);
-    if (shining) shining.parent = node;
+    if (shining) {
+      shining.parent = node;
+      shining.computeWorldMatrix(true);
+      shining.freezeWorldMatrix();
+    }
     for (const [kind, { model, names, slots, lamp }] of kinds) {
       const piece = files.get(model)!,
         name = `station-machines:${id}:${kind}`;
@@ -410,6 +414,8 @@ export function attachStationMachines(
       }
       if (!mesh) continue;
       mesh.parent = node;
+      mesh.computeWorldMatrix(true);
+      mesh.freezeWorldMatrix();
       const matrices = new Float32Array(slots.length * 16);
       made.push({ meshes: [mesh], matrices, slots, lamp });
     }
@@ -460,6 +466,9 @@ export function attachStationMachines(
       light[at + 2] = channelByte(color.b * strength);
     });
   }
+
+  const lastLight = new Uint8Array(light.length);
+  let uploadedLight = false;
 
   return {
     /** True when the picture has to be put together anew. */
@@ -550,7 +559,22 @@ export function attachStationMachines(
           if (now.still) changed = true;
         }
       }
-      if (lit) picture?.update(light);
+      if (lit && picture) {
+        let lightDirty = !uploadedLight;
+        if (!lightDirty) {
+          for (let i = 0; i < light.length; i++) {
+            if (light[i] !== lastLight[i]) {
+              lightDirty = true;
+              break;
+            }
+          }
+        }
+        if (lightDirty) {
+          lastLight.set(light);
+          uploadedLight = true;
+          picture.update(light);
+        }
+      }
       return changed;
     },
     dispose() {

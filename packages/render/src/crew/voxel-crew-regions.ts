@@ -82,8 +82,10 @@ export function partitionCrewTriangles(
 type Pool = { buckets: Map<Region, number[]>; subsets: Map<number, Geometry> };
 const pools = new WeakMap<Geometry, Pool>();
 const ALL_REGIONS: readonly Region[] = [...CREW_CLOTH_REGIONS, "unclassified"];
-function poolFor(source: Mesh): Pool {
-  const geometry = source.geometry!;
+function poolFor(source: Mesh): Pool | undefined {
+  if (source.isDisposed()) return undefined;
+  const geometry = source.geometry;
+  if (!geometry || geometry.isDisposed()) return undefined;
   let pool = pools.get(geometry);
   if (!pool) {
     pool = { buckets: partitionCrewTriangles(source), subsets: new Map() };
@@ -99,8 +101,11 @@ function selectSubset(
   source: Mesh,
   regions: ReadonlySet<Region>,
 ): boolean {
-  const original = source.geometry!;
+  if (mesh.isDisposed() || source.isDisposed()) return false;
+  const original = source.geometry;
+  if (!original || original.isDisposed()) return false;
   const pool = poolFor(source);
+  if (!pool) return false;
   const selected = [...pool.buckets].filter(([region]) => regions.has(region));
   const names = selected.map(([region]) => region);
   mesh.metadata = { ...source.metadata, crewClothRegions: names };
@@ -167,9 +172,12 @@ function selectSubset(
 
 /** Release an unused mask without altering the donor source or another wearer. */
 function resetSubset(mesh: Mesh, source: Mesh) {
+  if (mesh.isDisposed() || source.isDisposed()) return;
+  const original = source.geometry;
+  if (!original || original.isDisposed()) return;
   const previous = mesh.geometry;
-  source.geometry!.applyToMesh(mesh);
-  if (previous && previous !== source.geometry && !previous.meshes.length)
+  original.applyToMesh(mesh);
+  if (previous && previous !== original && !previous.meshes.length)
     previous.dispose();
 }
 
@@ -199,6 +207,14 @@ export function createStudyBaseCoverage(meshes: readonly AbstractMesh[]) {
   return {
     refresh(variant: string, covered: ReadonlySet<string>) {
       for (const layer of layers) {
+        if (
+          layer.source.isDisposed() ||
+          layer.mesh.isDisposed() ||
+          !layer.source.geometry ||
+          layer.source.geometry.isDisposed()
+        ) {
+          continue;
+        }
         const active = layer.variant === variant;
         layer.source.setEnabled(active && !covered.size);
         const selected = new Set(

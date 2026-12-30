@@ -25,15 +25,21 @@ import {
 import { ShipSurfaces } from "./ship-surfaces";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { selectionPose } from "../component-preview";
-import { surfaceOf, surfaceTier } from "./open-surfaces";
+import { sceneSurfaces, surfaceOf, surfaceTier } from "./open-surfaces";
+import { QUALITY, setSceneQuality } from "../quality-presets";
 import { tintShipPaint } from "../prefab-ship/ship-palette";
 import { surfaceSystem, surfacesWanted } from "./surface-system";
 import {
   SURFACE_COLOUR_PLACES,
   SURFACE_PARTS,
+  surfaceMaterial,
   SurfaceStore,
+  type SurfacePlugin,
   surfaceTable,
 } from "./surface-plugin";
+import { shaderBudget } from "../shader-budget";
+import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import { startStudioPrefilter } from "../studio-prefilter";
 
 const square = (z: number, size = 1) => ({
@@ -75,6 +81,9 @@ describe("one material system", () => {
       );
       if (gpu)
         expect(code).not.toMatch(/\bfloat\b|\bvec[234]\(|dFdx|texelFetch/);
+      expect(code).toMatch(/if \(gap<=0\.0\) \{ break; \}/);
+      expect(code).toMatch(/if \(surfMetal>0\.001 \|\| water>0\.001\)/);
+      expect(code).toMatch(/if \(abs\(hx\)\+abs\(hy\)>0\.000001\)/);
     }
   });
 
@@ -236,8 +245,8 @@ describe("one material system", () => {
 
   it("builds at once and lets the relief come later, a layer a picture, into the texture that is there", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect(surfacesWanted("")).toBe(false);
-    expect(surfacesWanted("?surfaces=1")).toBe(true);
+    expect(surfacesWanted("")).toBe(true);
+    expect(surfacesWanted("?surfaces=0")).toBe(false);
     const engine = capable(),
       scene = new Scene(engine),
       put = vi.fn();
@@ -318,10 +327,46 @@ describe("one material system", () => {
     engine.dispose();
   });
 
-  it("spares a phone the large file on every step", () => {
+  it("spares a phone the large file on every step, and defaults surfaces off on low and phones unless ?surfaces=1", () => {
     expect(surfaceTier("medium", true)).toBe("low");
     expect(surfaceTier("medium", false)).toBe("medium");
     expect(surfaceTier("ultra", false)).toBe("high");
+    expect(surfacesWanted("", "high", false)).toBe(true);
+    expect(surfacesWanted("", "medium", false)).toBe(true);
+    expect(surfacesWanted("", "low", false)).toBe(false);
+    expect(surfacesWanted("", "high", true)).toBe(false);
+    expect(surfacesWanted("?surfaces=1", "low", false)).toBe(true);
+    expect(surfacesWanted("?surfaces=1", "low", true)).toBe(true);
+    expect(surfacesWanted("?surfaces=0", "high", false)).toBe(false);
+  });
+
+  it("keeps the choice of the first ship when another graphics step is chosen while playing", () => {
+    vi.stubGlobal("location", { search: "" });
+    const engine = new NullEngine();
+    try {
+      for (const [first, then, wanted] of [
+        ["low", "high", false],
+        ["high", "low", true],
+      ] as const) {
+        const scene = new Scene(engine);
+        setSceneQuality(scene, QUALITY[first]);
+        expect(sceneSurfaces(scene).wanted).toBe(wanted);
+        setSceneQuality(scene, QUALITY[then]);
+        expect(sceneSurfaces(scene)).toEqual({ tier: first, wanted });
+      }
+    } finally {
+      engine.dispose();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("drops relief anisotropy to 1 on low tier and keeps 8 on high", () => {
+    const engine = capable(),
+      lowStore = new SurfaceStore(new Scene(engine), "marks"),
+      highStore = new SurfaceStore(new Scene(engine), 512);
+    expect(lowStore.relief.anisotropicFilteringLevel).toBe(1);
+    expect(highStore.relief.anisotropicFilteringLevel).toBe(8);
+    engine.dispose();
   });
 
   it("fetches the marks of use on the lowest step only when something is worn or hurt", () => {
@@ -338,6 +383,13 @@ describe("one material system", () => {
     );
     expect(store.relief.getInternalTexture()).toBeTruthy();
     expect(MARKS).toHaveLength(5);
+    // Soot of a fire is one of them.
+    const other = vi.fn(load),
+      fire = surfaceSystem(new Scene(engine), "low", other, true)!.store;
+    fire.burn(0, []);
+    expect(other).not.toHaveBeenCalled();
+    fire.burn(0, [{ x: 0, z: 0, strength: 1, seed: 0, room: [-1, 1, -1, 1] }]);
+    expect(other).toHaveBeenCalledOnce();
     engine.dispose();
   });
 
@@ -537,6 +589,70 @@ describe("one material system", () => {
     late.drop();
     ship.dispose();
     expect(ship.names).not.toContain("mount:late");
+    engine.dispose();
+  });
+
+  it("lets go of the material of a room that is built again, but not while another batch still needs it", () => {
+    const engine = capable(),
+      scene = new Scene(engine),
+      system = surfaceSystem(scene, "high", load, true)!,
+      ship = ShipSurfaces.open(system, { of: () => "hall" })!,
+      like = { backFaceCulling: true, twoSidedLighting: false },
+      build = (lamps: string) => {
+        const material = ship.material(lamps, like),
+          batch = ship.start("solid", material);
+        return {
+          ...{ material, drop: batch.drop },
+          mesh: () => {
+            batch.add(square(0), still, {
+              ...{ object: "FLOOR_hall", piece: "floor.plate", paint: "deck" },
+              ...{ family: "plastic-dark", colour: [0.1, 0.1, 0.2] },
+            });
+            return batch.mesh("ship");
+          },
+        };
+      },
+      kept = (m: PBRMaterial) => scene.materials.includes(m),
+      count = scene.materials.length;
+    const old = build("room 1"),
+      mesh = old.mesh(),
+      next = build("room 1");
+    expect(next.material).toBe(old.material);
+    mesh.dispose();
+    expect(kept(old.material)).toBe(true);
+    next.mesh().dispose();
+    // Nothing more to let go of.
+    next.drop();
+    expect(kept(old.material)).toBe(false);
+    build("room 2").drop();
+    expect(scene.materials).toHaveLength(count);
+    const last = build("room 3").mesh();
+    ship.dispose();
+    expect(() => last.dispose()).not.toThrow();
+    engine.dispose();
+  });
+
+  it("asks for no shader while the ship behind the loading screen is dark", () => {
+    const engine = capable(),
+      scene = new Scene(engine),
+      { store } = surfaceSystem(scene, "low", load, true)!,
+      plugin = surfaceMaterial(store, "low").pluginManager!.getPlugin(
+        "Surface",
+      ) as SurfacePlugin,
+      budget = shaderBudget(scene),
+      ready = () => plugin.isReadyForSubMesh();
+    // The pictures of this engine never come.
+    vi.spyOn(BaseTexture.prototype, "isReady").mockReturnValue(true);
+    // A page without a loading screen.
+    expect(ready()).toBe(true);
+    budget.cover(true);
+    expect(ready()).toBe(false);
+    budget.light(true);
+    expect(ready()).toBe(true);
+    budget.light(false);
+    expect(ready()).toBe(false);
+    budget.cover(false);
+    expect(ready()).toBe(true);
     engine.dispose();
   });
 

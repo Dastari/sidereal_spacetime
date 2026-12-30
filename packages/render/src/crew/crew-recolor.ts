@@ -101,16 +101,41 @@ export function applyCrewFinish(
   options: CrewFinishOptions = {},
 ) {
   const f = CREW_FAMILIES[family] ?? CREW_FAMILIES.plastic;
-  material.metallic = f.metal;
-  material.roughness = f.rough;
-  material.indexOfRefraction = 1.46;
-  material.enableSpecularAntiAliasing = true;
-  if (f.coat > 0 && options.clearCoat) {
-    material.clearCoat.isEnabled = true;
-    material.clearCoat.intensity = f.coat;
-    material.clearCoat.roughness = family === "visor" ? 0.05 : 0.2;
-    material.clearCoat.indexOfRefraction = 1.5;
-  } else material.clearCoat.isEnabled = false;
+  const wantCoat = f.coat > 0 && !!options.clearCoat;
+  const wantCoatRough = family === "visor" ? 0.05 : 0.2;
+  const changed =
+    material.metallic !== f.metal ||
+    material.roughness !== f.rough ||
+    material.indexOfRefraction !== 1.46 ||
+    !material.enableSpecularAntiAliasing ||
+    material.clearCoat.isEnabled !== wantCoat ||
+    (wantCoat &&
+      (material.clearCoat.intensity !== f.coat ||
+        material.clearCoat.roughness !== wantCoatRough ||
+        material.clearCoat.indexOfRefraction !== 1.5));
+  if (changed) {
+    const raw = material as unknown as {
+      _blockDirtyMechanism: boolean;
+      _markAllSubMeshesAsTexturesDirty?: () => void;
+    };
+    const before = raw._blockDirtyMechanism;
+    raw._blockDirtyMechanism = true;
+    try {
+      material.metallic = f.metal;
+      material.roughness = f.rough;
+      material.indexOfRefraction = 1.46;
+      material.enableSpecularAntiAliasing = true;
+      if (wantCoat) {
+        material.clearCoat.isEnabled = true;
+        material.clearCoat.intensity = f.coat;
+        material.clearCoat.roughness = wantCoatRough;
+        material.clearCoat.indexOfRefraction = 1.5;
+      } else material.clearCoat.isEnabled = false;
+    } finally {
+      raw._blockDirtyMechanism = before;
+    }
+    if (!before) raw._markAllSubMeshesAsTexturesDirty?.();
+  }
   material.metadata = {
     ...material.metadata,
     crewFamily: family,

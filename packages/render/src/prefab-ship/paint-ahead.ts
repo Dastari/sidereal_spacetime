@@ -10,7 +10,6 @@ import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
 import { canAppear } from "../appear-fade";
-import { framePassed } from "../mesh-readiness";
 import { moldedLightRig } from "../molded-plastic";
 import { shaderBudget } from "../shader-budget";
 import {
@@ -132,9 +131,7 @@ export function paintAhead(scene: Scene) {
   }
   let head = 0,
     now: Stand | undefined,
-    pictures = 0,
-    closed = false,
-    early: Stand[] = [];
+    pictures = 0;
   const end = () => {
     now?.stand.dispose(false, false);
     now = undefined;
@@ -234,23 +231,6 @@ export function paintAhead(scene: Scene) {
         waiting.push(w);
       }
     },
-    /** For the few shaders of the shared surfaces (#2969): all at once, while the loading screen stands before the
-     * ship. It waits for them like for every other mesh of the scene. In play they take their turn like the others. */
-    async askEarly(wears: readonly Wears[]) {
-      if (budget.covered === false) return void waiting.push(...wears);
-      // The lamps of the scene decide which shader it is, and they may come after the ship.
-      await framePassed(scene);
-      if (closed) return;
-      for (const one of wears) {
-        const made = standIn(one);
-        if (made && !isUp(made, budget.covered)) early.push(made);
-      }
-      while (early.length) {
-        await framePassed(scene);
-        // Until the screen opens the lamps can still change.
-        early = early.filter((made) => !isUp(made, budget.covered));
-      }
-    },
     /** Call in each picture. `urgent` bypasses background pauses once a ship is actually damaged. */
     step(urgent = false) {
       if (!now && head >= waiting.length) return;
@@ -277,11 +257,8 @@ export function paintAhead(scene: Scene) {
       }
     },
     dispose() {
-      closed = true;
       waiting.length = 0;
       head = 0;
-      for (const { stand } of early) stand.dispose(false, false);
-      early = [];
       end();
     },
   };
@@ -296,12 +273,6 @@ export function paintAhead(scene: Scene) {
     }
     if (!now) return;
     if (isReady(now) || ++pictures > MOST_PICTURES) end();
-  }
-  /** Then it has done its work. */
-  function isUp(made: Stand, keep = false) {
-    if (!isReady(made) || keep) return false;
-    made.stand.dispose(false, false);
-    return true;
   }
   function isReady({ stand, from, copied }: Stand) {
     if (from.isDisposed()) return true;

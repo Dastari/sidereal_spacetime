@@ -14,6 +14,7 @@ import * as worldModule from "./index";
 import { stepShipMiningBeams } from "./mining";
 import { createWorldTestContext } from "./module-test-harness";
 import { SHIP_PLAN_PINS } from "./prefab-ship-pins";
+import { noteSystemMapChanged } from "./system-map";
 import type { RockPieceRow } from "./rock-pieces";
 
 /** The same ore in every run. In the game the secret of a server is made by chance. */
@@ -84,6 +85,7 @@ export function miner(rocks: Partial<AsteroidField> = {}) {
     };
   if (old) db.systemMapDefinition.id.update(map);
   else db.systemMapDefinition.insert(map);
+  noteSystemMapChanged(db, systemId);
   const { cellX, cellY } = spatialCell({ x, y }),
     [{ id }] = fieldRocksInCell(field, doc.bodies, cellX, cellY, {
       systemId,

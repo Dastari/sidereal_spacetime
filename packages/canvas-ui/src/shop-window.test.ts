@@ -388,7 +388,7 @@ it("holds the ships of the yard against one's own, and says what is missing", ()
         facts: { ...facts, guns: 2, cargoM2: 0 },
       },
     ],
-    hullPlans: { ...plans, fleet: { owned: 1, building: 0, most: 3 } },
+    hullPlans: { ...plans, fleet: { owned: 4, building: 0 } },
   });
   Object.assign(f.actions, { buyShip: vi.fn(), sellShip: vi.fn() });
   f.click("Ships");
@@ -411,14 +411,10 @@ it("holds the ships of the yard against one's own, and says what is missing", ()
   );
   expect(first).toMatch(/Compared with WREN/);
   expect(first).toMatch(/2 → None/);
-  expect(first).toMatch(/1 of at most 3 ships/);
+  expect(first).toMatch(/You own 4 ships/);
   press(f, "shop-compare-a");
   expect(read()).toMatch(/Compared with CURLEW.*1 → 2/);
-  // Nobody has a fourth ship.
-  f.state.hullPlans = { ...plans, fleet: { owned: 2, building: 1, most: 3 } };
   f.state.balance = 90_000;
-  expect(read()).toMatch(/one that is being built, and 3 is the most/);
-  expect(read()).toMatch(/enough ships/);
   // Larger ones are not for sale: the plans say how one gets there.
   press(f, "shop-yard-larger-action");
   const all = read();

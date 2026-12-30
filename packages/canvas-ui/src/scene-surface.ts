@@ -50,6 +50,7 @@ export const sceneSurface =
     // Drawn in this order: lines, marks, panels.
     const lines = new LineLayer("game-interface-lines", scene);
     whole(lines);
+    const stopLinesPrepare = lines.prepare();
     const marks = layerOf("game-interface-marks");
     marks.layer.isEnabled = false;
     // Empty, but sent: a texture that never was keeps the whole scene "not ready",
@@ -76,6 +77,7 @@ export const sceneSurface =
       lines,
       measure: (read) => interfaceWork.set(scene, read),
       stop() {
+        stopLinesPrepare();
         drawInterface.delete(scene);
         scene.onBeforeCameraRenderObservable.remove(observer);
       },

@@ -11,6 +11,7 @@
  * Whoever has no mesh yet takes `screenFace`: glass, and its light on wall and floor.
  */
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { keepForScene } from "../molded-plastic";
 import { useNativeShaders } from "../native-shaders";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
@@ -263,13 +264,21 @@ const empty = new WeakMap<Scene, Record<"dark" | "clear", BaseTexture>>();
 export function noPicture(scene: Scene, clear = false): BaseTexture {
   let both = empty.get(scene);
   if (!both) {
-    const one = (alpha: number) =>
-      RawTexture.CreateRGBATexture(
+    const ends: (() => void)[] = [];
+    const one = (alpha: number) => {
+      const texture = RawTexture.CreateRGBATexture(
         new Uint8Array([4, 6, 12, alpha]),
         ...([1, 1, scene, false, false] as const),
         Constants.TEXTURE_NEAREST_SAMPLINGMODE,
       );
+      ends.push(keepForScene(texture));
+      return texture;
+    };
     empty.set(scene, (both = { dark: one(255), clear: one(0) }));
+    scene.onDisposeObservable.addOnce(() => {
+      for (const end of ends) end();
+      empty.delete(scene);
+    });
   }
   return clear ? both.clear : both.dark;
 }

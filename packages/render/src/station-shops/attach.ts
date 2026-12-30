@@ -1,6 +1,7 @@
 import { attachCaptains } from "../station-people/captains";
+import { BoundingInfo } from "@babylonjs/core/Culling/boundingInfo";
 import type { Ray } from "@babylonjs/core/Culling/ray";
-import type { Matrix } from "@babylonjs/core/Maths/math.vector";
+import { type Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
@@ -120,15 +121,54 @@ export function attachStationShops(
     (room) => view.rooms.node(room),
     createLeaving(view.station),
   );
+  // Let station NPCs skip pose updates and frustum-cull cleanly when no camera
+  // or world screen can see them. Pad local mesh bounds so raised arms/gestures
+  // stay inside the box without forcing alwaysSelectAsActiveMesh.
+  const paddedMeshes = new WeakSet<Mesh>();
+  const enableLivingBodyCulling = <
+    T extends {
+      crew: { setCullable(v: boolean): void; modelScale: number };
+      meshes: readonly Mesh[];
+    },
+  >(
+    body: T | undefined,
+  ): T | undefined => {
+    if (!body) return body;
+    body.crew.setCullable(true);
+    const invScale = 1 / (body.crew.modelScale || 1);
+    const padXZ = 1.0 * invScale;
+    const padDown = 0.25 * invScale;
+    const padUp = 0.65 * invScale;
+    for (const mesh of body.meshes) {
+      if (!mesh.alwaysSelectAsActiveMesh || paddedMeshes.has(mesh)) continue;
+      paddedMeshes.add(mesh);
+      const box = mesh.getBoundingInfo().boundingBox;
+      mesh.setBoundingInfo(
+        new BoundingInfo(
+          new Vector3(
+            box.minimum.x - padXZ,
+            box.minimum.y - padDown,
+            box.minimum.z - padXZ,
+          ),
+          new Vector3(
+            box.maximum.x + padXZ,
+            box.maximum.y + padUp,
+            box.maximum.z + padXZ,
+          ),
+        ),
+      );
+      mesh.alwaysSelectAsActiveMesh = false;
+    }
+    return body;
+  };
+  const keepers: typeof goods.keepers = {
+    ...goods.keepers,
+    wake: (look, wanted) =>
+      goods.keepers.wake(look, wanted).then(enableLivingBodyCulling),
+  };
   /** Those without a counter. */
-  const posts = attachStationPosts(scene, view, people, goods.keepers);
-  const visitors = attachStationVisitors(
-    scene,
-    view,
-    people,
-    goods.keepers,
-    docked,
-  );
+  const posts = attachStationPosts(scene, view, people, keepers);
+  const visitors = attachStationVisitors(scene, view, people, keepers, docked);
   /** Who sold something to the player since the last frame. */
   const sold = new Set<string>();
   let purchases: number | undefined;
@@ -150,7 +190,7 @@ export function attachStationShops(
           people.add({
             npc,
             still: () => shown.get(shop.id)?.keeper(),
-            wake: (wanted) => goods.keepers.wake(npc.look, wanted),
+            wake: (wanted) => keepers.wake(npc.look, wanted),
             room,
             noticeM: "room" in shop.place ? NOTICE_ROOM_M : undefined,
             deck: layout.deck,
@@ -193,7 +233,7 @@ export function attachStationShops(
       }),
   );
   staff.push(...posts.staff);
-  const captains = attachCaptains(view, people, goods.keepers, staff);
+  const captains = attachCaptains(view, people, keepers, staff);
   // A camera needs just the still figure, never the goods, stock or moving body.
   // The remote room is disposed before it can become a walking room.
   const dressed = new WeakSet<TransformNode>();

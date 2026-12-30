@@ -17,6 +17,7 @@ import {
   type Play,
 } from "./play";
 import { outside, selectedRect, suitReadings } from "./outside";
+import { roundedHealth } from "../eva-reserves";
 import type { GameUIState } from "../index";
 import { isCarried } from "../inventory";
 const pickers = new WeakMap<CanvasUI, string>();
@@ -46,11 +47,12 @@ export function foot(p: Play) {
   const gun = s.combat,
     armed = !!gun?.enabled,
     v = s.vitals,
+    life = roundedHealth(v),
     oxygen = s.suit?.reserves?.oxygenLitres;
   const a = instruments(
     p,
     {
-      ...{ sign: "heart", text: String(v?.health ?? "–") },
+      ...{ sign: "heart", text: String(life?.current ?? "–") },
       part: v ? v.health / v.maxHealth : undefined,
     },
     s.eva

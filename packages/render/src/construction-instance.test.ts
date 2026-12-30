@@ -183,3 +183,36 @@ test("a ship that is drawn whole asks for no floor of the old kit", async () => 
     engine.dispose();
   }
 });
+
+test("malformed or tampered prefab documents are rejected instead of accepted silently", async () => {
+  const doc = prefabConstructionDocument(
+    prefabById("fed.l.bastion")!,
+    defaultPrefabComponentCatalog(),
+  );
+  const malformed = { ...doc, prefab: {} };
+  const tampered = structuredClone(doc);
+  tampered.layout.tiles[0]!.vertices = tampered.layout.tiles[0]!.vertices.map(
+    ([x, y]) => [x + 32, y],
+  );
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  try {
+    await expect(
+      loadConstructionInstance(scene, new TransformNode("malformed", scene), {
+        instanceId: doc.layout.id,
+        deckId: "deck-0",
+        documentJson: JSON.stringify(malformed),
+      }),
+    ).rejects.toThrow(/Unsupported prefab binding/);
+    await expect(
+      loadConstructionInstance(scene, new TransformNode("tampered", scene), {
+        instanceId: doc.layout.id,
+        deckId: "deck-0",
+        documentJson: JSON.stringify(tampered),
+      }),
+    ).rejects.toThrow(/Prefab layout differs/);
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});

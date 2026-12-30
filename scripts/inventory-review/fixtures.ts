@@ -8,6 +8,7 @@ import {
   buildWeaponRackPolicy,
   type DisplayFixturePreset,
 } from "@sidereal/sim/inventory-slot-policy";
+import { FITTED_STORAGE } from "@sidereal/sim/fitted-storage";
 import { GUN_LOCKER_RACK } from "@sidereal/sim/gun-locker";
 import { ROSTERS } from "../character-select-review/fixtures";
 
@@ -140,6 +141,7 @@ export function fixtureInventory(kind: string): InventoryState {
             item("crate-rifle", "long-rifle", "crate", 10, 0),
             item("case-carbine", "compact-carbine", "case", 0, 0),
             item("case-scanner", "scanner", "case", 0, 2, 1, true),
+            item("holder-bottle", "fire-extinguisher", "holder", 0, 0),
             item("rack-rifle", "rifle", "rack", 0, 0),
             item("rack-carbine", "shotgun", "rack", 4, 0),
             item("guns-carbine", "carbine", "guns", 0, 0),
@@ -201,6 +203,11 @@ export function fixtureInventory(kind: string): InventoryState {
       ),
       fixture("ship-guns", "Gun locker", GUN_LOCKER_RACK),
       fixture("stand", "Suit stand", STAND),
+      fixture(
+        "holder",
+        "Fire extinguisher",
+        FITTED_STORAGE["extinguisher-holder"]!,
+      ),
       bays("case", "Weapon display", "display-case"),
       bays("rack", "Rifle rack", "equipment-locker"),
       bays("cubby", "Tool cubby", "equipment-cubby"),
@@ -219,7 +226,7 @@ export function fixtureInventory(kind: string): InventoryState {
           { slot: 2, itemId: "scanner" },
         ]
       : [],
-    carriedMassKg: bare ? 0 : full ? 23.4 : 9.6,
+    carriedMassKg: bare ? 0 : kind === "heavy" ? 42.9 : full ? 23.4 : 9.6,
     carryLimitKg: 45,
   };
 }

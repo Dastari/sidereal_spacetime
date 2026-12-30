@@ -44,3 +44,71 @@ it.each([false, true])(
   },
   60_000,
 );
+
+it("prewarms the interfaceLines WebGPU pipeline asynchronously so the first draw hits the cache", async () => {
+  vi.stubGlobal("location", { search: "?wgsl=1" });
+  const harness = await createWebGPUShaderHarness();
+  const engineInternals = harness.engine as unknown as {
+    _device: GPUDevice;
+    _cacheRenderPipeline: { _device: GPUDevice };
+  };
+  const syncCalls: GPURenderPipelineDescriptor[] = [];
+  const asyncCalls: GPURenderPipelineDescriptor[] = [];
+  const baseDevice = engineInternals._device;
+  engineInternals._device = new Proxy(baseDevice, {
+    get: (target, key) => {
+      if (key === "createRenderPipeline") {
+        return (d: GPURenderPipelineDescriptor) => {
+          syncCalls.push(d);
+          return {} as GPURenderPipeline;
+        };
+      }
+      if (key === "createRenderPipelineAsync") {
+        return (d: GPURenderPipelineDescriptor) => {
+          asyncCalls.push(d);
+          return Promise.resolve({} as GPURenderPipeline);
+        };
+      }
+      return Reflect.get(target, key);
+    },
+  });
+  engineInternals._cacheRenderPipeline._device = engineInternals._device;
+  const scene = new Scene(harness.engine);
+  new FreeCamera("camera", Vector3.Zero(), scene);
+  const layer = new LineLayer("lines", scene);
+  try {
+    const stop = layer.prepare();
+    for (let i = 0; i < 40 && !layer.isReady(); i++) {
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    expect(layer.isReady()).toBe(true);
+    // Simulate a rendered frame while lines are still hidden (e.g. on deck before Tab).
+    scene.onAfterRenderObservable.notifyObservers(scene);
+    await new Promise((done) => setTimeout(done, 20));
+    expect(asyncCalls).toHaveLength(1);
+    expect(syncCalls).toHaveLength(0);
+
+    // First real line draw (e.g. pressing Tab into top-down view) must hit the cached pipeline.
+    layer.isEnabled = true;
+    layer.pen.clear();
+    layer.pen.stroke(
+      [
+        { x: 10, y: 20 },
+        { x: 120, y: 80 },
+      ],
+      { color: "#ffffff", alpha: 1, dashed: false },
+    );
+    layer.send(1280, 800);
+    harness.engine.beginFrame();
+    harness.engine.setDepthBuffer(false);
+    layer.render();
+    harness.engine.setDepthBuffer(true);
+    harness.engine.endFrame();
+    expect(syncCalls).toHaveLength(0);
+    stop();
+  } finally {
+    vi.unstubAllGlobals();
+    scene.dispose();
+    harness.dispose();
+  }
+}, 60_000);

@@ -25,7 +25,7 @@ import {
 import { shipMotionOf, everyShipIn } from "./ship-motion";
 import { bodiesChanged } from "./ship-place";
 import { forgetRockPieces } from "./rock-pieces";
-import { writeMapFields } from "./system-map";
+import { noteSystemMapChanged, writeMapFields } from "./system-map";
 import { publishZones } from "./zones";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -122,6 +122,7 @@ function insertSystem(ctx: Context, system: StarSystem) {
     revision: 1n,
     documentJson: JSON.stringify(doc),
   });
+  noteSystemMapChanged(db, system.id);
   writeMapFields(ctx, doc);
   publishZones(ctx, doc, 1n);
 }
@@ -191,6 +192,7 @@ export function takeSystemAway({ db }: Context, id: string) {
   for (const row of [...(db.shipZoneState?.by_system?.filter(id) ?? [])])
     db.shipZoneState.shipId.delete(row.shipId);
   db.systemMapDefinition.id.delete(id);
+  noteSystemMapChanged(db, id);
   db.worldSystem.id.delete(id);
 }
 

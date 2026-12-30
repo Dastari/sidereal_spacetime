@@ -223,6 +223,8 @@ export function healthWords(parts: readonly ShipWindowPart[]) {
   if (parts.some((p) => p.tone === "unknown"))
     return {
       bad: 0,
+      off: 0,
+      wait: 0,
       known: false,
       words: `You see ${parts.length} of its parts. How they do is for the owner to read, and for crew who may work on the machines.`,
     };
@@ -233,6 +235,8 @@ export function healthWords(parts: readonly ShipWindowPart[]) {
       `${n} of ${parts.length} parts ${n === 1 ? words.replace(/^are/, "is").replace(/^need/, "needs") : words}`;
   return {
     bad,
+    off,
+    wait,
     known: true,
     words:
       [

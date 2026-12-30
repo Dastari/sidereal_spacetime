@@ -289,6 +289,8 @@ export interface StationWaysPainters {
     moving(motion: StationDeckMotion): void;
     /** Goes on with what `still` asked for, at least one step. True when something new shows. */
     step?(until: number): boolean;
+    /** True while incremental `still` work is queued or in progress. */
+    busy?(): boolean;
     /** Every door, stair and lift that was asked for is there, if not yet as it looks from here. */
     settled?(): boolean;
     dispose?(): void;
@@ -427,7 +429,18 @@ export function createStationWaysView(
   let glows: readonly Float32Array[] = [],
     camera: TowardsCamera = [0, -1],
     cabinsKey = "",
-    shown: number | undefined;
+    shown: number | undefined,
+    steadyLive: StationLive | undefined,
+    steadyLiveRevision: number | undefined,
+    steadyRooms: ReadonlySet<string> | undefined,
+    steadyShown: number | undefined,
+    steadyHeight = NaN,
+    steadyFrom = "",
+    steadyPx = NaN,
+    steadyPy = NaN,
+    steadyEx = NaN,
+    steadyEy = NaN,
+    steadyActiveMotion = true;
 
   const lampOf = (way: StationDoorway, live: StationLive): DoorLamp => {
     const state = live.door(way.id);
@@ -495,6 +508,33 @@ export function createStationWaysView(
       const way = (Math.round((direction * 8) / Math.PI) * Math.PI) / 8;
       camera = [Math.cos(way), Math.sin(way)];
       const from = way.toFixed(2);
+      const sameRooms =
+        focus.rooms === steadyRooms ||
+        (!!focus.rooms &&
+          !!steadyRooms &&
+          focus.rooms.size === steadyRooms.size &&
+          (() => {
+            for (const id of focus.rooms!)
+              if (!steadyRooms!.has(id)) return false;
+            return true;
+          })());
+      const liveRevision = live.revision;
+      if (
+        !steadyActiveMotion &&
+        liveRevision !== undefined &&
+        live === steadyLive &&
+        liveRevision === steadyLiveRevision &&
+        sameRooms &&
+        shown === steadyShown &&
+        focus.height === steadyHeight &&
+        from === steadyFrom &&
+        player[0] === steadyPx &&
+        player[1] === steadyPy &&
+        exact[0] === steadyEx &&
+        exact[1] === steadyEy
+      )
+        return false;
+      let activeMotion = false;
       const seen = (...rooms: (string | undefined)[]) =>
         !focus.rooms || rooms.some((r) => r && focus.rooms!.has(r));
       const stop = (
@@ -595,6 +635,7 @@ export function createStationWaysView(
           stale = true;
         }
         if (level.step?.(until)) changed = stale = true;
+        if (!(level.settled?.() ?? true) || level.busy?.()) activeMotion = true;
         if (stale) {
           level.cards =
             level.glow?.(
@@ -604,12 +645,23 @@ export function createStationWaysView(
             ) ?? [];
           relit = true;
         }
-        const open = doors.map((w) =>
-          stationDoorFraction(live.door(w.id), w.timing, now),
-        );
-        const landed = landings.map((s) =>
-          stationLiftDoor(s.spec, liftOf(s, live), deck, now),
-        );
+        const open = doors.map((w) => {
+          const d = live.door(w.id);
+          const frac = stationDoorFraction(d, w.timing, now);
+          if (d && (d.open ? frac < 1 : frac > 0)) activeMotion = true;
+          return frac;
+        });
+        const landed = landings.map((s) => {
+          const l = liftOf(s, live);
+          const frac = stationLiftDoor(s.spec, l, deck, now);
+          if (
+            l.phase === "opening" ||
+            l.phase === "closing" ||
+            l.phase === "moving"
+          )
+            activeMotion = true;
+          return frac;
+        });
         const movingKey = [
           from,
           ...doors.map((w, i) => `${w.id}${open[i]}${inFront(w)}`),
@@ -638,6 +690,12 @@ export function createStationWaysView(
         );
       const stand = shafts.map((s) => {
         const lift = liftOf(s, live);
+        if (
+          lift.phase === "moving" ||
+          lift.phase === "opening" ||
+          lift.phase === "closing"
+        )
+          activeMotion = true;
         return { s, lift, z: stationLiftHeight(s.spec, lift, now) };
       });
       const rides = ({ rect: [x0, y0, x1, y1] }: StationShaft["link"]) =>
@@ -671,6 +729,17 @@ export function createStationWaysView(
           camera,
         );
       }
+      steadyLive = live;
+      steadyLiveRevision = liveRevision;
+      steadyRooms = focus.rooms ? new Set(focus.rooms) : undefined;
+      steadyShown = shown;
+      steadyHeight = focus.height;
+      steadyFrom = from;
+      steadyPx = player[0];
+      steadyPy = player[1];
+      steadyEx = exact[0];
+      steadyEy = exact[1];
+      steadyActiveMotion = activeMotion;
       return changed;
     },
     dispose() {

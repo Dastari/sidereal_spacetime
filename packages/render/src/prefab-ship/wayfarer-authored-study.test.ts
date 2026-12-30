@@ -13,6 +13,7 @@ import {
   authoredInstanceMatrix,
   authoredMaterialIdentity,
   authoredThemeSlot,
+  precomputeDocumentImageDigests,
   readAuthoredGlb,
   loadAuthoredStudy,
   type AuthoredGlbDocument,
@@ -148,6 +149,18 @@ describe("authored material pooling", () => {
     const changed = textured(0, [1, 2, 3]);
     changed.json.samplers = [{ magFilter: 9728 }];
     expect(authoredMaterialIdentity(changed, a, "emissive")).not.toBe(first);
+  });
+  it("pre-hashed image digests produce identical authored material identity", async () => {
+    const doc = textured(0, [11, 22, 33, 44]);
+    const mat = {
+      name: "screen",
+      pbrMetallicRoughness: { baseColorTexture: { index: 0 } },
+      extras: { sr_family: "emissive" },
+    };
+    const syncId = authoredMaterialIdentity(doc, mat, "emissive");
+    const pre = textured(0, [11, 22, 33, 44]);
+    await precomputeDocumentImageDigests(pre);
+    expect(authoredMaterialIdentity(pre, mat, "emissive")).toBe(syncId);
   });
   it("does not pool same-name glass, decal or opaque definitions", () => {
     const source = textured(0, [1, 2, 3]);

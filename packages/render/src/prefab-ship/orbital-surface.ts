@@ -3,6 +3,7 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { keepForScene } from "../molded-plastic";
 
 // Cell 12 has the same stamp and seam layout as cell 0. Reserve its
 // clean centre for machined edges, leaving 0 available for fittings.
@@ -177,7 +178,12 @@ function canopyCoating(scene: Scene) {
   texture.wrapU = Texture.WRAP_ADDRESSMODE;
   texture.wrapV = Texture.CLAMP_ADDRESSMODE;
   texture.gammaSpace = true;
+  const end = keepForScene(texture);
   glazing.set(scene, texture);
+  scene.onDisposeObservable.addOnce(() => {
+    end();
+    glazing.delete(scene);
+  });
   return texture;
 }
 
@@ -262,6 +268,7 @@ export function orbitalSurface(scene: Scene, maps: Uint8Array) {
   if (!pool) pools.set(scene, (pool = new WeakMap()));
   let textures = pool.get(maps);
   if (!textures) {
+    const ends: (() => void)[] = [];
     textures = ["pigment", "occlusion-roughness-metal", "normal-height"].map(
       (name, i) => {
         const plane = calmFittings(maps.subarray(i * stride, (i + 1) * stride));
@@ -277,10 +284,16 @@ export function orbitalSurface(scene: Scene, maps: Uint8Array) {
         t.name = "Orbital/" + name;
         t.gammaSpace = false;
         t.anisotropicFilteringLevel = 4;
+        ends.push(keepForScene(t));
         return t;
       },
     );
     pool.set(maps, textures);
+    const owned = pool;
+    scene.onDisposeObservable.addOnce(() => {
+      for (const end of ends) end();
+      owned.delete(maps);
+    });
   }
   const [paint, orm, relief] = textures;
   return (mesh: Mesh, m: PBRMaterial, view: "deck" | "flight" = "deck") => {

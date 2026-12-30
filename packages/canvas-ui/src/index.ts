@@ -304,7 +304,7 @@ import {
   drawAirlockStatus,
   type AirlockStatus,
 } from "./airlock-status";
-export type { AirlockStatus } from "./airlock-status";
+export { airlockCountdown, type AirlockStatus } from "./airlock-status";
 import {
   drawStationLiftPanel,
   drawStationStaffButton,
@@ -757,6 +757,8 @@ export type GameUIActions = FireActions &
   ProgressActions & {
     /** Keys, controller and touch buttons, shared with the game loop. */
     controls?: PlayerControls;
+    /** Flushes pending state before a controller button poll evaluates guards. */
+    beforePadButton?: () => void;
     chat?: ChatActions;
     /** The Ship Hall runs this same helm on an isolated canvas above the design. */
     practice?: { seconds(): number; leave(): void; release(): void };
@@ -1038,6 +1040,7 @@ export function createGameUI(
     if (knownKeys.use(id)) change();
   };
   ui.reducedMotion = () => state.reducedMotion;
+  ui.beforePadButton = () => currentActions.beforePadButton?.();
   const liveInventoryActions = askBeforeBinding(
     ui,
     createLiveActionProxy(() => currentActions.inventory),
@@ -3568,6 +3571,7 @@ export function createGameUI(
         if (chat?.open() || !said.some((r) => overlaps(r, at)))
           chat?.draw(ui.height, false, at);
       }
+      diagnostics.draw();
       return;
     }
     const berth = dockingState() ?? targetHint();
@@ -5511,6 +5515,8 @@ export function createGameUI(
               skippedUnchanged,
             ),
             textureUploads: metrics.textureUploads,
+            fullTextureUploads: metrics.fullTextureUploads,
+            idlePaintChecks: metrics.idlePaintChecks,
             markPaints: metrics.markPaints,
             pieces: metrics.pieces,
             uploadedBytes: metrics.uploadedBytes,

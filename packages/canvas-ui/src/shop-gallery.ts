@@ -598,7 +598,7 @@ export const pages: readonly KitPage[] = [
           ...{ highestPlan: "S", xpSinceUnlock: 0, trialDeliveredKg: 0 },
           ...{ researchDelivered: 0, skillRanks: [], canUseAboveS: true },
         }),
-        fleet: { owned: 2, building: 0, most: 3 },
+        fleet: { owned: 2, building: 0 },
       };
       const window = createShopWindow(
         () => ({ ...view(), yard, ownShips, hullPlans }),

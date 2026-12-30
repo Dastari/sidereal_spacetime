@@ -10,6 +10,8 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { SootPlace } from "../room-fire/soot";
 import { fraction, type Playback, type StoreCharge } from "../orbital-motion";
 import { dyingLight } from "./dying-light";
 import {
@@ -143,6 +145,7 @@ export function shipSystems(
   const lampsOut = offLamps(discrete);
   let covers: ReturnType<typeof shipCovers> | undefined,
     told = false;
+  root.onDisposeObservable.addOnce(() => covers?.dispose());
   let previous: ShipSystems | undefined;
   const health = new Map<string, { hp: number; revision: bigint }>();
   let lost: readonly string[] = [];
@@ -465,7 +468,37 @@ export function shipSystems(
     }
     return true;
   };
+  let blackened = false;
   return Object.assign(step, {
+    /** Where it burnt, in the metres of `ship`; nothing new when undefined. False: this ship cannot show it. */
+    blacken(places: readonly SootPlace[] | undefined, ship: TransformNode) {
+      if (!skins.size || !(places || blackened)) return false;
+      if (!places) return true;
+      blackened = true;
+      for (const skin of skins) {
+        const mesh = meshes.find((m) => surfaceOf(m)?.ship === skin)!,
+          into = ship
+            .computeWorldMatrix(true)
+            .multiply(Matrix.Invert(mesh.computeWorldMatrix(true))),
+          at = (x: number, y: number) =>
+            Vector3.TransformCoordinates(new Vector3(x, 0, -y), into);
+        skin.burn(
+          places.map(({ x, y, strength, seed, room }) => {
+            const { x: px, z: pz } = at(x, y),
+              a = at(room.x0, room.y0),
+              b = at(room.x1, room.y1);
+            return {
+              ...{ x: px, z: pz, strength, seed },
+              room: [
+                ...[Math.min(a.x, b.x), Math.max(a.x, b.x)],
+                ...[Math.min(a.z, b.z), Math.max(a.z, b.z)],
+              ] as [number, number, number, number],
+            };
+          }),
+        );
+      }
+      return true;
+    },
     // Public exterior loss may arrive before private HP, or without it.
     outside(ids: readonly string[]) {
       lost = ids;
@@ -474,6 +507,8 @@ export function shipSystems(
     },
     /** All lamps as they were made, before another one takes over this view. */
     restore() {
+      if (blackened) for (const skin of skins) skin.burn([]);
+      blackened = false;
       covers?.update(new Map());
       for (const [pool, alpha] of pools) pool.alpha = alpha;
       for (const { light, intensity, colour } of lamps) {
