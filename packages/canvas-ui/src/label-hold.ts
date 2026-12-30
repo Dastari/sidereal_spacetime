@@ -9,12 +9,25 @@ export const LABEL_REST_MS = 200;
 /** Sub-pixel float noise below this does not keep a label in the moving state. */
 const STILL_EPS = 0.05;
 
+export interface PointHoldOptions {
+  /** Dead-band in UI pixels while at rest. Default `LABEL_DRIFT_PX`. */
+  readonly threshold?: number;
+  /** True while the view/camera itself moved on this frame: bypasses the rest
+   * dead-band immediately and keeps the point unlocked while motion continues. */
+  readonly moving?: boolean;
+  /** Grid size while moving: `0` keeps exact fractional coordinates, a positive
+   * value snaps to multiples of `step` (default `1` = whole UI pixels). */
+  readonly step?: number;
+  /** Crisp grid size when locking back at rest (default `1` = whole UI pixels). */
+  readonly restStep?: number;
+}
+
 export interface PointHold {
   hold(
     id: string,
     x: number,
     y: number,
-    threshold?: number,
+    options?: number | PointHoldOptions,
   ): { readonly x: number; readonly y: number };
   prune(keep: ReadonlySet<string>): void;
   clear(): void;
@@ -26,9 +39,14 @@ interface PointEntry {
   y: number;
   lastRawX: number;
   lastRawY: number;
+  settleX: number;
+  settleY: number;
   stillSince: number;
   point: { readonly x: number; readonly y: number };
 }
+
+const snapTo = (value: number, step: number) =>
+  step > 0 ? Math.round(value / step) * step : value;
 
 export function createPointHold(
   defaultThreshold = LABEL_DRIFT_PX,
@@ -37,22 +55,33 @@ export function createPointHold(
 ): PointHold {
   const entries = new Map<string, PointEntry>();
   return {
-    hold(id, x, y, threshold = defaultThreshold) {
+    hold(id, x, y, options) {
       if (!Number.isFinite(x + y)) {
         entries.delete(id);
         return { x, y };
       }
+      const threshold =
+        typeof options === "number"
+          ? options
+          : (options?.threshold ?? defaultThreshold);
+      const viewMoving = typeof options === "object" && !!options.moving;
+      const moveStep = typeof options === "object" ? (options.step ?? 1) : 1;
+      const restStep =
+        typeof options === "object" ? (options.restStep ?? 1) : 1;
       const now = clock();
       const prev = entries.get(id);
       if (!prev) {
-        const rx = Math.round(x),
-          ry = Math.round(y);
+        const initialStep = viewMoving ? moveStep : restStep;
+        const rx = snapTo(x, initialStep),
+          ry = snapTo(y, initialStep);
         const entry: PointEntry = {
-          mode: "held",
+          mode: viewMoving ? "moving" : "held",
           x: rx,
           y: ry,
           lastRawX: x,
           lastRawY: y,
+          settleX: x,
+          settleY: y,
           stillSince: now,
           point: { x: rx, y: ry },
         };
@@ -61,17 +90,20 @@ export function createPointHold(
       }
       if (prev.mode === "held") {
         if (
+          !viewMoving &&
           Math.abs(x - prev.x) < threshold &&
           Math.abs(y - prev.y) < threshold
         ) {
           return prev.point;
         }
         // Release: follow smoothly every frame until at rest again.
-        const rx = Math.round(x),
-          ry = Math.round(y);
+        const rx = snapTo(x, moveStep),
+          ry = snapTo(y, moveStep);
         prev.mode = "moving";
         prev.lastRawX = x;
         prev.lastRawY = y;
+        prev.settleX = x;
+        prev.settleY = y;
         prev.stillSince = now;
         if (rx !== prev.x || ry !== prev.y) {
           prev.x = rx;
@@ -80,23 +112,41 @@ export function createPointHold(
         }
         return prev.point;
       }
-      // Moving: follow 1:1 on whole pixels, and re-engage hold after restMs of stillness.
+      // Moving: follow 1:1 until view stops and target stays within the rest dead-band for restMs.
       const moved =
         Math.abs(x - prev.lastRawX) > STILL_EPS ||
         Math.abs(y - prev.lastRawY) > STILL_EPS;
-      if (moved) {
+      const travelled =
+        Math.abs(x - prev.settleX) >= threshold ||
+        Math.abs(y - prev.settleY) >= threshold;
+      if (viewMoving || travelled) {
+        prev.settleX = x;
+        prev.settleY = y;
+        prev.stillSince = now;
+      }
+      if (!viewMoving && !travelled && now - prev.stillSince >= restMs) {
+        prev.mode = "held";
+        const rx = snapTo(x, restStep),
+          ry = snapTo(y, restStep);
         prev.lastRawX = x;
         prev.lastRawY = y;
-        prev.stillSince = now;
-        const rx = Math.round(x),
-          ry = Math.round(y);
         if (rx !== prev.x || ry !== prev.y) {
           prev.x = rx;
           prev.y = ry;
           prev.point = { x: rx, y: ry };
         }
-      } else if (now - prev.stillSince >= restMs) {
-        prev.mode = "held";
+        return prev.point;
+      }
+      if (viewMoving || moved) {
+        prev.lastRawX = x;
+        prev.lastRawY = y;
+        const rx = snapTo(x, moveStep),
+          ry = snapTo(y, moveStep);
+        if (rx !== prev.x || ry !== prev.y) {
+          prev.x = rx;
+          prev.y = ry;
+          prev.point = { x: rx, y: ry };
+        }
       }
       return prev.point;
     },

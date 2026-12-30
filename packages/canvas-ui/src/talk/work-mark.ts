@@ -14,15 +14,21 @@ export interface WorkMark {
 }
 const SIZE = 26,
   TAIL = 6,
-  /** It moves in steps, like the words of people: walking paints less often. */
-  STEP = 2;
-const step = (n: number) => Math.round(n / STEP) * STEP;
+  /** Quarter of a device pixel: smooth at 175+ Hz without repainting on float dust. */
+  SUBPIXEL = 0.25;
+const revisionStep = (n: number, pixel: number) =>
+  Math.round(n / (pixel * SUBPIXEL));
 
 /** Changes when the picture has to. */
-export const workMarkRevision = (all: readonly WorkMark[]) =>
-  all
-    .map(({ id, ready, x, y }) => `mark:${id}:${ready}:${step(x)},${step(y)}`)
+export const workMarkRevision = (all: readonly WorkMark[], pixel = 1) => {
+  const unit = pixel > 0 ? pixel : 1;
+  return all
+    .map(
+      ({ id, ready, x, y }) =>
+        `mark:${id}:${ready}:${revisionStep(x, unit)},${revisionStep(y, unit)}`,
+    )
     .join("|");
+};
 
 /** Gold: work. Green: they wait for a report. It has no control: clicks go to the person. */
 export function drawWorkMark(
@@ -30,8 +36,7 @@ export function drawWorkMark(
   mark: WorkMark,
   options: { bounds: Rect; avoid?: readonly Rect[] },
 ): Rect | undefined {
-  const x = step(mark.x),
-    y = step(mark.y),
+  const { x, y } = mark,
     r = { x: x - SIZE / 2, y: y - TAIL - SIZE, w: SIZE, h: SIZE },
     { bounds, avoid = [] } = options;
   if (
@@ -49,13 +54,19 @@ export function drawWorkMark(
     )
   )
     return undefined;
-  drawWorkBadge(ui, r, mark.ready);
+  // Translate once so badge frame, inner icon and tail stay rigidly locked at sub-pixel positions.
   const c = ui.ctx;
   c.save();
+  c.translate(x, y);
+  drawWorkBadge(
+    ui,
+    { x: -SIZE / 2, y: -TAIL - SIZE, w: SIZE, h: SIZE },
+    mark.ready,
+  );
   c.beginPath();
-  c.moveTo(x - 4, r.y + r.h);
-  c.lineTo(x + 4, r.y + r.h);
-  c.lineTo(x, y);
+  c.moveTo(-4, -TAIL);
+  c.lineTo(4, -TAIL);
+  c.lineTo(0, 0);
   c.closePath();
   c.fillStyle = mark.ready ? palette.green : palette.gold;
   c.fill();
