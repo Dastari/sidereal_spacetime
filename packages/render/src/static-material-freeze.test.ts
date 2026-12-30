@@ -11,6 +11,7 @@ import { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { MaterialDefines } from "@babylonjs/core/Materials/materialDefines";
 import type { Effect } from "@babylonjs/core/Materials/effect";
@@ -1360,6 +1361,74 @@ test("same-frame second main-pass draw discards cached slot stamp so the next fr
 
   owner.dispose();
   sub.setEffect(null);
+  scene.dispose();
+  engine.dispose();
+});
+
+test("steadyMiss detects shared parent disable and material swap without skipping rescans", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    parent = new TransformNode("deck", scene),
+    boxA = CreateBox("a", {}, scene),
+    boxB = CreateBox("b", {}, scene),
+    mat1 = new StandardMaterial("m1", scene),
+    mat2 = new StandardMaterial("m2", scene);
+  for (const box of [boxA, boxB]) {
+    box.parent = parent;
+    box.metadata = { role: "equipment" };
+    box.material = mat1;
+    const defines = new MaterialDefines();
+    defines.markAsProcessed();
+    box.subMeshes[0].setEffect({ isReady: () => true } as Effect, defines);
+  }
+  const counts = {
+    steady: 0,
+    rescans: 0,
+    hiddenAudits: 0,
+    reasons: {} as Record<string, number>,
+  };
+  materialScanWork.set(scene, counts);
+  const candidates = createDrawMeshCandidates(scene);
+  const owner = createStaticMaterialFreeze(
+    scene,
+    () => true,
+    candidates.materialUses,
+    candidates.materialUseScan,
+  );
+  const tick = () => {
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    scene.onAfterRenderObservable.notifyObservers(scene);
+  };
+  tick(); // frame 1 (hidden audit, queues freeze)
+  tick(); // frame 2 (rescan after pendingFreeze, establishes steady snapshot)
+  tick(); // frame 3 (steady)
+  expect(counts.steady).toBe(1);
+  // Swap material on one mesh: must trigger "material" rescan on frame 4.
+  boxB.subMeshes[0].setEffect(null);
+  boxB.material = mat2;
+  const defines2 = new MaterialDefines();
+  defines2.markAsProcessed();
+  boxB.subMeshes[0].setEffect(
+    {
+      isReady: () => true,
+      getEngine: () => engine,
+      dispose: () => {},
+    } as unknown as Effect,
+    defines2,
+  );
+  tick();
+  expect(counts.reasons.material).toBe(1);
+  // Settle again, then disable shared parent: must trigger "visibleMesh" rescan.
+  tick();
+  tick();
+  parent.setEnabled(false);
+  tick();
+  expect(counts.reasons.visibleMesh).toBe(1);
+  owner.dispose();
+  candidates.dispose();
+  materialScanWork.delete(scene);
+  boxA.subMeshes[0].setEffect(null);
+  boxB.subMeshes[0].setEffect(null);
   scene.dispose();
   engine.dispose();
 });

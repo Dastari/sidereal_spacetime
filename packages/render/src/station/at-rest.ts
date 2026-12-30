@@ -21,44 +21,60 @@ const SLICE_MS = 1;
 const MAX_POINTS = 131_072;
 
 interface Seen {
-  /** Where it and all above it are, below the owner. */
-  pose: number[];
+  matId: number;
+  parent: Node | null;
+  px: number;
+  py: number;
+  pz: number;
+  rx: number;
+  ry: number;
+  rz: number;
+  qw: number;
+  sx: number;
+  sy: number;
+  sz: number;
   since: number;
+  frame: number;
+}
+interface Ancestor {
+  parent: Node | null;
+  px: number;
+  py: number;
+  pz: number;
+  rx: number;
+  ry: number;
+  rz: number;
+  qw: number;
+  sx: number;
+  sy: number;
+  sz: number;
+  frame: number;
+  ok: boolean;
+  changedFrame: number;
 }
 interface Joined {
   members: readonly AbstractMesh[];
   meshes: Mesh[];
 }
 
-/** Writes where a mesh is, or says that it is not drawn. */
-function poseOf(mesh: AbstractMesh, owner: TransformNode, to: number[]) {
-  to.length = 0;
-  if (mesh.isDisposed() || !mesh.isVisible || mesh.visibility !== 1)
-    return false;
-  to.push(mesh.material?.uniqueId ?? -1);
-  let node: Node | null = mesh;
-  for (; node && node !== owner; node = node.parent) {
-    if (!node.isEnabled(false)) return false;
-    const { position, rotation, rotationQuaternion, scaling } =
-        node as TransformNode,
-      turn = rotationQuaternion ?? rotation;
-    to.push(node.uniqueId, position.x, position.y, position.z);
-    to.push(turn.x, turn.y, turn.z, rotationQuaternion?.w ?? 0);
-    to.push(scaling.x, scaling.y, scaling.z);
-  }
-  return !!node;
+function sameIds(rest: readonly AbstractMesh[], prev: readonly number[]) {
+  if (rest.length !== prev.length) return false;
+  for (let i = 0; i < rest.length; i++)
+    if (rest[i]!.uniqueId !== prev[i]) return false;
+  return true;
 }
-const same = (a: readonly number[], b: readonly number[]) =>
-  a.length === b.length && a.every((v, i) => v === b[i]);
 
 export function createAtRest(
   name: string,
   owner: TransformNode,
   asInstance = false,
 ) {
-  const scene = owner.getScene();
-  let seen = new Map<AbstractMesh, Seen>(),
-    spare: number[] = [],
+  const scene = owner.getScene(),
+    seen = new Map<AbstractMesh, Seen>(),
+    ancestors = new Map<Node, Ancestor>(),
+    rest: AbstractMesh[] = [],
+    wantedIds: number[] = [];
+  let frame = 0,
     /** What is drawn together now, and with which layers each part is drawn on its own. */
     shown: Joined | undefined,
     layers = new Map<AbstractMesh, number>(),
@@ -66,10 +82,94 @@ export function createAtRest(
     next:
       | (Joined & { step?: Generator<undefined, void>; ready: boolean })
       | undefined,
-    /** The parts that rest, since when they are the same, and whether there is nothing left to do. */
-    wanted = "",
+    /** Since when the resting set is the same, and whether there is nothing left to do. */
     wantedSince = 0,
     settled = true;
+  /** Checks an ancestor node once per update frame: enabled, reaches `owner`, and unchanged pose. */
+  function checkAncestor(node: Node | null): Ancestor | null {
+    if (!node || node === owner) return null;
+    let entry = ancestors.get(node);
+    if (entry && entry.frame === frame) return entry;
+    if (!node.isEnabled(false)) {
+      if (entry) {
+        entry.frame = frame;
+        entry.ok = false;
+        entry.changedFrame = frame;
+      }
+      return null;
+    }
+    const parent = node.parent;
+    let parentChanged = false;
+    if (parent !== owner) {
+      const pEntry = checkAncestor(parent);
+      if (!pEntry || !pEntry.ok) {
+        if (entry) {
+          entry.frame = frame;
+          entry.ok = false;
+          entry.changedFrame = frame;
+        }
+        return null;
+      }
+      parentChanged = pEntry.changedFrame === frame;
+    }
+    const t = node as TransformNode,
+      pos = t.position,
+      q = t.rotationQuaternion,
+      turn = q ?? t.rotation,
+      qw = q ? q.w : 0,
+      scl = t.scaling;
+    if (!entry) {
+      entry = {
+        parent,
+        px: pos.x,
+        py: pos.y,
+        pz: pos.z,
+        rx: turn.x,
+        ry: turn.y,
+        rz: turn.z,
+        qw,
+        sx: scl.x,
+        sy: scl.y,
+        sz: scl.z,
+        frame,
+        ok: true,
+        changedFrame: frame,
+      };
+      ancestors.set(node, entry);
+      return entry;
+    }
+    const moved =
+      !entry.ok ||
+      parentChanged ||
+      entry.parent !== parent ||
+      entry.px !== pos.x ||
+      entry.py !== pos.y ||
+      entry.pz !== pos.z ||
+      entry.rx !== turn.x ||
+      entry.ry !== turn.y ||
+      entry.rz !== turn.z ||
+      entry.qw !== qw ||
+      entry.sx !== scl.x ||
+      entry.sy !== scl.y ||
+      entry.sz !== scl.z;
+    entry.frame = frame;
+    entry.ok = true;
+    if (moved) {
+      entry.parent = parent;
+      entry.px = pos.x;
+      entry.py = pos.y;
+      entry.pz = pos.z;
+      entry.rx = turn.x;
+      entry.ry = turn.y;
+      entry.rz = turn.z;
+      entry.qw = qw;
+      entry.sx = scl.x;
+      entry.sy = scl.y;
+      entry.sz = scl.z;
+      entry.changedFrame = frame;
+    }
+    return entry;
+  }
   const layersOf = (mesh: AbstractMesh) => layers.get(mesh) ?? mesh.layerMask;
   /** Parts with the same key look the same way out of the same material. */
   const kindOf = (mesh: AbstractMesh) => {
@@ -153,32 +253,102 @@ export function createAtRest(
     /** `parts`: all that could rest, each picture. True when draws were added or removed. */
     update(parts: Iterable<AbstractMesh>, now = performance.now()): boolean {
       let changed = false;
-      const before = seen,
-        rest: AbstractMesh[] = [];
-      let left = shown?.members.length ?? 0;
-      seen = new Map();
+      frame++;
+      rest.length = 0;
+      let left = shown?.members.length ?? 0,
+        visited = 0;
       for (const mesh of parts) {
-        if (!poseOf(mesh, owner, spare)) continue;
-        let known = before.get(mesh);
-        if (!known) known = { pose: [...spare], since: now };
-        else if (!same(known.pose, spare)) {
-          [known.pose, spare] = [spare, known.pose];
-          known.since = now;
+        if (
+          mesh.isDisposed() ||
+          !mesh.isVisible ||
+          mesh.visibility !== 1 ||
+          !mesh.isEnabled(false)
+        )
+          continue;
+        const parent = mesh.parent;
+        let ancestorChanged = false;
+        if (parent !== owner) {
+          const pEntry = checkAncestor(parent);
+          if (!pEntry || !pEntry.ok) continue;
+          ancestorChanged = pEntry.changedFrame === frame;
         }
-        seen.set(mesh, known);
+        const matId = mesh.material?.uniqueId ?? -1,
+          pos = mesh.position,
+          q = mesh.rotationQuaternion,
+          turn = q ?? mesh.rotation,
+          qw = q ? q.w : 0,
+          scl = mesh.scaling;
+        let known = seen.get(mesh);
+        if (!known) {
+          known = {
+            matId,
+            parent,
+            px: pos.x,
+            py: pos.y,
+            pz: pos.z,
+            rx: turn.x,
+            ry: turn.y,
+            rz: turn.z,
+            qw,
+            sx: scl.x,
+            sy: scl.y,
+            sz: scl.z,
+            since: now,
+            frame,
+          };
+          seen.set(mesh, known);
+        } else {
+          const moved =
+            ancestorChanged ||
+            known.matId !== matId ||
+            known.parent !== parent ||
+            known.px !== pos.x ||
+            known.py !== pos.y ||
+            known.pz !== pos.z ||
+            known.rx !== turn.x ||
+            known.ry !== turn.y ||
+            known.rz !== turn.z ||
+            known.qw !== qw ||
+            known.sx !== scl.x ||
+            known.sy !== scl.y ||
+            known.sz !== scl.z;
+          known.frame = frame;
+          if (moved) {
+            known.matId = matId;
+            known.parent = parent;
+            known.px = pos.x;
+            known.py = pos.y;
+            known.pz = pos.z;
+            known.rx = turn.x;
+            known.ry = turn.y;
+            known.rz = turn.z;
+            known.qw = qw;
+            known.sx = scl.x;
+            known.sy = scl.y;
+            known.sz = scl.z;
+            known.since = now;
+          }
+        }
+        visited++;
         if (now - known.since < REST_MS) continue;
         rest.push(mesh);
         if (layers.has(mesh)) left--;
+      }
+      if (seen.size > visited) {
+        for (const [mesh, entry] of seen)
+          if (entry.frame !== frame) seen.delete(mesh);
+        for (const [node, entry] of ancestors)
+          if (entry.frame !== frame) ancestors.delete(node);
       }
       if (shown && left) {
         apart();
         changed = true;
       }
-      const key = rest.map(({ uniqueId }) => uniqueId).join();
-      if (key !== wanted) {
-        wanted = key;
+      if (!sameIds(rest, wantedIds)) {
+        wantedIds.length = rest.length;
+        for (let i = 0; i < rest.length; i++) wantedIds[i] = rest[i]!.uniqueId;
         wantedSince = now;
-        settled = !key;
+        settled = rest.length === 0;
         cancel();
       }
       if (settled) return changed;
@@ -239,6 +409,9 @@ export function createAtRest(
       cancel();
       apart();
       seen.clear();
+      ancestors.clear();
+      rest.length = 0;
+      wantedIds.length = 0;
     },
   };
 }
