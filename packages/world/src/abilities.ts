@@ -543,6 +543,7 @@ const USE: Readonly<
       pose = shipMotionOf<ShipMotionRow>(ctx.db, shipId);
     if (!pose || isShipLockedInTransit(ctx.db, shipId))
       fail("Not while you jump");
+    if (!prefabPowerReady(ctx, shipId)) fail(pilotRefusal(ctx, actor.id, "Break Lock requires a powered helm"));
     if (burner && burner.heat >= breakHeat)
       fail("The engines are too hot. Let them cool below half");
     // To the side you look at, with what the side jets of this ship can do.

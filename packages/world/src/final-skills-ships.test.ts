@@ -17,6 +17,26 @@ test("Break Lock sheds locks and missiles, pushes to the side, and costs the eng
   const p = world("break-lock"),
     foe = p.wingman("Foe", 300);
   sitAtHelm(p);
+  // Break Lock applies thrust immediately, outside the normal IFCS tick.
+  const expectNoKick = () => {
+    const motion = shipMotionOf<ShipMotionRow>(p.db, p.shipId);
+    const burner = burnerOf(p.db, p.shipId);
+    const waits = [...p.db.abilityWait.iter()];
+    expect(p.use("break-lock", Math.PI / 2)).not.toBe("");
+    expect(shipMotionOf<ShipMotionRow>(p.db, p.shipId)).toEqual(motion);
+    expect(burnerOf(p.db, p.shipId)).toEqual(burner);
+    expect([...p.db.abilityWait.iter()]).toEqual(waits);
+  };
+  p.w.advanceMicros(150_000n);
+  expectNoKick();
+  p.w.stepWorldTicks(1);
+  p.operator((ctx) => {
+    ctx.db.shipPowerLevel.shipId.delete(p.shipId);
+    ctx.db.shipPowerState.shipId.delete(p.shipId);
+    wakeShipPower(ctx.db, p.shipId);
+  });
+  expectNoKick();
+  p.w.stepWorldTicks(2);
   p.operator((ctx) => {
     ctx.db.shipMissileLock.insert({
       ...{ shipId: foe.shipId, targetShipId: p.shipId, recentRequests: [] },
