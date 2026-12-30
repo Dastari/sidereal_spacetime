@@ -253,6 +253,7 @@ export function createComponentPreview(scene: Scene, pose: Picture, turns = 0) {
     prints = -1,
     next = -Infinity,
     busy = false,
+    painted = false,
     unread = false,
     disposed = false;
   function dispose() {
@@ -359,6 +360,7 @@ export function createComponentPreview(scene: Scene, pose: Picture, turns = 0) {
           if (!context || reply !== selection) return;
           pixels = data;
           context.putImageData(new ImageData(data, width, height), 0, 0);
+          painted = true;
           busy = false;
           const wake = refresh;
           // While the window is reading, start the newest pose straight
@@ -372,7 +374,8 @@ export function createComponentPreview(scene: Scene, pose: Picture, turns = 0) {
       unread = false;
       refresh = invalidate;
       changed();
-      return surface;
+      // Keep the kit icon visible while the first portrait is in flight.
+      return painted ? surface : undefined;
     },
   };
 }

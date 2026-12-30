@@ -1,3 +1,4 @@
+import { hotbarPath } from "../display/hotbar-path";
 import type { Rect } from "../../layout";
 import type { CanvasUI } from "../../toolkit";
 import { drawBarBadge, type BarBadge } from "../../bar";
@@ -30,6 +31,7 @@ export function drawThumbGlass(
   r: Rect,
   look: {
     readonly color?: string;
+    readonly hotbar?: boolean;
     readonly on?: boolean;
     readonly down?: boolean;
   } = {},
@@ -39,6 +41,8 @@ export function drawThumbGlass(
     lit = look.on || look.down,
     round = r.h / 2,
     shape = (less: number) => {
+      if (look.hotbar)
+        return hotbarPath(c, r.x + r.w / 2, r.y + r.h / 2, round - less);
       c.beginPath();
       c.roundRect(
         ...([r.x + less, r.y + less, r.w - 2 * less, r.h - 2 * less] as const),
@@ -72,7 +76,7 @@ export function drawThumbGlass(
   c.stroke();
   c.restore();
 }
-/** Straight on the picture: a disc with its sign, the word under it. A large one has it inside. */
+/** Straight on the picture: a clipped square with its sign, the word under it. A large one has it inside. */
 function drawThumb(
   ui: CanvasUI,
   id: string,
@@ -93,12 +97,15 @@ function drawThumb(
     timerState = sampleRingTimer(ui, id, options.timer),
     waiting = timerState.phase === "waiting";
   drawThumbGlass(ui, disc, {
+    hotbar: true,
     ...{ on: lit, down },
     color: options.danger
       ? palette.red
-      : options.badge?.tone === "empty"
-        ? palette.red
-        : undefined,
+      : options.warning?.tone === "low"
+        ? palette.gold
+        : options.warning || options.badge?.tone === "empty"
+          ? palette.red
+          : undefined,
   });
   if (timerState.phase !== "idle")
     drawRingTimerArc(ui, x, r.y + d / 2, d / 2, timerState);
@@ -126,8 +133,10 @@ function drawThumb(
   } else if (timerState.phase === "done") {
     ui.wake(timerState.wakeMs);
   }
+  if (options.warning)
+    drawBarBadge(ui, x + (r.w - d) / 2, r.y + 6, d + 2, options.warning);
   if (options.badge)
-    drawBarBadge(ui, x, r.y + d - (inside ? 6 : 4), d - 2, options.badge);
+    drawBarBadge(ui, x, r.y + d - (inside ? 6 : 7), d - 2, options.badge);
   if (!label) return;
   if (!inside) {
     // Its own shadow, for a white floor.
@@ -254,6 +263,7 @@ export function thumbButton(
     disabled?: boolean;
     timer?: RingTimer;
     badge?: BarBadge;
+    warning?: BarBadge;
     /** A name stands on two lines rather than cut. */
     name?: boolean;
   } = {},
@@ -281,7 +291,10 @@ export function thumbButton(
           d = Math.min(36, r.h - words - 6),
           x = r.x + r.w / 2,
           y = r.y + (r.h - d - words) / 2 + offset;
-        if (options.picture) options.picture({ x: x - d / 2, y, w: d, h: d });
+        if (options.warning)
+          drawBarBadge(ui, x, y + d / 2, r.w - 6, options.warning);
+        else if (options.picture)
+          options.picture({ x: x - d / 2, y, w: d, h: d });
         else
           drawIcon(ui, { x: x - d / 2, y, w: d, h: d }, icon, {
             color: options.danger ? palette.red : palette.blue,

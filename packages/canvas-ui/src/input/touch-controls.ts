@@ -444,11 +444,17 @@ export function createTouchControls(
       if (
         finger.longBoost &&
         ![...fingers.values()].some(
-          (f) => f.kind === "button" && f.id === "afterburner",
+          (f) => f.kind === "button" && (f.id === "afterburner" || f.longBoost),
         )
       )
         controls.touchUp("afterburner");
-      controls.touchUp(finger.id);
+      if (
+        ![...fingers.values()].some(
+          (f) => f.kind === "button" && f.id === finger.id,
+        ) ||
+        e.type === "pointercancel"
+      )
+        controls.touchUp(finger.id, e.type === "pointercancel");
     }
     ui.invalidate();
   };

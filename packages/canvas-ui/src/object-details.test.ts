@@ -242,3 +242,44 @@ test.each(["riftjack", "federation"] as const)(
     expect(close).not.toHaveBeenCalled();
   },
 );
+test("a gun edits its group's mode independently of barrel selection and membership", () => {
+  const f = kitFixture(),
+    setGroupMode = vi.fn(),
+    assignGroup = vi.fn(),
+    fireMode = vi.fn();
+  const card = createObjectDetailsUI(f.ui, {
+    action() {},
+    close() {},
+    setGroupMode,
+    assignGroup,
+    fireMode,
+  });
+  f.ui.draw = () =>
+    card.draw(
+      {
+        placementId: "mount:a",
+        name: "Cannon",
+        category: "Gun",
+        stats: [],
+        actions: [],
+        fireGroup: 3,
+        groupMode: "Together",
+        barrelMode: "rotating",
+        canChangeMode: true,
+      },
+      false,
+    );
+  f.paint();
+  f.click("group-mode-3-Alternate");
+  f.click("group-mode-3-Round robin");
+  expect(setGroupMode.mock.calls).toEqual([
+    ["mount:a", 3, "Alternate"],
+    ["mount:a", 3, "Round robin"],
+  ]);
+  expect(assignGroup).not.toHaveBeenCalled();
+  expect(fireMode).not.toHaveBeenCalled();
+  f.click("fire-mode-salvo");
+  f.click("assign-group-2");
+  expect(fireMode).toHaveBeenCalledWith("mount:a", "salvo");
+  expect(assignGroup).toHaveBeenCalledWith("mount:a", 2);
+});

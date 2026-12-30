@@ -7,7 +7,7 @@ import { helmStripRect } from "./helm-strip";
 import { downloads } from "@sidereal/render/asset-downloads";
 import type { TargetVitals } from "./target-reticle";
 import { drawItemActions } from "./item-actions";
-import { drawGroupPicker } from "./fire-control";
+import { drawGroupPicker, drawGroupMode, type GroupMode } from "./fire-control";
 import { drawMeter } from "./kit/charts/meters";
 import { drawFactList, type Fact } from "./kit/data/facts";
 import { drawButton, type KitButtonOptions } from "./kit/display/button";
@@ -137,6 +137,7 @@ export function placementActionRows(
 export interface ObjectDetailsState {
   access?: AccessInspection;
   fireGroup?: number;
+  groupMode?: GroupMode;
   barrelMode?: "rotating" | "salvo";
   /** Barrels of the gun, and the time between two rounds. */
   barrels?: { count: number; periodS: number };
@@ -198,6 +199,7 @@ export interface ObjectDetailsActions {
   /** Whether it could be shown now. */
   sees?(placementId: string): boolean;
   fireMode?: (placement: string, mode: "rotating" | "salvo") => void;
+  setGroupMode?: (placement: string, group: number, mode: GroupMode) => void;
   assignGroup?: (placement: string, group: number) => void;
   inspect?(): void;
   /** A row of the tooltip, pressed in the window. */
@@ -629,6 +631,26 @@ export function createObjectDetailsUI(
         actions.assignGroup?.(state.placementId, n);
     });
     y += h;
+    const group = state.fireGroup;
+    if (group && state.groupMode && actions.setGroupMode) {
+      y += 12;
+      heading("Group " + group + " firing mode");
+      drawGroupMode(
+        ui,
+        { x: r.x, y, w: r.w, h },
+        group,
+        state.groupMode,
+        (mode) => {
+          if (
+            current?.placementId === state.placementId &&
+            current.fireGroup === group &&
+            current.groupMode !== mode
+          )
+            actions.setGroupMode?.(state.placementId, group, mode);
+        },
+      );
+      y += h;
+    }
     if (!state.barrelMode) return y - r.y;
     y += 12;
     heading("Barrels");
