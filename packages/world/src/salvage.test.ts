@@ -48,7 +48,7 @@ import {
 import { shipPrefabBinding } from "./ship-logic";
 import { dropScrap, forgetShed, pieceShed, shedHull } from "./scrap";
 import {
-  addCargoCrate,
+  addGridCrate,
   gridCorner,
   WREN_PLAN_JSON,
 } from "./grid-storage-test-fixture";
@@ -1038,10 +1038,12 @@ describe("salvage world authority", () => {
     db.constructionInstance.insert({
       id: "ship-1",
       owner: OWNER,
-      revision: 1n,
+      // The fixture caches the older, gridless Wren at ship-1 revision 1.
+      revision: 93n,
       documentJson: WREN_PLAN_JSON,
     });
-    addCargoCrate(db, "ship-1", "hold");
+    db.gameShipAccess.insert({ shipId: "ship-1", deckId: "deck-1" });
+    addGridCrate(db, "ship-1", "hold");
     layScrap(
       ctx,
       {
@@ -1063,7 +1065,9 @@ describe("salvage world authority", () => {
       return collectPile(ctx, pile.id, "ship-1", { causationId: "test" }, 1);
     };
     expect(collect(1668).moved).toBe(0);
-    expect(db.inventoryItem.id.find(item.id).containerId).toBe(pile.containerId);
+    expect(db.inventoryItem.id.find(item.id).containerId).toBe(
+      pile.containerId,
+    );
     expect(collect(1667).moved).toBe(1);
     expect(db.inventoryItem.id.find(item.id)).toMatchObject({
       containerId: "hold",
