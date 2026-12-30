@@ -1198,7 +1198,9 @@ export function createSpaceEnvironment(
         aspect: options.aspect ?? 1,
         heading: options.heading ?? 0,
         aboard: !!options.deckDust,
-        hull: options.hulls?.().find(({ id }) => id === "own"),
+        get hull() {
+          return options.hulls?.().find(({ id }) => id === "own");
+        },
         shield: options.shield ?? true,
         reducedMotion: options.reducedMotion,
         reducedFlash: !!(options.reducedFlash ?? options.reducedMotion),

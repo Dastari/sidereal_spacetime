@@ -105,7 +105,8 @@ export function createScreenEffects(scene: Scene) {
         now.interference * 0.78,
         now.heat,
         now.cold,
-        now.poison,
+        // The green of a sick body steps back while the light of the star itself fills the picture.
+        now.poison * (1 - 0.65 * Math.min(1, now.radiation)),
       );
       effect.setFloat4(
         "look",

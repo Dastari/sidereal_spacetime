@@ -225,6 +225,7 @@ export function createRadiationWind(scene: Scene) {
       shown = f.hidden
         ? 0
         : shown + Math.max(-PACE * f.dt, Math.min(PACE * f.dt, goal - shown));
+      if (!shown && !now) return;
       const look =
           shown > 0.0005 && star && starLook(star.appearance, star.star),
         on = !!look && ready && !!camera;
@@ -295,14 +296,16 @@ export function createRadiationWind(scene: Scene) {
         (1.1 + 1.1 * e) *
           Math.max(1, scene.getEngine().getRenderHeight() / 900),
       );
-      const long = (f.hull?.lengthM ?? 14) / 2,
-        broad = (f.hull?.widthM ?? 10) / 2;
+      const hull = f.hull,
+        long = (hull?.lengthM ?? 14) / 2,
+        broad = (hull?.widthM ?? 10) / 2;
       s.hull!.set(
         long * 1.18 + 2.5,
         // From above it is a pillar: what flies high over the ship is seen to go round it as well.
         5 + broad * 0.35 + (1 - flat) * metres,
         broad * 1.18 + 2.5,
-        f.shield ? 1 : 0.35,
+        // Without a field they come close to the hull, but never into open rooms.
+        f.shield || f.aboard ? 1 : 0.35,
       );
       s.course!.set(-Math.sin(f.heading), -Math.cos(f.heading), 0, 0);
       s.body!.set(...look.corona, 0);

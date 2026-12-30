@@ -88,8 +88,8 @@ void main(){
  there*=min(1.,.35+.65*own_/wide);
  vHot=min(1.,here.w*1.3+step(.93,odd)*.35);
  vAt=vec3(position.xy,look.y*light*there*(1.+2.4*here.w));
- if(vAt.z<.004)gl_Position=vec4(0.,0.,-2.,1.);
- else gl_Position=viewProjection*vec4(p+across*position.y*wide*(.3+.7*position.x),1.);
+ // Fade in place. Moving one dim vertex to the clip plane stretches a triangle across the deck.
+ gl_Position=viewProjection*vec4(p+across*position.y*wide*(.3+.7*position.x),1.);
 }`;
 export const streamFragment = /* glsl */ `
 precision highp float;
@@ -232,8 +232,7 @@ fn main(input: VertexInputs) -> FragmentInputs {
   vertexOutputs.vHot = min(1., here.w * 1.3 + step(.93, odd) * .35);
   let bright = uniforms.look.y * light * there * (1. + 2.4 * here.w);
   vertexOutputs.vAt = vec3f(vertexInputs.position.xy, bright);
-  if (bright < .004) { vertexOutputs.position = vec4f(0., 0., -2., 1.); }
-  else { vertexOutputs.position = uniforms.viewProjection * vec4f(p + across * vertexInputs.position.y * wide * (.3 + .7 * vertexInputs.position.x), 1.); }
+  vertexOutputs.position = uniforms.viewProjection * vec4f(p + across * vertexInputs.position.y * wide * (.3 + .7 * vertexInputs.position.x), 1.);
 }
 `;
 export const streamFragmentWGSL = /* wgsl */ `
