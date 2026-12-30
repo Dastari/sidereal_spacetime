@@ -1,3 +1,4 @@
+import { withEconomyFactors } from "@sidereal/content/economy-factors";
 import { expect, test, vi } from "vitest";
 import { SenderError } from "spacetimedb/server";
 import * as beam from "./ship-salvage-beam";
@@ -11,7 +12,7 @@ import {
 import { layScrap } from "./salvage";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { saveCharacter } from "./character-place";
-import { FED_BASTION_PIN } from "./prefab-ship-pins";
+import { FED_BASTION_PIN, SHIP_PLAN_PINS } from "./prefab-ship-pins";
 import { addGridCrate } from "./grid-storage-test-fixture";
 import { stepShipPickups } from "./ship-pickup-queue";
 
@@ -43,16 +44,21 @@ function seat(
     });
   });
 }
-function setup(withBay = false) {
+function setup(variant: "stock" | "bay" | "twin" = "stock") {
   const w = createWorldTestContext(),
     { harness } = w,
     { db } = harness;
-  w.configureStarterPrefab(FED_BASTION_PIN);
+  w.configureStarterPrefab(
+    variant === "twin"
+      ? SHIP_PLAN_PINS.find((p) => p.prefabId === "fed.l.albatross-plan")!
+      : FED_BASTION_PIN,
+  );
   const session = w.connectDevPlayer("pickup-pilot");
   const { shipId } = w.enterPlayer(session, "Pilot");
-  const pilot = withBay
-    ? w.upgradeBastionToRepairBay(session, shipId).session
-    : session;
+  const pilot =
+    variant === "bay"
+      ? w.upgradeBastionToRepairBay(session, shipId).session
+      : session;
   w.stepWorldTicks(2);
   seat(harness, shipId, pilot);
   // Recompiling the flight requires a real deck and a scoped inventory root.
@@ -142,7 +148,9 @@ test(
   { timeout: 40000 },
   () => {
     const { db, shipId, pile, read, enqueue, step, capacity } = setup();
-    const initial = Array.from({ length: capacity }, (_, i) => pile(60 + i));
+    const initial = Array.from({ length: capacity }, (_, i) =>
+      pile(60 - i * 10),
+    );
     const a = initial.at(-1)!,
       b = pile(70),
       c = pile(80),
@@ -198,7 +206,9 @@ test(
   () => {
     const { db, harness, w, shipId, pile, read, enqueue, step, capacity } =
       setup();
-    const initial = Array.from({ length: capacity }, (_, i) => pile(60 + i));
+    const initial = Array.from({ length: capacity }, (_, i) =>
+      pile(60 - i * 10),
+    );
     const id = initial[0]!,
       next = pile(70);
     enqueue([...initial, next]);
@@ -266,7 +276,7 @@ test(
   "tracks simultaneous tractor and drone orders and frees them independently",
   { timeout: 40000 },
   () => {
-    const { db, shipId, pile, read, enqueue, step } = setup(true);
+    const { db, shipId, pile, read, enqueue, step } = setup("bay");
     const a = pile(60),
       b = pile(70),
       c = pile(80);
@@ -286,5 +296,62 @@ test(
     expect(db.shipSalvageDrone.salvageId.find(c)?.shipId).toBe(shipId);
     expect(db.shipSalvageBeam.salvageId.find(a)).toEqual(first);
     expect(read()).toMatchObject({ remaining: [a, c], skipped: 0 });
+  },
+);
+
+test(
+  "two fitted projectors start together, backfill independently and transfer each load once",
+  { timeout: 40000 },
+  () => {
+    const { db, shipId, pile, read, enqueue, step, harness, w } = setup("twin");
+    const a = pile(60),
+      b = pile(70),
+      c = pile(80),
+      outside = pile(90);
+    const beams = () => [...db.shipSalvageBeam.by_ship.filter(shipId)];
+    const cargo = () =>
+      [...db.inventoryItem.by_container.filter("hold")].reduce(
+        (sum, i) => sum + i.quantity,
+        0,
+      );
+    const finish = (id: string) => {
+      const claim = db.shipSalvageBeam.salvageId.find(id)!;
+      db.shipSalvageBeam.salvageId.update({ ...claim, endMicros: 0n });
+      harness.withReducerTx(w.operatorAuth, beam.stepShipSalvageBeams);
+      step();
+    };
+    // Isolate direct hold intake from door routing. Keep the real mounts,
+    // assignments, inventory transfer and flight mass recomputation.
+    withEconomyFactors(
+      { "setting:salvage-route:enabled": { price: 1 } },
+      () => {
+        enqueue([a, b, c, a]);
+        expect(new Set(beams().map((job) => job.mountId)).size).toBe(2);
+        expect(read()).toMatchObject({
+          status: "2 pulling",
+          remaining: [a, b, c],
+          skipped: 0,
+        });
+        const first = db.shipSalvageBeam.salvageId.find(a);
+        finish(b);
+        expect(cargo()).toBe(6);
+        expect(db.shipSalvageBeam.salvageId.find(a)).toEqual(first);
+        expect(db.shipSalvageBeam.salvageId.find(c)).toBeTruthy();
+        enqueue([a, b, c]);
+        expect(read()?.remaining).toEqual([a, c]);
+        finish(a);
+        finish(c);
+        step();
+        expect(cargo()).toBe(18);
+        expect(beams()).toHaveLength(0);
+        expect(read()).toMatchObject({
+          status: "Queue ended",
+          remaining: [],
+          total: 3,
+          skipped: 0,
+        });
+        expect(db.salvageContainer.id.find(outside)).toBeTruthy();
+      },
+    );
   },
 );
