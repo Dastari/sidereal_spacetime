@@ -2806,6 +2806,13 @@ export const GameShipAccessStatus = __t.object("GameShipAccessStatus", {
 });
 export type GameShipAccessStatus = __Infer<typeof GameShipAccessStatus>;
 
+export const GameplayClient = __t.object("GameplayClient", {
+  owner: __t.identity(),
+  connectionId: __t.string(),
+  pageKey: __t.string(),
+});
+export type GameplayClient = __Infer<typeof GameplayClient>;
+
 export const GiantAsteroid = __t.object("GiantAsteroid", {
   id: __t.string(),
   systemId: __t.string(),

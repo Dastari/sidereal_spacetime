@@ -86,6 +86,7 @@ import ChooseHangarReducer from "./choose_hangar_reducer";
 import ChooseShipScreenReducer from "./choose_ship_screen_reducer";
 import ChooseStationShipReducer from "./choose_station_ship_reducer";
 import ClaimCharacterArmoryReducer from "./claim_character_armory_reducer";
+import ClaimGameplayReducer from "./claim_gameplay_reducer";
 import ClaimHullPlanReducer from "./claim_hull_plan_reducer";
 import ClaimInputControlReducer from "./claim_input_control_reducer";
 import ClaimStarterKitReducer from "./claim_starter_kit_reducer";
@@ -2813,6 +2814,7 @@ const reducersSchema = __reducers(
   __reducerSchema("choose_ship_screen", ChooseShipScreenReducer),
   __reducerSchema("choose_station_ship", ChooseStationShipReducer),
   __reducerSchema("claim_character_armory", ClaimCharacterArmoryReducer),
+  __reducerSchema("claim_gameplay", ClaimGameplayReducer),
   __reducerSchema("claim_hull_plan", ClaimHullPlanReducer),
   __reducerSchema("claim_input_control", ClaimInputControlReducer),
   __reducerSchema("claim_starter_kit", ClaimStarterKitReducer),

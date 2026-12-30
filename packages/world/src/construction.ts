@@ -78,7 +78,7 @@ export function requireGrant(
   }
 }
 function constructionAdmin(ctx: Context) {
-  const session = auth.requireGame(ctx),
+  const session = auth.requireSession(ctx),
     payload = ctx.senderAuth.jwt?.fullPayload;
   const realm = payload?.realm_access as { roles?: unknown } | undefined;
   return (

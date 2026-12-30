@@ -72,12 +72,13 @@ function near(
         ...{ sequence: ship.next(), operationId: id() },
       }),
     );
-  /** Another ship stands where this one flies to, or in front of its berth. */
+  let blockingShip: string | undefined;
+  /** Move the same ship and pilot when a second position is needed. */
   const other = (front?: readonly [number, number]) => {
-    const { shipId: otherId } = ship.enterPlayer(
+    const otherId = (blockingShip ??= ship.enterPlayer(
         ship.connectDevPlayer(`${subject}-other`),
         "Other",
-      ),
+      ).shipId),
       order = db.shipAutopilot.shipId.find(shipId)!,
       [x, y] = front ?? [order.goalX, order.goalY];
     ship.operator((ctx) => {

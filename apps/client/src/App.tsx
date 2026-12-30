@@ -392,6 +392,8 @@ import React, {
 } from "react";
 import {
   connect,
+  GAMEPLAY_BUSY,
+  gameplayPageKey,
   createSharedWorldPresentation,
   getDomainRevisionHandle,
   getDomainRevisions,
@@ -1438,6 +1440,7 @@ export default function App({
   const deckViewRestoration = useRef(createDeckViewRestoration());
   const acceptedSceneKey = useRef<string | undefined>(undefined);
   useEffect(() => {
+    const pageKey = gameplayPageKey();
     const active = createConnectionSession(
       (change, onStatus, sessionAuth) => {
         let created: ReturnType<typeof connect> | undefined;
@@ -1460,6 +1463,7 @@ export default function App({
           },
           onStatus,
           sessionAuth,
+          pageKey,
         );
         return created;
       },
@@ -1521,7 +1525,8 @@ export default function App({
     };
   }, []);
   useEffect(() => {
-    session.current?.authenticate(auth);
+    if (connectionError.current !== GAMEPLAY_BUSY)
+      session.current?.authenticate(auth);
   }, [auth?.token]);
   const signedIn = !!auth?.token;
   useEffect(() => {
@@ -11709,13 +11714,20 @@ export default function App({
         : "stopped";
   const worldEntryReportedRef = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
+    const refused: EntryState | undefined =
+      status === "offline" && connectionError.current === GAMEPLAY_BUSY
+        ? { kind: "loading", error: GAMEPLAY_BUSY }
+        : undefined;
     const report =
-      enteredWorld && !line && !showingDeckLoad ? `world ${outage}` : undefined;
+      !refused && enteredWorld && !line && !showingDeckLoad
+        ? `world ${outage}`
+        : undefined;
     if (report && worldEntryReportedRef.current === report) return;
     if (ready) wasReady.current = true;
     // The roster needs no world. It loads behind this screen for the active
     // character, and Play waits for it.
     const state: EntryState =
+      refused ??
       line ??
       (enteredWorld && !showingDeckLoad
         ? { kind: "world" }

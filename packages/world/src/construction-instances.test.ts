@@ -5,7 +5,7 @@ vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
 vi.mock("./auth", () => ({
-  requireGame: () => ({ kind: "oidc" }),
+  requireSession: () => ({ kind: "oidc" }),
   canReadGame: () => true,
 }));
 vi.mock("./combat", () => ({ clearAim: vi.fn() }));

@@ -858,7 +858,12 @@ export async function visibilityLeakSmoke(options: {
         "the wave ends",
       );
       sendAt(motion.x + 1800);
-      await spy.reducers.readStationAttack({ id: "no-such-report" });
+      // Fence the preceding write on this same subscription. The reader
+      // must receive the refusal without acquiring the player's slot.
+      await assert.rejects(
+        spy.reducers.readStationAttack({ id: "no-such-report" }),
+        /Account already playing/,
+      );
       assert.equal(
         spy.db.visibleSensorPings.count(),
         0n,
@@ -1516,7 +1521,10 @@ export async function visitorRepairSmoke(
   write(
     `UPDATE ship_service_route SET revision = 2 WHERE key = '${shipId}/${marker}'`,
   );
-  await spy.reducers.claimInputControl({});
+  await assert.rejects(
+    spy.reducers.claimInputControl({}),
+    /Account already playing/,
+  );
   assert.deepEqual(named(), []);
   for (const key of [
     "ownShipMountSlots",

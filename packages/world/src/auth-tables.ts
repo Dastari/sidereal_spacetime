@@ -12,6 +12,15 @@ export const authSession = table(
     expiresMicros: t.u64(),
   },
 );
+/** Only the game page knows its in-memory renewal key. Never project either value. */
+export const gameplayClient = table(
+  { name: "gameplay_client" },
+  {
+    owner: t.identity().primaryKey(),
+    connectionId: t.string(),
+    pageKey: t.string(),
+  },
+);
 export const retiredIdentity = table(
   {
     name: "retired_identity",

@@ -41,6 +41,7 @@ export const REMEMBERED = {
   worldAdmission: ["characterId"],
   worldSystem: ["id"],
   authSession: ["connectionId", "by_owner"],
+  gameplayClient: ["owner"],
   gameReadAccess: ["owner"],
   activeCharacterSession: ["owner"],
   input: ["characterId"],
