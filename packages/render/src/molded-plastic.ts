@@ -410,8 +410,9 @@ export function studioEnvironmentHdrUrl() {
 }
 
 /** The scene's shared studio reflection texture (created once, prefiltered on load); undefined
- * where the engine cannot create cube textures (headless NullEngine tests). */
+ * where the engine cannot create cube textures (headless NullEngine tests) or the scene is gone. */
 export function moldedStudioEnvironment(scene: Scene) {
+  if (scene.isDisposed || scene.getEngine().isDisposed) return undefined;
   const r = sceneResources(scene);
   if (r.studio === undefined) {
     const settled = startStudioPrefilter(scene);
