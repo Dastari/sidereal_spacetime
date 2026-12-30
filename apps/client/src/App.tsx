@@ -9047,6 +9047,7 @@ export default function App({
         loadedTubes: ready && c ? [...c.db.visibleShipTubes.iter()] : [],
         shieldImpacts: ready && c ? [...c.db.visibleShieldImpacts.iter()] : [],
         shieldHazards,
+        shieldUp: !!shieldRows?.some((r) => r.powered && r.chargeHp > 0),
         shipLightning:
           ready && c ? shipLightning(c.db.visibleShipLightning.iter()) : [],
         sensorPings: pingView.read(

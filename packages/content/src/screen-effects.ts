@@ -16,6 +16,8 @@ export const SCREEN_EFFECTS = {
   stun: { label: "Stunned", area: false },
   /** Lines, shifted colours and short tears. */
   interference: { label: "Interference", area: true },
+  /** Hard rays of a star: specks and tracks of what hits the sensor, grain, black that fogs. */
+  radiation: { label: "Radiation", area: false },
   /** Hot air: the picture shimmers and warms. */
   heat: { label: "Heat", area: true },
   /** Ice grows in from the edge of the visor. */

@@ -17,6 +17,7 @@ const PACE: Record<ScreenEffectName, readonly [number, number]> = {
   hurt: [2, 0.8],
   stun: [6, 1.4],
   interference: [3, 1.6],
+  radiation: [0.7, 0.9],
   heat: [0.5, 0.5],
   cold: [0.3, 0.4],
   poison: [0.5, 0.5],
