@@ -694,7 +694,10 @@ export function settleCharge(db: RunningDb, shipId: string) {
       const key = shipId + "/" + now.mountId.slice(6);
       const rail = db.shipRailCharge?.key.find(key);
       if (rail?.active && rail.deviceId === now.id && rail.requiredJ > 0) {
-        const fundedJ = Math.min(rail.requiredJ, Math.max(rail.fundedJ, energyJ));
+        const fundedJ = Math.min(
+          rail.requiredJ,
+          Math.max(rail.fundedJ, energyJ),
+        );
         if (fundedJ !== rail.fundedJ)
           db.shipRailCharge!.key.update({ ...rail, fundedJ });
       } else if (db.shipWeaponCharge) {

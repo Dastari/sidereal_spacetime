@@ -47,10 +47,7 @@ import {
   shipSystemsAvailability,
   type PrefabShipSystemsCompile,
 } from "@sidereal/sim/prefab-ship-systems";
-import {
-  remainingWeaponHeat,
-  weaponCycle,
-} from "@sidereal/sim/ship-defense";
+import { remainingWeaponHeat, weaponCycle } from "@sidereal/sim/ship-defense";
 import {
   componentOf,
   powerDevices,
@@ -1114,7 +1111,10 @@ export function stepShipPower(
     const pending = pendingPulses(ctx.db, shipId);
     let weaponsSteady = true;
     const fast = overcharged(ctx.db, shipId) === "fast";
-    const coolant = row.coolantDemandLps > 0 ? row.coolantSupplyLps / row.coolantDemandLps : 1;
+    const coolant =
+      row.coolantDemandLps > 0
+        ? row.coolantSupplyLps / row.coolantDemandLps
+        : 1;
     const installedByMount = new Map(installed.map((r) => [r.mountId, r]));
     const installedById = new Map(installed.map((r) => [r.id, r]));
     const writeCycleHeat = (
@@ -1199,7 +1199,13 @@ export function stepShipPower(
             const nextHeat =
               cooled + shot.holdHeatW * gunHeat * POWER_STEP_SECONDS;
             if (nextHeat >= shot.heatCapacityJ) {
-              writeCycleHeat(key, mountId, component.id, shot, shot.heatCapacityJ);
+              writeCycleHeat(
+                key,
+                mountId,
+                component.id,
+                shot,
+                shot.heatCapacityJ,
+              );
               dissipateActiveCharge(rail);
               return;
             }
@@ -1225,8 +1231,7 @@ export function stepShipPower(
         );
         const chargeW = rail.requiredJ / (chargeMs / 1000);
         const remainingJ = Math.max(0, rail.requiredJ - initial);
-        d.demandW =
-          heldW + Math.min(chargeW, remainingJ / POWER_STEP_SECONDS);
+        d.demandW = heldW + Math.min(chargeW, remainingJ / POWER_STEP_SECONDS);
         d.peakW = chargeW;
         if (component.kind === "railgun") d.bankOnly = true;
         chargeWeapons.push((supply) => {
@@ -1244,7 +1249,13 @@ export function stepShipPower(
           const nextHeat = cooled + addedHeat;
           if (nextHeat >= shot.heatCapacityJ) {
             slot.energyJ = 0;
-            writeCycleHeat(key, mountId, component.id, shot, shot.heatCapacityJ);
+            writeCycleHeat(
+              key,
+              mountId,
+              component.id,
+              shot,
+              shot.heatCapacityJ,
+            );
             dissipateActiveCharge(rail);
             return;
           }
@@ -1262,10 +1273,7 @@ export function stepShipPower(
           } else {
             slot.energyJ = nextFunded;
             // Periodic 4 Hz fundedJ checkpoint for HUD progress bar without 20 Hz view churn.
-            if (
-              tick % 5n === 0n &&
-              Math.abs(nextFunded - rail.fundedJ) >= 1
-            ) {
+            if (tick % 5n === 0n && Math.abs(nextFunded - rail.fundedJ) >= 1) {
               ctx.db.shipRailCharge.key.update({
                 ...rail,
                 fundedJ: nextFunded,
@@ -1601,7 +1609,10 @@ export function stepShipPower(
     let railThresholdCrossed = false;
     if (hasChargeWeapons) {
       const updatedEnergy = new Map(
-        result.devices.map((s) => [s.uuid, { energyJ: s.energyJ, running: s.running }]),
+        result.devices.map((s) => [
+          s.uuid,
+          { energyJ: s.energyJ, running: s.running },
+        ]),
       );
       const updatedInstalled = installed.map((r) => {
         const st = updatedEnergy.get(r.id);
@@ -1609,7 +1620,8 @@ export function stepShipPower(
       });
       const updatedPending = new Map<string, number>();
       for (const p of pulses) {
-        if (p.energyJ > 0) updatedPending.set(p.id.slice("pulse/".length), p.energyJ);
+        if (p.energyJ > 0)
+          updatedPending.set(p.id.slice("pulse/".length), p.energyJ);
       }
       const chargeBanks = chargeBankStatusFor(ctx, shipId, {
         compiled,
@@ -1634,7 +1646,8 @@ export function stepShipPower(
           if (
             prevAvail === undefined ||
             (minShot > 0 &&
-              Math.floor(prevAvail / minShot) !== Math.floor(curAvail / minShot))
+              Math.floor(prevAvail / minShot) !==
+                Math.floor(curAvail / minShot))
           ) {
             railThresholdCrossed = true;
             break;
@@ -2698,7 +2711,9 @@ export function railChargeFundedJ(
 ): number {
   const required = row.requiredJ ?? 0;
   if (!row.active || !(required > 0)) return 0;
-  const pending = row.deviceId ? pendingPulses(db, shipId)?.get(row.deviceId) : 0;
+  const pending = row.deviceId
+    ? pendingPulses(db, shipId)?.get(row.deviceId)
+    : 0;
   return Math.min(required, Math.max(row.fundedJ ?? 0, pending ?? 0));
 }
 
@@ -2785,8 +2800,7 @@ export function chargeBankStatusFor(
       hasServiceRoutes: !!ctx.db.shipServiceRoute,
       hasServiceFeedthroughs: !!ctx.db.shipServiceFeedthrough,
     });
-    const fieldActive =
-      ctx.db.shipTransit?.shipId.find(shipId)?.reason === "";
+    const fieldActive = ctx.db.shipTransit?.shipId.find(shipId)?.reason === "";
     const prepared = prepareShipPowerDevices(
       db,
       shipId,
@@ -2815,7 +2829,10 @@ export function chargeBankStatusFor(
   const installedByMount = new Map(installed.map((r) => [r.mountId, r]));
   const activeCharges = ctx.db.shipRailCharge
     ? [...ctx.db.shipRailCharge.by_ship.filter(shipId)].filter(
-        (r) => r.active && (r.requiredJ ?? 0) > 0 && (now === undefined || now < r.expiresMicros),
+        (r) =>
+          r.active &&
+          (r.requiredJ ?? 0) > 0 &&
+          (now === undefined || now < r.expiresMicros),
       )
     : [];
   const meta = compiledMetaOf(compiled);
@@ -2859,7 +2876,10 @@ export function chargeBankStatusFor(
         const req = row.requiredJ ?? 0;
         const funded = Math.min(
           req,
-          Math.max(row.fundedJ ?? 0, (row.deviceId ? pending?.get(row.deviceId) : 0) ?? 0),
+          Math.max(
+            row.fundedJ ?? 0,
+            (row.deviceId ? pending?.get(row.deviceId) : 0) ?? 0,
+          ),
         );
         const rem = Math.max(0, req - funded);
         if (row.component.startsWith("railgun.")) railCommittedJ += rem;

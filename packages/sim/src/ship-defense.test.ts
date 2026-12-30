@@ -182,17 +182,25 @@ test("the gun of size XL fires its four barrels in turn, or all at once and wait
   expect(salvo.damagePerShot).toBe(4 * shot.damagePerShot);
 });
 
-test("railguns reserve a charge inside an unchanged firing interval", () => {
+test("railguns and lasers reserve authored hold-to-charge windows and hold heat inside an unchanged firing interval", () => {
   const parts = shipComponentCatalogFor(catalog.revision).components;
   for (const [id, chargeMs, cooldownMs] of [
     ["railgun.md", 1500, 6000],
     ["railgun.lg", 2400, 10000],
+    ["laser-cannon.sm", 400, 1000],
+    ["laser-cannon.md", 600, 1334],
+    ["laser-cannon.lg", 900, 2000],
     ["autocannon.lg", 0, 750],
-  ] as const)
-    expect(weaponCycle(parts.find((p) => p.id === id)!)).toMatchObject({
+    ["plasma-turret.md", 0, 2500],
+  ] as const) {
+    const cycle = weaponCycle(parts.find((p) => p.id === id)!);
+    expect(cycle).toMatchObject({
       chargeMs,
       cooldownMs,
     });
+    if (chargeMs > 0) expect(cycle.holdHeatW).toBeGreaterThan(0);
+    else expect(cycle.holdHeatW).toBe(0);
+  }
 });
 
 test("PDCs pay for every burst round and do little shield damage per second compared with large guns", () => {

@@ -761,14 +761,18 @@ export function stepRailCharges(ctx: Context) {
       (d) => d.mountId === "mount:" + mountId,
     );
     const fundedJ = railChargeFundedJ(db, shipId, row);
-    const needsFunding = (row.requiredJ ?? 0) > 0 && fundedJ + 1e-3 < (row.requiredJ ?? 0);
+    const needsFunding =
+      (row.requiredJ ?? 0) > 0 && fundedJ + 1e-3 < (row.requiredJ ?? 0);
     const bankOk =
       !needsFunding ||
-      chargeBankStatusFor(ctx, shipId).byMount.get(mountId)?.connected !== false;
+      chargeBankStatusFor(ctx, shipId).byMount.get(mountId)?.connected !==
+        false;
     const held =
       row.active &&
       now < row.expiresMicros &&
-      (!row.deviceId || !installedDevice || installedDevice.id === row.deviceId) &&
+      (!row.deviceId ||
+        !installedDevice ||
+        installedDevice.id === row.deviceId) &&
       (pilotId || !occupantOf(ctx, shipId)) &&
       (!pilotId ||
         (!!db.character.id.find(pilotId)?.connected &&
@@ -868,11 +872,14 @@ export function resolve(
   const deadline =
     cycle?.nextFireMicros || (prior ? prior.activatedMicros + interval : 0n);
   const chargeMicros = BigInt(shot.chargeMs) * 1000n;
-  const isHoldCharge = chargeMicros > 0n && shot.energyPerShotJ > 0;
+  const isHoldCharge =
+    !!rig.doc && chargeMicros > 0n && shot.energyPerShotJ > 0;
   const chargingMsg =
     component.kind === "laser-cannon" ? "Laser charging" : "Rail charging";
   const installedDevice = isHoldCharge
-    ? fittedDevices(ctx.db, shipId).find((d) => d.mountId === "mount:" + mountId)
+    ? fittedDevices(ctx.db, shipId).find(
+        (d) => d.mountId === "mount:" + mountId,
+      )
     : undefined;
   const chargeDeviceId = installedDevice?.id ?? "";
   const bank = isHoldCharge ? ctx.db.shipRailCharge.key.find(key) : undefined;
@@ -889,7 +896,7 @@ export function resolve(
       const fundedJ = railChargeFundedJ(ctx.db, shipId, bank);
       const requiredJ = bank.requiredJ ?? shot.energyPerShotJ;
       if (now < bank.readyMicros || fundedJ + 1e-3 < requiredJ) {
-        if (!operator) {
+        if (chargeAction === "legacy") {
           ctx.db.shipRailCharge.key.update({
             ...bank,
             localHeading: heading,
@@ -1050,9 +1057,8 @@ export function resolve(
     if (chargeDeviceId) clearPulseSlot(ctx.db, shipId, chargeDeviceId);
     const readyMicros = now + chargeMicros;
     const ttlMicros = BigInt(CHARGE_HEARTBEAT_TTL_MS) * 1000n;
-    const expiresMicros = operator
-      ? now + ttlMicros
-      : readyMicros + ttlMicros;
+    const expiresMicros =
+      chargeAction === "legacy" ? readyMicros + ttlMicros : now + ttlMicros;
     const next = {
       key,
       shipId,
@@ -1328,7 +1334,8 @@ export function shipChargeTrigger(
         throw new SenderError("Invalid mount ID");
       }
       const bank = ctx.db.shipRailCharge.key.find(key);
-      if (bank?.active && bank.pilotId === actor.id) cancelRailCharge(ctx, bank);
+      if (bank?.active && bank.pilotId === actor.id)
+        cancelRailCharge(ctx, bank);
       return;
     }
     for (const row of [...ctx.db.shipRailCharge.by_ship.filter(shipId)]) {
@@ -1452,17 +1459,16 @@ export function shipChargeTrigger(
   const bank = ctx.db.shipRailCharge.key.find(key);
   if (!bank?.active || bank.pilotId !== actor.id) return;
   if (now >= bank.expiresMicros) {
-    cancelRailCharge(ctx, bank, [
-      ...bank.recentRequests.slice(-15),
-      request,
-    ]);
+    cancelRailCharge(ctx, bank, [...bank.recentRequests.slice(-15), request]);
     return;
   }
   const installedDevice = fittedDevices(ctx.db, shipId).find(
     (d) => d.mountId === "mount:" + mountId,
   );
   const deviceMismatch =
-    !!bank.deviceId && !!installedDevice && installedDevice.id !== bank.deviceId;
+    !!bank.deviceId &&
+    !!installedDevice &&
+    installedDevice.id !== bank.deviceId;
   const fundedJ = railChargeFundedJ(ctx.db, shipId, bank);
   const undercharged =
     deviceMismatch ||
@@ -1471,10 +1477,7 @@ export function shipChargeTrigger(
     fundedJ + 1e-3 < bank.requiredJ;
   if (undercharged) {
     // Default early release cancels undercharged shots cleanly and keeps spent energy & heat.
-    cancelRailCharge(ctx, bank, [
-      ...bank.recentRequests.slice(-15),
-      request,
-    ]);
+    cancelRailCharge(ctx, bank, [...bank.recentRequests.slice(-15), request]);
     return;
   }
   if (
@@ -1482,26 +1485,17 @@ export function shipChargeTrigger(
     ctx.db.input.characterId.find(actor.id)?.sprint
   ) {
     // Never throw after cancel: a thrown transaction rolls back the cancel.
-    cancelRailCharge(ctx, bank, [
-      ...bank.recentRequests.slice(-15),
-      request,
-    ]);
+    cancelRailCharge(ctx, bank, [...bank.recentRequests.slice(-15), request]);
     return;
   }
   const rig = loadRig(ctx, shipId);
   if (!rig) {
-    cancelRailCharge(ctx, bank, [
-      ...bank.recentRequests.slice(-15),
-      request,
-    ]);
+    cancelRailCharge(ctx, bank, [...bank.recentRequests.slice(-15), request]);
     return;
   }
   const arc = rig.arcs.find((a) => a.mount === mountId);
   if (!arc) {
-    cancelRailCharge(ctx, bank, [
-      ...bank.recentRequests.slice(-15),
-      request,
-    ]);
+    cancelRailCharge(ctx, bank, [...bank.recentRequests.slice(-15), request]);
     return;
   }
   const shot = { ...lastShotOf(ctx.db, shipId) };
@@ -1523,10 +1517,7 @@ export function shipChargeTrigger(
   if (error) {
     // The trigger was deliberately released with invalid release aim/state:
     // commit cancel cleanly (zero rollback, zero ghost hold, keep spent energy & heat).
-    cancelRailCharge(ctx, bank, [
-      ...bank.recentRequests.slice(-15),
-      request,
-    ]);
+    cancelRailCharge(ctx, bank, [...bank.recentRequests.slice(-15), request]);
     return;
   }
   keepLastShot(ctx, shipId, shot);
@@ -1586,7 +1577,10 @@ function parseGroupMembers(membersJson: string): Map<string, GroupMemberAim> {
       typeof rawHeading === "number" && Number.isFinite(rawHeading)
         ? Math.atan2(Math.sin(rawHeading), Math.cos(rawHeading))
         : 0;
-    if (aimValid && (typeof rawHeading !== "number" || !Number.isFinite(rawHeading)))
+    if (
+      aimValid &&
+      (typeof rawHeading !== "number" || !Number.isFinite(rawHeading))
+    )
       continue;
     const rawAim = rec.aimM;
     const aimM =
@@ -2004,7 +1998,8 @@ export function dispatchShipGroupFire(
       const avgCooldownMs =
         candidates.reduce((sum, m) => sum + m.cooldownMs, 0) /
         candidates.length;
-      const staggerMicros = BigInt(Math.max(100, Math.floor(avgCooldownMs / 2))) * 1000n;
+      const staggerMicros =
+        BigInt(Math.max(100, Math.floor(avgCooldownMs / 2))) * 1000n;
       if (now < nextTurnMicros + staggerMicros) return { acted: 0 };
     }
     const orderBanks: [number, typeof candidates][] =
@@ -3101,7 +3096,9 @@ export function ownShipWeapons(ctx: ReadContext) {
   const installedByMount = new Map(installedList.map((d) => [d.mountId, d]));
   const switchedOffMounts = new Set<string>();
   if (ctx.db.shipDeviceSwitch) {
-    const mountByDeviceId = new Map(installedList.map((d) => [d.id, d.mountId]));
+    const mountByDeviceId = new Map(
+      installedList.map((d) => [d.id, d.mountId]),
+    );
     for (const sw of ctx.db.shipDeviceSwitch.by_ship.filter(shipId)) {
       if (!sw.enabled) {
         const mId = mountByDeviceId.get(sw.deviceId);
@@ -3112,7 +3109,8 @@ export function ownShipWeapons(ctx: ReadContext) {
   const destroyedMounts = new Set<string>();
   if (ctx.db.shipComponentDamage) {
     for (const dmg of ctx.db.shipComponentDamage.by_ship.filter(shipId)) {
-      if (dmg.hp <= 0 || dmg.performance <= 0) destroyedMounts.add(dmg.objectId);
+      if (dmg.hp <= 0 || dmg.performance <= 0)
+        destroyedMounts.add(dmg.objectId);
     }
   }
   const disruptedMounts = new Set<string>();
