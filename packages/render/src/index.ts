@@ -5874,6 +5874,11 @@ async function buildWorld(
           ...(await stationInside(redrawVessel)),
         });
       } else {
+        if (pause) {
+          await pause();
+          if (root.isDisposed() || disposed)
+            throw Error("Vessel load cancelled");
+        }
         [loaded, prefab] = await allOrDispose([
           {
             promise: loadConstructionInstance(scene, root, input.construction!),
@@ -5882,17 +5887,24 @@ async function buildWorld(
             },
           },
           {
-            promise: loadPrefabShipPresentation(
-              scene,
-              root,
-              input.construction!.documentJson,
-              options.prefabVisualVariant,
-              input.construction!.furnishingsJson,
-              publishedAccessBytes,
-              ahead || state.interior || !!state.awaitingInterior,
-              missingFromShip,
-              pause,
-            ),
+            promise: (async () => {
+              if (pause) {
+                await pause();
+                if (root.isDisposed() || disposed)
+                  throw Error("Vessel load cancelled");
+              }
+              return loadPrefabShipPresentation(
+                scene,
+                root,
+                input.construction!.documentJson,
+                options.prefabVisualVariant,
+                input.construction!.furnishingsJson,
+                publishedAccessBytes,
+                ahead || state.interior || !!state.awaitingInterior,
+                missingFromShip,
+                pause,
+              );
+            })(),
             dispose: (value) => value?.dispose(),
           },
         ]);
@@ -5938,16 +5950,23 @@ async function buildWorld(
         }
         let settled = false;
         let rafId = 0;
+        let timerId: ReturnType<typeof setTimeout> | undefined;
         let unsub = () => {};
         const finish = () => {
           if (settled) return;
           settled = true;
           cancelAnimationFrame(rafId);
+          if (timerId !== undefined) clearTimeout(timerId);
           unsub();
           done();
         };
         unsub = control.onUrgent(finish);
-        rafId = requestAnimationFrame(finish);
+        // Yield past the frame's render callback so background slices run in
+        // the inter-frame idle task rather than extending the render rAF.
+        rafId = requestAnimationFrame(() => {
+          if (settled) return;
+          timerId = setTimeout(finish, 0);
+        });
       });
     const fn = async () => {
       if (control.urgent() || disposed) return;
@@ -7353,7 +7372,20 @@ async function buildWorld(
           state.interior &&
           !next.awaitingInterior &&
           (!!next.eva || !next.interior),
-        outOfSpace = !!state.eva && !next.eva && !!next.awaitingInterior;
+        // Hold the EVA picture across boarding only when the destination deck is
+        // not already ready; an instant parked own-ship return needs no snapshot
+        // copy or crossfade pass (zero extra shaders/frames).
+        outOfSpace =
+          !!state.eva &&
+          !next.eva &&
+          !!next.awaitingInterior &&
+          (!!options.station ||
+            !!doorstep ||
+            !(
+              next.mountShipId &&
+              (evaReturn.readyFor(next.mountShipId) ||
+                preparedDeck === next.mountShipId)
+            ));
       if (!firstFrame && (intoSpace || outOfSpace)) {
         throughBay = intoSpace && atCurtain(state);
         throughLock = lastPicture.take();

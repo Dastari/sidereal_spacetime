@@ -717,6 +717,12 @@ async function createPrefabShipViewImpl(
         options.batch !== false &&
         batchKey(out) === batchKey(rooms.previous)
       );
+      const stepPause = rooms?.pause ?? options.pause;
+      if (stepPause) {
+        await stepPause();
+        if (frame.isDisposed() || scene.isDisposed)
+          throw new Error("Prefab ship build cancelled");
+      }
       const loads = await Promise.allSettled(
         out.retainBatches
           ? []
@@ -749,7 +755,7 @@ async function createPrefabShipViewImpl(
         out.authored?.layered,
         options.exteriorOnly,
       )) {
-        // Remote prototypes stay hidden until the whole view is ready.
+        // Remote prototypes and background own-ship prep stay hidden until ready.
         if (
           options.exteriorOnly &&
           typeof requestAnimationFrame === "function"
@@ -757,9 +763,18 @@ async function createPrefabShipViewImpl(
           await nextDecalSheet(scene);
           if (frame.isDisposed() || scene.isDisposed)
             throw new Error("Exterior decals cancelled");
+        } else if (stepPause) {
+          await stepPause();
+          if (frame.isDisposed() || scene.isDisposed)
+            throw new Error("Decals cancelled");
         }
         const handle = draw();
         out.decals.push({ ...handle, tag: handle.decal.view });
+      }
+      if (stepPause) {
+        await stepPause();
+        if (frame.isDisposed() || scene.isDisposed)
+          throw new Error("Prefab ship batch cancelled");
       }
       if (options.batch !== false) batchBuilt(out);
       if (out.authored && localTemplate?.paintMapping) {
