@@ -760,6 +760,7 @@ export function createStationVessel(
           : look?.rooms,
         overview: !!state.overview,
         sudden,
+        deferGlow: true,
       };
       step?.("updateStationSightMs");
       let changed = view.update(frame);
@@ -876,6 +877,7 @@ export function createStationVessel(
         changed = view.addGlow(soft.all) || drawn || changed;
       } else if (sliceMs !== undefined && !parent.isEnabled())
         ways.ahead(deck, at, toCamera, view.rooms.visible, sliceMs);
+      changed = view.flushGlow() || changed;
       step?.("updateStationDoorsMs");
       const signsMs = dt === Infinity ? (sliceMs ?? Infinity) : SIGNS_MS;
       if (!signs) makeSigns();

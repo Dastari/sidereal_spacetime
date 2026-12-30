@@ -130,6 +130,9 @@ export interface StationViewFrame {
   overview?: boolean;
   /** Rooms come and go at once: a picture of another place fades on top. */
   sudden?: boolean;
+  /** Defer glow-card rebuild until caller calls `flushGlow()` (avoids double
+   * rebuild when `addGlow`/`setDark` also run on the same frame). */
+  deferGlow?: boolean;
 }
 /** What signs, docking, ways and the shops hang their own parts on. */
 export interface StationRooms {
@@ -766,9 +769,12 @@ export function createStationView(
 
   let more: readonly Float32Array[] = [],
     dark: ReadonlySet<string> = new Set(),
-    alarmed: ReadonlySet<string> = new Set();
+    alarmed: ReadonlySet<string> = new Set(),
+    glowDirty = false,
+    glowDeferred = false;
   /** Cards for every lamp in view, in the one mesh that draws them. */
-  const light = () =>
+  const lightNow = () => {
+    glowDirty = false;
     glow.set([
       ...[...visible].flatMap((id) => {
         const view = rooms.get(id);
@@ -783,6 +789,14 @@ export function createStationView(
       }),
       ...more,
     ]);
+  };
+  const light = () => {
+    if (glowDeferred) {
+      glowDirty = true;
+      return;
+    }
+    lightNow();
+  };
 
   /** The shade on the floors of all rooms in view, in one mesh. */
   let shade: Mesh | undefined,
@@ -1149,8 +1163,14 @@ export function createStationView(
       }
       const first = frame.dt === Infinity,
         begun = performance.now(),
+        share = first ? Infinity : tendMs(frame.dt),
         until =
-          begun + (first ? (frame.sliceMs ?? Infinity) : OVERVIEW_SLICE_MS),
+          begun +
+          (first
+            ? (frame.sliceMs ?? Infinity)
+            : frame.overview
+              ? OVERVIEW_SLICE_MS
+              : Math.max(share, 6)),
         cutFrom: StationPoint = frame.overview
           ? [
               frame.player[0] - frame.toCamera[0] * FAR_BEHIND_M,
@@ -1222,8 +1242,9 @@ export function createStationView(
       }
       // Rooms in view and rooms ahead share one per-frame time budget minus any
       // time already spent building missing visible rooms on this frame.
-      const share = first ? Infinity : tendMs(frame.dt),
-        remainingBudget = first ? Infinity : Math.max(0, share - missingSpent),
+      const remainingBudget = first
+          ? Infinity
+          : Math.max(0, share - missingSpent),
         workUntil = first ? until : performance.now() + remainingBudget,
         detailsUntil = workUntil;
       let worked = false;
@@ -1287,11 +1308,12 @@ export function createStationView(
           Math.max(0, workUntil - performance.now()),
           !worked && stillS >= IDLE.afterS,
         );
+      glowDeferred = !!frame.deferGlow;
       if (changed) {
         light();
         shadeFloors();
       }
-      if (glow.sync() || fading) changed = true;
+      if ((!glowDeferred && glow.sync()) || fading) changed = true;
       for (const door of doors.values()) {
         const { opening } = door,
           isSeen = opening.rooms.some((id) => visible.has(id)),
@@ -1329,6 +1351,12 @@ export function createStationView(
       more = cards;
       light();
       return true;
+    },
+    /** Commit any deferred glow-card rebuild once after `update`/`setDark`/`addGlow`. */
+    flushGlow() {
+      glowDeferred = false;
+      if (glowDirty) lightNow();
+      return glow.sync();
     },
     /** Rooms on emergency lamps: those are too weak for a soft edge. */
     setDark(rooms: ReadonlySet<string>) {

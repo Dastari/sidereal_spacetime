@@ -719,13 +719,21 @@ export function* insetNativeBatchSteps(
           const key = `:t${tile % tilesX}_${Math.floor(tile / tilesX)}`;
           let bucket = tileMap.get(key);
           if (!bucket) tileMap.set(key, (bucket = []));
+          const sliced =
+            tileOrder.length === 1 ? points : slicePoints(points, triIndices);
           bucket.push({
             mesh,
             geom,
-            points:
-              tileOrder.length === 1 ? points : slicePoints(points, triIndices),
+            points: sliced,
             far,
           });
+          if (tileOrder.length > 1) {
+            copied += sliced.vertices;
+            if (copied > STEP_VERTICES) {
+              copied = 0;
+              yield;
+            }
+          }
         }
       }
       const slicedEntries = [...tileMap.entries()].map(([tag, bucket]) => ({

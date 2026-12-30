@@ -404,7 +404,9 @@ export function createStationWaysView(
   root.position.set(wing.origin[0], 0, -wing.origin[1]);
   root.rotation.y = (wing.angleDeg * Math.PI) / 180;
 
-  const paint = kit ?? stationWayBoxes(scene, plan.deckPitchM);
+  const paint = kit ?? stationWayBoxes(scene, plan.deckPitchM),
+    roomsById = new Map(plan.rooms.map((room) => [room.id, room])),
+    fixturesById = new Map(plan.fixtures.map((f) => [f.id, f]));
 
   const doorways = [...ways.doorways.values()].filter(
       (w) => w.door.wing === wingId,
@@ -462,7 +464,7 @@ export function createStationWaysView(
   /** The sides of a lift where a wall of its room may stand that is cut now. */
   const cutSides = ({ link }: StationShaft, deck: number) => {
     const stop = link.stops.find((s) => s.deck === deck),
-      rect = plan.rooms.find((room) => room.id === stop?.room)?.rect;
+      rect = stop?.room ? roomsById.get(stop.room)?.rect : undefined;
     return sidesOf(link.rect).flatMap(([side, axis, line, from, , normal]) =>
       (rect?.[1 - axis] === line || rect?.[3 - axis] === line) &&
       stationWallIsLow(
@@ -534,7 +536,9 @@ export function createStationWaysView(
         exact[1] === steadyEy
       )
         return false;
-      let activeMotion = false;
+      let activeMotion = false,
+        stepped = false;
+      const finiteBudget = Number.isFinite(ms);
       const seen = (...rooms: (string | undefined)[]) =>
         !focus.rooms || rooms.some((r) => r && focus.rooms!.has(r));
       const stop = (
@@ -548,7 +552,10 @@ export function createStationWaysView(
         deck: number,
       ) =>
         deck < shown! && !seen(stop(link, deck)) && seen(stop(link, deck + 1));
-      for (const level of decks) {
+      // Process the active top deck first so lower pit decks cannot starve the
+      // stairs, lifts and airlocks on the deck the player is currently walking on.
+      for (let di = decks.length - 1; di >= 0; di--) {
+        const level = decks[di]!;
         const { deck } = level;
         if (level.node.isEnabled(false) !== deck <= shown) {
           level.node.setEnabled(deck <= shown);
@@ -576,9 +583,7 @@ export function createStationWaysView(
             ),
           },
           scanners = gates.filter(
-            (g) =>
-              g.deck === deck &&
-              seen(plan.fixtures.find((f) => f.id === g.id)?.room),
+            (g) => g.deck === deck && seen(fixturesById.get(g.id)?.room),
           );
         const lit = (id: string) => {
           const lift = live.lift(id);
@@ -634,7 +639,14 @@ export function createStationWaysView(
           });
           stale = true;
         }
-        if (level.step?.(until)) changed = stale = true;
+        if (
+          level.step &&
+          (!finiteBudget || !stepped || performance.now() < until)
+        ) {
+          const wasBusy = level.busy?.() ?? false;
+          if (level.step(until)) changed = stale = true;
+          if (wasBusy) stepped = true;
+        }
         if (!(level.settled?.() ?? true) || level.busy?.()) activeMotion = true;
         if (stale) {
           level.cards =

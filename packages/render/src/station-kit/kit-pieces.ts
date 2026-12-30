@@ -57,6 +57,7 @@ type Kinds =
   | "floorGrate"
   | "landing"
   | "wall"
+  | "wallSteps"
   | "wallPost"
   | "windowRib"
   | "opening"
@@ -124,21 +125,58 @@ const JAMB_IN_M = 0.09;
 const UNDER = 0.985;
 
 type Part = Parameters<StationSink["mesh"]>[0];
-/** Triangles of a part on the lower plates and the others; the same for every
- * wall that is made of the piece. */
-const splits = new WeakMap<object, [lower: number[], rest: number[]]>();
+interface LowerSplit {
+  used: Uint32Array;
+  indices: Uint32Array;
+}
+/** Triangles of a part on the lower plates and the others, with compacted corner
+ * lookup tables cached once per kit part so stamping avoids per-panel Set/Map churn. */
+const splits = new WeakMap<object, [lower: LowerSplit, rest: LowerSplit]>();
+function buildSplit(indices: readonly number[]): LowerSplit {
+  if (!indices.length)
+    return { used: new Uint32Array(0), indices: new Uint32Array(0) };
+  let maxCorner = 0;
+  for (let i = 0; i < indices.length; i++) {
+    const c = indices[i]!;
+    if (c > maxCorner) maxCorner = c;
+  }
+  const remap = new Uint32Array(maxCorner + 1);
+  const usedList: number[] = [];
+  const out = new Uint32Array(indices.length);
+  for (let i = 0; i < indices.length; i++) {
+    const corner = indices[i]!;
+    let place = remap[corner]!;
+    if (!place) {
+      usedList.push(corner);
+      place = usedList.length;
+      remap[corner] = place;
+    }
+    out[i] = place - 1;
+  }
+  return { used: new Uint32Array(usedList), indices: out };
+}
 function split({ indices, positions }: Part) {
   let found = splits.get(indices);
   if (!found) {
-    found = [[], []];
+    const lowerIdx: number[] = [],
+      restIdx: number[] = [];
     for (let i = 0; i < indices.length; i += 3) {
-      const corners = [indices[i]!, indices[i + 1]!, indices[i + 2]!],
-        lower = corners.every((corner) => {
-          const z = positions[corner * 3 + 2]!;
-          return z >= LOWER_M[0] && z <= LOWER_M[1];
-        });
-      found[lower ? 0 : 1].push(...corners);
+      const a = indices[i]!,
+        b = indices[i + 1]!,
+        c = indices[i + 2]!,
+        za = positions[a * 3 + 2]!,
+        zb = positions[b * 3 + 2]!,
+        zc = positions[c * 3 + 2]!,
+        lower =
+          za >= LOWER_M[0] &&
+          za <= LOWER_M[1] &&
+          zb >= LOWER_M[0] &&
+          zb <= LOWER_M[1] &&
+          zc >= LOWER_M[0] &&
+          zc <= LOWER_M[1];
+      (lower ? lowerIdx : restIdx).push(a, b, c);
     }
+    found = [buildSplit(lowerIdx), buildSplit(restIdx)];
     splits.set(indices, found);
   }
   return found;
@@ -151,25 +189,34 @@ const lowerPainted = (sink: StationSink): StationSink => ({
     if (part.slot !== "metal" || part.palette !== undefined)
       return sink.mesh(part);
     const [lower, rest] = split(part),
-      piece = (slot: Part["slot"], indices: number[], light: number) => {
-        // Only the corners in use: the plates are a small part of the file's.
-        const used = [...new Set(indices)],
-          place = new Map(used.map((corner, i) => [corner, i])),
-          pick = (from: ArrayLike<number>, width: number) =>
-            used.flatMap((corner) =>
-              Array.from(
-                { length: width },
-                (_, k) => from[corner * width + k]!,
-              ),
-            );
-        if (used.length)
-          sink.mesh({
-            slot,
-            positions: pick(part.positions, 3),
-            normals: pick(part.normals, 3),
-            shades: used.map((corner) => (part.shades?.[corner] ?? 1) * light),
-            indices: indices.map((corner) => place.get(corner)!),
-          });
+      srcPos = part.positions,
+      srcNorm = part.normals,
+      srcShades = part.shades,
+      piece = (slot: Part["slot"], partSplit: LowerSplit, light: number) => {
+        const used = partSplit.used,
+          count = used.length;
+        if (!count) return;
+        const positions = new Float32Array(count * 3),
+          normals = new Float32Array(count * 3),
+          shades = new Float32Array(count);
+        for (let i = 0, dst = 0; i < count; i++, dst += 3) {
+          const corner = used[i]!,
+            src = corner * 3;
+          positions[dst] = srcPos[src]!;
+          positions[dst + 1] = srcPos[src + 1]!;
+          positions[dst + 2] = srcPos[src + 2]!;
+          normals[dst] = srcNorm[src]!;
+          normals[dst + 1] = srcNorm[src + 1]!;
+          normals[dst + 2] = srcNorm[src + 2]!;
+          shades[i] = (srcShades?.[corner] ?? 1) * light;
+        }
+        sink.mesh({
+          slot,
+          positions,
+          normals,
+          shades,
+          indices: partSplit.indices,
+        });
       };
     piece("metal", rest, 1);
     piece("secondary", lower, LOWER_SHADE);
@@ -269,18 +316,19 @@ export function stationKitPieces(
       planned: readonly KitRun[] = [],
       taken?: Parameters<typeof withLamps>[2],
     ) => withLamps(run, lampsOn(planned) - lampsOn(run), taken);
-  /** A run of faces that look to +Y, from `start` along +X. */
-  const faces = (
+  /** A run of faces that look to +Y, from `start` along +X, yielding between runs. */
+  function* facesSteps(
     sink: StationSink,
     runs: KitRun[],
     start = 0,
     layer: StationKitLayer = "solid",
     faction = options.faction,
     far = false,
-  ) => {
+  ) {
     const painted = stationHasBand(faction) ? sink : lowerPainted(sink);
     const lod = far ? 1 : 0;
-    for (const { id, at, length, stretch } of runs)
+    let stamped = 0;
+    for (const { id, at, length, stretch } of runs) {
       kit.stamp(
         PAINTED.test(id) ? painted : sink,
         id,
@@ -290,7 +338,18 @@ export function stationKitPieces(
         Math.PI,
         { stretch: [stretch, 1, 1], layer, lod },
       );
-  };
+      if (++stamped % 4 === 0 && stamped < runs.length) yield;
+    }
+  }
+  /** A run of faces that look to +Y, from `start` along +X. */
+  const faces = (
+    sink: StationSink,
+    runs: KitRun[],
+    start = 0,
+    layer: StationKitLayer = "solid",
+    faction = options.faction,
+    far = false,
+  ) => finishSteps(facesSteps(sink, runs, start, layer, faction, far));
   /** The faction's stripe under the plates, as far out as they are: in the kit
    * file it lies deep below their edge, where the deck camera hardly sees it. */
   const stripe = (sink: StationSink, runs: KitRun[]) => {
@@ -512,6 +571,32 @@ export function stationKitPieces(
       if (++stamped % 8 === 0) yield;
     }
   }
+  function* wallSteps(sink: StationSink, spec: StationWallSpec) {
+    const { length, low, seed, style, factionId, far } = spec,
+      faction = stationKitFaction(factionId) ?? options.faction,
+      from = seed ?? Math.round(length * 8),
+      pattern = (
+        {
+          length,
+          plain,
+          behind,
+        }: Pick<StationWallSpec, "length" | "plain" | "behind">,
+        metres?: number,
+      ) =>
+        low
+          ? lowRun(length, from, metres)
+          : wallRun(length, from, style, plain, behind, metres),
+      runs = asPlanned(
+        pattern(spec, spec.metres),
+        spec.planned && pattern(spec.planned),
+        low ? [] : [...(spec.plain ?? []), ...(spec.behind ?? [])],
+      );
+    yield* facesSteps(sink, runs, 0, "solid", faction, far);
+    if (!low) {
+      if (stationHasBand(faction)) checks(sink, runs);
+      else stripe(sink, runs);
+    }
+  }
   return {
     landing: (sink, { landing, far }) => landingFloor(kit, sink, landing, far),
     floor: (sink, spec) => finishSteps(floorSteps(sink, spec)),
@@ -524,32 +609,8 @@ export function stationKitPieces(
       ))
         kit.stamp(along, id, at, 0, 0, 0, { stretch: [stretch, 1, 1] });
     },
-    wall(sink, spec) {
-      const { length, low, seed, style, factionId, far } = spec,
-        faction = stationKitFaction(factionId) ?? options.faction,
-        from = seed ?? Math.round(length * 8),
-        pattern = (
-          {
-            length,
-            plain,
-            behind,
-          }: Pick<StationWallSpec, "length" | "plain" | "behind">,
-          metres?: number,
-        ) =>
-          low
-            ? lowRun(length, from, metres)
-            : wallRun(length, from, style, plain, behind, metres),
-        runs = asPlanned(
-          pattern(spec, spec.metres),
-          spec.planned && pattern(spec.planned),
-          low ? [] : [...(spec.plain ?? []), ...(spec.behind ?? [])],
-        );
-      faces(sink, runs, 0, "solid", faction, far);
-      if (!low) {
-        if (stationHasBand(faction)) checks(sink, runs);
-        else stripe(sink, runs);
-      }
-    },
+    wall: (sink, spec) => finishSteps(wallSteps(sink, spec)),
+    wallSteps,
     wallPost(sink, { low, far, angle = Math.PI / 2 }) {
       const square = Math.abs(angle - Math.PI / 2) < 0.01;
       // Its back stays a little inside, behind the backs of the two walls.
