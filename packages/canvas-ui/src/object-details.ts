@@ -1,3 +1,8 @@
+import {
+  drawLockPanel,
+  lockPanelHeight,
+  type AccessInspection,
+} from "./lock-panel";
 import { helmStripRect } from "./helm-strip";
 import { downloads } from "@sidereal/render/asset-downloads";
 import type { TargetVitals } from "./target-reticle";
@@ -130,6 +135,7 @@ export function placementActionRows(
   return rows;
 }
 export interface ObjectDetailsState {
+  access?: AccessInspection;
   fireGroup?: number;
   barrelMode?: "rotating" | "salvo";
   /** Barrels of the gun, and the time between two rounds. */
@@ -313,7 +319,8 @@ export function createObjectDetailsUI(
     dismissedId = selectedId;
     stack.close("object-details");
     card = undefined;
-    actions.close();
+    if (current?.access) current.access.choose("Dismiss");
+    else actions.close();
     invalidate();
   }
   function bitmap(url: string) {
@@ -929,6 +936,24 @@ export function createObjectDetailsUI(
       const window = stack.windows[0];
       if (!window) return;
       sideX = Infinity;
+      if (state.access) {
+        const { panel, choose, options } = state.access;
+        const w = Math.min(504, (room?.w ?? ui.width) - 16);
+        const h = Math.min(
+          ui.height - 16,
+          room?.h ?? 740,
+          TOP + lockPanelHeight(ui, panel, w - 2 * PAD),
+        );
+        const r = frame(state, { w, h }, room);
+        drawLockPanel(
+          ui,
+          { x: r.x + PAD, y: r.y + TOP, w: r.w - PAD * 2, h: r.h - TOP - PAD },
+          panel,
+          choose,
+          { ...options, embedded: true },
+        );
+        return;
+      }
       if (room && room.w >= WIDE_ROOM) {
         const h = Math.min(room.h, Math.max(120, floor - room.y - 3));
         return drawWide({ ...room, h }, state, busy);

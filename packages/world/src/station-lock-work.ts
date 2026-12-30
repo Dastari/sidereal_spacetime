@@ -6,6 +6,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { LOCK_ITEMS } from "@sidereal/content/lock-items";
 import { SKILL_RANKS, EXPERIENCE } from "@sidereal/content/progression";
 import { skillProgress } from "@sidereal/sim/progression";
 import { lockRules as rules } from "@sidereal/content/station-panels";
@@ -17,7 +18,7 @@ import { stationPlace } from "./station-visit";
 import { isTestCopy } from "./armoury";
 import { carriedItems } from "./law-case";
 import { lastingSecret } from "./lasting-secret";
-import { issuePass, validPass } from "./station-lock-rights";
+import { issuePass, validPass, rememberTerminal } from "./station-lock-rights";
 import { nearbyLock, type Lock } from "./station-locks";
 import { isDead } from "./combat-damage";
 
@@ -29,14 +30,39 @@ type Work = NonNullable<
 >;
 const time = (ctx: Context) =>
   Number(ctx.timestamp.microsSinceUnixEpoch / 1000n);
-function training(ctx: Context, characterId: string) {
-  for (const s of ctx.db.characterSkill.by_character.filter(characterId))
-    if (s.skill === "engineering")
-      return Math.min(
-        1,
-        skillProgress(Number(s.experience), SKILL_RANKS).rank / rules.expert,
-      );
+export function engineering(ctx: Context, characterId: string) {
+  return trainedRank(ctx, characterId, "engineering");
+}
+function trainedRank(
+  ctx: Context,
+  characterId: string,
+  skill: "engineering" | "hacking",
+) {
+  for (const s of ctx.db.characterSkill?.by_character.filter(characterId) ?? [])
+    if (s.skill === skill)
+      return skillProgress(Number(s.experience), SKILL_RANKS).rank;
   return 0;
+}
+export const proficiency = (rank: number) => Math.min(1, rank / rules.expert);
+const training = (ctx: Context, id: string) =>
+  proficiency(engineering(ctx, id));
+export const pulseWindow = (rank: number) => rules.windowMs * (1 + rank);
+export const lockSteps = (grade: number) => grade + 1;
+export const workDuration = (steps: number, cut: boolean, rank: number) =>
+  steps * (cut ? rules.cutMs : rules.autoMs) * (1 - rank * rules.speedBonus);
+export const canAlarm = (grade: number) => grade >= 3;
+const cutters = ["plasma-cutter", "utility-cutter"];
+const equipment = new Set([...LOCK_ITEMS.map(([id]) => id), ...cutters]);
+export function ratedTool(
+  id: string,
+  grade: number,
+  cut: boolean,
+  vaultCard: boolean,
+) {
+  if (cut) return cutters.includes(id) && grade <= rules.cutGrade;
+  return id === "bypass-tool"
+    ? grade <= 2
+    : id === "precision-bypass" && (grade <= 4 || vaultCard);
 }
 export function tickLock(work: Work, now: number) {
   if (work.phase === "signal") return now > work.due ? "miss" : "signal";
@@ -67,21 +93,71 @@ function wear(ctx: Context, id: string) {
   if (old) ctx.db.lockWear.itemId.update({ itemId: id, uses });
   else ctx.db.lockWear.insert({ itemId: id, uses });
 }
-export function copyCard(ctx: Context, actor: Actor) {
-  const items = carriedItems(ctx.db, actor.id, () => true).filter(
+export function lockItems(ctx: Context, actor: Actor) {
+  return carriedItems(ctx.db, actor.id, (id) => equipment.has(id)).filter(
     (i) => !isTestCopy(ctx, i.id),
   );
+}
+
+export function terminalOptions(
+  ctx: Context,
+  actor: Actor,
+  lock: Lock,
+  items = lockItems(ctx, actor),
+) {
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const card = items.find((i) => {
+    if (i.definitionId !== "key-card" || lock.methods === "Tools") return false;
+    const row = ctx.db.accessCard?.itemId.find(i.id);
+    return row?.target === lock.target && row.until > now;
+  });
+  // A terminal consumes one ordinary tool. Never silently spend a precision tool.
+  const tool = items.find(
+    (i) =>
+      i.definitionId === "bypass-tool" &&
+      (ctx.db.lockWear?.itemId.find(i.id)?.uses ?? 0) < rules.uses,
+  );
+  return { card, tool, trained: trainedRank(ctx, actor.id, "hacking") >= 4 };
+}
+
+export function releaseTerminal(
+  ctx: Context,
+  actor: Actor,
+  lock: Lock,
+  hack = false,
+) {
+  if (hack && !rememberTerminal(ctx, actor.id, actor.shipId, lock))
+    throw new SenderError("Terminal code unavailable");
+  seenAtLock(ctx, actor.id);
+  bangOf(ctx, actor.id, rules.noise * (1 - training(ctx, actor.id)));
+  issuePass(ctx, actor.id, lock.target, hack ? "code" : "bypass");
+  payExperience(ctx, actor.id, {
+    name: hack ? "Hacked terminal" : "Bypassed terminal",
+    skill: "hacking",
+    amount: rules.terminalXp,
+    key: (hack ? "hack:" : "bypass:") + lock.target,
+    everyMs: hack ? undefined : EXPERIENCE.fitPartRepeatMs,
+  });
+}
+
+export function cardKit(ctx: Context, items: ReturnType<typeof lockItems>) {
   const hand = items.find(
     (i) => i.equipmentSlot === "hand" && i.definitionId === "key-card",
   );
-  const old = hand && ctx.db.accessCard.itemId.find(hand.id);
+  const old = hand && ctx.db.accessCard?.itemId.find(hand.id);
   const now = ctx.timestamp.microsSinceUnixEpoch;
-  if (!old || old.until <= now) throw new SenderError("Hold a valid card");
+
   const blank = items.find(
     (i) =>
-      i.definitionId === "key-card" && !ctx.db.accessCard.itemId.find(i.id),
+      i.definitionId === "key-card" && !ctx.db.accessCard?.itemId.find(i.id),
   );
   const copier = items.find((i) => i.definitionId === "card-copier");
+  return { hand, old: old && old.until > now ? old : undefined, blank, copier };
+}
+export function copyCard(ctx: Context, actor: Actor) {
+  const { old, blank, copier } = cardKit(ctx, lockItems(ctx, actor));
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  if (!old) throw new SenderError("Hold a valid card");
   if (!blank || !copier)
     throw new SenderError("Carry a blank card and a card copier");
   wear(ctx, copier.id);
@@ -108,15 +184,12 @@ export function startWork(
   );
   if (
     !held ||
-    !(cut
-      ? ["plasma-cutter", "utility-cutter"].includes(held.definitionId) &&
-        grade <= rules.cutGrade
-      : held.definitionId === "bypass-tool"
-        ? grade <= 2
-        : held.definitionId === "precision-bypass" &&
-          (grade <= 4 ||
-            (lock.kind === "vault" &&
-              validPass(ctx, actor.id, lock.target) === "card")))
+    !ratedTool(
+      held.definitionId,
+      grade,
+      cut,
+      lock.kind === "vault" && validPass(ctx, actor.id, lock.target) === "card",
+    )
   )
     throw new SenderError(
       cut
@@ -126,7 +199,7 @@ export function startWork(
   wear(ctx, held.id);
   const started = time(ctx),
     rank = training(ctx, actor.id),
-    steps = grade + 1;
+    steps = lockSteps(grade);
   const work = {
     characterId: actor.id,
     stationId: actor.shipId,
@@ -137,11 +210,7 @@ export function startWork(
     step: 0,
     steps,
     phase: "wait",
-    due:
-      started +
-      steps *
-        (cut ? rules.cutMs : rules.autoMs) *
-        (1 - rank * rules.speedBonus),
+    due: started + workDuration(steps, cut, rank),
   };
   ctx.db.lockWork.insert(action === "Bypass" ? waitFor(ctx, work, rank) : work);
   seenAtLock(ctx, actor.id);
@@ -152,7 +221,7 @@ function mistake(ctx: Context, actor: Actor, lock: Lock) {
   bangOf(ctx, actor.id, metres);
   const place = stationPlace(ctx, actor);
   if (
-    lock.grade >= 3 &&
+    canAlarm(lock.grade) &&
     place &&
     investigate(ctx, place.stationId, place.station, place, "lock", metres)
   )
@@ -250,7 +319,7 @@ export function stepLockWork(ctx: Context, stationId: string) {
           jobs.characterId.update({
             ...work,
             phase: "signal",
-            due: time(ctx) + rules.windowMs * (1 + training(ctx, actor.id)),
+            due: time(ctx) + pulseWindow(training(ctx, actor.id)),
           });
         break;
     }

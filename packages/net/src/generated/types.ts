@@ -3276,6 +3276,15 @@ export const LifecycleOutbox = __t.object("LifecycleOutbox", {
 });
 export type LifecycleOutbox = __Infer<typeof LifecycleOutbox>;
 
+export const LockAdvice = __t.object("LockAdvice", {
+  action: __t.string(),
+  enabled: __t.bool(),
+  detail: __t.string(),
+  warning: __t.string(),
+  requirement: __t.string(),
+});
+export type LockAdvice = __Infer<typeof LockAdvice>;
+
 export const LockCircuit = __t.object("LockCircuit", {
   id: __t.string(),
   stationId: __t.string(),
@@ -3294,6 +3303,10 @@ export const LockFocus = __t.object("LockFocus", {
   grade: __t.u8(),
   status: __t.string(),
   actions: __t.array(__t.string()),
+  get advice() {
+    return __t.array(LockAdvice);
+  },
+  readerItemId: __t.string(),
 });
 export type LockFocus = __Infer<typeof LockFocus>;
 
@@ -3303,6 +3316,9 @@ export const LockPanel = __t.object("LockPanel", {
   grade: __t.u8(),
   status: __t.string(),
   actions: __t.array(__t.string()),
+  get advice() {
+    return __t.array(LockAdvice);
+  },
 });
 export type LockPanel = __Infer<typeof LockPanel>;
 

@@ -113,3 +113,49 @@ it("keeps the core draft through review and only submits on the final tap", () =
   f.click("own-station-deploy");
   expect(submit).toHaveBeenCalledOnce();
 });
+
+it("a scrolled phone resets to the full pulse button as work starts", () => {
+  const f = kitFixture(844, 390);
+  f.ui.phone = phone;
+  const operateLock = vi.fn();
+  const panel = {
+    target: "desk",
+    label: "Computer",
+    grade: 2,
+    status: "Locked",
+    actions: [
+      "Sign in",
+      "Use card",
+      "Use code",
+      "Bypass",
+      "Automatic",
+      "Copy card",
+      "Issue card",
+    ],
+    advice: [
+      {
+        action: "Use card",
+        enabled: false,
+        detail: "Hold a matching key card",
+        warning: "",
+        requirement: "",
+      },
+    ],
+  };
+  f.ui.draw = () =>
+    phone.accessPage(
+      f.ui,
+      { lockPanel: panel } as unknown as GameUIState,
+      { operateLock } as unknown as GameUIActions,
+    );
+  f.paint();
+  expect(f.has("lock-desk-Use card")).toBe(false);
+  f.wheel(430, 165, 990);
+  expect(f.find("lock-desk-Issue card").rect.h).toBe(48);
+  panel.actions = ["Pulse", "Stop"];
+  panel.status = "NOW · 1 / 3";
+  f.paint();
+  expect(f.find("Pulse").rect.h).toBe(48);
+  f.click("Pulse");
+  expect(operateLock).toHaveBeenCalledWith("desk", "Pulse");
+});

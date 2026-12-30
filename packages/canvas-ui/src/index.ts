@@ -1,5 +1,5 @@
 import { aimRevision } from "./target-card";
-import { drawLockPanel, lockPanelHeight, type LockPanel } from "./lock-panel";
+import { terminalRows, type LockPanel } from "./lock-panel";
 import { skillReaders } from "./skill-link";
 import { createPlayerChat, type ChatActions } from "./player-chat";
 export type { PlayerLine } from "./player-chat";
@@ -913,6 +913,11 @@ export type GameUIActions = FireActions &
     chooseLiftDeck?: (liftId: string, deck: number) => void;
     /** Staff lock a door or close a gate, or give it free. */
     operateLock?: (target: string, action: string) => void;
+    useLockReader?: (
+      target: string,
+      action: "Use code" | "Use card",
+      input: string,
+    ) => void;
     setStationLock?: (control: StationStaffControl, shut: boolean) => void;
     chooseHangar?: (shipId: string) => void;
     letIntoHangar?: (
@@ -1336,6 +1341,22 @@ export function createGameUI(
     }
     const on = (id: ActionId) =>
       code === "@" + id || controls.bindings.keys(id).includes(code);
+    const terminal = state.lockPanel;
+    if (
+      on("interact") &&
+      terminal?.label === "Terminal" &&
+      terminal.actions.includes("Sign in") &&
+      state.connected &&
+      !menu &&
+      !talking() &&
+      !inventory?.isOpen() &&
+      !ui.modal
+    ) {
+      const use = terminalRows(terminal).find((r) => r.id === "Sign in");
+      if (!state.pending && use?.allowed)
+        currentActions.operateLock?.(terminal.target, use.id);
+      return true;
+    }
     const numbered = (
       name: "slot" | "group" | "skill" | "helm-skill",
       last: number,
@@ -4082,19 +4103,6 @@ export function createGameUI(
           letIn: (shipId, characterId, allowed) =>
             currentActions.letIntoHangar?.(shipId, characterId, allowed),
         });
-      } else if (
-        state.lockPanel &&
-        !securitySays() &&
-        state.connected &&
-        !talking()
-      ) {
-        const panel = state.lockPanel;
-        drawLockPanel(
-          ui,
-          beside(Math.min(260, w - 24), lockPanelHeight(panel)),
-          panel,
-          (action) => currentActions.operateLock?.(panel.target, action),
-        );
       } else if (stationStaff && state.connected) {
         const width = Math.min(170, w - 24);
         drawStationStaffButton(
@@ -5331,8 +5339,37 @@ export function createGameUI(
       state.hasActor &&
       state.status === "ready"
     ) {
-      const shown =
-          context || (state.objectDetails?.target && !targetShown())
+      const lock =
+        state.connected &&
+        !ui.phone &&
+        state.lockPanel?.grade &&
+        !securitySays() &&
+        !talking()
+          ? state.lockPanel
+          : undefined;
+      const shown: ObjectDetailsState | undefined = lock
+          ? {
+              name: lock.label,
+              placementId: lock.target,
+              category: "Access",
+              stats: [],
+              actions: [],
+              access: {
+                panel: lock,
+                choose: (action) =>
+                  currentActions.operateLock?.(lock.target, action),
+                options: {
+                  pending: state.pending,
+                  inventory: state.inventory,
+                  interactKey: controls.bindings
+                    .keys("interact")[0]
+                    ?.replace(/^Key/, ""),
+                  submit: (action, input) =>
+                    currentActions.useLockReader?.(lock.target, action, input),
+                },
+              },
+            }
+          : context || (state.objectDetails?.target && !targetShown())
             ? undefined
             : state.objectDetails,
         tip = shown && tipNow();

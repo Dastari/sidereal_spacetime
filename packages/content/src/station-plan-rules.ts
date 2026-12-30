@@ -85,7 +85,12 @@ export interface StationRoom {
   /** Distance from a doorway to the painted boundary, in metres. */
   entries?: Record<string, { method: string; grade?: number }>;
   lockers?: Record<string, { grade: number; stock: string }>;
-  computers?: Record<string, { grade: number; controls: string }>;
+  /** A named group overrides the station default. Otherwise monitors in this room share a code. */
+  terminalCodeGroup?: string;
+  computers?: Record<
+    string,
+    { grade: number; controls: string; codeGroup?: string }
+  >;
   lockGrade?: number;
   jobId?: string;
   questId?: string;
@@ -304,6 +309,8 @@ export interface StationRock {
 /** In the text of a sign: the name of this one station, not of its plan. */
 export const STATION_NAME = "{station}";
 export interface StationPlan {
+  /** Set for a station with a common terminal code, scoped to this station instance. */
+  terminalCodeGroup?: string;
   /** Finish of the plant and lifting gear. Omitted on the original stations. */
   plantTechnology?: Technology;
   schema: "sidereal.station-plan.v1";

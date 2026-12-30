@@ -1,3 +1,4 @@
+import { lockAdvice } from "./station-lock-advice";
 import { deriveInterior } from "@sidereal/content/ship-prefab";
 import { openGaps } from "./surface-damage-tables";
 import { stationStaff } from "./station-staff";
@@ -8,7 +9,15 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
-import { startWork, copyCard, tap } from "./station-lock-work";
+import { spendItemUnit } from "./medkit-use";
+import {
+  startWork,
+  copyCard,
+  tap,
+  lockItems,
+  terminalOptions,
+  releaseTerminal,
+} from "./station-lock-work";
 import { computerAt, consolePanel, computerAction } from "./station-computers";
 import { lockerAt, openLocker } from "./station-lockers";
 import { isDead } from "./combat-damage";
@@ -24,11 +33,12 @@ import { isOwnStation } from "./own-station";
 import { shipPrefabBinding } from "./ship-logic";
 import { isTestCopy } from "./armoury";
 import {
-  ticket,
+  savedCode,
   lockKey,
   areaRight,
   validPass,
   issuePass,
+  ticket,
 } from "./station-lock-rights";
 import { lockRules } from "@sidereal/content/station-panels";
 
@@ -45,6 +55,7 @@ export interface Lock {
   mode: string;
   kind: string;
   methods?: string;
+  codeGroup?: string;
   privateRoom?: boolean;
   localId: string;
 }
@@ -201,7 +212,9 @@ function options(lock: Lock, staff: boolean) {
       ? ["Open storage"]
       : []),
     ...(lock.powered && allowTools && lock.mode !== "Private · Open"
-      ? ["Bypass", "Automatic"]
+      ? lock.kind === "computer"
+        ? [...(credentials ? ["Hack Terminal"] : []), "Bypass Security"]
+        : ["Bypass", "Automatic"]
       : []),
     ...(lock.powered && credentials ? ["Copy card"] : []),
     ...(allowTools &&
@@ -234,15 +247,16 @@ export function ownLockPanel(ctx: Read) {
         grade: 0,
         status: notice.message,
         actions: [],
+        advice: [],
       },
     ];
   const focus = ctx.db.lockFocus.characterId.find(id);
   if (!focus) return [];
-  const { target, label, grade, status, actions } = focus;
-  return [{ target, label, grade, status, actions }];
+  const { target, label, grade, status, actions, advice } = focus;
+  return [{ target, label, grade, status, actions, advice }];
 }
 
-function describeLock(ctx: Read, actor: Actor, lock: Lock) {
+function describeLock(ctx: Context, actor: Actor, lock: Lock, staff: boolean) {
   const work = ctx.db.lockWork?.characterId.find(actor.id);
   if (work && !lock.property && work.target === lock.target) {
     const pulse = work.action === "Bypass";
@@ -265,8 +279,7 @@ function describeLock(ctx: Read, actor: Actor, lock: Lock) {
   const screen = consolePanel(ctx, actor, lock);
   if (screen) return [screen];
   const { target, label, grade } = lock;
-  const pass =
-    !lock.property && ctx.db.accessPass?.id.find(ticket(actor.id, target));
+  const pass = !lock.property && validPass(ctx, actor.id, target);
   const broken =
     lock.kind === "door" &&
     !lock.property &&
@@ -276,7 +289,7 @@ function describeLock(ctx: Read, actor: Actor, lock: Lock) {
     : !lock.powered
       ? "No power"
       : pass
-        ? lock.kind === "vault" && pass.source === "card"
+        ? lock.kind === "vault" && pass === "card"
           ? "Card accepted"
           : lock.kind === "computer"
             ? "Ready to sign in"
@@ -290,12 +303,37 @@ function describeLock(ctx: Read, actor: Actor, lock: Lock) {
       label: lock.privateRoom ? "Private room" : label,
       grade,
       status,
-      actions: options(lock, stationStaff(ctx.db, actor.owner)),
+      actions: options(lock, staff),
     },
   ];
 }
 
-function closePanel(ctx: Context, id: string) {
+// A reader never owns a second copy of the card. Recheck the exact carried item,
+// its issuer and its lifetime while it is inserted. A card cannot grant another
+// character access, even if the same monitor is in both characters' view.
+function cardFor(ctx: Context, actor: Actor, target: string, itemId: string) {
+  const row = ctx.db.accessCard?.itemId.find(itemId);
+  return row &&
+    row.target === target &&
+    row.until > ctx.timestamp.microsSinceUnixEpoch &&
+    lockItems(ctx, actor).some(
+      (i) => i.id === itemId && i.definitionId === "key-card",
+    )
+    ? row
+    : undefined;
+}
+function eject(ctx: Context, who: string, target: string) {
+  const focus = ctx.db.lockFocus.characterId.find(who);
+  if (!focus?.readerItemId || focus.target !== target) return;
+  ctx.db.lockFocus.characterId.update({ ...focus, readerItemId: "" });
+  if (validPass(ctx, who, target) === "card")
+    ctx.db.accessPass.id.delete(ticket(who, target));
+  ctx.db.lockSession?.characterId.delete(who);
+}
+
+export function closePanel(ctx: Context, id: string) {
+  const focus = ctx.db.lockFocus.characterId.find(id);
+  if (focus?.readerItemId) eject(ctx, id, focus.target);
   ctx.db.lockFocus.characterId.delete(id);
   ctx.db.lockWork?.characterId.delete(id);
   ctx.db.lockSession?.characterId.delete(id);
@@ -304,9 +342,32 @@ function closePanel(ctx: Context, id: string) {
 function showPanel(ctx: Context, actor: Actor, lock: Lock) {
   const characterId = actor.id,
     table = ctx.db.lockFocus;
-  const [panel] = describeLock(ctx, actor, lock);
-  const row = { characterId, localId: lock.localId, ...panel };
+  const focus = table.characterId.find(characterId);
+  if (
+    focus?.readerItemId &&
+    (!lock.powered ||
+      !validPass(ctx, actor.id, lock.target) ||
+      !cardFor(ctx, actor, lock.target, focus.readerItemId))
+  )
+    eject(ctx, characterId, focus.target);
   const old = table.characterId.find(characterId);
+  const readerItemId =
+    old?.target === lock.target ? (old.readerItemId ?? "") : "";
+  const staff = stationStaff(ctx.db, actor.owner);
+  const [panel] = describeLock(ctx, actor, lock, staff);
+  if (readerItemId && !panel.actions.includes("Stop")) {
+    panel.actions = panel.actions
+      .filter((a) => a !== "Use card")
+      .concat("Remove card");
+  }
+  const advice = lockAdvice(ctx, actor, lock, panel.actions, staff);
+  const row = {
+    characterId,
+    localId: lock.localId,
+    ...panel,
+    advice,
+    readerItemId,
+  };
   if (!old) table.insert(row);
   else if (
     old.target !== row.target ||
@@ -314,7 +375,15 @@ function showPanel(ctx: Context, actor: Actor, lock: Lock) {
     old.status !== row.status ||
     old.grade !== row.grade ||
     old.actions.length !== row.actions.length ||
-    old.actions.some((action, i) => action !== row.actions[i])
+    old.actions.some((action, i) => action !== row.actions[i]) ||
+    old.advice.length !== advice.length ||
+    old.advice.some(
+      (a, i) =>
+        a.enabled !== advice[i].enabled ||
+        a.detail !== advice[i].detail ||
+        a.warning !== advice[i].warning ||
+        a.requirement !== advice[i].requirement,
+    )
   )
     table.characterId.update(row);
 }
@@ -332,11 +401,25 @@ export function stepLockPanels(ctx: Context) {
   }
 }
 
+/** The only fields accepted from the reader are the chosen inventory item or
+ * the digits entered. Only explicitly entered digits can unlock a keypad. */
+export function useLockReader(
+  ctx: Context,
+  args: { target: string; action: string; input: string },
+) {
+  if (args.action !== "Use card" && args.action !== "Use code")
+    return deny("No such reader action");
+  if (!args.input || args.input.length > 256)
+    return deny("Invalid reader input");
+  return operateLock(ctx, { ...args, expectedRevision: 0n, operationId: "" });
+}
+
 export function operateLock(
   ctx: Context,
   args: {
     target: string;
     action: string;
+    input?: string;
     expectedRevision: bigint;
     operationId: string;
   },
@@ -357,7 +440,18 @@ export function operateLock(
   const lock =
     focus?.target === args.target && nearbyLock(ctx, actor, focus.localId);
   if (!lock || lock.target !== args.target) return deny("No such control here");
-  useControl(ctx, actor, lock, args);
+  if (args.action === "Remove card") {
+    if (!focus?.readerItemId || !focus.actions.includes("Remove card"))
+      return deny("No card in the reader");
+    eject(ctx, actor.id, lock.target);
+  } else {
+    if (
+      focus?.readerItemId &&
+      !cardFor(ctx, actor, lock.target, focus.readerItemId)
+    )
+      return deny("Remove the invalid card");
+    useControl(ctx, actor, lock, args);
+  }
   const after = nearbyLock(ctx, actor, lock.localId);
   if (after) showPanel(ctx, actor, after);
   else closePanel(ctx, actor.id);
@@ -397,6 +491,21 @@ function useControl(
   args: Parameters<typeof operateLock>[1],
 ) {
   if (!lock.property) {
+    if (
+      lock.kind === "computer" &&
+      lock.powered &&
+      args.action === "Sign in" &&
+      !validPass(ctx, actor.id, lock.target) &&
+      !consolePanel(ctx, actor, lock)
+    ) {
+      const { card } = terminalOptions(ctx, actor, lock);
+      if (card)
+        useControl(ctx, actor, lock, {
+          ...args,
+          action: "Use card",
+          input: card.id,
+        });
+    }
     if (
       lock.kind === "computer" &&
       lock.powered &&
@@ -446,6 +555,29 @@ function useControl(
     else if (modes.includes(action)) set(action, lock.grade);
     return;
   }
+  if (action === "Hack Terminal" || action === "Bypass Security") {
+    if (validPass(ctx, actor.id, target))
+      return deny("Terminal already unlocked");
+    if (savedCode(ctx, actor.id, station, lock))
+      return deny("Code already saved");
+    const { trained, tool } = terminalOptions(ctx, actor, lock);
+    if (action === "Hack Terminal") {
+      if (!trained) return deny("Requires Hacking 4");
+      return releaseTerminal(ctx, actor, lock, true);
+    }
+    if (!tool) return deny("Requires a bypass tool");
+    return transaction(ctx, args, "terminal-bypass", [target], (a) => {
+      spendItemUnit(
+        ctx,
+        tool,
+        { actorId: actor.id, causationId: a.causationId! },
+        "terminal-bypass",
+      );
+      if (!ctx.db.inventoryItem.id.find(tool.id))
+        ctx.db.lockWear?.itemId.delete(tool.id);
+      releaseTerminal(ctx, actor, lock);
+    });
+  }
   if (action === "Open storage") return openLocker(ctx, actor, lock.target);
   if (action === "Cut" && ctx.db.brokenLock.id.find(target))
     return deny("Already broken");
@@ -469,9 +601,48 @@ function useControl(
   const staff = stationStaff(ctx.db, actor.owner);
   const now = ctx.timestamp.microsSinceUnixEpoch;
   if (action === "Use code") {
-    if (!validPass(ctx, actor.id, lockKey(station, "code", room)))
-      return deny("You have not learned this code today");
+    const saved = savedCode(ctx, actor.id, station, lock);
+    if (!saved) return deny("You have not learned this code today");
+    if (
+      args.input === undefined ||
+      !/^[0-9]{6}$/.test(args.input) ||
+      saved !== args.input
+    )
+      return deny("Code not accepted");
     issuePass(ctx, actor.id, target, "code");
+    return;
+  }
+  if (action === "Use card" && args.input !== undefined) {
+    const focus = ctx.db.lockFocus.characterId.find(actor.id);
+    if (!focus || focus.readerItemId)
+      return deny("Remove the current card first");
+    const inserted = cardFor(ctx, actor, target, args.input);
+    if (!inserted) return deny("This card does not open this lock");
+    ctx.db.lockFocus.characterId.update({
+      ...focus,
+      readerItemId: inserted.itemId,
+    });
+    if (lock.kind === "door")
+      issuePass(
+        ctx,
+        actor.id,
+        lockKey(station, "room", room),
+        "card",
+        inserted.until,
+      );
+    const limit =
+      now +
+      BigInt(
+        lock.kind === "vault" ? lockRules.copySeconds : lockRules.release,
+      ) *
+        1000000n;
+    issuePass(
+      ctx,
+      actor.id,
+      target,
+      "card",
+      inserted.until < limit ? inserted.until : limit,
+    );
     return;
   }
   const a = access(ctx, now);

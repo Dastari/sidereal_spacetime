@@ -373,7 +373,7 @@ function* thingSteps(station: CompiledStation): Generator<void, Things> {
       if (!made) continue;
       if (locker) made.lock = { id, x, y, reachM: FIXTURE_REACH_M };
       else if (computer)
-        made.lock = { id, x, y, reachM: READ_REACH_M, label: "Use computer" };
+        made.lock = { id, x, y, reachM: READ_REACH_M, label: "Use Terminal" };
       if (!glasses.length) continue;
       made.glasses = glasses;
       // A desk with a window of its own offers its glass beside that.

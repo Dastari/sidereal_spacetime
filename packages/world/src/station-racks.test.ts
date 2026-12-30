@@ -2,6 +2,7 @@ import { stepLockMaintenance } from "./station-lock-maintenance";
 import { tradedShelves } from "@sidereal/sim/station-economy";
 import { setUpShelves, moveStock, shelfRow } from "./station-economy";
 import { stepStationWatch } from "./station-watch";
+import { lockRules } from "@sidereal/content/station-panels";
 import { lockKey } from "./station-lock-rights";
 import { returnTaking } from "./station-lockers";
 import { stepLockWork } from "./station-lock-work";
@@ -790,4 +791,97 @@ test("only standing below the threshold skips the first private warning, and tim
   world.advanceMicros(18000000000n);
   warning();
   expect(db().stationStanding.id.find(id)).toBeFalsy();
+});
+
+test("terminal bypass debits one carried tool once without teaching the code", () => {
+  const who = rhea.characterId;
+  const tool = own(rhea, "bypass-tool", { x: 0, y: 0 });
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    expect(
+      placeOnStation(ctx, who, STATION, { deck: 3, x: 128.5, y: 109.6 }),
+    ).toBe(true);
+  });
+  const target = lockKey(STATION, "computer", "counter/top.monitor-1");
+  const args = {
+    operationId: op(),
+    expectedRevision: db().inventoryState.characterId.find(who)!.revision,
+    target,
+    action: "Bypass Security",
+  };
+  as(rhea, "operateLock", {
+    ...args,
+    target: "counter/top.monitor-1",
+    action: "Inspect",
+  });
+  as(rhea, "operateLock", args);
+  expect(db().inventoryItem.id.find(tool)).toBeFalsy();
+  expect(db().inventoryItemMembership.itemId.find(tool)).toBeFalsy();
+  expect(db().inventoryState.characterId.find(who)!.revision).toBe(
+    args.expectedRevision + 1n,
+  );
+  expect(
+    db()
+      .lockFocus.characterId.find(who)
+      ?.advice.find((a) => a.action === "Use code")?.enabled,
+  ).toBe(false);
+  expect(() => as(rhea, "operateLock", args)).toThrow();
+  as(rhea, "operateLock", { ...args, action: "Sign in" });
+  expect(db().lockSession.characterId.find(who)?.target).toBe(target);
+  expect(db().accessPass.id.find(JSON.stringify([who, target]))).toBeFalsy();
+});
+
+test("a hack pays once and the second counter terminal accepts the learned digits without paying again", () => {
+  const characterId = rhea.characterId;
+  const key = JSON.stringify([characterId, "hacking"]);
+  const xp = () => db().characterSkill.key.find(key)!.experience;
+  const inspectAt = (x: number, i: number) => {
+    world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+      expect(
+        placeOnStation(ctx, characterId, STATION, { deck: 3, x, y: 109.6 }),
+      ).toBe(true);
+    });
+    const args = {
+      operationId: op(),
+      expectedRevision:
+        db().inventoryState.characterId.find(characterId)!.revision,
+    };
+    const local = "counter/top.monitor-" + i;
+    as(rhea, "operateLock", { ...args, action: "Inspect", target: local });
+    return { ...args, target: lockKey(STATION, "computer", local) };
+  };
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    ctx.db.lastingSecretRow.insert({
+      id: 0,
+      value: "42".repeat(32),
+      sinceMicros: 1n,
+    });
+    ctx.db.characterSkill.insert({
+      key,
+      characterId,
+      skill: "hacking",
+      experience: 10000n,
+    });
+  });
+  const first = inspectAt(128.5, 1);
+  as(rhea, "operateLock", { ...first, action: "Hack Terminal" });
+  const paid = 10000n + BigInt(lockRules.terminalXp);
+  expect(xp()).toBe(paid);
+  const second = inspectAt(131.5, 2);
+  const input = db()
+    .lockFocus.characterId.find(characterId)!
+    .advice.find((a) => a.action === "Use code")!.detail;
+  expect(input).toMatch(/^\d{6}$/);
+  expect(() =>
+    as(rhea, "operateLock", { ...second, action: "Hack Terminal" }),
+  ).toThrow("already saved");
+  as(rhea, "useLockReader", {
+    target: second.target,
+    action: "Use code",
+    input,
+  });
+  as(rhea, "operateLock", { ...second, action: "Sign in" });
+  expect(db().lockSession.characterId.find(characterId)?.target).toBe(
+    second.target,
+  );
+  expect(xp()).toBe(paid);
 });

@@ -424,6 +424,7 @@ import {
 } from "./crew-work";
 import { seatOnStation, ownSeat } from "./station-seat";
 import {
+  factionName,
   STATION_THING_PREFIX,
   groundItemDetails,
   stationObjectDetails,
@@ -467,6 +468,7 @@ import { stationGunTips } from "./station-gun-tips";
 import { gunsOfStation } from "@sidereal/sim/ship-ammo-store";
 import {
   readStationThingId,
+  stationPieceRows,
   stationThingText,
 } from "@sidereal/content/station-things";
 import {
@@ -5119,10 +5121,40 @@ export default function App({
         ? (stationAttackNotice(c.db) ??
           (seated ? radiation?.notice : undefined))
         : undefined,
-    lockPanel:
-      c && ready && actor?.connected
-        ? [...c.db.ownLockPanel.iter()][0]
-        : undefined,
+    lockPanel: (() => {
+      const panel =
+        c && ready && actor?.connected
+          ? [...c.db.ownLockPanel.iter()][0]
+          : undefined;
+      if (!panel) return;
+      const faction =
+        factionName(
+          stationRoom
+            ? stationNow?.rooms.get(stationRoom)?.factionId
+            : undefined,
+        ) ?? factionName(stationHere?.factionId);
+      // Match the focused physical monitor even if the player has since
+      // selected another device or opened this panel via proximity.
+      if (
+        stationNow &&
+        stationVisit &&
+        stationRoom &&
+        panel.actions.includes("Use code")
+      ) {
+        const device = stationPieceRows(stationNow.furnish, stationRoom).find(
+          ({ id }) =>
+            JSON.stringify([stationVisit.stationId, "computer", id]) ===
+            panel.target,
+        );
+        if (device) {
+          const screen = screenPlaces.current.find(
+            (p) => p.id === "device:" + stationRoom + ":" + device.index + ":0",
+          );
+          if (screen) return { ...panel, faction, theme: screen.theme };
+        }
+      }
+      return { ...panel, faction, theme: placeLook };
+    })(),
     stationStaff: onStationWays ? stationWays?.staff : undefined,
     stationHangar:
       onStationWays && c && stationHere && stationWays?.hangarLock
@@ -8114,6 +8146,17 @@ export default function App({
                         ...{ shipId, characterId, allowed },
                       }),
                     ),
+                  useLockReader: (target, action, input) => {
+                    const current = connection.current;
+                    if (current)
+                      void perform(() =>
+                        current.reducers.useLockReader({
+                          target,
+                          action,
+                          input,
+                        }),
+                      );
+                  },
                   operateLock: (target, action) => {
                     const current = connection.current;
                     if (action === "Open storage" && live.current.actor)

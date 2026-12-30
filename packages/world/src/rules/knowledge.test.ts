@@ -1,3 +1,4 @@
+import { savedCode } from "../station-lock-rights";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 vi.mock("spacetimedb/server", async () =>
   (await import("../spacetimedb-server-mock")).createSpacetimeServerMock(),
@@ -57,6 +58,7 @@ beforeEach(() => {
   moved.clear();
   Object.assign(w.db, knowledgeTables(), {
     stationDoorState: table("id", { by_station: "stationId" }),
+    accessPass: table("id"),
     personNote: table("id", { by_character: "characterId" }),
     shipMotion: table("shipId"),
   });
@@ -253,6 +255,21 @@ describe("overhearing", () => {
     wait(20_000);
     expect(facts(1)).toEqual([...tells]);
     expect(facts(2)).toEqual([]);
+  });
+  test("a note and a complete guard conversation teach the same terminal code privately", () => {
+    const code = (who: string) =>
+      savedCode(w.ctx, who, STATION, {
+        kind: "computer",
+        target: "test",
+        room: "counter",
+      });
+    read(1, "mess/top.tablet-1");
+    expect(code("c1")).toMatch(/^\d{6}$/);
+    expect(code("c2")).toBeFalsy();
+    goTo(2, beside(HEARD["gate-ice"]!.people[0]!));
+    wait(65000);
+    expect(code("c2")).toBe(code("c1"));
+    expect(facts(2)).toContain("keystone-terminals.counter");
   });
   test("it is over when they walk away", () => {
     goTo(1, beside(HEARD["wharf-ice"]!.people[0]!));

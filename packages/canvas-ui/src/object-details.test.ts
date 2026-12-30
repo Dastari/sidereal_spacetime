@@ -153,3 +153,92 @@ test("a screen inspect window has one close button, no nested screen or Full win
   closeHits[0]!.action?.();
   expect(closed).toBe(1);
 });
+test.each(["riftjack", "federation"] as const)(
+  "Inspect embeds a %s keypad and a removable inventory card",
+  (theme) => {
+    const f = kitFixture(900, 800),
+      submit = vi.fn(),
+      choose = vi.fn(),
+      close = vi.fn();
+    Object.assign(document, {
+      createElement: () => ({ getContext: () => null }),
+    });
+    const inspect = createObjectDetailsUI(f.ui, { action() {}, close });
+    const panel = {
+      target: "desk",
+      label: "Terminal",
+      faction: "Federation",
+      status: "Locked",
+      grade: 2,
+      theme,
+      actions: [
+        "Use code",
+        "Use card",
+        "Sign in",
+        "Hack Terminal",
+        "Bypass Security",
+      ],
+      advice: [
+        {
+          action: "Use code",
+          enabled: true,
+          detail: "038529",
+          requirement: "",
+          warning: "",
+        },
+      ],
+    };
+    const item = {
+      id: "blue",
+      definitionId: "key-card",
+      containerId: "pack",
+      equipmentSlot: "" as const,
+      x: 0,
+      y: 0,
+      rotated: false,
+    };
+    const inventory = {
+      items: [{ ...item, equipmentSlot: "hand" as const }],
+      containers: [],
+      carriedMassKg: 0,
+      carryLimitKg: 20,
+      hotbar: [],
+      revision: "1",
+    };
+    const state = {
+      placementId: "desk",
+      name: "Terminal",
+      category: "Access",
+      actions: [],
+      stats: [],
+      access: { panel, choose, options: { inventory, submit } },
+    };
+    f.ui.draw = () => inspect.draw(state);
+    f.paint();
+    expect(f.has("lock-close")).toBe(false);
+    expect(f.has("lock-key-1")).toBe(true);
+    f.click("lock-key-1");
+    f.click("lock-key-CLR");
+    for (const key of "038529") f.click("lock-key-" + key);
+    f.click("lock-key-OK");
+    expect(submit).toHaveBeenCalledWith("Use code", "038529");
+    expect(f.has("lock-key-saved")).toBe(false);
+    f.click("lock-key-OK");
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(choose).not.toHaveBeenCalled();
+    expect(f.has("object-action-Sign in")).toBe(true);
+    expect(f.has("object-action-Hack Terminal")).toBe(true);
+    expect(f.has("object-action-Bypass Security")).toBe(true);
+    f.click("lock-card-blue");
+    expect(submit).toHaveBeenLastCalledWith("Use card", "blue");
+    panel.actions = ["Remove card", "Sign in"];
+    f.paint();
+    expect(f.has("lock-card-blue")).toBe(false);
+    expect(f.has("lock-key-1")).toBe(false);
+    f.click("lock-remove");
+    expect(choose).toHaveBeenLastCalledWith("Remove card");
+    inspect.close();
+    expect(choose).toHaveBeenLastCalledWith("Dismiss");
+    expect(close).not.toHaveBeenCalled();
+  },
+);

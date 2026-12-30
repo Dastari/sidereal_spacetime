@@ -20,6 +20,7 @@ export const skillSigns: Record<SkillId | "links", KitIcon> = {
   gunnery: "guns",
   engineering: "wrench",
   industry: "crate",
+  hacking: "keyboard",
 };
 export const skillReaders = new WeakMap<
   CanvasUI,

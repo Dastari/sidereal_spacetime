@@ -17,6 +17,16 @@ export type BriefingPage = Omit<ScreenBriefing, "id" | "kind">;
 export type StationReading = readonly ReadingPage<BriefingPage>[];
 
 export const TOPICS: Readonly<Record<string, Topic>> = {
+  "keystone-terminals": {
+    name: "Keystone access codes",
+    kind: "place",
+    facts: {
+      counter: {
+        text: "You know the code for the counter terminals.",
+        sure: "certain",
+      },
+    },
+  },
   "keystone-ice": {
     name: "Pirates in the ice",
     kind: "danger",
@@ -123,8 +133,8 @@ export const READINGS: Readonly<Record<string, StationReading>> = {
   "keystone:mess/top.tablet-1": [
     {
       topic: ICE,
-      text: "Found one of theirs in the ice, shot to pieces, crates floating all round it. Went back for a bigger ship. Half an hour, not more! It was all gone.",
-      tells: tells("wreck"),
+      text: "Found one of theirs in the ice, shot to pieces, crates floating all round it. Went back for a bigger ship. Half an hour, not more! It was all gone.\nShift change. Counter code on the back.",
+      tells: [...tells("wreck"), "keystone-terminals.counter"],
     },
     { text: "Turn: Thursday. Dishes: whoever reads this." },
   ],
@@ -152,7 +162,9 @@ export const HEARD: Readonly<Record<string, HeardTalk>> = {
       "With goods aboard?",
       "A full hold.",
       "Then the pirates will ask for it. Empty ships they let pass.",
+      "Can you check the manifest for me? I forgot the counter code.",
+      "Once, quietly. Here’s the code. Don’t make me repeat it.",
     ],
-    tells: tells("cargo"),
+    tells: [...tells("cargo"), "keystone-terminals.counter"],
   },
 };

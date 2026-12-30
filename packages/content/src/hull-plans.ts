@@ -271,4 +271,5 @@ export const WAY_OF_SKILL: Readonly<Record<SkillId, HullPlanWay>> = {
   industry: "making",
   engineering: "building",
   medicine: "quests",
+  hacking: "quests",
 };
