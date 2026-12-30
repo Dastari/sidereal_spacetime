@@ -4567,8 +4567,9 @@ export function createGameUI(
             topHud.bottom + 4,
           )
         : readings?.y;
+    let feedbackTop: number | undefined;
     if (state.hasActor && !menu)
-      drawFeedback(
+      feedbackTop = drawFeedback(
         ui,
         w,
         h,
@@ -5510,7 +5511,7 @@ export function createGameUI(
       (!!objectDetails?.isOpen() && !cardAt);
     const chatY = Math.min(
       h - 16,
-      ((hudReadings as Rect | undefined)?.y ?? h) - 10,
+      (effectsTop ?? (hudReadings as Rect | undefined)?.y ?? h) - 10,
       (thumbs?.crown ?? h) - 8,
     );
     if (
@@ -5535,6 +5536,7 @@ export function createGameUI(
           [hudReadings, topHud.vessel, troublePanel, berthPanel].filter(
             (r) => !!r,
           ),
+          feedbackTop,
         );
       if (chat?.open()) own(drawChat);
       else drawChat();

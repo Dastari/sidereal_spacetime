@@ -297,6 +297,7 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
     besideWindow = false,
     at?: Rect,
     clear: readonly Rect[] = [],
+    previewBottom = bottom,
   ) => {
     update();
     if (!actor) return;
@@ -360,7 +361,7 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
           { fontSize: 15 },
         );
       if (!area) {
-        let y = rect.y;
+        let y = Math.min(rect.y, previewBottom);
         for (const l of preview) {
           const age = Date.now() - sentAt(l);
           if (age >= 12000) break;
