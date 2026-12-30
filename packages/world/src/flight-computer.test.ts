@@ -23,14 +23,16 @@ const burner = (ship: Ship, enabled: boolean) =>
   ship.run(ship.pilot.auth, (ctx) =>
     world.setAfterburner(ctx, { enabled, sequence: ship.next() }),
   );
-const fly = (ship: Ship) =>
+const fly = (ship: Ship) => {
+  const { x, y } = ship.motion();
   ship.run(ship.pilot.auth, (ctx) =>
     world.startShipAutopilot(ctx, {
-      goalX: ship.motion().x,
-      goalY: ship.motion().y + 60_000,
+      goalX: x,
+      goalY: y + 3_000,
       sequence: ship.next(),
     }),
   );
+};
 
 function disrupt(ship: Ship, on: boolean) {
   const { shipId } = ship;

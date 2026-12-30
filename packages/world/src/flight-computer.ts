@@ -88,7 +88,9 @@ export function releaseInterruptedFlight(
     if (
       binding.lifecycle !== "active" ||
       !db.shipPowerState.shipId.find(id) ||
-      !currentShipPower(ctx, id)?.corePowered
+      // Compare to the last completed step. A late timer alone is not an
+      // outage. Actuation below still requires the fresh solve of this step.
+      !currentShipPower({ db }, id)?.corePowered
     )
       releaseOfflineFlight(ctx, id, stations.get(id)?.occupantId);
   }

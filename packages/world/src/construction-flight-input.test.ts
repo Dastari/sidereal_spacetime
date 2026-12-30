@@ -531,13 +531,15 @@ test("reused sources stay bounded and an evicted ship compiles the same", () => 
 
 test("the installed helm fitting survives loss of its primary only with a supplied backup core", () => {
   const f = crewed();
-  const doc = JSON.parse(source);
-  const mounts = doc.prefab.document.mounts;
-  const primary = mounts.find((m: { component: string }) =>
-    m.component.startsWith("computer-core."),
+  const primary = WREN.mounts.find((m) => m.id === "core")!;
+  const refit = prefabConstructionDocument(
+    {
+      ...WREN,
+      mounts: [...WREN.mounts, { ...primary, id: "backup", at: [8, 1.5] }],
+    },
+    catalog,
   );
-  mounts.push({ ...primary, id: "backup" });
-  f.tables.constructionInstance[0].documentJson = JSON.stringify(doc);
+  f.tables.constructionInstance[0].documentJson = JSON.stringify(refit);
   const fitting = f.tables.constructionFlightFitting.find(
     (f) => f.kind === "computer",
   );
