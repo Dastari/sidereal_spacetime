@@ -761,7 +761,12 @@ test.each([
               "seventh",
               "eighth",
             ]) {
-              if (lock().phase === "pressurising") break;
+              const st = lock();
+              if (
+                st?.kind === "airlock-controller" &&
+                st.phase === "pressurising"
+              )
+                break;
               w.stepWorldTicks(1);
               take(scrap(name));
               step(5);
