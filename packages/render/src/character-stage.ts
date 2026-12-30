@@ -624,9 +624,10 @@ function build({
       dirty = true;
       mirrorDirty = true;
     }
-    // Leave the final pad image on the canvas while the world takes over the
-    // GPU. Layout, a resize or cancelling the trip can still repaint at once.
-    const hold = busy && departure?.departed;
+    // Leave the final pad image on the canvas once the departure beam finishes
+    // so the worker frees CPU/GPU immediately while the world finishes loading.
+    // Layout, a resize or cancelling the trip can still repaint at once.
+    const hold = !!departure?.departed;
     if (!measuring() && (reduced || hold) && !dirty && !moving) return false;
     appliedRevision = layout.revision;
     const { viewport, view, spots } = layout;
