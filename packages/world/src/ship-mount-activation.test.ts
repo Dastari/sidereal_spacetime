@@ -2787,10 +2787,11 @@ test("a held charge cancels safely with no involuntary fire and no energy refund
       f.step(400, true);
       f.ctx.db.input.characterId.find = find;
     },
-    // Helm authority loss.
+    // Helm authority loss (hold rejected while unseated; stepRailCharges cancels cleanly).
     (f: ReturnType<typeof railFixture>) => {
       f.seat.occupantId = "";
-      f.step(400, true);
+      expect(() => f.hold("")).toThrow(/Sit down to use the guns/);
+      f.step(400, false);
       f.seat.occupantId = f.actor.id;
     },
   ]) {

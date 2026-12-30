@@ -1148,6 +1148,7 @@ test("the large ship's charging railgun drains the capacitor progressively with 
   f.compile();
   f.tick();
   const shield = () => f.db.shieldSector.rows[0].rechargePerS;
+  f.tick();
   const recovery = shield();
   expect(recovery).toBeGreaterThan(0);
   // Idle railguns draw zero capacitor energy; no passive shipWeaponCharge row is filled.

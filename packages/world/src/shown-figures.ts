@@ -275,7 +275,7 @@ export function savePowerMeter(
   tick: bigint,
   now: boolean,
   measure: () => { thermal: number; em: number },
-  railBanksJson = "",
+  railBanks?: () => string,
 ) {
   const { shipPowerMeter, shipRunningOrder, shipPingCharge } = db as ShownDb &
     RunningDb;
@@ -295,7 +295,8 @@ export function savePowerMeter(
   const signal = measure(),
     totalJ = fourDigits(grid.energyJ),
     generationW = fourDigits(grid.generationW),
-    costJ = SENSOR_PING.energy;
+    costJ = SENSOR_PING.energy,
+    railBanksJson = railBanks ? railBanks() : "";
   showById(shipPowerMeter, {
     id,
     energyJ: stores.map((s) =>

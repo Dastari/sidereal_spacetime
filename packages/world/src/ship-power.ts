@@ -1605,56 +1605,6 @@ export function stepShipPower(
       wakeShipPower(ctx.db, shipId);
     const solveChanged = !previous || !sameSolve(previous, next);
     const hasChargeWeapons = devices.some((d) => d.onDemandPulse);
-    let railBanksJson = "";
-    let railThresholdCrossed = false;
-    if (hasChargeWeapons) {
-      const updatedEnergy = new Map(
-        result.devices.map((s) => [
-          s.uuid,
-          { energyJ: s.energyJ, running: s.running },
-        ]),
-      );
-      const updatedInstalled = installed.map((r) => {
-        const st = updatedEnergy.get(r.id);
-        return st ? { ...r, energyJ: st.energyJ, running: st.running } : r;
-      });
-      const updatedPending = new Map<string, number>();
-      for (const p of pulses) {
-        if (p.energyJ > 0)
-          updatedPending.set(p.id.slice("pulse/".length), p.energyJ);
-      }
-      const chargeBanks = chargeBankStatusFor(ctx, shipId, {
-        compiled,
-        devices,
-        installed: updatedInstalled,
-        isolated,
-        disrupted,
-        pending: updatedPending,
-        now,
-      });
-      railBanksJson = chargeBanks.railBanksJson;
-      const prevBanks = shownRailBanks(ctx.db, shipId);
-      const prevKeys = Object.keys(prevBanks ?? {});
-      const curKeys = Object.keys(chargeBanks.banks);
-      if (prevKeys.length !== curKeys.length) {
-        railThresholdCrossed = true;
-      } else {
-        for (const id of curKeys) {
-          const prevAvail = prevBanks?.[id];
-          const curAvail = chargeBanks.banks[id]!;
-          const minShot = chargeBanks.minShotByBudget.get(id) ?? 0;
-          if (
-            prevAvail === undefined ||
-            (minShot > 0 &&
-              Math.floor(prevAvail / minShot) !==
-                Math.floor(curAvail / minShot))
-          ) {
-            railThresholdCrossed = true;
-            break;
-          }
-        }
-      }
-    }
     savePowerMeter(
       ctx.db,
       shipId,
@@ -1674,9 +1624,8 @@ export function stepShipPower(
       },
       tick,
       // Sample moving banks on the meter clock even when the solve changes.
-      // Keep the first reading, threshold crossings, and the last figures of a ship coming to rest.
+      // Keep the first reading and the last figures of a ship coming to rest.
       !previous ||
-        railThresholdCrossed ||
         (solveChanged && !stored.some((s) => deviceById.get(s.id)?.reserve)) ||
         (!figuresChanged && !chargeChanged),
       () =>
@@ -1689,7 +1638,36 @@ export function stepShipPower(
           pushed,
           ABILITY_RULES.pushSignal,
         ),
-      railBanksJson,
+      hasChargeWeapons
+        ? () => {
+            const updatedEnergy = new Map(
+              result.devices.map((s) => [
+                s.uuid,
+                { energyJ: s.energyJ, running: s.running },
+              ]),
+            );
+            const updatedInstalled = installed.map((r) => {
+              const st = updatedEnergy.get(r.id);
+              return st
+                ? { ...r, energyJ: st.energyJ, running: st.running }
+                : r;
+            });
+            const updatedPending = new Map<string, number>();
+            for (const p of pulses) {
+              if (p.energyJ > 0)
+                updatedPending.set(p.id.slice("pulse/".length), p.energyJ);
+            }
+            return chargeBankStatusFor(ctx, shipId, {
+              compiled,
+              devices,
+              installed: updatedInstalled,
+              isolated,
+              disrupted,
+              pending: updatedPending,
+              now,
+            }).railBanksJson;
+          }
+        : undefined,
     );
     if (solveChanged) {
       next.networksJson = JSON.stringify(result.networks);
