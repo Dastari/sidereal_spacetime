@@ -15,10 +15,14 @@ import { drawText, nameText } from "../kit/display/text";
 import { palette, type CanvasUI } from "../toolkit";
 import type { Rect } from "../layout";
 import { GOAL_LEAST } from "./goal";
-import { lockHelp, lockStatusWords, lockWord } from "../lock-panel";
+import { lockRows, lockScreen, lockStatus } from "../lock-panel";
 
 const panel = (ui: CanvasUI) =>
-  local(ui, "station-access", () => ({ open: "", scroll: scrollState() }));
+  local(ui, "station-access", () => ({
+    open: "",
+    screen: "",
+    scroll: scrollState(),
+  }));
 function offered(s: GameUIState, tip?: ObjectTipState) {
   if (s.lockPanel?.grade)
     return ["lock-" + s.lockPanel.target, s.lockPanel.label];
@@ -80,6 +84,11 @@ export function accessPage(
     lock ? m.operateLock?.(lock.target, "Dismiss") : open(ui, "");
   const r = frame(ui, { id: "access", title }, back);
   const nav = panel(ui);
+  const screen = lock ? lockScreen(lock) : "";
+  if (nav.screen !== screen) {
+    nav.screen = screen;
+    nav.scroll = scrollState();
+  }
   scrollView(ui, "station-controls", r, nav.scroll, (area) => {
     const { x, w } = area;
     let y = area.y;
@@ -90,34 +99,17 @@ export function accessPage(
     };
     if (s.error) note(s.error, palette.red);
     if (lock) {
-      const signal = lock.status.startsWith("NOW");
       note(
-        "Grade " + lock.grade + " · " + lockStatusWords(lock.status),
-        signal ? palette.green : palette.gold,
+        lockStatus(lock),
+        lock.status.startsWith("NOW") ? palette.green : palette.gold,
       );
-      const cols = w >= 510 ? 3 : w >= 306 ? 2 : 1,
-        width = (w + 8) / cols - 8;
-      lock.actions.forEach((action, i) => {
-        drawButton(
-          ui,
-          "lock-" + lock.target + "-" + action,
-          lockWord(action),
-          {
-            x: x + (i % cols) * (width + 8),
-            y: y + Math.floor(i / cols) * 56,
-            w: width,
-            h: 48,
-          },
-          () => m.operateLock?.(lock.target, action),
-          {
-            selected: action === "Pulse" && signal,
-            disabled: s.pending,
-            fontSize: 16,
-          },
-        );
-      });
-      y += Math.ceil(lock.actions.length / cols) * 56;
-      for (const line of lockHelp(lock)) note(line);
+      y += lockRows(
+        ui,
+        { ...area, y },
+        lock,
+        (action) => m.operateLock?.(lock.target, action),
+        s.pending,
+      );
     } else if (s.stationLift) {
       const lift = s.stationLift;
       y += drawStationLiftPanel(ui, { ...area, y }, lift, (d) =>

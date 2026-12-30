@@ -4078,9 +4078,11 @@ export function createGameUI(
         !talking()
       ) {
         const panel = state.lockPanel;
+        const width = Math.min(368, w - 24);
+        const available = beside(width, 0).y - topHud.bottom - 6;
         drawLockPanel(
           ui,
-          beside(Math.min(260, w - 24), lockPanelHeight(panel)),
+          beside(width, Math.min(available, lockPanelHeight(ui, panel, width))),
           panel,
           (action) => currentActions.operateLock?.(panel.target, action),
         );
