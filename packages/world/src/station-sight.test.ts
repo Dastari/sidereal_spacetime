@@ -1,3 +1,7 @@
+import {
+  roomActions as sharedActions,
+  roomCrew as sharedCrewRows,
+} from "./crew-passes";
 import { expect, test } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { cameraEyes } from "@sidereal/sim/station-cameras";
@@ -965,6 +969,32 @@ test("whoever keeps coming and going makes only the passes of a few void (#1858)
     for (let step = 0; step < 4; step++) stepCrewLooks(ctx);
   };
   harness.withReducerTx(operatorAuth, steps);
+  // No one has fired. The shared action view should only probe the sparse
+  // action tables, even though the whole room now has finished looks.
+  const reads = { crewLook: 0, stationVisit: 0 };
+  const counted = (name: keyof typeof reads) => {
+    const table = harness.db[name];
+    return Object.create(table, {
+      characterId: {
+        value: {
+          find(id: string) {
+            reads[name]++;
+            return table.characterId.find(id);
+          },
+        },
+      },
+    });
+  };
+  const quiet = Object.create(harness.db, {
+    crewLook: { value: counted("crewLook") },
+    stationVisit: { value: counted("stationVisit") },
+  });
+  // Pass validation itself must still consult the group members' visits.
+  expect(sharedCrewRows({ db: quiet }, { pass })).toHaveLength(stay.length);
+  const membershipReads = reads.stationVisit;
+  reads.stationVisit = 0;
+  expect(sharedActions({ db: quiet }, { pass })).toEqual([]);
+  expect(reads).toEqual({ crewLook: 0, stationVisit: membershipReads });
   const looks = () =>
       shared(roomLooks).find((row) => row.characterId === other.id) as {
         aimActive: boolean;

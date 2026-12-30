@@ -6,6 +6,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { visitDeckId } from "@sidereal/sim/station-structure";
 import { activeCharacterFor } from "./active-character";
 
 type Reads = Pick<ViewCtx<InferSchema<typeof world>>, "db">;
@@ -82,6 +83,36 @@ export function liveAction({ db }: Reads, body: Body) {
   if (row) return onDeck(row, body);
 }
 
+function forViewer(
+  row: Infer<typeof combatActionProjection>,
+  cached: boolean,
+  body: Body,
+  deckId: string,
+) {
+  // A finished station row can still be from before a lift ride.
+  return cached && row.shipId === body.shipId && row.deckId === deckId
+    ? row
+    : onDeck(row, body, deckId);
+}
+
+/** Called only for people in sight of a verified shared room pass. Most
+ * have no action at all. Probe sparse action keys before loading outfits
+ * and locations. A matching look publishes only the finished action, even
+ * in the interval between someone's first shot and the next world step. */
+export function roomActionOf({ db }: Reads, body: Body) {
+  const cached = db.crewDeed.characterId.find(body.id);
+  const live = cached ? undefined : db.combatAction.characterId.find(body.id);
+  if (!cached && !live) return;
+  const told = db.crewLook.characterId.find(body.id)?.shipId === body.shipId;
+  const row = told
+    ? cached
+    : (live ?? db.combatAction.characterId.find(body.id));
+  if (!row) return;
+  const visit = db.stationVisit.characterId.find(body.id);
+  if (visit?.stationId !== body.shipId) return;
+  return forViewer(row, told, body, visitDeckId(visit));
+}
+
 /**
  * Latest combat action of every body on the viewer's own current deck, the viewer included (the
  * same relation as `current_interior_crew`): weapon catalogue id and mode, ray end points, a thrown
@@ -110,10 +141,7 @@ export function visibleCombatActions(
       ? ctx.db.crewDeed.characterId.find(body.id)
       : ctx.db.combatAction.characterId.find(body.id);
     if (!row) return [];
-    // A finished station row can still be from before a lift ride.
-    return told && row.shipId === body.shipId && row.deckId === location.deckId
-      ? [row]
-      : [onDeck(row, body, location.deckId)];
+    return [forViewer(row, told, body, location.deckId)];
   });
 }
 

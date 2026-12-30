@@ -1,5 +1,9 @@
 import { lookOf } from "./crew-presentation";
-import { ownCombatAction, visibleCombatActions } from "./combat-told";
+import {
+  ownCombatAction,
+  roomActionOf,
+  visibleCombatActions,
+} from "./combat-told";
 import { describe, expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", async () =>
@@ -550,6 +554,76 @@ test("visible combat actions carry catalogue ids and rays, never item UUIDs or d
     ownCombatAction({ db, sender: db.character.id.find(id).owner } as any);
   expect(own("shooter")).toEqual(rows);
   expect(own("mate")).toEqual([]);
+});
+
+test("shared room actions match the personal projection across first shots, lifts and stale rows", () => {
+  const { db, shoot } = fixture("grenade");
+  shoot();
+  const body = db.character.id.find("shooter");
+  const shipId = body.shipId;
+  const deckId = shipId + "/deck-1";
+  const live = {
+    ...db.combatAction.characterId.find(body.id),
+    deckId,
+    privateItem: "private",
+  };
+  const [shown] = visibleCombatActions(
+    { db: { combatAction: { characterId: { find: () => live } } } } as any,
+    { bodies: [{ body, location: { deckId } }] },
+  );
+  const saved = { ...shown!, shotSequence: 42n };
+  const visit = { stationId: shipId, deck: 1 };
+  const key = (row: unknown) => ({
+    characterId: { find: (id: string) => (id === body.id ? row : undefined) },
+  });
+  for (const look of [undefined, { shipId }, { shipId: "previous" }]) {
+    for (const completed of [undefined, saved]) {
+      for (const place of [
+        visit,
+        { ...visit, deck: 2 },
+        { ...visit, hangarId: "private" },
+        { ...visit, stationId: "elsewhere" },
+        undefined,
+      ]) {
+        const ctx = {
+          db: {
+            crewLook: key(look),
+            crewDeed: key(completed),
+            combatAction: key(live),
+            stationVisit: key(place),
+          },
+        } as any;
+        const where =
+          place && "hangarId" in place
+            ? deckId + "/of-private"
+            : shipId + "/deck-" + place?.deck;
+        const expected =
+          place?.stationId === shipId
+            ? visibleCombatActions(ctx, {
+                bodies: [{ body, location: { deckId: where } }],
+              })[0]
+            : undefined;
+        const result = roomActionOf(ctx, body);
+        expect(result).toEqual(expected);
+        if (result) expect(result).not.toHaveProperty("privateItem");
+      }
+    }
+  }
+  const current = {
+    db: {
+      crewLook: key({ shipId }),
+      crewDeed: key(saved),
+      stationVisit: key(visit),
+      combatAction: {
+        characterId: {
+          find: () => {
+            throw Error("live shot read while a finished action exists");
+          },
+        },
+      },
+    },
+  } as any;
+  expect(roomActionOf(current, body)).toEqual(saved);
 });
 
 test("a throw and its impact stay on their deck, including in the shared room lists", () => {
