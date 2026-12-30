@@ -1995,21 +1995,19 @@ export function stepDroneReturn(
   if (!entry || !chamber || !door) return "drop";
 
   if (path.phase === "exit") {
-    const [cx, cy, ch] = pullPosition3D(path.points, elapsed);
-    const cur: P2 = [cx, cy];
-    const hullModel = evaModelFor(ctx.db, shipId) ?? b.eva;
-    const stillInsideOrDoor =
-      inChamber(chamber, cur) ||
-      inDoorway(door, cur, 0.5) ||
-      hullSurfaceAt(hullModel, cur) !== undefined;
     if (
-      stillInsideOrDoor &&
-      (logicDoorOpen(ctx.db, b, doorId) !== true ||
-        broken(ctx, b, doorId) ||
-        personInCargoDoor(ctx, shipId, door))
+      logicDoorOpen(ctx.db, b, doorId) !== true ||
+      broken(ctx, b, doorId) ||
+      personInCargoDoor(ctx, shipId, door)
     ) {
-      // Never cross a closed door or pass through a person in the opening.
-      const safeAt: P2 = inDoorway(door, cur, 0.5) ? entry.inside : cur;
+      // Never cross or complete exit through a closed/broken door or a person in the opening,
+      // even across a coarse tick delta.
+      const [cx, cy, ch] = pullPosition3D(path.points, elapsed);
+      const cur: P2 = [cx, cy];
+      const safeAt: P2 =
+        inChamber(chamber, cur) && !inDoorway(door, cur, 0.5)
+          ? cur
+          : entry.inside;
       ctx.db.shipSalvageDrone.salvageId.update({
         ...job,
         returnStartMicros: now,
@@ -2056,7 +2054,11 @@ export function stepDroneReturn(
   );
   if (
     jobs.some(
-      (r) => !onDeck(r) && (JSON.parse(r.path) as PullPath).phase === "inside",
+      (r) =>
+        !onDeck(r) &&
+        r.salvageId !== job.salvageId &&
+        !(r.transfer && (JSON.parse(r.transfer) as Transfer).droneReleased) &&
+        (JSON.parse(r.path) as PullPath).phase === "inside",
     )
   )
     return "wait";

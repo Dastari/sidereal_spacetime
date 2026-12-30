@@ -563,20 +563,27 @@ describe("ship salvage drones (#1034)", () => {
             phase: "approach",
             carrying: true,
           });
+          const recordReturnPhase = () => {
+            const ret = harness.db.shipSalvageDrone.salvageId.find(pileNoBay);
+            if (!ret?.returnPath) return ret;
+            const rp = JSON.parse(ret.returnPath) as PullPath;
+            if (rp.phase === "exit") sawExit = true;
+            if (rp.phase === "return_bay") sawReturnBay = true;
+            return ret;
+          };
           for (let n = 0; n < 12 && route(); n++) {
+            recordReturnPhase();
             const due = route()!.endMicros,
               now = harness.clock.now().microsSinceUnixEpoch;
             advanceTo(due > now ? due : now + 4_000_000n);
+            recordReturnPhase();
           }
           expect(route()).toBeNull();
           // After drop-off the drone MUST still exit through the open cargo door
           // and fly up over the hull back to its drone bay before freeing its slot!
           for (let n = 0; n < 12; n++) {
-            const ret = harness.db.shipSalvageDrone.salvageId.find(pileNoBay);
+            const ret = recordReturnPhase();
             if (!ret || !ret.returnPath) break;
-            const rp = JSON.parse(ret.returnPath) as PullPath;
-            if (rp.phase === "exit") sawExit = true;
-            if (rp.phase === "return_bay") sawReturnBay = true;
             const now = harness.clock.now().microsSinceUnixEpoch;
             advanceTo(
               ret.returnEndMicros > now
