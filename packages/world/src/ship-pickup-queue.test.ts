@@ -8,7 +8,7 @@ import { layScrap } from "./salvage";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { saveCharacter } from "./character-place";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
-import { addCargoCrate } from "./grid-storage-test-fixture";
+import { addGridCrate } from "./grid-storage-test-fixture";
 import { stepShipPickups } from "./ship-pickup-queue";
 
 function seat(
@@ -48,7 +48,8 @@ function setup() {
   const { shipId } = w.enterPlayer(pilot, "Pilot");
   w.stepWorldTicks(2);
   seat(harness, shipId, pilot);
-  addCargoCrate(db, shipId, "hold", 8, 8);
+  // Recompiling the flight requires a real deck and a scoped inventory root.
+  addGridCrate(db, shipId, "hold");
   const pose = db.shipWorldMotion.shipId.find(shipId)!;
   function pile(dx: number) {
     return harness.withReducerTx(pilot.auth, (ctx) => {
