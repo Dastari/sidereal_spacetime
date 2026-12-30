@@ -292,6 +292,14 @@ it("hands the assigned glass crate to Tumbe on foot once, even without a docked 
   expect(() => deliver()).toThrow(/right station/);
   operator((ctx) => {
     const scope = ctx.db.inventoryContainerScope.containerId.find(crate);
+    // arrive() can move directly between stations. Restore the actual return ship.
+    const visit = ctx.db.stationVisit.characterId.find(me);
+    ctx.db.stationVisit.characterId.update({
+      ...visit,
+      returnShipId: shipId,
+      returnX: scope.accessX,
+      returnY: scope.accessY,
+    });
     expect(returnToShip(ctx, me)).toBe(true);
     ctx.db.character.id.update({
       ...ctx.db.character.id.find(me),
