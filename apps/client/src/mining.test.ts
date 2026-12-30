@@ -190,4 +190,34 @@ describe("activeMiningNotice", () => {
       tone: "warning",
     });
   });
+
+  test("releases notice slot after 6s (good) or 8s (warning) so subsequent notices surface", () => {
+    const goodMsg = encodeSalvageReceiptEnvelope({
+      v: 1,
+      shipId: "ship-1",
+      entries: [entry({ id: "10000:1", atMicros: "10000000" })],
+    });
+    const dbGood = mockDb([{ shipId: "ship-1", message: goodMsg }]);
+    expect(activeMiningNotice(dbGood, "ship-1", 100_000)).toBeDefined();
+    expect(activeMiningNotice(dbGood, "ship-1", 105_999)).toBeDefined();
+    expect(activeMiningNotice(dbGood, "ship-1", 106_000)).toBeUndefined();
+
+    const warnMsg = encodeSalvageReceiptEnvelope({
+      v: 1,
+      shipId: "ship-1",
+      entries: [
+        entry({
+          id: "11000:1",
+          atMicros: "11000000",
+          outcome: "failed",
+          reason: "Moved out of drone bay range",
+          items: undefined,
+        }),
+      ],
+    });
+    const dbWarn = mockDb([{ shipId: "ship-1", message: warnMsg }]);
+    expect(activeMiningNotice(dbWarn, "ship-1", 200_000)).toBeDefined();
+    expect(activeMiningNotice(dbWarn, "ship-1", 207_999)).toBeDefined();
+    expect(activeMiningNotice(dbWarn, "ship-1", 208_000)).toBeUndefined();
+  });
 });

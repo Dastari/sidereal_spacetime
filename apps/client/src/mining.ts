@@ -254,10 +254,33 @@ const NOTICE_HELP: readonly (readonly [word: string, help: string])[] = [
   ["charged crystals", "Free one square in a container on the cargo grid."],
   ["take up a charge", "4 kg a minute, for as long as the ship stays here."],
 ];
+const RECEIPT_SEEN_MAX = 16;
+const receiptSeenAtMs = new Map<string, number>();
+
+function receiptDisplayActive(
+  shipId: string,
+  receiptId: string,
+  lifetimeMs: number,
+  nowMs: number,
+): boolean {
+  const key = `${shipId}:${receiptId}`;
+  let first = receiptSeenAtMs.get(key);
+  if (first === undefined) {
+    first = nowMs;
+    receiptSeenAtMs.set(key, first);
+    if (receiptSeenAtMs.size > RECEIPT_SEEN_MAX) {
+      const oldest = receiptSeenAtMs.keys().next().value;
+      if (oldest !== undefined) receiptSeenAtMs.delete(oldest);
+    }
+  }
+  return nowMs - first < lifetimeMs;
+}
+
 /** Active server mining/salvage notice for the player's ship. */
 export function activeMiningNotice(
   db: DbConnection["db"] | null | undefined,
   shipId: string | undefined,
+  nowMs = Date.now(),
 ): ContextNotice | undefined {
   if (!db?.ownShipMiningNotice || !shipId) return undefined;
   const row = [...db.ownShipMiningNotice.iter()].find(
@@ -278,6 +301,12 @@ export function activeMiningNotice(
         ? sameTick.map((entry) => entry.detail)
         : [latest.detail];
     const allGood = sameTick.every((entry) => entry.outcome === "success");
+    const seconds = allGood ? 6 : 8;
+    // Release the notice slot once the client display lifetime elapses so
+    // lower-priority notices (e.g. door/tractor cycling) can surface cleanly
+    // before the 15 s server ring-buffer row expires.
+    if (!receiptDisplayActive(shipId, latest.id, seconds * 1000, nowMs))
+      return undefined;
     return {
       id: "salvage-receipt:" + latest.id,
       event: true,
@@ -289,7 +318,7 @@ export function activeMiningNotice(
       short: lines[0],
       icon: "cargo",
       tone: allGood ? "good" : "warning",
-      seconds: allGood ? 6 : 8,
+      seconds,
       knownS: 0,
     };
   }
