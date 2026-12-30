@@ -10,9 +10,11 @@ import { salvageProjectors } from "@sidereal/sim/salvage-projector";
 import * as world from "./index";
 import { createWorldTestContext } from "./module-test-harness";
 import { SHIP_PLAN_PINS } from "./prefab-ship-pins";
-import { forgetShipPrefabs } from "./ship-logic";
-import { installPrefabPower } from "./ship-power";
-import { compileShipSystemsFor } from "./ship-systems";
+import { shipPrefabBinding } from "./ship-logic";
+import {
+  installPrefabShip,
+  trustedPrefabTemplateFor,
+} from "./prefab-ship-authority";
 import { readShipArmament } from "./ship-mount-activation";
 import { saveCharacter } from "./character-place";
 import { addGridCrate } from "./grid-storage-test-fixture";
@@ -27,27 +29,30 @@ function fixture(plan: "albatross" | "bastion", component?: string) {
     SHIP_PLAN_PINS.find((p) => p.prefabId === `fed.l.${plan}-plan`)!,
   );
   const alice = w.connectDevPlayer("tractor-capacity");
-  const { shipId, characterId } = w.enterPlayer(alice, "Alice");
+  const { shipId: starter, characterId } = w.enterPlayer(alice, "Alice");
+  let shipId = starter;
   if (component) {
-    // A test-only upgraded fitting. Recompile the real power network against
-    // the catalogue a build would select. Never alter the cached stock plan.
+    // Install the whole upgraded design so its flight, fittings and power
+    // network use the same catalogue. The larger head takes a radiator pad.
+    const { doc, catalog } = shipPrefabBinding(db, starter)!;
+    const pad = component.endsWith(".lg") ? "rad-3" : "tractor";
+    const design = {
+      ...doc,
+      mounts: doc.mounts
+        .filter((m) => m.id !== "tractor" || pad === "tractor")
+        .map((m) => (m.id === pad ? { ...m, id: "tractor", component } : m)),
+    };
+    const template = trustedPrefabTemplateFor(
+      design,
+      catalogAfterBuild(catalog.revision, design),
+    );
     harness.withReducerTx(w.operatorAuth, (ctx) => {
-      const instance = ctx.db.constructionInstance.id.find(shipId)!;
-      const source = JSON.parse(instance.documentJson);
-      const { document: doc } = source.prefab;
-      doc.mounts.find((m: { id: string }) => m.id === "tractor").component =
-        component;
-      source.prefab.catalog = catalogAfterBuild(
-        source.prefab.catalog,
-        doc,
-      ).revision;
-      ctx.db.constructionInstance.id.update({
-        ...instance,
-        documentJson: JSON.stringify(source),
-      });
-      forgetShipPrefabs();
-      compileShipSystemsFor(ctx, shipId);
-      installPrefabPower(ctx, shipId, "refit");
+      shipId = installPrefabShip(
+        ctx,
+        ctx.db.character.id.find(characterId)!,
+        { prefabId: doc.id, pose: { kind: "berth" } },
+        { template },
+      ).shipId;
     });
   }
   w.stepWorldTicks(2);
