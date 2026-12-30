@@ -1,9 +1,9 @@
 /** A station reports its own attack, never the identity or position of an attacker. */
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
+import { ownStationsOf, ownsStation } from "./own-station";
 import { activeCharacterIdFor } from "./active-character";
 import { connectedActor } from "./cargo-containers";
-import { ownStationsOf, ownsStation } from "./own-station";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;

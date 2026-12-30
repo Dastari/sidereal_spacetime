@@ -593,6 +593,9 @@ it("lets one character own multiple stations with independent guests, alerts, bu
     ),
   ).toThrow(/No such station of yours/);
 
+  // Let the new station boot before it has to send its first alert.
+  world.stepWorldTicks(4);
+  expect(db().shipPowerState.shipId.find(second)?.corePowered).toBe(true);
   // Attack reports are tracked independently per station.
   operator((ctx) => {
     markStationAttack(ctx, second, theirs);
