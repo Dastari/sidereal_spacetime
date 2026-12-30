@@ -167,6 +167,87 @@ function dirtAt(x: number, y: number, z: number) {
 export const LAMP_REACH_M = 8;
 const LAMP_GAIN = 0.34;
 
+interface IndexedLamp {
+  x: number;
+  y: number;
+  z: number;
+  gain: number;
+  red: number;
+  green: number;
+  blue: number;
+  shadow?: LampShadow;
+}
+
+interface StationLightGrid {
+  cellM: number;
+  columns: Map<number, Map<number, IndexedLamp[]>>;
+}
+
+/** The first test in inLampShadow is linear. If even its maximum over
+ * the cell fails for every wall, no vertex in the cell needs a shadow test.
+ * Keep the same subtraction and multiplication order at wall boundaries. */
+function mayCastShadow(
+  shadow: LampShadow,
+  i: number,
+  j: number,
+  cellM: number,
+) {
+  for (const { a, b, c, d, limit } of shadow.runs) {
+    const dx = (d > b ? i + 1 : i) * cellM - shadow.x,
+      dz = (a > c ? j + 1 : j) * cellM - shadow.z;
+    if ((d - b) * dx + (a - c) * dz > limit) return true;
+  }
+  return false;
+}
+
+export function* stationLightGridSteps(
+  lights: readonly StationLight[],
+  scope: "room" | "piece",
+): Generator<void, StationLightGrid> {
+  // Rooms amortize smaller cells over many pieces. For a single bake
+  // retain the nine-cell neighbourhood and original interruption interval.
+  const room = scope === "room",
+    radius = room ? 4 : 1,
+    cellM = LAMP_REACH_M / radius,
+    columns: StationLightGrid["columns"] = new Map();
+  // Append in source order: changing the order changes floating-point sums.
+  for (let li = 0; li < lights.length; li++) {
+    if (li && li % (room ? 8 : 128) === 0) yield;
+    const {
+        at: [x, y, z],
+        watts,
+        color: [red, green, blue],
+        shadow,
+      } = lights[li]!,
+      lamp = { x, y, z, gain: LAMP_GAIN * watts, red, green, blue, shadow },
+      clear = room && shadow ? { ...lamp, shadow: undefined } : lamp,
+      cx = Math.floor(x / cellM),
+      cz = Math.floor(z / cellM);
+    for (let u = -radius; u <= radius; u++) {
+      const i = cx + u;
+      let column = columns.get(i);
+      if (!column) columns.set(i, (column = new Map()));
+      const dx = Math.max(0, i * cellM - x, x - (i + 1) * cellM);
+      for (let v = -radius; v <= radius; v++) {
+        const j = cz + v;
+        if (room) {
+          // Even the closest point of the cell may be out of reach.
+          const dz = Math.max(0, j * cellM - z, z - (j + 1) * cellM);
+          if (dx * dx + dz * dz >= LAMP_REACH_M * LAMP_REACH_M) continue;
+        }
+        const light =
+            room && shadow && !mayCastShadow(shadow, i, j, cellM)
+              ? clear
+              : lamp,
+          list = column.get(j);
+        if (list) list.push(light);
+        else column.set(j, [light]);
+      }
+    }
+  }
+  return { cellM, columns };
+}
+
 /** A solid wall segment whose inward surface hides flush fixture backs. */
 export interface StationWallCullPlane {
   ax: number;
@@ -190,7 +271,7 @@ export interface StationGeometryBase extends StationSink {
   readonly lamps: readonly StationLamp[];
   readonly glows: readonly StationGlow[];
   light(
-    lights: readonly StationLight[],
+    lights: readonly StationLight[] | StationLightGrid,
     ambient: number,
     inside?: boolean,
     dirty?: boolean,
@@ -849,22 +930,12 @@ export function createStationGeometryCore(
       finishSteps(this.lightSteps(...args));
     },
     *lightSteps(lights, ambient, inside = false, dirty = false) {
-      const grid = new Map<string, StationLight[]>(),
-        cell = (v: number) => Math.floor(v / LAMP_REACH_M);
-      for (let li = 0; li < lights.length; li++) {
-        if (li && li % 128 === 0) yield;
-        const light = lights[li]!;
-        for (let i = -1; i <= 1; i++)
-          for (let j = -1; j <= 1; j++) {
-            const key = `${cell(light.at[0]) + i},${cell(light.at[2]) + j}`,
-              list = grid.get(key);
-            if (list) list.push(light);
-            else grid.set(key, [light]);
-          }
-      }
-      const sum = [ambient, ambient, ambient];
-      let key = "",
-        near: StationLight[] = [],
+      const { cellM, columns } =
+        "columns" in lights
+          ? lights
+          : yield* stationLightGridSteps(lights, "piece");
+      const empty: IndexedLamp[] = [];
+      let near = empty,
         cx = NaN,
         cz = NaN;
       for (let v = 0; v < vertices; v++) {
@@ -874,38 +945,46 @@ export function createStationGeometryCore(
         const x = page[start + 6]!,
           y = page[start + 7]!,
           z = page[start + 8]!;
-        sum[0] = sum[1] = sum[2] = ambient;
-        if (cell(x) !== cx || cell(z) !== cz) {
-          key = `${(cx = cell(x))},${(cz = cell(z))}`;
-          near = grid.get(key) ?? [];
+        let red = ambient,
+          green = ambient,
+          blue = ambient;
+        const ix = Math.floor(x / cellM),
+          iz = Math.floor(z / cellM);
+        if (ix !== cx || iz !== cz) {
+          cx = ix;
+          cz = iz;
+          near = columns.get(cx)?.get(cz) ?? empty;
         }
+        const nx = page[start]!,
+          ny = page[start + 1]!,
+          nz = page[start + 2]!;
         for (let i = 0; i < near.length; i++) {
-          const { at, watts, color, shadow } = near[i]!;
-          const dx = at[0] - x,
-            dy = at[1] - y,
-            dz = at[2] - z,
+          const lamp = near[i]!;
+          const dx = lamp.x - x,
+            dy = lamp.y - y,
+            dz = lamp.z - z,
             square = dx * dx + dy * dy + dz * dz,
             edge = 1 - square / (LAMP_REACH_M * LAMP_REACH_M);
           if (edge <= 0) continue;
           const facing =
-            (dx * page[start]! +
-              dy * page[start + 1]! +
-              dz * page[start + 2]!) /
-            Math.sqrt(square + 1e-6);
+            (dx * nx + dy * ny + dz * nz) / Math.sqrt(square + 1e-6);
           const lit = facing * 0.75 + 0.25;
-          if (lit <= 0 || (shadow && inLampShadow(shadow, x, z))) continue;
-          const share = (LAMP_GAIN * watts * lit * edge * edge) / (square + 1);
-          for (let k = 0; k < 3; k++) sum[k]! += share * color[k]!;
+          if (lit <= 0 || (lamp.shadow && inLampShadow(lamp.shadow, x, z)))
+            continue;
+          const share = (lamp.gain * lit * edge * edge) / (square + 1);
+          red += share * lamp.red;
+          green += share * lamp.green;
+          blue += share * lamp.blue;
         }
         const slot = paintOf(v, 0);
         const soft =
           inside && slot === PLATE_SLOT
-            ? softened(Math.max(sum[0]!, sum[1]!, sum[2]!))
+            ? softened(Math.max(red, green, blue))
             : 1;
         const dirt = dirty && !SHINES.has(slot) ? dirtAt(x, y, z) : undefined;
-        for (let k = 0; k < 3; k++)
-          page[start + 3 + k]! *=
-            sum[k]! * soft * (dirt ? 1 - dirt * DIRT[k]! : 1);
+        page[start + 3]! *= red * soft * (dirt ? 1 - dirt * DIRT[0] : 1);
+        page[start + 4]! *= green * soft * (dirt ? 1 - dirt * DIRT[1] : 1);
+        page[start + 5]! *= blue * soft * (dirt ? 1 - dirt * DIRT[2] : 1);
       }
     },
     packCompact(tilt = false) {
