@@ -3123,6 +3123,7 @@ export default function App({
             ? "passenger"
             : undefined,
         {
+          developer: developer.active,
           doorReadings: doorReadings(logicRows, logicShipId, logicModel),
           travel: view.current?.doorTravel(),
           ...(ownsCurrentShip && c && ship
@@ -5045,6 +5046,8 @@ export default function App({
             stationId: stationAirlock.stationId,
             name: "Airlock",
             label: stationAirlock.label,
+            object: stationAirlock.object,
+            spoken: stationAirlock.spoken,
             refusal: stationAirlock.refusal,
             x: stationAirlock.at[0],
             y: stationAirlock.at[1],

@@ -1,7 +1,13 @@
 import { uiTheme } from "@sidereal/ui/theme";
 import { drawGlassFocusRing } from "./glass-focus";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
-import { drawText, fitText, textWidth } from "./kit/display/text";
+import {
+  actionSpoken,
+  drawActionText,
+  drawText,
+  fitText,
+  textWidth,
+} from "./kit/display/text";
 import { plate, rule } from "./kit/overlays/parts";
 import { popupPanel } from "./kit/overlays/place";
 import type { Rect } from "./layout";
@@ -10,6 +16,9 @@ import { type CanvasUI, palette } from "./toolkit";
 export interface ItemAction {
   id: string;
   label: string;
+  object?: string;
+  detail?: string;
+  spoken?: string;
   icon?: KitIcon;
   action: () => void;
   disabled?: boolean;
@@ -299,11 +308,26 @@ export function drawItemActions(ui: CanvasUI, options: DrawItemActionsOptions) {
       ? fitText(ui, entry.hint, Math.min(64, rect.w * 0.3), 12)
       : "";
     const hintW = hint ? textWidth(ui, hint, 12) + 8 : 0;
-    drawText(ui, entry.label, x, rect.y + (pitch - size) / 2, {
-      size,
-      color: ink,
-      width: Math.max(0, rect.x + rect.w - 10 - hintW - x),
-    });
+    const labelWidth = Math.max(0, rect.x + rect.w - 10 - hintW - x);
+    if (options.title || entry.object !== undefined)
+      drawActionText(ui, entry, x, rect.y + (pitch - size) / 2, {
+        heading: options.title,
+        size,
+        quietSize: Math.max(11, size - 2),
+        color: ink,
+        quietColor: disabled
+          ? uiTheme.colors.textMuted
+          : entry.danger
+            ? palette.red
+            : uiTheme.colors.textSecondary,
+        width: labelWidth,
+      });
+    else
+      drawText(ui, entry.label, x, rect.y + (pitch - size) / 2, {
+        size,
+        color: ink,
+        width: labelWidth,
+      });
     if (hint)
       drawText(ui, hint, rect.x + rect.w - 10, rect.y + (pitch - 12) / 2, {
         size: 12,
@@ -316,12 +340,13 @@ export function drawItemActions(ui: CanvasUI, options: DrawItemActionsOptions) {
         color: palette.gold,
         width: Math.max(0, rect.x + rect.w - 10 - x),
       });
+    const spoken = actionSpoken(entry);
     ui.hits.push({
       id: entry.id,
-      label: entry.label,
+      label: spoken,
       a11y: {
         role: "option",
-        label: entry.label,
+        label: spoken,
         description: entry.reason,
         selected: entry.selected,
         checked: entry.checked,

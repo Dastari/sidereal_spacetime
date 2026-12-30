@@ -1,5 +1,4 @@
 /** What a station's hatches offer (#490, #772, #864). The server checks all of it again. */
-import { actionText } from "@sidereal/canvas-ui/kit";
 import type { DbConnection } from "@sidereal/net";
 import {
   STATION_AIRLOCK,
@@ -37,6 +36,8 @@ export interface StationAirlockAction {
   stationId: string;
   hatchId: string;
   label: string;
+  object?: string;
+  spoken?: string;
   /** Why not now. */
   refusal?: string;
   /** From space: where its outer door is, in the world. */
@@ -136,7 +137,9 @@ export function stationAirlockAction(input: {
     return {
       stationId: row.stationId,
       hatchId: hatch.id,
-      label: actionText("Go into", row.name),
+      label: "Enter",
+      object: row.name,
+      spoken: `Go into ${row.name}`,
       // The outer door: the wall behind it is under a roof.
       at: stationToWorld(row, hatchMouth(plan, hatch).at),
       refusal:

@@ -204,12 +204,18 @@ const answers = (object: TipObject, actions: readonly ObjectAction[]) =>
 const rowOf = ({
   id,
   label,
+  object,
+  detail,
+  spoken,
   allowed,
   key,
   why,
 }: ObjectAction): ActionTipRow => ({
   id,
   label,
+  ...(object !== undefined && { object }),
+  ...(detail !== undefined && { detail }),
+  ...(spoken !== undefined && { spoken }),
   allowed,
   ...(key && { key }),
   ...(why && { why }),

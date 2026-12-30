@@ -11,13 +11,13 @@ import { kitFixture } from "../kit/test-fixture";
 import { foot, useLabel } from "./foot";
 import type { Play } from "./play";
 
-it("names the target of a bare action and keeps complete prompts intact", () => {
-  expect(useLabel("Open", "Locker")).toBe("Open LOCKER");
-  expect(useLabel("Take the helm", "Pilot chair")).toBe("Take the helm");
-  expect(useLabel("Talk with AISHA", "Aisha Masuda")).toBe("Talk with AISHA");
-  expect(useLabel("Buy PISTOL, 600 cr", "Display island")).toBe(
-    "Buy PISTOL, 600 cr",
-  );
+it("uppercases the compact thumb prompt and keeps units intact", () => {
+  expect(useLabel({ label: "Open", object: "Locker" })).toBe("OPEN LOCKER");
+  expect(useLabel({ label: "Take the helm" })).toBe("TAKE THE HELM");
+  expect(useLabel({ label: "Talk", object: "Aisha" })).toBe("TALK AISHA");
+  expect(
+    useLabel({ label: "Buy", object: "5.7 mm Pistol", detail: "· 600 cr" }),
+  ).toBe("BUY 5.7 mm PISTOL · 600 cr");
 });
 
 it("rounds phone health with the same rule as the desktop HUD", () => {

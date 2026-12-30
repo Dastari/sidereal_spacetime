@@ -1,4 +1,3 @@
-import { actionText } from "@sidereal/canvas-ui/kit";
 import {
   componentGrade,
   SIGNATURE_GRADES,
@@ -123,6 +122,8 @@ export interface PrefabLiveState {
     state: string;
     performance: number;
   }[];
+  /** True only while the user is inside the in-game developer mode. */
+  developer?: boolean;
 }
 
 const kw = (v: number) =>
@@ -299,14 +300,18 @@ export function prefabObjectDetails(
         ...(room(object.room)
           ? [{ label: "Room", value: room(object.room)! }]
           : []),
-        {
-          label: "Collision",
-          value: state.lift
-            ? "Stacked"
-            : object.blocks
-              ? "Solid"
-              : "Walk-through seat",
-        },
+        ...(live.developer
+          ? [
+              {
+                label: "Collision",
+                value: state.lift
+                  ? "Stacked"
+                  : object.blocks
+                    ? "Solid"
+                    : "Walk-through seat",
+              },
+            ]
+          : []),
       ],
       relativePosition,
       distance,
@@ -375,7 +380,11 @@ export function prefabObjectDetails(
       ],
       relativePosition,
       distance,
-      status: owner ? "Catalog entry unavailable" : restricted,
+      status: owner
+        ? live.developer
+          ? "Catalog entry unavailable"
+          : undefined
+        : restricted,
       actions: [],
     };
   const control =
@@ -586,7 +595,8 @@ export function prefabObjectDetails(
             },
             {
               id: "repair-stock",
-              label: actionText("Open", "Repair fabricator"),
+              label: "Open",
+              object: "Repair fabricator",
               enabled: bay.canTransfer,
             },
           ]
@@ -596,6 +606,7 @@ export function prefabObjectDetails(
             {
               id: HAND_START + handStart.deviceId,
               label: "Hold to start by hand",
+              object: name,
               enabled: handStart.reachable,
             },
           ]
@@ -605,6 +616,7 @@ export function prefabObjectDetails(
             {
               id: deviceSwitchAction(control),
               label: control.enabled ? "Switch off" : "Switch on",
+              object: name,
               enabled: control.reachable || control.atConsole,
               remote: !control.reachable && control.atConsole,
               ...(!control.atConsole &&

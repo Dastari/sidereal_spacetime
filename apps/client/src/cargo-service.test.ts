@@ -708,7 +708,7 @@ it("distinguishes identical accessible cases by name, grid and height without gu
   );
   data.ownShipCargoContainers.pop();
   expect(paint().descriptions.get("cargo-open-upper")).toBe(
-    "Open COLD STORAGE",
+    "OPEN COLD STORAGE",
   );
   press("open-upper");
   expect(openStorage).toHaveBeenCalledWith("upper");

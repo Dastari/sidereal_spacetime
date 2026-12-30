@@ -1,4 +1,3 @@
-import { actionText } from "@sidereal/canvas-ui/kit";
 import type { NpcProfile } from "@sidereal/content/npcs";
 import type { ShopThing } from "./station-shop-service";
 
@@ -6,7 +5,9 @@ const TALK = "talk:";
 /** What the tooltip offers beside somebody who has no counter. */
 export const talkOffer = (npc: NpcProfile) => ({
   panel: TALK + npc.id,
-  label: actionText("Talk with", npc.name.split(" ")[0]!),
+  label: "Talk",
+  object: npc.name,
+  spoken: `Talk with ${npc.name}`,
 });
 /** Whom this panel talks with. */
 export const talkOfPanel = (panel: string) =>
@@ -17,8 +18,14 @@ export const talkOfPanel = (panel: string) =>
  * say, the goods in front. Somebody without power still talks, and their window
  * says why nothing is sold.
  */
-export const talkWith = (npc: NpcProfile, counter: ShopThing): ShopThing => ({
-  ...counter,
-  ...talkOffer(npc),
-  refusal: undefined,
-});
+export const talkWith = (npc: NpcProfile, counter: ShopThing): ShopThing => {
+  const first = npc.name.split(" ")[0]!;
+  return {
+    ...counter,
+    panel: TALK + npc.id,
+    label: "Talk",
+    object: first,
+    spoken: `Talk with ${first}`,
+    refusal: undefined,
+  };
+};

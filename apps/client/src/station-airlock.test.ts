@@ -90,18 +90,20 @@ it("leaves a hatch with a ship to the ship", () => {
 });
 
 it("offers the way in to somebody who floats at the hatch", () => {
-  expect(ask(outside(59, 15))).toBe("Go into KEYSTONE");
+  expect(ask(outside(59, 15))).toBe("Enter");
   // Its place is known too, for the words beside it.
-  const { at } = stationAirlockAction({
+  const { at, object, spoken } = stationAirlockAction({
     stations: [station],
     suited: true,
     hatches: now(),
     ...outside(59, 15),
   })!;
+  expect(object).toBe("Keystone");
+  expect(spoken).toBe("Go into Keystone");
   const [wx, wy] = stationToWorld(station, [59, 15]);
   expect(Math.hypot(at![0] - wx, at![1] - wy)).toBeLessThan(6);
-  expect(ask(outside(72, 143))).toBe("Go into KEYSTONE");
-  expect(ask(outside(134, 145))).toBe("Go into KEYSTONE");
+  expect(ask(outside(72, 143))).toBe("Enter");
+  expect(ask(outside(134, 145))).toBe("Enter");
   expect(ask(outside(59, 15, 5))).toBe("Slow down first");
   expect(ask(outside(59, 8))).toBeUndefined();
   expect(ask(outside(70, 17))).toBeUndefined();

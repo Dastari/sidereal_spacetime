@@ -1261,8 +1261,31 @@ const actionTips: KitPage = {
       };
     };
     const locker: readonly ActionTipRow[] = [
-      { id: "open", label: "Open", key: "E", allowed: true },
-      { id: "suit", label: "Put on the suit", key: "X", allowed: true },
+      {
+        id: "open",
+        label: "Open",
+        object: "Suit locker",
+        key: "E",
+        allowed: true,
+      },
+      { id: "suit", label: "Equip armour", key: "X", allowed: true },
+      { id: "lock", label: "Lock", object: "Suit locker", allowed: true },
+    ];
+    const rack: readonly ActionTipRow[] = [
+      {
+        id: "take",
+        label: "Take",
+        object: "5.7 mm Rifle",
+        key: "E",
+        allowed: true,
+      },
+      {
+        id: "open",
+        label: "Open",
+        object: "Gun locker",
+        key: "X",
+        allowed: true,
+      },
     ];
     return ({ area }) => {
       const used = drawSpecimens(
@@ -1276,8 +1299,13 @@ const actionTips: KitPage = {
           },
           {
             label: "Selected: everything it offers",
-            height: 110,
+            height: 120,
             draw: specimen("full", "Suit locker", locker),
+          },
+          {
+            label: "Another thing than the heading: its name stays",
+            height: 110,
+            draw: specimen("rack", "Gun locker", rack),
           },
           {
             label: "Not possible now, and why",
@@ -1365,6 +1393,7 @@ const actionTips: KitPage = {
                 {
                   row: 34,
                   gap: 6,
+                  heading: "Suit locker",
                   outline: true,
                   choose: (id) => {
                     last = `Window: ${id}`;

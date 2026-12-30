@@ -207,8 +207,12 @@ test("only what two arms can hold is offered, and what is too heavy says so", ()
 test("the same load offers release outside and directions on a station", () => {
   const input = { load, body: { x: 110, y: 47, facing: 0 }, near: [] };
   const space = carriedTip({ ...input, space: true });
-  expect(space.offers.map((o) => o.label)).toEqual([
-    expect.stringMatching(/Let go of/),
+  expect(space.offers).toMatchObject([
+    {
+      label: "Let go",
+      object: "Small Cargo Crate",
+      spoken: "Let go of small cargo crate",
+    },
   ]);
   const [floating] = salvageTips({
     ship: { x: 0, y: 0, heading: 0, vx: 0, vy: 0, omega: 0 },

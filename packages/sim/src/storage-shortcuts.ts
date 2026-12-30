@@ -19,15 +19,19 @@ export const STORAGE_SHORTCUTS = {
   "store-armour": "Store armour",
   "store-weapon": "Store held weapon",
   "equip-weapon": "Equip this weapon",
-  "take-extinguisher": "Take extinguisher",
-  "hang-extinguisher": "Hang up extinguisher",
-  "fill-tank": "Fill from canister",
-  "fill-canister": "Fill canister",
+  "take-extinguisher": "Take",
+  "hang-extinguisher": "Hang up",
+  "fill-tank": "Fill from",
+  "fill-canister": "Fill",
 } as const;
 export type StorageShortcutId = keyof typeof STORAGE_SHORTCUTS;
 export interface StorageShortcut {
   id: StorageShortcutId;
   label: string;
+  /** Named target of the shortcut (e.g. a specific weapon or canister, or "Fire extinguisher"). */
+  object?: string;
+  /** Full spoken words for screen readers. */
+  spoken?: string;
   /** The weapon to equip, and its place; or the canister. */
   itemId?: string;
   slotId?: string;
@@ -63,7 +67,7 @@ export interface StorageShortcutInput {
   gear: readonly (Thing & { equipmentSlot: string })[];
   definitionOf: (
     item: Pick<Thing, "id" | "definitionId">,
-  ) => GridDefinition | undefined;
+  ) => (GridDefinition & { readonly name?: string }) | undefined;
   /** The place that is pointed at, where one can point at it. */
   slotId?: string;
   /** What the character can still carry, kg. */
@@ -138,22 +142,33 @@ export function storageShortcuts({
       },
       most = (of: (item: Thing) => number) =>
         [...canisters].sort((a, b) => of(b) - of(a)).find((c) => of(c) > MIN_L),
-      full = most(left);
+      full = most(left),
+      nameOf = (item: Thing) => definitionOf(item)?.name ?? "Canister";
     // How full the tank is stays with its owner, so only the reason is said.
     if (tank?.refusal)
       return full
-        ? [{ ...offer("fill-tank"), itemId: full.id, refusal: tank.refusal }]
+        ? [
+            {
+              ...offer("fill-tank"),
+              object: nameOf(full),
+              itemId: full.id,
+              refusal: tank.refusal,
+            },
+          ]
         : [];
     const empty = most(room),
       // How full the tank is counts only for canisters with a gauge.
       goesIn = full && (!litresIn?.(full.id) || (tank?.roomL ?? 1) > MIN_L),
       comesOut = empty && (tank?.spareL ?? 1) > MIN_L;
     return [
-      ...(goesIn ? [{ ...offer("fill-tank"), itemId: full.id }] : []),
+      ...(goesIn
+        ? [{ ...offer("fill-tank"), object: nameOf(full), itemId: full.id }]
+        : []),
       ...(comesOut
         ? [
             {
               ...offer("fill-canister"),
+              object: nameOf(empty),
               itemId: empty.id,
               ...(tank?.keeps && { refusal: tank.keeps }),
             },
@@ -179,12 +194,23 @@ export function storageShortcuts({
       ? [
           direct({
             ...offer("take-extinguisher"),
+            object: "Fire extinguisher",
+            spoken: "Take fire extinguisher",
             itemId: inside.id,
             ...heavy(inside),
           }),
         ]
       : inHand
-        ? [direct(offer("hang-extinguisher"), true)]
+        ? [
+            direct(
+              {
+                ...offer("hang-extinguisher"),
+                object: "Fire extinguisher",
+                spoken: "Hang up fire extinguisher",
+              },
+              true,
+            ),
+          ]
         : [];
   }
   if (isSuitLockerKind(policy.fixtureKind)) {
@@ -233,16 +259,34 @@ export function storageShortcuts({
         [heldDefinition!],
         definitionOf,
       ).ok,
+    meantItem = meant ? items.find(({ id }) => id === meant.itemId) : undefined,
+    meantName = meantItem ? definitionOf(meantItem)?.name : undefined,
     equip = meant
       ? [
           direct({
             ...offer("equip-weapon", meant),
-            ...heavy(items.find(({ id }) => id === meant.itemId)),
-            ...(!rack && { label: "Take in hand" }),
+            ...(meantName
+              ? {
+                  label: rack ? "Take" : "Take in hand",
+                  object: meantName,
+                }
+              : !rack
+                ? { label: "Take in hand" }
+                : {}),
+            ...heavy(meantItem),
           }),
         ]
       : [],
-    store = fits ? [offer("store-weapon")] : [];
+    store = fits
+      ? [
+          {
+            ...offer("store-weapon"),
+            ...(heldDefinition?.name
+              ? { label: "Store", object: heldDefinition.name }
+              : {}),
+          },
+        ]
+      : [];
   // The first one has the key: what is pointed at, else what makes the hands free.
   return slotId ? [...equip, ...store] : [...store, ...equip];
 }

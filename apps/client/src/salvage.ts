@@ -133,6 +133,7 @@ export function deckSalvageTips(input: {
           id: "open",
           verb: "crate",
           label: "Open",
+          object: pile.sourceName,
           distanceM,
           reachM: SALVAGE_LIMITS.maxReachAboardM,
           run: { kind: "container", id: pile.containerId },
@@ -164,7 +165,11 @@ export function salvageTips(input: {
       beam = {
         id: "beam",
         verb: "salvage" as const,
-        label: held ? "Let go" : "Pull it in",
+        label: held ? "Let go" : "Pull in",
+        object: pile.sourceName,
+        spoken: held
+          ? `Let go of ${pile.sourceName.toLowerCase()}`
+          : `Pull ${pile.sourceName.toLowerCase()} in`,
         distanceM,
         reachM: TRACTOR_BEAM_LIMITS.maxRangeM,
         run: { kind: "beam" as const, pile: held ? "" : pile.id },
@@ -173,6 +178,7 @@ export function salvageTips(input: {
         id: "open",
         verb: "salvage" as const,
         label: "Open",
+        object: pile.sourceName,
         distanceM,
         reachM: SALVAGE_LIMITS.maxReachEvaM,
         run: { kind: "container" as const, id: pile.containerId },
@@ -196,7 +202,8 @@ export function salvageTips(input: {
               {
                 id: "catch",
                 verb: "salvage",
-                label: "Catch it",
+                label: "Catch",
+                object: pile.sourceName,
                 distanceM,
                 reachM: CARRY_REACH_M,
                 run: {

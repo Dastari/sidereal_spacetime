@@ -6,7 +6,6 @@ import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import { crateCentre, cargoGridHint } from "@sidereal/sim/station-cargo";
 import { stationDockDeck } from "@sidereal/sim/station-structure";
 import type { StationPlan } from "@sidereal/content/station-plan";
-import { actionText } from "@sidereal/canvas-ui/kit";
 import type { DbConnection } from "@sidereal/net";
 import type { CrewLoadState } from "@sidereal/render/crew/crew-load";
 import {
@@ -80,7 +79,8 @@ const lift = (
 ): TipOffer => ({
   id: "lift",
   verb: "pick-up",
-  label: actionText("Lift", name),
+  label: "Lift",
+  object: name,
   ...{ distanceM, reachM: CARRY_REACH_M },
   run: { kind: "carry", action: "lift", what, id },
 });
@@ -226,7 +226,9 @@ export function carriedTip(input: {
           distanceM: 0,
           reachM: 1,
         },
-        label: actionText(input.space ? "Let go of" : "Put down", name),
+        label: input.space ? "Let go" : "Put down",
+        object: name,
+        spoken: `${input.space ? "Let go of" : "Put down"} ${name.toLowerCase()}`,
         ...(landing?.refusal && { refusal: landing.refusal }),
         run: { kind: "carry", action: "down" },
       },
@@ -237,7 +239,9 @@ export function carriedTip(input: {
     if (!input.station && spec && spec.footprintCellsX !== spec.footprintCellsY)
       offers.push({
         ...{ id: "turn-load", verb: "pick-up", distanceM: 0, reachM: 1 },
-        label: "Turn it",
+        label: "Turn",
+        object: name,
+        spoken: `Turn ${name.toLowerCase()}`,
         run: { kind: "carry", action: "turn" },
       });
   } else if (!input.space)
@@ -255,7 +259,9 @@ export function carriedTip(input: {
         .map(({ id, name: into }): TipOffer => ({
           ...{ id: `put-in:${id}`, verb: "pick-up" },
           ...{ distanceM: 0, reachM: 1 },
-          label: actionText("Put it into", into),
+          label: "Put into",
+          object: into,
+          spoken: `Put it into ${into.toLowerCase()}`,
           run: { kind: "carry", action: "in", containerId: id },
         })),
     );

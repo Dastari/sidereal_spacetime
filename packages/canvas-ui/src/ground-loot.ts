@@ -227,6 +227,7 @@ export function drawGroundLoot(
     });
     drawItemActions(ui, {
       id: "ground-menu-surface",
+      title: target.d.name,
       anchor: { x: menu.x, y: menu.y, w: 0, h: 0 },
       entries,
       pending,

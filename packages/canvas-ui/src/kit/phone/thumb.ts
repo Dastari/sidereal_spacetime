@@ -1,7 +1,16 @@
 import type { Rect } from "../../layout";
 import type { CanvasUI } from "../../toolkit";
 import { drawIcon, type KitIcon } from "../display/icon";
-import { alpha, drawText, nameLines, textWidth } from "../display/text";
+import {
+  actionSpoken,
+  actionWidth,
+  alpha,
+  drawActionText,
+  drawText,
+  nameLines,
+  textWidth,
+  type ActionDisplay,
+} from "../display/text";
 import { palette } from "../../toolkit";
 import { uiTheme } from "@sidereal/ui/theme";
 
@@ -147,7 +156,7 @@ export function thumbSign(
 export function thumbWords(
   ui: CanvasUI,
   id: string,
-  label: string,
+  label: string | ActionDisplay,
   r: Rect,
   act: () => void,
   options: {
@@ -163,21 +172,44 @@ export function thumbWords(
   const most = options.size ?? 16,
     sign = options.icon ? 26 : 0,
     width = r.w - 28 - sign,
-    size = Math.max(
-      12,
-      Math.min(most, (most * width) / textWidth(ui, label, most)),
-    ),
-    used = Math.min(width, textWidth(ui, label, size)),
-    x = r.x + (r.w - used - sign) / 2,
     y = r.y + r.h / 2;
+  if (typeof label === "string") {
+    const size = Math.max(
+        12,
+        Math.min(
+          most,
+          (most * width) / Math.max(1, textWidth(ui, label, most)),
+        ),
+      ),
+      used = Math.min(width, textWidth(ui, label, size)),
+      x = r.x + (r.w - used - sign) / 2;
+    if (options.icon)
+      drawIcon(ui, { x, y: y - 9, w: 18, h: 18 }, options.icon, {
+        color: palette.blue,
+      });
+    drawText(ui, label, x + sign, y - size * 0.62, {
+      ...{ size, width: width + 1, color: palette.text },
+    });
+    ui.hits.push({ id, label, rect: r, action: act });
+    return;
+  }
+  const fullW = actionWidth(ui, label, undefined, most, Math.max(11, most - 3)),
+    size = Math.max(12, Math.min(most, (most * width) / Math.max(1, fullW))),
+    quietSize = Math.max(11, Math.round(size - 2.5)),
+    used = Math.min(width, actionWidth(ui, label, undefined, size, quietSize)),
+    x = r.x + (r.w - used - sign) / 2;
   if (options.icon)
     drawIcon(ui, { x, y: y - 9, w: 18, h: 18 }, options.icon, {
       color: palette.blue,
     });
-  drawText(ui, label, x + sign, y - size * 0.62, {
-    ...{ size, width: width + 1, color: palette.text },
+  drawActionText(ui, label, x + sign, y - size * 0.62, {
+    size,
+    quietSize,
+    color: palette.text,
+    quietColor: colors.textSecondary,
+    width: width + 1,
   });
-  ui.hits.push({ id, label, rect: r, action: act });
+  ui.hits.push({ id, label: actionSpoken(label), rect: r, action: act });
 }
 const consumed = new WeakMap<CanvasUI, string>();
 export function thumbButton(
