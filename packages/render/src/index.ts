@@ -7155,6 +7155,62 @@ async function buildWorld(
     targetView,
     /** The ship one is aboard, from above, for the ship window. */
     shipMap,
+    /** CSS pixels in the main camera, from the same presented objects as a
+     * click. Only test sight on release, and only inside the requested box. */
+    pickupPoints(box?: ScreenRect, selected?: ReadonlySet<string>) {
+      const points: { id: string; x: number; y: number }[] = [];
+      if (
+        !state.seated ||
+        state.interior ||
+        focusedBodyId ||
+        !vesselPresented ||
+        environment.jumpCovers
+      )
+        return points;
+      const w = canvas.clientWidth,
+        h = canvas.clientHeight,
+        viewport = camera.viewport.toGlobal(w, h),
+        transform = scene.getTransformMatrix(),
+        eye = camera.globalPosition;
+      const offer = (id: string, at: Vector3, radius: number) => {
+        if (selected && !selected.has(id)) return;
+        const { x, y, z } = Vector3.Project(
+          at,
+          Matrix.IdentityReadOnly,
+          transform,
+          viewport,
+        );
+        if (!(z >= 0 && z <= 1 && x >= 0 && x < w && y >= 0 && y < h)) return;
+        if (box) {
+          if (
+            x < box.x ||
+            y < box.y ||
+            x >= box.x + box.w ||
+            y >= box.y + box.h
+          )
+            return;
+          const ray = at.subtract(eye),
+            near = ray.length() - radius;
+          if (near > 0 && spaceSight(eye, ray.normalize(), near).at + 4 < near)
+            return;
+        }
+        points.push({ id, x, y });
+      };
+      for (const item of salvagePiles.worldPositions())
+        offer(
+          "salvage:" + item.id,
+          pileAt.set(item.x, item.y, item.z),
+          item.radius,
+        );
+      for (const body of visibleBodies(performance.now())) {
+        if (body.kind !== "asteroid") continue;
+        const at = isMassiveRock(body)
+          ? pileAt.set(body.x - displayed.x, body.height, displayed.y - body.y)
+          : environment.bodyPosition(body.id);
+        if (at) offer("asteroid:" + body.id, at, body.radius);
+      }
+      return points;
+    },
     /** What a click here selects in space, for whoever fires with the same button. */
     targetAtPointer(point: { clientX: number; clientY: number }) {
       if (state.interior || focusedBodyId || !vesselPresented) return;
@@ -7353,6 +7409,18 @@ async function buildWorld(
         focusedBodyId
       )
         return;
+      // Use the normal cheap hover bounds first. Only resolve depth for
+      // overlapping targets when the pointer actually reaches a silhouette.
+      const hover = (fallback: string) => {
+        if (!state.seated || state.interior) return fallback;
+        if (!vesselPresented || environment.jumpCovers || !pointerClient)
+          return;
+        const key = pickTarget({
+          clientX: pointerClient.x,
+          clientY: pointerClient.y,
+        });
+        return key && /^(salvage|asteroid):/.test(key) ? key : undefined;
+      };
       const rect = canvas.getBoundingClientRect(),
         px = pointerClient.x - rect.left,
         py = pointerClient.y - rect.top;
@@ -7365,7 +7433,7 @@ async function buildWorld(
           Math.abs(px - seen.x - seen.w / 2) <= Math.max(18, seen.w / 2) &&
           Math.abs(py - seen.y - seen.h / 2) <= Math.max(18, seen.h / 2)
         )
-          return `salvage:${id}`;
+          return hover(`salvage:${id}`);
       }
       for (const body of visibleBodies(performance.now())) {
         if (body.kind !== "asteroid") continue;
@@ -7374,7 +7442,7 @@ async function buildWorld(
           // its own cut lies inside the circle, and everything aboard would mean the rock.
           const at = state.interior ? undefined : spaceAtPointer();
           if (at && massiveRockAt([body], at.x, at.y))
-            return `asteroid:${body.id}`;
+            return hover(`asteroid:${body.id}`);
           continue;
         }
         const bounds = asteroidBounds(body.id),
@@ -7384,7 +7452,7 @@ async function buildWorld(
           Math.abs(px - seen.x - seen.w / 2) <= Math.max(18, seen.w / 2) &&
           Math.abs(py - seen.y - seen.h / 2) <= Math.max(18, seen.h / 2)
         )
-          return `asteroid:${body.id}`;
+          return hover(`asteroid:${body.id}`);
       }
       return;
     },

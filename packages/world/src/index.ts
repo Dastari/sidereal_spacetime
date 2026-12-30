@@ -984,6 +984,11 @@ import {
   stepShipSalvageBeams,
 } from "./ship-salvage-beam";
 import {
+  shipPickupQueue,
+  pickupQueueProjection,
+} from "./ship-pickup-queue-tables";
+import * as pickups from "./ship-pickup-queue";
+import {
   collectSalvageByDrone as collectByDrone,
   stepShipSalvageDrones,
   visibleShipSalvageDrones as visibleSalvageDrones,
@@ -1398,6 +1403,7 @@ const db = schema(
     salvageIntake,
     salvageDoor,
     shipSalvageDrone,
+    shipPickupQueue,
     stationConveyorLane,
     stationConveyorReceipt,
     stationConveyorBinding,
@@ -3676,6 +3682,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     dropScrap(ctx);
     stepShipSalvageBeams(ctx);
     stepShipSalvageDrones(ctx);
+    pickups.stepShipPickups(ctx);
     mining.stepShipMiningBeams(ctx);
     mining.stepMiningContactCollect(ctx);
     salvage.expireSalvageContainers(ctx);
@@ -6463,6 +6470,20 @@ export const visibleShipSalvageDrones = db.view(
 export const collectSalvageByDrone = db.reducer(
   { shipId: t.string(), salvageId: t.string() },
   auth.gameAction(alive(collectByDrone)),
+);
+
+export const orderShipPickups = db.reducer(
+  { shipId: t.string(), salvageIds: t.array(t.string()), drone: t.bool() },
+  auth.gameAction(alive(pickups.enqueueShipPickups)),
+);
+export const cancelShipPickups = db.reducer(
+  { shipId: t.string() },
+  auth.gameAction(alive(pickups.cancelShipPickups)),
+);
+export const ownShipPickupQueue = db.view(
+  { name: "own_ship_pickup_queue", public: true },
+  t.array(pickupQueueProjection),
+  auth.gameView(pickups.ownShipPickupQueue),
 );
 
 // Procedural asteroid mining (#1180, #1045).

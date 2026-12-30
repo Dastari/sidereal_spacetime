@@ -4400,6 +4400,9 @@ export type OwnShipNetworks = __Infer<typeof OwnShipNetworks>;
 export const OwnShipOrdnance = __t.object("OwnShipOrdnance", {});
 export type OwnShipOrdnance = __Infer<typeof OwnShipOrdnance>;
 
+export const OwnShipPickupQueue = __t.object("OwnShipPickupQueue", {});
+export type OwnShipPickupQueue = __Infer<typeof OwnShipPickupQueue>;
+
 export const OwnShipPower = __t.object("OwnShipPower", {});
 export type OwnShipPower = __Infer<typeof OwnShipPower>;
 
@@ -6666,6 +6669,35 @@ export const ShipOrdnanceOwner = __t.object("ShipOrdnanceOwner", {
   operator: __t.string(),
 });
 export type ShipOrdnanceOwner = __Infer<typeof ShipOrdnanceOwner>;
+
+export const ShipPickupQueue = __t.object("ShipPickupQueue", {
+  shipId: __t.string(),
+  characterId: __t.string(),
+  connectionId: __t.string(),
+  seatRevision: __t.u64(),
+  systemId: __t.string(),
+  active: __t.bool(),
+  ids: __t.array(__t.string()),
+  drones: __t.array(__t.string()),
+  pending: __t.array(__t.string()),
+  inFlight: __t.array(__t.string()),
+  sinceMicros: __t.u64(),
+  retryMicros: __t.u64(),
+  skipped: __t.u32(),
+  reason: __t.string(),
+  status: __t.string(),
+});
+export type ShipPickupQueue = __Infer<typeof ShipPickupQueue>;
+
+export const ShipPickupReading = __t.object("ShipPickupReading", {
+  shipId: __t.string(),
+  remaining: __t.array(__t.string()),
+  total: __t.u32(),
+  skipped: __t.u32(),
+  reason: __t.string(),
+  status: __t.string(),
+});
+export type ShipPickupReading = __Infer<typeof ShipPickupReading>;
 
 export const ShipPieceShed = __t.object("ShipPieceShed", {
   key: __t.string(),

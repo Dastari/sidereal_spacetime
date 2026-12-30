@@ -106,6 +106,8 @@ function readSaved(store?: ControlStore): Saved {
     avoidConflict("keys", "pay-passage");
     avoidConflict("keys", "fire-key");
     avoidConflict("keys", "brake");
+    avoidConflict("keys", "tractor-pickup");
+    avoidConflict("keys", "drone-pickup");
     avoidConflict("pad", "brake");
     const s = raw.settings ?? {};
     const number = (name: keyof typeof RANGES) => {

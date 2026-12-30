@@ -1,3 +1,4 @@
+import { createPickupControls, type PickupControls } from "./pickup-controls";
 import { aimRevision } from "./target-card";
 import { terminalRows, type LockPanel } from "./lock-panel";
 import { skillReaders } from "./skill-link";
@@ -800,6 +801,10 @@ export type GameUIActions = FireActions &
     /** Project tracked contacts and points with the displayed camera. */
     targetFrames?: ReadTargetFrames;
     hatchGuidance?: () => readonly HatchCue[];
+    pickups?: PickupControls;
+    /** Normalized canvas-relative CSS pixels, once per drag release. */
+    attackBox?: (box: Rect) => void;
+    droneBox?: (box: Rect) => void;
     /** Salvage that the beam of the suit reaches. */
     salvageGuidance?: () => readonly HatchCue[];
     bodyCompass?: BodyCompass;
@@ -1786,6 +1791,17 @@ export function createGameUI(
       ),
     };
   };
+  const pickupControls = createPickupControls(
+    ui,
+    controls,
+    () => currentActions,
+    () =>
+      atHelm() &&
+      !state.interior &&
+      !windowOpen() &&
+      !talking() &&
+      !currentActions.scene?.(),
+  );
   const touch = createTouchControls(ui, controls, touchHud);
   ui.scroll = (delta, x, y, horizontalDelta) => {
     if (factions.open) return factions.scroll(delta);
@@ -1856,6 +1872,7 @@ export function createGameUI(
     else if (ui.phone?.backAccess(ui)) return;
     else if (state.lockPanel?.grade)
       return currentActions.operateLock?.(state.lockPanel.target, "Dismiss");
+    else if (pickupControls.back()) return change();
     else if (objectDetails?.isOpen()) objectDetails.close();
     else if (navVisible) navVisible = false;
     else if (state.inventory?.medkit?.use && actions.cancelMedkit)
@@ -2187,7 +2204,7 @@ export function createGameUI(
     ].join(";");
   };
   ui.marks = {
-    revision: marksRevision,
+    revision: () => marksRevision() + pickupControls.revision(),
     lines: {
       revision: () =>
         tracked && overlay
@@ -2210,6 +2227,7 @@ export function createGameUI(
       },
     },
     draw() {
+      pickupControls.paint();
       if (!tracked) return;
       const { framed, edge, guide } = tracked;
       if (overlay)
@@ -5502,6 +5520,7 @@ export function createGameUI(
   ui.draw = () => {
     pictured = false;
     paint();
+    pickupControls.draw();
     if (tradeAsks() && state.trade && state.inventory)
       tradeWindow.draw(state.trade, state.inventory, state.pending, ownError());
     if (currentActions.practice) {
@@ -5825,6 +5844,7 @@ export function createGameUI(
       globalThis.visualViewport?.removeEventListener("scroll", viewportChanged);
       releaseCharacterPreview?.();
       tactical.close();
+      pickupControls.dispose();
       touch.dispose();
       forgetPage();
       disconnectControls();

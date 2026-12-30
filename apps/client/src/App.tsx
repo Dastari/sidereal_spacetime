@@ -39,6 +39,7 @@ import {
   type Observer,
   type SystemPlaces,
 } from "./space-targets";
+import { createPickupQueue } from "./pickup-queue";
 import { createHelmTap, enemyNear } from "./helm-tap";
 import { flushSync } from "react-dom";
 import { chartView } from "./chart-view";
@@ -3145,6 +3146,9 @@ export default function App({
     prefabShip?.catalog.revision,
   );
   const [ore] = useState(oreCollector);
+  const [pickups] = useState(() =>
+    createPickupQueue(() => gui.current?.invalidate()),
+  );
   useEffect(() => {
     if (c && seated && ship)
       return ore.listen(c, ship.id, (e) => setError(cargoFailure(e)));
@@ -5843,6 +5847,63 @@ export default function App({
       !!evaBody && (evaBody.stranded || evaBody.returnEndsMicros > 0n),
     shipHeading: evaShipPose?.heading ?? 0,
   };
+  const pickupContext = () => {
+    const conn = connection.current,
+      { helmIdentity, uiState, observer, transit, actor } = live.current;
+    if (
+      !conn?.isActive ||
+      !movementControl.current?.canSend(conn) ||
+      !helmIdentity ||
+      uiState.interior ||
+      !observer ||
+      observer.pose !== "helm" ||
+      transit ||
+      loadingRef.current ||
+      entryBlocked.current ||
+      !actor?.connected
+    )
+      return;
+    // Read the current subscription too. A seat or admission can disappear
+    // between two paints, even when the same character returns to that ship.
+    const { shipId } = observer;
+    const flight = conn.db.ownAuthoredFlights.shipId.find(shipId);
+    if (
+      !flight ||
+      flight.seatState !== "seated" ||
+      [
+        actor.id,
+        shipId,
+        flight.stationId,
+        flight.seatRevision,
+        flight.admissionRevision,
+      ].join(":") !== helmIdentity
+    )
+      return;
+    return { c: conn, shipId };
+  };
+  const orderPickups = (method: "tractor" | "drone", box?: string[]) => {
+    const ctx = pickupContext();
+    if (!ctx || gui.current?.blocked() || servicePanelOpen.current) return;
+    const single = () =>
+      (!gui.current?.pointerBlocked() && view.current?.salvageAtPointer()) ||
+      live.current.selectedObject;
+    const keys =
+      box ?? (pickups.selected.size ? [...pickups.selected] : [single() ?? ""]);
+    if (keys.some((k) => k.startsWith("salvage:"))) ore.stop();
+    pickups.start(ctx, method, keys);
+  };
+  const pickupShipId = observer?.shipId;
+  useEffect(() => {
+    if (!c || !helmIdentity || interior || !pickupShipId) return;
+    return pickups.listen({ c, shipId: pickupShipId });
+  }, [
+    c,
+    helmIdentity,
+    interior,
+    pickupShipId,
+    sharedAdmission?.systemId,
+    pickups,
+  ]);
   const submitFurnishing = useCallback((request: FurnishingRequest) => {
     const current = connection.current;
     if (
@@ -6939,6 +7000,13 @@ export default function App({
           }),
         );
       case "collect":
+        if (pickupContext())
+          return orderPickups(
+            "tractor",
+            pickups.selected.size && !pickups.running
+              ? undefined
+              : ["salvage:" + command.pile],
+          );
         return void perform(() =>
           ore.collect(current, live.current.ship!.id, command.pile),
         );
@@ -6972,6 +7040,13 @@ export default function App({
           } else await releasePersonalTractor(current);
         });
       case "drone-collect":
+        if (pickupContext())
+          return orderPickups(
+            "drone",
+            pickups.selected.size && !pickups.running
+              ? undefined
+              : ["salvage:" + command.pile],
+          );
         return void perform(() =>
           current.reducers.collectSalvageByDrone({
             shipId: live.current.ship!.id,
@@ -7118,6 +7193,7 @@ export default function App({
       { observer, systemPlaces } = live.current;
     if (!conn || !observer || !targetAt(conn.db, id, observer, systemPlaces))
       return false;
+    if (!pickups.running) pickups.clear();
     setObjectMenuAt(undefined);
     playTargetChange(gameAudio.play, contactKeyNow.current, id);
     setSelectedObject(id);
@@ -8378,6 +8454,27 @@ export default function App({
                   markerBasis: () => view.current?.markerBasis(),
                   hatchGuidance: () => view.current?.hatchGuidance() ?? [],
                   salvageGuidance: () => view.current?.salvageGuidance() ?? [],
+                  pickups: {
+                    enabled: () => !!pickupContext(),
+                    get selected() {
+                      return pickups.selected;
+                    },
+                    get running() {
+                      return pickups.running;
+                    },
+                    get message() {
+                      return pickups.message;
+                    },
+                    points: (box, selected) =>
+                      view.current?.pickupPoints(box, selected) ?? [],
+                    select: (keys) => {
+                      if (pickups.running) return;
+                      if (keys.length === 1) selectTarget(keys[0]!);
+                      pickups.select(keys);
+                    },
+                    order: orderPickups,
+                    cancel: () => pickups.cancel(pickupContext()),
+                  },
                   docking: {
                     ...dockingActions(),
                     keepGuns: (on) =>
@@ -10213,6 +10310,9 @@ export default function App({
   ]);
   useEffect(() => {
     const keys = heldKeys.current;
+    // Leave a brief chord window for Shift + primary drag. The box releases
+    // Shift before the next burner offer, including while the mouse stays down.
+    let burnerAt = 0;
     const context = heldInput.current;
     const handover = createKeyHandover(keys, () =>
       playerControls.ignoreHeldMove(),
@@ -10438,7 +10538,7 @@ export default function App({
         );
         burner.offer(
           c,
-          !blocked && keys.has("afterburner"),
+          !blocked && keys.has("afterburner") && performance.now() >= burnerAt,
           relation,
           (enabled) =>
             c.reducers.setAfterburner({
@@ -10723,6 +10823,16 @@ export default function App({
       const afoot =
         !seated && interior && !live.current.couch && !live.current.evaPhase;
       if (held) {
+        if (id === "afterburner" && !repeat)
+          burnerAt =
+            performance.now() +
+            (source === "keyboard" &&
+            !interior &&
+            playerControls.bindings
+              .keys(id)
+              .some((code) => code.startsWith("Shift"))
+              ? 200
+              : 0);
         if (!repeat && (direction || id === "brake")) {
           const active = cruise.active;
           // Walking off is getting up.
@@ -10755,6 +10865,12 @@ export default function App({
             if (id?.startsWith("passage:") && !gui.current?.movementBlocked())
               gui.current?.pressNoticeAction(id);
           });
+        case "tractor-pickup":
+        case "drone-pickup":
+          if (!seated || interior) return;
+          return once(() =>
+            orderPickups(id === "tractor-pickup" ? "tractor" : "drone"),
+          );
         case "return-fire":
           return once(toggleDefense);
         case "sensor-ping":

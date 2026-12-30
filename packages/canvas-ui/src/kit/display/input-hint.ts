@@ -55,6 +55,8 @@ const keyNames: Readonly<Record<string, string>> = {
   PageUp: "PgUp",
   PageDown: "PgDn",
   Backspace: "Bksp",
+  BracketLeft: "[",
+  BracketRight: "]",
   Comma: ",",
   Period: ".",
   Slash: "/",

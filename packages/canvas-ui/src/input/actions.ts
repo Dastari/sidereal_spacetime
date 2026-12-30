@@ -282,6 +282,20 @@ export const PLAYER_ACTIONS = {
     keys: ["KeyR"],
     hint: "R",
   },
+  "tractor-pickup": {
+    group: "Helm",
+    when: helm,
+    label: "Tractor beam · target or selection",
+    keys: ["BracketLeft"],
+    hint: "[",
+  },
+  "drone-pickup": {
+    group: "Helm",
+    when: helm,
+    label: "Salvage drones · target or selection",
+    keys: ["BracketRight"],
+    hint: "]",
+  },
   "return-fire": {
     group: "Helm",
     when: helm,

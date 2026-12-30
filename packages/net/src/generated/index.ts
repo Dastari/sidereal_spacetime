@@ -73,6 +73,7 @@ import CancelMedkitUseReducer from "./cancel_medkit_use_reducer";
 import CancelPlayerLineReducer from "./cancel_player_line_reducer";
 import CancelShipBuildQueueReducer from "./cancel_ship_build_queue_reducer";
 import CancelShipJumpDriveReducer from "./cancel_ship_jump_drive_reducer";
+import CancelShipPickupsReducer from "./cancel_ship_pickups_reducer";
 import CancelShipTransitReducer from "./cancel_ship_transit_reducer";
 import CancelStationBerthReducer from "./cancel_station_berth_reducer";
 import CaptureConstructionBlueprintReducer from "./capture_construction_blueprint_reducer";
@@ -229,6 +230,7 @@ import OperatorUpgradePrefabShipReducer from "./operator_upgrade_prefab_ship_red
 import OperatorWipePlayerShipsReducer from "./operator_wipe_player_ships_reducer";
 import OrderDockCraneReducer from "./order_dock_crane_reducer";
 import OrderFactoryMachineReducer from "./order_factory_machine_reducer";
+import OrderShipPickupsReducer from "./order_ship_pickups_reducer";
 import PickupGroundItemReducer from "./pickup_ground_item_reducer";
 import PlaceCargoContainerReducer from "./place_cargo_container_reducer";
 import PlaceStationCoreReducer from "./place_station_core_reducer";
@@ -555,6 +557,7 @@ import OwnShipMiningNoticeRow from "./own_ship_mining_notice_table";
 import OwnShipMountSlotsRow from "./own_ship_mount_slots_table";
 import OwnShipNetworksRow from "./own_ship_networks_table";
 import OwnShipOrdnanceRow from "./own_ship_ordnance_table";
+import OwnShipPickupQueueRow from "./own_ship_pickup_queue_table";
 import OwnShipPowerRow from "./own_ship_power_table";
 import OwnShipPowerDevicesRow from "./own_ship_power_devices_table";
 import OwnShipPropellantRow from "./own_ship_propellant_table";
@@ -1742,6 +1745,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipOrdnanceRow),
+  ownShipPickupQueue: __table({
+    name: 'own_ship_pickup_queue',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipPickupQueueRow),
   ownShipPower: __table({
     name: 'own_ship_power',
     indexes: [
@@ -2758,6 +2768,7 @@ const reducersSchema = __reducers(
   __reducerSchema("cancel_player_line", CancelPlayerLineReducer),
   __reducerSchema("cancel_ship_build_queue", CancelShipBuildQueueReducer),
   __reducerSchema("cancel_ship_jump_drive", CancelShipJumpDriveReducer),
+  __reducerSchema("cancel_ship_pickups", CancelShipPickupsReducer),
   __reducerSchema("cancel_ship_transit", CancelShipTransitReducer),
   __reducerSchema("cancel_station_berth", CancelStationBerthReducer),
   __reducerSchema("capture_construction_blueprint", CaptureConstructionBlueprintReducer),
@@ -2914,6 +2925,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_wipe_player_ships", OperatorWipePlayerShipsReducer),
   __reducerSchema("order_dock_crane", OrderDockCraneReducer),
   __reducerSchema("order_factory_machine", OrderFactoryMachineReducer),
+  __reducerSchema("order_ship_pickups", OrderShipPickupsReducer),
   __reducerSchema("pickup_ground_item", PickupGroundItemReducer),
   __reducerSchema("place_cargo_container", PlaceCargoContainerReducer),
   __reducerSchema("place_station_core", PlaceStationCoreReducer),

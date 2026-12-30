@@ -50,6 +50,7 @@ export const MOMENTARY = [
   "shipLastShot",
   "shipLoadedTubes",
   "shipMissileLock",
+  "shipPickupQueue",
   // Only the helm's ownership tag. A launched missile and its impact finish independently.
   "shipOrdnanceOwner",
   "shipMountTrace",
