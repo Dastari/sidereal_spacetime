@@ -35,6 +35,7 @@ import {
   registerCoreLossHook,
   shipComputerOnline,
 } from "./ship-power";
+import { updatePart } from "./ship-parts-kept";
 import { wakeShipPower } from "./ship-rest";
 import { resolveShipStrike } from "./ship-shields";
 import { ownShipSwitches, setShipDeviceEnabled, setShipEngineEnabled, startReactorByHand } from "./ship-switches";
@@ -750,7 +751,7 @@ test("startReactorByHand reports destroyed reactor accurately and rejects disrup
         energyJ: kept.energyJ.map(() => 0),
       });
     for (const d of [...ctx.db.shipPowerDevice.by_ship.filter(h.shipId)]) {
-      ctx.db.shipPowerDevice.id.update({ ...d, energyJ: 0, running: false });
+      updatePart(ctx.db, "shipPowerDevice", { ...d, energyJ: 0, running: false });
     }
     wakeShipPower(ctx.db, h.shipId);
   });
