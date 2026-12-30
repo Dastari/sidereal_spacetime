@@ -137,14 +137,28 @@ export function drawStripCell(ui: CanvasUI, r: Rect, cell: StripCell) {
       c.restore();
     }
   }
-  if (state === "charging" || (ui.keyboard && ui.focus === id)) {
+  const outOfAmmo = cell.badge?.tone === "empty";
+  if (
+    state === "charging" ||
+    (outOfAmmo && !waiting) ||
+    (ui.keyboard && ui.focus === id)
+  ) {
     chamfer(ui, box, 6);
-    c.strokeStyle = on ? palette.text : palette.blue;
-    c.lineWidth = ui.focus === id ? 2 : 1;
-    c.stroke();
+    if (outOfAmmo && !waiting && ui.focus !== id) {
+      c.strokeStyle = palette.red;
+      c.lineWidth = 1.5;
+      c.setLineDash([4, 3]);
+      c.stroke();
+      c.setLineDash([]);
+    } else {
+      c.strokeStyle = on ? palette.text : palette.blue;
+      c.lineWidth = ui.focus === id ? 2 : 1;
+      c.stroke();
+    }
   }
   c.restore();
-  const ink = on
+  const hasBadge = !!cell.badge && !waiting,
+    ink = on
       ? surface.panelBottom
       : dead
         ? alpha(colors.textMuted, 0.7)
@@ -153,17 +167,30 @@ export function drawStripCell(ui: CanvasUI, r: Rect, cell: StripCell) {
           : cell.quiet
             ? palette.muted
             : palette.blue,
-    size = cell.icon ? signOf(cell) - (cell.quiet && !cell.large ? 2 : 0) : 0,
+    baseSize = cell.icon
+      ? signOf(cell) - (cell.quiet && !cell.large ? 2 : 0)
+      : 0,
+    size = hasBadge && cell.icon ? Math.max(14, baseSize - 4) : baseSize,
     key = hint ? hintWidth(ui, hint, 16, true) + KEY_GAP : 0,
     text = cell.text ? textWidth(ui, cell.text, 14) + (cell.icon ? 5 : 0) : 0;
   let x = r.x + (r.w - size - text - key) / 2;
-  if (cell.icon)
+  if (cell.icon) {
+    c.save();
+    if (waiting) c.globalAlpha *= 0.28;
+    else if (outOfAmmo) c.globalAlpha *= 0.52;
     drawIcon(
       ui,
-      { x, y: r.y + (r.h - size) / 2, w: size, h: size },
+      {
+        x,
+        y: hasBadge ? r.y + 3 : r.y + (r.h - size) / 2,
+        w: size,
+        h: size,
+      },
       cell.icon,
       { color: ink },
     );
+    c.restore();
+  }
   x += size;
   if (cell.text)
     drawText(ui, cell.text, x + (cell.icon ? 5 : 0), r.y + r.h / 2 - 6, {
@@ -187,31 +214,47 @@ export function drawStripCell(ui: CanvasUI, r: Rect, cell: StripCell) {
   } else if (timerState.phase === "done") {
     ui.wake(timerState.wakeMs);
   } else if (cell.badge) {
-    const tone = cell.badge.tone ?? "normal";
-    drawText(
-      ui,
-      tone === "low" ? "!" + cell.badge.text : cell.badge.text,
-      r.x + r.w - 3,
-      r.y + r.h - 13,
-      {
-        size: 10,
-        least: 9,
-        align: "right",
-        width: r.w - 4,
-        color:
-          tone === "empty"
-            ? palette.red
-            : tone === "low"
-              ? palette.gold
-              : on
-                ? surface.panel
-                : palette.text,
-      },
-    );
+    const tone = cell.badge.tone ?? "normal",
+      badgeText = tone === "low" ? "!" + cell.badge.text : cell.badge.text,
+      fg =
+        tone === "empty"
+          ? palette.red
+          : tone === "low"
+            ? palette.gold
+            : palette.text,
+      outline =
+        tone === "empty"
+          ? palette.red
+          : tone === "low"
+            ? palette.gold
+            : alpha(colors.border, 0.9),
+      pillW = Math.min(r.w - 2, Math.max(18, textWidth(ui, badgeText, 10) + 6)),
+      pillH = 12,
+      pillBox = {
+        x: r.x + (r.w - pillW) / 2,
+        y: r.y + r.h - pillH - 2,
+        w: pillW,
+        h: pillH,
+      };
+    c.save();
+    chamfer(ui, pillBox, 3);
+    c.fillStyle = alpha(surface.scrim, 0.92);
+    c.fill();
+    c.strokeStyle = outline;
+    c.lineWidth = 1;
+    c.stroke();
+    c.restore();
+    drawText(ui, badgeText, r.x + r.w / 2, pillBox.y + 1, {
+      size: 10,
+      least: 8,
+      align: "center",
+      width: pillW - 2,
+      color: fg,
+    });
   }
   const tipText = waiting
     ? cell.waitPrefix && cell.note
-      ? `${timerState.readyIn}\n${cell.note}`
+      ? `${timerState.readyIn} · ${cell.note}`
       : timerState.readyIn
     : cell.note;
   ui.hits.push({

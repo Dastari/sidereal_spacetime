@@ -132,7 +132,7 @@ export function sampleRingTimer(
   timer: RingTimer | undefined,
 ): RingTimerState {
   const now = ui.now;
-  const reducedFlash = ui.reducedFlash();
+  const reducedFlash = ui.reducedFlash?.() ?? ui.still();
   const reducedMotion = ui.still();
   const map = memoryOf(ui);
   const prior = map.get(id);

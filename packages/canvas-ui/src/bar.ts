@@ -369,7 +369,7 @@ export function drawBar(
         const tipText =
           timerState.phase === "waiting"
             ? place.tip.waitPrefix && place.tip.text
-              ? `${timerState.readyIn}\n${place.tip.text}`
+              ? `${timerState.readyIn} · ${place.tip.text}`
               : timerState.readyIn
             : place.tip.text;
         drawTooltip(
