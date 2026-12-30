@@ -74,6 +74,7 @@ import {
   releaseSticks,
   zeroShipPilotInputs,
 } from "./eva-docking";
+import { flightComputerOnline } from "./flight-computer";
 import { HOME_PAD_PLAN, coreOfPad } from "@sidereal/content/home-pad";
 import { padPowered } from "./home-pad-power";
 import { recordLifecycleEvent } from "./lifecycle";
@@ -456,6 +457,8 @@ export function requestStationBerth(
   const { actor, shipId, motion, binding } = pilotOf(ctx);
   const request = JSON.stringify({ kind: "station_berth_request", ...args });
   if (checkReceipt(ctx, actor.id, args.operationId, request)) return;
+  if (!flightComputerOnline(ctx, shipId))
+    fail("Docking requires a working ship computer");
   if (isShipLockedInTransit(ctx.db, shipId)) fail(GATE_HOLD_TEXT);
   requireMovable(ctx.db, shipId);
   const host = ctx.db.stationPlanHost.stationId.find(args.stationId);
@@ -542,6 +545,8 @@ export function leaveStationBerth(ctx: Context, args: { operationId: string }) {
   const claim = berthClaimOf(ctx.db, shipId);
   if (claim?.phase !== "docked")
     throw new SenderError("Your ship is not docked");
+  if (!flightComputerOnline(ctx, shipId))
+    fail("Departure requires a working ship computer");
   const host = ctx.db.stationPlanHost.stationId.find(claim.stationId);
   const plan = host && planOf(ctx.db, host);
   if (
@@ -827,7 +832,8 @@ function stepClaim(
         (transit && transit.reason === "") ||
         shipsDockedTo(ctx.db, claim.shipId) ||
         isShipLockedInTransit(ctx.db, claim.shipId) ||
-        captureProblem(f, fit, ship)
+        captureProblem(f, fit, ship) ||
+        !flightComputerOnline(ctx, claim.shipId)
       )
         return;
       zeroShipPilotInputs(ctx, claim.shipId);

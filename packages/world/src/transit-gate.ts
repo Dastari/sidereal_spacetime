@@ -73,6 +73,7 @@ import {
 import { requireGame } from "./auth";
 import { isDead, isShipDestroyed, requireAlive } from "./combat-damage";
 import { clearAim } from "./combat";
+import { flightComputerOnline } from "./flight-computer";
 import { pilotHoldsHelm } from "./pilot-intent-guard";
 import { shipsActivelyDocked } from "./eva-docking";
 import { isShipLockedInTransit } from "./gate-hold";
@@ -868,6 +869,7 @@ function pilotStillAtHelm(
   pilotCharacterId: string,
   shipId: string,
 ): boolean {
+  if (!flightComputerOnline(ctx, shipId)) return false;
   if (!pilotCharacterId) return true;
   const actor = ctx.db.character?.id?.find(pilotCharacterId);
   if (!actor?.connected || actor.shipId !== shipId) return false;
@@ -1794,7 +1796,7 @@ export function requestShipTransit(
   if (receipt.replay) return;
 
   // Ship ownership grants NO piloting; an occupied operational control station is mandatory.
-  if (!pilotHoldsHelm(ctx, actor.id, args.shipId)) {
+  if (!pilotHoldsHelm(ctx, actor.id, args.shipId, true)) {
     fail("Active occupied control station required to initiate ship transit");
   }
   requireMovable(ctx.db, args.shipId);

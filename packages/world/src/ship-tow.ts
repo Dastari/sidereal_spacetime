@@ -32,7 +32,7 @@ import { isOwnStation, STAYS_TEXT } from "./own-station";
 import { shipMotionOf } from "./ship-motion";
 import { isShipDestroyed } from "./combat-damage";
 import { resolveShipFlightDefinition } from "./construction-flight-resolver";
-import { currentShipPower } from "./ship-power";
+import { prefabPowerReady, currentShipPower } from "./ship-power";
 import { devicesOf } from "./ship-running";
 import { visibleShipIds } from "./shared-world-views";
 import { freeBerth } from "./shared-world";
@@ -81,7 +81,9 @@ function factsOf(ctx: Context, shipId: string, systemId: string): TowFacts {
     pending: !!db.constructionFlightDirty.shipId.find(shipId),
     flies:
       flight.status === "ready" &&
+      flight.computer.installed &&
       flight.computer.powered &&
+      prefabPowerReady(ctx, shipId) &&
       flight.envelope.forward > 0 &&
       flight.envelope.angularPositive > 0 &&
       flight.envelope.angularNegative > 0,

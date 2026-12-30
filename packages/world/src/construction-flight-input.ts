@@ -38,7 +38,7 @@ import {
   sharedShipPrefab,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import { powerSupplyOf } from "./ship-power";
+import { currentShipPower } from "./ship-power";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import {
   PREFAB_DECK_ID,
@@ -537,7 +537,10 @@ export function readConstructionFlightInput(ctx: Context, shipId: string) {
   const model = source.flightModel();
   // Runtime supply is transient. Physical mount damage remains in fitting availability;
   // fractional power multiplies it exactly once in the flight compiler.
-  const runtimeSupply = powerSupplyOf(ctx, shipId);
+  const power = currentShipPower(ctx, shipId);
+  const runtimeSupply: Record<string, number> = power
+    ? JSON.parse(power.supplyJson)
+    : {};
   const prefabSupply = Object.fromEntries(
     fittingRows
       .filter((f) => f.kind === "actuator")
@@ -547,13 +550,28 @@ export function readConstructionFlightInput(ctx: Context, shipId: string) {
           0,
       ]),
   );
-  for (let i = 0; i < fittingRows.length; i++)
-    if (fittingRows[i].kind === "computer")
+  for (let i = 0; i < fittingRows.length; i++) {
+    const row = fittingRows[i];
+    if (row.kind !== "computer") continue;
+    const primary = prefabSourceMountId(row.sourceDeviceId);
+    // Prefabs have one logical flight fitting identified by their first core.
+    // Keep that UUID and its damage record. A supplied backup can operate the
+    // same interface while the primary is offline, even on existing ships.
+    const backup =
+      power?.corePowered &&
+      source
+        .prefabDocument()
+        .mounts.some(
+          (m) =>
+            m.id !== primary &&
+            m.component.startsWith("computer-core.") &&
+            (runtimeSupply["mount:" + m.id] ?? 0) >= 1,
+        );
+    if (backup) fittings[i].availability = 1;
+    else
       fittings[i].powered =
-        fittings[i].powered &&
-        (runtimeSupply[
-          `mount:${prefabSourceMountId(fittingRows[i].sourceDeviceId) ?? ""}`
-        ] ?? 0) >= 1;
+        row.powered && (runtimeSupply["mount:" + primary] ?? 0) >= 1;
+  }
   // The placed parts are reused, not rebuilt, so the compiler recognises them.
   return {
     ...prefabFlightInput(

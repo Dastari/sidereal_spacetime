@@ -10,6 +10,7 @@ import {
 } from "./construction-pilot-authority";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
+import { flightComputerOnline } from "./flight-computer";
 import { isHelmBroken } from "./helm-damage";
 import { HELM_BROKEN_ERROR } from "./construction-pilot";
 export { HELM_BROKEN_ERROR };
@@ -184,16 +185,13 @@ const SERVER_BEHIND: ReadonlySet<PilotIntentRejectionReason> = new Set([
   "damage-update",
   "late-command",
 ]);
-/**
- * Whether this person flies this ship: the one question behind every order given at the helm, such
- * as a jump, a gate, the autopilot, docking with a ship or running dark. Owning a ship is no answer.
- * A busy server is no reason to say no: whatever the order starts reads the power of the ship again
- * at each step. Steering and guns ask more strictly, and the client repeats those by itself.
- */
+/** Seat and permission check for local actions. Flight orders also require
+ * a current solve and may never use the server-behind exception. */
 export function pilotHoldsHelm(
   ctx: ReducerCtx<InferSchema<typeof world>>,
   characterId: string,
   shipId: string,
+  flight = false,
 ): boolean {
   const { db } = ctx,
     actor = db.character.id.find(characterId),
@@ -210,12 +208,14 @@ export function pilotHoldsHelm(
     db.stationVisitorAdmission?.characterId.find(characterId)
   )
     return false;
+  if (flight && !flightComputerOnline(ctx, shipId)) return false;
   if (!db.constructionFlightBinding?.shipId.find(shipId)) return true;
   // Only a command may work out a flight that waits for its turn; a world step has a budget for it.
   const may = asked ? canRecordConstructionPilot : canConsumeConstructionPilot;
   return (
     may(ctx, characterId) ||
-    SERVER_BEHIND.has(classifyPilotIntentRejection(ctx, characterId))
+    (!flight &&
+      SERVER_BEHIND.has(classifyPilotIntentRejection(ctx, characterId)))
   );
 }
 

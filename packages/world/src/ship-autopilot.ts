@@ -5,7 +5,8 @@ import { mayAboard } from "./ship-crew-access";
  * whoever sits where, until one of the reasons below ends it. The rules of flight are the pilot's
  * (`packages/sim/src/autopilot.ts`); the order gives nobody a right to anything.
  */
-import { POWER_HELP } from "@sidereal/sim/power-help";
+import { flightComputerOnline, releaseOfflineFlight } from "./flight-computer";
+import { isHelmBroken } from "./helm-damage";
 import {
   SenderError,
   type InferSchema,
@@ -108,7 +109,7 @@ type Definition = ReturnType<typeof resolveShipFlightDefinition>;
 
 /** What ends it by itself. Change the numbers and `takenOver`, `missing` and `aboard` below. */
 export const AUTOPILOT = {
-  /** Drive, computer or power may be missing this long: a hit or a refit recalculates the ship. */
+  /** Wait briefly for a new engine compile, never for lost computer power. */
   lostMicros: 2_000_000n,
   /** Nobody aboard for this long: brake and end. Long enough to reload the page. */
   aloneMicros: 20_000_000n,
@@ -164,8 +165,6 @@ function missing(
   definition: Definition,
   docks: boolean,
 ) {
-  const power = ctx.db.shipPowerState.shipId.find(shipId);
-  if (power && !power.corePowered) return "No power. " + POWER_HELP;
   if (isShipOutOfFuel(ctx, shipId)) return "No fuel";
   if (definition.status !== "ready") return "Engines not ready";
   const { computer, envelope, actuators } = definition;
@@ -524,7 +523,7 @@ function mayOrder(
     admission.systemId !== motion.systemId
   )
     throw new SenderError(NO_HELM);
-  if (!pilotHoldsHelm(ctx, actor.id, shipId))
+  if (!pilotHoldsHelm(ctx, actor.id, shipId, true))
     throw new SenderError(pilotRefusal(ctx, actor.id, NO_HELM));
   const taken = takenOver(ctx, shipId, docked);
   if (taken) throw new SenderError(`No autopilot now: ${taken}`);
@@ -691,12 +690,15 @@ const DRIFTS = { speedMs: 0.02, turnRad: 0.002 };
 export function autopilotStep(
   ctx: Context,
   docked: (ctx: Context, shipId: string) => boolean,
+  online = (id: string) => flightComputerOnline(ctx, id),
 ) {
   const { db } = ctx,
     orders = new Map<string, AutopilotOrder>();
   if (db.shipAutopilot.count() > 0n)
-    for (const row of db.shipAutopilot.by_active.filter(true))
-      orders.set(row.shipId, row);
+    for (const row of [...db.shipAutopilot.by_active.filter(true)]) {
+      if (!online(row.shipId)) releaseOfflineFlight(ctx, row.shipId);
+      else orders.set(row.shipId, row);
+    }
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const save = (row: AutopilotOrder) => {
     db.shipAutopilot.shipId.update(row);
@@ -726,6 +728,8 @@ export function autopilotStep(
       if (
         (Math.hypot(ship.vx, ship.vy) < DRIFTS.speedMs &&
           Math.abs(ship.omega) < DRIFTS.turnRad) ||
+        !online(shipId) ||
+        isHelmBroken(db, shipId) ||
         missing(ctx, shipId, definition, false) ||
         missing(ctx, shipId, definition, true) ||
         berthClaimOf(db, shipId)?.phase === "departing" ||
@@ -751,6 +755,14 @@ export function autopilotStep(
     steer(ship: ShipMotionRow, definition: Definition, inField: boolean) {
       let order = orders.get(ship.shipId);
       if (!order) return;
+      if (
+        isHelmBroken(db, ship.shipId) ||
+        (definition.status === "ready" &&
+          (!definition.computer.installed || !definition.computer.powered))
+      ) {
+        save(endedOrder(order, "No working helm computer"));
+        return;
+      }
       // Doors shut, collar back, or up with the pad: until then it waits.
       if (
         order.leaves &&

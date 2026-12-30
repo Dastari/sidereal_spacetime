@@ -159,7 +159,6 @@ import {
 import * as exploration from "./exploration";
 import {
   OCCUPY_CONTROL_STATION_ERROR,
-  STALE_SHIP_POWER_ERROR,
   pilotRefusal,
 } from "./pilot-intent-guard";
 import { shipFurnishingState } from "./ship-furnishings-tables";
@@ -246,6 +245,7 @@ import { quickIdentities } from "./identity-compare";
 import { tablesWithoutQueryBuilder } from "./view-query-builder";
 import { nearbyFieldRocksForMover, stepFieldRespawns } from "./asteroid-fields";
 import { cruiseObstacles } from "./cruise-obstacles";
+import { flightComputerOnline, releaseOfflineFlight } from "./flight-computer";
 import { endField } from "./supercruise";
 import { cruiseArrival } from "./arrival-cruise";
 import { endArrival } from "./arrival-flight";
@@ -325,7 +325,6 @@ import {
   enterConstructionPilotAuthority,
   canConsumeConstructionPilot,
   canRecordConstructionPilot,
-  canRepeatSteering,
   recoverConstructionPilotAuthority,
   recoverPendingConstructionPilots,
 } from "./construction-pilot-authority";
@@ -2033,7 +2032,12 @@ export const setSupercruise = db.reducer(
     if (!enabled) {
       if (current) {
         // The field runs down and leaves the ship in ordinary cruise.
-        const cruises = endField(ctx.db, shipId);
+        const online = flightComputerOnline(ctx, shipId);
+        const cruises = endField(
+          ctx.db,
+          shipId,
+          online ? LET_GO : "Drive offline",
+        );
         if (!cruises) {
           ctx.db.shipTransit.shipId.delete(shipId);
           if (ctx.db.shipArrival.shipId.find(shipId)?.mode === "cruise")
@@ -2045,9 +2049,9 @@ export const setSupercruise = db.reducer(
           ctx.db.input.characterId.update({
             ...prior,
             sequence,
-            throttle: cruises ? 1 : 0,
+            throttle: online && cruises ? 1 : 0,
             turn: 0,
-            sprint: cruises,
+            sprint: online && cruises,
             updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
           });
       }
@@ -2347,29 +2351,14 @@ export const setIntent = db.reducer(
     const boundFlight = !!ctx.db.constructionFlightBinding.shipId.find(
       actor.shipId,
     );
-    const repeats =
-      (args.throttle !== 0 || args.turn !== 0) &&
-      !command.dx &&
-      !command.dy &&
-      command.throttle === args.throttle &&
-      command.turn === args.turn &&
-      command.sprint === (args.sprint && args.throttle > 0) &&
-      !args.dx &&
-      !args.dy;
     const controlled =
       !!(args.throttle || args.turn || args.dx || args.dy) &&
       !evaBody &&
       seat?.operational &&
       seat.occupantId === actor.id &&
-      (!boundFlight ||
-        (repeats &&
-          canRepeatSteering(
-            ctx,
-            actor.id,
-            actor.shipId,
-            command.updatedMicros,
-          )) ||
-        canRecordConstructionPilot(ctx, actor.id));
+      (boundFlight
+        ? canRecordConstructionPilot(ctx, actor.id)
+        : flightComputerOnline(ctx, actor.shipId));
     if ((args.throttle !== 0 || args.turn !== 0) && !controlled && !jetpack) {
       const reason =
         !evaBody &&
@@ -2378,27 +2367,6 @@ export const setIntent = db.reducer(
         boundFlight
           ? pilotRefusal(ctx, actor.id, OCCUPY_CONTROL_STATION_ERROR)
           : OCCUPY_CONTROL_STATION_ERROR;
-      // A fresh packet can repeat the same manual controls even if the last
-      // packet has expired while the server was busy. Only the stale-power
-      // classification proves the seat, grant, lease and clean powered solve.
-      // Keep the original controls. Do not start cruise or cancel autopilot.
-      // Physics checks authority, power and this packet's 300 ms lifetime again.
-      if (
-        reason === STALE_SHIP_POWER_ERROR &&
-        repeats &&
-        !args.sprint &&
-        command.updatedMicros <= ctx.timestamp.microsSinceUnixEpoch &&
-        !ctx.db.constructionFlightDirty.shipId.find(actor.shipId) &&
-        !ctx.db.shipAutopilot.shipId.find(actor.shipId)?.active &&
-        !combatDamage.isDead(ctx, actor.id)
-      ) {
-        ctx.db.input.characterId.update({
-          ...command,
-          sequence: args.sequence,
-          updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
-        });
-        return;
-      }
       throw new SenderError(reason);
     }
     // Dead characters' movement and helm intents are ignored (their input was zeroed).
@@ -3118,8 +3086,25 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         );
       return powerCache.get(shipId);
     };
+    const computerOnline = (id: string) => {
+      const instance = instanceOf(id);
+      if (instance && combatDamage.prefabBindingOf(instance))
+        return (
+          bindingOf(id)?.lifecycle === "active" && !!powerOf(id)?.corePowered
+        );
+      return !bindingOf(id) || !!instance;
+    };
+    // Check all occupied helms and fields, including ships deferred by this
+    // step's physics budget. A short outage must not replay a held command.
+    for (const seat of stationCache.values())
+      if (seat?.occupantId && !computerOnline(seat.shipId))
+        releaseOfflineFlight(ctx, seat.shipId, seat.occupantId);
     const hasTransit = ctx.db.shipTransit.count() > 0n;
-    const orders = autopilotStep(ctx, shipDocked),
+    if (hasTransit)
+      for (const field of ctx.db.shipTransit.iter())
+        if (!field.reason && !field.ending && !computerOnline(field.shipId))
+          releaseOfflineFlight(ctx, field.shipId);
+    const orders = autopilotStep(ctx, shipDocked, computerOnline),
       captains = [
         pirates.captainsAtTheHelm(ctx),
         freighters.freightersAtTheHelm(ctx),
@@ -3238,19 +3223,15 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
                 });
             }
           },
-          ready: (shipId) =>
-            !!powerOf(shipId)?.corePowered && !shipDocked(ctx, shipId),
-          // Only a missing solve is transient. A powered-off core, a dock, death
-          // or a vacated seat ends the run on the same tick.
+          ready: (shipId) => computerOnline(shipId) && !shipDocked(ctx, shipId),
+          // A flight recompile can wait briefly only with live computer power.
           holds: (shipId, characterId) => {
-            const power = powerOf(shipId);
+            if (!computerOnline(shipId)) return false;
             // The autopilot holds its own field: no pilot to lose.
-            if (!characterId)
-              return (!power || power.corePowered) && !shipDocked(ctx, shipId);
+            if (!characterId) return !shipDocked(ctx, shipId);
             const seat =
               ctx.db.constructionPilotSeat.characterId.find(characterId);
             return (
-              (!power || power.corePowered) &&
               !shipDocked(ctx, shipId) &&
               !combatDamage.isDead(ctx, characterId) &&
               !(lockedTransitShips
@@ -3262,6 +3243,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           },
         },
         autopilot,
+        computerOnline,
         flownByHand: lookout?.look,
         afterburner: {
           read: (shipId) => shipFigures.burnerOf(ctx.db, shipId),
@@ -3391,10 +3373,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
                       inputLeaseVerified: true,
                       binding: bindingOf(shipId),
                       shipMotion,
-                      corePowered:
-                        !instanceOf(shipId) ||
-                        !combatDamage.prefabBindingOf(instanceOf(shipId)!) ||
-                        !!powerOf(shipId)?.corePowered,
+                      corePowered: computerOnline(shipId),
                     }
                   : undefined,
               ))

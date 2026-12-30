@@ -12,7 +12,7 @@ import { DEFAULT_JUMP_GATE_SPEC } from "@sidereal/sim/transit-gate";
 import * as worldModule from "./index";
 import { SHIP_PLAN_PINS } from "./prefab-ship-pins";
 import { pilotedShip } from "./pilot-test-support";
-import { AUTOPILOT } from "./ship-autopilot";
+import { STALE_SHIP_POWER_ERROR } from "./pilot-intent-guard";
 import { settleShip } from "./ship-running";
 import { updatePart } from "./ship-parts-kept";
 import { registerTransitGate } from "./transit-gate";
@@ -95,7 +95,7 @@ test("a hand on the controls takes over, and lost power ends it", () => {
     }
   });
   const ticks = until(ship, () => !order(ship)!.active, 200);
-  expect(ticks).toBeGreaterThanOrEqual(Number(AUTOPILOT.lostMicros / 50_000n));
+  expect(ticks).toBe(1);
   expect(order(ship)!.reason).toBe(`No power. ${POWER_HELP}`);
 }, 120_000);
 
@@ -270,7 +270,7 @@ test("a ship that nobody flies comes to rest by itself, a dead one drifts on", (
   expect(order(ship)!.active).toBe(false);
 }, 120_000);
 
-test("a server that is behind takes the orders of a pilot at the helm, and of nobody else", () => {
+test("stale power rejects autopilot and gate orders until a fresh solve", () => {
   const ship = pilotedShip("autopilot-behind");
   const gate = () =>
     ship.run(ship.pilot.auth, (ctx) =>
@@ -280,6 +280,10 @@ test("a server that is behind takes the orders of a pilot at the helm, and of no
       }),
     );
   ship.advanceMicros(150_000n);
+  expect(() => fly(ship)).toThrow(STALE_SHIP_POWER_ERROR);
+  expect(order(ship)).toBeNull();
+  expect(gate).toThrow("control station required");
+  ship.stepWorldTicks(1);
   fly(ship);
   expect(order(ship)).toMatchObject({ active: true });
   expect(gate).toThrow("Transit gate not found");
