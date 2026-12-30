@@ -82,5 +82,19 @@ export async function talkSmoke(
   assert(talk()!.shop, "nothing new to say: the goods come first");
   await reducers.endTalk({});
   await wait(() => !talk(), "it ends on request");
+  // Market Row (#3241). Stand behind the clerk, beyond every service point.
+  const clerk = npcPlaces(stationStructure("keystone", 3)!).get(
+    "keystone.freight",
+  )!;
+  assert.equal(clerk.deck, deck);
+  put(p.actor().id, clerk.x, clerk.y + 1);
+  await wait(
+    () => Math.hypot(p.at()[0] - clerk.x, p.at()[1] - clerk.y - 1) < 0.3,
+    "beside the freight clerk",
+  );
+  await greet(p, wait, clerk.id);
+  assert.equal(talk()!.shop, false);
+  await reducers.endTalk({});
+  await wait(() => !talk(), "left the freight clerk");
   return { with: npcProfile(npc.id)!.name, said: hello.text };
 }

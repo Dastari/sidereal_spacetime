@@ -101,7 +101,8 @@ export function drawServiceChoice(
   const { text, detail, badge, run, disabled } = choice;
   ui.button(choice.id, "", r, run, {
     disabled,
-    description: [text, badge, detail].join(". "),
+    part: "row",
+    description: [text, badge, detail].filter(Boolean).join(". "),
   });
   ui.onButton(() => {
     const media =
@@ -125,16 +126,18 @@ export function drawServiceChoice(
       ui.ctx.restore();
     }
     icon?.(ui, { x: r.x + 8, y: r.y + (r.h - thumb) / 2, w: thumb, h: thumb });
-    const compact = w < 258;
+    const compact = w < 258 && !!badge;
     // The words on the right ("In your backpack") get the room they need, up to half the row.
-    const badgeWidth = compact
-      ? w
-      : Math.min(w / 2, Math.max(72, textWidth(ui, badge, 14) + 1));
+    const badgeWidth = !badge
+      ? 0
+      : compact
+        ? w
+        : Math.min(w / 2, Math.max(72, textWidth(ui, badge, 14) + 1));
     ui.text(
       text,
       x,
-      r.y + (compact ? 4 : 9),
-      16,
+      r.y + (compact ? 4 : detail ? 10 : (r.h - 17) / 2),
+      17,
       disabled ? palette.muted : palette.text,
       compact ? w : w - badgeWidth - 6,
     );
@@ -143,7 +146,7 @@ export function drawServiceChoice(
     ui.text(
       badge,
       compact ? x : x + w,
-      r.y + (compact ? 23 : 10),
+      r.y + (compact ? 24 : detail ? 12 : (r.h - 14) / 2),
       14,
       disabled ? palette.muted : palette.blue,
       badgeWidth,
@@ -152,8 +155,8 @@ export function drawServiceChoice(
     ui.text(
       detail,
       x,
-      r.y + (compact ? 42 : 34),
-      compact ? 12 : 14,
+      r.y + (compact ? 43 : 35),
+      compact ? 13 : 14,
       palette.muted,
       w,
     );
@@ -195,8 +198,10 @@ export type ServiceRow =
       /** Optional whole-item range from 1 to the supplied inclusive upper bound. */
       maxQuantity?: number;
     };
-const textSize = (row: ServiceRow & { kind: "text" }) =>
-  row.tone === "normal" ? 16 : 14;
+type ServiceText = Extract<ServiceRow, { kind: "text" }>;
+const textSize = (row: ServiceText) => (row.tone === "normal" ? 16 : 14);
+const textInset = (row: ServiceText) =>
+  row.tone === "warning" || row.tone === "error" ? 26 : 0;
 type Line = {
   readonly row: ServiceRow;
   /** Buttons that share this line. */
@@ -248,7 +253,11 @@ function rowHeight(
   if (row.kind === "button") return controlHeight + 10;
   if (row.kind === "input") return controlHeight + 34;
   const size = textSize(row);
-  return ui.wrap(row.text, width, size, "body").length * (size + 6) + 12;
+  return (
+    ui.wrap(row.text, width - textInset(row), size, "body").length *
+      (size + 6) +
+    12
+  );
 }
 type ServiceState = {
   title: string;
@@ -362,18 +371,33 @@ function drawRows(
           { disabled: state.pending },
         );
     } else {
-      const size = textSize(row);
-      ui.paragraph(
-        row.text,
-        { x: content.x, y, w: content.w, h: height - 12 },
-        size,
+      const size = textSize(row),
+        inset = textInset(row);
+      const color =
         row.tone === "error"
           ? palette.red
           : row.tone === "warning"
             ? palette.gold
             : row.tone === "normal"
               ? palette.text
-              : palette.muted,
+              : palette.muted;
+      if (inset)
+        drawIcon(
+          ui,
+          { x: content.x, y: y + 1, w: 18, h: 18 },
+          row.tone === "error" ? "error" : "warning",
+          { color },
+        );
+      ui.paragraph(
+        row.text,
+        {
+          x: content.x + inset,
+          y: y + 2,
+          w: content.w - inset,
+          h: height - 12,
+        },
+        size,
+        color,
       );
     }
     y += height;

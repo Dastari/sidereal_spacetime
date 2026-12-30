@@ -20,6 +20,7 @@ import {
 import type world from "./index";
 import type { playerTrade } from "./player-trade-tables";
 import { activeCharacterFor, activeCharacterIdFor } from "./active-character";
+import { freshUuid } from "./fresh-uuid";
 import { visibleInteriorBodies } from "./construction-passenger-views";
 import { stationPlace, stationSight, stationReach } from "./station-visit";
 import { access } from "./inventory";
@@ -179,10 +180,18 @@ export function tryRequestTrade(ctx: Context, a: Body, b: Body) {
     return false;
   const deckId = together(db, a, b);
   if (!deckId) return false;
+  const id = freshUuid(
+    ctx,
+    (candidate) =>
+      !!db.playerTrade.id.find(candidate) ||
+      !!db.tradeRecord?.id.find(candidate),
+    () => db.playerTrade.count() + (db.tradeRecord?.count() ?? 0n),
+    "Could not start trade. Try again.",
+  );
   db.tradeNotice.characterId.delete(a.id);
   db.tradeNotice.characterId.delete(b.id);
   db.playerTrade.insert({
-    id: ctx.newUuidV4().toString(),
+    id,
     requester: a.id,
     recipient: b.id,
     shipId: a.shipId,
@@ -438,8 +447,30 @@ export function updateTrade(
   settle(ctx, t, bagOf(ctx, pair.a), bagOf(ctx, pair.b));
 }
 
+function freshSplitItemId(ctx: Context, reserved: Set<string>) {
+  const { db } = ctx;
+  const id = freshUuid(
+    ctx,
+    (candidate) =>
+      reserved.has(candidate) ||
+      !!db.inventoryItem.id.find(candidate) ||
+      !!db.inventoryItemPin?.itemId.find(candidate) ||
+      !!db.inventoryItemMembership?.itemId.find(candidate) ||
+      !!db.inventoryContainer?.id.find(candidate),
+    () =>
+      BigInt(reserved.size) +
+      db.inventoryItem.count() +
+      (db.inventoryItemPin?.count() ?? 0n) +
+      (db.inventoryItemMembership?.count() ?? 0n) +
+      (db.inventoryContainer?.count() ?? 0n),
+    "Could not split offered stack. Try again.",
+  );
+  reserved.add(id);
+  return id;
+}
+
 // Plan both withdrawals before either deposit. Nothing has been written at this point.
-function withdraw(ctx: Context, bag: Bag, side: Side) {
+function withdraw(ctx: Context, bag: Bag, side: Side, reserved: Set<string>) {
   const items = [...bag.data.items],
     containers = [...bag.data.containers];
   const outgoing = side.items.map(({ itemId, quantity }) => {
@@ -459,7 +490,7 @@ function withdraw(ctx: Context, bag: Bag, side: Side) {
       before,
       boxes,
       partial,
-      id: partial ? ctx.newUuidV4().toString() : itemId,
+      id: partial ? freshSplitItemId(ctx, reserved) : itemId,
       quantity,
     };
   });
@@ -507,8 +538,9 @@ function deposit(from: Plan, to: Plan) {
   return moves;
 }
 function settle(ctx: Context, t: Trade, a: Bag, b: Bag) {
-  const left = withdraw(ctx, a, t.left),
-    right = withdraw(ctx, b, t.right);
+  const reserved = new Set<string>();
+  const left = withdraw(ctx, a, t.left, reserved),
+    right = withdraw(ctx, b, t.right, reserved);
   const give = deposit(left, right),
     take = deposit(right, left);
   if (!give || !take)

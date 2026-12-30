@@ -47706,7 +47706,7 @@
   },
   {
     "id": "ship-objects/freight-r003/cargo-crate-flat",
-    "name": "Flat Cargo Crate",
+    "name": "Flat crate",
     "group": "Interiors",
     "category": "Dry freight",
     "path": "/assets/ship-objects/freight-r003/cargo-crate-flat.glb",
@@ -47724,7 +47724,7 @@
   },
   {
     "id": "ship-objects/freight-r003/cargo-crate-half",
-    "name": "Half Cargo Crate",
+    "name": "Half crate",
     "group": "Interiors",
     "category": "Dry freight",
     "path": "/assets/ship-objects/freight-r003/cargo-crate-half.glb",
@@ -47742,7 +47742,7 @@
   },
   {
     "id": "ship-objects/freight-r003/cargo-crate-large",
-    "name": "Large Cargo Crate",
+    "name": "Large crate",
     "group": "Interiors",
     "category": "Dry freight",
     "path": "/assets/ship-objects/freight-r003/cargo-crate-large.glb",
@@ -47760,7 +47760,7 @@
   },
   {
     "id": "ship-objects/freight-r003/cargo-crate-long",
-    "name": "Long Cargo Crate",
+    "name": "Long crate",
     "group": "Interiors",
     "category": "Dry freight",
     "path": "/assets/ship-objects/freight-r003/cargo-crate-long.glb",
@@ -47778,7 +47778,7 @@
   },
   {
     "id": "ship-objects/freight-r003/cargo-crate-medium",
-    "name": "Medium Cargo Crate",
+    "name": "Medium crate",
     "group": "Interiors",
     "category": "Dry freight",
     "path": "/assets/ship-objects/freight-r003/cargo-crate-medium.glb",
@@ -47796,7 +47796,7 @@
   },
   {
     "id": "ship-objects/freight-r003/cargo-crate-quarter",
-    "name": "Quarter Cargo Crate",
+    "name": "Quarter crate",
     "group": "Interiors",
     "category": "Dry freight",
     "path": "/assets/ship-objects/freight-r003/cargo-crate-quarter.glb",
@@ -47814,7 +47814,7 @@
   },
   {
     "id": "ship-objects/freight-r003/cargo-crate-small",
-    "name": "Small Cargo Crate",
+    "name": "Small crate",
     "group": "Interiors",
     "category": "Dry freight",
     "path": "/assets/ship-objects/freight-r003/cargo-crate-small.glb",
@@ -47832,7 +47832,7 @@
   },
   {
     "id": "ship-objects/freight-r003/cargo-crate-tall",
-    "name": "Tall Cargo Crate",
+    "name": "Tall crate",
     "group": "Interiors",
     "category": "Dry freight",
     "path": "/assets/ship-objects/freight-r003/cargo-crate-tall.glb",

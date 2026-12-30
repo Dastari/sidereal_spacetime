@@ -64,6 +64,16 @@ type StepDb = PlaceDb &
   >;
 type Contacts = Infer<typeof tables.spaceContacts.rowType>;
 
+/** Private inputs to the immediately following scanner pass. Never retained across steps. */
+export type ScannerFrame = {
+  motionsById: ReadonlyMap<string, ShipMotionRow>;
+  contacts: readonly Pick<
+    Contacts,
+    "observerId" | "shipsJson" | "bodiesJson"
+  >[];
+  bodiesById: ReadonlyMap<string, Pick<BodyMotionRow, "systemId" | "x" | "y">>;
+};
+
 /** Detailed hatch state of other ships is public this far, less than discovery. */
 export const HATCH_RANGE_M = 250;
 
@@ -138,10 +148,14 @@ export function vicinityOf<
     remembers(db) && (db as PlaceDb).shipVicinity?.shipId.find(ship.shipId);
   return row && row.systemId === ship.systemId ? { x: row.x, y: row.y } : ship;
 }
+/** Last synced `spaceContacts` observer IDs per table instance so quiet steps skip scanning `space_contacts`. */
+const syncedSpaceObservers = new WeakMap<object, Set<string>>();
+
 /** Views measure for themselves until the next world step. */
 function forgetContacts(
   db: Partial<Pick<Db, "spaceContacts" | "scannerSight">>,
 ) {
+  if (db.spaceContacts) syncedSpaceObservers.delete(db.spaceContacts);
   for (const table of [db.spaceContacts, db.scannerSight])
     for (const { observerId } of [...(table?.iter() ?? [])])
       table!.observerId.delete(observerId);
@@ -259,14 +273,14 @@ function contactsOf(
  * game. `moved` says that physics changed a position, that somebody on a station sees more or less, or
  * that it is time to look at everything again, which covers rows an operator changed with SQL.
  * Otherwise only missing rows are filled in: after an upgrade, a login, or a write that dropped the
- * contacts. Returns whether it looked plus the motion map it already read (for `syncScannerSight`).
+ * contacts. When refreshed, hand the same rows to the scanner pass.
  */
 export function syncShipPlacesWithMotions(
   db: StepDb,
   connected: readonly { id: string }[],
   moved: boolean,
   sweep = true,
-): { changed: boolean; motionsById?: ReadonlyMap<string, ShipMotionRow> } {
+): { changed: false } | ({ changed: true } & ScannerFrame) {
   const { shipPlace, shipCell, systemPlace, spaceContacts } = db;
   if (!shipPlace || !shipCell || !systemPlace || !spaceContacts)
     return { changed: false };
@@ -287,18 +301,34 @@ export function syncShipPlacesWithMotions(
     const host = visit && db.stationPlanHost?.stationId.find(visit.stationId);
     if (host) visitors.set(id, { ...host, id, host });
   }
-  const old = new Map([...spaceContacts.iter()].map((c) => [c.observerId, c]));
   const ships = db.shipWorldMotion.count(),
     complete = shipPlace.count() === ships && shipCell.count() === ships,
     crossed = !sweep && complete ? changedShipCells(db) : undefined;
+  const remembered = !sweep
+    ? syncedSpaceObservers.get(spaceContacts)
+    : undefined;
+  if (
+    !moved &&
+    !crossed?.size &&
+    complete &&
+    remembered &&
+    typeof spaceContacts.count === "function" &&
+    spaceContacts.count() === BigInt(remembered.size) &&
+    remembered.size === lookouts.size + visitors.size &&
+    [...lookouts, ...visitors.keys()].every((id) => remembered.has(id))
+  )
+    return { changed: false };
+  const old = new Map([...spaceContacts.iter()].map((c) => [c.observerId, c]));
   if (
     !moved &&
     !crossed?.size &&
     complete &&
     old.size === lookouts.size + visitors.size &&
     [...lookouts, ...visitors.keys()].every((id) => old.has(id))
-  )
+  ) {
+    syncedSpaceObservers.set(spaceContacts, new Set(old.keys()));
     return { changed: false };
+  }
 
   const rows = [...allShipMotions(db)],
     byId = new Map(rows.map((row) => [row.shipId, row]));
@@ -325,6 +355,7 @@ export function syncShipPlacesWithMotions(
   const below = shipsBelow(db);
   saveShipAreas(db, rows, below);
 
+  const contacts: Contacts[] = [];
   const observers: Observer[] = [];
   for (const id of lookouts) {
     const ship = byId.get(id);
@@ -333,12 +364,14 @@ export function syncShipPlacesWithMotions(
   observers.push(...visitors.values());
   const bodies = observers.length ? unchartedBodies(db) : [],
     flying = below.size ? rows.filter((r) => !below.has(r.shipId)) : rows;
+  const synced = new Set<string>();
   for (const observer of observers) {
     const before = old.get(observer.id),
       next = below.has(observer.id)
         ? contactsOf(db, observer, [byId.get(observer.id)!], [])
         : contactsOf(db, observer, flying, bodies);
     if (!next) continue;
+    synced.add(observer.id);
     old.delete(observer.id);
     if (!before) spaceContacts.insert(next);
     else if (
@@ -347,9 +380,16 @@ export function syncShipPlacesWithMotions(
       )
     )
       spaceContacts.observerId.update(next);
+    if (byId.has(observer.id)) contacts.push(next);
   }
   for (const id of old.keys()) spaceContacts.observerId.delete(id);
-  return { changed: true, motionsById: byId };
+  syncedSpaceObservers.set(spaceContacts, synced);
+  return {
+    changed: true,
+    motionsById: byId,
+    contacts,
+    bodiesById: new Map(bodies.map((row) => [row.bodyId, row])),
+  };
 }
 export function syncShipPlaces(
   db: StepDb,

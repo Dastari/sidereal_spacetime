@@ -336,9 +336,8 @@ test("ship salvage tooltip offers drone collection alongside tractor beam with c
     piles: [{ ...spacePile, kind: "ore_chunk", id: "ore" }, spacePile],
     hold: salvageHold(db, "s1"),
   });
-  expect(ore!.offers.map((o) => o.refusal)).toEqual(
-    Array(2).fill("Ammo crates only. Add a cargo crate."),
-  );
+  // The label of a distant crate is never an inventory restriction.
+  expect(ore!.offers.every((o) => !o.refusal)).toBe(true);
   expect(wreck!.offers.every((o) => !o.refusal)).toBe(true);
 
   // A starter ship has neither: the crate says what is missing.

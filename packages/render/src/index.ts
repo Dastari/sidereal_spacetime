@@ -2514,19 +2514,15 @@ async function buildWorld(
           0.8,
         );
     }
-    for (const { shipId, scenery } of sharedShips?.store.getSnapshot()
-      .shipMotion ?? []) {
-      if (scenery) continue;
-      const b = remoteShips?.pickBounds(shipId);
-      if (b)
-        pick.offer(
-          "space:ship:" + shipId,
-          b.center.x,
-          b.center.y + 1.5,
-          b.center.z,
-          b.radius,
-        );
-    }
+    // Pick from the presented hulls and distant markers, including station traffic.
+    for (const { shipId, center, radius } of remoteShips?.seen() ?? [])
+      pick.offer(
+        "space:ship:" + shipId,
+        center.x,
+        center.y + 1.5,
+        center.z,
+        radius,
+      );
     for (const item of salvagePiles.worldPositions())
       pick.offer("salvage:" + item.id, item.x, item.y, item.z, item.radius);
     for (const t of docks.outsideTargets())
@@ -2918,6 +2914,7 @@ async function buildWorld(
       onVisor: options.onVisor,
       onEffectMesh: (mesh) => includeLocalGlowMesh(mesh),
       // Shots of other bodies play the r001 weapon FX from visible_combat_actions.
+      combatActions: !!heldItem,
       tracers: false,
     });
   if (crewOutfit && crew && !assetFailure) {
@@ -2977,6 +2974,7 @@ async function buildWorld(
             return {
               root: avatar,
               held: heldItem,
+              shoot: () => crew?.shoot(),
               joints: "joints" in crew ? crew.joints : undefined,
               // A seated body keeps its seat: a clip would stand it up.
               play: (clip, lastsS) =>
@@ -2992,6 +2990,7 @@ async function buildWorld(
             ? {
                 root: body.crew.root,
                 held: body.held,
+                shoot: () => remoteCrew?.shoot(id),
                 joints: body.crew.joints,
                 play: (clip, lastsS) =>
                   !(
@@ -3039,8 +3038,7 @@ async function buildWorld(
               // A seated body keeps its seat: a clip would stand it up.
               play: state.seated
                 ? undefined
-                : (clip, lastsS) =>
-                    crew && "play" in crew && crew.play(clip, lastsS),
+                : (clip, left, elapsed) => crew?.play(clip, left, elapsed),
               stop: (clip) => crew && "stop" in crew && crew.stop(clip),
             }
           : undefined;
@@ -3051,7 +3049,7 @@ async function buildWorld(
           root: body.crew.root,
           play: seated
             ? undefined
-            : (clip, lastsS) => body.crew.play(clip, lastsS),
+            : (clip, left, elapsed) => body.crew.play(clip, left, elapsed),
           stop: (clip) => body.crew.stop(clip),
         }
       );
@@ -4295,7 +4293,10 @@ async function buildWorld(
         sprinting,
         dead: state.dead ?? false,
         reducedMotion: state.reducedMotion,
-        shotSequence: state.combat?.shotSequence,
+        shotSequence:
+          combatFx && state.interior && state.combatActions
+            ? undefined
+            : state.combat?.shotSequence,
         ground:
           onFoot && !eva && !ladder
             ? stationVessel?.groundAt(
@@ -7926,10 +7927,11 @@ async function buildWorld(
       prefabPicker?.select(selection);
       stationInspector.select(selection);
       combatFx?.sync(
-        next.drones?.length
-          ? [...(next.combatActions ?? []), ...droneActions(next.drones)]
-          : (next.combatActions ?? []),
+        next.combatActions ?? [],
         next.interior ? next.selfCharacterId : undefined,
+        next.crewmates ?? [],
+        next.constructionDeckId,
+        next.drones?.length ? droneActions(next.drones) : undefined,
       );
       combatFx?.syncEffects(next.itemEffects ?? []);
       arrivals.sync(

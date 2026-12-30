@@ -215,6 +215,11 @@ it("points a blocked suit to a free airlock and offers the return only on the ca
     label: "No way in here",
     refusal: expect.stringMatching(/^EVA \d+ m [NEWS]{1,2}$/),
   });
+  const onFoot = (x: number, y: number) =>
+    ask({ body: { ...outside(x, y).body, phase: "bay" } });
+  expect(onFoot(25, 15)).toMatch(/^EVA /);
+  expect(onFoot(51, -3)).toMatch(/^EVA /);
+  expect(onFoot(25, -3)).toBeUndefined();
   expect(ask(inside(41, 143.4))).toBe("Go out into space");
   expect(ask(inside(41, 143.4, 1))).toBeUndefined();
 });

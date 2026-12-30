@@ -289,14 +289,59 @@ describe("remote crew", () => {
     }
   });
 
+  it("raises a stowed gun for a simultaneous aim and shot without replaying the counter", async () => {
+    const s = scene();
+    s.activeCamera = new FreeCamera("review", new Vector3(0, 1, -5), s);
+    const remote = createRemoteCrew(s, new TransformNode("deck", s), {
+      combatActions: true,
+    });
+    const start = mate({ heldItem: "compact-carbine", crouched: true });
+    const aiming = { ...start, aimActive: true, aimAngle: 0.25 };
+    try {
+      remote.sync([start]);
+      await vi.waitFor(
+        () => expect(remote.diagnostics()[0].itemPhase).toBe("stowed"),
+        { timeout: 10000 },
+      );
+      await loadAllStudyAnimations(s);
+      remote.frame(true);
+      s.render();
+      remote.sync([{ ...aiming, shotSequence: 1n }]);
+      remote.shoot(start.id);
+      const { crew, held } = remote.body(start.id)!;
+      expect(crew.root.rotation.y).toBe(-0.25);
+      expect(held?.phase).toBe("held");
+      remote.frame(true);
+      s.render();
+      expect(crew.activeClips).toContain("carbine.shoot:upper");
+      crew.stop(crew.acting!.clip);
+      remote.sync([aiming]);
+      remote.frame(true);
+      expect(crew.activeClips).not.toContain("carbine.shoot:upper");
+    } finally {
+      remote.dispose();
+    }
+  });
+
   it("changes remote attachments on the next frame without replaying a draw or put-away", async () => {
     const s = scene();
     s.activeCamera = new FreeCamera("review", new Vector3(0, 1, -5), s);
     const ship = new TransformNode("ship", s);
     const remote = createRemoteCrew(s, ship);
-    const sync = (aimActive: boolean, secondaryHandOccupied = false) =>
+    const sync = (
+      aimActive: boolean,
+      secondaryHandOccupied = false,
+      weaponDrawn = false,
+    ) =>
       remote.sync(
-        [mate({ heldItem: "pistol", aimActive, secondaryHandOccupied })],
+        [
+          mate({
+            heldItem: "pistol",
+            aimActive,
+            secondaryHandOccupied,
+            weaponDrawn,
+          }),
+        ],
         { x: 0, y: 0 },
       );
     try {
@@ -306,18 +351,19 @@ describe("remote crew", () => {
         { timeout: 5000 },
       );
       await loadAllStudyAnimations(s);
-      for (const [aim, occupied, clip] of [
+      for (const [aim, occupied, clip, drawn] of [
         [true, false, "pistol.aim"],
         [true, true, "pistol1h.aim"],
+        [false, false, "pistol.idle_armed:upper", true],
         [false, false, "idle"],
         [true, false, "pistol.aim"],
       ] as const) {
-        sync(aim, occupied);
+        sync(aim, occupied, drawn);
         remote.frame(true);
         s.render();
         expect(remote.diagnostics()[0]).toMatchObject({
-          itemPhase: aim ? "held" : "stowed",
-          clips: [clip],
+          itemPhase: aim || drawn ? "held" : "stowed",
+          clips: drawn ? ["idle:lower", clip] : [clip],
         });
         // Fitting a new attachment measures it once. Posing it again must
         // leave the shared deck current.
@@ -326,6 +372,34 @@ describe("remote crew", () => {
         s.render();
         expect(ship._childUpdateId).toBe(before);
       }
+    } finally {
+      remote.dispose();
+    }
+  });
+
+  it("points the remote carbine along the accepted deck bearing without a cursor target", async () => {
+    const s = scene();
+    s.activeCamera = new FreeCamera("review", new Vector3(0, 1, -5), s);
+    const remote = createRemoteCrew(s, new TransformNode("deck", s));
+    try {
+      const aimAngle = 1.57;
+      remote.sync(
+        [mate({ heldItem: "compact-carbine", aimActive: true, aimAngle })],
+        { x: 0, y: 0 },
+      );
+      await vi.waitFor(
+        () => expect(remote.diagnostics()[0].itemPhase).toBe("held"),
+        { timeout: 10000 },
+      );
+      await loadAllStudyAnimations(s);
+      for (let i = 0; i < 8; i++) {
+        remote.frame(true, { reducedMotion: true });
+        s.render();
+      }
+      const body = remote.body("mate")!;
+      const barrel = body.held!.muzzle()!.direction;
+      expect(Math.atan2(barrel.x, -barrel.z)).toBeCloseTo(aimAngle, 1);
+      expect(body.crew.supportError).toBeLessThan(0.004);
     } finally {
       remote.dispose();
     }

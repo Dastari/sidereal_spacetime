@@ -54,7 +54,5 @@ def install(track, package, score, start):
     print(package, len(sizes), sum(sizes.values()), 'Opus bytes, score', len(data))
 
 
-# The theme export has a count-in before the archived opening B.
-install('06-theme-finale-v02b', '06-theme-X', '06-theme.song.json', 1.845)
 install('19-riff-combat-v02', '19-combat-Y', 'adaptive.json', 0)
 catalogue.write_text(json.dumps(rows, indent=2, ensure_ascii=False) + '\n')

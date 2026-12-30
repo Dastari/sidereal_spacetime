@@ -1,22 +1,16 @@
 [
   {
-    "id": "06-theme-finale-v02b",
-    "title": "06 · Finale · opening B · v02b",
+    "id": "finale-foundry-29",
+    "title": "Finale · Foundry 29",
     "tag": "Main theme",
     "bpm": 100,
-    "sourceHash": "bfc4f9a85eb7f320a8d24120bea1e3f8d4cda8152a15fd46e3b98d8cbee44a5d",
-    "format": "interim",
+    "format": "tracker",
     "seconds": 130.8,
-    "score": "2cf0794d19c07ae39438d3d7417199d791a7c26f71eb148c350385c56aaa03b3.song.json",
-    "bytes": 2713694,
-    "sourceLufs": -14.5,
-    "gainDb": -5.5,
-    "pcmScale": 1.12304035,
-    "snrDb": 22.31,
-    "phrases": {
-      "file": "7397dbde1d36c8100249ffbbe2ba702155bcc28d3d968fc93209e66719f76408.tracker.json",
-      "bytes": 8625559
-    }
+    "sourceHash": "4efdd7ed98d220d7395704af0e6a89c15bf98e3fc8fb7ad622db258f7f8c5d8b",
+    "score": "97f59b7680bf4c949bd270ad135e0c7fa1136aed466a22d39429d805dd7d2386.song.json",
+    "bank": "80e5a19b1a5add0da6e431046177a58223b6825e24a21bafaf4d04f77975ffcd.bank",
+    "bytes": 20994235,
+    "gainDb": 0
   },
   {
     "id": "28-conversation-v01",

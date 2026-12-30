@@ -1,3 +1,4 @@
+import { scrollView, type ScrollState } from "./kit/overlays/parts";
 import { lessMotion } from "./settings/saved";
 import { phoneSize } from "./phone/layout";
 import {
@@ -130,23 +131,29 @@ export interface CanvasDialogOptions {
   readonly touch?: boolean;
   readonly returnFocus?: string;
 }
+function dialogWidth(width: number) {
+  const margin = Math.min(12, Math.max(4, Math.floor(width * 0.03)));
+  return Math.max(1, Math.min(430, width - margin * 2));
+}
+
 export function dialogLayout(
   width: number,
   height: number,
   actionCount: number,
   touch = false,
+  lines = 3,
 ) {
   const count = Math.max(1, actionCount);
-  const marginX = Math.min(12, Math.max(4, Math.floor(width * 0.03)));
   const marginY = Math.min(9, Math.max(4, Math.floor(height * 0.03)));
-  const w = Math.max(1, Math.min(430, width - marginX * 2));
+  const w = dialogWidth(width);
   const stacked = count > 2 || (count > 1 && w < 316);
   const desiredButtonH = touch || width < 480 ? 44 : 38;
   const gap = stacked ? 8 : 10;
   const desiredButtonsH = stacked
     ? count * desiredButtonH + (count - 1) * gap
     : desiredButtonH;
-  const preferredH = Math.max(184, 130 + desiredButtonsH);
+  // Leave the full warning above the actions, especially on narrow screens.
+  const preferredH = 60 + Math.max(2, lines) * 22 + 16 + desiredButtonsH + 16;
   const h = Math.max(1, Math.min(preferredH, height - marginY * 2));
   const panel: Rect = {
     x: (width - w) / 2,
@@ -167,9 +174,9 @@ export function dialogLayout(
   const footerTop = panel.y + panel.h - 16 - buttonsH;
   const body: Rect = {
     x: panel.x + 17,
-    y: panel.y + 52,
+    y: panel.y + 60,
     w: Math.max(0, w - 34),
-    h: Math.max(0, footerTop - (panel.y + 52) - 12),
+    h: Math.max(0, footerTop - (panel.y + 60) - 12),
   };
   const innerW = Math.max(1, w - 32);
   const buttons: Rect[] = stacked
@@ -208,7 +215,7 @@ type Hit = {
   picks?: boolean;
   skipTab?: boolean;
   a11y?: GlassA11yMeta;
-  confirmation?: Confirmation & { run: () => void };
+  confirmation?: Confirmation & { run: () => void; skin?: UiSkin };
   id: string;
   rect: Rect;
   label: string;
@@ -221,6 +228,7 @@ type Hit = {
   change?: (value: number) => void;
   value?: number;
   choices?: {
+    skin?: UiSkin;
     labels: readonly string[];
     selected: number;
     choose: (index: number) => void;
@@ -369,6 +377,7 @@ interface Widget {
   readonly id: string;
   readonly order: number;
   readonly draw: () => void;
+  readonly skin?: UiSkin;
   readonly begin: NonNullable<
     ReturnType<ReturnType<typeof measureInk>["setting"]>
   >;
@@ -614,6 +623,8 @@ export type CanvasSurface = (
   marks?: SurfaceLayer;
   /** Lines under the marks, for `CanvasMarks.lines`. */
   lines?: SurfaceLines;
+  /** True when the 3D camera transform changed since the previous painted frame. */
+  cameraMoved?(): boolean;
   /** Gives the counters of the interface to the capture of a performance report. */
   measure?(read: () => CanvasUIPaintMetrics): void;
   stop(): void;
@@ -734,12 +745,14 @@ export class CanvasUI {
   private dialog?:
     | {
         kind: "confirmation";
+        scroll?: ScrollState;
         trigger: string;
         keyboard: boolean;
         rect?: Rect;
       }
     | {
         kind: "managed";
+        scroll?: ScrollState;
         options: CanvasDialogOptions;
         trigger: string;
         keyboard: boolean;
@@ -1377,7 +1390,7 @@ export class CanvasUI {
     const { hits, panels } = this,
       regions = (this.passiveRegions ??= []),
       widget: Widget = {
-        ...{ id, order: this.widgetOrder++, draw, begin },
+        ...{ id, order: this.widgetOrder++, draw, skin: wornSkin(), begin },
         ...{ from: this.ink!.at(), hit: hits.length, panel: panels.length },
         ...{ region: regions.length, to: 0, hits: 0, panels: 0, regions: 0 },
         paintedAt: performance.now(),
@@ -1445,14 +1458,14 @@ export class CanvasUI {
       this.passiveRegions = [];
       this.overlayQueue = [];
       if (!area || typeof document === "undefined" || !document.createElement)
-        return widget.draw();
+        return withSkin(widget.skin, widget.draw);
       // A copy from the full GPU canvas, even for just a few rows, can
       // synchronise the entire frame. Paint the opaque inset at upload
       // size in CPU memory, bottom up as the texture expects it.
       const scratch = (this.inset ??= document
         .createElement("canvas")
         .getContext("2d", { willReadFrequently: true, alpha: false }));
-      if (!scratch) return widget.draw();
+      if (!scratch) return withSkin(widget.skin, widget.draw);
       const { x, y, w, h } = area;
       if (scratch.canvas.width !== w) scratch.canvas.width = w;
       if (scratch.canvas.height !== h) scratch.canvas.height = h;
@@ -1462,7 +1475,7 @@ export class CanvasUI {
       scratch.save();
       try {
         scratch.setTransform(sx, 0, 0, -sy, tx - x, y + h - ty);
-        widget.draw();
+        withSkin(widget.skin, widget.draw);
         pixels = scratch.getImageData(0, 0, w, h).data;
       } finally {
         scratch.restore();
@@ -1602,6 +1615,11 @@ export class CanvasUI {
   get devicePixel() {
     return 1 / ((this.pixelRatio || 1) * (this.scale || 1));
   }
+  /** True when the attached 3D scene camera transform moved on this frame. */
+  get cameraMoved() {
+    return this.cameraMoving;
+  }
+  private cameraMoving = false;
   private dirty = true;
   private unwatchFonts?: () => void;
   private lastPaint = 0;
@@ -2213,6 +2231,17 @@ export class CanvasUI {
   };
   private wheel = (e: WheelEvent) => {
     if (this.dialog || this.actionMenu) {
+      if (this.dialog?.scroll) {
+        const unit =
+          e.deltaMode === 1
+            ? 22
+            : e.deltaMode === 2
+              ? this.height
+              : 1 / this.scale;
+        this.hits
+          .find((h) => h.id === "dialog-body-scroll")
+          ?.wheel?.(e.deltaY * unit, 0);
+      }
       e.preventDefault();
       e.stopImmediatePropagation();
       return;
@@ -2444,8 +2473,18 @@ export class CanvasUI {
         if (!e.repeat) this.closeDialog("dismiss");
         return;
       }
+      if (e.code === "PageUp" || e.code === "PageDown") {
+        const body = this.hits.find((h) => h.id === "dialog-body-scroll");
+        if (body)
+          body.wheel?.(
+            (e.code === "PageUp" ? -1 : 1) * Math.max(22, body.rect.h - 22),
+            0,
+          );
+        return;
+      }
       const dialogHits = this.hits.filter(
-        (h) => h.id.startsWith("dialog-") && !h.disabled && !!h.action,
+        (h) =>
+          h.id.startsWith("dialog-") && !h.skipTab && !h.disabled && !!h.action,
       );
       if (!dialogHits.length) return;
       if (e.key === "Enter" || e.key === " ") {
@@ -2769,6 +2808,7 @@ export class CanvasUI {
   private paintAll() {
     if (this.disposed) return;
     const began = performance.now();
+    this.cameraMoving = this.surface?.cameraMoved?.() ?? false;
     this.paintPanels();
     if (!this.visible || (!this.dirty && !this.part)) {
       this.idlePaintCount = (this.idlePaintCount ?? 0) + 1;
@@ -2807,7 +2847,8 @@ export class CanvasUI {
   }
   private drawMarks(marks: CanvasMarks) {
     if (!this.surface?.lines) marks.lines?.draw(canvasPen(this.ctx));
-    marks.draw();
+    if (this.looks) withSkin(this.looks.own ?? this.skin, marks.draw);
+    else marks.draw();
   }
   private paintMarks(marks: CanvasMarks, { texture, layer }: SurfaceLayer) {
     const revision = this.marksNow(marks);
@@ -2859,13 +2900,13 @@ export class CanvasUI {
     }
     // A fresh marker texture starts transparent. Send only the areas of
     // the new marks, even when they are on opposite sides of the view.
-    const { ink, changed } = this.marksInk.end(
+    const { ink, changed, bands } = this.marksInk.end(
       this.backingWidth,
       this.backingHeight,
       resized,
     );
     this.marksArea = ink;
-    layer.bands = ink && [ink];
+    layer.bands = bands?.length ? bands : ink && [ink];
     layer.isEnabled = this.visible && !!this.marksArea;
     this.markPaintCount++;
     for (const part of changed) this.send(texture, part);
@@ -3033,7 +3074,7 @@ export class CanvasUI {
       this.textKeyboard?.draw();
       this.paintOverlays();
       if (this.picker) this.paintPicker();
-      if (this.dialog) this.dress("own", () => this.paintDialog());
+      if (this.dialog) this.paintDialog();
       this.padPointer?.draw();
     } finally {
       this.ctx.restore();
@@ -3108,7 +3149,8 @@ export class CanvasUI {
     const request = this.dialog!;
     let title: string;
     let message: string;
-    let accent: string = palette.blue;
+    let tone: CanvasDialogOptions["tone"];
+    let skin: UiSkin | undefined;
     let actions: readonly CanvasDialogAction[];
     let touch = this.pointerType === "touch";
     if (request.kind === "confirmation") {
@@ -3121,6 +3163,8 @@ export class CanvasUI {
         this.focus = "";
         return;
       }
+      skin = choice.skin;
+      tone = "danger";
       title = choice.title;
       message = choice.message;
       actions = [
@@ -3145,9 +3189,7 @@ export class CanvasUI {
       }
       title = live?.title ?? request.options.title;
       message = live?.message ?? request.options.message;
-      accent = request.options.tone
-        ? uiTheme.colors[request.options.tone]
-        : palette.blue;
+      tone = request.options.tone;
       touch = request.options.touch ?? touch;
       request.pending = !!live?.pending;
       actions = this.resolveDialogActions(request.options, live);
@@ -3156,20 +3198,58 @@ export class CanvasUI {
         return;
       }
     }
+    // The trigger has been repainted for this frame. Follow its current look,
+    // even if the player changed the window setting with the prompt open.
+    withSkin(skin ?? this.looks?.own ?? this.skin, () => {
+      this.drawQuestion(
+        title,
+        message,
+        actions,
+        touch,
+        uiTheme.colors[tone ?? "primary"],
+      );
+    });
+  }
+  private drawQuestion(
+    title: string,
+    message: string,
+    actions: readonly CanvasDialogAction[],
+    touch: boolean,
+    accent: string,
+  ) {
+    const request = this.dialog!;
     this.hits = [];
     this.panels = [];
     const c = this.ctx;
     c.save();
     c.fillStyle = rgba(uiTheme.surface.scrim, 0.67);
     c.fillRect(0, 0, this.width, this.height);
-    const layout = dialogLayout(this.width, this.height, actions.length, touch);
-    const r = layout.panel;
+    const lines = this.wrap(message, dialogWidth(this.width) - 34, 16, "body");
+    const layout = dialogLayout(
+      this.width,
+      this.height,
+      actions.length,
+      touch,
+      lines.length,
+    );
+    const { panel: r, body } = layout;
     request.rect = r;
     this.panel(r, true, accent);
-    this.text(title, r.x + 17, r.y + 15, 23, palette.text, r.w - 34);
-    this.scrollRegion(layout.body, () =>
-      this.paragraph(message, layout.body, 15, palette.muted),
-    );
+    this.windowHeading(title, r, 43, 12, true, accent);
+    if (lines.length * 22 > body.h) {
+      // The footer stays reachable while a finger, wheel or Page Down reads the rest.
+      const wrapped = this.wrap(message, Math.max(1, body.w - 10), 16, "body");
+      const limit = wrapped.length * 22 - body.h;
+      const scroll = (request.scroll ??= { offset: 0, limit });
+      scroll.offset = Math.min(scroll.offset, limit);
+      scrollView(this, "dialog-body", body, scroll, (content) => {
+        this.paragraph(message, content, 16);
+        return wrapped.length * 22;
+      });
+    } else {
+      request.scroll = undefined;
+      this.paragraph(message, body, 16);
+    }
     const enabledIds: string[] = [];
     actions.forEach((item, index) => {
       const id = "dialog-" + item.id;
@@ -3202,9 +3282,6 @@ export class CanvasUI {
         },
       );
     });
-    if (this.hits[0]) {
-      this.hits[0].label = `${title}. ${message}. ${actions[0].label}`;
-    }
     if (
       enabledIds.length &&
       !enabledIds.includes(this.focus) &&
@@ -3244,18 +3321,20 @@ export class CanvasUI {
       this.width,
       this.height,
     );
-    this.panel(box, true);
-    item.labels.forEach((label, i) => {
-      const id = hit.id + ":choice:" + i;
-      const active = item.selected === i;
-      this.button(
-        id,
-        (active ? "✓  " : "    ") + label,
-        { x: box.x + 6, y: box.y + 6 + i * row, w: box.w - 12, h: row - 2 },
-        () => this.commitChoice(item, i),
-        { variant: "ghost", selected: active },
-      );
-      this.hits.at(-1)!.label = label + (active ? ", selected" : "");
+    withSkin(item.skin ?? this.looks?.own ?? this.skin, () => {
+      this.panel(box, true);
+      item.labels.forEach((label, i) => {
+        const id = hit.id + ":choice:" + i;
+        const active = item.selected === i;
+        this.button(
+          id,
+          (active ? "✓  " : "    ") + label,
+          { x: box.x + 6, y: box.y + 6 + i * row, w: box.w - 12, h: row - 2 },
+          () => this.commitChoice(item, i),
+          { variant: "ghost", selected: active },
+        );
+        this.hits.at(-1)!.label = label + (active ? ", selected" : "");
+      });
     });
   }
 
@@ -3293,6 +3372,7 @@ export class CanvasUI {
     const hit = this.hits.at(-1)!;
     hit.label = label + ", " + format(value);
     hit.choices = {
+      skin: wornSkin(),
       labels: values.map(format),
       selected,
       choose: (i) => change(values[i]),
@@ -3719,7 +3799,11 @@ export class CanvasUI {
       label: options.pending ? `${hitLabel}, pending` : hitLabel,
       rect: r,
       confirmation: options.confirmation
-        ? { ...options.confirmation, run: controlAction(action, () => options) }
+        ? {
+            ...options.confirmation,
+            skin: wornSkin(),
+            run: controlAction(action, () => options),
+          }
         : undefined,
       action: controlAction(
         options.confirmation
@@ -3936,11 +4020,63 @@ export class CanvasUI {
       action: () => {},
     });
     const c = this.ctx;
+    this.windowHeading(
+      title,
+      r,
+      headerH,
+      closeReserve,
+      focused,
+      focused ? palette.blue : palette.line,
+    );
+    if (draggable) {
+      this.drag(
+        id + "-title",
+        "Move " + title,
+        { x: r.x, y: r.y, w: Math.max(0, r.w - closeReserve), h: headerH },
+        move,
+      );
+      if (options.onFocus) this.hits.at(-1)!.press = options.onFocus;
+    }
+    if (closable) {
+      const closeRect: Rect = touch
+        ? { x: r.x + r.w - closeW, y: r.y, w: closeW, h: closeH }
+        : { x: r.x + r.w - 42, y: r.y + 6, w: closeW, h: closeH };
+      this.button(id + "-close", "×", closeRect, close, {
+        variant: this.hover === id + "-close" ? "danger" : "ghost",
+        disabled: options.closeDisabled,
+        content: ({ style, offset }) => {
+          // Drawn, not lettered: the character of the font is a few pixels wide.
+          const x = closeRect.x + closeW / 2,
+            y = closeRect.y + closeH / 2 + offset,
+            arm = touch ? 7 : 5.5;
+          c.beginPath();
+          c.moveTo(x - arm, y - arm);
+          c.lineTo(x + arm, y + arm);
+          c.moveTo(x + arm, y - arm);
+          c.lineTo(x - arm, y + arm);
+          c.strokeStyle = style.text;
+          c.lineWidth = 2;
+          c.stroke();
+        },
+      });
+      const closeHit = this.hits.at(-1)!;
+      closeHit.label = "Close " + title;
+      if (options.onFocus) closeHit.press = options.onFocus;
+    }
+  }
+  private windowHeading(
+    title: string,
+    r: Rect,
+    headerH: number,
+    closeReserve: number,
+    focused: boolean,
+    edge: string,
+  ) {
+    const c = this.ctx;
     const heading = title.toUpperCase();
     const lettered =
       this.measureWidth(canvasFont(19, "title"), heading) <=
       r.w - closeReserve - 28;
-    const edge = focused ? palette.blue : palette.line;
     const { head, headInk, headLine } = uiTheme.panel;
     c.save();
     if (head) {
@@ -3984,41 +4120,6 @@ export class CanvasUI {
       false,
       lettered ? "title" : "label",
     );
-    if (draggable) {
-      this.drag(
-        id + "-title",
-        "Move " + title,
-        { x: r.x, y: r.y, w: Math.max(0, r.w - closeReserve), h: headerH },
-        move,
-      );
-      if (options.onFocus) this.hits.at(-1)!.press = options.onFocus;
-    }
-    if (closable) {
-      const closeRect: Rect = touch
-        ? { x: r.x + r.w - closeW, y: r.y, w: closeW, h: closeH }
-        : { x: r.x + r.w - 42, y: r.y + 6, w: closeW, h: closeH };
-      this.button(id + "-close", "×", closeRect, close, {
-        variant: this.hover === id + "-close" ? "danger" : "ghost",
-        disabled: options.closeDisabled,
-        content: ({ style, offset }) => {
-          // Drawn, not lettered: the character of the font is a few pixels wide.
-          const x = closeRect.x + closeW / 2,
-            y = closeRect.y + closeH / 2 + offset,
-            arm = touch ? 7 : 5.5;
-          c.beginPath();
-          c.moveTo(x - arm, y - arm);
-          c.lineTo(x + arm, y + arm);
-          c.moveTo(x + arm, y - arm);
-          c.lineTo(x - arm, y + arm);
-          c.strokeStyle = style.text;
-          c.lineWidth = 2;
-          c.stroke();
-        },
-      });
-      const closeHit = this.hits.at(-1)!;
-      closeHit.label = "Close " + title;
-      if (options.onFocus) closeHit.press = options.onFocus;
-    }
   }
   /** Standard frame with a transparent GPU viewport and chrome-only hit regions. */
   viewportWindow(

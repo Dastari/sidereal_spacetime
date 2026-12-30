@@ -192,7 +192,7 @@ export interface ReconnectLifecycleOptions<
   onTransportLost?: (connection: C, willReconnect: boolean) => void;
   /** Called synchronously inside `onAutomaticReconnect` before SDK subscription replay when proof is required. */
   onPrepareProofReconnect?: (connection: C) => void;
-  /** With proof: once the server answers again, hand over to a new connection
+  /** Once the server answers again, hand over to a new connection
    * ("offline" with the accepted token) instead of filling this one again. This
    * one would lose all its rows until the proof is through; as it is, they stay
    * until the new connection has its own. */
@@ -423,11 +423,11 @@ export function buildReconnectingConnection<
         return;
       }
       if (auth && token) activeToken = token;
-      if (requireProof && replaceOnReconnect) {
+      if (replaceOnReconnect) {
         onStatus("offline", RECONNECTING_MESSAGE, {
           token: activeToken ?? token,
         });
-        // Before the SDK replays: an unproven replay empties the rows.
+        // Recheck proof, the player line and gameplay admission before replay.
         connection.disconnect();
       } else if (requireProof) {
         // Unregister prior subscriptions synchronously while SDK #preparingReplay

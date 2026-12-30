@@ -16,6 +16,7 @@ import {
   findStackedCargoAbove,
 } from "@sidereal/sim/cargo-containers";
 import { ROUTE_SAFETY } from "@sidereal/content/shop-economy";
+import { canStartTalk, npcPlaces } from "@sidereal/sim/npc-places";
 import { routeOf } from "@sidereal/sim/station-economy";
 import { routeDanger } from "@sidereal/sim/route-danger";
 import { CREDITS } from "@sidereal/content/currencies";
@@ -37,7 +38,11 @@ import {
 import { SHOP_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { activeCharacterFor } from "./active-character";
 import { knowsStation } from "./rules/work-visibility";
+import { knownStars } from "./star-chart";
 import { crateInStationBeam } from "./cargo-in-beam";
+import { clearCarriedLoad } from "./crew-carry";
+import { stationPlaceOf, upOnGantryM } from "./station-visit";
+import { isStunned } from "./combat";
 import { connectedActor } from "./cargo-containers";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { cratesOnGrid } from "./grid-storage";
@@ -107,20 +112,21 @@ const haulsOf = ({ db }: Db, characterId: string) => [
 ];
 const underWay = ({ db }: Db) => [...db.stationHaul.by_state.filter("taken")];
 
-/** Its crate, with all of the goods still in it. */
-function crateAboard({ db }: Db, haul: Haul) {
+/** The active haul seals its container. Accept only the contracted goods and exact quantity. */
+function intactCrate({ db }: Db, haul: Haul) {
   const crate =
     haul.containerId && db.shipCargoContainer.id.find(haul.containerId);
   if (!crate) return undefined;
   const items = [...db.inventoryItem.by_container.filter(crate.id)];
-  return items.reduce((sum, { quantity }) => sum + (quantity ?? 1), 0) >=
-    haul.quantity
+  return items.every((item) => item.definitionId === haul.definitionId) &&
+    items.reduce((sum, { quantity }) => sum + (quantity ?? 1), 0) ===
+      haul.quantity
     ? { crate, items }
     : undefined;
 }
 /** It stands on the cargo grid of one of these ships. */
 const standsReady = (ctx: Db, haul: Haul, ships: readonly string[]) => {
-  const found = crateAboard(ctx, haul);
+  const found = intactCrate(ctx, haul);
   return found &&
     ships.includes(found.crate.shipId) &&
     !crateInStationBeam(ctx.db, found.crate.id) &&
@@ -130,6 +136,64 @@ const standsReady = (ctx: Db, haul: Haul, ships: readonly string[]) => {
     ? found
     : undefined;
 };
+
+/** A station crossing detaches the storage from the ship. Only the private carry
+ * row locates it until the carrier puts it down or hands it over. */
+function carriedHere(ctx: Db, haul: Haul) {
+  const { db } = ctx,
+    arms = db.crewCarry?.characterId.find(haul.characterId);
+  if (
+    arms?.kind !== "crate" ||
+    arms.subjectId !== haul.containerId ||
+    arms.shipId !== haul.toStation
+  )
+    return;
+  const place = stationPlaceOf(ctx, haul.characterId),
+    last = db.crewCarryStep.characterId.find(haul.characterId);
+  if (
+    !place ||
+    place.stationId !== haul.toStation ||
+    place.hangarId ||
+    last?.shipId !== place.stationId ||
+    last.deckId !== place.deckId ||
+    db.stationCargoRelease.containerId.find(haul.containerId) ||
+    db.stationCrate.containerId.find(haul.containerId) ||
+    db.stationBeamJob.containerId.find(haul.containerId) ||
+    db.shipHoldCrane.containerId.find(haul.containerId)
+  )
+    return;
+  const found = intactCrate(ctx, haul);
+  if (!found || found.crate.shipId || found.crate.deckId) return;
+  const scope = db.inventoryContainerScope.containerId.find(haul.containerId);
+  if (
+    scope?.lifecycle !== "stored" ||
+    scope.instanceId ||
+    scope.rootContainerId !== haul.containerId ||
+    db.inventoryContainer.id.find(haul.containerId)?.shipId !== "" ||
+    !found.items.every(({ id }) => {
+      const link = db.inventoryItemMembership.itemId.find(id);
+      return (
+        link?.containerId === haul.containerId &&
+        link.rootContainerId === haul.containerId
+      );
+    })
+  )
+    return;
+  return found;
+}
+
+/** Check the keeper as well as the shop. A distant end of a long desk isn't enough. */
+function besideClerk(ctx: Db, haul: Haul) {
+  const place = stationPlaceOf(ctx, haul.characterId);
+  if (!place || place.stationId !== haul.toStation || upOnGantryM(place))
+    return false;
+  const npc = npcPlaces(place.station).get(clerkOf(ctx, haul.toStation));
+  return (
+    !!npc &&
+    Math.hypot(place.x - npc.x, place.y - npc.y) <= 3.5 &&
+    canStartTalk(npc, place)
+  );
+}
 
 function goodsMove(
   ctx: Context,
@@ -245,7 +309,7 @@ export function stepStationHauls(ctx: Context, previous: bigint | undefined) {
   for (const haul of underWay(ctx))
     if (haul.endsMicros <= now) endHaul(ctx, haul, "time");
     else if (
-      !crateAboard(ctx, haul) ||
+      !intactCrate(ctx, haul) ||
       !ctx.db.character.id.find(haul.characterId)
     )
       endHaul(ctx, haul, "lost");
@@ -260,15 +324,16 @@ export function stepStationHauls(ctx: Context, previous: bigint | undefined) {
 
 // ------------------------------------------------------------------ the crate
 
-/** Out of the ship and out of the world, with what is in it. */
+/** Remove the crate and its contents from the cargo grid or the hauler’s hands. */
 function takeCrateOut(
   ctx: Context,
   actor: Actor,
-  { crate, items }: NonNullable<ReturnType<typeof crateAboard>>,
+  { crate, items }: NonNullable<ReturnType<typeof intactCrate>>,
   causationId: string,
 ) {
   const { db } = ctx;
   if (
+    crate.shipId &&
     findStackedCargoAbove(crate.id, [
       ...db.shipCargoContainer.by_ship.filter(crate.shipId),
     ]).length
@@ -288,7 +353,8 @@ function takeCrateOut(
   db.inventoryContainerScope.containerId.delete(crate.id);
   db.inventoryContainer.id.delete(crate.id);
   db.shipCargoContainer.id.delete(crate.id);
-  markShipFlightDirty(ctx, crate.shipId);
+  if (crate.shipId) markShipFlightDirty(ctx, crate.shipId);
+  else clearCarriedLoad(ctx, actor.id);
 }
 /** Without its seal it is a crate like any other. */
 function openSeal({ db }: Context, containerId: string) {
@@ -341,10 +407,20 @@ interface Request {
   operationId: string;
 }
 /** The customer at the freight counter of this station. */
-function atCounter(ctx: Context, actor: Actor, stationId: string) {
-  const { place, shop } = servedAt(ctx, actor, FREIGHT_SHOP_ID);
+function atCounter(ctx: Context, actor: Actor, stationId: string, hand?: Haul) {
+  // A clerk can accept a hand delivery beside the desk as well as across it.
+  const near = hand && besideClerk(ctx, hand);
+  const { place, shop } = servedAt(
+    ctx,
+    actor,
+    FREIGHT_SHOP_ID,
+    undefined,
+    () => !!near,
+  );
   if (place.stationId !== stationId) fail("Go to the right station first");
   requireOpen(ctx, place, shop);
+  if (hand && !near)
+    fail("Stand beside the freight clerk to hand over the crate");
 }
 export function takeStationHaul(
   ctx: Context,
@@ -443,13 +519,21 @@ export function takeStationHaul(
     resultingRevision: money.revision,
   });
 }
-export function deliverStationHaul(
+export function deliverStationHaul(ctx: Context, request: Request) {
+  settleHaul(ctx, request, "grid");
+}
+export function handOverStationHaul(ctx: Context, request: Request) {
+  settleHaul(ctx, request, "hand");
+}
+function settleHaul(
   ctx: Context,
   { haulId, operationId: request }: Request,
+  method: "grid" | "hand",
 ) {
   const actor = connectedActor(ctx),
     operationId = `haul-deliver:${request}`,
-    receipt = checkStationReceipt(ctx, actor.id, operationId, haulId);
+    intent = method === "hand" ? `hand:${haulId}` : haulId,
+    receipt = checkStationReceipt(ctx, actor.id, operationId, intent);
   if (receipt.replay) return;
   const haul = ctx.db.stationHaul.id.find(haulId);
   if (
@@ -459,14 +543,19 @@ export function deliverStationHaul(
   )
     return fail("You have no such crate");
   if (haul.endsMicros <= nowOf(ctx)) fail("It is too late for this crate");
-  atCounter(ctx, actor, haul.toStation);
-  const found = standsReady(
-    ctx,
-    haul,
-    ownShipsHere(ctx, actor, haul.toStation),
-  );
+  atCounter(ctx, actor, haul.toStation, method === "hand" ? haul : undefined);
+  if (method === "hand" && isStunned(ctx, actor.id, nowOf(ctx)))
+    fail("Wait until the stun wears off");
+  const found =
+    method === "hand"
+      ? carriedHere(ctx, haul)
+      : standsReady(ctx, haul, ownShipsHere(ctx, actor, haul.toStation));
   if (!found)
-    return fail("The crate is not on the cargo grid of your docked ship");
+    return fail(
+      method === "hand"
+        ? "Carry this sealed crate to the clerk"
+        : "The crate is not on the cargo grid of your docked ship",
+    );
   takeCrateOut(ctx, actor, found, receipt.id);
   ctx.db.stationHaul.id.delete(haul.id);
   // There is always room for it, also when others have filled the shelf since.
@@ -492,7 +581,7 @@ export function deliverStationHaul(
     stationId: haul.toStation,
     operationId,
     kind: "haul-deliver",
-    request: haulId,
+    request: intent,
     targetId: haulId,
     creditsDelta: haul.deposit + haul.credits,
     resultingRevision: paid.revision,
@@ -572,7 +661,8 @@ export function haulPeople(
       (h) =>
         h.toStation === stationId &&
         knowsRoute(ctx, actor.owner, h) &&
-        standsReady(ctx, h, ships),
+        h.endsMicros > nowOf(ctx) &&
+        (carriedHere(ctx, h) || standsReady(ctx, h, ships)),
     );
   if (done)
     return [
@@ -613,6 +703,14 @@ export function visibleStationHauls(ctx: ReadContext) {
   const { stationId } = seen.place,
     ships = ownShipsHere(ctx, actor, stationId);
   const checked = new Map<string, string>();
+  // Station names identify plans, not hosts. Never reveal an uncharted system through a job.
+  let chart: ReturnType<typeof knownStars> | undefined;
+  function destination(station: string) {
+    const system = ctx.db.stationPlanHost.stationId.find(station)?.systemId;
+    return system && (chart ??= knownStars(ctx)).systems.has(system)
+      ? system
+      : "";
+  }
   function refusal(size: ReturnType<typeof crateOf>["sizeClass"]) {
     if (!ships.length) return "Dock your ship here first";
     const prior = checked.get(size);
@@ -630,25 +728,40 @@ export function visibleStationHauls(ctx: ReadContext) {
     ),
   ]
     .filter((h) => knowsRoute(ctx, actor.owner, h))
-    .map((haul) => ({
-      id: haul.id,
-      fromName: placeName(ctx, haul.fromStation),
-      toName: placeName(ctx, haul.toStation),
-      definitionId: haul.definitionId,
-      quantity: haul.quantity,
-      credits: haul.credits,
-      deposit: haul.deposit,
-      sizeClass: crateOf(haul).sizeClass,
-      refusal: haul.state === "open" ? refusal(crateOf(haul).sizeClass) : "",
-      state:
-        haul.state === "open"
-          ? "open"
-          : haul.toStation === stationId
-            ? "here"
-            : "away",
-      aboard: haul.state === "taken" && !!standsReady(ctx, haul, ships),
-      endsMicros: haul.endsMicros,
-    }));
+    .map((haul) => {
+      const held =
+        haul.state === "taken" &&
+        haul.toStation === stationId &&
+        !!carriedHere(ctx, haul);
+      return {
+        id: haul.id,
+        fromName: placeName(ctx, haul.fromStation),
+        toName: placeName(ctx, haul.toStation),
+        toSystemId: destination(haul.toStation),
+        definitionId: haul.definitionId,
+        quantity: haul.quantity,
+        credits: haul.credits,
+        deposit: haul.deposit,
+        sizeClass: crateOf(haul).sizeClass,
+        refusal:
+          haul.state === "open"
+            ? refusal(crateOf(haul).sizeClass)
+            : held && !besideClerk(ctx, haul)
+              ? "Move closer to the clerk"
+              : "",
+        state:
+          haul.state === "open"
+            ? "open"
+            : haul.toStation === stationId
+              ? held
+                ? "carried"
+                : "here"
+              : "away",
+        aboard:
+          !held && haul.state === "taken" && !!standsReady(ctx, haul, ships),
+        endsMicros: haul.endsMicros,
+      };
+    });
 }
 /** The crates of a player as rows of the quest log. */
 export function haulQuests(ctx: Pick<ReadContext, "db" | "sender">) {
@@ -693,12 +806,15 @@ export function haulQuests(ctx: Pick<ReadContext, "db" | "sender">) {
       shop = stationShop(FREIGHT_SHOP_ID, planOf(ctx, haul.toStation)),
       there =
         taken &&
-        !!standsReady(ctx, haul, ownShipsHere(ctx, own, haul.toStation));
+        !!(
+          carriedHere(ctx, haul) ||
+          standsReady(ctx, haul, ownShipsHere(ctx, own, haul.toStation))
+        );
     return {
       questId: HAUL_QUEST + haul.id,
       name: haulName(ctx, haul),
       summary: taken
-        ? `The crate stands sealed on the cargo grid of your ship. Hand it over on ${to}${shop ? `, at the ${shop.name}` : ""}, and your deposit of ${haul.deposit.toLocaleString("en-US")} cr comes back with the pay. Give up on the way and the seal opens: the goods are yours, and the deposit is gone. Docked at ${placeName(ctx, haul.fromStation)} you can still give it back.`
+        ? `Deliver the sealed crate at ${shop?.name ?? "the freight counter"} on ${to}. Carry it to the clerk or leave it on your docked ship’s cargo grid. You earn ${haul.credits} cr and get your ${haul.deposit} cr deposit back. Giving up forfeits the deposit unless you return the crate on your cargo grid at ${placeName(ctx, haul.fromStation)}.`
         : `The crate did not get to ${to}${haul.state === "time" ? " in time. The seal is open and the goods are yours" : ""}. Your deposit of ${haul.deposit.toLocaleString("en-US")} cr has paid for the goods. The freight counter has other crates.`,
       // Whoever it is handed to, once it is there.
       giver: clerkOf(ctx, there ? haul.toStation : haul.fromStation),
@@ -713,7 +829,7 @@ export function haulQuests(ctx: Pick<ReadContext, "db" | "sender">) {
       state: !taken ? "failed" : there ? "ready" : "active",
       steps: [
         {
-          text: `Bring the sealed crate to ${to} and dock there`,
+          text: `Bring the sealed crate to ${to} by hand or on your cargo grid`,
           done: there,
           have: 0,
           of: 0,

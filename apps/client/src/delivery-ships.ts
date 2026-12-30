@@ -1,7 +1,7 @@
 /**
  * The ships that bring goods to a station (#999): one row a visit, and everything that moves is
  * worked out from the time by `@sidereal/sim/station-delivery-ship`. They fly among the ships of
- * other players, but they are scenery: nobody can target or board them. The shuttles of the visitors
+ * other players, and can be inspected, but never attacked or boarded. The shuttles of the visitors
  * (`visitor-shuttles.ts`) fly the same way, without any row.
  */
 import type { DbConnection } from "@sidereal/net";
@@ -119,8 +119,25 @@ function sceneryShips(db: Db): SceneryShip[] {
     ),
   ];
 }
-const isScenery = (id: string) =>
+export const isStationTraffic = (id: string) =>
   id.startsWith(DELIVERY_SHIP_ID) || id.startsWith(SHUTTLE_ID);
+
+/** Use the same visit and flight window for the drawn hull and the inspector.
+ * A delivery row can outlive the ship by many minutes while its crates remain. */
+export function stationTrafficMotion(
+  db: Db,
+  id: string,
+  atMs = performance.now(),
+) {
+  const ship = sceneryShips(db).find((one) => one.id === id),
+    at = ship && planAt(db, ship.stationId),
+    pose = at && ship.poseAt(at.plan, atMs);
+  if (!at || !pose) return;
+  return {
+    systemId: at.host.systemId,
+    ...motionInWorld(at.host, { ...pose, vx: 0, vy: 0, omega: 0 }),
+  };
+}
 
 /** The accepted ships of the world with these among them. */
 export function createDeliveryShips(
@@ -163,10 +180,7 @@ export function createDeliveryShips(
           ];
     const shipMotion = [
       ...from.shipMotion,
-      ...now.map(({ id }) => ({
-        shipId: id,
-        scenery: true,
-      })),
+      ...now.map(({ id }) => ({ shipId: id })),
     ];
     made = {
       from,
@@ -187,14 +201,9 @@ export function createDeliveryShips(
         };
       },
       sampleShip(id, atMs = performance.now(), delayMs) {
-        if (!isScenery(id)) return store.sampleShip(id, atMs, delayMs);
-        const db = connection()?.db,
-          ship = rows().find((one) => one.id === id),
-          at = ship && planAt(db!, ship.stationId),
-          pose = at && ship.poseAt(at.plan, atMs);
-        return at && pose
-          ? motionInWorld(at.host, { ...pose, vx: 0, vy: 0, omega: 0 })
-          : undefined;
+        if (!isStationTraffic(id)) return store.sampleShip(id, atMs, delayMs);
+        const db = connection()?.db;
+        return db && stationTrafficMotion(db, id, atMs);
       },
     } satisfies RemoteShipStore as RemoteShipStore,
     /** Asked for every picture: the engines of these ships beside those of the others. */

@@ -31,6 +31,8 @@ interface Motion {
   brake?: boolean;
   updatedMicros: bigint;
   walkFloorId?: string;
+  walkDueMicros?: bigint;
+  walkOwedMicros?: bigint;
 }
 interface Index<K, R> {
   find(key: K): R | null | undefined;
@@ -58,6 +60,11 @@ export interface InputControlContext {
     };
     activeCharacterSession?: ActiveCharacterReadDb<Actor>["activeCharacterSession"];
     input: { characterId: Pick<Index<string, Motion>, "find" | "update"> };
+    gameplayClient?: {
+      owner: {
+        find(owner: Identity): { connectionId: string } | null | undefined;
+      };
+    };
     connectionPresence: {
       connectionId: {
         find(id: string): { owner: Identity } | null | undefined;
@@ -78,6 +85,8 @@ export interface InputControlContext {
 }
 const same = (a: Identity, b: Identity) => a.isEqual(b);
 function live(ctx: InputControlContext, owner: Identity, connectionId: string) {
+  const client = ctx.db.gameplayClient?.owner.find(owner);
+  if (client && client.connectionId !== connectionId) return false;
   const presence = ctx.db.connectionPresence.connectionId.find(connectionId);
   const session = ctx.db.authSession.connectionId.find(connectionId);
   return !!(
@@ -108,6 +117,8 @@ function clearMotion(
     motion
       ? {
           sequence: sequence ?? motion.sequence,
+          walkDueMicros: 0n,
+          walkOwedMicros: 0n,
           updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
         }
       : undefined,

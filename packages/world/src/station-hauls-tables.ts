@@ -47,12 +47,14 @@ export const visibleStationHaulProjection = t.row("VisibleStationHaul", {
   id: t.string().primaryKey(),
   fromName: t.string(),
   toName: t.string(),
+  /** Only a system on this character's star chart. Empty if unknown. */
+  toSystemId: t.string(),
   definitionId: t.string(),
   quantity: t.u32(),
   credits: t.u64(),
   deposit: t.u64(),
   sizeClass: t.string(),
-  /** open | away (theirs, to somewhere else) | here (theirs, to this station) */
+  /** open | away (theirs, to somewhere else) | here (to this station) | carried (in their arms here) */
   state: t.string(),
   /** Theirs: it stands on the cargo grid of a ship of theirs that is docked here. */
   aboard: t.bool(),

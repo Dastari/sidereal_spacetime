@@ -204,7 +204,7 @@ test("without points nothing more can be learned, and taking back asks first", (
   expect(actions.learnTalent).not.toHaveBeenCalled();
   click("skills-reset");
   expect(actions.resetTalents).not.toHaveBeenCalled();
-  expect(read()).toContain("Take back your points?");
+  expect(read()).toContain("TAKE BACK YOUR POINTS?");
   kit.click("Take back 1 point");
   expect(actions.resetTalents).toHaveBeenCalledOnce();
   view.state = fresh;

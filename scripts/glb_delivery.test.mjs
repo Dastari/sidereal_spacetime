@@ -754,6 +754,7 @@ test("sounds, music and icon sheets are not sent again after a release that left
     files = {
       "audio/ship/r001/idle.opus": "engine",
       [`music/${sha(song)}.opus`]: song,
+      [`music/${sha("instruments")}.bank`]: "instruments",
       [`assets/crew/inventory-icons-r001/${sha(sheet).slice(0, 16)}.pack`]:
         sheet,
     };
@@ -788,12 +789,12 @@ test("sounds, music and icon sheets are not sent again after a release that left
     }
     assert.deepEqual(
       answers.map(({ status }) => status),
-      [200, 200, 200, 304, 304, 304],
+      [200, 200, 200, 200, 304, 304, 304, 304],
     );
     // Named after their own bytes, so a browser need not even ask.
     assert.deepEqual(
-      answers.slice(0, 3).map(({ cache }) => cache),
-      [REVALIDATE, IMMUTABLE, IMMUTABLE],
+      answers.slice(0, 4).map(({ cache }) => cache),
+      [REVALIDATE, IMMUTABLE, IMMUTABLE, IMMUTABLE],
     );
   } finally {
     await rm(home, { recursive: true });

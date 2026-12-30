@@ -13,7 +13,6 @@ import {
   shieldStrength,
 } from "@sidereal/sim/shield-endurance";
 import { shipOuterAreaM2 } from "@sidereal/sim/ship-outer-area";
-import { mountTraceRange } from "@sidereal/sim/ship-defense";
 import { powerDevices, type PowerDevice } from "@sidereal/sim/ship-power";
 import { degradeShipComponent, shipCooling } from "@sidereal/sim/ship-systems";
 
@@ -117,10 +116,3 @@ export function shieldShare(
     perS: rechargePerM2S * SHIELD_FIELD_M2,
   };
 }
-/** The part with the reach that its shots really have. */
-export const withRealReach = (
-  def: ShipComponentDefinition,
-): ShipComponentDefinition =>
-  def.weapon
-    ? { ...def, weapon: { ...def.weapon, rangeM: mountTraceRange(def.weapon) } }
-    : def;

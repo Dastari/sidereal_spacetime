@@ -5,6 +5,7 @@ import { changedFields, changedReadings } from "./flight-diagnostics-hud";
 import type { GameUIState } from "./index";
 import { placeActionTip } from "./kit/overlays/action-tip";
 import { createAnchorHold, createPointHold } from "./label-hold";
+import { drawWorkMark, workMarkRevision } from "./talk/work-mark";
 import type { Rect } from "./layout";
 import { CanvasUI, type CanvasSurface } from "./toolkit";
 import { inkContext as context } from "./kit/test-context";
@@ -788,4 +789,188 @@ test("an opaque live inset repaints over its panel inside a scroll clip, but nev
   ui.repaint("camera", 0);
   frame();
   expect(panel).toHaveBeenCalledTimes(3);
+});
+
+test("work marks follow high-refresh camera motion smoothly on the marks layer without full HUD repaints", () => {
+  let cameraMoved = false;
+  const sent: { on: string; part?: Rect }[] = [];
+  const layerOf = (on: string) => {
+    const ctx = context();
+    return {
+      layer: { isEnabled: true, dispose() {} },
+      texture: {
+        hasAlpha: true,
+        getContext: () => ctx,
+        scaleTo() {},
+        send: (part?: Rect) => void sent.push({ on, part }),
+        dispose() {},
+      },
+    };
+  };
+  const marks = layerOf("marks");
+  const surface = (() => ({
+    ...layerOf("panels"),
+    marks,
+    cameraMoved: () => cameraMoved,
+    stop() {},
+  })) as unknown as CanvasSurface;
+  const ui = new CanvasUI(
+    {
+      style: {},
+      clientWidth: 1280,
+      clientHeight: 720,
+      addEventListener() {},
+      removeEventListener() {},
+      setAttribute() {},
+    } as unknown as HTMLCanvasElement,
+    surface,
+  );
+  const hold = createPointHold();
+  const panelDraw = vi.fn();
+  let raw = { x: 400, y: 260 };
+  let held = raw;
+  const drawn: { x: number; y: number }[] = [];
+
+  ui.frameRevision = () => {
+    held = hold.hold("npc-a", raw.x, raw.y, {
+      moving: ui.cameraMoved,
+      step: 0,
+      restStep: ui.devicePixel,
+    });
+    return "";
+  };
+  ui.draw = () => {
+    panelDraw();
+    ui.ctx.fillRect(0, 0, 1280, 40);
+    ui.ctx.fillRect(980, 80, 260, 220);
+  };
+  ui.marks = {
+    revision: () =>
+      workMarkRevision(
+        [{ id: "npc-a", ready: false, x: held.x, y: held.y }],
+        ui.devicePixel,
+      ),
+    draw: () => {
+      drawn.push({ x: held.x, y: held.y });
+      drawWorkMark(
+        ui,
+        { id: "npc-a", ready: false, x: held.x, y: held.y },
+        { bounds: { x: 0, y: 40, w: 1280, h: 680 } },
+      );
+    },
+  };
+
+  const step = (ms = 1000 / 175) => {
+    now += ms;
+    sent.length = 0;
+    ui.paint();
+    return [...sent];
+  };
+
+  // Initial settle at rest.
+  step(16);
+  panelDraw.mockClear();
+  drawn.length = 0;
+
+  // 1. Static idle breathing (< 3 px) while camera is still produces zero repaints or uploads.
+  cameraMoved = false;
+  for (let i = 0; i < 40; i++) {
+    raw = {
+      x: 400 + Math.sin(i * 0.2) * 0.8,
+      y: 260 + Math.cos(i * 0.2) * 1.1,
+    };
+    expect(step()).toEqual([]);
+  }
+  expect(panelDraw).not.toHaveBeenCalled();
+  expect(drawn).toHaveLength(0);
+
+  // 2. Slow 175 Hz camera motion (0.25 px/frame from rest): releases on frame 1 with zero
+  //    stick-then-snap and zero panel repaints, even when crossing over a panel area.
+  cameraMoved = true;
+  raw = { x: 400, y: 260 };
+  for (let i = 1; i <= 20; i++) {
+    raw = { x: 400 + i * 0.25, y: 260 + i * 0.15 };
+    const uploads = step();
+    expect(uploads.length).toBeGreaterThan(0);
+    expect(uploads.every((u) => u.on === "marks")).toBe(true);
+    expect(drawn.at(-1)).toEqual(raw);
+  }
+  expect(panelDraw).not.toHaveBeenCalled();
+
+  // 3. Camera stops while NPC continues idle breathing: re-locks cleanly after restMs to
+  //    crisp device-pixel alignment and stops uploading.
+  cameraMoved = false;
+  const stoppedAt = { ...raw };
+  for (let i = 0; i < 45; i++) {
+    raw = {
+      x: stoppedAt.x + Math.sin(i * 0.25) * 0.7,
+      y: stoppedAt.y + Math.cos(i * 0.25) * 0.9,
+    };
+    step();
+  }
+  drawn.length = 0;
+  for (let i = 0; i < 40; i++) {
+    raw = {
+      x: stoppedAt.x + Math.sin(i * 0.25) * 0.7,
+      y: stoppedAt.y + Math.cos(i * 0.25) * 0.9,
+    };
+    expect(step()).toEqual([]);
+  }
+  expect(drawn).toHaveLength(0);
+  expect(panelDraw).not.toHaveBeenCalled();
+  // Locked coordinate sits cleanly on a device pixel boundary (dpr=2 -> 0.5 UI px grid).
+  expect(
+    Math.abs(held.x / ui.devicePixel - Math.round(held.x / ui.devicePixel)),
+  ).toBeLessThan(1e-9);
+  expect(
+    Math.abs(held.y / ui.devicePixel - Math.round(held.y / ui.devicePixel)),
+  ).toBeLessThan(1e-9);
+});
+
+test("workMarkRevision tracks sub-pixel motion without 2px stair-stepping and drawWorkMark translates rigidly", () => {
+  const { ui } = kit(800, 600);
+  const a = workMarkRevision(
+    [{ id: "n1", ready: false, x: 100.0, y: 200.0 }],
+    1,
+  );
+  const b = workMarkRevision(
+    [{ id: "n1", ready: false, x: 100.5, y: 200.0 }],
+    1,
+  );
+  const c = workMarkRevision(
+    [{ id: "n1", ready: false, x: 101.0, y: 200.0 }],
+    1,
+  );
+  expect(a).not.toBe(b);
+  expect(b).not.toBe(c);
+
+  const translated: [number, number][] = [];
+  const origTranslate = ui.ctx.translate.bind(ui.ctx);
+  vi.spyOn(ui.ctx, "translate").mockImplementation((x, y) => {
+    translated.push([x, y]);
+    return origTranslate(x, y);
+  });
+  const rect = drawWorkMark(
+    ui,
+    { id: "n1", ready: true, x: 123.35, y: 245.65 },
+    { bounds: { x: 0, y: 0, w: 800, h: 600 } },
+  );
+  expect(rect).toEqual({
+    x: 123.35 - 13,
+    y: 245.65 - 32,
+    w: 26,
+    h: 26,
+  });
+  expect(translated[0]).toEqual([123.35, 245.65]);
+  // Avoid rects still hide overlapping marks.
+  expect(
+    drawWorkMark(
+      ui,
+      { id: "n1", ready: true, x: 123.35, y: 245.65 },
+      {
+        bounds: { x: 0, y: 0, w: 800, h: 600 },
+        avoid: [{ x: 110, y: 210, w: 40, h: 40 }],
+      },
+    ),
+  ).toBeUndefined();
 });

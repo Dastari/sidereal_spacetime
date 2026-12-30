@@ -3,7 +3,8 @@ import type { CanvasUI } from "../toolkit";
 import { rect } from "./play";
 import { drawButton } from "../kit/display/button";
 import { drawText } from "../kit/display/text";
-import { pageLinks } from "./services";
+import { createStack } from "../kit/display/layout";
+import { drawTabs } from "../kit/overlays/tabs";
 import { local, scrollState, scrollView } from "../kit/overlays/parts";
 
 export function freightPage(
@@ -18,20 +19,23 @@ export function freightPage(
   pending: boolean,
 ) {
   const h = ui.wrap(status, r.w, 15, "body").length * 21;
-  const head = pageLinks(
-    ui,
-    "freight-mode",
-    r,
-    ["haul", "waiting"],
-    mode,
+  const layout = createStack(r, 10);
+  drawTabs(ui, "freight-mode", layout.next(48), {
+    even: true,
+    items: [
+      { id: "haul", label: "Haul" },
+      { id: "waiting", label: "Waiting" },
+    ],
+    value: mode,
     change,
-  );
+  });
+  const head = layout.rest();
   let y = head.y;
-  if (next && mode === "waiting") {
+  if (next) {
     drawButton(
       ui,
       "freight-next-ship",
-      "Load into " + (ship || "your ship"),
+      (mode === "haul" ? "Fare for " : "Load into ") + (ship || "your ship"),
       rect(r.x, y, r.w, 48),
       next,
       {

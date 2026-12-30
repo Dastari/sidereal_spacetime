@@ -1,3 +1,7 @@
+import {
+  roomActions as sharedActions,
+  roomCrew as sharedCrewRows,
+} from "./crew-passes";
 import { expect, test } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { cameraEyes } from "@sidereal/sim/station-cameras";
@@ -403,13 +407,44 @@ test("beams, remains and cameras are told only from rooms in sight (#1786)", () 
   const lists = ["visibleTractorBeamLinks", "visibleSalvageContainers"];
   both(far.room);
   expect(lists.map((name) => told(name).length)).toEqual([0, 0]);
-  const tracking = (characterId: string) =>
-    expect(told("visibleWatchingCameras")).toMatchObject([
+  const tracking = (characterId: string) => {
+    const raw = view(),
+      visits = raw.db.stationVisit;
+    let scans = 0;
+    const ctx = {
+      ...raw,
+      db: Object.create(raw.db, {
+        stationVisit: {
+          value: Object.create(visits, {
+            by_station: {
+              value: {
+                filter(id: string) {
+                  scans++;
+                  return visits.by_station.filter(id);
+                },
+              },
+            },
+          }),
+        },
+      }),
+    };
+    expect(JSON.parse(show("visibleWatchingCameras", ctx))).toMatchObject([
       { cameraId: near.id, characterId },
     ]);
+    expect(scans).toBe(0);
+  };
   tracking("");
   both("general");
   expect(lists.map((name) => told(name).length)).toEqual([1, 1]);
+  tracking(other);
+  const hangar = (hangarId: string) =>
+    harness.withReducerTx(operatorAuth, ({ db }) => {
+      const visits = db.stationVisit.characterId;
+      visits.update({ ...visits.find(other)!, hangarId });
+    });
+  hangar("private-ship");
+  tracking("");
+  hangar("");
   tracking(other);
   both(far.room);
   tracking("");
@@ -934,6 +969,32 @@ test("whoever keeps coming and going makes only the passes of a few void (#1858)
     for (let step = 0; step < 4; step++) stepCrewLooks(ctx);
   };
   harness.withReducerTx(operatorAuth, steps);
+  // No one has fired. The shared action view should only probe the sparse
+  // action tables, even though the whole room now has finished looks.
+  const reads = { crewLook: 0, stationVisit: 0 };
+  const counted = (name: keyof typeof reads) => {
+    const table = harness.db[name];
+    return Object.create(table, {
+      characterId: {
+        value: {
+          find(id: string) {
+            reads[name]++;
+            return table.characterId.find(id);
+          },
+        },
+      },
+    });
+  };
+  const quiet = Object.create(harness.db, {
+    crewLook: { value: counted("crewLook") },
+    stationVisit: { value: counted("stationVisit") },
+  });
+  // Pass validation itself must still consult the group members' visits.
+  expect(sharedCrewRows({ db: quiet }, { pass })).toHaveLength(stay.length);
+  const membershipReads = reads.stationVisit;
+  reads.stationVisit = 0;
+  expect(sharedActions({ db: quiet }, { pass })).toEqual([]);
+  expect(reads).toEqual({ crewLook: 0, stationVisit: membershipReads });
   const looks = () =>
       shared(roomLooks).find((row) => row.characterId === other.id) as {
         aimActive: boolean;
@@ -943,7 +1004,7 @@ test("whoever keeps coming and going makes only the passes of a few void (#1858)
   harness.withReducerTx(operatorAuth, (ctx) => {
     const base = { characterId: other.id, updatedMicros: 0n, updatedStep: 0 };
     ctx.db.combatAim.insert({
-      ...{ ...base, active: true, angle: 1 },
+      ...{ ...base, active: true, angle: 1, weaponDrawn: true },
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
     showSoon(other.id);
@@ -951,6 +1012,17 @@ test("whoever keeps coming and going makes only the passes of a few void (#1858)
   expect(looks()).toEqual(look);
   harness.withReducerTx(operatorAuth, stepCrewLooks);
   expect(looks().aimActive).toBe(true);
+  harness.withReducerTx(operatorAuth, (ctx) => {
+    const aim = ctx.db.combatAim.characterId.find(other.id)!;
+    ctx.db.combatAim.characterId.update({ ...aim, active: false });
+    showSoon(other.id);
+    stepCrewLooks(ctx);
+  });
+  expect(looks()).toMatchObject({
+    aimActive: false,
+    aimAngle: 0,
+    weaponDrawn: true,
+  });
   harness.withReducerTx(operatorAuth, (ctx) => {
     ctx.db.combatAim.characterId.delete(other.id);
     for (const item of [...ctx.db.inventoryItem.by_character.filter(other.id)])

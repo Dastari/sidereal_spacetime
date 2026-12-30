@@ -960,6 +960,7 @@ it.each([
   f.paint();
   expect(drawn.join(" ")).toContain(hint);
   if (id === "repair-drone") expect(drawn.join(" ")).not.toContain("+0 more");
+  else expect(drawn.join(" ")).toContain("Range 400 m");
 });
 
 it("shows delivery-specific gun advice without blocking a stock purchase", () => {

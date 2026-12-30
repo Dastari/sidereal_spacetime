@@ -1741,7 +1741,11 @@ export async function createVoxelCrewVisual(
   let sitsDown = false,
     openSeat = false,
     fell: VoxelCrewAction | undefined;
-  const update = (input: VoxelCrewMotion, owningToken?: symbol) => {
+  const update = (
+    input: VoxelCrewMotion,
+    owningToken?: symbol,
+    fired = false,
+  ) => {
     if (operatorPose && operatorPose.token !== owningToken) return;
     if (options.mannequin || disposed) return;
     let motion = override ? { ...input, ...override } : input;
@@ -1907,9 +1911,10 @@ export async function createVoxelCrewVisual(
     }
     // one-shot triggers
     if (
-      motion.shotSequence !== undefined &&
-      lastShot !== undefined &&
-      motion.shotSequence !== lastShot &&
+      (fired ||
+        (motion.shotSequence !== undefined &&
+          lastShot !== undefined &&
+          motion.shotSequence !== lastShot)) &&
       (weapon !== "none" || !!armedClass) &&
       !locked
     ) {
@@ -2392,15 +2397,26 @@ export async function createVoxelCrewVisual(
       armedClass = cls;
       update(lastInput);
     },
-    /** Play a gesture once, over its own time or stretched to `lastsS` seconds. */
-    play(action: VoxelCrewAction, lastsS?: number) {
+    /** Deck combat has already identified a live shot, independently of the equipped item's counter. */
+    shoot() {
+      update(lastInput, undefined, true);
+    },
+    /** Play a gesture once. Late joiners seek into it and keep the original speed. */
+    play(action: VoxelCrewAction, leftS?: number, elapsedS = 0) {
       if (operatorPose || options.mannequin) return;
       const clip = resolveClip(action);
       const studyClip = CREW_STUDY.clips[clip];
       const ownS = isMedkitClip(clip)
         ? medkitClipSeconds(clip)
         : studyClip && studyClip.frames / studyClip.fps;
-      startOneShot(clip, lastMotion, lastsS && ownS ? ownS / lastsS : 1);
+      const duration = leftS && leftS + elapsedS;
+      startOneShot(clip, lastMotion, duration && ownS ? ownS / duration : 1);
+      if (duration && elapsedS > 0 && oneShot?.clip === clip) {
+        const { group } = oneShot;
+        group.goToFrame(
+          group.from + ((group.to - group.from) * elapsedS) / duration,
+        );
+      }
     },
     /** Struck by something that goes this way in the world. 1 is a shot of a rifle. */
     flinch(way: Vector3, strength?: number) {

@@ -1,3 +1,4 @@
+import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { EXTINGUISHER } from "@sidereal/sim/ship-fire";
 import { fireLoan } from "./fire-loan";
 import { checkBottleMove, emergencyHolders } from "./fire-holder-access";
@@ -29,7 +30,7 @@ import {
   type InferSchema,
 } from "spacetimedb/server";
 import type world from "./index";
-import { makeRoomForReceipt } from "./receipt-limits";
+import { makeRoomNowAndThen } from "./receipt-limits";
 import {
   planLegacyInventoryMetadata,
   type LegacyInventorySnapshot,
@@ -343,15 +344,6 @@ export function readCargoBase(
     atStation()?.visit.instanceId === instanceId && atStation()!.station
       ? atStation()!.station
       : ctx.db.stationInstance?.constructionInstanceId?.find(instanceId);
-  const effectivePlacedCargoRevision = (
-    containerId: string,
-    scopeRevision: bigint,
-  ): bigint => {
-    const cargoRev = ctx.db.shipCargoContainer?.id.find(containerId)?.revision;
-    return cargoRev !== undefined && cargoRev > scopeRevision
-      ? cargoRev
-      : scopeRevision;
-  };
   /** A machine too is reached from any free side. */
   const besideMachine = (id: string, elevationM: number) => {
     const actor = currentActor();
@@ -413,9 +405,16 @@ export function readCargoBase(
     const slotPolicy = policyRow
       ? cachedSlotPolicy(policyRow.policyJson, row)
       : undefined;
+    const cargo = ctx.db.shipCargoContainer?.id.find(id);
     return {
       ...row,
-      revision: effectivePlacedCargoRevision(id, m.revision),
+      dryCargo:
+        scope?.kind === "instance" &&
+        scope.placedObjectId === `cargo:${id}` &&
+        !!cargo &&
+        cargoContainerSpec(cargo.sizeClass)?.freightKind === "dry",
+      revision:
+        cargo && cargo.revision > m.revision ? cargo.revision : m.revision,
       lifecycle:
         m.lifecycle === "active" &&
         m.definitionRevision !== "cargo-container:ship-part-box" &&
@@ -1004,8 +1003,10 @@ export function writeScopedReceipt(
   >,
 ) {
   const table = ctx.db.scopedInventoryReceipt;
-  makeRoomForReceipt(table.by_actor.filter(row.actorId), (r) =>
-    table.id.delete(r.id),
+  makeRoomNowAndThen(
+    "scopedInventory:" + row.actorId,
+    () => table.by_actor.filter(row.actorId),
+    (r) => table.id.delete(r.id),
   );
   table.insert({
     ...row,

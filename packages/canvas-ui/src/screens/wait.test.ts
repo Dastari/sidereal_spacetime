@@ -61,3 +61,58 @@ test("the power page fills its graph while nothing else on the ship changes", ()
   }
   clock.mockRestore();
 });
+
+test("repair shows only the quoted work, then queue progress or no quote", () => {
+  const offer = {
+    repairs: 35,
+    possible: 33,
+    affordable: 33,
+    credits: 10281,
+    short: ["copper cathode"],
+  };
+  let repair: typeof offer | undefined = offer,
+    repairReport:
+      { status: string; text: string; endedMicros: bigint } | undefined,
+    repairProgress: string | undefined;
+  const buyRepair = vi.fn(),
+    page = createPowerSource(
+      () =>
+        ({
+          engines: [],
+          ready: true,
+          repair,
+          repairProgress,
+          repairReport,
+        }) as never,
+      () => undefined,
+      { power: vi.fn(), buyRepair },
+      { change() {} },
+    );
+  page.sheet().tiles!.find((t) => t.id === "repair")!.run!();
+  expect(page.sheet()).toMatchObject({
+    figure: { value: "10,281 cr", label: "33 of 35 repairs" },
+    text: "2 left out. Short of copper cathode.",
+  });
+  page.sheet().keys![0]!.run();
+  expect(buyRepair).toHaveBeenCalledWith(10281);
+  repair = undefined;
+  repairProgress = "Repair 1 of 33";
+  expect(page.sheet().text).toBe(repairProgress);
+  expect(page.sheet().keys).toBeUndefined();
+  repairProgress = undefined;
+  expect(page.sheet().figure).toMatchObject({
+    value: "No repair quote",
+    tone: "quiet",
+  });
+  repair = { ...offer, repairs: 2, possible: 0, affordable: 0, credits: 0 };
+  expect(page.sheet().text).toBe("2 still damaged. Short of copper cathode.");
+  repairReport = {
+    status: "Partial",
+    text: "33 of 35 repaired · 10,281 cr paid",
+    endedMicros: 1n,
+  };
+  expect(page.sheet().text).toContain(
+    "Last job · Partial. 33 of 35 repaired · 10,281 cr paid.",
+  );
+  expect(page.sheet().keys![0]!.disabled).toBe(true);
+});

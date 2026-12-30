@@ -28,6 +28,8 @@ export interface AbilityCueState {
   target?: string;
   startedMicros?: bigint;
   untilMicros?: bigint;
+  /** Server start in performance.now() milliseconds. Offline previews may omit it. */
+  startedAt?: number;
 }
 /** Every skill that others can see has its own ring at the feet, wider than the medkit's. */
 export const CUE_RINGS: Readonly<
@@ -122,6 +124,7 @@ export function createAbilityFx(
   interface Entry {
     ring: Mesh;
     characterId: string;
+    startedMicros?: bigint;
     pulse: number;
     size: number;
     lines: { mesh: Mesh; to: string }[];
@@ -160,7 +163,12 @@ export function createAbilityFx(
   const fly = (flight: Flight, thrower: TransformNode | undefined) => {
     const target = options.bodyOf(flight.to)?.root,
       share = (now() - flight.began) / flight.lastsMs,
-      seen = !!thrower && !!target && !target.isDisposed() && share < 1;
+      seen =
+        !!thrower &&
+        !!target &&
+        !target.isDisposed() &&
+        target.isEnabled() &&
+        share < 1;
     if (seen && !flight.kit && kit)
       flight.kit =
         kit.instantiateHierarchy(shipRoot, { doNotInstantiate: true }) ??
@@ -270,7 +278,18 @@ export function createAbilityFx(
           known = live.get(key);
         // A hundred damage makes it twice as wide.
         if (known && look?.grows) known.size = 1 + Number(target || 0) / 100;
-        if (!look || known) continue;
+        if (!look) continue;
+        if (known) {
+          // The key belongs to the character and skill. A new use can replace the old
+          // one, and the view can withhold or reveal the target during the same throw.
+          const replaced =
+            (look.thrown || look.safe) &&
+            known.startedMicros !== cue.startedMicros;
+          const targetChanged =
+            look.thrown && known.flight?.to !== (target || undefined);
+          if (!replaced && !targetChanged) continue;
+          remove(known);
+        }
         let material = materials.get(ability);
         if (!material)
           materials.set(
@@ -305,6 +324,7 @@ export function createAbilityFx(
         const entry: Entry = {
           ring,
           characterId,
+          startedMicros: cue.startedMicros,
           pulse: look.pulse ?? 0.05,
           size: 1,
           lines: people.map((to) => ({ mesh: beam("ability-line"), to })),
@@ -313,7 +333,7 @@ export function createAbilityFx(
           loadKit();
           entry.flight = {
             to: target,
-            began: now(),
+            began: Math.min(now(), cue.startedAt ?? Infinity),
             lastsMs: Math.max(
               1,
               Number((cue.untilMicros ?? 0n) - (cue.startedMicros ?? 0n)) /
@@ -344,7 +364,11 @@ export function createAbilityFx(
           mesh.isPickable = false;
           setMeshRole(mesh, "effect");
           options.onMesh?.(mesh);
-          entry.light = { mesh, began: now(), lastsMs: look.safe.lastsMs };
+          entry.light = {
+            mesh,
+            began: Math.min(now(), cue.startedAt ?? Infinity),
+            lastsMs: look.safe.lastsMs,
+          };
         }
         live.set(key, entry);
         place(entry);

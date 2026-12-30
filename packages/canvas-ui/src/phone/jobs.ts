@@ -49,11 +49,18 @@ export function jobCards(
       if (i) below += 8;
       return ui.wrap(text, w, 16, "body").map((line) => ({
         line,
-        plain: i !== 1,
+        color:
+          sure && i === 3
+            ? palette.gold
+            : i === 1
+              ? palette.muted
+              : i === 2 && done
+                ? palette.green
+                : palette.text,
         y: (below += 22) - 22,
       }));
     });
-    const h = 142 + below;
+    const h = 152 + below;
     drawSurface(
       ui,
       { x: r.x, y, w: r.w, h },
@@ -70,17 +77,17 @@ export function jobCards(
     if (active || done)
       drawMeterBar(
         ui,
-        { x, y: y + 58, w, h: 6 },
+        { x, y: y + 62, w, h: 6 },
         job.pointsDone / Math.max(1, job.points),
         done ? palette.green : palette.gold,
         { segments: job.points },
       );
-    for (const { line, plain, y: at } of lines)
-      drawText(ui, line, x, y + 72 + at, {
+    for (const { line, color, y: at } of lines)
+      drawText(ui, line, x, y + 82 + at, {
         size: 16,
         width: w,
         face: "body",
-        color: sure ? palette.gold : plain ? palette.text : palette.muted,
+        color,
       });
     const label = active
       ? sure

@@ -287,6 +287,31 @@ describe("SpacetimeDB 2.19 automatic reconnect integration", () => {
     expect(onAuthExpired).not.toHaveBeenCalled();
   });
 
+  it("rechecks gameplay admission before development subscription replay", async () => {
+    const fake = makeFakeBuilder();
+    const onStatus = vi.fn(),
+      replayed = vi.fn();
+    const connection = buildReconnectingConnection({
+      builder: fake.builder,
+      origin: "ws://localhost",
+      database: "world",
+      replaceOnReconnect: true,
+      onStatus,
+      onSessionEstablished: vi.fn(),
+      onReplayedReconnect: replayed,
+    });
+    fake.emitConnect(IDENTITY_A, "first", CONN_ID_1);
+    fake.emitDisconnect(new Error("dropped"), 1, 1000);
+    fake.emitAutoReconnect(IDENTITY_A, "second", CONN_ID_2);
+    expect(connection.isActive).toBe(false);
+    expect(replayed).not.toHaveBeenCalled();
+    expect(onStatus).toHaveBeenCalledWith(
+      "offline",
+      RECONNECTING_MESSAGE,
+      expect.anything(),
+    );
+  });
+
   it("hands over to a new connection before the SDK replays without proof", async () => {
     const token = makeJwt({
       iss: "https://auth.dastari.net/realms/dastari",

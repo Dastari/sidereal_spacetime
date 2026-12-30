@@ -40,7 +40,7 @@ import {
   backgroundPrepRemainingMs,
   chargeBackgroundPrep,
   isFirstMinute,
-  isStationBuilding,
+  isStationWorkActive,
 } from "../station/build-budget";
 import { openRooms, type OpenRooms } from "./design-rooms";
 import { paintAhead } from "./paint-ahead";
@@ -1287,7 +1287,7 @@ export function createShipWoundLayer(
         if (damaged) {
           // Visible damage never waits behind station exterior builds.
           ready = workOn(scene, ahead);
-        } else if (!isStationBuilding(scene)) {
+        } else if (!isStationWorkActive(scene)) {
           const share = backgroundPrepRemainingMs(scene);
           if (share > 0) {
             const started = performance.now();
@@ -1298,7 +1298,7 @@ export function createShipWoundLayer(
       } else if (
         enabled &&
         !wounds.ended &&
-        (damaged || (!isStationBuilding(scene) && !isFirstMinute(scene)))
+        (damaged || (!isStationWorkActive(scene) && !isFirstMinute(scene)))
       ) {
         readyShaders(now, damaged);
       }

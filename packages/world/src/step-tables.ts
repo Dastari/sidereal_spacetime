@@ -41,6 +41,7 @@ export const REMEMBERED = {
   worldAdmission: ["characterId"],
   worldSystem: ["id"],
   authSession: ["connectionId", "by_owner"],
+  gameplayClient: ["owner"],
   gameReadAccess: ["owner"],
   activeCharacterSession: ["owner"],
   input: ["characterId"],
@@ -64,10 +65,16 @@ export const REMEMBERED = {
   inventoryItem: ["id", "by_character"],
   inventoryItemPin: ["itemId"],
   itemRoll: ["itemId"],
+  inventoryContainerScope: ["containerId", "by_instance_deck"],
   // One station serves everybody on it. A line of machines is a large row.
   stationBerthClaim: ["shipId", "by_station"],
   stationDoorState: ["id", "by_station"],
   stationHatch: ["key", "by_station"],
+  stationSectionPower: ["id", "by_station"],
+  areaWarning: ["characterId", "by_station"],
+  droneArena: ["arenaId"],
+  stationDrone: ["id", "by_arena"],
+  watchSignalState: ["stationId"],
   factoryLine: ["id", "by_instance"],
   contentDefinition: ["definitionRef"],
   ruleHealth: ["definition"],
@@ -78,6 +85,13 @@ export const REMEMBERED = {
 /** What a key is known by. Undefined is a question that is not remembered, such as a range. */
 function nameOf(key: unknown): string | bigint | undefined {
   if (typeof key === "string") return key;
+  if (
+    Array.isArray(key) &&
+    key.length === 2 &&
+    typeof key[0] === "string" &&
+    typeof key[1] === "string"
+  )
+    return `${key[0].length}:${key[0]}:${key[1]}`;
   const identity = (key as { __identity__?: unknown } | undefined)
     ?.__identity__;
   return typeof identity === "bigint" ? identity : undefined;

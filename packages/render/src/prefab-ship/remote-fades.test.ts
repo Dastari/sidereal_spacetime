@@ -132,6 +132,20 @@ it("a ship out of sight flies on while it fades, and nobody can find it", async 
   expect(root()).toBeUndefined();
 });
 
+it("offers visible players and station traffic for picking, never own, hidden or departing hulls", async () => {
+  const { ships, see, pass } = await setup({
+    localShipId: () => "mine",
+    hidden: (id) => id === "hidden",
+  });
+  see("mine", "player", "delivery:load", "shuttle:visit", "hidden");
+  pass(1000);
+  const seen = () => [...ships.seen()].map((b) => b.shipId);
+  expect(seen()).toEqual(["player", "delivery:load", "shuttle:visit"]);
+  see("mine", "player");
+  pass(50);
+  expect(seen()).toEqual(["player"]);
+});
+
 it("no fade where it would say something wrong", async () => {
   // Destroyed.
   let wreck = false;

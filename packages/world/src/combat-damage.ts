@@ -16,6 +16,7 @@
  * have no pressure/breach model, and per-tile hull hp is deferred.
  */
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
+import { headMarkOf, headMatches } from "./construction-instance-head";
 import { shipPart, updatePart } from "./ship-parts-kept";
 import { weaponPassesOver } from "./developer-safety";
 import { stationDeckOf, stationStructureOf } from "./station-visit";
@@ -403,23 +404,42 @@ type PrefabBinding = {
 };
 const bindings = new Map<
   string,
-  { source: string; binding: PrefabBinding | null }
+  {
+    source: string;
+    blueprintId?: string;
+    blueprintSha256?: string;
+    partsMark?: bigint;
+    binding: PrefabBinding | null;
+  }
 >();
 /** Parsed prefab binding of a construction instance, cached per instance revision. */
 export function prefabBindingOf(instance: {
   id: string;
   revision: bigint;
   documentJson: string;
+  blueprintId?: string;
+  blueprintSha256?: string;
 }): PrefabBinding | undefined {
   const key = instance.id + ":" + instance.revision;
-  if (bindings.get(key)?.source !== instance.documentJson) {
-    if (bindings.size >= 512) bindings.clear();
-    bindings.set(key, {
-      source: instance.documentJson,
-      binding: parseBinding(instance.documentJson) ?? null,
-    });
+  const cached = bindings.get(key);
+  if (cached) {
+    if (headMatches(cached, instance)) return cached.binding ?? undefined;
+    if (cached.source === instance.documentJson) {
+      cached.partsMark = headMarkOf(instance);
+      return cached.binding ?? undefined;
+    }
   }
-  return bindings.get(key)?.binding ?? undefined;
+  const source = instance.documentJson;
+  if (bindings.size >= 512) bindings.clear();
+  const entry = {
+    source,
+    blueprintId: instance.blueprintId,
+    blueprintSha256: instance.blueprintSha256,
+    partsMark: headMarkOf(instance),
+    binding: parseBinding(source) ?? null,
+  };
+  bindings.set(key, entry);
+  return entry.binding ?? undefined;
 }
 function parseBinding(documentJson: string): PrefabBinding | undefined {
   try {

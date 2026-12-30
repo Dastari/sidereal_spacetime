@@ -154,7 +154,7 @@ export const ownShipBuildQueueProjection = t.row(
 );
 
 /** What a station asks for mending the ship at its berth (#1442). */
-export const ownRepairOfferProjection = t.row("OwnRepairOfferProjection", {
+const offerFields = {
   shipId: t.string().primaryKey(),
   stationId: t.string(),
   stationName: t.string(),
@@ -172,7 +172,59 @@ export const ownRepairOfferProjection = t.row("OwnRepairOfferProjection", {
   goodsJson: t.string(),
   /** JSON string[]: goods the shops are short of. */
   shortJson: t.string(),
-});
+};
+export const ownRepairOfferProjection = t.row(
+  "OwnRepairOfferProjection",
+  offerFields,
+);
+// Keep the original view wire-compatible for clients still on the previous release.
+export const ownStationRepairOfferProjection = t.row(
+  "OwnStationRepairOfferProjection",
+  {
+    ...offerFields,
+    excluded: t.array(
+      t.object("StationRepairExclusion", {
+        name: t.string(),
+        count: t.u32(),
+        missing: t.array(t.string()),
+      }),
+    ),
+  },
+);
+
+const reportFields = {
+  shipId: t.string().primaryKey(),
+  requested: t.u32(),
+  ordered: t.u32(),
+  repaired: t.u32(),
+  charged: t.u32(),
+  refunded: t.u32(),
+  outcome: t.string(),
+  endedMicros: t.i64(),
+};
+/** One station order per ship. No queue or receipt migration, even for jobs in flight. */
+export const stationRepairJob = table(
+  {
+    name: "station_repair_job",
+    public: false,
+    indexes: [
+      {
+        accessor: "by_character",
+        algorithm: "btree",
+        columns: ["characterId"],
+      },
+    ],
+  },
+  {
+    ...reportFields,
+    characterId: t.string(),
+    operationId: t.string(),
+  },
+);
+export const ownStationRepairReportProjection = t.row(
+  "OwnStationRepairReportProjection",
+  reportFields,
+);
 
 /** Only a live trial owns a timer. There is no ship, berth, cargo or world position for it. */
 export const draftFlight = table(

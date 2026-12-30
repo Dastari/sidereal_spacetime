@@ -275,12 +275,15 @@ export function createCombatFeedback(
       c.fillRect(0, 0, w, h);
       c.restore();
     }
+    // Chat previews stack above these transient rows. The Enter key stays put during a hit.
+    let feedbackTop: number | undefined;
     if (
       vitals?.state === "active" &&
       (vitals.radiationExposed || vitals.radiationDose)
     ) {
       const dose = Math.floor(vitals.radiationDose ?? 0);
-      const r = { x: 14, y: readings - 78, w: Math.min(340, w - 28), h: 38 };
+      feedbackTop = readings - 88;
+      const r = { x: 14, y: feedbackTop, w: Math.min(340, w - 28), h: 38 };
       drawPlate(ui, r, { accent: palette.gold });
       drawText(
         ui,
@@ -297,13 +300,13 @@ export function createCombatFeedback(
     if (hurtK < 1 && hurt > 0) {
       c.save();
       c.globalAlpha = choking ? 0.85 : 1 - hurtK;
+      feedbackTop =
+        feedbackTop === undefined ? readings - 72 : feedbackTop - 28;
       drawText(
         ui,
         `-${Math.max(1, Math.round(hurt))} health`,
         28,
-        // Over the row of the chat, and over the radiation line when it is there.
-        readings -
-          (vitals?.radiationExposed || vitals?.radiationDose ? 108 : 64),
+        feedbackTop,
         {
           size: 20,
           color: palette.red,
@@ -431,6 +434,7 @@ export function createCombatFeedback(
       animating = true;
     }
     if (animating) requestAnimationFrame(redraw);
+    return feedbackTop;
   };
 }
 

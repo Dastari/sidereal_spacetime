@@ -18,6 +18,8 @@ interface SceneBudgetState {
   openedAt?: number;
   /** Number of live (post-entry, non-hidden) stations actively building/uploading right now. */
   buildingStations: number;
+  /** Last frame id that performed station interior room building or detailing. */
+  roomWorkFrame: number;
   /** Last frame id that spent background budget. */
   frame: number;
   /** Milliseconds spent in `frame` by background prep callers. */
@@ -29,7 +31,7 @@ const states = new WeakMap<Scene, SceneBudgetState>();
 function stateOf(scene: Scene): SceneBudgetState {
   let s = states.get(scene);
   if (!s) {
-    s = { buildingStations: 0, frame: -1, spentMs: 0 };
+    s = { buildingStations: 0, roomWorkFrame: -1, frame: -1, spentMs: 0 };
     states.set(scene, s);
   }
   return s;
@@ -49,6 +51,22 @@ export function setStationBuildingCount(scene: Scene, count: number) {
 /** True while any live station exterior is actively building or uploading after entry. */
 export function isStationBuilding(scene: Scene): boolean {
   return stateOf(scene).buildingStations > 0;
+}
+
+/** Records that station interior room building or detailing ran in the current frame. */
+export function markStationRoomBuilding(scene: Scene) {
+  stateOf(scene).roomWorkFrame = scene.getFrameId();
+}
+
+/** True on frames where station interior room building or detailing is active. */
+export function isStationRoomBuilding(scene: Scene): boolean {
+  const s = states.get(scene);
+  return !!s && s.roomWorkFrame === scene.getFrameId();
+}
+
+/** True while either station exterior assembly or interior room building is active. */
+export function isStationWorkActive(scene: Scene): boolean {
+  return isStationBuilding(scene) || isStationRoomBuilding(scene);
 }
 
 /** True during the first playable minute after `markSceneOpened`. */

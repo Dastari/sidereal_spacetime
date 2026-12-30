@@ -1,5 +1,6 @@
 /** Isolated ship planning scene. Never changes the live flight scene or ship state. */
 import { ROOM_LIGHT_URL } from "./environment/room-light";
+import { guardLightFilter } from "./ended-engine";
 import { fleetMaterialChannel } from "./prefab-ship/fleet-components";
 import { shownPart } from "./prefab-ship/part-looks";
 import { Engine } from "@babylonjs/core/Engines/engine";
@@ -156,6 +157,7 @@ function buildView(
   const scene = existing?.scene ?? new Scene(engine);
   scene.useRightHandedSystem = true;
   scene.clearColor = new Color4(0.045, 0.075, 0.115, 1);
+  guardLightFilter();
   const environment = new HDRCubeTexture(
     ROOM_LIGHT_URL,
     scene,

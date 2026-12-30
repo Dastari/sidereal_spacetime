@@ -29,7 +29,7 @@ import {
 } from "./target-reticle";
 import {
   changedFields,
-  flightHudPixels,
+  flightHudDiff,
   changedReadings,
   windowPixels,
 } from "./flight-diagnostics-hud";
@@ -893,7 +893,10 @@ export type GameUIActions = FireActions &
     patchShip?(targetId: string): void;
     cancelShipRepair?(): void;
     /** Repair drones of the ship or the station. */
-    repairDrones?(order: "send" | "resume" | "stop" | "pay"): void;
+    repairDrones?(
+      order: "send" | "resume" | "stop" | "pay",
+      credits?: number,
+    ): void;
     /** Stop the medkit in use. The medkit is kept. */
     cancelMedkit?: () => void;
     selectShipWeapon?: (group: ShipWeaponGroup) => void;
@@ -1678,7 +1681,7 @@ export function createGameUI(
     return false;
   };
   // Inventory shares the screen with chat. Its focused fields still own Enter through ui.blocked().
-  const blocksChat = () =>
+  const blocksChat = (ignoreChart = false) =>
     !!chat?.open() ||
     trading() ||
     !!actions.readService?.() ||
@@ -1689,12 +1692,14 @@ export function createGameUI(
     networkInfo.open ||
     factions.open ||
     skills.open ||
-    tactical.open ||
+    (tactical.open && !ignoreChart) ||
     menu ||
     windowRow.reaching ||
-    ui.blocked();
-  const windowOpen = () =>
-    !!inventory?.isOpen() || blocksChat() || !!ui.phone?.accessOpen(ui, state);
+    ui.blocked(ignoreChart);
+  const windowOpen = (ignoreChart = false) =>
+    !!inventory?.isOpen() ||
+    blocksChat(ignoreChart) ||
+    !!ui.phone?.accessOpen(ui, state);
   const stopIdleInput =
     scene &&
     stationIdleInput(
@@ -2121,7 +2126,16 @@ export function createGameUI(
       ),
       // At the upper edge there is no room over somebody.
       rawY = over > 40 ? over : (free?.y ?? at.y / ui.scale),
-      { x, y } = guideHold.hold(`${at.label}:${at.waypoint ?? ""}`, rawX, rawY),
+      { x, y } = guideHold.hold(
+        `${at.label}:${at.waypoint ?? ""}`,
+        rawX,
+        rawY,
+        {
+          moving: ui.cameraMoved,
+          step: 0,
+          restStep: ui.devicePixel,
+        },
+      ),
       mark = markerBounds({ x, y, ...texts });
     return {
       player: at.bodies?.[0] && onUi(at.bodies[0]),
@@ -2156,6 +2170,8 @@ export function createGameUI(
   let paintedTip: ObjectTipState | undefined;
   /** The words over the picture, of the object and of the own seat. */
   let tipRects: readonly Rect[] = [];
+  /** Bottom of the top HUD strip, so world marks stay clear of it. */
+  let workMarkTop = 0;
   const showHatches = () =>
     !!state.eva &&
     !state.seated &&
@@ -2182,19 +2198,32 @@ export function createGameUI(
   let frameTipValid = false;
   let frameGroundValid = false;
   const marksRevision = () => {
-    if (!tracked) return "";
-    const { framed, edge, guide } = tracked;
-    const hatches = showHatches()
-      ? hatchRevision(actions.hatchGuidance?.() ?? [])
-      : "";
-    const fire = overlay && overlayRevision(overlay, ui.width, ui.height);
-    if (!framed.length && !edge.length && !guide && !hatches && !fire)
+    const work = frameMarks;
+    if (!tracked && !work.length) return "";
+    const framed = tracked?.framed ?? [],
+      edge = tracked?.edge ?? [],
+      guide = tracked?.guide;
+    const hatches =
+      tracked && showHatches()
+        ? hatchRevision(actions.hatchGuidance?.() ?? [])
+        : "";
+    const fire =
+      tracked && overlay && overlayRevision(overlay, ui.width, ui.height);
+    if (
+      !framed.length &&
+      !edge.length &&
+      !guide &&
+      !hatches &&
+      !fire &&
+      !work.length
+    )
       return "";
     const missile = state.shipHud?.fire?.missile;
+    const fineStep = ui.devicePixel * 0.25;
+    const roundRect = (r: Rect) => [r.x, r.y, r.w, r.h].map(Math.round).join();
     return [
       reticleRevision(framed, ui.width, ui.height),
-      framed.length &&
-        tipRects.map((r) => [r.x, r.y, r.w, r.h].map(Math.round)).join(),
+      framed.length && tipRects.map(roundRect).join(),
       ...[...framed, ...edge].map(
         (m) =>
           m.kind +
@@ -2206,11 +2235,13 @@ export function createGameUI(
           "," +
           m.vitals?.shield,
       ),
-      [...edge, ...(guide ? [guide] : [])]
-        .map((p) => Math.round(p.x) + "," + Math.round(p.y))
-        .join("|"),
+      edge.map((p) => Math.round(p.x) + "," + Math.round(p.y)).join("|"),
       guide &&
-        guide.marker.label +
+        Math.round(guide.x / fineStep) +
+          "," +
+          Math.round(guide.y / fineStep) +
+          ":" +
+          guide.marker.label +
           (guide.marker.waypoint ? "" : rangeLabel(guide.marker.distance)),
       hatches,
       fire &&
@@ -2221,6 +2252,13 @@ export function createGameUI(
           missile?.ready,
           missile?.alone,
         ].join(),
+      work.length &&
+        [
+          workMarkRevision(work, ui.devicePixel),
+          Math.round(workMarkTop),
+          tipBox && roundRect(tipBox),
+          words.length && words.map(roundRect).join(","),
+        ].join(":"),
     ].join(";");
   };
   ui.marks = {
@@ -2248,26 +2286,46 @@ export function createGameUI(
     },
     draw() {
       pickupControls.paint();
-      if (!tracked) return;
-      const { framed, edge, guide } = tracked;
-      if (overlay)
-        drawEnvelope(
-          ui,
-          overlay,
-          state.shipHud?.fire?.missile,
-          framed.map((m) => reticleLayout(ui.width, ui.height, m.frame, 2).box),
-          !!objectDetails?.folded() && !!aimedPart()?.part,
-        );
-      for (const marker of framed)
-        drawTargetReticle(ui, marker, marker.frame, tipRects);
-      for (const marker of edge) drawMarker(ui, marker, marker.x, marker.y);
-      if (guide) drawMarker(ui, guide.marker, guide.x, guide.y);
-      if (showHatches())
-        drawHatchGuidance(
-          ui,
-          actions.hatchGuidance?.() ?? [],
-          state.reducedMotion,
-        );
+      const guide = tracked?.guide;
+      if (tracked) {
+        const { framed, edge } = tracked;
+        if (overlay)
+          drawEnvelope(
+            ui,
+            overlay,
+            state.shipHud?.fire?.missile,
+            framed.map(
+              (m) => reticleLayout(ui.width, ui.height, m.frame, 2).box,
+            ),
+            !!objectDetails?.folded() && !!aimedPart()?.part,
+          );
+        for (const marker of framed)
+          drawTargetReticle(ui, marker, marker.frame, tipRects);
+        for (const marker of edge) drawMarker(ui, marker, marker.x, marker.y);
+        if (guide) drawMarker(ui, guide.marker, guide.x, guide.y);
+        if (showHatches())
+          drawHatchGuidance(
+            ui,
+            actions.hatchGuidance?.() ?? [],
+            state.reducedMotion,
+          );
+      }
+      if (frameMarks.length) {
+        const avoid: Rect[] = [
+          ...(tipBox ? [tipBox] : []),
+          ...words,
+          // The star of the followed quest already stands over them.
+          ...(guide ? [markerBounds({ ...guide.marker, ...guide })] : []),
+        ];
+        const bounds = {
+          x: 0,
+          y: workMarkTop,
+          w: ui.width,
+          h: ui.height - workMarkTop,
+        };
+        for (const mark of frameMarks)
+          drawWorkMark(ui, mark, { bounds, avoid });
+      }
     },
   };
   ui.near = actions.nearPage;
@@ -2420,14 +2478,12 @@ export function createGameUI(
     frameSpeech = speechNow();
     frameMarks = marksNow();
     frameTipValid = true;
-    followBeside =
-      speechRevision(frameSpeech) +
-      workMarkRevision(frameMarks) +
-      tipRevision(frameTip);
+    followBeside = speechRevision(frameSpeech) + tipRevision(frameTip);
     if (showHatches()) return cue;
     if (menu || kitGallery.isOpen() || actions.readService?.()) {
       followBeside = "";
       followGround = "";
+      frameMarks = [];
       return noticeMeterWords(noticed);
     }
     frameGround = state.interior && showGroundLabels ? groundItemsNow() : [];
@@ -2586,6 +2642,7 @@ export function createGameUI(
       !state.hasActor ||
       !state.connected ||
       menu ||
+      kitGallery.isOpen() ||
       inventory?.isOpen() ||
       actions.readService?.() ||
       currentActions.scene?.() ||
@@ -2606,6 +2663,7 @@ export function createGameUI(
         mark.id,
         mark.x / ui.scale,
         mark.y / ui.scale,
+        { moving: ui.cameraMoved, step: 0, restStep: ui.devicePixel },
       );
       return { ...mark, x: p.x, y: p.y };
     });
@@ -3471,29 +3529,7 @@ export function createGameUI(
     };
   };
   const own = <T>(paint: () => T) => ui.dress("own", paint);
-  ui.draw = () => {
-    paintedTip = undefined;
-    ui.looks = state.windowLooks;
-    if (
-      inventory &&
-      (!inventory.isOpen("character") ||
-        !state.hasActor ||
-        state.status !== "ready")
-    )
-      releaseCharacterPreview?.();
-    canvas.setAttribute(
-      "aria-description",
-      `${state.modelStatus}. Connection ${state.status}. ${state.hasActor ? `${state.shipName}. ${state.interior ? "Deck" : "Flight"} view. ${state.seated ? "Control seat occupied" : state.resting ? "Seated" : "On foot"}.` : "Character entry"} ${state.error}`,
-    );
-    if (ui.phone)
-      ui.modal = menu || !state.hasActor || state.status !== "ready";
-    if (ui.phone && (windowOpen() || talking())) touch.release();
-    lastQualityHint =
-      !menu && state.status === "ready"
-        ? currentActions.qualityHint?.()
-        : undefined;
-    holdPageNotice(false);
-    if (kitGallery.draw()) return;
+  const drawHud = () => {
     const service = currentActions.readService?.();
     lastService = service;
     if (service && !skills.open) {
@@ -3735,6 +3771,7 @@ export function createGameUI(
       progress = progressNews();
     const pages = windowCells(windowActions(), news),
       { form, ...topHud } = placeWindowRow(ui, pages, helm?.navigation);
+    workMarkTop = topHud.bottom;
     if (helm && state.shipHud) {
       // Its words and its bar change with the flight: they are painted alone.
       ui.piece(HELM, () =>
@@ -4428,17 +4465,6 @@ export function createGameUI(
               });
           }
         }
-        const star = tracked?.guide;
-        for (const mark of frameTipValid ? frameMarks : marksNow())
-          drawWorkMark(ui, mark, {
-            bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
-            avoid: [
-              ...(tipAt ? [tipAt] : []),
-              ...placedBubbles,
-              // The star of the followed quest already stands over them.
-              ...(star ? [markerBounds({ ...star.marker, ...star })] : []),
-            ],
-          });
         // What stands above it gives way.
         if (drawn && !visualStateEqual(before, docked)) ui.invalidate();
         drawn = true;
@@ -4567,8 +4593,9 @@ export function createGameUI(
             topHud.bottom + 4,
           )
         : readings?.y;
+    let feedbackTop: number | undefined;
     if (state.hasActor && !menu)
-      drawFeedback(
+      feedbackTop = drawFeedback(
         ui,
         w,
         h,
@@ -4668,7 +4695,7 @@ export function createGameUI(
           cancel: () => currentActions.cancelShipRepair?.(),
           drones:
             actions.repairDrones &&
-            ((order) => currentActions.repairDrones?.(order)),
+            ((order, credits) => currentActions.repairDrones?.(order, credits)),
           open: hasShipSystems()
             ? () => actions.openService?.("ship-systems")
             : undefined,
@@ -5510,7 +5537,7 @@ export function createGameUI(
       (!!objectDetails?.isOpen() && !cardAt);
     const chatY = Math.min(
       h - 16,
-      ((hudReadings as Rect | undefined)?.y ?? h) - 10,
+      (effectsTop ?? (hudReadings as Rect | undefined)?.y ?? h) - 10,
       (thumbs?.crown ?? h) - 8,
     );
     if (
@@ -5535,6 +5562,7 @@ export function createGameUI(
           [hudReadings, topHud.vessel, troublePanel, berthPanel].filter(
             (r) => !!r,
           ),
+          feedbackTop,
         );
       if (chat?.open()) own(drawChat);
       else drawChat();
@@ -5579,10 +5607,8 @@ export function createGameUI(
         : "default",
     );
   };
-  const paint = ui.draw;
-  ui.draw = () => {
-    pictured = false;
-    paint();
+  const drawGame = () => {
+    drawHud();
     pickupControls.draw();
     if (tradeAsks() && state.trade && state.inventory)
       tradeWindow.draw(state.trade, state.inventory, state.pending, ownError());
@@ -5618,6 +5644,31 @@ export function createGameUI(
         { fontSize: phone ? 14 : 15 },
       );
     }
+  };
+  ui.draw = () => {
+    pictured = false;
+    paintedTip = undefined;
+    ui.looks = state.windowLooks;
+    if (
+      inventory &&
+      (!inventory.isOpen("character") ||
+        !state.hasActor ||
+        state.status !== "ready")
+    )
+      releaseCharacterPreview?.();
+    canvas.setAttribute(
+      "aria-description",
+      `${state.modelStatus}. Connection ${state.status}. ${state.hasActor ? `${state.shipName}. ${state.interior ? "Deck" : "Flight"} view. ${state.seated ? "Control seat occupied" : state.resting ? "Seated" : "On foot"}.` : "Character entry"} ${state.error}`,
+    );
+    if (ui.phone)
+      ui.modal = menu || !state.hasActor || state.status !== "ready";
+    if (ui.phone && (windowOpen() || talking())) touch.release();
+    lastQualityHint =
+      !menu && state.status === "ready"
+        ? currentActions.qualityHint?.()
+        : undefined;
+    holdPageNotice(false);
+    if (!kitGallery.draw()) own(drawGame);
     // The window went away, or a part of the interface has the screen.
     if (wasPictured && !pictured)
       currentActions.objectDetails?.live?.("", NOWHERE, NOWHERE);
@@ -5702,8 +5753,9 @@ export function createGameUI(
         !activeActions.readService?.()
           ? { differs: tactical.differs(prev, next) }
           : undefined;
-      const stateEqual = normalFlight
-        ? visualStateEqual(flightHudPixels(prev), flightHudPixels(next))
+      const hudDiff = normalFlight ? flightHudDiff(prev, next) : undefined;
+      const stateEqual = hudDiff
+        ? hudDiff.equal
         : onChart
           ? !onChart.differs
           : visualStateEqual(prev, next);
@@ -5716,14 +5768,14 @@ export function createGameUI(
         windowOpen() &&
         visualStateEqual(windowPixels(prev), windowPixels(next));
       const readings =
-        normalFlight &&
+        hudDiff &&
         !stateEqual &&
         !!hudReadings &&
         !flightInfo.open &&
         !networkInfo.open &&
         // A talk shows it too.
         (!talking() || prev.vitals?.health === next.vitals?.health) &&
-        changedReadings(prev, next);
+        changedReadings(prev, next, hudDiff);
       const actionsEqual =
         nextActions === undefined || visualStateEqual(prevActions, nextActions);
       const serviceChanged = activeActions.readService?.() !== lastService;
@@ -5756,6 +5808,7 @@ export function createGameUI(
             prev.hasActor === next.hasActor &&
             prev.connected === next.connected &&
             prev.vitals?.state === next.vitals?.state)) &&
+        prev.windowLooks === next.windowLooks &&
         actionsEqual &&
         !serviceChanged &&
         !graphicsExternalChanged
@@ -5779,6 +5832,7 @@ export function createGameUI(
       }
       if (
         readings &&
+        prev.windowLooks === next.windowLooks &&
         actionsEqual &&
         !serviceChanged &&
         !graphicsExternalChanged
@@ -5789,6 +5843,7 @@ export function createGameUI(
       }
       if (
         onChart?.differs === "words" &&
+        prev.windowLooks === next.windowLooks &&
         actionsEqual &&
         !serviceChanged &&
         !graphicsExternalChanged
@@ -5798,6 +5853,7 @@ export function createGameUI(
       }
       if (
         behindWindow &&
+        prev.windowLooks === next.windowLooks &&
         actionsEqual &&
         !serviceChanged &&
         !graphicsExternalChanged
@@ -5882,7 +5938,15 @@ export function createGameUI(
         ui.blocked(!!service?.allowWalking)
       );
     },
-    blocked: windowOpen,
+    // Only the held helm directions can pass the chart's modal layer.
+    // A second window, keyboard focus or a dialog still takes precedence.
+    helmWindow: () => {
+      if (!tactical.open) return windowOpen();
+      return atHelm() && state.status === "ready" && !windowOpen(true)
+        ? ("chart" as const)
+        : true;
+    },
+    blocked: () => windowOpen(),
     paintedTip: () => paintedTip,
     overTip: () => {
       const id = paintedTip?.id;

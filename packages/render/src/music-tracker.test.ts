@@ -29,12 +29,9 @@ function recordingScore(): SongSource {
   return JSON.parse(asset(station.score).toString());
 }
 
-it("keeps 06 and 19 recordings and counts each streamed take once", () => {
+it("keeps the combat recording and counts each streamed take once", () => {
   const rows = catalogue.filter((r) => r.phrases);
-  expect(rows.map((r) => r.id)).toEqual([
-    "06-theme-finale-v02b",
-    "19-riff-combat-v02",
-  ]);
+  expect(rows.map((r) => r.id)).toEqual(["19-riff-combat-v02"]);
   for (const row of rows) {
     const data = asset(row.phrases!.file);
     const { song, start }: { song: SongSource; start: number } = JSON.parse(
@@ -215,12 +212,18 @@ function makeFakeAudioContext() {
   };
 
   const makeNode = <T extends Record<string, unknown>>(extra: T) => {
+    const outputs = new Set<unknown>();
     const node = {
       ...extra,
       connect<U>(dest: U): U {
+        outputs.add(dest);
         return dest;
       },
-      disconnect() {},
+      disconnect(dest?: unknown) {
+        if (dest === undefined) outputs.clear();
+        else if (!outputs.delete(dest))
+          throw Error("Destination is not connected");
+      },
     };
     return node;
   };
@@ -425,7 +428,6 @@ it("defers alternate takes and restores the running recording if one fails", asy
     96000000,
     async () => Uint8Array.from(data).buffer,
     1,
-    false,
   );
   try {
     await player.load(score);
@@ -626,6 +628,71 @@ it("keeps recording fallback active while samples fail to load and still forward
     basePlay.mockRestore();
     baseLoad.mockRestore();
     automate.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
+it("plays the complete Foundry score from the title bank without a recorded mix", async () => {
+  const { foundryBank, foundryScore } = await import("./music-foundry");
+  const row = catalogue.find((r) => r.tag === "Main theme")!;
+  expect(row.id).toBe("finale-foundry-29");
+  expect(row.phrases).toBeUndefined();
+  const data = asset(row.score);
+  const source: SongSource = JSON.parse(data.toString());
+  expect(source.recording).toBeUndefined();
+  const score = foundryScore(source);
+  expect(score.recording?.flatMap((l) => l.clips)).toEqual([]);
+  expect(score.sections).toEqual([
+    { name: "Title", entry: 0, exit: 54, repeat: true },
+  ]);
+  const song = compileSong({
+    ...score,
+    channels: score.channels.filter((c) => c.alongside),
+  });
+  expect(song.channels).toHaveLength(14);
+  expect(song.notes).toHaveLength(2372);
+  expect(song.notes).toEqual(compileSong(source).notes);
+  expect(song.notes[357].step).toBe(8448);
+  expect(song.notes[357].startSeconds).toBeCloseTo(52.8, 8);
+  expect(song.secondsAt(song.barSteps[54])).toBeCloseTo(130.8, 8);
+  expect(song.lengthSeconds).toBeCloseTo(row.seconds, 8);
+  const packed = asset(row.bank!);
+  expect(data.byteLength + packed.byteLength).toBe(row.bytes);
+  const bank = foundryBank(Uint8Array.from(packed).buffer);
+  const files = bank.files(song);
+  expect(files.size).toBe(238);
+  const { ctx } = makeFakeAudioContext();
+  const audio = ctx.createBuffer(1, 64, 48000);
+  const decode = vi.spyOn(ctx, "decodeAudioData").mockResolvedValue(audio);
+  await bank.prepare(ctx, song);
+  expect(decode).toHaveBeenCalledTimes(files.size);
+  expect([...files].every((file) => bank.ready(file))).toBe(true);
+});
+
+it("releases the title master before disconnecting the player on exit", async () => {
+  const { foundryPlayer } = await import("./music-foundry");
+  const { ctx } = makeFakeAudioContext();
+  const row = catalogue.find((row) => row.id === "finale-foundry-29")!;
+  const player = foundryPlayer(
+    ctx,
+    ctx.createGain(),
+    Uint8Array.from(asset(row.bank!)).buffer,
+  );
+  const { recording } = automatedFixture();
+  // Exercise Soundplan's real master routing without decoding any voices.
+  await player.load({
+    ...recording,
+    recording: [{ ...recording.recording![0]!, clips: [] }],
+    master: { automation: { volume: [[0, 1]] } },
+  });
+  vi.useFakeTimers();
+  try {
+    player.play();
+    player.dispose();
+    player.dispose();
+    vi.advanceTimersByTime(250);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
     vi.useRealTimers();
   }
 });

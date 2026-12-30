@@ -39,15 +39,46 @@ export function quietWhenEnded(engine: Engine) {
   return engine;
 }
 
-type Filter = { _prefilterInternal(texture: BaseTexture): BaseTexture };
+type FilterInstance = {
+  _engine?: { isDisposed?: boolean };
+  _effectWrapper?: {
+    effect?: {
+      isDisposed?: boolean;
+      getPipelineContext?: () => unknown;
+    } | null;
+  };
+  prefilter(texture: BaseTexture): Promise<void>;
+  _prefilterInternal(texture: BaseTexture): BaseTexture;
+};
 let guarded = false;
-/** Babylon waits for a program before it filters a light picture. Gone meanwhile: nothing to filter. */
+/**
+ * Babylon waits for a shader program before filtering an HDR light map.
+ * Effect._isReadyInternal() returns true once engine.isDisposed is set even
+ * when no pipeline context was compiled (getPipelineContext() === null), which
+ * makes EffectRenderer.applyEffectWrapper -> Engine.enableEffect ->
+ * Engine.bindSamplers throw reading .program on null (#2964). Skip prefiltering
+ * once the engine, texture, or effect pipeline is gone without catching live errors.
+ */
 export function guardLightFilter() {
   if (guarded) return;
   guarded = true;
-  const filter = HDRFiltering.prototype as unknown as Filter,
+  const filter = HDRFiltering.prototype as unknown as FilterInstance,
+    prefilter = filter.prefilter,
     run = filter._prefilterInternal;
-  filter._prefilterInternal = function (texture) {
-    return texture.getInternalTexture() ? run.call(this, texture) : texture;
+  filter.prefilter = async function (this: FilterInstance, texture) {
+    if (this._engine?.isDisposed || !texture.getInternalTexture()) return;
+    return prefilter.call(this, texture);
+  };
+  filter._prefilterInternal = function (this: FilterInstance, texture) {
+    const effect = this._effectWrapper?.effect;
+    if (
+      this._engine?.isDisposed ||
+      !texture.getInternalTexture() ||
+      !effect ||
+      effect.isDisposed ||
+      !effect.getPipelineContext?.()
+    )
+      return texture;
+    return run.call(this, texture);
   };
 }

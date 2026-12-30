@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   aimAndFire,
+  callOnFreshShipPower,
   enterNativePilotSeatFresh,
+  holdWalkUntil,
   runSmokePhase,
   sendSeatedPilotIntent,
   LATE_COMMAND_MESSAGE,
@@ -36,8 +38,16 @@ function makeConn(
   };
   const insertCbs = new Set<() => void>();
   const updateCbs = new Set<() => void>();
+  const charUpdateCbs = new Set<() => void>();
   const flightUpdateCbs = new Set<() => void>();
   const physicsUpdateCbs = new Set<() => void>();
+  const actor = {
+    id: "char-1",
+    shipId: "ship-1",
+    localX: 0,
+    localY: 3.625,
+    sprinting: false,
+  };
   const setIntent = vi.fn(async (_args: Record<string, unknown>) => {});
   const enterAuthoredPilot = vi.fn(async (_args: Record<string, unknown>) => {
     flight.seatState = "seated";
@@ -47,7 +57,11 @@ function makeConn(
   const conn = {
     db: {
       ownCharacters: {
-        iter: () => [{ id: "char-1", shipId: "ship-1" }],
+        iter: () => [actor],
+        onInsert: (cb: () => void) => charUpdateCbs.add(cb),
+        removeOnInsert: (cb: () => void) => charUpdateCbs.delete(cb),
+        onUpdate: (cb: () => void) => charUpdateCbs.add(cb),
+        removeOnUpdate: (cb: () => void) => charUpdateCbs.delete(cb),
       },
       ownAuthoredFlights: {
         iter: () => [flight],
@@ -99,14 +113,20 @@ function makeConn(
 
   return {
     conn,
+    actor,
     flight,
     physics,
     setIntent,
     enterAuthoredPilot,
     insertCbs,
     updateCbs,
+    charUpdateCbs,
     flightUpdateCbs,
     physicsUpdateCbs,
+    updateActor(patch: Partial<typeof actor>) {
+      Object.assign(actor, patch);
+      for (const cb of [...charUpdateCbs]) cb();
+    },
     advanceTick(
       nextTick: bigint,
       powered = true,
@@ -375,4 +395,91 @@ describe("smoke-phase (#230)", () => {
       expect(f.updateCbs.size).toBe(0);
     },
   );
+
+  it("callOnFreshShipPower retries strictly on stale/late-command power and never retries offline computer refusals (#3246)", async () => {
+    const f = makeConn(500n);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      let calls = 0;
+      const ask = vi.fn(async () => {
+        calls++;
+        if (calls === 1)
+          throw Object.assign(new Error(STALE_SHIP_POWER_MESSAGE), {
+            name: "SenderError",
+          });
+        if (calls === 2)
+          throw Object.assign(new Error(LATE_COMMAND_MESSAGE), {
+            name: "SenderError",
+          });
+        return "ok";
+      });
+      await expect(
+        callOnFreshShipPower({
+          phase: "station-pad:request-berth",
+          conn: f.conn,
+          call: ask,
+          maxAttempts: 4,
+        }),
+      ).resolves.toBe("ok");
+      expect(ask).toHaveBeenCalledTimes(3);
+
+      for (const genuine of [
+        "Docking requires a working ship computer",
+        "Departure requires a working ship computer",
+        "Take the pilot seat first",
+      ]) {
+        const failCall = vi.fn(async () => {
+          throw Object.assign(new Error(genuine), { name: "SenderError" });
+        });
+        await expect(
+          callOnFreshShipPower({
+            phase: "station-pad:request-berth",
+            conn: f.conn,
+            call: failCall,
+            maxAttempts: 4,
+          }),
+        ).rejects.toThrow(genuine);
+        expect(failCall).toHaveBeenCalledTimes(1);
+      }
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("holdWalkUntil wakes on ownCharacters updates and reports position/sprint diagnostics on timeout (#3216)", async () => {
+    const f = makeConn(600n);
+    let seq = 0n;
+    const nextSequence = () => ++seq;
+    f.setIntent.mockImplementationOnce(async () => {
+      setTimeout(() => f.updateActor({ localX: 0.05, sprinting: true }), 5);
+    });
+    await holdWalkUntil({
+      conn: f.conn,
+      nextSequence,
+      walk: { dx: 0.1, dy: 0, sprint: true },
+      done: () => f.actor.sprinting && f.actor.localX > 0,
+      message: "authoritative sprint displacement",
+      timeoutMs: 1000,
+    });
+    expect(f.setIntent).toHaveBeenCalledTimes(1);
+    expect(f.charUpdateCbs.size).toBe(0);
+
+    // Timeout carries actionable position/sprint diagnostics (e.g. wall pin at x=1.75).
+    f.updateActor({ localX: 1.75, sprinting: false });
+    await expect(
+      holdWalkUntil({
+        conn: f.conn,
+        nextSequence,
+        walk: { dx: 1, dy: 0, sprint: true },
+        done: () => f.actor.sprinting && f.actor.localX > 0,
+        message: "authoritative sprint displacement",
+        timeoutMs: 60,
+        heartbeatMs: 30,
+        pollMs: 10,
+      }),
+    ).rejects.toThrow(
+      /Timeout: authoritative sprint displacement .*"lastPos":\[1\.75,3\.625\].*"sprinting":false/,
+    );
+    expect(f.charUpdateCbs.size).toBe(0);
+  });
 });

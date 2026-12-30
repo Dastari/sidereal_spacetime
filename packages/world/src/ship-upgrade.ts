@@ -1,4 +1,5 @@
 import { rebindSurfaces } from "./surface-damage";
+import { restoreAmmoGrid } from "./ammo-cargo";
 import { fitFirstCrate } from "./first-cargo";
 import {
   isFixedCrateSocket,
@@ -256,6 +257,7 @@ export const UPGRADE_REBUILT_SHIP_TABLES = [
   ["actuatorOutput", "shipId"],
   ["pilotLayoutReceipt", "shipId"],
   ["constructionDoor", "instanceId"],
+  ["deckAutoDoors", "instanceId"],
   ["constructionInteractionBinding", "instanceId"],
   ["interactionObject", "shipId"],
   // Ship logic & compartment atmosphere restart from the new revision's initial state.
@@ -1790,6 +1792,10 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
   const op = args.operationId;
   const sequence = { next: 0 };
   const mapBefore = archiveJson(mapRowCounts(ctx.db));
+  // The chosen dry run was checked against the persisted layout. Restore
+  // dry roots before taking the identity/position baseline for the reinstall.
+  for (const pc of plan.summary.placedCargo)
+    restoreAmmoGrid(ctx, pc.containerId);
   const inventoryBefore = shipInventory(ctx, S);
   const transfers = new Map(
     [...ctx.db.salvageIntake.by_ship.filter(S)]

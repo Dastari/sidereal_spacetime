@@ -35,6 +35,7 @@ import {
   stationToWorld,
   worldToStation,
 } from "@sidereal/sim/station-docking";
+import { stationDockDeck } from "@sidereal/sim/station-structure";
 import { activeCharacterFor } from "./active-character";
 import { isTestCopy } from "./armoury";
 import { isAway } from "./clear-doorway";
@@ -192,13 +193,33 @@ function write(
 export function stepStationHatches(ctx: Context) {
   const { db } = ctx;
   if (!db.stationHatch || !db.stationVisit) return;
-  const stations = new Set<string>();
-  for (const { stationId } of db.stationVisit.iter()) stations.add(stationId);
-  for (const { stationId } of db.stationHatch.iter()) stations.add(stationId);
-  for (const stationId of stations) stepStation(ctx, stationId);
+  const visitsByStation = new Map<
+    string,
+    NonNullable<
+      ReturnType<Context["db"]["stationVisit"]["characterId"]["find"]>
+    >[]
+  >();
+  for (const visit of db.stationVisit.iter()) {
+    let list = visitsByStation.get(visit.stationId);
+    if (!list) {
+      list = [];
+      visitsByStation.set(visit.stationId, list);
+    }
+    if (!visit.hangarId) list.push(visit);
+  }
+  for (const { stationId } of db.stationHatch.iter())
+    if (!visitsByStation.has(stationId)) visitsByStation.set(stationId, []);
+  for (const [stationId, visits] of visitsByStation)
+    stepStation(ctx, stationId, visits);
 }
 
-function stepStation(ctx: Context, stationId: string) {
+function stepStation(
+  ctx: Context,
+  stationId: string,
+  visits: readonly NonNullable<
+    ReturnType<Context["db"]["stationVisit"]["characterId"]["find"]>
+  >[],
+) {
   const { db } = ctx,
     host = db.stationPlanHost.stationId.find(stationId),
     plan = host && stationStructureFor(db, host)?.plan;
@@ -212,11 +233,30 @@ function stepStation(ctx: Context, stationId: string) {
     for (const row of rows.values()) dropHatch(db, row);
     return;
   }
+  const dockDeck = stationDockDeck(plan);
   const near = new Map<string, Person[]>();
-  for (const person of stationPeople(ctx, stationId)) {
+  for (const visit of visits) {
+    if (visit.deck !== dockDeck) continue;
+    const body = db.character.id.find(visit.characterId);
+    if (body?.shipId !== stationId) continue;
+    const person: Person = {
+      body,
+      visit,
+      deck: visit.deck,
+      x: body.localX,
+      y: body.localY,
+    };
     const id = hatchFromInside(plan, person)?.hatch.id;
-    if (id) near.set(id, [...(near.get(id) ?? []), person]);
+    if (id) {
+      let list = near.get(id);
+      if (!list) {
+        list = [];
+        near.set(id, list);
+      }
+      list.push(person);
+    }
   }
+  if (!rows.size && !near.size) return;
   for (const hatch of stationHatches(plan)) {
     const row = rows.get(hatch.id),
       people = near.get(hatch.id) ?? [];

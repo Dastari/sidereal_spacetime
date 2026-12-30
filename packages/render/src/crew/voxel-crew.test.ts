@@ -238,6 +238,18 @@ describe("voxel crew runtime", () => {
     engine.dispose();
   });
 
+  it("seeks a late medkit to the sampled frame and retains phase while walking", async () => {
+    const { engine, scene, crew } = await load();
+    crew.update({ moving: false, seated: false });
+    crew.play("use_medkit_plate", 0.5, 1.5);
+    expect(crew.acting?.seconds).toBeCloseTo(1.5);
+    crew.update({ moving: true, seated: false });
+    expect(crew.acting?.seconds).toBeCloseTo(1.5);
+    crew.dispose();
+    scene.dispose();
+    engine.dispose();
+  });
+
   it("blinks, talks and shows a feeling until it is told to stop", async () => {
     const { engine, scene, crew } = await load();
     const face = crew.face;

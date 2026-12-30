@@ -79,11 +79,12 @@ import {
   type StationRoomView,
 } from "./room-mesh";
 import { stepUntil } from "../steps";
+import { markStationRoomBuilding } from "./build-budget";
 
 const COVERED = 0x10000000;
-/** Time in a frame for rooms out of view: this share of a frame, but at least
- * and at most so many milliseconds. */
-const TEND = { share: 0.2, from: 3, to: 40 };
+/** Time in a frame for rooms out of view: this share of a frame, capped so a
+ * slow frame does not trigger an oversized follow-up room-work spike. */
+const TEND = { share: 0.2, from: 3, to: 10 };
 /** The same for the rooms of an overview, which come into view as they are built. */
 const OVERVIEW_SLICE_MS = 12;
 /** A room that is far away stays this much longer, seconds. */
@@ -129,6 +130,9 @@ export interface StationViewFrame {
   overview?: boolean;
   /** Rooms come and go at once: a picture of another place fades on top. */
   sudden?: boolean;
+  /** Defer glow-card rebuild until caller calls `flushGlow()` (avoids double
+   * rebuild when `addGlow`/`setDark` also run on the same frame). */
+  deferGlow?: boolean;
 }
 /** What signs, docking, ways and the shops hang their own parts on. */
 export interface StationRooms {
@@ -467,9 +471,7 @@ export function createStationView(
    * them (screen-detail.ts); from the usual height, off-screen and in tiny edge
    * slivers they use the far wall LOD, with hysteresis to prevent popping. */
   const SCREEN_NEAR_AREA = 0.015;
-  const SCREEN_KEEP_AREA = 0.005;
   const FALLBACK_NEAR_M = 24;
-  const FALLBACK_KEEP_M = 28;
   const eye = new Vector3(),
     toStation = new Matrix();
   /** Metres from the camera to the nearest place of a room. */
@@ -489,6 +491,18 @@ export function createStationView(
       Math.max(z0 - eye.y, 0, eye.y - z1),
     );
   };
+  /** Vertical metres from the camera to the room's floor..ceiling span. */
+  const verticalAwayFrom = (
+    box: NonNullable<ReturnType<(typeof roomBoxes)["get"]>>,
+  ) => {
+    parent.computeWorldMatrix(false).invertToRef(toStation);
+    Vector3.TransformCoordinatesToRef(
+      scene.activeCamera!.globalPosition,
+      toStation,
+      eye,
+    );
+    return Math.max(box[4] - eye.y, 0, eye.y - box[5]);
+  };
   const structureIsNear = (
     id: string,
     at: StationPoint,
@@ -497,7 +511,19 @@ export function createStationView(
   ) => {
     const box = roomBoxes.get(id),
       camera = scene.activeCamera;
-    if (box && camera && !showsNear(dotsPerMetre(scene, awayFrom(box)), was))
+    if (was) {
+      // Keep already-built near geometry while the camera remains at walking
+      // altitude; frustum culling skips off-screen rooms and release() frees
+      // them when left behind, avoiding wasted near -> far rebuilds mid-sprint.
+      if (
+        box &&
+        camera &&
+        !showsNear(dotsPerMetre(scene, verticalAwayFrom(box)), true)
+      )
+        return false;
+      return true;
+    }
+    if (box && camera && !showsNear(dotsPerMetre(scene, awayFrom(box)), false))
       return false;
     if (id === ownRoom) return true;
     if (!box) return true;
@@ -506,7 +532,7 @@ export function createStationView(
         Math.max(box[0] - at[0], 0, at[0] - box[2]),
         Math.max(box[1] - at[1], 0, at[1] - box[3]),
       );
-      return dist < (was ? FALLBACK_KEEP_M : FALLBACK_NEAR_M);
+      return dist < FALLBACK_NEAR_M;
     }
     parent
       .computeWorldMatrix(false)
@@ -534,7 +560,7 @@ export function createStationView(
     const visW = Math.max(0, Math.min(1, maxX) - Math.max(-1, minX)) / 2;
     const visH = Math.max(0, Math.min(1, maxY) - Math.max(-1, minY)) / 2;
     const visArea = visW * visH;
-    return visArea >= (was ? SCREEN_KEEP_AREA : SCREEN_NEAR_AREA);
+    return visArea >= SCREEN_NEAR_AREA;
   };
   let lastBuildFocus:
     { player: StationPoint; own: string | undefined } | undefined;
@@ -546,6 +572,7 @@ export function createStationView(
   /** Goes on with a room until it stands or the time is up. True when it is done. */
   function buildUntil(id: string, until: number, lenses?: readonly Point3[]) {
     roomWorkFrame = scene.getFrameId();
+    markStationRoomBuilding(scene);
     if (started?.id !== id) {
       // Work needed in the picture takes priority over a hidden room.
       if (started) giveUp();
@@ -611,6 +638,7 @@ export function createStationView(
       details.set(id, work);
     }
     roomWorkFrame = scene.getFrameId();
+    markStationRoomBuilding(scene);
     if (!stepUntil(work, until)) return false;
     details.delete(id);
     return true;
@@ -741,9 +769,12 @@ export function createStationView(
 
   let more: readonly Float32Array[] = [],
     dark: ReadonlySet<string> = new Set(),
-    alarmed: ReadonlySet<string> = new Set();
+    alarmed: ReadonlySet<string> = new Set(),
+    glowDirty = false,
+    glowDeferred = false;
   /** Cards for every lamp in view, in the one mesh that draws them. */
-  const light = () =>
+  const lightNow = () => {
+    glowDirty = false;
     glow.set([
       ...[...visible].flatMap((id) => {
         const view = rooms.get(id);
@@ -758,6 +789,14 @@ export function createStationView(
       }),
       ...more,
     ]);
+  };
+  const light = () => {
+    if (glowDeferred) {
+      glowDirty = true;
+      return;
+    }
+    lightNow();
+  };
 
   /** The shade on the floors of all rooms in view, in one mesh. */
   let shade: Mesh | undefined,
@@ -877,6 +916,7 @@ export function createStationView(
   });
   function tend(frame: StationViewFrame, ms: number, idle: boolean) {
     clock += frame.dt;
+    if (ms <= 0) return;
     const { deck } = frame,
       player = doorstepOf(frame),
       until = performance.now() + ms;
@@ -1123,8 +1163,14 @@ export function createStationView(
       }
       const first = frame.dt === Infinity,
         begun = performance.now(),
+        share = first ? Infinity : tendMs(frame.dt),
         until =
-          begun + (first ? (frame.sliceMs ?? Infinity) : OVERVIEW_SLICE_MS),
+          begun +
+          (first
+            ? (frame.sliceMs ?? Infinity)
+            : frame.overview
+              ? OVERVIEW_SLICE_MS
+              : Math.max(share, 6)),
         cutFrom: StationPoint = frame.overview
           ? [
               frame.player[0] - frame.toCamera[0] * FAR_BEHIND_M,
@@ -1159,6 +1205,7 @@ export function createStationView(
             Number(b === own) - Number(a === own) ||
             Number(b === started?.id) - Number(a === started?.id),
         );
+      const missingStart = performance.now();
       for (const id of missing) {
         if (
           !buildUntil(id, id === own && !first && !delivered ? Infinity : until)
@@ -1173,6 +1220,9 @@ export function createStationView(
           );
         if (performance.now() > until) break;
       }
+      const missingSpent = missing.length
+        ? performance.now() - missingStart
+        : 0;
       if (missing.some((id) => !tried.has(id))) {
         if (first || delivered) settled = false;
         next = new Set([...inView].filter((id) => tried.has(id)));
@@ -1190,12 +1240,20 @@ export function createStationView(
             view.node.setEnabled(wantOpen);
         }
       }
-      // Rooms in view get their details in the same part of a frame that the
-      // rooms next door are built in: half of it for each while both have work.
-      const share = first ? Infinity : tendMs(frame.dt),
-        detailsUntil = first ? until : performance.now() + share / 2;
+      // Rooms in view and rooms ahead share one per-frame time budget minus any
+      // time already spent building missing visible rooms on this frame.
+      const remainingBudget = first
+          ? Infinity
+          : Math.max(0, share - missingSpent),
+        workUntil = first ? until : performance.now() + remainingBudget,
+        detailsUntil = workUntil;
       let worked = false;
       const refine = (id: string, view: StationRoomView) => {
+        if (
+          !first &&
+          (remainingBudget <= 0 || performance.now() >= detailsUntil)
+        )
+          return false;
         if (worked && performance.now() > detailsUntil) {
           if (first) settled = false;
           return false;
@@ -1247,14 +1305,15 @@ export function createStationView(
       if (!first && !moved)
         tend(
           frame,
-          worked ? share / 2 : share,
+          Math.max(0, workUntil - performance.now()),
           !worked && stillS >= IDLE.afterS,
         );
+      glowDeferred = !!frame.deferGlow;
       if (changed) {
         light();
         shadeFloors();
       }
-      if (glow.sync() || fading) changed = true;
+      if ((!glowDeferred && glow.sync()) || fading) changed = true;
       for (const door of doors.values()) {
         const { opening } = door,
           isSeen = opening.rooms.some((id) => visible.has(id)),
@@ -1292,6 +1351,12 @@ export function createStationView(
       more = cards;
       light();
       return true;
+    },
+    /** Commit any deferred glow-card rebuild once after `update`/`setDark`/`addGlow`. */
+    flushGlow() {
+      glowDeferred = false;
+      if (glowDirty) lightNow();
+      return glow.sync();
     },
     /** Rooms on emergency lamps: those are too weak for a soft edge. */
     setDark(rooms: ReadonlySet<string>) {

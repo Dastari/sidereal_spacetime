@@ -1,14 +1,41 @@
 import { expect, it } from "vitest";
 import {
   FED_SENTINEL,
+  prefabById,
   SHIP_PLANS,
   STATION_CORE_PLAN,
   STATION_PLANS,
 } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
-import { buildStructure } from "@sidereal/sim/structure/build";
+import {
+  buildStructure,
+  outsideOfStructure,
+} from "@sidereal/sim/structure/build";
 import { structureOfShip } from "@sidereal/sim/structure/from-ship";
 import { structureDecals } from "./marks";
+
+it.each([
+  ["fed.l.bastion-plan", "hold-outside"],
+  ["fed.l.kestrel-plan", "stores-outside"],
+  ["fed.m.heron-plan", "personnel-outside"],
+])(
+  "%s leaves the first letter clear of the starboard door control",
+  (id, control) => {
+    const doc = prefabById(id)!;
+    const button = doc.logic!.devices.find((d) => d.id === control)!;
+    const built = buildStructure(
+      outsideOfStructure(structureOfShip(doc, defaultPrefabComponentCatalog())),
+    );
+    const sign = structureDecals(built).find(
+      (d) => d.kind === "slogan" && d.normal[1] === -1,
+    )!;
+    // Starboard reads along plan +X. Allow for the 28 cm panel and its
+    // projection across the paint when viewed from beside the door.
+    const [left, right] = sign.corners;
+    expect(left[0] - button.at![0]).toBeGreaterThanOrEqual(0.25);
+    expect(right[0] - left[0]).toBeGreaterThanOrEqual(1.75);
+  },
+);
 
 it("hoists, wings and landing gear leave no broken slogans on ship and station sides", () => {
   const catalog = defaultPrefabComponentCatalog();

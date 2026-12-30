@@ -1,3 +1,4 @@
+import { recordPipelineMisses } from "./visible-pipelines";
 import { updateWork, watchUpdates, type ObserveGap } from "./update-work";
 import type { FlightMetrics } from "./flight-motion";
 import type { Scene } from "@babylonjs/core/scene";
@@ -227,6 +228,7 @@ export function createFrameCapture(
   let beforeCapture: ReturnType<typeof history.take> = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let report: string | undefined;
+  let endPipelines: ReturnType<typeof recordPipelineMisses>;
   let begin = 0;
   let frames: Frame[] = [];
   let instrument: SceneInstrumentation | undefined;
@@ -297,6 +299,8 @@ export function createFrameCapture(
   const stop = () => {
     if (timer === undefined) return;
     clearTimeout(timer);
+    endPipelines?.();
+    endPipelines = undefined;
     timer = undefined;
     engine.onBeforeShaderCompilationObservable.removeCallback(shader);
     materialScanWork.delete(scene);
@@ -341,6 +345,8 @@ export function createFrameCapture(
         extras?.sessionResources?.() ?? endDiagnostics?.sessionResources,
       );
       const scans = materialScanWork.get(scene);
+      const synchronousPipelines = endPipelines?.();
+      endPipelines = undefined;
       report = JSON.stringify({
         schema: "sidereal.render-profile.v1",
         durationMs: CAPTURE_MS,
@@ -358,6 +364,7 @@ export function createFrameCapture(
           : "unavailable",
         devicePixelRatio: globalThis.devicePixelRatio ?? 1,
         ...summarizeFrames(frames),
+        synchronousPipelines,
         beforeCapture,
         passes: seen,
         frameParts: named,
@@ -431,6 +438,7 @@ export function createFrameCapture(
       drawn = interfaceWork.get(scene)?.();
       causesBefore = new Map(drawn?.causes);
       begin = performance.now();
+      endPipelines = recordPipelineMisses(scene, begin, CAPTURE_MS);
       timer = setTimeout(complete, CAPTURE_MS);
     },
     remainingMs: () =>

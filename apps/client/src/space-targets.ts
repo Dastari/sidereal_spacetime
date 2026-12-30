@@ -44,6 +44,11 @@ import {
   largestBerthClass,
   worldToStation,
 } from "@sidereal/sim/station-docking";
+import {
+  DELIVERY_SHIP_ID,
+  isStationTraffic,
+  stationTrafficMotion,
+} from "./delivery-ships";
 import { gateNear, gateState, inHyperspace, type GateState } from "./jump-gate";
 import { isCarvedRock, rockContents } from "./mining";
 import { courseTo, middleOf } from "./places";
@@ -147,10 +152,12 @@ export function targetAt(
     });
   switch (kind) {
     case "ship": {
-      const row = db.visibleShipMotion.shipId.find(id);
       if (id === shipId) return;
       const own = ownedStation(db, id);
       if (own) return own.systemId === systemId ? still(own, 18) : undefined;
+      const row = isStationTraffic(id)
+        ? stationTrafficMotion(db, id)
+        : db.visibleShipMotion.shipId.find(id);
       return row && row.systemId === systemId
         ? { ...still(row, 12), vx: row.vx, vy: row.vy }
         : undefined;
@@ -596,6 +603,15 @@ export function targetDetails(
   });
   switch (kind) {
     case "ship": {
+      if (isStationTraffic(id))
+        return card({
+          name: id.startsWith(DELIVERY_SHIP_ID)
+            ? "Delivery ship"
+            : "Visitor shuttle",
+          category: "Ship",
+          brief: { icon: "ship", line: "Station traffic" },
+          stats: [],
+        });
       const look = db.visibleShipDescriptions.shipId.find(id),
         intel = targetIntel(c, key, from.shipId, from.systemId),
         found = db.ownScannerContacts.shipId.find(id),
@@ -861,6 +877,7 @@ export function targetCourse(
   const target = readTargetId(key),
     at = targetAt(db, key, from, places);
   if (!target || !at) return;
+  if (target.kind === "ship" && isStationTraffic(target.id)) return;
   if (target.kind === "gate" || target.kind === "station")
     return courseTo(
       {
@@ -978,6 +995,8 @@ export function targetView(
 ): TargetView | undefined {
   const target = readTargetId(key);
   if (!target) return;
+  if (target.kind === "ship" && isStationTraffic(target.id))
+    return { id: key, rows: [] };
   const { from, places, offers, docking, request } = input,
     { db } = c,
     helm = from.pose === "helm",

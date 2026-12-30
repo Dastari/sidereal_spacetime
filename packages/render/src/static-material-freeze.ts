@@ -5,6 +5,7 @@ import type { Node } from "@babylonjs/core/node";
 import type { Observable, Observer } from "@babylonjs/core/Misc/observable";
 import type { Scene } from "@babylonjs/core/scene";
 import { Material } from "@babylonjs/core/Materials/material";
+import { MultiMaterial } from "@babylonjs/core/Materials/multiMaterial";
 import { MaterialFlags } from "@babylonjs/core/Materials/materialFlags";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
 import { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
@@ -272,8 +273,89 @@ type LivePlugins = {
   len: number;
 };
 
-const tmpVals: number[] = [];
-const tmpRefs: unknown[] = [];
+type SlotStamp = {
+  slotIdx: number;
+  effect: unknown;
+  ubo: FastUbo;
+  slotBuf: unknown;
+  refl: PbrMatInternal["_reflectionTexture"] | null;
+  reflPoly: unknown;
+  reflIrr: unknown;
+  pat: { a: readonly number[]; b: readonly number[] } | null;
+  ctrlState: string | undefined;
+  cc: NonNullable<
+    NonNullable<PbrMatInternal["_imageProcessingConfiguration"]>["colorCurves"]
+  > | null;
+  fastEpoch: number;
+  passId: number;
+  mcUpdateId: number;
+  camMinZ: number;
+  camMaxZ: number;
+  mirrored: boolean;
+  ibl: number;
+  env: number;
+  ambR: number;
+  ambG: number;
+  ambB: number;
+  hex0: number;
+  hex1: number;
+  hex2: number;
+  hex3: number;
+  flags: number;
+  reflFlag: number;
+  reflLevel: number;
+  reflW: number;
+  fogOn: boolean;
+  fogMode: number;
+  fogDensity: number;
+  fogStart: number;
+  fogEnd: number;
+  fogR: number;
+  fogG: number;
+  fogB: number;
+  exposure: number;
+  contrast: number;
+  cc0: number;
+  cc1: number;
+  cc2: number;
+  cc3: number;
+  cc4: number;
+  cc5: number;
+  cc6: number;
+  cc7: number;
+  cc8: number;
+  cc9: number;
+  cc10: number;
+  cc11: number;
+  cc12: number;
+  cc13: number;
+  cc14: number;
+  cc15: number;
+  lightCount: number;
+  receiveShadows: boolean;
+  cbSupply: number;
+  cbDark: number;
+  cbLow0: number;
+  cbLow1: number;
+  cbLow2: number;
+  cbUnlit: number;
+  cbDisplay: number;
+  cbW0: number;
+  cbW1: number;
+  cbW2: number;
+  cbC0: number;
+  cbC1: number;
+  cbC2: number;
+  pcFloor: number;
+  pcWall: number;
+  pcWear: number;
+  patA0: number;
+  patA1: number;
+  patA2: number;
+  patB0: number;
+  patB1: number;
+  patB2: number;
+};
 
 function isValidLeftOver(ubo: unknown): ubo is FastUbo {
   const u = ubo as Partial<FastUbo> | null | undefined;
@@ -381,10 +463,7 @@ function createWebGpuFrozenPbrBinder(scene: Scene) {
       skip: { owner: object | null; gen: number; uploadShadow: boolean };
     }
   >();
-  let slotCache = new WeakMap<
-    FastDrawCtx,
-    { slotIdx: number; vals: number[]; refs: unknown[] }
-  >();
+  let slotCache = new WeakMap<FastDrawCtx, SlotStamp>();
   let shadowSnaps = new WeakMap<
     object,
     {
@@ -472,9 +551,9 @@ function createWebGpuFrozenPbrBinder(scene: Scene) {
     return cam && typeof fn === "function" ? fn.call(scene, cam) : 0;
   };
 
-  const fillStamp = (
-    vals: number[],
-    refs: unknown[],
+  const writeStamp = (
+    rec: SlotStamp,
+    slotIdx: number,
     mat: PBRBaseMaterial,
     matAny: PbrMatInternal,
     mesh: AbstractMesh,
@@ -500,93 +579,241 @@ function createWebGpuFrozenPbrBinder(scene: Scene) {
       low = ctrl?.low,
       pc = plugins.pc?.finish,
       pat = plugins.pp?.getPattern?.() ?? null;
-    refs.length = 0;
-    refs.push(
-      effect,
-      ubo,
-      slotBuf,
-      refl,
-      refl?.sphericalPolynomial ?? null,
-      refl?.irradianceTexture ?? null,
-      pat,
-      ctrl?.state,
-      cc,
-    );
-    vals.length = 0;
-    vals.push(
-      fastEpoch,
-      engine.currentRenderPassId,
-      mc.updateId,
-      cam.minZ,
-      cam.maxZ,
-      scene._mirroredCameraPosition ? 1 : 0,
-      scene.iblIntensity,
-      scene.environmentIntensity,
-      scene.ambientColor.r,
-      scene.ambientColor.g,
-      scene.ambientColor.b,
-      hex[0],
-      hex[1],
-      hex[2],
-      hex[3],
-      frameMaterialFlags(),
-      refl?.getReflectionTextureMatrix
-        ? refl.getReflectionTextureMatrix().updateFlag
-        : -1,
-      refl?.level ?? 0,
-      refl?.getSize ? refl.getSize().width : 0,
-      fogOn ? 1 : 0,
-      fogOn ? scene.fogMode : 0,
-      fogOn ? scene.fogDensity : 0,
-      fogOn ? scene.fogStart : 0,
-      fogOn ? scene.fogEnd : 0,
-      fogOn ? scene.fogColor.r : 0,
-      fogOn ? scene.fogColor.g : 0,
-      fogOn ? scene.fogColor.b : 0,
-      ip.exposure,
-      ip.contrast,
-      cc ? 1 : 0,
-      cc ? cc._globalHue : 0,
-      cc ? cc._globalDensity : 0,
-      cc ? cc._globalSaturation : 0,
-      cc ? cc._globalExposure : 0,
-      cc ? cc._highlightsHue : 0,
-      cc ? cc._highlightsDensity : 0,
-      cc ? cc._highlightsSaturation : 0,
-      cc ? cc._highlightsExposure : 0,
-      cc ? cc._midtonesHue : 0,
-      cc ? cc._midtonesDensity : 0,
-      cc ? cc._midtonesSaturation : 0,
-      cc ? cc._midtonesExposure : 0,
-      cc ? cc._shadowsHue : 0,
-      cc ? cc._shadowsDensity : 0,
-      cc ? cc._shadowsSaturation : 0,
-      cc ? cc._shadowsExposure : 0,
-      lightCount,
-      receiveShadows ? 1 : 0,
-      ctrl?.supply ?? NaN,
-      ctrl?.darkRooms ?? NaN,
-      low?.[0] ?? NaN,
-      low?.[1] ?? NaN,
-      low?.[2] ?? NaN,
-      ctrl?.unlit ?? NaN,
-      ctrl?.display ?? NaN,
-      cb ? cb.warm[0] : 0,
-      cb ? cb.warm[1] : 0,
-      cb ? cb.warm[2] : 0,
-      cb ? cb.cool[0] : 0,
-      cb ? cb.cool[1] : 0,
-      cb ? cb.cool[2] : 0,
-      pc ? pc.floor : 0,
-      pc ? pc.wall : 0,
-      pc ? pc.wear : 0,
-      pat ? pat.a[0] : 0,
-      pat ? pat.a[1] : 0,
-      pat ? pat.a[2] : 0,
-      pat ? pat.b[0] : 0,
-      pat ? pat.b[1] : 0,
-      pat ? pat.b[2] : 0,
-    );
+    rec.slotIdx = slotIdx;
+    rec.effect = effect;
+    rec.ubo = ubo;
+    rec.slotBuf = slotBuf;
+    rec.refl = refl;
+    rec.reflPoly = refl?.sphericalPolynomial ?? null;
+    rec.reflIrr = refl?.irradianceTexture ?? null;
+    rec.pat = pat;
+    rec.ctrlState = ctrl?.state;
+    rec.cc = cc;
+    rec.fastEpoch = fastEpoch;
+    rec.passId = engine.currentRenderPassId;
+    rec.mcUpdateId = mc.updateId;
+    rec.camMinZ = cam.minZ;
+    rec.camMaxZ = cam.maxZ;
+    rec.mirrored = !!scene._mirroredCameraPosition;
+    rec.ibl = scene.iblIntensity;
+    rec.env = scene.environmentIntensity;
+    rec.ambR = scene.ambientColor.r;
+    rec.ambG = scene.ambientColor.g;
+    rec.ambB = scene.ambientColor.b;
+    rec.hex0 = hex[0];
+    rec.hex1 = hex[1];
+    rec.hex2 = hex[2];
+    rec.hex3 = hex[3];
+    rec.flags = frameMaterialFlags();
+    rec.reflFlag = refl?.getReflectionTextureMatrix
+      ? refl.getReflectionTextureMatrix().updateFlag
+      : -1;
+    rec.reflLevel = refl?.level ?? 0;
+    rec.reflW = refl?.getSize ? refl.getSize().width : 0;
+    rec.fogOn = fogOn;
+    if (fogOn) {
+      rec.fogMode = scene.fogMode;
+      rec.fogDensity = scene.fogDensity;
+      rec.fogStart = scene.fogStart;
+      rec.fogEnd = scene.fogEnd;
+      rec.fogR = scene.fogColor.r;
+      rec.fogG = scene.fogColor.g;
+      rec.fogB = scene.fogColor.b;
+    }
+    rec.exposure = ip.exposure;
+    rec.contrast = ip.contrast;
+    if (cc) {
+      rec.cc0 = cc._globalHue;
+      rec.cc1 = cc._globalDensity;
+      rec.cc2 = cc._globalSaturation;
+      rec.cc3 = cc._globalExposure;
+      rec.cc4 = cc._highlightsHue;
+      rec.cc5 = cc._highlightsDensity;
+      rec.cc6 = cc._highlightsSaturation;
+      rec.cc7 = cc._highlightsExposure;
+      rec.cc8 = cc._midtonesHue;
+      rec.cc9 = cc._midtonesDensity;
+      rec.cc10 = cc._midtonesSaturation;
+      rec.cc11 = cc._midtonesExposure;
+      rec.cc12 = cc._shadowsHue;
+      rec.cc13 = cc._shadowsDensity;
+      rec.cc14 = cc._shadowsSaturation;
+      rec.cc15 = cc._shadowsExposure;
+    }
+    rec.lightCount = lightCount;
+    rec.receiveShadows = receiveShadows;
+    if (cb) {
+      rec.cbSupply = ctrl?.supply ?? NaN;
+      rec.cbDark = ctrl?.darkRooms ?? NaN;
+      rec.cbLow0 = low?.[0] ?? NaN;
+      rec.cbLow1 = low?.[1] ?? NaN;
+      rec.cbLow2 = low?.[2] ?? NaN;
+      rec.cbUnlit = ctrl?.unlit ?? NaN;
+      rec.cbDisplay = ctrl?.display ?? NaN;
+      rec.cbW0 = cb.warm[0];
+      rec.cbW1 = cb.warm[1];
+      rec.cbW2 = cb.warm[2];
+      rec.cbC0 = cb.cool[0];
+      rec.cbC1 = cb.cool[1];
+      rec.cbC2 = cb.cool[2];
+    }
+    if (pc) {
+      rec.pcFloor = pc.floor;
+      rec.pcWall = pc.wall;
+      rec.pcWear = pc.wear;
+    }
+    if (pat) {
+      rec.patA0 = pat.a[0];
+      rec.patA1 = pat.a[1];
+      rec.patA2 = pat.a[2];
+      rec.patB0 = pat.b[0];
+      rec.patB1 = pat.b[1];
+      rec.patB2 = pat.b[2];
+    }
+  };
+
+  const matchesStamp = (
+    rec: SlotStamp,
+    mat: PBRBaseMaterial,
+    matAny: PbrMatInternal,
+    mesh: AbstractMesh,
+    effect: unknown,
+    ubo: FastUbo,
+    slotBuf: unknown,
+    mc: FastMatCtx,
+    lightCount: number,
+    receiveShadows: boolean,
+    plugins: LivePlugins,
+  ): boolean => {
+    const cam = scene.activeCamera!;
+    const refl =
+      matAny._reflectionTexture ??
+      (scene.environmentTexture as PbrMatInternal["_reflectionTexture"]) ??
+      null;
+    const hex = mat.textureRepetitionHexTilingParams;
+    const fogOn = !!(scene.fogEnabled && mesh.applyFog && scene.fogMode !== 0);
+    const ip = matAny._imageProcessingConfiguration!;
+    const cc = ip.colorCurvesEnabled ? (ip.colorCurves ?? null) : null;
+    if (
+      rec.effect !== effect ||
+      rec.ubo !== ubo ||
+      rec.slotBuf !== slotBuf ||
+      rec.fastEpoch !== fastEpoch ||
+      rec.passId !== engine.currentRenderPassId ||
+      rec.mcUpdateId !== mc.updateId ||
+      rec.lightCount !== lightCount ||
+      rec.receiveShadows !== receiveShadows ||
+      rec.fogOn !== fogOn ||
+      rec.cc !== cc ||
+      rec.refl !== refl ||
+      rec.flags !== frameMaterialFlags() ||
+      rec.mirrored !== !!scene._mirroredCameraPosition ||
+      rec.camMinZ !== cam.minZ ||
+      rec.camMaxZ !== cam.maxZ ||
+      rec.ibl !== scene.iblIntensity ||
+      rec.env !== scene.environmentIntensity ||
+      rec.ambR !== scene.ambientColor.r ||
+      rec.ambG !== scene.ambientColor.g ||
+      rec.ambB !== scene.ambientColor.b ||
+      rec.hex0 !== hex[0] ||
+      rec.hex1 !== hex[1] ||
+      rec.hex2 !== hex[2] ||
+      rec.hex3 !== hex[3] ||
+      rec.exposure !== ip.exposure ||
+      rec.contrast !== ip.contrast
+    )
+      return false;
+    if (refl) {
+      if (
+        rec.reflPoly !== (refl.sphericalPolynomial ?? null) ||
+        rec.reflIrr !== (refl.irradianceTexture ?? null) ||
+        rec.reflFlag !==
+          (refl.getReflectionTextureMatrix
+            ? refl.getReflectionTextureMatrix().updateFlag
+            : -1) ||
+        rec.reflLevel !== (refl.level ?? 0) ||
+        rec.reflW !== (refl.getSize ? refl.getSize().width : 0)
+      )
+        return false;
+    }
+    if (fogOn) {
+      if (
+        rec.fogMode !== scene.fogMode ||
+        rec.fogDensity !== scene.fogDensity ||
+        rec.fogStart !== scene.fogStart ||
+        rec.fogEnd !== scene.fogEnd ||
+        rec.fogR !== scene.fogColor.r ||
+        rec.fogG !== scene.fogColor.g ||
+        rec.fogB !== scene.fogColor.b
+      )
+        return false;
+    }
+    if (cc) {
+      if (
+        rec.cc0 !== cc._globalHue ||
+        rec.cc1 !== cc._globalDensity ||
+        rec.cc2 !== cc._globalSaturation ||
+        rec.cc3 !== cc._globalExposure ||
+        rec.cc4 !== cc._highlightsHue ||
+        rec.cc5 !== cc._highlightsDensity ||
+        rec.cc6 !== cc._highlightsSaturation ||
+        rec.cc7 !== cc._highlightsExposure ||
+        rec.cc8 !== cc._midtonesHue ||
+        rec.cc9 !== cc._midtonesDensity ||
+        rec.cc10 !== cc._midtonesSaturation ||
+        rec.cc11 !== cc._midtonesExposure ||
+        rec.cc12 !== cc._shadowsHue ||
+        rec.cc13 !== cc._shadowsDensity ||
+        rec.cc14 !== cc._shadowsSaturation ||
+        rec.cc15 !== cc._shadowsExposure
+      )
+        return false;
+    }
+    const cb = plugins.cb;
+    if (cb) {
+      const ctrl = cb.controls,
+        low = ctrl?.low;
+      if (
+        rec.ctrlState !== ctrl?.state ||
+        !Object.is(rec.cbSupply, ctrl?.supply ?? NaN) ||
+        !Object.is(rec.cbDark, ctrl?.darkRooms ?? NaN) ||
+        !Object.is(rec.cbLow0, low?.[0] ?? NaN) ||
+        !Object.is(rec.cbLow1, low?.[1] ?? NaN) ||
+        !Object.is(rec.cbLow2, low?.[2] ?? NaN) ||
+        !Object.is(rec.cbUnlit, ctrl?.unlit ?? NaN) ||
+        !Object.is(rec.cbDisplay, ctrl?.display ?? NaN) ||
+        rec.cbW0 !== cb.warm[0] ||
+        rec.cbW1 !== cb.warm[1] ||
+        rec.cbW2 !== cb.warm[2] ||
+        rec.cbC0 !== cb.cool[0] ||
+        rec.cbC1 !== cb.cool[1] ||
+        rec.cbC2 !== cb.cool[2]
+      )
+        return false;
+    }
+    const pc = plugins.pc?.finish;
+    if (pc) {
+      if (
+        rec.pcFloor !== pc.floor ||
+        rec.pcWall !== pc.wall ||
+        rec.pcWear !== pc.wear
+      )
+        return false;
+    }
+    const pat = plugins.pp?.getPattern?.() ?? null;
+    if (rec.pat !== pat) return false;
+    if (pat) {
+      if (
+        rec.patA0 !== pat.a[0] ||
+        rec.patA1 !== pat.a[1] ||
+        rec.patA2 !== pat.a[2] ||
+        rec.patB0 !== pat.b[0] ||
+        rec.patB1 !== pat.b[1] ||
+        rec.patB2 !== pat.b[2]
+      )
+        return false;
+    }
+    return true;
   };
 
   const attach = (material: Material) => {
@@ -701,12 +928,92 @@ function createWebGpuFrozenPbrBinder(scene: Scene) {
         const slotBuf = idx >= 0 ? uboRaw._buffers[idx]?.[0] : null;
         let rec = slotCache.get(dc);
         if (!rec) {
-          rec = { slotIdx: idx, vals: [], refs: [] };
+          rec = {
+            slotIdx: idx,
+            effect: null,
+            ubo: uboRaw,
+            slotBuf: null,
+            refl: null,
+            reflPoly: null,
+            reflIrr: null,
+            pat: null,
+            ctrlState: undefined,
+            cc: null,
+            fastEpoch: 0,
+            passId: 0,
+            mcUpdateId: 0,
+            camMinZ: 0,
+            camMaxZ: 0,
+            mirrored: false,
+            ibl: 0,
+            env: 0,
+            ambR: 0,
+            ambG: 0,
+            ambB: 0,
+            hex0: 0,
+            hex1: 0,
+            hex2: 0,
+            hex3: 0,
+            flags: 0,
+            reflFlag: -1,
+            reflLevel: 0,
+            reflW: 0,
+            fogOn: false,
+            fogMode: 0,
+            fogDensity: 0,
+            fogStart: 0,
+            fogEnd: 0,
+            fogR: 0,
+            fogG: 0,
+            fogB: 0,
+            exposure: 0,
+            contrast: 0,
+            cc0: 0,
+            cc1: 0,
+            cc2: 0,
+            cc3: 0,
+            cc4: 0,
+            cc5: 0,
+            cc6: 0,
+            cc7: 0,
+            cc8: 0,
+            cc9: 0,
+            cc10: 0,
+            cc11: 0,
+            cc12: 0,
+            cc13: 0,
+            cc14: 0,
+            cc15: 0,
+            lightCount: 0,
+            receiveShadows: false,
+            cbSupply: NaN,
+            cbDark: NaN,
+            cbLow0: NaN,
+            cbLow1: NaN,
+            cbLow2: NaN,
+            cbUnlit: NaN,
+            cbDisplay: NaN,
+            cbW0: 0,
+            cbW1: 0,
+            cbW2: 0,
+            cbC0: 0,
+            cbC1: 0,
+            cbC2: 0,
+            pcFloor: 0,
+            pcWall: 0,
+            pcWear: 0,
+            patA0: 0,
+            patA1: 0,
+            patA2: 0,
+            patB0: 0,
+            patB1: 0,
+            patB2: 0,
+          };
           slotCache.set(dc, rec);
-        } else rec.slotIdx = idx;
-        fillStamp(
-          rec.vals,
-          rec.refs,
+        }
+        writeStamp(
+          rec,
+          idx,
           this,
           matAny,
           mesh,
@@ -794,7 +1101,7 @@ function createWebGpuFrozenPbrBinder(scene: Scene) {
       }
       if (rec.slotIdx === -1) {
         rec.slotIdx = slotIdx;
-        rec.refs[2] = slotPair[0];
+        rec.slotBuf = slotPair[0];
       }
       const lights = mesh.lightSources;
       const lightCount =
@@ -802,35 +1109,25 @@ function createWebGpuFrozenPbrBinder(scene: Scene) {
           ? Math.min(lights.length, matAny._maxSimultaneousLights ?? 4)
           : 0;
       const receiveShadows = !!(mesh.receiveShadows && scene.shadowsEnabled);
-      if (rec.slotIdx !== slotIdx || lightCount > LIGHT_UBOS.length) {
+      if (
+        rec.slotIdx !== slotIdx ||
+        lightCount > LIGHT_UBOS.length ||
+        !matchesStamp(
+          rec,
+          this,
+          matAny,
+          mesh,
+          effect,
+          uboRaw,
+          slotPair[0],
+          mc,
+          lightCount,
+          receiveShadows,
+          plugins,
+        )
+      ) {
         fallback(true);
         return;
-      }
-      fillStamp(
-        tmpVals,
-        tmpRefs,
-        this,
-        matAny,
-        mesh,
-        effect,
-        uboRaw,
-        slotPair[0],
-        mc,
-        lightCount,
-        receiveShadows,
-        plugins,
-      );
-      for (let i = 0; i < tmpRefs.length; i++) {
-        if (rec.refs[i] !== tmpRefs[i]) {
-          fallback(true);
-          return;
-        }
-      }
-      for (let i = 0; i < tmpVals.length; i++) {
-        if (!Object.is(rec.vals[i], tmpVals[i])) {
-          fallback(true);
-          return;
-        }
       }
 
       const renderId = scene.getRenderId();
@@ -1094,8 +1391,11 @@ export function createStaticMaterialFreeze(
   type SteadyVisibleUse = {
     mesh: AbstractMesh;
     parent: Node | null;
+    isInst: boolean;
     layerMask: number;
     subCount: number;
+    meshMat: Material | null;
+    isMultiMat: boolean;
     firstMat: Material | null;
     mutable: unknown;
     role: unknown;
@@ -1119,6 +1419,7 @@ export function createStaticMaterialFreeze(
   let steadyMatLen = -1;
   let steadyLightLen = -1;
   const steadyVisible: SteadyVisibleUse[] = [];
+  let steadyVisibleCount = 0;
   const steadyDisabledParents: Node[] = [];
   const steadyStandaloneHidden: AbstractMesh[] = [];
   const isolateLive =
@@ -1216,6 +1517,20 @@ export function createStaticMaterialFreeze(
       }
     }
   };
+  let steadyLastParent: Node | null = null;
+  let steadyLastParentEn = true;
+  const isSteadyParentEnabled = (p: Node | null): boolean => {
+    if (!p) return true;
+    if (p === steadyLastParent) return steadyLastParentEn;
+    let cached = parentEnabled.get(p);
+    if (cached === undefined) {
+      cached = p.isEnabled();
+      parentEnabled.set(p, cached);
+    }
+    steadyLastParent = p;
+    steadyLastParentEn = cached;
+    return cached;
+  };
   // Fixed reason names only. The first failed guard accounts for one rescan.
   const steadyMiss = (skipHidden: boolean, pbrRev: number) => {
     if (sceneGraphDirty) return "sceneGraph";
@@ -1230,44 +1545,58 @@ export function createStaticMaterialFreeze(
       const p = steadyDisabledParents[i];
       if (p.isDisposed() || p.isEnabled(false)) return "hiddenParent";
     }
+    if (parentEnabled.size > 0) parentEnabled.clear();
+    steadyLastParent = null;
+    steadyLastParentEn = true;
     for (let i = 0; i < steadyStandaloneHidden.length; i++) {
       const m = steadyStandaloneHidden[i];
       if (
         m.isDisposed() ||
-        (m.layerMask !== 0 && m.isVisible && m.visibility > 0 && m.isEnabled())
+        (m.layerMask !== 0 &&
+          m.isVisible &&
+          m.visibility > 0 &&
+          m.isEnabled(false) &&
+          isSteadyParentEnabled(m.parent))
       )
         return "hiddenMesh";
     }
-    for (let i = 0; i < steadyVisible.length; i++) {
+    for (let i = 0; i < steadyVisibleCount; i++) {
       const s = steadyVisible[i];
       const m = s.mesh;
+      const meta = m.metadata;
       if (
         m.isDisposed() ||
         m.parent !== s.parent ||
         m.layerMask !== s.layerMask ||
         !m.isVisible ||
         m.visibility <= 0 ||
-        !m.isEnabled() ||
-        (m.metadata?.mutableMaterial ?? undefined) !== s.mutable ||
-        (m.metadata?.role ?? undefined) !== s.role ||
-        (m.metadata?.staticMaterial ?? undefined) !== s.staticMat
+        !m.isEnabled(false) ||
+        !isSteadyParentEnabled(s.parent) ||
+        (meta ? meta.mutableMaterial : undefined) !== s.mutable ||
+        (meta ? meta.role : undefined) !== s.role ||
+        (meta ? meta.staticMaterial : undefined) !== s.staticMat
       )
         return "visibleMesh";
       const subs = m.subMeshes;
       const subCount = subs ? subs.length : 0;
       if (subCount !== s.subCount) return "subMeshCount";
-      if (subCount > 0 && subs[0].getMaterial() !== s.firstMat)
-        return "material";
+      if (subCount > 0) {
+        if (m.material !== s.meshMat || s.isMultiMat || !s.meshMat) {
+          if (subs[0].getMaterial() !== s.firstMat) return "material";
+        }
+      }
       const lights = m.lightSources;
       if (
         lights.length !== s.lightCount ||
         !samePrefix(s.lights, lights, s.lightCount)
       )
         return "lightList";
-      const isInst = m.constructor !== Mesh && m instanceof InstancedMesh;
+      const isInst = s.isInst;
       for (let si = 0; si < subCount; si++) {
         const sub = subs[si];
-        const binding = isInst ? (m.sourceMesh.subMeshes[sub._id] ?? sub) : sub;
+        const binding = isInst
+          ? ((m as InstancedMesh).sourceMesh.subMeshes[sub._id] ?? sub)
+          : sub;
         const wrappers = binding._drawWrappers;
         for (let w = 0; w < wrappers.length; w++) {
           const wrapper = wrappers[w];
@@ -1418,7 +1747,7 @@ export function createStaticMaterialFreeze(
     const uses = scan ? scan.meshes : materialUses();
     const useCount = scan ? scan.length : uses.length;
     const recordSteady = !!scan;
-    if (recordSteady) steadyVisible.length = 0;
+    if (recordSteady) steadyVisibleCount = 0;
     if (!scan && parentEnabled.size > 0) parentEnabled.clear();
     let lastParent: unknown = null;
     let lastParentEnabled = true;
@@ -1466,18 +1795,46 @@ export function createStaticMaterialFreeze(
         mesh.constructor !== Mesh && mesh instanceof InstancedMesh;
       if (recordSteady && visible) {
         const lights = mesh.lightSources;
-        steadyVisible.push({
-          mesh,
-          parent: mesh.parent,
-          layerMask: mesh.layerMask,
-          subCount: subMeshes.length,
-          firstMat: subMeshes[0].getMaterial(),
-          mutable: mesh.metadata?.mutableMaterial,
-          role: mesh.metadata?.role,
-          staticMat: mesh.metadata?.staticMaterial,
-          lightCount: lights.length,
-          lights: lights.slice(),
-        });
+        const lightCount = lights.length;
+        const meshMat = mesh.material;
+        const isMultiMat = meshMat instanceof MultiMaterial;
+        const firstMat = subMeshes[0].getMaterial();
+        let slot = steadyVisible[steadyVisibleCount];
+        if (!slot) {
+          slot = {
+            mesh,
+            parent: mesh.parent,
+            isInst: isInstance,
+            layerMask: mesh.layerMask,
+            subCount: subMeshes.length,
+            meshMat,
+            isMultiMat,
+            firstMat,
+            mutable: mesh.metadata?.mutableMaterial,
+            role: mesh.metadata?.role,
+            staticMat: mesh.metadata?.staticMaterial,
+            lightCount,
+            lights: lights.slice(),
+          };
+          steadyVisible[steadyVisibleCount] = slot;
+        } else {
+          const meta = mesh.metadata;
+          slot.mesh = mesh;
+          slot.parent = mesh.parent;
+          slot.isInst = isInstance;
+          slot.layerMask = mesh.layerMask;
+          slot.subCount = subMeshes.length;
+          slot.meshMat = meshMat;
+          slot.isMultiMat = isMultiMat;
+          slot.firstMat = firstMat;
+          slot.mutable = meta ? meta.mutableMaterial : undefined;
+          slot.role = meta ? meta.role : undefined;
+          slot.staticMat = meta ? meta.staticMaterial : undefined;
+          slot.lightCount = lightCount;
+          slot.lights.length = lightCount;
+          for (let li = 0; li < lightCount; li++) slot.lights[li] = lights[li];
+        }
+        steadyVisibleCount++;
       }
       for (let s = 0; s < subMeshes.length; s++) {
         const sub = subMeshes[s];
@@ -1724,6 +2081,7 @@ export function createStaticMaterialFreeze(
       entryList.length = 0;
       entries.clear();
       parentEnabled.clear();
+      steadyVisibleCount = 0;
       steadyVisible.length = 0;
       steadyDisabledParents.length = 0;
       steadyStandaloneHidden.length = 0;

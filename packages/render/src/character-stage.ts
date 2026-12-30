@@ -16,6 +16,7 @@ import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { HDRCubeTexture } from "@babylonjs/core/Materials/Textures/hdrCubeTexture";
+import { disablePrePassOnTarget } from "./prepass-target";
 import { MirrorTexture } from "@babylonjs/core/Materials/Textures/mirrorTexture";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
@@ -262,11 +263,13 @@ function build({
   shadows.normalBias = 0.012;
   shadows.setDarkness(0.5);
 
-  const mirror = new MirrorTexture(
-    "stage-floor-reflection",
-    { width: 320, height: 180 },
-    scene,
-    false,
+  const mirror = disablePrePassOnTarget(
+    new MirrorTexture(
+      "stage-floor-reflection",
+      { width: 320, height: 180 },
+      scene,
+      false,
+    ),
   );
   mirror.mirrorPlane = new Plane(0, -1, 0, 0);
   mirror.clearColor = new Color4(0, 0, 0, 0);
@@ -290,9 +293,11 @@ function build({
     result.set(0.02 * b, 0.32 * b, 0.95 * b, 1);
   };
 
-  const portraits = new RenderTargetTexture("stage-portrait", PORTRAIT, scene, {
-    generateMipMaps: false,
-  });
+  const portraits = disablePrePassOnTarget(
+    new RenderTargetTexture("stage-portrait", PORTRAIT, scene, {
+      generateMipMaps: false,
+    }),
+  );
   portraits.samples = 4;
   portraits.clearColor = new Color4(0, 0, 0, 0);
   portraits.activeCamera = portraitCamera;

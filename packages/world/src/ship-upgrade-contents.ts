@@ -13,12 +13,8 @@ import {
   prefabOrigin,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import {
-  AMMO_CRATE_LABEL,
-  AMMO_CRATE_SIZES,
-  packAmmoCrate,
-  type AmmoCrate,
-} from "@sidereal/sim/ammo-crate";
+import { FIRST_CRATES } from "@sidereal/sim/first-crate";
+import type { PlannedStockItem } from "./ship-cargo-operator";
 import {
   cargoContainerCollision,
   cargoContainerSpec,
@@ -38,6 +34,7 @@ import { ammoCapacity, ammoStore } from "@sidereal/sim/ship-ammo-store";
 import { shipAmmoItemId } from "@sidereal/content/ship-ammunition";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import { crateSealed, polygonsOverlapFloorGoods } from "./cargo-in-beam";
+import { legacyAmmoGrid } from "./ammo-cargo";
 import { isTestCopy } from "./armoury";
 import { MAX_CONTAINERS_PER_SHIP } from "./cargo-containers";
 import { saveCharacter } from "./character-place";
@@ -255,7 +252,7 @@ export interface UpgradeDeck {
 }
 interface NewCrate {
   row: Omit<CargoRow, "id" | "updatedMicros">;
-  inside: AmmoCrate;
+  inside: { items: PlannedStockItem[] };
 }
 
 /** Room for one more crate on a cargo grid, where it is in nobody's way. */
@@ -308,7 +305,7 @@ export function findPlace(
             shipId: deck.shipId,
             deckId: deck.deckId,
             ...{ sizeClass, x, y, baseZM: 0, quarterTurns },
-            label: AMMO_CRATE_LABEL,
+            label: cargoContainerSpec(sizeClass)!.displayName,
             revision: 1n,
             updatedMicros: 0n,
           };
@@ -446,27 +443,32 @@ export function planRounds(
     if (Object.keys(rounds).length) parts.push({ mountId, rounds });
   }
 
+  // Plan against existing and prospective dry grids with the same item
+  // definitions, stack limits, rotation and mass checks. Preview never writes.
+  const defs = itemDefinitions(ctx);
+  const fit = (containers: Parameters<typeof planContainerReturn>[2]) => {
+    const fits = sorted(left);
+    for (;;) {
+      const plan = planContainerReturn(ctx, defs, containers, fits);
+      if (plan.ok) return { fits, ops: plan.ops };
+      fits[plan.definitionId]! -= plan.missing;
+    }
+  };
   const inCrates: PlannedReturnOp[] = [],
     fill = (ids: readonly string[]) => {
-      const plain = ids
-          .filter((id) => !db.inventoryContainerSlotPolicy.containerId.find(id))
-          .map((id) => ({ id, isShip: true })),
-        fits = sorted(left);
-      while (plain.length) {
-        const plan = planContainerReturn(
-          ctx,
-          itemDefinitions(ctx),
-          plain,
-          fits,
-        );
-        if (!plan.ok) {
-          fits[plan.definitionId]! -= plan.missing;
-          continue;
-        }
-        inCrates.push(...plan.ops);
-        for (const [id, n] of Object.entries(fits)) take(id, n);
-        break;
-      }
+      const plain = ids.flatMap((id) => {
+        const restoredGrid = legacyAmmoGrid(db, id)?.grid;
+        if (
+          !restoredGrid &&
+          db.inventoryContainerSlotPolicy.containerId.find(id)
+        )
+          return [];
+        return [{ id, isShip: true, restoredGrid }];
+      });
+      if (!plain.length) return;
+      const { fits, ops } = fit(plain);
+      inCrates.push(...ops);
+      for (const [id, n] of Object.entries(fits)) take(id, n);
     };
   fill(
     deck.crates
@@ -484,15 +486,31 @@ export function planRounds(
   for (;;) {
     const rest = sorted(left);
     if (!Object.keys(rest).length) break;
-    const packed = AMMO_CRATE_SIZES.map((sizeClass) => ({
-      sizeClass,
-      ...packAmmoCrate(sizeClass, rest),
-    }));
-    const whole = packed.filter((p) => !Object.keys(p.rest).length);
+    const packed = FIRST_CRATES.map(({ sizeClass }) => {
+      const {
+        gridWidth: width,
+        gridHeight: height,
+        maxMassKg,
+      } = cargoContainerSpec(sizeClass)!;
+      const { fits, ops } = fit([
+        { id: "", isShip: true, emptyGrid: { width, height, maxMassKg } },
+      ]);
+      const items = ops.map((op) => {
+        if (op.kind !== "insert")
+          throw Error("Cannot merge into an empty crate");
+        const { definitionId, x, y, rotated, quantity } = op;
+        return { definitionId, x, y, rotated, quantity };
+      });
+      return {
+        sizeClass,
+        items,
+        whole: Object.keys(rest).every((id) => fits[id] === rest[id]),
+      };
+    }).filter((p) => p.items.length);
     let row: CargoRow | undefined;
     const choice = [
-      ...whole,
-      ...packed.filter((p) => !whole.includes(p)).reverse(),
+      ...packed.filter((p) => p.whole).reverse(),
+      ...packed.filter((p) => !p.whole),
     ].find((p) => (row = findPlace(deck, p.sizeClass, taken)));
     if (!choice || !row) {
       fill(deck.otherCrates);
@@ -505,8 +523,8 @@ export function planRounds(
     }
     taken.push(row);
     const { id: _, updatedMicros: __, ...place } = row;
-    newCrates.push({ row: place, inside: choice.crate });
-    for (const { definitionId, quantity } of choice.crate.items)
+    newCrates.push({ row: place, inside: { items: choice.items } });
+    for (const { definitionId, quantity } of choice.items)
       take(definitionId, quantity);
   }
   if (

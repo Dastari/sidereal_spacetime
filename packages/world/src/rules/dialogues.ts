@@ -3,7 +3,6 @@ import { captainTalk } from "../captain-talk";
 import { remember, masterOf } from "../captain-memory";
 import { stationReach } from "../station-visit";
 import { DESK_REACH_M } from "@sidereal/content/station-shop-layout";
-import { TALK_LEAVE_M } from "@sidereal/sim/npc-places";
 /**
  * Talks with the people of a station (#879). The server picks the opening, shows one node and the
  * answers this player may see, and does what an answer does. The client only sends a number. Each
@@ -29,6 +28,8 @@ import {
   type Dialogue,
 } from "@sidereal/scripting/rules";
 import {
+  TALK_START_M,
+  TALK_LEAVE_M,
   canGoOnTalking,
   canStartTalk,
   npcPlaces,
@@ -195,16 +196,17 @@ export function startTalk(ctx: Context, { npcId }: { npcId: string }) {
   const merchant = place && captainPlace(ctx, place, npcId);
   if (
     !place ||
+    place.hangarId ||
     !knowsStation(ctx, own.owner, place.stationId) ||
     !(merchant
       ? merchant.room === place.room &&
-        stationReach(ctx, place, merchant, DESK_REACH_M)
+        stationReach(ctx, place, merchant, TALK_START_M)
       : npc && canStartTalk(npc, place))
   )
     throw new SenderError("Stand closer to talk");
   const { stationId } = place;
   // As for everything at a counter: from a seat, but not lying down.
-  if (reachNow(ctx, own.id, "screen", 1) === undefined)
+  if (reachNow(ctx, own.id, "talk", TALK_START_M) === undefined)
     throw new SenderError("Stand up first");
   if (isDead(ctx, own.id) || watchCaseOf(ctx, own.id, stationId)?.attacked)
     throw new SenderError("Nobody talks to you now");
@@ -221,6 +223,11 @@ export function startTalk(ctx: Context, { npcId }: { npcId: string }) {
   const node = opening.go,
     why = explanationLines(explainOpening(one.rule, facts)).join("\n");
   act(ctx, who, one.rule.nodes[node]!.do);
+  // Return visits put goods first only where the desk can serve the player.
+  const deskReach =
+    opening.quiet && npc?.shopId
+      ? reachNow(ctx, own.id, "screen", DESK_REACH_M)
+      : undefined;
   const old = ctx.db.activeDialogue.characterId.find(own.id),
     row = shown(
       ctx,
@@ -232,7 +239,10 @@ export function startTalk(ctx: Context, { npcId }: { npcId: string }) {
         serial: old?.serial,
       },
       one.rule,
-      opening.quiet,
+      deskReach !== undefined &&
+        npc?.desks.some(
+          ([x, y]) => Math.hypot(x - place.x, y - place.y) <= deskReach,
+        ),
     );
   if (old) ctx.db.activeDialogue.characterId.update(row);
   else ctx.db.activeDialogue.insert(row);
@@ -312,6 +322,7 @@ export function refreshTalk(ctx: Context) {
     dialogue = row && pinned(ctx, "dialogue", row.ref),
     node = dialogue?.nodes[row!.node];
   if (!row || !dialogue || !node) return;
+  if (stopReason(ctx, row)) return endOf(ctx, row.characterId);
   const facts = talkFacts(ctx, row),
     over = offeredChoices(node, facts).some(({ choice }) =>
       choice.do?.some(
@@ -342,7 +353,13 @@ export const endTalk = (ctx: Context) => endOf(ctx, ownBody(ctx).id);
 function stopReason(ctx: Context, row: TalkRow) {
   const body = ctx.db.character.id.find(row.characterId),
     place = body?.connected ? stationPlaceOf(ctx, row.characterId) : undefined;
-  if (place?.stationId !== row.stationId || isDead(ctx, row.characterId))
+  if (
+    place?.stationId !== row.stationId ||
+    place.hangarId ||
+    isDead(ctx, row.characterId) ||
+    stationEvacuated(ctx, row.stationId) ||
+    !knowsStation(ctx, row.owner, row.stationId)
+  )
     return "gone";
   if (masterOf(row.npcId)) {
     const spot = captainPlace(

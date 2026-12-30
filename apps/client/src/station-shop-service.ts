@@ -600,7 +600,7 @@ function openFreight(
             : [];
         },
       ),
-      hauls: haulsOf(connection, (host.now ?? Date.now)()),
+      hauls: haulsOf(connection, (host.now ?? Date.now)(), shipId),
       ship: shipId && shipName(shipId),
       delivery: destination,
     };
@@ -645,19 +645,20 @@ function openFreight(
             }),
           "loader-seat",
         ),
-      deliver(haulId) {
+      deliver(haulId, byHand) {
         const row = [...db.visibleStationHauls.iter()].find(
           (h) => h.id === haulId,
         );
         void orders.send(
           row
-            ? `Handed over. You were paid ${moneyText(CREDITS, Number(row.credits))}, and your deposit of ${moneyText(CREDITS, Number(row.deposit))} is back.`
+            ? `Delivered. Reward +${moneyText(CREDITS, Number(row.credits))} · Deposit returned ${moneyText(CREDITS, Number(row.deposit))}`
             : "Handed over.",
-          () =>
-            connection.reducers.deliverStationHaul({
-              haulId,
-              operationId: createOperationId(),
-            }),
+          () => {
+            const request = { haulId, operationId: createOperationId() };
+            return byHand
+              ? connection.reducers.handOverStationHaul(request)
+              : connection.reducers.deliverStationHaul(request);
+          },
           "loader-seat",
         );
       },

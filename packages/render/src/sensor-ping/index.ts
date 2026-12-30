@@ -18,6 +18,7 @@ import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { disablePrePassOnTarget } from "../prepass-target";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color4 } from "@babylonjs/core/Maths/math.color";
@@ -390,17 +391,19 @@ export function createSensorPings(scene: Scene) {
     });
     const target =
       hologram &&
-      new RenderTargetTexture(
-        "sensor-ping-answers",
-        { width: 4, height: 4 },
-        scene,
-        {
-          generateMipMaps: false,
-          type: Constants.TEXTURETYPE_HALF_FLOAT,
-          format: Constants.TEXTUREFORMAT_RGBA,
-          samplingMode: Texture.NEAREST_SAMPLINGMODE,
-          generateDepthBuffer: true,
-        },
+      disablePrePassOnTarget(
+        new RenderTargetTexture(
+          "sensor-ping-answers",
+          { width: 4, height: 4 },
+          scene,
+          {
+            generateMipMaps: false,
+            type: Constants.TEXTURETYPE_HALF_FLOAT,
+            format: Constants.TEXTUREFORMAT_RGBA,
+            samplingMode: Texture.NEAREST_SAMPLINGMODE,
+            generateDepthBuffer: true,
+          },
+        ),
       );
     if (target) {
       target.clearColor = new Color4(0, 0, 0, 0);

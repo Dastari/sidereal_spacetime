@@ -66,6 +66,8 @@ interface Body {
       /** "held", "stowed", or on its way there. */
       phase?: string | null;
     };
+  /** The same accepted shot drives the upper-body clip and weapon effects. */
+  shoot?: () => void;
   /** Plays a gesture once, stretched or squeezed to `lastsS` seconds. */
   play?: (clip: string, lastsS?: number) => void;
   /** Gives way to a blow that goes this way in the world. 1 is a rifle shot. */
@@ -95,6 +97,9 @@ export interface CombatFxOptions {
   look?: (action: CombatActionState) => string | undefined;
 }
 interface Seen {
+  deck?: string;
+  /** Once a real row disappears, its replacement is a new baseline. */
+  row: "empty" | "present" | "missing";
   shot: bigint;
   reload: bigint;
   stun: bigint;
@@ -149,7 +154,7 @@ function farEnd(root: TransformNode): Vector3 | undefined {
  * Turns accepted combat actions into r001 presentation: the shooter's item part clip (slide, pump,
  * barrel spin), muzzle flash, tracer / beam / stun arc to every server ray end, impact sparks,
  * reloads, a thrown charge's arc and its blast at the server's detonation, and stun crackle. The
- * first row seen per body is a baseline; nothing here reads or writes authority.
+ * first snapshot of a visible body (including an empty one) is its baseline.
  */
 export function createCombatFx(
   scene: Scene,
@@ -322,6 +327,7 @@ export function createCombatFx(
     const body = bodyOf(action.characterId);
     if (!item) return;
     spins.get(action.characterId)?.stop(false);
+    if (item.id !== "grenade" && body?.root.isEnabled()) body.shoot?.();
     body?.held?.playItem("fire");
     const muzzle = muzzleOf(body, action);
     const at = (p: readonly [number, number, number, number?]) =>
@@ -605,41 +611,79 @@ export function createCombatFx(
       fx.feel.handle("dry", feel, characterId, poseOf(body), itemId);
       inHand(characterId, body)?.handle(feel, HANDLING.dry);
     },
-    sync(actions: readonly CombatActionState[], ownId?: string) {
+    sync(
+      actions: readonly CombatActionState[],
+      ownId?: string,
+      crew?: readonly {
+        id: string;
+        deckId?: string;
+        connected: boolean;
+        shotSequence: bigint;
+      }[],
+      deck?: string,
+      drones: readonly CombatActionState[] = [],
+    ) {
       if (disposed) return;
+      const changedViewer = own !== ownId;
       own = ownId;
-      // A fresh character has no action row at all until the first shot.
-      // Establish that empty baseline only for our admitted deck actor.
-      if (
-        ownId &&
-        !seen.has(ownId) &&
-        !actions.some((a) => a.characterId === ownId)
-      ) {
-        seen.set(ownId, {
-          shot: 0n,
-          reload: 0n,
-          stun: 0n,
-          spin: 0n,
-          detonated: false,
-        });
-      }
+      // A rig can outlive visibility while it fades, or arrive after a shot.
+      // Use the same admitted bodies as the deck, never the loaded meshes.
+      const visible = new Map<
+        string,
+        { deckId?: string; shotSequence?: bigint }
+      >();
+      const rows = new Map<string, CombatActionState>();
+      if (ownId) visible.set(ownId, { deckId: deck });
+      for (const mate of crew ?? [])
+        if (mate.connected) visible.set(mate.id, mate);
       for (const action of actions) {
-        const entry = seen.get(action.characterId);
-        const shotId = action.shotMicros ?? action.shotSequence;
-        if (!entry) {
-          seen.set(action.characterId, {
-            shot: shotId,
-            reload: action.reloadSequence,
-            stun: action.stunSequence,
-            spin: action.spinStart ?? 0n,
-            detonated: action.detonated,
+        rows.set(action.characterId, action);
+        // Standalone effect players have no separate crew list.
+        if (!crew) visible.set(action.characterId, { deckId: deck });
+      }
+      for (const drone of drones) {
+        visible.set(drone.characterId, { deckId: deck });
+        rows.set(drone.characterId, drone);
+      }
+      for (const [id, entry] of seen) {
+        const body = visible.get(id);
+        if (!changedViewer && body && body.deckId === entry.deck) {
+          if (entry.row !== "present" || rows.has(id)) continue;
+          // Lost the action subscription while the body remained in view.
+          entry.row = "missing";
+        } else seen.delete(id);
+        entry.thrown?.dispose();
+        spins.get(id)?.stop(false);
+        armed.get(id)?.hand.dispose();
+        armed.delete(id);
+        carried.delete(id);
+      }
+      for (const [id, body] of visible) {
+        const action = rows.get(id);
+        const entry = seen.get(id);
+        if (!entry || entry.row === "missing") {
+          // A look already reporting a shot can precede its action row.
+          if (!action && (entry || body.shotSequence)) continue;
+          seen.set(id, {
+            deck: body.deckId,
+            row: action ? "present" : "empty",
+            shot: action?.shotMicros ?? action?.shotSequence ?? 0n,
+            reload: action?.reloadSequence ?? 0n,
+            stun: action?.stunSequence ?? 0n,
+            spin: action?.spinStart ?? 0n,
+            detonated: action?.detonated ?? false,
           });
           continue;
         }
-        if (shotId !== entry.shot) {
+        if (!action) continue;
+        entry.row = "present";
+        // Counters belong to individual guns. A deck-redacted zero or an
+        // older copy from a room handoff must never rewind the last shot.
+        const shotId = action.shotMicros ?? action.shotSequence;
+        if (shotId > entry.shot && action.shotSequence > 0n) {
           entry.shot = shotId;
           entry.detonated = action.detonated;
-          if (action.shotSequence > 0n) shot(action, entry);
+          shot(action, entry);
         }
         const turning = action.spinStart ?? 0n;
         if (turning !== entry.spin) {
@@ -647,7 +691,7 @@ export function createCombatFx(
           if (turning) spinUp(action);
           else spins.get(action.characterId)?.stop();
         }
-        if (action.reloadSequence !== entry.reload) {
+        if (action.reloadSequence > entry.reload) {
           entry.reload = action.reloadSequence;
           const body = bodyOf(action.characterId);
           body?.held?.reload();
@@ -661,7 +705,7 @@ export function createCombatFx(
               weaponId(action),
             );
         }
-        if (action.stunSequence !== entry.stun) {
+        if (action.stunSequence > entry.stun) {
           entry.stun = action.stunSequence;
           const body = bodyOf(action.characterId),
             root = body?.root;
@@ -673,7 +717,12 @@ export function createCombatFx(
                 : root.position,
             );
         }
-        if (action.mode === "thrown" && action.detonated && !entry.detonated) {
+        if (
+          shotId === entry.shot &&
+          action.mode === "thrown" &&
+          action.detonated &&
+          !entry.detonated
+        ) {
           entry.detonated = true;
           entry.thrown?.dispose();
           entry.thrown = undefined;

@@ -53,6 +53,18 @@ export interface PlanetShadowPreparationOptions {
 }
 /** Maximum time planet shadow prep waits for a station build or budget before proceeding. */
 export const PLANET_PREP_MAX_WAIT_MS = 5000;
+/** Preparation only compiles receiver and caster shaders; shadow map size is a runtime
+ * uniform (`shadowsInfo`), never a shader define or WebGPU pipeline target key. */
+export const PREPARATION_SHADOW_MAP_SIZE = 1;
+
+function preparationShadowMapSize(source: ShadowGenerator): number {
+  const needsBlur =
+    source.useBlurExponentialShadowMap ||
+    source.useBlurCloseExponentialShadowMap;
+  return needsBlur
+    ? Math.max(PREPARATION_SHADOW_MAP_SIZE, Math.ceil(source.blurScale || 1))
+    : PREPARATION_SHADOW_MAP_SIZE;
+}
 
 /** One manager-owned adapter. Caller serializes requests and invalidates them on light changes.
  * Shares authored material/geometry; never changes actual lighting or visible meshes.
@@ -99,8 +111,7 @@ export function createPlanetShadowPreparation(
         );
       };
       try {
-        // The isolated shadow generator allocates a full-size render target.
-        // Respect the handover before allocating it as well as between links.
+        // Respect the handover before allocating temporary preparation resources as well as between links.
         await yieldWhenReady();
         const setupStart = performance.now();
         key = new PreparationKey(
@@ -116,7 +127,7 @@ export function createPlanetShadowPreparation(
         key.lightmapMode = options.hero.lightmapMode;
         key.shadowEnabled = options.hero.shadowEnabled;
         shadows = new ShadowGenerator(
-          options.shadows.getShadowMap()!.getSize().width,
+          preparationShadowMapSize(options.shadows),
           key,
         );
         shadows.filter = options.shadows.filter;

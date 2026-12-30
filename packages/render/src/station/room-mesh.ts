@@ -338,100 +338,142 @@ export function stationSideOfWall(
   return nearest && off(nearest) < 1 ? nearest : undefined;
 }
 
+/** Precomputed per-room lists for `flatOnWall` / `behindFurniture` so long rooms
+ * with many wall segments do not rescan blockers, screens and holders per segment. */
+interface WallObstacleCache {
+  flatSpots: readonly (readonly [
+    x: number,
+    y: number,
+    half: number,
+    reach: number,
+  ])[];
+  solidCorners: readonly (readonly [
+    readonly [number, number],
+    readonly [number, number],
+    readonly [number, number],
+    readonly [number, number],
+  ])[];
+}
+function buildWallObstacleCache(
+  station: CompiledStation,
+  room: { id: string; wing: string },
+  prints: readonly WallPrint[],
+): WallObstacleCache {
+  const { plan, furnish } = station,
+    wing = wingOf(plan, room.wing);
+  const flatSpots: [number, number, number, number][] = [];
+  for (const print of prints) {
+    const [x, y] = wingToStation(wing, print.at);
+    flatSpots.push([x, y, print.width / 2 + 0.1, 0.05]);
+  }
+  for (const [piece, sx, sy] of stationDrawRows(furnish, room.id)) {
+    const wide = SCREEN_GLASS[piece]?.widthM ?? 0;
+    if (wide > 1) {
+      const [x, y] = wingToStation(wing, [sx, sy]);
+      flatSpots.push([x, y, wide / 2 + 0.12, 0.35]);
+    }
+  }
+  for (const h of stationHolders(station))
+    if (h.roomId === room.id) flatSpots.push([h.x, h.y, 0.35, 0.3]);
+
+  const rows = furnish?.rooms[room.id] ?? [];
+  const solidCorners: [
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+  ][] = [];
+  const pushSolid = (
+    x: number,
+    y: number,
+    w: number,
+    d: number,
+    deg: number,
+  ) => {
+    const c = Math.cos((deg * Math.PI) / 180) / 2,
+      s = Math.sin((deg * Math.PI) / 180) / 2;
+    solidCorners.push([
+      wingToStation(wing, [x + w * c - d * s, y + w * s + d * c]),
+      wingToStation(wing, [x + w * c + d * s, y + w * s - d * c]),
+      wingToStation(wing, [x - w * c - d * s, y - w * s + d * c]),
+      wingToStation(wing, [x - w * c + d * s, y - w * s - d * c]),
+    ]);
+  };
+  for (const [x, y, w, d, , deg = 0] of furnish?.blockers[room.id] ?? [])
+    pushSolid(x, y, w, d, deg);
+  for (const list of Object.values(furnish?.hung[room.id] ?? {}))
+    for (const i of list) {
+      const [piece, x, y, , deg] = rows[i]!;
+      pushSolid(x, y, Number(/\.(\d)$/.exec(piece)?.[1] ?? 1), 0.1, deg);
+    }
+  return { flatSpots, solidCorners };
+}
+
 /** Where the code of the room is printed or a screen hangs on a wall, in
  * metres along it: there it stays flat, or a pilaster or a vent would hide the
  * letters, and a screen would hang over a hatch or an emergency station. So does
  * the wall behind an extinguisher. */
 function flatOnWall(
-  station: CompiledStation,
-  room: { id: string; wing: string },
-  prints: readonly WallPrint[],
+  cache: WallObstacleCache,
   { normal, turn }: StationSide,
   from: StationPoint,
   length: number,
 ): [number, number][] {
-  const { plan, furnish } = station,
-    [dx, dy] = [Math.cos(turn), Math.sin(turn)];
-  const span = (at: StationPoint, half: number, reach: number) =>
-    onWall(wingToStation(wingOf(plan, room.wing), at), half, reach);
-  const onWall = (
-    [x, y]: StationPoint,
-    half: number,
-    reach: number,
-  ): [number, number][] => {
-    const off = (x - from[0]) * normal[0] + (y - from[1]) * normal[1],
-      along = (x - from[0]) * dx + (y - from[1]) * dy;
-    return Math.abs(off) < reach && along + half > 0 && along - half < length
-      ? [[along - half, along + half]]
-      : [];
-  };
-  return [
-    ...prints.flatMap((print) => span(print.at, print.width / 2 + 0.1, 0.05)),
-    ...stationDrawRows(furnish, room.id).flatMap(([piece, x, y]) => {
-      const wide = SCREEN_GLASS[piece]?.widthM ?? 0;
-      return wide > 1 ? span([x, y], wide / 2 + 0.12, 0.35) : [];
-    }),
-    ...stationHolders(station).flatMap((h) =>
-      h.roomId === room.id ? onWall([h.x, h.y], 0.35, 0.3) : [],
-    ),
-  ];
+  const dx = Math.cos(turn),
+    dy = Math.sin(turn),
+    nx = normal[0],
+    ny = normal[1],
+    fx = from[0],
+    fy = from[1],
+    out: [number, number][] = [];
+  for (let i = 0; i < cache.flatSpots.length; i++) {
+    const [x, y, half, reach] = cache.flatSpots[i]!;
+    const rx = x - fx,
+      ry = y - fy,
+      off = rx * nx + ry * ny;
+    if (Math.abs(off) >= reach) continue;
+    const along = rx * dx + ry * dy;
+    if (along + half > 0 && along - half < length)
+      out.push([along - half, along + half]);
+  }
+  return out;
 }
 
 /** Where furniture stands or hangs right before a wall, in metres along it. A
  * pilaster is 15 cm deep and would stand in the back of a cupboard. */
 function behindFurniture(
-  { plan, furnish }: CompiledStation,
-  room: { id: string; wing: string },
+  cache: WallObstacleCache,
   { normal, turn }: StationSide,
   from: StationPoint,
   length: number,
 ): [number, number][] {
-  const wing = wingOf(plan, room.wing),
-    rows = furnish?.rooms[room.id] ?? [];
-  const solid = [
-    ...(furnish?.blockers[room.id] ?? []).map(
-      ([x, y, w, d, , deg = 0]) => [x, y, w, d, deg] as const,
-    ),
-    // What hangs has no box. Its name ends in its width.
-    ...Object.values(furnish?.hung[room.id] ?? {}).flatMap((list) =>
-      list.map((i) => {
-        const [piece, x, y, , deg] = rows[i]!;
-        return [
-          x,
-          y,
-          Number(/\.(\d)$/.exec(piece)?.[1] ?? 1),
-          0.1,
-          deg,
-        ] as const;
-      }),
-    ),
-  ];
-  return solid.flatMap(([x, y, w, d, deg]): [number, number][] => {
-    const c = Math.cos((deg * Math.PI) / 180) / 2,
-      s = Math.sin((deg * Math.PI) / 180) / 2,
-      corners = [
-        [w, d],
-        [w, -d],
-        [-w, d],
-        [-w, -d],
-      ].map(([a, b]) => {
-        const [px, py] = wingToStation(wing, [
-          x + a! * c - b! * s,
-          y + a! * s + b! * c,
-        ]);
-        return [px - from[0], py - from[1]] as const;
-      }),
-      off = corners.map(([px, py]) =>
-        Math.abs(px * normal[0] + py * normal[1]),
-      ),
-      along = corners.map(
-        ([px, py]) => px * Math.cos(turn) + py * Math.sin(turn),
-      ),
-      // Standing side by side is touching, not covering.
-      a = Math.min(...along) + 0.03,
-      b = Math.max(...along) - 0.03;
-    return Math.min(...off) < PILASTER_M && b > 0 && a < length ? [[a, b]] : [];
-  });
+  const dx = Math.cos(turn),
+    dy = Math.sin(turn),
+    nx = normal[0],
+    ny = normal[1],
+    fx = from[0],
+    fy = from[1],
+    out: [number, number][] = [];
+  for (let i = 0; i < cache.solidCorners.length; i++) {
+    const corners = cache.solidCorners[i]!;
+    let minOff = Infinity,
+      minAlong = Infinity,
+      maxAlong = -Infinity;
+    for (let k = 0; k < 4; k++) {
+      const rx = corners[k]![0] - fx,
+        ry = corners[k]![1] - fy;
+      const off = Math.abs(rx * nx + ry * ny);
+      if (off < minOff) minOff = off;
+      const along = rx * dx + ry * dy;
+      if (along < minAlong) minAlong = along;
+      if (along > maxAlong) maxAlong = along;
+    }
+    // Standing side by side is touching, not covering.
+    const a = minAlong + 0.03,
+      b = maxAlong - 0.03;
+    if (minOff < PILASTER_M && b > 0 && a < length) out.push([a, b]);
+  }
+  return out;
 }
 /** So far a pilaster stands out from the middle of its wall. */
 const PILASTER_M = 0.31;
@@ -488,6 +530,9 @@ export function* stationRoomSteps(
     node,
     wallPrintSteps(plan, station.furnish, roomId),
   );
+  let wallObstacles: WallObstacleCache | undefined;
+  const obstacleCache = () =>
+    (wallObstacles ??= buildWallObstacleCache(station, room, prints));
   let triangles = 0;
   const walls: LampWall[] = [];
   for (const side of layout.sides)
@@ -934,11 +979,14 @@ export function* stationRoomSteps(
       const { from, length, metres } = part,
         { from: planned, wall, length: plannedM } = side.walls[part.wall]!,
         /** What a wall that starts here has before it, metres along it. */
-        before = (from: StationPoint, length: number) => ({
-          length,
-          plain: flatOnWall(station, room, prints, side, from, length),
-          behind: behindFurniture(station, room, side, from, length),
-        });
+        before = (from: StationPoint, length: number) => {
+          const cache = obstacleCache();
+          return {
+            length,
+            plain: flatOnWall(cache, side, from, length),
+            behind: behindFurniture(cache, side, from, length),
+          };
+        };
       yield;
       if (wall.glass) {
         pieces.windowWall(solid.at(from[0], from[1], 0, side.turn), {
@@ -966,8 +1014,8 @@ export function* stationRoomSteps(
           seed: look(planned).seed,
           far,
         });
-      else if (wall.kind === "wall" || wall.kind === "hull")
-        pieces.wall(solid.at(from[0], from[1], 0, side.turn), {
+      else if (wall.kind === "wall" || wall.kind === "hull") {
+        const wallSpec = {
           ...before(from, length),
           planned: before(planned, plannedM),
           metres,
@@ -976,7 +1024,11 @@ export function* stationRoomSteps(
           outer: wall.kind === "hull",
           far,
           ...look(planned),
-        });
+        };
+        const wallSink = solid.at(from[0], from[1], 0, side.turn);
+        if (pieces.wallSteps) yield* pieces.wallSteps(wallSink, wallSpec);
+        else pieces.wall(wallSink, wallSpec);
+      }
     }
     if (wholeOnly)
       for (const corner of layout.corners)
@@ -999,6 +1051,7 @@ export function* stationRoomSteps(
       });
       yield;
     }
+    let opened = 0;
     for (const { at, width, opening, under } of side.openings) {
       const sink = solid.at(at[0], at[1], 0, side.turn),
         top = STATION_OPENING_HEIGHT_M[opening.kind];
@@ -1031,6 +1084,12 @@ export function* stationRoomSteps(
           from: STATION_CUT_M,
           to: top,
         });
+      if (
+        pieces.wallSteps &&
+        ++opened % 4 === 0 &&
+        opened < side.openings.length
+      )
+        yield;
     }
     if (!low) {
       for (const { draw } of hung.get(side) ?? []) {

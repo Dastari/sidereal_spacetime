@@ -51,6 +51,8 @@ import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { shipsAtCounter } from "./ship-build";
 import {
   ownRepairOffer,
+  ownStationRepairOffer,
+  ownStationRepairReport,
   ownShipBuildQueue,
   shipBuildMode,
 } from "./ship-build-queue";
@@ -2307,6 +2309,10 @@ it("mends a ship at a berth for credits, with material off the shelves (#1442)",
       );
   const offers = () =>
     world.harness.withReducerTx(session.auth, ownRepairOffer);
+  const details = (auth = session.auth) =>
+    world.harness.withReducerTx(auth, ownStationRepairOffer);
+  const reports = (auth = session.auth) =>
+    world.harness.withReducerTx(auth, ownStationRepairReport);
   const where = db().character.id.find(me)!;
   operator((ctx) => {
     setUpShelves(ctx, STATION, KEYSTONE_PLAN.id);
@@ -2337,6 +2343,12 @@ it("mends a ship at a berth for credits, with material off the shelves (#1442)",
     });
   setCredits(1n);
   expect(offers()[0]).toMatchObject({ possible: 1, affordable: 0, credits: 0 });
+  expect(offers()[0]).not.toHaveProperty("excluded");
+  expect(details()[0]!.excluded).toEqual([
+    { name: catalog.get(mount.component)!.label, count: 1, missing: [] },
+  ]);
+  expect(details(otherSession.auth)).toEqual([]);
+  expect(reports()).toEqual([]);
   setCredits(100_000n);
   const [offer] = offers();
   expect(offer).toMatchObject({ repairs: 1, possible: 1, affordable: 1 });
@@ -2369,6 +2381,19 @@ it("mends a ship at a berth for credits, with material off the shelves (#1442)",
     }),
   );
   expect(shelves()).toEqual(stock);
+  expect(reports()).toEqual([
+    {
+      shipId: S,
+      requested: 1,
+      ordered: 1,
+      repaired: 0,
+      charged: offer!.credits,
+      refunded: offer!.credits - Number(before - credits()),
+      outcome: "stopped",
+      endedMicros: expect.any(BigInt),
+    },
+  ]);
+  expect(reports(otherSession.auth)).toEqual([]);
   expect(before - credits()).toBeLessThanOrEqual(1n);
   expect([...db().stationFreight.by_character.filter(me)]).toEqual([]);
   setCredits(before);
@@ -2380,6 +2405,8 @@ it("mends a ship at a berth for credits, with material off the shelves (#1442)",
   for (const [good, n] of Object.entries(goods))
     expect(stock[good]! - after[good]!, good).toBe(n);
   // One order at a time, and the drones do the rest.
+  expect(reports()).toEqual([]);
+  expect(details()).toEqual([]);
   expect(offers()).toEqual([]);
   const queued = () => db().shipBuildQueue.shipId.find(S)!,
     wake = () =>
@@ -2419,6 +2446,15 @@ it("mends a ship at a berth for credits, with material off the shelves (#1442)",
   expect(before - credits()).toBe(BigInt(offer!.credits));
   expect([...db().stationFreight.by_character.filter(me)]).toEqual([]);
 
+  expect(reports()[0]).toMatchObject({
+    outcome: "complete",
+    requested: 1,
+    ordered: 1,
+    repaired: 1,
+    charged: offer!.credits,
+    refunded: 0,
+  });
+  expect(reports(otherSession.auth)).toEqual([]);
   // Empty shelves: nothing is mended out of thin air.
   operator((ctx) => {
     for (const row of [...ctx.db.stationShopStock.iter()] as any[])
@@ -2445,8 +2481,63 @@ it("mends a ship at a berth for credits, with material off the shelves (#1442)",
   expect(offers()[0]).toMatchObject({ possible: 0, affordable: 0, credits: 0 });
   expect(JSON.parse(offers()[0]!.shortJson).length).toBeGreaterThan(0);
   expect(() => buy(100_000, `repair-${++ops}`)).toThrow(/material/i);
+  expect(details()[0]!.excluded).toEqual([
+    {
+      name: catalog.get(mount.component)!.label,
+      count: 1,
+      missing: expect.arrayContaining(JSON.parse(offers()[0]!.shortJson)),
+    },
+  ]);
+  // Owner material can mend a surface even though the radiator still needs supplies.
   operator((ctx) => {
-    ctx.db.shipComponentDamage.id.delete(damageId);
+    withEconomyFactors({ "setting:battle-marks:enabled": { price: 2 } }, () =>
+      hullHit(ctx, S, [2, 0], "kinetic", [1, 0]),
+    );
+    keepFreight(
+      ctx,
+      ctx.db.character.id.find(me)!,
+      STATION,
+      "patch-kit",
+      "common",
+      1,
+      Infinity,
+    );
+  });
+  expect(details()[0]).toMatchObject({ repairs: 2, affordable: 1, credits: 0 });
+  buy(0, `repair-${++ops}`);
+  advanceTo(queued().stepFinishesMicros + 1n);
+  wake();
+  expect(reports()[0]).toMatchObject({
+    outcome: "partial",
+    requested: 2,
+    ordered: 1,
+    repaired: 1,
+    charged: 0,
+    refunded: 0,
+  });
+  expect(details()[0]).toMatchObject({ repairs: 1, affordable: 0 });
+  // A target removed after payment did not get repaired. The existing refund is the source of truth.
+  operator((ctx) => {
+    for (const row of ctx.db.stationShopStock.iter())
+      if (row.definitionId in goods)
+        ctx.db.stationShopStock.id.update({ ...row, quantity: 700 });
+  });
+  const balance = credits(),
+    price = details()[0]!.credits;
+  buy(price, `repair-${++ops}`);
+  operator((ctx) => ctx.db.shipComponentDamage.id.delete(damageId));
+  advanceTo(queued().stepFinishesMicros + 1n);
+  wake();
+  expect(reports()[0]).toMatchObject({
+    outcome: "partial",
+    requested: 1,
+    ordered: 1,
+    repaired: 0,
+    charged: price,
+    refunded: price - Number(balance - credits()),
+  });
+  expect(details()).toEqual([]);
+  operator((ctx) => {
     ctx.db.character.id.update(where);
   });
 }, 120_000);
@@ -2610,7 +2701,12 @@ it("puts in a finished machine that comes while the drones wait, and says the re
     }),
   );
   expect(lasts()).toBe(BigInt(seconds) * 1_000_000n);
+  // Simulate a paid queue created before the additive job table existed.
+  operator((ctx) => ctx.db.stationRepairJob.shipId.delete(S));
   finish();
+  expect(
+    world.harness.withReducerTx(session.auth, ownStationRepairReport),
+  ).toEqual([]);
   operator((ctx) => {
     ctx.db.shipRepairBay.deviceId.delete(bayId);
     ctx.db.shipPowerDevice.id.delete(bayId);

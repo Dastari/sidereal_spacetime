@@ -622,6 +622,8 @@ describe("what a page says about its areas", () => {
     expect(own()).toContain(reader.shipId);
     expect(sorted(motion())).toEqual(sorted(all()));
     w.world.disconnectPlayer(reader.session);
+    // A reader no longer keeps a character connected when the game closes.
+    w.world.enterPlayer(second, "Area reader");
     expect(own()).toContain(reader.shipId);
     say(word(), second);
     expect(motion()).toEqual([]);

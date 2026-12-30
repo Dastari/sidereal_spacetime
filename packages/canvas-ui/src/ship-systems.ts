@@ -8,7 +8,12 @@ import {
   type ShipFuelCanister,
   type ShipFuelState,
 } from "./ship-refuel";
-import { drawStationRepair, type StationRepair } from "./station-repair";
+import {
+  drawStationRepair,
+  lastJob,
+  type RepairResult,
+  type StationRepair,
+} from "./station-repair";
 import {
   drawQuantumTank,
   quantumTankRowHeight,
@@ -157,6 +162,8 @@ export type ShipSystemsState = {
   fuel?: ShipFuelState;
   /** At the berth of a station, as long as something on the ship is damaged. */
   repair?: StationRepair;
+  repairProgress?: string;
+  repairReport?: RepairResult;
   /** Only on a ship with a jump drive. */
   quantum?: QuantumTankState;
   canInspect: boolean;
@@ -422,8 +429,37 @@ export function createShipSystemsWindow(
 
   function repair(ui: CanvasUI, r: Row, state: ShipSystemsState) {
     const offer = state.repair;
-    if (!offer) return 0;
-    const y = r.y + heading(ui, r, "Repair", `${offer.repairs} damaged`);
+    const result =
+      state.repairReport && !state.repairProgress
+        ? drawCallout(
+            ui,
+            "repair-result",
+            { ...r, h: 0 },
+            {
+              tone: "primary",
+              title: "Station repair",
+              detail: lastJob(state.repairReport),
+            },
+          ) + 12
+        : 0;
+    if (!offer)
+      return state.repairProgress
+        ? drawCallout(
+            ui,
+            "repair-progress",
+            { ...r, h: 0 },
+            { tone: "warning", title: state.repairProgress },
+          ) + 16
+        : result;
+    const y =
+      r.y +
+      result +
+      heading(
+        ui,
+        { ...r, y: r.y + result },
+        "Repair",
+        `${offer.repairs} damaged`,
+      );
     return (
       y +
       drawStationRepair(

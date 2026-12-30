@@ -1,4 +1,5 @@
 import { recoverConstructionPilotsForGrant } from "./construction-pilot-authority";
+import { freshUuid } from "./fresh-uuid";
 import { recoverConstructionSeatsForGrant } from "./construction-interactions";
 import { currentComponentCatalog } from "./component-catalog";
 import { assertPrefabSizeClass } from "@sidereal/sim/prefab-size-class";
@@ -27,12 +28,12 @@ import {
   readConstructionDraft,
   constructionOperation,
   requireConstructionGrant,
-} from "../../sim/src/construction-transactions";
+} from "@sidereal/sim/construction-transactions";
 import { wearsReservedLivery } from "@sidereal/content/ship-themes";
 import type {
   ConstructionCapability,
   ConstructionGrant,
-} from "../../content/src/construction";
+} from "@sidereal/content/construction";
 import {
   isDefinitionCapability,
   validGrantScope,
@@ -78,7 +79,7 @@ export function requireGrant(
   }
 }
 function constructionAdmin(ctx: Context) {
-  const session = auth.requireGame(ctx),
+  const session = auth.requireSession(ctx),
     payload = ctx.senderAuth.jwt?.fullPayload;
   const realm = payload?.realm_access as { roles?: unknown } | undefined;
   return (
@@ -390,7 +391,12 @@ export function publishBlueprint(
   } catch (e) {
     throw new SenderError(String(e));
   }
-  const id = ctx.newUuidV4().toString();
+  const id = freshUuid(
+    ctx,
+    (candidate) => !!ctx.db.constructionBlueprint.id.find(candidate),
+    () => ctx.db.constructionBlueprint.count(),
+    "Could not publish blueprint. Try again.",
+  );
   ctx.db.constructionBlueprint.insert({
     id,
     workspaceId: args.workspaceId,

@@ -23,6 +23,7 @@ import type { Dialogue } from "@sidereal/scripting/rules";
 import { validateDefinition } from "@sidereal/sim/content-definitions";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { stationStructure } from "@sidereal/sim/station-structure";
+import { servedAt } from "../station-shops";
 import { onStationLeave } from "../station-hooks";
 import { STATION, stationWorld, table } from "../station-test-world";
 import { dialogueOf } from "./definitions";
@@ -31,6 +32,7 @@ import {
   endTalk,
   leaveTalks,
   ownDialogue,
+  refreshTalk,
   startTalk,
 } from "./dialogues";
 
@@ -369,6 +371,36 @@ describe("who may talk, and until when", () => {
     choose("How is business?", 1);
     expect(talk(1).text).not.toBe(talk(2).text);
     expect(talk(2).text).toContain("Tester 2");
+  });
+  test("the clerk talks from the back of the desk without opening a physical service", () => {
+    const clerk = "keystone.freight";
+    stand(1, clerk, -1);
+    expect(() =>
+      servedAt(w.as(1), w.db.character.id.find("c1"), "freight"),
+    ).toThrow("Go to the counter first");
+    for (let visit = 0; visit < 2; visit++) {
+      start(1, clerk);
+      expect(talk()).toMatchObject({ npcId: clerk, shop: false });
+      endTalk(w.as(1));
+    }
+  });
+  test("the far end of a bar cannot start or sustain a talk, even for a late reply", () => {
+    const npc = npcPlaces(w.structure()).get("keystone.zenith-bar")!;
+    stand(1, npc.id);
+    start(1, npc.id);
+    const { serial } = talk();
+    const body = w.db.character.id.find("c1");
+    [body.localX, body.localY] = npc.desks[3]!;
+    chooseDialogue(w.as(1), { serial, choice: 1 });
+    expect(talk()).toBeUndefined();
+    expect(() => start(1, npc.id)).toThrow("closer");
+  });
+  test("an evacuation stops a conversation even if another action refreshes it first", () => {
+    start();
+    w.db.stationState.insert({ stationId: STATION, level: "evacuation" });
+    refreshTalk(w.as(1));
+    expect(talk()).toBeUndefined();
+    expect(() => start()).toThrow("on the way out");
   });
   test("not from far away, through a wall or with somebody of another place", () => {
     stand(1, NPC, 6);

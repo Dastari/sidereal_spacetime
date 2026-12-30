@@ -14,7 +14,7 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
-import { visibleCombatActions } from "./combat-told";
+import { roomActionOf } from "./combat-told";
 import { lookOf } from "./crew-presentation";
 import { crewGroup, groupOf } from "./crew-readers";
 import { crewSeenFrom, idsSeenFrom } from "./crew-spots";
@@ -212,8 +212,14 @@ export function roomLooks(ctx: Shared, { pass }: { pass: string }) {
   }));
 }
 /** Their last shots, throws and reloads, as `visible_combat_actions` tells them. */
-export const roomActions = (ctx: Shared, { pass }: { pass: string }) =>
-  visibleCombatActions(ctx, { bodies: bodiesOnDeck(ctx, pass) });
+export function roomActions(ctx: Shared, { pass }: { pass: string }) {
+  const actions = [];
+  for (const { body } of bodiesOf(ctx, pass)) {
+    const action = roomActionOf(ctx, body);
+    if (action) actions.push(action);
+  }
+  return actions;
+}
 /** What is at work on them. What is left of a shield is only for its owner. */
 export const roomEffects = (ctx: Shared, { pass }: { pass: string }) =>
   visibleActiveEffects(ctx, { bodies: bodiesOf(ctx, pass) }, []);

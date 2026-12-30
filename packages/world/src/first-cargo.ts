@@ -3,6 +3,7 @@ import { isPlayerCargoSizeClass } from "@sidereal/content/cargo-containers";
 import { prefabCargoGrids } from "@sidereal/content/ship-prefab";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { FIRST_CRATES, starterSmallCrates } from "@sidereal/sim/first-crate";
+import { restoreAmmoGrid } from "./ammo-cargo";
 import { gridStorageOf } from "./grid-storage";
 import type world from "./index";
 import { shipPrefabBinding } from "./ship-logic";
@@ -35,7 +36,10 @@ const choices = [
 export function fitFirstCrate(ctx: Context, shipId: string) {
   if (!needsFirstCrate(ctx, shipId)) return;
   const { db } = ctx;
-  const existing = gridStorageOf(db, shipId).find(
+  // An upgrade can be requested before the first ordnance step on restart.
+  const storage = gridStorageOf(db, shipId);
+  for (const { crate } of storage) restoreAmmoGrid(ctx, crate.id);
+  const existing = storage.find(
     ({ crate }) =>
       isPlayerCargoSizeClass(crate.sizeClass) &&
       cargoContainerSpec(crate.sizeClass)?.freightKind === "dry" &&
@@ -52,7 +56,9 @@ export function fitFirstCrate(ctx: Context, shipId: string) {
     operationId: receiptId(shipId),
     request: JSON.stringify(["first-crate", shipId]),
     containerId,
-    revision: existing?.crate.revision ?? 1n,
+    revision: existing
+      ? db.shipCargoContainer.id.find(containerId)!.revision
+      : 1n,
     createdMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
   return { status: existing ? "existing" : "placed", containerId };

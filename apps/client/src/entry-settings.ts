@@ -29,7 +29,7 @@ import {
 import type { SettingsProps } from "@sidereal/canvas-ui/settings/pages";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import { createSystemMenu } from "@sidereal/canvas-ui/system-menu";
-import { defaults, gameAudio } from "./game-audio";
+import { defaults, entryAudio } from "./audio-session";
 import { readIdeas, writeIdeas } from "./ideas";
 import { playerControls } from "./player-input";
 import { readReducedFlash, writeReducedFlash } from "./reduced-flash";
@@ -166,8 +166,8 @@ export function openEntrySettings({
         },
       },
       sound: {
-        ...{ mix: gameAudio.mix(), usual: defaults },
-        set: then((patch) => gameAudio.set(patch)),
+        ...{ mix: entryAudio.mix(), usual: defaults },
+        set: then((patch) => entryAudio.set(patch)),
       },
       floorDirections: {
         value: savedFloorDirections(),

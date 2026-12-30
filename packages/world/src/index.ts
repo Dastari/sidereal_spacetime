@@ -16,7 +16,7 @@ import { MAX_SPACE_COORDINATE_METERS } from "@sidereal/sim/spatial-cells";
 import { activeCharacterFor, activeCharacterIdFor } from "./active-character";
 import { SHIP_RIGHT } from "@sidereal/sim/passenger-admission";
 import { characterPlace } from "./character-place-tables";
-import { characterSight } from "./character-sight-tables";
+import { characterSight, deckAutoDoors } from "./character-sight-tables";
 import { characterCargoReach } from "./character-cargo-reach-tables";
 import {
   shipCell,
@@ -135,7 +135,14 @@ import {
   shipRunning,
   shipRunningOrder,
 } from "./ship-running-tables";
-import { checkSight, syncSight } from "./character-sight";
+import {
+  checkSight,
+  createShipSightBatch,
+  flushShipSights,
+  queueShipSight,
+  syncSight,
+  type ShipSightBatch,
+} from "./character-sight";
 import { checkAccess, watchedContext } from "./access-marks";
 import {
   fillPlaces,
@@ -606,6 +613,7 @@ import {
 import * as auth from "./auth";
 import {
   authSession,
+  gameplayClient,
   gameReadAccess,
   retiredIdentity,
   identityLink,
@@ -841,6 +849,9 @@ import {
 } from "./hull-plan-tables";
 import {
   ownRepairOfferProjection,
+  ownStationRepairOfferProjection,
+  ownStationRepairReportProjection,
+  stationRepairJob,
   ownShipBuildQueueProjection,
   shipBuild,
   shipBuildPolicy,
@@ -965,7 +976,7 @@ import {
 import { arrivalReady } from "./arrival-ready";
 import { ownArrivalScenery as arrivalScenery } from "./arrival-scenery";
 import * as jumpDrive from "./jump-drive";
-import { makeRoomForReceipt } from "./receipt-limits";
+import { makeRoomForReceipt, pruneExpiredReceipts } from "./receipt-limits";
 import { isShipInTheLight } from "./gate-hold";
 import * as transitGate from "./transit-gate";
 import {
@@ -1295,6 +1306,7 @@ const db = schema(
     constructionDoor,
     connectionPresence,
     authSession,
+    gameplayClient,
     gameReadAccess,
     playerLimit: playerLine.playerLimit,
     playerLineState: playerLine.playerLineState,
@@ -1429,6 +1441,7 @@ const db = schema(
     character,
     characterPlace,
     characterSight,
+    deckAutoDoors,
     characterCargoReach,
     shipPlace,
     shipCell,
@@ -1636,6 +1649,7 @@ const db = schema(
     shipBuild,
     shipBuildPolicy,
     shipBuildQueue,
+    stationRepairJob,
     shipBuildWake,
     draftFlight,
     draftFlightState,
@@ -1697,8 +1711,12 @@ for (const kind of [
         ...args,
         (ctx: Parameters<typeof watchedContext>[0], sent: unknown) => {
           readEconomy(ctx.db);
-          if (kind === "reducer" && !admitCall(ctx as WorldContext, sent))
+          if (kind === "reducer" && !admitCall(ctx as WorldContext, sent)) {
+            // The client must never treat a silently dropped claim as admission.
+            if (run === auth.claimGameplay)
+              throw new SenderError("Game admission delayed");
             return;
+          }
           const watched = watchedContext(ctx);
           try {
             return rememberingTables(watched, () => {
@@ -1952,6 +1970,10 @@ export const init = db.init((ctx) => {
   // never on a module update.
   sharedWorld.ensureCanonicalSystem(ctx.db);
 });
+export const claimGameplay = db.reducer(
+  { pageKey: t.string() },
+  auth.claimGameplay,
+);
 export const arriveFromRoster = db.reducer(
   { characterId: t.string() },
   auth.gameAction(roster.arriveFromRoster),
@@ -2778,6 +2800,10 @@ function settleWalk(ctx: WorldContext) {
   const actor = activeCharacterFor(ctx.db, sender),
     command = actor && ctx.db.input.characterId.find(actor.id);
   if (!actor || !command?.walkDueMicros) return;
+  // This also runs on connection and close. Only the playing socket may
+  // settle its pending walk outside the scheduled step.
+  const client = ctx.db.gameplayClient.owner.find(sender);
+  if (client && client.connectionId !== ctx.connectionId?.toHexString()) return;
   const lastStep = lastStepMicros(ctx.db);
   if (lastStep !== undefined && holdsWalk(ctx, actor, command)) {
     walkFor(
@@ -2800,6 +2826,7 @@ function holdsWalk(
   actor: Infer<typeof character.rowType>,
   command: WalkCommand | null | undefined,
   leaseChecked = false,
+  dead?: boolean,
 ): command is WalkCommand {
   return (
     !!command &&
@@ -2807,7 +2834,7 @@ function holdsWalk(
     (leaseChecked || inputControl.consumeInputControl(ctx, actor.id)) &&
     ctx.db.station.shipId.find(actor.shipId)?.occupantId !== actor.id &&
     !ctx.db.couchSeat.characterId.find(actor.id) &&
-    !combatDamage.isDead(ctx, actor.id) &&
+    !(dead ?? combatDamage.isDead(ctx, actor.id)) &&
     // EVA bodies move in eva.stepEva.
     !eva.isInEva(ctx.db, actor.id)
   );
@@ -2823,9 +2850,22 @@ function walkFor(
   stationSweeps?: Map<string, Map<string, readonly [number, number]>>,
   passages?: stationPlan.WalkPassages,
   sightDoors?: stationWays.SightDoors,
+  known?: {
+    before?: Infer<typeof character.rowType>;
+    visit?: ReturnType<typeof ctx.db.stationVisit.characterId.find>;
+    live?: stationPlan.WalkBatch["live"];
+    hasBerthed?: stationPlan.WalkBatch["hasBerthed"];
+  },
+  shipSights?: ShipSightBatch,
 ) {
-  const before = ctx.db.character.id.find(characterId);
-  const beforeVisit = ctx.db.stationVisit.characterId.find(characterId);
+  const before = known?.before ?? ctx.db.character.id.find(characterId);
+  const beforeVisit =
+    known && "visit" in known
+      ? known.visit
+      : ctx.db.stationVisit.characterId.find(characterId);
+  const beforeLoc = shipSights
+    ? ctx.db.constructionLocation.characterId.find(characterId)
+    : undefined;
   const paid = crewStanceRules.walkInStance(
     ctx.db,
     characterId,
@@ -2833,10 +2873,12 @@ function walkFor(
     micros,
     ctx.timestamp.microsSinceUnixEpoch,
   );
-  const batch = beforeVisit
+  const batch: stationPlan.WalkBatch | undefined = beforeVisit
     ? {
         passages: passages ?? new Map(),
         save: (row: Infer<typeof character.rowType>) => saveWalkStep(ctx, row),
+        live: known?.live,
+        hasBerthed: known?.hasBerthed,
       }
     : undefined;
   const remaining =
@@ -2856,7 +2898,15 @@ function walkFor(
     after &&
     (after.localX !== before?.localX || after.localY !== before.localY)
   ) {
-    syncSight(ctx.db, after);
+    if (shipSights)
+      queueShipSight(
+        ctx.db,
+        shipSights,
+        after.id,
+        beforeLoc?.instanceId,
+        beforeLoc?.deckId,
+      );
+    else syncSight(ctx.db, after);
     // Movement can take several collision sweeps. Only the final point
     // can reach a view, in the transaction that also settles the doors.
     if (batch) stationWays.syncStationSight(ctx.db, after, sightDoors, true);
@@ -3584,8 +3634,12 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stepStationGuns(ctx);
     const connected: Infer<typeof character.rowType>[] = [];
     const passages: stationPlan.WalkPassages = new Map();
+    const walkLive: NonNullable<stationPlan.WalkBatch["live"]> = new Map();
+    const walkBerthed: NonNullable<stationPlan.WalkBatch["hasBerthed"]> =
+      new Map();
     // Doors settle only after the walk sweeps. Never reuse this map for the next step.
     const sightDoors: stationWays.SightDoors = new Map();
+    const shipSights = createShipSightBatch();
     const stationSweeps = new Map<
       string,
       Map<string, readonly [number, number]>
@@ -3617,23 +3671,30 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       DISCONNECTED_WALK_CLEARED.delete(actor.id);
       // Every write already updated character_place; once a second covers operator SQL edits.
       if (secondChanged) syncPlace(ctx.db, actor);
-      checkSight(ctx.db, actor);
+      checkSight(ctx.db, actor, shipSights);
       connected.push(actor);
       const command = ctx.db.input.characterId.find(actor.id);
+      const visit = ctx.db.stationVisit.characterId.find(actor.id);
       const admitted = auth.canConsume(ctx, actor.owner);
+      const dead = admitted ? combatDamage.isDead(ctx, actor.id) : false;
       if (
         admitted &&
-        !combatDamage.isDead(ctx, actor.id) &&
+        !dead &&
         !(lockedTransitShips
           ? lockedTransitShips.has(actor.shipId)
           : transitGate.isShipLockedInTransit(ctx.db, actor.shipId))
       ) {
-        exploration.stepExploration(ctx, actor);
+        // Station visitors are not aboard their admitted ship, so exploration has nothing to survey.
+        if (visit?.stationId !== actor.shipId)
+          exploration.stepExploration(ctx, actor);
         // Once a second is enough to notice a stop at a station.
         if (secondChanged) progression.payStationVisit(ctx, actor);
       }
       const now = ctx.timestamp.microsSinceUnixEpoch;
-      const held = admitted && holdsWalk(ctx, actor, command) ? command : null;
+      const held =
+        admitted && holdsWalk(ctx, actor, command, false, dead)
+          ? command
+          : null;
       const fresh = !!held && now - held.updatedMicros < WALK_FRESH_MICROS;
       const pay = held
         ? stepWalk(
@@ -3646,13 +3707,13 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         : { walk: 0n, owed: 0n };
       // What the repeats since the last step have earned (`walkUpToNow`), however old the last one is.
       const due = held?.walkDueMicros ?? 0n;
-      // Read again only when `holdsWalk` may have touched input or something is paid.
+      // When `holdsWalk` returned true, it did not mutate `input`; otherwise re-read if `command` may have been cleared.
       if (
         held ||
         (command &&
           (command.walkOwedMicros !== pay.owed || command.walkDueMicros))
       ) {
-        const stored = held ? ctx.db.input.characterId.find(actor.id) : command;
+        const stored = held ? command : ctx.db.input.characterId.find(actor.id);
         if (
           stored &&
           (stored.walkOwedMicros !== pay.owed || stored.walkDueMicros)
@@ -3676,8 +3737,16 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         stationSweeps,
         passages,
         sightDoors,
+        {
+          before: actor,
+          visit,
+          live: walkLive,
+          hasBerthed: walkBerthed,
+        },
+        shipSights,
       );
     }
+    flushShipSights(ctx.db, shipSights);
     for (const [stationId, sweptFrom] of stationSweeps)
       stationWays.stepStationWaysFor(ctx, stationId, undefined, sweptFrom);
     crewSpots.stepCrewSpots(ctx);
@@ -3712,16 +3781,20 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     const placesResult = syncShipPlacesWithMotions(
       ctx.db,
       connected,
-      syncOutlooks(ctx.db, connected) ||
+      syncOutlooks(ctx.db, connected, secondChanged) ||
         physics.changedMotions > 0 ||
         secondChanged,
       secondChanged,
     );
     if (placesResult.changed)
-      shipMountActivations.syncScannerSight(ctx, placesResult.motionsById);
+      shipMountActivations.syncScannerSight(ctx, placesResult);
+    stationWays.checkStationSights(ctx.db, checkTurn);
     if (secondChanged) {
-      stationWays.checkStationSights(ctx.db);
       systemMap.checkSystemScapes(ctx.db);
+      pruneExpiredReceipts(
+        ctx.db as unknown as Record<string, unknown>,
+        ctx.timestamp.microsSinceUnixEpoch,
+      );
       findPlaces(ctx);
       starChart.noteVisits(ctx, connected);
       if (hasOwnStations) ownedStations.findOwnStations(ctx);
@@ -4136,6 +4209,7 @@ export const setCombatAim = db.reducer(
   { active: t.bool(), angle: t.f64() },
   auth.gameAction(combat.setAim),
 );
+export const holdWeapon = db.reducer({}, auth.gameAction(combat.holdWeapon));
 export const fireWeapon = db.reducer(
   { itemId: t.string(), expectedRevision: t.u64(), operationId: t.string() },
   auth.gameAction(combat.fire),
@@ -4502,7 +4576,7 @@ export const setConstructionGrant = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(construction.setGrant),
+  auth.sessionAction(construction.setGrant),
 );
 export const saveConstructionDraft = db.reducer(
   {
@@ -4512,7 +4586,7 @@ export const saveConstructionDraft = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(construction.saveDraft),
+  auth.sessionAction(construction.saveDraft),
 );
 export const savePrefabShipDraft = db.reducer(
   {
@@ -4522,7 +4596,7 @@ export const savePrefabShipDraft = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(construction.savePrefabDraft),
+  auth.sessionAction(construction.savePrefabDraft),
 );
 export const applyShipDraftOperation = db.reducer(
   {
@@ -4532,7 +4606,7 @@ export const applyShipDraftOperation = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(shipDraftOps.applyShipDraftOperation),
+  auth.sessionAction(shipDraftOps.applyShipDraftOperation),
 );
 export const operatorSupplyRepairBay = db.reducer(
   { deviceId: t.string(), operationId: t.string() },
@@ -5120,7 +5194,7 @@ export const publishConstructionBlueprint = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(construction.publishBlueprint),
+  auth.sessionAction(construction.publishBlueprint),
 );
 
 /** Content definition registry (roadmap X-1). Admin-scoped: rows only for the kinds the sender
@@ -5164,7 +5238,7 @@ export const saveDefinitionDraft = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(contentDefinitions.saveDefinitionDraft),
+  auth.sessionAction(contentDefinitions.saveDefinitionDraft),
 );
 export const discardDefinitionDraft = db.reducer(
   {
@@ -5173,7 +5247,7 @@ export const discardDefinitionDraft = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(contentDefinitions.discardDefinitionDraft),
+  auth.sessionAction(contentDefinitions.discardDefinitionDraft),
 );
 export const publishDefinition = db.reducer(
   {
@@ -5183,7 +5257,7 @@ export const publishDefinition = db.reducer(
     expectedDraftSha256: t.string(),
     operationId: t.string(),
   },
-  auth.gameAction(contentDefinitions.publishDefinition),
+  auth.sessionAction(contentDefinitions.publishDefinition),
 );
 export const retireDefinition = db.reducer(
   {
@@ -5193,7 +5267,7 @@ export const retireDefinition = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(contentDefinitions.retireDefinition),
+  auth.sessionAction(contentDefinitions.retireDefinition),
 );
 /** Operator-only (deployment identity): seed items/weapons as revision 1; bootstrap grants. */
 export const operatorImportContentSeed = db.reducer(
@@ -5235,12 +5309,14 @@ export const visibleActiveEffects = db.view(
   { name: "visible_active_effects", public: true },
   t.array(itemEffects.activeEffectProjection),
   auth.gameView((ctx) =>
-    itemEffects.visibleActiveEffects(
-      ctx,
-      passengerViews.bodiesToTell(ctx, "fight"),
-      drones.arenasInSight(ctx),
-      stationPeopleSeenFromSpace(ctx),
-    ),
+    ctx.db.activeEffect.count?.() === 0n
+      ? []
+      : itemEffects.visibleActiveEffects(
+          ctx,
+          passengerViews.bodiesToTell(ctx, "fight"),
+          drones.arenasInSight(ctx),
+          stationPeopleSeenFromSpace(ctx),
+        ),
   ),
 );
 /** Items that are the viewer's own for good. They cannot be dropped, given away or sent. */
@@ -5464,7 +5540,7 @@ export const spawnConstructionBlueprint = db.reducer(
     sourceDeckId: t.string(),
     operationId: t.string(),
   },
-  auth.gameAction(constructionInstances.spawnBlueprint),
+  auth.sessionAction(constructionInstances.spawnBlueprint),
 );
 export const captureConstructionBlueprint = db.reducer(
   {
@@ -7495,6 +7571,16 @@ export const ownRepairOffer = db.view(
   t.array(ownRepairOfferProjection),
   auth.gameView(priced(shipBuildQueueOps.ownRepairOffer)),
 );
+export const ownStationRepairOffer = db.view(
+  { name: "own_station_repair_offer", public: true },
+  t.array(ownStationRepairOfferProjection),
+  auth.gameView(priced(shipBuildQueueOps.ownStationRepairOffer)),
+);
+export const ownStationRepairReport = db.view(
+  { name: "own_station_repair_report", public: true },
+  t.array(ownStationRepairReportProjection),
+  auth.gameView(shipBuildQueueOps.ownStationRepairReport),
+);
 /** Additive (#986): stop a build queue and return all unbuilt reserved materials. */
 export const cancelShipBuildQueue = db.reducer(
   { shipId: t.string(), operationId: t.string() },
@@ -7721,6 +7807,10 @@ export const takeStationHaul = db.reducer(
 export const deliverStationHaul = db.reducer(
   { haulId: t.string(), operationId: t.string() },
   auth.gameAction(alive(stationHauls.deliverStationHaul)),
+);
+export const handOverStationHaul = db.reducer(
+  { haulId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(stationHauls.handOverStationHaul)),
 );
 /** Additive (#1438): the rare pieces that players sold to the shops in this room. */
 export const visibleSecondHand = db.view(

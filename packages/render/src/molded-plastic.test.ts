@@ -6,8 +6,10 @@ import { afterEach, expect, it } from "vitest";
 import {
   SURFACE_FINISHES,
   applySurfaceFinish,
+  moldedStudioEnvironment,
   setMoldedFinishEnabled,
 } from "./molded-plastic";
+import { afterStudioPrefilter } from "./studio-prefilter";
 
 afterEach(() => setMoldedFinishEnabled(true));
 
@@ -28,4 +30,22 @@ it("draws no black mirror when the plastic finish is off", () => {
   gloss.reflectivityColor = new Color3(0.1, 0.1, 0.1);
   applySurfaceFinish(gloss, "metal");
   expect(gloss.metallic).toBeNull();
+});
+
+it("refuses to create a studio HDRCubeTexture on a disposed scene or engine (#2964)", () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  scene.dispose();
+  expect(moldedStudioEnvironment(scene)).toBeUndefined();
+  let released = false;
+  afterStudioPrefilter(scene, () => {
+    released = true;
+  });
+  expect(released).toBe(true);
+  engine.dispose();
+
+  const engine2 = new NullEngine();
+  const scene2 = new Scene(engine2);
+  engine2.dispose();
+  expect(moldedStudioEnvironment(scene2)).toBeUndefined();
 });

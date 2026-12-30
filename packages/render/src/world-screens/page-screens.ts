@@ -535,6 +535,13 @@ export function attachPageScreens(
       ) *
       Math.tan(camera.fov / 2));
 
+  // A display is read from the character's position. Orbiting the
+  // character changes perspective, never which page is open or how it fits.
+  // Use the same zoom for the public canvas and the reachability check.
+  const layoutHeight = (screen: PageScreen, camera: ArcRotateCamera) =>
+    screen.heightM /
+    (2 * Math.max(0.01, camera.radius) * Math.tan(camera.fov / 2));
+
   return {
     /** Before the camera is final: on the way to the glass in use, and back. Gives
      * the metres before the camera in which nothing is drawn. */
@@ -669,7 +676,9 @@ export function attachPageScreens(
           (high * facing * screen.widthM) / screen.heightM < least
         )
           continue;
-        if (screen.viewer !== "own") screen.highPx = high * facing;
+        if (screen.viewer !== "own")
+          screen.highPx =
+            layoutHeight(screen, camera) * scene.getEngine().getRenderHeight();
         if (
           mode === "on" &&
           high >= least &&
@@ -755,16 +764,9 @@ export function attachPageScreens(
         front,
       );
       eye.subtractToRef(it.root.getAbsolutePosition(), offset);
-      const cosine = Math.max(
-        0,
-        Vector3.Dot(front.normalize(), offset.normalize()),
-      );
-      return (
-        (it.screen.heightM * cosine) /
-        (2 *
-          Math.max(0.01, Vector3.Distance(it.root.getAbsolutePosition(), eye)) *
-          Math.tan(player.fov / 2))
-      );
+      return Vector3.Dot(front, offset) > 0
+        ? layoutHeight(it.screen, player)
+        : 0;
     },
     /** The glass before the camera: its pictures are worth more pixels. */
     used: () => (used !== undefined && shown.has(used) ? used : undefined),

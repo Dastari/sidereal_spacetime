@@ -1052,6 +1052,7 @@ describe("the first job of a new player", () => {
     w.db.stationBerthClaim.insert({ shipId: SHIP, stationId: STATION, phase });
   };
   const ashore = (room: string) => {
+    w.db.constructionPilotSeat.characterId.delete("c1");
     body().shipId = STATION;
     if (!w.db.stationVisit.characterId.find("c1"))
       w.db.stationVisit.insert({ characterId: "c1", stationId: STATION });

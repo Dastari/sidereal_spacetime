@@ -8,6 +8,7 @@ import { drawButton, buttonWidth } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawText, textWidth } from "./kit/display/text";
+import { creditsText } from "./station-repair";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -39,7 +40,7 @@ export interface DroneRepair {
   readonly waiting?: boolean;
   readonly order?: "send" | "resume" | "stop" | "pay";
   /** On the button of `pay`: the sum. */
-  readonly price?: string;
+  readonly credits?: number;
 }
 export interface ShipTroubleState {
   readonly drones?: DroneRepair;
@@ -68,14 +69,15 @@ const ORDERS = {
 const rowsIn = (count: number, room: number) =>
   count * ROW <= room ? count : Math.max(1, Math.floor((room - MORE) / ROW));
 
-const droneButton = (ui: CanvasUI, { order, price }: DroneRepair) => {
-  const label = price ?? (order ? ORDERS[order] : "");
+const droneButton = (ui: CanvasUI, { order, credits }: DroneRepair) => {
+  const label =
+    credits !== undefined ? creditsText(credits) : order ? ORDERS[order] : "";
   return { label, width: buttonWidth(ui, label) };
 };
 /** What the drones do. What they wait for is an instruction: always whole, on as many lines as it
  * needs. */
 const droneLines = (ui: CanvasUI, drones: DroneRepair, w: number) =>
-  drones.waiting
+  drones.waiting || drones.order === "pay" || drones.order === "send"
     ? ui
         .wrap(
           drones.detail,
@@ -168,7 +170,10 @@ export function drawShipTrouble(
   actions: {
     patch?: (id: string) => void;
     cancel?: () => void;
-    drones?: (order: NonNullable<DroneRepair["order"]>) => void;
+    drones?: (
+      order: NonNullable<DroneRepair["order"]>,
+      credits?: number,
+    ) => void;
     /** The full list, in the ship systems window. */
     open?: () => void;
     /** On a narrow screen: one line that opens the list, and closes it again. */
@@ -337,9 +342,9 @@ export function drawShipTrouble(
         "repair-drones",
         label,
         { x: r.x + w - 12 - button, y: y + 3, w: button, h: 36 },
-        () => send(order),
+        () => (order === "pay" ? send(order, drones.credits) : send(order)),
         {
-          description: `${ORDERS[order]}: ${drones.title}${drones.price ? `, ${drones.price}` : ""}`,
+          description: `${ORDERS[order]}: ${drones.title}, ${drones.detail}${order === "pay" ? `, ${label}` : ""}`,
         },
       );
     y += droneRow;

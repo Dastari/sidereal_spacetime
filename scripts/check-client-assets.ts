@@ -331,7 +331,7 @@ for (const path of paths)
 const tracks = new Set<string>();
 function addMusic(text: string) {
   for (const file of text.match(
-    /[a-f0-9]{64}\.(?:opus|song\.json|tracker\.json)/g,
+    /[a-f0-9]{64}\.(?:bank|opus|song\.json|tracker\.json)/g,
   ) ?? []) {
     if (tracks.has(file)) continue;
     tracks.add(file);

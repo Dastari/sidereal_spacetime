@@ -15,6 +15,7 @@ import {
 const TABLES = [
   "characterPlace",
   "characterSight",
+  "deckAutoDoors",
   "shipPlace",
   "shipCell",
   "systemPlace",
@@ -63,6 +64,8 @@ describe("a scenario with an owner, a guest and a stranger", () => {
         ctx.db.characterPlace.id.delete(place.id);
       for (const sight of [...ctx.db.characterSight.iter()])
         ctx.db.characterSight.id.delete(sight.id);
+      for (const doors of [...ctx.db.deckAutoDoors.iter()])
+        ctx.db.deckAutoDoors.id.delete(doors.id);
       for (const reach of [...ctx.db.characterCargoReach.iter()])
         ctx.db.characterCargoReach.id.delete(reach.id);
     });
@@ -240,6 +243,41 @@ test("a crew view reads a station once for its readers and the next view sees a 
     placedContext({ db }).db.stationPlanHost.stationId.find("port").revision,
   ).toBe(2);
   expect(reads).toBe(3);
+});
+
+test("ship views reuse passenger and sight reads only until the next view", () => {
+  const calls: string[] = [];
+  let aboard = true;
+  const index = (table: string) => ({
+    find(id: string) {
+      calls.push(table + "/" + id);
+      return aboard ? { id } : null;
+    },
+  });
+  const db = {
+    characterPlace: {},
+    constructionPassengerVisit: { characterId: index("visit") },
+    constructionPassengerGrant: { id: index("grant") },
+    characterSight: { id: index("sight") },
+  };
+  function readView() {
+    const view = placedContext({ db }).db;
+    return Array.from({ length: 3 }, () => [
+      view.constructionPassengerVisit.characterId.find("guest")?.id,
+      view.constructionPassengerGrant.id.find("pass")?.id,
+      view.characterSight.id.find("guest")?.id,
+      view.characterSight.id.find("host")?.id,
+    ]);
+  }
+  const expected = ["visit/guest", "grant/pass", "sight/guest", "sight/host"];
+  expect(readView()).toEqual(Array(3).fill(["guest", "pass", "guest", "host"]));
+  expect(calls.splice(0)).toEqual(expected);
+  aboard = false;
+  expect(readView()).toEqual(Array(3).fill(Array(4).fill(undefined)));
+  expect(calls.splice(0)).toEqual(expected);
+  aboard = true;
+  expect(readView()[0]).toEqual(["guest", "pass", "guest", "host"]);
+  expect(calls).toEqual(expected);
 });
 
 test("every write of a character goes through character-place.ts", () => {

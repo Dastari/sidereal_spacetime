@@ -33,6 +33,7 @@ import {
   drawText,
   nameLines,
   nameText,
+  textWidth,
 } from "./kit/display/text";
 import { drawTabs } from "./kit/overlays/tabs";
 import type { Rect } from "./layout";
@@ -175,7 +176,16 @@ export function createShopWindow(
           };
           if (b.y + b.h < r.y || b.y > r.y + r.h) return;
           ui.button(tile.id, tile.definition.name, b, tile.run, {
+            part: "row",
+            shape: "square",
             selected: tile.selected,
+            description: [
+              tile.definition.name,
+              moneyText(tile.currency, tile.amount),
+              tile.note,
+            ]
+              .filter(Boolean)
+              .join(", "),
             content: () => {
               drawInventoryIcon(ui, tile.definition, {
                 x: b.x + 8,
@@ -183,19 +193,43 @@ export function createShopWindow(
                 w: 56,
                 h: 56,
               });
-              drawText(ui, nameText(tile.definition.name), b.x + 74, b.y + 13, {
-                width: b.w - 84,
-                size: 16,
-                color: tile.dim ? palette.muted : palette.text,
-              });
-              drawMoney(ui, tile.currency, tile.amount, b.x + 74, b.y + 43, {
-                width: (b.w - 84) * 0.52,
-              });
-              if (tile.note)
-                drawText(ui, tile.note, b.x + b.w - 10, b.y + 43, {
-                  width: (b.w - 84) * 0.46,
-                  size: 14,
+              const price = moneyText(tile.currency, tile.amount);
+              const priceW = textWidth(ui, price, 16) + 26;
+              const room = b.w - 88;
+              const beside = room - priceW >= 115;
+              const titleW = beside ? room - priceW - 8 : room;
+              const { lines, size } = nameLines(
+                ui,
+                tile.definition.name,
+                titleW,
+                beside && !tile.note ? 2 : 1,
+                16,
+              );
+              const start =
+                b.y +
+                (beside && !tile.note ? (b.h - lines.length * 19) / 2 : 14);
+              lines.forEach((line, n) =>
+                drawText(ui, line, b.x + 74, start + n * 19, {
+                  width: titleW,
+                  size,
+                  color: tile.dim ? palette.muted : palette.text,
+                }),
+              );
+              drawMoney(
+                ui,
+                tile.currency,
+                tile.amount,
+                b.x + b.w - 14,
+                b.y + (beside ? 30 : 44),
+                {
+                  size: 16,
                   align: "right",
+                },
+              );
+              if (tile.note)
+                drawText(ui, tile.note, b.x + 74, b.y + 44, {
+                  width: room - priceW - 6,
+                  size: 14,
                   color: tile.noteColor ?? palette.muted,
                 });
             },
@@ -232,50 +266,63 @@ export function createShopWindow(
         );
         const b = { ...at, x: view.x + at.x, y: view.y + at.y };
         ui.button(tile.id, name, b, tile.run, {
-          variant: "ghost",
+          part: "row",
+          shape: "square",
           selected: tile.selected,
           grid,
           description: `${name}, ${moneyText(tile.currency, tile.amount)}${tile.note ? ", " + tile.note : ""}`,
           content: () => {
             if (b.y + b.h <= top || b.y >= bottom) return;
-            ui.ctx.save();
-            if (tile.dim) ui.ctx.globalAlpha *= 0.45;
-            drawInventoryIcon(ui, tile.definition, {
-              x: b.x + 10,
-              y: b.y + 8,
-              w: b.w - 20,
-              h: 62,
-            });
-            const { lines, size } = nameLines(ui, name, b.w - 14, 2, 14);
-            lines.forEach((line, n) =>
-              drawText(ui, line, b.x + b.w / 2, b.y + 74 + n * 16, {
-                size,
-                align: "center",
-                color: palette.text,
-              }),
-            );
-            drawMoney(
+            const { lines, size } = nameLines(ui, name, b.w - 14, 2, 15);
+            // Keep the full price and a destination such as Ship Hall. When
+            // they need separate lines, take the extra space from the art.
+            const paid = drawMoney(
               ui,
               tile.currency,
               tile.amount,
-              b.x + 8,
-              b.y + TILE_H - 21,
+              b.x + 9,
+              b.y + TILE_H - 23,
               {
-                width: b.w - 16,
-                // The picture says which Chits; the word would push out the note.
+                size: 15,
+                width: b.w - 18,
                 ...(tile.currency === CREDITS
                   ? {}
                   : { text: tile.amount.toLocaleString("en-AU") }),
               },
             );
-            if (tile.note)
-              drawText(ui, tile.note, b.x + b.w - 8, b.y + TILE_H - 20, {
-                size: 13,
-                align: "right",
-                color: tile.noteColor ?? palette.muted,
-                width: Math.max(0, b.w - 70),
-              });
+            const separate =
+              !!tile.note && textWidth(ui, tile.note, 13) > b.w - paid - 24;
+            const shift = separate && lines.length === 2 ? 16 : 0;
+            ui.ctx.save();
+            if (tile.dim) ui.ctx.globalAlpha *= 0.55;
+            drawInventoryIcon(ui, tile.definition, {
+              x: b.x + 10,
+              y: b.y + 8,
+              w: b.w - 20,
+              h: 62 - shift,
+            });
             ui.ctx.restore();
+            lines.forEach((line, n) =>
+              drawText(ui, line, b.x + b.w / 2, b.y + 74 - shift + n * 16, {
+                size,
+                align: "center",
+                color: palette.text,
+              }),
+            );
+            if (tile.note)
+              drawText(
+                ui,
+                tile.note,
+                b.x + (separate ? b.w / 2 : b.w - 9),
+                b.y + (separate ? 91 : TILE_H - 22),
+                {
+                  size: 13,
+                  least: 11,
+                  align: separate ? "center" : "right",
+                  color: tile.noteColor ?? palette.muted,
+                  width: separate ? b.w - 14 : b.w - paid - 22,
+                },
+              );
           },
         });
       });
@@ -832,7 +879,7 @@ export function createShopWindow(
             {
               id: "used",
               // On a phone held upright Sell has to stay in sight as well.
-              label: r.w < 420 ? "Used" : "Second-hand",
+              label: ui.phone || r.w < 420 ? "Used" : "Second-hand",
               icon: iconPainter("star"),
               count: view.used.length,
             },
@@ -889,22 +936,16 @@ export function createShopWindow(
       ),
       h: control,
     };
-    if (ui.phone && tabItems.length <= 5)
-      ui.phone.pageLinks(
-        ui,
-        "shop-mode",
-        { ...modes, w: r.w },
-        tabItems.map((t) => t.id),
-        mode,
-        (id) => go(id as typeof mode),
-      );
-    else
-      drawTabs(ui, "shop-mode", modes, {
-        variant: "pill",
-        items: tabItems,
-        value: mode,
-        change: (id) => go(id as typeof mode),
-      });
+    // On compact screens keep the primary pages in sight. The shared overflow
+    // menu takes over when the counter also offers ships and plans.
+    const even = !!ui.phone && tabItems.length <= 5;
+    if (ui.phone || (!low && !view.notice)) modes.w = r.w;
+    drawTabs(ui, "shop-mode", modes, {
+      even,
+      items: even ? tabItems.map(({ id, label }) => ({ id, label })) : tabItems,
+      value: mode,
+      change: (id) => go(id as typeof mode),
+    });
     y += control + 10;
     if (view.notice) {
       const x = modes.x + (ui.phone ? r.w : modes.w) + 14;
@@ -1246,7 +1287,6 @@ export function createShopWindow(
         "shop-quality",
         { ...bar, x: bar.x + used, w: bar.w - used },
         {
-          variant: "pill",
           items: choice.map((v) => ({
             id: v.quality,
             label: ITEM_RARITY_PALETTES[v.quality].label,
@@ -1349,6 +1389,7 @@ export function createShopWindow(
         [
           {
             id: "shop",
+            look: "place",
             headerAction:
               ui.phone && ui.height < 366 && !opened && mode !== "plans"
                 ? {
@@ -1384,7 +1425,7 @@ export function createShopWindow(
         ],
         { touch: ui.pointerType === "touch" || ui.width < 540 },
       );
-      destinations.draw();
+      ui.dress("place", () => destinations.draw());
     },
   };
 }

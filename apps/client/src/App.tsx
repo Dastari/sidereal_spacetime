@@ -58,6 +58,7 @@ import {
   buyStationRepair,
   openBenchRepair,
   stationRepairOffer,
+  watchRepairResults,
 } from "./station-repair";
 import { droneSelection, type DroneBox } from "./drone-box";
 import { queueRepairBays } from "./ship-builder/queue-bays";
@@ -391,6 +392,8 @@ import React, {
 } from "react";
 import {
   connect,
+  GAMEPLAY_BUSY,
+  gameplayPageKey,
   createSharedWorldPresentation,
   getDomainRevisionHandle,
   getDomainRevisions,
@@ -838,6 +841,7 @@ export default function App({
   const [variant, setVariant] = useState<MissileVariant>("standard");
   const [warhead, setWarhead] = useState<"he" | "emp" | "cluster">("he");
   const [trigger] = useState(helmTrigger);
+  const stopHelmFire = useRef<() => void>(undefined);
   const [autopilot] = useState(createAutopilot);
   const [starsOf] = useState(createStarChart);
   const [starCourse] = useState(createStarCourse);
@@ -1436,6 +1440,7 @@ export default function App({
   const deckViewRestoration = useRef(createDeckViewRestoration());
   const acceptedSceneKey = useRef<string | undefined>(undefined);
   useEffect(() => {
+    const pageKey = gameplayPageKey();
     const active = createConnectionSession(
       (change, onStatus, sessionAuth) => {
         let created: ReturnType<typeof connect> | undefined;
@@ -1458,6 +1463,7 @@ export default function App({
           },
           onStatus,
           sessionAuth,
+          pageKey,
         );
         return created;
       },
@@ -1519,7 +1525,8 @@ export default function App({
     };
   }, []);
   useEffect(() => {
-    session.current?.authenticate(auth);
+    if (connectionError.current !== GAMEPLAY_BUSY)
+      session.current?.authenticate(auth);
   }, [auth?.token]);
   const signedIn = !!auth?.token;
   useEffect(() => {
@@ -2747,6 +2754,11 @@ export default function App({
             authoredFlight.status.seatState !== "none")),
       ),
     ready = status === "ready";
+  useEffect(() => {
+    if (c && ready && actor?.connected)
+      return watchRepairResults(c.db, quests.announce);
+  }, [c, ready, actor?.connected, actor?.id, quests]);
+
   const shieldRows =
     c && ready && actor?.shipId
       ? [...c.db.ownShipShields.iter()].filter(
@@ -8012,19 +8024,22 @@ export default function App({
                         );
                     },
                   },
-                  repairDrones: (order) => {
+                  repairDrones: (order, credits) => {
                     const c = connection.current,
                       shipId = live.current.ship?.id;
                     if (!c || !shipId) return;
+                    if (order === "pay") {
+                      if (credits !== undefined)
+                        void mend(() => buyStationRepair(c, shipId, credits));
+                      return;
+                    }
                     const args = { shipId, operationId: createOperationId() };
                     void mend(() =>
-                      order === "pay"
-                        ? buyStationRepair(c, shipId)
-                        : order === "send"
-                          ? c.reducers.startShipRepairQueue(args)
-                          : order === "stop"
-                            ? c.reducers.cancelShipBuildQueue(args)
-                            : c.reducers.resumeShipBuildQueue(args),
+                      order === "send"
+                        ? c.reducers.startShipRepairQueue(args)
+                        : order === "stop"
+                          ? c.reducers.cancelShipBuildQueue(args)
+                          : c.reducers.resumeShipBuildQueue(args),
                     );
                   },
                   callTow: () =>
@@ -8331,6 +8346,10 @@ export default function App({
                   chartHull: (kind) => chartHull(kind, live.current.prefabShip),
                   chartView,
                   chart: (characterId, systemId, invalidate) => {
+                    // Even a chart opened and closed between two input ticks
+                    // cancels a delayed target tap and any charged weapon.
+                    stopHelmFire.current?.();
+                    playerControls.ignoreHeldMove();
                     const conn = connection.current;
                     return conn?.isActive
                       ? openExploration(
@@ -9474,6 +9493,7 @@ export default function App({
                 definitionId,
                 startedMicros,
                 finishMicros,
+                startedAt: serverMicrosToLocalMs(startedMicros),
               }),
             )
           : [];
@@ -10039,7 +10059,11 @@ export default function App({
         arenaBoard:
           c && stationVisit ? [...c.db.arenaBoard.iter()][0] : undefined,
         medkitUses,
-        abilityCues,
+        abilityCues: abilityCues.map((cue) =>
+          cue.ability === "throw-medkit" || cue.ability === "last-stand"
+            ? { ...cue, startedAt: serverMicrosToLocalMs(cue.startedMicros) }
+            : cue,
+        ),
         placedGear,
         airCaches,
         shipWakes,
@@ -10675,14 +10699,17 @@ export default function App({
         !focused ||
         (seated && !!servicePanelOpen.current) ||
         isEditableTarget(document.activeElement) ||
-        (seated ? gui.current?.blocked() : gui.current?.movementBlocked()) ===
-          true;
+        (seated ? gui.current?.helmWindow() : gui.current?.movementBlocked()) ||
+        false;
       const { blocked, intent, strafe } = flightInput(
         keys,
         seated,
         interior,
         suspended,
-        windowOpen,
+        windowOpen === "chart" &&
+          (!current.helmIdentity || current.driveOffline)
+          ? true
+          : windowOpen,
         loadingRef.current || !gui.current,
         playerControls.move,
         playerControls.strafing,
@@ -10996,6 +11023,7 @@ export default function App({
       helmTap.cancel();
       trigger.cancel();
     };
+    stopHelmFire.current = stop;
     // Lifting one finger must not stop the one that fires.
     const leave = (event: PointerEvent) => {
       if (event.pointerType !== "touch") stop();
@@ -11083,6 +11111,9 @@ export default function App({
       const afoot =
         !seated && interior && !live.current.couch && !live.current.evaPhase;
       if (held) {
+        // A press consumed by the chart (or cleared by a safety stop) must
+        // not start thrust or boost on the first OS repeat after closing.
+        if (seated && repeat) return true;
         if (id === "afterburner" && !repeat)
           burnerAt =
             performance.now() +
@@ -11311,8 +11342,8 @@ export default function App({
         );
     }, 50);
     return () => {
-      helmTap.cancel();
-      trigger.cancel();
+      stopHelmFire.current = undefined;
+      stop();
       // A replacement effect sets a surviving command again before the next frame.
       view.current?.setWalkCommand();
       ticker.dispose();
@@ -11366,14 +11397,14 @@ export default function App({
             !!liveState.actor?.connected &&
             !liveState.uiState.seated &&
             !liveState.couch &&
-            (liveState.uiState.interior || !!liveState.evaPhase),
+            (liveState.uiState.interior || !!liveState.evaPhase) &&
+            focused &&
+            !document.hidden &&
+            !entryBlocked.current &&
+            !loadingRef.current,
           blocked:
-            entryBlocked.current ||
-            loadingRef.current ||
             !!servicePanelOpen.current ||
             isEditableTarget(document.activeElement) ||
-            !focused ||
-            document.hidden ||
             (gui.current?.blocked() ?? true),
           // A stick or a thumb aims without a pointer on the screen.
           pointerBlocked:
@@ -11407,6 +11438,7 @@ export default function App({
           ? worldAimAngle(local, live.current.shipHeading)
           : local;
       },
+      holdWeapon: () => connection.current!.reducers.holdWeapon({}),
       sendAim: (active, angle) => {
         const current = connection.current;
         if (!current?.isActive || !live.current.ready) return Promise.resolve();
@@ -11683,13 +11715,20 @@ export default function App({
         : "stopped";
   const worldEntryReportedRef = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
+    const refused: EntryState | undefined =
+      status === "offline" && connectionError.current === GAMEPLAY_BUSY
+        ? { kind: "loading", error: GAMEPLAY_BUSY }
+        : undefined;
     const report =
-      enteredWorld && !line && !showingDeckLoad ? `world ${outage}` : undefined;
+      !refused && enteredWorld && !line && !showingDeckLoad
+        ? `world ${outage}`
+        : undefined;
     if (report && worldEntryReportedRef.current === report) return;
     if (ready) wasReady.current = true;
     // The roster needs no world. It loads behind this screen for the active
     // character, and Play waits for it.
     const state: EntryState =
+      refused ??
       line ??
       (enteredWorld && !showingDeckLoad
         ? { kind: "world" }

@@ -4,6 +4,7 @@
  * in sim); this file reads and writes their rows. Every rule asks where a person
  * really stands. Tables may be missing in the small databases of older tests.
  */
+import { CHECK_STEPS } from "./ship-parts-kept";
 import { syncCrewReader } from "./crew-readers";
 import { forgetCrewSpot, syncCrewSpot } from "./crew-spots";
 import { sightStamp, stationSeenAt, type Whereabouts } from "./station-seen";
@@ -163,8 +164,8 @@ export function settleOnWays(
   ctx: WaysContext,
   place: StationPlace,
   to: { x: number; y: number },
+  live: StationLive = stationLive(ctx, place.stationId),
 ): { deck: number; z: number; linkId: string } {
-  const live = stationLive(ctx, place.stationId);
   const next = settleStationWalk(
     place.station,
     live,
@@ -186,14 +187,15 @@ const wingPlaceOf = (
 ): WingPlace | undefined => wingPlace(station, at, at.visit.linkId);
 
 /** The shut doors near somebody that may open as they walk on. */
-function doorsAhead(ctx: WaysContext, place: StationPlace, reachM: number) {
+function doorsAhead(ctx: SightContext, place: StationPlace, reachM: number) {
   const { station, stationId, deck, x, y } = place,
-    live = stationLive(ctx, stationId);
+    locked = ctx.lockedDoors,
+    live = locked ? undefined : stationLive(ctx, stationId);
   return (station.decks.get(deck)?.openings ?? []).filter(
     ({ id, kind, a, b }) =>
       kind !== "berth" &&
       pointToSegmentDistance2D(x, y, ...a, ...b) <= reachM &&
-      !live.door(id)?.locked,
+      !(locked ? locked.has(id) : live!.door(id)?.locked),
   );
 }
 /** The row of this person, when it is for this place. */
@@ -210,14 +212,39 @@ function rememberedSight(
     : undefined;
 }
 /** The answers from the exact position take the doors along when somebody has them. */
-type SightContext = WaysContext & { sightDoors?: ReadonlySet<string> };
+type SightContext = WaysContext & {
+  sightDoors?: ReadonlySet<string>;
+  lockedDoors?: ReadonlySet<string>;
+};
+const roomsJsonCache = new WeakMap<ReadonlySet<string>, string>();
+function roomsJsonOf(rooms: ReadonlySet<string>) {
+  let json = roomsJsonCache.get(rooms);
+  if (json === undefined) {
+    json = JSON.stringify([...rooms].sort());
+    roomsJsonCache.set(rooms, json);
+  }
+  return json;
+}
 const doorsOf = (
   { db, sightDoors }: SightContext,
   { station, stationId }: Pick<StationPlace, "station" | "stationId">,
 ) => sightDoors ?? openForSight(db, stationId, station);
 
-/** A doorway can have no room. Only a missing or stale row needs the position. */
+/** A doorway can have no room. Prefer `station_seen` so door or sight-line changes
+ * in adjacent rooms do not wake room-scoped views; only a stair/lift or a missing
+ * or stale row falls back to `station_sight` or the exact position. */
 export function stationRoomInView(ctx: WaysContext, place: StationPlace) {
+  const seen = stationSeenAt(ctx, place);
+  if (seen) {
+    if (seen.sharedRoom) return seen.sharedRoom;
+    if (!joinsDecks(stationWaysOf(place.station), place.visit.linkId)) {
+      if (seen.seenRoomsJson === "[]") return undefined;
+      const rooms = JSON.parse(seen.seenRoomsJson) as string[];
+      return rooms.length === 1 && place.station.rooms.has(rooms[0]!)
+        ? rooms[0]
+        : undefined;
+    }
+  }
   const row = rememberedSight(ctx, place);
   return row ? row.roomId : place.room;
 }
@@ -260,7 +287,7 @@ export function syncStationSight(
     deck,
     roomId: place.room,
     stamp,
-    roomsJson: JSON.stringify([...rooms].sort()),
+    roomsJson: roomsJsonOf(rooms),
     seenStamp: stamp,
     seenRoomsJson: JSON.stringify(seenRooms),
   };
@@ -304,7 +331,16 @@ export function syncStationSight(
     prev.sharedRoom !== sharedRoom
   )
     db.stationSeen.characterId.update(row);
-  const body = db.crewSpot && db.character?.id.find(characterId);
+  const body =
+    db.crewSpot &&
+    ("owner" in actor &&
+    "connected" in actor &&
+    "sprinting" in actor &&
+    "name" in actor
+      ? (actor as NonNullable<
+          ReturnType<Context["db"]["character"]["id"]["find"]>
+        >)
+      : db.character?.id.find(characterId));
   if (body) syncCrewSpot(db, body, place.visit, sharedRoom, seenRooms, walking);
   if (
     prev?.sharedRoom !== sharedRoom ||
@@ -338,13 +374,23 @@ export function stationRoomsOfPerson(
   return stationPersonRooms(ctx, { station, stationId, deck, x, y, visit });
 }
 
-/** Once a second: rows after an upgrade and after an edit by hand. In play it finds nothing to do. */
-export function checkStationSights(db: Context["db"]) {
+/** Once a second: rows after an upgrade and after an edit by hand. In play it finds nothing to do.
+ * When `tick` is passed and row counts match, spreads visitor checks evenly across `CHECK_STEPS` ticks to avoid 1 s spikes. */
+export function checkStationSights(db: Context["db"], tick?: number) {
   const doors: SightDoors = new Map();
+  const countMismatch =
+    typeof db.stationSight.count === "function" &&
+    typeof db.stationVisit.count === "function" &&
+    db.stationSight.count() !== db.stationVisit.count();
+  const slot =
+    tick === undefined || countMismatch ? undefined : tick % CHECK_STEPS;
+  let index = 0;
   for (const { characterId } of db.stationVisit.iter()) {
+    if (slot !== undefined && index++ % CHECK_STEPS !== slot) continue;
     const actor = db.character.id.find(characterId);
     if (actor) syncStationSight(db, actor, doors);
   }
+  if (slot !== undefined && slot !== 0) return;
   for (const { characterId } of [...db.stationSight.iter()])
     if (
       !db.stationVisit.characterId.find(characterId) ||

@@ -27,7 +27,7 @@ import {
   STARTER_PREFAB_ID,
   walkNative,
 } from "./native-starter-smoke";
-import { patient } from "./station-dock-smoke";
+import { patient, requestBerthFresh } from "./station-dock-smoke";
 import {
   leaveStationCleanly,
   placeKeystone,
@@ -138,11 +138,12 @@ export async function stationCargoSmoke(
     await walkTo(seat.approach);
     await acquireNativePilot(c);
     const claim = () => c.db.ownStationBerth.shipId.find(shipId);
-    await c.reducers.requestStationBerth({
+    await requestBerthFresh(
+      p,
       stationId,
-      berthId: bay.berth,
-      operationId: operation(),
-    });
+      bay.berth,
+      "station-cargo:request-berth",
+    );
     await wait(
       () => claim()?.phase === "docked",
       "held at the cargo bay",

@@ -317,7 +317,7 @@ export const affordable = (view: ShopView, good: ShopGood) =>
     ),
   );
 
-const SIGN_TRACKING = 2;
+const SIGN_TRACKING = 1;
 /** Below this a sign goes on two lines, and a button beside it moves out of its way. */
 const SIGN_LEAST = 17;
 /** The sign as large as the room allows: smaller at first, then on two lines. A shop's name is never
@@ -338,7 +338,7 @@ function signLines(ui: CanvasUI, sign: string, width: number, size: number) {
     return { size: 12, lines: words };
   return undefined;
 }
-/** The shop's own front: its sign in its own colour, and what you have to spend. On a narrow screen
+/** The counter sign, its coloured mark and what you have to spend. On a narrow screen
  * the button for test credits goes on a row of its own. Returns the height used. */
 export function drawShopFront(
   ui: CanvasUI,
@@ -347,26 +347,14 @@ export function drawShopFront(
   id: string,
   allowance?: () => void,
 ) {
-  const stacked =
-    !!ui.phone && r.w < 520 && !!(view.talk || view.service || allowance);
-  if (stacked) r = { ...r, h: r.h + 38 };
-  const c = ui.ctx;
+  // The phone frame already names the counter. Keep its first row for
+  // actions and money, without repeating the title above the stock.
+  const inTitle = !!ui.phone && (id === "shop" || id === "kiosk");
   const color = accentColor(view.accent);
-  c.save();
-  const wash = c.createLinearGradient(r.x, 0, r.x + r.w, 0);
-  wash.addColorStop(0, rgba(color, 0.2));
-  wash.addColorStop(0.6, rgba(color, 0.05));
-  wash.addColorStop(1, rgba(color, 0));
-  c.fillStyle = wash;
-  c.fillRect(r.x, r.y, r.w, r.h);
-  c.fillStyle = color;
-  c.fillRect(r.x, r.y, 3, r.h);
-  c.restore();
   const purse =
     view.balance === undefined ? "—" : priceText(view, view.balance);
-  const right = r.x + r.w - 10;
-  const cy = r.y + r.h / 2 + (stacked ? 19 : 0),
-    signY = stacked ? r.y + 20 : cy;
+  const right = r.x + r.w - 4;
+  const cy = r.y + r.h / 2;
   const purseW = view.free
     ? 0
     : drawMoney(
@@ -375,44 +363,66 @@ export function drawShopFront(
         view.balance ?? 0,
         right,
         cy - 10,
-        { size: 20, align: "right", color: palette.text, text: purse },
+        {
+          size: r.w < 420 ? 17 : 20,
+          align: "right",
+          color: palette.text,
+          text: purse,
+        },
       );
+  const h = ui.phone ? 48 : ui.pointerType === "touch" ? 44 : 30;
+  const tight = r.w < 520;
+  const service =
+    view.service && (tight ? view.service.short : view.service.label);
+  const actionWidth = (label: string) =>
+    textWidth(ui, label, labelSize(h)) + 28;
+  const actions =
+    (view.talk ? actionWidth("Talk") + 12 : 0) +
+    (service ? actionWidth(service) + 12 : 0);
+  const separate = inTitle && actions > right - purseW - r.x;
+  let used = r.h + (separate ? h + 8 : 0);
   let end = right - purseW - 12;
+  let start = r.x;
   const beside = (
     key: string,
     label: string,
     variant: "primary" | "secondary",
     run: () => void,
   ) => {
-    const h = ui.phone ? 48 : ui.pointerType === "touch" ? 44 : 30,
-      w = textWidth(ui, label, labelSize(h)) + 28;
+    const w = actionWidth(label);
     end -= w;
-    drawButton(ui, id + key, label, { x: end, y: cy - h / 2, w, h }, run, {
-      variant,
-      disabled: view.pending || !view.connected,
-    });
+    drawButton(
+      ui,
+      id + key,
+      label,
+      {
+        x: inTitle ? start : end,
+        y: separate ? r.y + r.h + 8 : cy - h / 2,
+        w,
+        h,
+      },
+      run,
+      {
+        variant,
+        disabled: view.pending || !view.connected,
+      },
+    );
+    start += w + 12;
     end -= 12;
   };
-  const tight = r.w < 520;
   if (view.talk) beside("-talk", "Talk", "secondary", view.talk);
-  if (view.service)
-    beside(
-      "-service",
-      tight ? view.service.short : view.service.label,
-      "primary",
-      view.service.run,
-    );
-  const size = r.w < 520 ? 20 : 26,
+  if (view.service && service)
+    beside("-service", service, "primary", view.service.run);
+  const size = tight ? 20 : 24,
     name = view.sign ?? nameText(view.name);
   const mark = size + 2;
-  const signX = r.x + 24 + mark;
-  let used = r.h;
+  const signX = r.x + 12 + mark;
   if (allowance) {
     const h = ui.pointerType === "touch" ? 44 : 30;
     const label = r.w < 520 ? "Test credits" : "Get test credits";
     const w = textWidth(ui, label, labelSize(h)) + 28;
     const next = end - w - 12;
-    const room = stacked
+    const room = inTitle
       ? next >= r.x
       : // On a low screen two lines are better than a row less for the goods.
         ui.height < 480
@@ -426,24 +436,28 @@ export function drawShopFront(
       id + "-allowance",
       label,
       room
-        ? { x: end + 12, y: cy - h / 2, w, h }
-        : { x: r.x, y: r.y + r.h + 8, w: r.w, h },
+        ? { x: inTitle ? start : end + 12, y: cy - h / 2, w, h }
+        : { x: r.x, y: r.y + used - h, w: r.w, h },
       allowance,
       { variant: "secondary", disabled: view.pending || !view.connected },
     );
   }
-  c.save();
-  c.shadowColor = color;
-  c.shadowBlur = uiTheme.glow.strong;
-  drawIcon(
-    ui,
-    { x: r.x + 14, y: signY - mark / 2, w: mark, h: mark },
-    view.icon,
-    {
-      color,
-    },
-  );
-  const width = Math.max(0, (stacked ? right : end) - signX);
+  if (
+    inTitle &&
+    !allowance &&
+    !view.free &&
+    (separate || right - purseW - start > 80)
+  )
+    drawText(ui, "Wallet", right - purseW - 10, cy - 7, {
+      size: 14,
+      align: "right",
+      color: palette.muted,
+    });
+  if (inTitle) return used;
+  drawIcon(ui, { x: r.x + 2, y: cy - mark / 2, w: mark, h: mark }, view.icon, {
+    color,
+  });
+  const width = Math.max(0, end - signX);
   const sign = signLines(ui, name, width, size) ?? { size: 12, lines: [name] };
   const pitch = sign.size + 3;
   sign.lines.forEach((line, i) =>
@@ -451,11 +465,10 @@ export function drawShopFront(
       ui,
       line,
       signX,
-      signY - (sign.lines.length * pitch - 3) / 2 + i * pitch,
-      { size: sign.size, color, tracking: SIGN_TRACKING, width },
+      cy - (sign.lines.length * pitch - 3) / 2 + i * pitch,
+      { size: sign.size, tracking: SIGN_TRACKING, width },
     ),
   );
-  c.restore();
   return used;
 }
 
@@ -578,7 +591,10 @@ export function drawShopSteps(
   const next = steps.find((at) => at > earned);
   const before = steps.filter((at) => at <= earned).at(-1) ?? 0;
   const part = next ? (earned - before) / (next - before) : 1;
-  const narrow = r.w < 560;
+  const goal = next
+    ? `More goods at ${count(next)}. Spending does not lower this.`
+    : "Everything here is open to you.";
+  const narrow = r.w < 560 || (!low && textWidth(ui, goal, 14) > r.w * 0.45);
   const label = drawText(
     ui,
     `${count(earned)} Chits earned here in all`,
@@ -586,9 +602,6 @@ export function drawShopSteps(
     r.y + 2,
     { size: 15, width: r.w * (narrow ? 1 : 0.4) },
   );
-  const goal = next
-    ? `More goods at ${count(next)}. Spending does not lower this.`
-    : "Everything here is open to you.";
   if (!narrow) {
     const goalW = drawText(ui, goal, r.x + r.w, r.y + 3, {
       size: 14,
@@ -606,11 +619,15 @@ export function drawShopSteps(
     return 20;
   }
   if (low) return 20;
-  drawText(ui, goal, r.x, r.y + 22, {
-    size: 14,
-    color: next ? palette.muted : palette.green,
-    width: r.w,
-  });
-  drawMeterBar(ui, { x: r.x, y: r.y + 43, w: r.w, h: 6 }, part, palette.gold);
-  return 50;
+  const lines = ui.wrap(goal, r.w, 14, "label");
+  lines.forEach((line, n) =>
+    drawText(ui, line, r.x, r.y + 22 + n * 18, {
+      size: 14,
+      color: next ? palette.muted : palette.green,
+      width: r.w,
+    }),
+  );
+  const barY = 25 + lines.length * 18;
+  drawMeterBar(ui, { x: r.x, y: r.y + barY, w: r.w, h: 6 }, part, palette.gold);
+  return barY + 7;
 }

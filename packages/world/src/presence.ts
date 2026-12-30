@@ -26,8 +26,7 @@ export function connected(ctx: Context) {
     throw new SenderError("Too many active account connections");
   ctx.db.connectionPresence.insert({ connectionId, owner: ctx.sender });
 }
-/** Presence is account-scoped. Tabs share a character; only the final socket
- * loss revokes character occupancy. Per-command freshness limits still apply. */
+/** A reader cannot keep a character alive or end another socket's game. */
 export function lastDisconnected(ctx: Context, logout = false): boolean {
   if (ctx.connectionId) {
     ctx.db.connectionPresence.connectionId.delete(

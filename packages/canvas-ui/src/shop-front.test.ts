@@ -2,8 +2,11 @@ import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import { afterEach, expect, it, vi } from "vitest";
 import { every } from "@sidereal/content/test-every";
 import { nameText } from "./kit/display/text";
-import { kitFixture } from "./kit/test-fixture";
-import { sampleShop } from "./shop-gallery";
+import { kitFixture, touchScreen } from "./kit/test-fixture";
+import * as phone from "./phone";
+import { windowLooks } from "./screens/window-looks";
+import { createFreightWindow } from "./shop-freight";
+import { sampleFreight, sampleShop } from "./shop-gallery";
 import { createKioskWindow } from "./shop-kiosk";
 import type { ShopView } from "./shop-parts";
 import { createShopWindow } from "./shop-window";
@@ -199,4 +202,65 @@ it("puts a long message on two lines of a narrow phone", () => {
     (t) => text.includes(t.text) && t.text.length > 4,
   );
   expect(lines.map((t) => t.text).join(" ")).toBe(text);
+});
+
+it("keeps the compact counter title, actions and wallet separate with wide faction lettering", () => {
+  touchScreen();
+  const f = kitFixture(320, 568);
+  vi.stubGlobal("Image", class {});
+  const sample = sampleShop(f.ui, "weapons");
+  const service = { label: "Change your ship", short: "Change", run: vi.fn() };
+  const window = createShopWindow(
+    () => ({
+      ...sample.view(),
+      balance: 1_234_567,
+      talk: vi.fn(),
+      service,
+    }),
+    sample.actions,
+  );
+  f.ui.phone = phone;
+  f.ui.phonePage = true;
+  f.ui.looks = windowLooks("trade");
+  const words: string[] = [];
+  f.ui.ctx.fillText = (text: string) => void words.push(text);
+  f.ui.draw = () => {
+    words.length = 0;
+    window.draw(f.ui);
+  };
+  f.paint();
+  expect(words.filter((t) => t === "WEAPONS")).toHaveLength(1);
+  expect(words).toContain("1,234,567 cr");
+  const talk = f.find("shop-talk").rect,
+    change = f.find("shop-service").rect;
+  expect(apart(talk, change)).toBe(true);
+  expect(change.y + change.h).toBeLessThanOrEqual(
+    f.find("shop-mode-buy").rect.y,
+  );
+  f.click("shop-service");
+  expect(service.run).toHaveBeenCalledOnce();
+  f.click("shop-mode-used");
+  expect(f.find("shop-mode-used").a11y?.selected).toBe(true);
+  f.click("shop-mode-sell");
+  expect(f.find("shop-mode-sell").a11y?.selected).toBe(true);
+});
+
+it("uses the same freight tabs on a phone, with the full touch height and a working return", () => {
+  touchScreen();
+  const f = kitFixture(390, 844);
+  vi.stubGlobal("Image", class {});
+  f.ui.phone = phone;
+  f.ui.phonePage = true;
+  const sample = sampleFreight(f.ui, "Morning Star");
+  const window = createFreightWindow(sample.view, sample.actions);
+  f.ui.draw = () => window.draw(f.ui);
+  f.paint();
+  const haul = f.find("freight-mode-haul");
+  expect(haul.a11y?.role).toBe("tab");
+  expect(haul.rect.h).toBeGreaterThanOrEqual(48);
+  f.click(haul.id);
+  expect(f.find(haul.id).a11y?.selected).toBe(true);
+  expect(f.has("freight-load-waiting-0")).toBe(false);
+  f.click("freight-mode-waiting");
+  expect(f.has("freight-load-waiting-0")).toBe(true);
 });

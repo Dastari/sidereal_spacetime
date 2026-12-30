@@ -47,6 +47,8 @@ import {
   writeDebris,
   type Debris,
 } from "@sidereal/content/salvage-debris";
+import { SHIP_AMMO_DEFINITIONS } from "@sidereal/content/ship-ammunition";
+import { cargoStackLimit } from "@sidereal/sim/inventory";
 import { AMMO_MAGAZINE_KIND } from "@sidereal/sim/ship-ammo-store";
 import { isPlayerCargoSizeClass } from "@sidereal/content/cargo-containers";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
@@ -1340,6 +1342,18 @@ function roomFor(
     return { placement: { x: slot.x, y: slot.y, rotated: slot.rotated } };
   }
 
+  // A dense ammunition stack can only travel intact to another dry grid.
+  // Bulk salvage (including throw-line loads) keeps its existing rules.
+  if (
+    def &&
+    (item.quantity ?? 1) > (def.maxStack ?? 1) &&
+    SHIP_AMMO_DEFINITIONS.some((round) => round.id === def.id) &&
+    (!cargoRow ||
+      cargoContainerSpec(cargoRow.sizeClass)?.freightKind !== "dry" ||
+      (item.quantity ?? 1) > cargoStackLimit(def))
+  )
+    return { refusal: "Item stack exceeds the destination limit" };
+
   const occupied = destItems.map((existingItem) => {
     const d = itemDims(defs, existingItem);
     return { x: existingItem.x, y: existingItem.y, w: d.width, h: d.height };
@@ -1605,6 +1619,11 @@ function openStacks(
   const policy = row && parseContainerSlotPolicy(row.policyJson, dest);
   if (row && !policy) return [];
   if (policy) most = Math.min(most, policy.maxQuantityPerSlot);
+  else {
+    const crate = ctx.db.shipCargoContainer?.id.find(dest.id);
+    if (crate && cargoContainerSpec(crate.sizeClass)?.freightKind === "dry")
+      most = cargoStackLimit(def);
+  }
   const accepts = (stack: ItemRow) => {
     if (!policy) return true;
     const { width, height } = itemDims(defs, stack);

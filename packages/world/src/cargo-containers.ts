@@ -25,6 +25,7 @@ import type world from "./index";
 import { reservedPartBoxes } from "./boxed-part";
 import { clean } from "./plain-text";
 import { activeCharacterFor } from "./active-character";
+import { makeRoomNowAndThen } from "./receipt-limits";
 import {
   CARGO_STANDING_OFFSET_M,
   effectiveDeckClearHeightM,
@@ -50,6 +51,7 @@ import {
   canOccupyDeck,
   type DeckCollisionFrame,
 } from "@sidereal/sim/construction-collision";
+import { cargoStackLimit } from "@sidereal/sim/inventory";
 import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
@@ -155,11 +157,12 @@ function writeCargoReceipt(
   containerId: string,
   revision: bigint,
 ) {
-  const receipts = [...ctx.db.shipCargoReceipt.by_actor.filter(actorId)].sort(
-    (a, b) => (a.createdMicros < b.createdMicros ? -1 : 1),
+  makeRoomNowAndThen(
+    "shipCargo:" + actorId,
+    () => ctx.db.shipCargoReceipt.by_actor.filter(actorId),
+    (old) => ctx.db.shipCargoReceipt.id.delete(old.id),
+    MAX_RECEIPTS_PER_ACTOR,
   );
-  while (receipts.length >= MAX_RECEIPTS_PER_ACTOR)
-    ctx.db.shipCargoReceipt.id.delete(receipts.shift()!.id);
   ctx.db.shipCargoReceipt.insert({
     id,
     actorId,
@@ -1065,7 +1068,7 @@ function childContainersOf(
   return [...ctx.db.inventoryContainer.by_parent_item.filter(parentItemId)];
 }
 
-function nestedMassOfItem(
+export function nestedMassOfItem(
   ctx: Pick<ReadContext, "db">,
   defs: ReturnType<typeof itemDefinitions>,
   itemId: string,
@@ -1094,6 +1097,7 @@ export function buildContainerState(
   ctx: Pick<ReadContext, "db">,
   defs: ReturnType<typeof itemDefinitions>,
   access: ResolvedContainerAccess,
+  dryDestination = false,
 ): CargoTransferContainerState {
   const items: CargoTransferItemState[] = containerItems(
     ctx,
@@ -1112,7 +1116,7 @@ export function buildContainerState(
       height: def.height,
       unitMassKg: def.massKg,
       nestedMassKg: nestedMassOfItem(ctx, defs, item.id),
-      maxStack: def.maxStack ?? 1,
+      maxStack: dryDestination ? cargoStackLimit(def) : (def.maxStack ?? 1),
       mark: stackMark(ctx, item.id),
     };
   });
@@ -1333,7 +1337,15 @@ export function transferBetweenContainers(
   requireBoundMove(ctx, actor.id, args.itemId, destAccess.shipId);
 
   const defs = itemDefinitions(ctx);
-  const sourceState = buildContainerState(ctx, defs, sourceAccess);
+  // The transfer planner reads the moving item's limit. Only a dry
+  // destination can accept a dense shell stack, never a carried bag.
+  const sourceState = buildContainerState(
+    ctx,
+    defs,
+    sourceAccess,
+    !!destAccess.cargoRow &&
+      cargoContainerSpec(destAccess.cargoRow.sizeClass)?.freightKind === "dry",
+  );
   const destState = buildContainerState(ctx, defs, destAccess);
 
   const useExplicitCoords = args.x >= 0 && args.y >= 0;

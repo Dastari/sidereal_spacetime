@@ -1,4 +1,5 @@
 import { mayAboard } from "./ship-crew-access";
+import { headMarkOf, headMatches } from "./construction-instance-head";
 import { saveCharacter } from "./character-place";
 import { activeCharacterFor } from "./active-character";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
@@ -106,18 +107,54 @@ function seatedOn(
   objectId: string,
   definition: object,
 ) {
-  const { shares = [] } = definition as Partial<PrefabSeatDefinition>;
-  for (const id of [
-    objectId,
-    ...shares.map((place) => `${instanceId}:seat:${place}`),
-  ]) {
-    const seat = ctx.db.couchSeat.objectId.find(id);
+  const direct = ctx.db.couchSeat.objectId.find(objectId);
+  if (direct) return direct;
+  const { shares } = definition as Partial<PrefabSeatDefinition>;
+  if (!shares?.length) return undefined;
+  for (const place of shares) {
+    const seat = ctx.db.couchSeat.objectId.find(`${instanceId}:seat:${place}`);
     if (seat) return seat;
   }
 }
 type InstanceRow = NonNullable<
   ReturnType<ReadContext["db"]["constructionInstance"]["id"]["find"]>
 >;
+const ID_MAP_OBJECTS = new Map<
+  string,
+  {
+    idMapJson: string;
+    blueprintId?: string;
+    blueprintSha256?: string;
+    partsMark?: bigint;
+    objects: readonly { sourceId: string; instanceId: string }[];
+  }
+>();
+function idMapObjectsOf(instance: InstanceRow) {
+  const key = `${instance.id}:${instance.revision}`;
+  const cached = ID_MAP_OBJECTS.get(key);
+  if (cached) {
+    if (headMatches(cached, instance)) return cached.objects;
+    if (cached.idMapJson === instance.idMapJson) {
+      cached.partsMark = headMarkOf(instance);
+      return cached.objects;
+    }
+  }
+  const idMapJson = instance.idMapJson;
+  const objects = (
+    JSON.parse(idMapJson) as {
+      objects: { sourceId: string; instanceId: string }[];
+    }
+  ).objects;
+  if (ID_MAP_OBJECTS.size >= 256) ID_MAP_OBJECTS.clear();
+  ID_MAP_OBJECTS.set(key, {
+    idMapJson,
+    blueprintId: instance.blueprintId,
+    blueprintSha256: instance.blueprintSha256,
+    partsMark: headMarkOf(instance),
+    objects,
+  });
+  return objects;
+}
 const QUALIFIED_BEDS = new WeakMap<
   DeckCollisionFrame,
   WeakMap<PrefabSeatDefinition, boolean>
@@ -179,13 +216,7 @@ function qualified(
   if (
     !prefabBed &&
     !(
-      known?.idMapObjects
-        ? known.idMapObjects()
-        : (
-            JSON.parse(instance.idMapJson) as {
-              objects: { sourceId: string; instanceId: string }[];
-            }
-          ).objects
+      known?.idMapObjects ? known.idMapObjects() : idMapObjectsOf(instance)
     ).some(
       (m) =>
         m.sourceId === binding.sourceId &&
@@ -738,13 +769,9 @@ export function constructionInteractionView(ctx: ReadContext) {
   const getSeats = () => (cachedSeats ??= shipSeatsOf(ctx, instance));
   const seatsById = () =>
     (cachedSeatsById ??= new Map(getSeats().map((d) => [d.placementId, d])));
-  let cachedIdMap: { sourceId: string; instanceId: string }[] | undefined;
-  const idMapObjects = () =>
-    (cachedIdMap ??= (
-      JSON.parse(instance.idMapJson) as {
-        objects: { sourceId: string; instanceId: string }[];
-      }
-    ).objects);
+  let cachedIdMap:
+    readonly { sourceId: string; instanceId: string }[] | undefined;
+  const idMapObjects = () => (cachedIdMap ??= idMapObjectsOf(instance));
   const reaches = placeOf(ctx.db, actor, "interactions");
   const allBindings = [
     ...ctx.db.constructionInteractionBinding.by_instance.filter(instance.id),

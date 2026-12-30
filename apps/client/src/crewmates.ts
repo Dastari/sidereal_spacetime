@@ -28,6 +28,7 @@ export interface CrewPresentationRow {
   equipmentJson: string;
   dead: boolean;
   seated: boolean;
+  weaponDrawn?: boolean;
   aimActive: boolean;
   aimAngle: number;
   shotSequence: bigint;
@@ -107,6 +108,7 @@ export function crewmatesFromViews(
       sprinting: body.sprinting,
       seated: look.seated,
       dead: look.dead,
+      weaponDrawn: look.weaponDrawn,
       aimActive: look.aimActive,
       aimAngle: look.aimAngle,
       shotSequence: look.shotSequence,

@@ -8,7 +8,7 @@ import type { SoundState } from "./game-sound";
 import catalogue from "./music-catalogue.json";
 import { createFallback } from "./music-fallback";
 
-const title = "06-theme-finale-v02b";
+const title = "finale-foundry-29";
 const station = "25-station-long-v01";
 const flight = "26-flight-long-v01";
 const cabin = "21-cabin-long-v01";
@@ -122,7 +122,7 @@ function resolve(file: string) {
   return "/music/" + file;
 }
 async function musicBytes(file: string, cancel?: AbortSignal) {
-  if (!/^[a-f0-9]{64}\.(opus|song\.json|tracker\.json)$/.test(file))
+  if (!/^[a-f0-9]{64}\.(bank|opus|song\.json|tracker\.json)$/.test(file))
     throw Error("Invalid music asset");
   const timeout = AbortSignal.timeout(20000);
   const response = await fetch("/music/" + file, {
@@ -147,6 +147,10 @@ async function readScore(id: string): Promise<SongSource> {
     throw Error("Unknown music");
   const data = await musicBytes(file);
   const score: SongSource = JSON.parse(new TextDecoder().decode(data));
+  if (row.bank) {
+    const { foundryScore } = await import("./music-foundry");
+    return foundryScore(score);
+  }
   if (score.name !== id || !score.recording?.[0]?.clips.length)
     throw Error("Empty music");
   return score;
@@ -159,6 +163,10 @@ async function createPlayer(
   const { Player, PCM_BUDGET } = await import("soundplan");
   const row = byId.get(id);
   const budget = PCM_BUDGET * Math.max(1, ctx.sampleRate / 48000);
+  if (row?.bank) {
+    const { foundryPlayer } = await import("./music-foundry");
+    return foundryPlayer(ctx, output, await musicBytes(row.bank));
+  }
   if (row?.phrases) {
     try {
       const { PhrasePlayer } = await import("./music-phrases");
@@ -170,7 +178,6 @@ async function createPlayer(
         budget,
         (signal) => musicBytes(file, signal),
         10 ** (row.gainDb / 20),
-        id === title,
       );
     } catch {
       // Keep the recording available across a partial deployment.
@@ -487,7 +494,10 @@ export function createBeds(
         byId.get(source)?.recording ? { ahead, from } : undefined,
       );
       if (token !== generation) return false;
+      // Building the title's 14 instrument chains can take longer than
+      // the default 50 ms lead. Give the opening piano attacks time to queue.
       const options = {
+        ...(source === title ? { at: ctx.currentTime + 0.5 } : {}),
         repeat: true,
         intensity: 0,
         // The count went on while the phrases were fetched.
@@ -496,7 +506,7 @@ export function createBeds(
             ? Math.min(travel, from + ctx.currentTime - asked)
             : from,
       };
-      let start = ctx.currentTime + 0.05;
+      let start = options.at ?? ctx.currentTime + 0.05;
       if (current) {
         if (current.resume) places.set(current.id, current.player.position);
         const overlap = gate
@@ -515,7 +525,7 @@ export function createBeds(
         retiring = current;
       } else {
         next.play(options);
-        const t = ctx.currentTime + 0.05;
+        const t = start;
         initial.gain.setTargetAtTime(0, t, 0.12);
         fadeEnd = t + 1;
       }

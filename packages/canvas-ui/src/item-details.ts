@@ -51,6 +51,7 @@ import {
   type ItemStat,
 } from "@sidereal/content/item-rolls";
 import { ITEM_EFFECTS } from "@sidereal/content/item-effects";
+import { mountTraceRange } from "@sidereal/sim/ship-defense";
 import { MINING } from "@sidereal/content/asteroid-fields";
 import { miningChunkDurationMicros } from "@sidereal/sim/mining";
 import {
@@ -443,6 +444,8 @@ export function itemDetails(
                           ["Payload", d.storage.maxMassKg + " kg"],
                         ]
                       : []));
+  if (part?.weapon)
+    values.unshift(["Range", mountTraceRange(part.weapon) + " m"]);
   if (evaRating(d.id) && (d.equipSlot === "uniform" || d.equipSlot === "chest"))
     values.push(["Radiation protection", radiationProtection(d.id) + "%"]);
   const stops =

@@ -282,6 +282,8 @@ export function orbitalSurface(scene: Scene, maps: Uint8Array) {
           Texture.TRILINEAR_SAMPLINGMODE,
         );
         t.name = "Orbital/" + name;
+        // The shared grain modulates the ship's paint. It has no colours of its own for a portrait.
+        t.metadata = { surfaceCoating: true };
         t.gammaSpace = false;
         t.anisotropicFilteringLevel = 4;
         ends.push(keepForScene(t));

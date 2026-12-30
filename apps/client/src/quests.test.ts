@@ -16,7 +16,7 @@ const station = { stationId: "s", planId: "keystone", planRevision: 3 };
 const at = npcPlaces(hostedStation(station)!).get("keystone.general")!;
 const here = { station, deck: at.deck, x: at.faces[0], y: at.faces[1] };
 
-it("guides a pilot beside the Breaker Shop keeper round to the customer side", () => {
+it("points at the Breaker Shop keeper even from beside the desk screen", () => {
   const port = {
       stationId: "nelcynda",
       planId: NELCYNDA_PLAN.id,
@@ -31,18 +31,34 @@ it("guides a pilot beside the Breaker Shop keeper round to the customer side", (
         stations: [],
         spot: { station: port, deck: npc.deck, x, y },
       }).deck!;
-  // Beside the desk screen, then at the customer end in the private replay.
-  const step = lead(26.4, 5.71);
-  expect(step).toMatchObject({ label: "To the counter", waypoint: true });
-  expect(step.deck).toBe(npc.deck);
-  const room = host.roomAt(npc.deck, step.x, step.y)?.id;
-  expect(canStartTalk(npc, { ...step, deck: npc.deck, room })).toBe(true);
+  const beside = { deck: npc.deck, x: 26.4, y: 5.71 };
+  const room = host.roomAt(npc.deck, beside.x, beside.y)?.id;
+  expect(canStartTalk(npc, { ...beside, room })).toBe(true);
   for (const mark of [
-    lead(step.x, step.y),
+    lead(beside.x, beside.y),
+    lead(...npc.desks[0]!),
     lead(24.7, 4.27),
     lead(18.46, 5.71),
   ])
     expect(mark).toMatchObject({ label: "Talk", x: npc.x, y: npc.y });
+});
+
+it("keeps the star on the clerk from inside the exchange and across the open counter in Market Row", () => {
+  const npc = npcPlaces(hostedStation(station)!).get("keystone.freight")!;
+  for (const y of [npc.y + 1, npc.y - 3]) {
+    const spot = { station, deck: npc.deck, x: npc.x, y };
+    const lead = questLead({
+      spot,
+      target: targetOf("person:" + npc.id),
+      stations: [],
+    });
+    expect(lead.deck).toEqual({
+      x: npc.x,
+      y: npc.y,
+      deck: npc.deck,
+      label: "Talk",
+    });
+  }
 });
 
 const reward = {

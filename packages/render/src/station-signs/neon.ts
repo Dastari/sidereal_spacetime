@@ -61,11 +61,15 @@ const TUBE_M = 0.034,
 
 export interface NeonGlow {
   texture: DynamicTexture;
-  /** Halo for a text, drawn on first use. */
+  /** Halo for a text, drawn on first use. Pass `defer=true` to batch canvas
+   * draws and upload once via `flush()`. */
   halo(
     text: string,
     icon?: string,
+    defer?: boolean,
   ): { shape: NeonStrokes; uv: [number, number, number, number] };
+  /** Upload any deferred halo draws to the GPU texture once. */
+  flush?(): void;
 }
 export function createNeonGlow(scene: Scene): NeonGlow {
   const texture = new DynamicTexture(
@@ -87,10 +91,18 @@ export function createNeonGlow(scene: Scene): NeonGlow {
   const known = new Map<string, ReturnType<NeonGlow["halo"]>>();
   let x = 0,
     y = 0,
-    row = 0;
+    row = 0,
+    dirty = false;
+  const upload = () => {
+    if (!dirty) return;
+    dirty = false;
+    texture.update();
+    texture.isBlocking = true;
+  };
   return {
     texture,
-    halo(text, icon) {
+    flush: upload,
+    halo(text, icon, defer = false) {
       const key = `${icon ?? ""}/${text}`;
       const old = known.get(key);
       if (old) return old;
@@ -136,8 +148,8 @@ export function createNeonGlow(scene: Scene): NeonGlow {
         c.stroke();
       }
       c.restore();
-      texture.update();
-      texture.isBlocking = true;
+      dirty = true;
+      if (!defer) upload();
       const made = {
         shape,
         uv: [
@@ -263,7 +275,7 @@ export function createNeonRoom(
       i: [] as number[],
     };
     const parts = tileSigns.map((sign) => {
-      const { shape, uv } = glow.halo(sign.text, sign.icon);
+      const { shape, uv } = glow.halo(sign.text, sign.icon, !!glow.flush);
       const cap = Math.min(sign.cap, sign.maxWidth / shape.width);
       // Small letters need thinner glass, or they close up.
       const tube = Math.min(TUBE_M, cap * 0.05);
@@ -425,6 +437,7 @@ export function createNeonRoom(
       },
     });
   }
+  glow.flush?.();
   return {
     meshes: allMeshes as readonly Mesh[],
     /** Shows each sign on its wall, or on top of it. True if that changed. */

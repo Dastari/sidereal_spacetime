@@ -42,6 +42,19 @@ const joined = (ids: string, id: string) =>
 const anyGear = (db: Partial<Pick<AnyDb, "placedGear">>) =>
   !!db.placedGear?.count();
 
+/** Reducers at the same microsecond can draw identical UUID streams (#3019, #3022).
+ * Probe the global key before removing even the gear this placement replaces. */
+function freshGearId(ctx: Context) {
+  const gear = ctx.db.placedGear;
+  let id = ctx.newUuidV4().toString();
+  if (!gear.id.find(id)) return id;
+  for (let left = gear.count(); left > 0n; left--) {
+    id = ctx.newUuidV4().toString();
+    if (!gear.id.find(id)) return id;
+  }
+  throw new SenderError("Could not place gear. Try again");
+}
+
 /** Set one down. The one of the same kind that its owner has already is gone. */
 export function placeGear(
   ctx: Context,
@@ -50,11 +63,12 @@ export function placeGear(
   at: { x: number; y: number },
   lastsMs: number,
 ) {
+  const id = freshGearId(ctx);
   for (const old of [...ctx.db.placedGear.by_character.filter(owner.id)])
     if (old.kind === kind) ctx.db.placedGear.id.delete(old.id);
   const now = ctx.timestamp.microsSinceUnixEpoch;
   return ctx.db.placedGear.insert({
-    id: ctx.newUuidV4().toString(),
+    id,
     characterId: owner.id,
     kind,
     shipId: owner.shipId,

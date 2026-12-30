@@ -86,6 +86,7 @@ import ChooseHangarReducer from "./choose_hangar_reducer";
 import ChooseShipScreenReducer from "./choose_ship_screen_reducer";
 import ChooseStationShipReducer from "./choose_station_ship_reducer";
 import ClaimCharacterArmoryReducer from "./claim_character_armory_reducer";
+import ClaimGameplayReducer from "./claim_gameplay_reducer";
 import ClaimHullPlanReducer from "./claim_hull_plan_reducer";
 import ClaimInputControlReducer from "./claim_input_control_reducer";
 import ClaimStarterKitReducer from "./claim_starter_kit_reducer";
@@ -150,6 +151,8 @@ import FireWeaponWithAimReducer from "./fire_weapon_with_aim_reducer";
 import FitGunSilencerReducer from "./fit_gun_silencer_reducer";
 import FitShipCoverReducer from "./fit_ship_cover_reducer";
 import GrantShipPassengerReducer from "./grant_ship_passenger_reducer";
+import HandOverStationHaulReducer from "./hand_over_station_haul_reducer";
+import HoldWeaponReducer from "./hold_weapon_reducer";
 import InstallMountFrameReducer from "./install_mount_frame_reducer";
 import InteractObjectReducer from "./interact_object_reducer";
 import JoinSharedSystemReducer from "./join_shared_system_reducer";
@@ -602,6 +605,8 @@ import OwnStationMapsRow from "./own_station_maps_table";
 import OwnStationNoticesRow from "./own_station_notices_table";
 import OwnStationOffersRow from "./own_station_offers_table";
 import OwnStationPowerRow from "./own_station_power_table";
+import OwnStationRepairOfferRow from "./own_station_repair_offer_table";
+import OwnStationRepairReportRow from "./own_station_repair_report_table";
 import OwnStationRoleRow from "./own_station_role_table";
 import OwnStationRoomsRow from "./own_station_rooms_table";
 import OwnStationStateRow from "./own_station_state_table";
@@ -2019,6 +2024,20 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnStationPowerRow),
+  ownStationRepairOffer: __table({
+    name: 'own_station_repair_offer',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnStationRepairOfferRow),
+  ownStationRepairReport: __table({
+    name: 'own_station_repair_report',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnStationRepairReportRow),
   ownStationRole: __table({
     name: 'own_station_role',
     indexes: [
@@ -2796,6 +2815,7 @@ const reducersSchema = __reducers(
   __reducerSchema("choose_ship_screen", ChooseShipScreenReducer),
   __reducerSchema("choose_station_ship", ChooseStationShipReducer),
   __reducerSchema("claim_character_armory", ClaimCharacterArmoryReducer),
+  __reducerSchema("claim_gameplay", ClaimGameplayReducer),
   __reducerSchema("claim_hull_plan", ClaimHullPlanReducer),
   __reducerSchema("claim_input_control", ClaimInputControlReducer),
   __reducerSchema("claim_starter_kit", ClaimStarterKitReducer),
@@ -2860,6 +2880,8 @@ const reducersSchema = __reducers(
   __reducerSchema("fit_gun_silencer", FitGunSilencerReducer),
   __reducerSchema("fit_ship_cover", FitShipCoverReducer),
   __reducerSchema("grant_ship_passenger", GrantShipPassengerReducer),
+  __reducerSchema("hand_over_station_haul", HandOverStationHaulReducer),
+  __reducerSchema("hold_weapon", HoldWeaponReducer),
   __reducerSchema("install_mount_frame", InstallMountFrameReducer),
   __reducerSchema("interact_object", InteractObjectReducer),
   __reducerSchema("join_shared_system", JoinSharedSystemReducer),

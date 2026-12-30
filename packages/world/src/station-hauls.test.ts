@@ -21,13 +21,15 @@ import { shipMotionOf } from "./ship-motion";
 import { setUpShelves, shopPurse, stockedShelves } from "./station-economy";
 import {
   deliverStationHaul,
+  handOverStationHaul,
   haulPeople,
   stepStationHauls,
   takeStationHaul,
   visibleStationHauls,
 } from "./station-hauls";
 import { spawnShipWreckSalvage } from "./salvage";
-import { placeOnStation } from "./station-plan-host";
+import { liftLoad } from "./crew-carry";
+import { placeOnStation, returnToShip } from "./station-plan-host";
 
 const STATIONS = {
   keystone: { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH },
@@ -146,6 +148,29 @@ beforeEach(() => {
   });
   arrive("keystone");
   later(MINUTE);
+});
+
+it("links a known station to its system only if that system is on this character's chart", () => {
+  const hosts = db().stationPlanHost.stationId;
+  const host = hosts.find("tumbe");
+  const glass = () => offer("glass", 40).toSystemId;
+  expect(glass()).toBe(host.systemId);
+  const systemId = "unexplored";
+  const key = JSON.stringify([me, systemId]);
+  try {
+    hosts.update({ ...host, systemId });
+    expect(glass()).toBe("");
+    db().systemVisit.insert({
+      key,
+      characterId: me,
+      systemId,
+      firstMicros: 1n,
+    });
+    expect(glass()).toBe(systemId);
+  } finally {
+    db().systemVisit.key.delete(key);
+    hosts.update(host);
+  }
 });
 
 it("freight visibility follows both endpoints, including a cached board and a guessed offer id", () => {
@@ -279,6 +304,96 @@ it("a crate goes off one shelf, flies sealed, and lands on the other: deposit an
   expect(goodsIn(crate)).toEqual([]);
   expect(db().shipCargoContainer.id.find(crate)).toBeFalsy();
   expect(db().inventoryContainer.id.find(crate)).toBeFalsy();
+  expect(taken()).toEqual([]);
+});
+it("hands the assigned glass crate to Tumbe on foot once, even without a docked ship", () => {
+  const glass = take("glass", 40);
+  const [haul] = taken(),
+    crate = haul.containerId;
+  const deliver = (args = request(haul.id)) =>
+    run((ctx) => handOverStationHaul(ctx, args));
+  expect(() => deliver()).toThrow(/right station/);
+  operator((ctx) => {
+    const scope = ctx.db.inventoryContainerScope.containerId.find(crate);
+    // arrive() can move directly between stations. Restore the actual return ship.
+    const visit = ctx.db.stationVisit.characterId.find(me);
+    ctx.db.stationVisit.characterId.update({
+      ...visit,
+      returnShipId: shipId,
+      returnX: scope.accessX,
+      returnY: scope.accessY,
+    });
+    expect(returnToShip(ctx, me)).toBe(true);
+    ctx.db.character.id.update({
+      ...ctx.db.character.id.find(me),
+      localX: scope.accessX,
+      localY: scope.accessY,
+    });
+  });
+  run((ctx) => liftLoad(ctx, { kind: "crate", id: crate }));
+  arrive("tumbe");
+  operator((ctx) => ctx.db.stationBerthClaim.shipId.delete(shipId));
+  const here = () => board().find((h) => h.id === haul.id);
+  const before = credits(),
+    stock = shelf("tumbe", "glass");
+  expect(here()).toMatchObject({
+    state: "carried",
+    aboard: false,
+    refusal: "",
+  });
+  expect(run((ctx) => haulPeople(ctx, me, "tumbe"))).toMatchObject([
+    { npcId: "tumbe.freight", ready: true },
+  ]);
+  expect(
+    run((ctx) => ownQuests(ctx)).find((q) => q.questId === "haul:" + haul.id),
+  ).toMatchObject({ state: "ready", giver: "tumbe.freight" });
+  expect(() => run((ctx) => deliverStationHaul(ctx, request(haul.id)))).toThrow(
+    /cargo grid/,
+  );
+  const dbNow = db(),
+    arms = dbNow.crewCarry.characterId.find(me),
+    actor = dbNow.character.id.find(me);
+  dbNow.crewCarry.characterId.update({ ...arms, subjectId: "another-crate" });
+  expect(here()?.state).toBe("here");
+  expect(() => deliver()).toThrow(/Carry this/);
+  dbNow.crewCarry.characterId.update(arms);
+  dbNow.stationHaul.id.update({ ...haul, characterId: "other" });
+  expect(() => deliver()).toThrow(/no such crate/);
+  dbNow.stationHaul.id.update(haul);
+  const from = dbNow.stationPlanHost.stationId.find("keystone");
+  dbNow.stationPlanHost.stationId.update({ ...from, stage: "off" });
+  expect(here()).toBeUndefined();
+  expect(() => deliver()).toThrow(/no such crate/);
+  dbNow.stationPlanHost.stationId.update(from);
+  const [item] = goodsIn(crate);
+  dbNow.inventoryItem.id.update({ ...item, quantity: item.quantity + 1 });
+  expect(() => deliver()).toThrow(/Carry this/);
+  dbNow.inventoryItem.id.update({ ...item, definitionId: "iron-ingot" });
+  expect(() => deliver()).toThrow(/Carry this/);
+  dbNow.inventoryItem.id.update(item);
+  dbNow.stationHaul.id.update({ ...haul, endsMicros: 1n });
+  expect(() => deliver()).toThrow(/too late/);
+  dbNow.stationHaul.id.update(haul);
+  dbNow.character.id.update({ ...actor, localY: actor.localY - 1.7 });
+  expect(here()?.refusal).toMatch(/closer/);
+  expect(() => deliver()).toThrow(/clerk/);
+  dbNow.character.id.update(actor);
+  expect(credits()).toBe(before);
+  expect(shelf("tumbe", "glass")).toBe(stock);
+  const done = request(haul.id);
+  deliver(done);
+  deliver(done);
+  expect(() => deliver()).toThrow(/no such crate/);
+  expect(() => run((ctx) => deliverStationHaul(ctx, done))).toThrow(/reused/);
+  expect(credits()).toBe(before + glass.deposit + glass.credits);
+  expect(shelf("tumbe", "glass")).toBe(stock + 40);
+  expect(goodsIn(crate)).toEqual([]);
+  expect(db().crewCarry.characterId.find(me)).toBeFalsy();
+  expect(db().crewCarryStep.characterId.find(me)).toBeFalsy();
+  expect(db().inventoryItemMembership.itemId.find(item.id)).toBeFalsy();
+  expect(db().inventoryContainerScope.containerId.find(crate)).toBeFalsy();
+  expect(db().inventoryContainer.id.find(crate)).toBeFalsy();
+  expect(db().shipCargoContainer.id.find(crate)).toBeFalsy();
   expect(taken()).toEqual([]);
 });
 it("two at a time and no third, and only with the money and a ship for it", () => {

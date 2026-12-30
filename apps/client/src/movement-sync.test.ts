@@ -1701,5 +1701,29 @@ describe("createMovementSync", () => {
       expect(sync.tryHandle(new Set(["ownCharacters"]))).toBe(false);
       expect(onError).not.toHaveBeenCalled();
     });
+
+    it("checks empty fast-path tables via count() without creating iterators", () => {
+      const f = makeFixture({ seated: true });
+      const emptyIter = vi.fn(() => [].values());
+      const emptyCount = vi.fn(() => 0n);
+      const db = f.ctx.connection!.db as unknown as Record<string, unknown>;
+      for (const name of [
+        "ownEvaTetherLinks",
+        "visibleEvaTetherLinks",
+        "visibleEvaBodies",
+        "visibleMiningBeams",
+        "ownTractorBeamLinks",
+        "visibleTractorBeamLinks",
+        "ownPassengerVisit",
+      ]) {
+        db[name] = { count: emptyCount, iter: emptyIter };
+      }
+      const sync = createMovementSync();
+      sync.capture(f.ctx);
+      f.ships[0] = { ...f.ships[0]!, x: 105, tick: 11n };
+      expect(sync.tryHandle(new Set(["ownShips"]))).toBe(true);
+      expect(emptyCount).toHaveBeenCalled();
+      expect(emptyIter).not.toHaveBeenCalled();
+    });
   });
 });

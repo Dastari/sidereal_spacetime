@@ -187,18 +187,18 @@ it("waits for a busy server, and asks for a replacement socket once when no answ
       await flush();
     }
   };
-  await offer(0, 5000);
-  expect(send).toHaveBeenCalledTimes(32);
+  await offer(0, 6000);
+  expect(send).toHaveBeenCalledTimes(30);
   for (const done of answers.splice(0)) done();
   await flush();
   expect(f.stalled).not.toHaveBeenCalled();
   send.mockClear();
-  await offer(5000, 14_000);
-  expect(send).toHaveBeenCalledTimes(32);
+  await offer(6000, 15_000);
+  expect(send).toHaveBeenCalledTimes(30);
   expect(f.stalled).toHaveBeenCalledExactlyOnceWith(c);
   expect(f.tx.offer({}, idle, true)).toBe(true);
   await flush();
-  expect(send).toHaveBeenCalledTimes(33);
+  expect(send).toHaveBeenCalledTimes(31);
 });
 
 it("keeps IFCS enabled through released-input braking, even with delayed ACKs", async () => {
@@ -370,4 +370,48 @@ it("clears pending intents on disconnect reset and ignores late rejections on th
   await flush();
   expect(f.send).toHaveBeenCalledTimes(2);
   expect(f.send).toHaveBeenLastCalledWith(c, idle);
+});
+
+it("paces repeats under load and returns to 100 ms as replies arrive", async () => {
+  const c = {},
+    answers: (() => void)[] = [],
+    f = setup(vi.fn(() => new Promise<void>((done) => answers.push(done))));
+  for (const intent of [walk, ahead, idle]) {
+    const pilot = intent !== walk;
+    f.tx.reset();
+    for (const at of [0, 100, 200, 300, 400, 450, 500]) {
+      f.at(at);
+      expect(f.tx.offer(c, intent, pilot)).toBe(at <= 300 || at === 500);
+      await flush();
+    }
+    for (const done of answers.splice(0)) done();
+    await flush();
+    f.at(600);
+    expect(f.tx.offer(c, intent, pilot)).toBe(true);
+    await flush();
+    answers.pop()!();
+    await flush();
+  }
+});
+
+it("leaves room for steering and braking even behind a queue of held thrust", async () => {
+  const c = {},
+    f = setup(vi.fn(() => new Promise<void>(() => {})));
+  for (let at = 0; at < 7000; at += 50) {
+    f.at(at);
+    f.tx.offer(c, ahead, true);
+    await flush();
+  }
+  expect(f.send).toHaveBeenCalledTimes(30);
+  f.at(7000);
+  expect(f.tx.offer(c, { ...ahead, turn: 1 }, true)).toBe(true);
+  f.at(7050);
+  expect(f.tx.offer(c, idle, true)).toBe(true);
+  await flush();
+  expect(f.send).toHaveBeenLastCalledWith(c, idle);
+  expect(f.tx.offer(c, ahead, true)).toBe(false);
+  f.at(8000);
+  f.tx.offer(c, idle, true);
+  expect(f.stalled).toHaveBeenCalledExactlyOnceWith(c);
+  f.tx.dispose();
 });

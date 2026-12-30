@@ -30,7 +30,7 @@ WIPED_SHIP_TABLES = [
     'construction_flight_fitting', 'construction_flight_compiled', 'construction_flight_dirty',
     'construction_flight_damage_event', 'ship_component_damage', 'jury_rig', 'pushed_part', 'shield_focus', 'ship_radiation', 'ship_lightning', 'room_fire', 'fire_spray', 'engine_vent', 'placed_gear', 'skill_pact', 'gun_overcharge', 'emergency_power', 'surface_damage', 'hull_marks_shown', 'ship_voxel_damage', 'ship_piece_shed', 'scrap_pending', 'ship_salvage_beam', 'salvage_container', 'salvage_expiry_schedule', 'salvage_expiry_cursor', 'salvage_intake', 'salvage_door', 'derelict_orders', 'ship_salvage_drone', 'ship_repair_bay', 'ship_power_device', 'ship_device_switch', 'ship_reactor_start', 'ship_power_installation', 'ship_power_state', 'ship_power_level', 'ship_rest', 'ship_run', 'ship_running', 'ship_running_dark', 'ship_sensor_ping', 'ship_sensor_returns', 'ship_sensor_window', 'ship_lamps', 'ship_lamp_aim', 'ship_lamp_wish', 'ship_cover', 'ship_screen', 'screen_use', 'hand_repair', 'ship_wound', 'ship_wound_due', 'ship_charge', 'ship_running_order', 'ship_burner_shown', 'ship_burner_meter', 'ship_fuel_shown', 'ship_fuel_meter', 'ship_power_meter', 'ship_ping_charge', 'ship_instruments', 'ship_tanks_shown', 'ship_jets_shown', 'ship_engines_shown', 'ship_plumes', 'ship_mount_trace', 'ship_trace_told', 'ship_barrel_told', 'ship_shot_due', 'scanner_sight', 'ship_gravity_state', 'ship_systems_state', 'ship_systems_dirty',
     'construction_pilot_seat', 'actuator_output', 'space_body',
-    'legacy_body_alias', 'hangar_guest', 'ship_zone_state', 'pilot_layout_receipt', 'construction_door',
+    'legacy_body_alias', 'hangar_guest', 'ship_zone_state', 'pilot_layout_receipt', 'construction_door', 'deck_auto_doors',
     'construction_airlock', 'construction_native_pressure', 'construction_atmosphere', 'prefab_compartment_atmosphere',
     'construction_stair_link', 'construction_stair_walk', 'construction_stair_reservation',
     'construction_traversal_link', 'construction_traversal', 'construction_traversal_reservation',
@@ -51,7 +51,7 @@ EXTRA_SHIP_STATE = [
     'field_work', 'shield_impact', 'shield_impact_due', 'ship_afterburner',
     'ship_attack_queue', 'ship_defense', 'ship_last_shot', 'ship_loaded_tubes', 'ship_missile_lock',
     'ship_pickup_queue', 'ship_ordnance_owner', 'ship_rail_charge',
-    'ship_fire_group_state',
+    'ship_fire_group_state', 'station_repair_job',
 ]
 # Rows the wipe partially deletes (ship-held) or rewrites (characters, personal kit).
 CHARACTER_AND_INVENTORY_TABLES = [

@@ -30,12 +30,14 @@ const GUNS = plan.mounts.flatMap((mount) => {
 
 function book() {
   const tally = { shots: 0, refused: {} as Record<string, number> };
+  const shooters = new Set<number>();
   let over = false;
   return {
     over: () => over,
-    async shot(act: () => Promise<void>) {
+    async shot(act: () => Promise<void>, shooter?: number) {
       try {
         await act();
+        if (shooter !== undefined) shooters.add(shooter);
         tally.shots++;
       } catch (error) {
         const why = String(error).slice(0, 70);
@@ -44,7 +46,11 @@ function book() {
     },
     stop() {
       over = true;
-      return tally;
+      return {
+        ...tally,
+        refused: { ...tally.refused },
+        shooters: shooters.size,
+      };
     },
   };
 }
@@ -77,15 +83,17 @@ export function fightAshore(people: DbConnection[]) {
       }
       const weapon = [...c.db.ownCombat.iter()][0];
       if (weapon?.weaponItemId && performance.now() - shot >= cooldownMs) {
-        await log.shot(() =>
-          c.reducers.fireWeaponAt({
-            itemId: weapon.weaponItemId,
-            expectedRevision: weapon.revision,
-            operationId: randomUUID(),
-            aimAngle,
-            aimDistance: Math.hypot(dx, dy),
-            aimHeight: 1.2,
-          }),
+        await log.shot(
+          () =>
+            c.reducers.fireWeaponAt({
+              itemId: weapon.weaponItemId,
+              expectedRevision: weapon.revision,
+              operationId: randomUUID(),
+              aimAngle,
+              aimDistance: Math.hypot(dx, dy),
+              aimHeight: 1.2,
+            }),
+          i,
         );
         shot = performance.now();
       }

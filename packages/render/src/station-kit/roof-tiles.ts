@@ -96,7 +96,7 @@ export function cellsUnder(
 }
 
 /** What lies flat enough to be looked over. */
-const FLAT = /^(vents$|roof\.(armour|street|bay|deck)\.)/;
+const FLAT = /^(vents$|roof\.(armour|street|bay)\.)/;
 
 /**
  * A roof of w by d metres, deck at 0. What is left over at the far edges is
@@ -116,10 +116,9 @@ export function roofTiles(
     out: KitRoofTile[] = [],
     cells = roofCells(w, d, bay),
     { columns, rows, cw, cd, x0, y0 } = cells;
-  if (!columns || !rows)
-    return [
-      { id: "roof.deck.4", x: 0, y: 0, z: 0, stretch: [w / 4, d / 4, 1] },
-    ];
+  // The kit already lays continuous deck sheets at z = 0, including under
+  // vents and on strips too narrow for a whole cell.
+  if (!columns || !rows) return [];
   const used = new Set<number>(),
     // The camera looks from the south: a machine there would hide the letters.
     low = new Set<number>(),
@@ -146,7 +145,6 @@ export function roofTiles(
             z,
             stretch: [1, 1, 1],
           });
-        at("roof.deck.4", 0, 0, 0);
         at("roof.vent.2", 0, 1.8, 0.02);
         at("roof.vent.2", 2, 1.8, 0.02);
         at("roof.hatch.2", 2, 0, 0.02);

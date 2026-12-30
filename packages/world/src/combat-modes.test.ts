@@ -1,5 +1,9 @@
 import { lookOf } from "./crew-presentation";
-import { ownCombatAction, visibleCombatActions } from "./combat-told";
+import {
+  ownCombatAction,
+  roomActionOf,
+  visibleCombatActions,
+} from "./combat-told";
 import { describe, expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", async () =>
@@ -12,6 +16,7 @@ vi.mock("./construction-doors", () => ({
 }));
 import {
   combatView,
+  holdWeapon,
   fire,
   fireWithAim,
   fireAt,
@@ -551,6 +556,76 @@ test("visible combat actions carry catalogue ids and rays, never item UUIDs or d
   expect(own("mate")).toEqual([]);
 });
 
+test("shared room actions match the personal projection across first shots, lifts and stale rows", () => {
+  const { db, shoot } = fixture("grenade");
+  shoot();
+  const body = db.character.id.find("shooter");
+  const shipId = body.shipId;
+  const deckId = shipId + "/deck-1";
+  const live = {
+    ...db.combatAction.characterId.find(body.id),
+    deckId,
+    privateItem: "private",
+  };
+  const [shown] = visibleCombatActions(
+    { db: { combatAction: { characterId: { find: () => live } } } } as any,
+    { bodies: [{ body, location: { deckId } }] },
+  );
+  const saved = { ...shown!, shotSequence: 42n };
+  const visit = { stationId: shipId, deck: 1 };
+  const key = (row: unknown) => ({
+    characterId: { find: (id: string) => (id === body.id ? row : undefined) },
+  });
+  for (const look of [undefined, { shipId }, { shipId: "previous" }]) {
+    for (const completed of [undefined, saved]) {
+      for (const place of [
+        visit,
+        { ...visit, deck: 2 },
+        { ...visit, hangarId: "private" },
+        { ...visit, stationId: "elsewhere" },
+        undefined,
+      ]) {
+        const ctx = {
+          db: {
+            crewLook: key(look),
+            crewDeed: key(completed),
+            combatAction: key(live),
+            stationVisit: key(place),
+          },
+        } as any;
+        const where =
+          place && "hangarId" in place
+            ? deckId + "/of-private"
+            : shipId + "/deck-" + place?.deck;
+        const expected =
+          place?.stationId === shipId
+            ? visibleCombatActions(ctx, {
+                bodies: [{ body, location: { deckId: where } }],
+              })[0]
+            : undefined;
+        const result = roomActionOf(ctx, body);
+        expect(result).toEqual(expected);
+        if (result) expect(result).not.toHaveProperty("privateItem");
+      }
+    }
+  }
+  const current = {
+    db: {
+      crewLook: key({ shipId }),
+      crewDeed: key(saved),
+      stationVisit: key(visit),
+      combatAction: {
+        characterId: {
+          find: () => {
+            throw Error("live shot read while a finished action exists");
+          },
+        },
+      },
+    },
+  } as any;
+  expect(roomActionOf(current, body)).toEqual(saved);
+});
+
 test("a throw and its impact stay on their deck, including in the shared room lists", () => {
   const { db, shoot } = fixture("grenade");
   shoot();
@@ -691,6 +766,28 @@ test("X-2: a thrown charge detonates with the revision it was thrown with", () =
   expect(100 - health("mate")).toBeCloseTo(blastDamage(10, 0.6, 3.5, 0.35), 5);
 });
 
+test("holding a weapon releases aim, cannot authorize a shot and expires without renewal", () => {
+  const { db, ctx, at } = fixture("pistol");
+  const aim = () => db.combatAim.characterId.find("shooter");
+  setAim(ctx, { active: true, angle: 1 });
+  holdWeapon(ctx);
+  expect(aim()).toMatchObject({ active: false, weaponDrawn: true });
+  expect(combatView(ctx)[0].aimActive).toBe(false);
+  expect(() =>
+    fire(ctx, {
+      itemId: "item-shooter",
+      expectedRevision: 0n,
+      operationId: "held",
+    }),
+  ).toThrow("Aim intent expired");
+  at(11_000_000n);
+  stepCombat(ctx);
+  expect(aim().weaponDrawn).toBe(false);
+  holdWeapon(ctx);
+  setAim(ctx, { active: false, angle: 1 });
+  expect(aim().weaponDrawn).toBe(false);
+});
+
 test("fireWithAim atomically sets aim and fires without any prior setAim or after expired/inactive aim", () => {
   const { db, ctx, at, health } = fixture("pistol");
   // No combatAim row exists yet; legacy fire rejects, atomic fireWithAim succeeds.
@@ -753,6 +850,7 @@ test("fireWithAim atomically sets aim and fires without any prior setAim or afte
     angle: 0,
     updatedMicros: 12_000_000n,
     updatedStep: 0,
+    weaponDrawn: true,
   });
   expect(db.weaponEnergy.itemId.find("item-shooter").shotSequence).toBe(2n);
   expect(100 - health("mate")).toBe(2 * LAB_WEAPONS.pistol.damage);

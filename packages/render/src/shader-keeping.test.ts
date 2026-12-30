@@ -1,5 +1,9 @@
 import { expect, test } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import type {
+  Effect,
+  IEffectCreationOptions,
+} from "@babylonjs/core/Materials/effect";
 import { Scene } from "@babylonjs/core/scene";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -12,39 +16,78 @@ import {
   shaderSample,
 } from "./shader-keeping";
 
-const shader = (engine: NullEngine, name: string) =>
-  engine.createEffect(
+const shader = (
+  engine: NullEngine,
+  name: string,
+  onError: (effect: Effect, errors: string) => void,
+) => {
+  const options: IEffectCreationOptions = {
+    attributes: [],
+    uniformsNames: [],
+    uniformBuffersNames: [],
+    samplers: [],
+    defines: "",
+    fallbacks: null,
+    onCompiled: null,
+    onError,
+  };
+  return engine.createEffect(
     {
       vertexSource: "void main(){}",
       fragmentSource: `void main(){} // ${name}`,
     },
-    {
-      attributes: [],
-      uniformsNames: [],
-      uniformBuffersNames: [],
-      samplers: [],
-    } as never,
+    options,
     engine,
   );
+};
 
-test("a shader is still there when its last user went and the next one comes", () => {
+test("a shader is still there when its last user went and the next one comes", async () => {
   const engine = new NullEngine();
-  keepShaders(engine, 2);
-  const gate = shader(engine, "gate");
-  expect(shader(engine, "gate")).toBe(gate);
-  gate.dispose();
-  gate.dispose();
-  expect(gate.isDisposed).toBe(false);
-  expect(shader(engine, "gate")).toBe(gate);
-  gate.dispose();
-  // Only so many are kept, and never one in use is thrown away.
-  const used = shader(engine, "used");
-  for (const name of ["a", "b", "c", "d"]) shader(engine, name).dispose();
-  shader(engine, "e");
-  expect(gate.isDisposed).toBe(true);
-  expect(used.isDisposed).toBe(false);
-  used.dispose();
-  engine.dispose();
+  const errors = new Set<string>();
+  const recordError = (_effect: Effect, message: string) => {
+    errors.add(message);
+  };
+  engine.onEffectErrorObservable.add(({ errors: message }) => {
+    errors.add(message);
+  });
+  try {
+    keepShaders(engine, 2);
+    const gate = shader(engine, "gate", recordError);
+    expect(shader(engine, "gate", recordError)).toBe(gate);
+    gate.dispose();
+    gate.dispose();
+    expect(gate.isDisposed).toBe(false);
+    expect(shader(engine, "gate", recordError)).toBe(gate);
+    gate.dispose();
+    // Only so many are kept, and never one in use is thrown away.
+    const used = shader(engine, "used", recordError);
+    const extra = ["a", "b", "c", "d"].map((name) => {
+      const effect = shader(engine, name, recordError);
+      effect.dispose();
+      return effect;
+    });
+    const latest = shader(engine, "e", recordError);
+    expect(gate.isDisposed).toBe(true);
+    expect(extra.map((effect) => effect.isDisposed)).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
+    expect(used.isDisposed).toBe(false);
+    await new Promise((done) => setTimeout(done, 0));
+    expect([...errors]).toEqual([]);
+    expect(used.isReady()).toBe(true);
+    expect(latest.isReady()).toBe(true);
+    expect(extra.slice(2).every((effect) => effect.isReady())).toBe(true);
+    for (const effect of [gate, used, ...extra, latest]) {
+      expect(effect.getCompilationError()).toBe("");
+    }
+    used.dispose();
+    latest.dispose();
+  } finally {
+    engine.dispose();
+  }
 });
 
 test("small things get their shaders in a quiet moment, those that came later as well", async () => {

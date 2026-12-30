@@ -192,7 +192,10 @@ export function syncCrewSpot(
     return forgetCrewSpot(db, body.id);
   const old = table.characterId.find(body.id),
     { stationId } = visit;
-  syncRooms(db, body.id, stationId, room ? [] : rooms);
+  if (walking && room && old?.room === room && old.stationId === stationId)
+    return;
+  if (!room || old?.room !== room || old.stationId !== stationId)
+    syncRooms(db, body.id, stationId, room ? [] : rooms);
   if (walking && old?.room === room && old.stationId === stationId) return;
   const {
     operatorPoseState: _,
@@ -238,7 +241,11 @@ export function stepCrewSpots({ db }: { db: Db }) {
       body,
       visit,
       here ? seen.sharedRoom : "",
-      here ? (JSON.parse(seen.seenRoomsJson) as string[]) : [],
+      here
+        ? seen.sharedRoom
+          ? []
+          : (JSON.parse(seen.seenRoomsJson) as string[])
+        : [],
     );
   }
 }

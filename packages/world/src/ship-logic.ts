@@ -72,6 +72,15 @@ export interface ShipPrefabBinding {
   catalog: PrefabComponentCatalog;
   logic: ShipLogicModel | null;
   eva: EvaShipModel;
+  initialStates?: ReadonlyMap<string, LogicDeviceState>;
+  exteriorDeviceIds?: ReadonlySet<string>;
+  panelsByDeviceId?: ReadonlyMap<string, ShipLogicModel["panels"][number]>;
+  doorsByDeviceId?: ReadonlyMap<string, ShipLogicModel["doors"][number]>;
+  doorsByDoorId?: ReadonlyMap<string, ShipLogicModel["doors"][number]>;
+  chambersByControllerId?: ReadonlyMap<
+    string,
+    ShipLogicModel["chambers"][number]
+  >;
 }
 
 const bindings = new Map<string, ShipPrefabBinding | null>();
@@ -126,6 +135,25 @@ export function shipPrefabBindingOfInstance(
         catalog,
         logic,
         eva: prefabEvaModel(doc, catalog),
+        ...(logic
+          ? {
+              initialStates: initialLogicStates(logic.graph),
+              exteriorDeviceIds: new Set([
+                ...logic.panels
+                  .filter((p) => p.side === "exterior")
+                  .map((p) => p.deviceId),
+                ...logic.doors.filter((d) => d.exterior).map((d) => d.deviceId),
+              ]),
+              panelsByDeviceId: new Map(
+                logic.panels.map((p) => [p.deviceId, p]),
+              ),
+              doorsByDeviceId: new Map(logic.doors.map((d) => [d.deviceId, d])),
+              doorsByDoorId: new Map(logic.doors.map((d) => [d.doorId, d])),
+              chambersByControllerId: new Map(
+                logic.chambers.map((c) => [c.controllerId, c]),
+              ),
+            }
+          : {}),
       };
     }
   } catch {
@@ -186,7 +214,12 @@ export function logicDeviceState(
     row && row.instanceRevision === binding.revision
       ? readLogicState(node.kind, row.stateJson)
       : undefined;
-  return stored ?? initialLogicStates(binding.logic.graph).get(deviceId);
+  return (
+    stored ??
+    (binding.initialStates ?? initialLogicStates(binding.logic.graph)).get(
+      deviceId,
+    )
+  );
 }
 
 /** Whether the door `doorId` of the ship is open (logic-actuated doors only; others: undefined). */
@@ -195,7 +228,9 @@ export function logicDoorOpen(
   binding: ShipPrefabBinding,
   doorId: string,
 ): boolean | undefined {
-  const door = binding.logic?.doors.find((d) => d.doorId === doorId);
+  const door =
+    binding.doorsByDoorId?.get(doorId) ??
+    binding.logic?.doors.find((d) => d.doorId === doorId);
   if (!door) return;
   const s = logicDeviceState(db, binding, door.deviceId);
   return s?.kind === "door" ? s.open : undefined;
@@ -216,7 +251,9 @@ export function logicDoorOpenSince(
   binding: ShipPrefabBinding,
   doorId: string,
 ) {
-  const door = binding.logic?.doors.find((d) => d.doorId === doorId);
+  const door =
+    binding.doorsByDoorId?.get(doorId) ??
+    binding.logic?.doors.find((d) => d.doorId === doorId);
   if (!door || !logicDoorOpen(db, binding, doorId)) return;
   return logicChangedAt(db, binding, door.deviceId);
 }
@@ -650,12 +687,14 @@ export function visibleShipLogic(ctx: ReadContext) {
   for (const shipId of [...ships].sort()) {
     const binding = shipPrefabBinding(ctx.db, shipId);
     if (!binding?.logic) continue;
-    const exteriorSet = new Set([
-      ...binding.logic.panels
-        .filter((p) => p.side === "exterior")
-        .map((p) => p.deviceId),
-      ...binding.logic.doors.filter((d) => d.exterior).map((d) => d.deviceId),
-    ]);
+    const exteriorSet =
+      binding.exteriorDeviceIds ??
+      new Set([
+        ...binding.logic.panels
+          .filter((p) => p.side === "exterior")
+          .map((p) => p.deviceId),
+        ...binding.logic.doors.filter((d) => d.exterior).map((d) => d.deviceId),
+      ]);
     const isInside = inside.has(shipId);
     const instance = isInside
       ? ctx.db.constructionInstance?.id?.find(shipId)
@@ -680,9 +719,9 @@ export function visibleShipLogic(ctx: ReadContext) {
         if (!visitorVisibility || !instance || !deck) continue;
         let visible = false;
         if (node.kind === "button") {
-          const panel = binding.logic.panels.find(
-            (p) => p.deviceId === node.id,
-          );
+          const panel =
+            binding.panelsByDeviceId?.get(node.id) ??
+            binding.logic.panels.find((p) => p.deviceId === node.id);
           visible =
             panel !== undefined &&
             (panel.room !== null
@@ -692,16 +731,18 @@ export function visibleShipLogic(ctx: ReadContext) {
                   panel.front[1],
                 ));
         } else if (node.kind === "door") {
-          const door = binding.logic.doors.find((d) => d.deviceId === node.id);
+          const door =
+            binding.doorsByDeviceId?.get(node.id) ??
+            binding.logic.doors.find((d) => d.deviceId === node.id);
           visible =
             door !== undefined &&
             ((door.openingId !== null &&
               visitorVisibility.isPortalVisible(door.openingId)) ||
               visitorVisibility.isPortalVisible(door.doorId));
         } else if (node.kind === "airlock-controller") {
-          const chamber = binding.logic.chambers.find(
-            (c) => c.controllerId === node.id,
-          );
+          const chamber =
+            binding.chambersByControllerId?.get(node.id) ??
+            binding.logic.chambers.find((c) => c.controllerId === node.id);
           visible =
             chamber !== undefined &&
             isRoomNameVisible(visitorVisibility, instance, deck, chamber.room);
@@ -710,12 +751,12 @@ export function visibleShipLogic(ctx: ReadContext) {
       }
       const s = logicDeviceState(ctx.db, binding, node.id);
       if (!s) continue;
-      const openHatch =
+      const doorInfo =
         s.kind === "door" && s.open
-          ? binding.logic.doors.find(
-              (d) => d.exterior && d.deviceId === node.id,
-            )
+          ? (binding.doorsByDeviceId?.get(node.id) ??
+            binding.logic.doors.find((d) => d.deviceId === node.id))
           : undefined;
+      const openHatch = doorInfo?.exterior ? doorInfo : undefined;
       out.push({
         key: stateKey(shipId, node.id),
         shipId,

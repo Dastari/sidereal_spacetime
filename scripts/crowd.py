@@ -1,4 +1,5 @@
 """One fresh server per runner. No target argument, reusable data or live publish."""
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,7 @@ from smoke_groups import private_smoke_server, _publish_group_database, _smoke_e
 # Only the throwaway build gets this operator command. Skip walking to 200 helms
 # during setup. Seat, power, control and every measured input use real reducers.
 PREPARE = """
+import { placeOnStation as crowdPlace } from "./station-plan-host";
 import { requireShipOperator as crowdOperator } from "./ship-operator";
 import { saveShipMotion as parkCrowd } from "./ship-place";
 import { spatialCell as crowdCell } from "@sidereal/sim/spatial-cells";
@@ -22,10 +24,15 @@ import { liveMap as crowdMap } from "./developer-draft-system";
 import { MAPPED_FIELDS as CROWD_FIELDS } from "@sidereal/content/mapped-fields";
 /** Something to shoot with for a fight that lasts the whole minute. */
 export const crowdArm = db.reducer(
-  { ids: t.array(t.string()), definitionId: t.string() },
-  (ctx, { ids, definitionId }) => {
+  { ids: t.array(t.string()), definitionId: t.string(), lanes: t.array(t.f64()) },
+  (ctx, { ids, definitionId, lanes }) => {
     crowdOperator(ctx);
-    for (const id of ids) {
+    for (const [i,id] of ids.entries()) {
+      if (lanes.length) {
+        const station = ctx.db.stationVisit.characterId.find(id)!.stationId;
+        if (!crowdPlace(ctx,id,station,{ deck: 2, x: lanes[i*2]!, y: lanes[i*2+1]!, exact:true }))
+          throw new SenderError("Blocked traffic lane " + i);
+      }
       const held = [...ctx.db.inventoryItem.by_character.filter(id)].find((i) => i.equipmentSlot === "hand");
       if (held) {
         ctx.db.inventoryItem.id.update({ ...held, definitionId });
@@ -71,14 +78,15 @@ export const crowdRing = db.reducer(
   },
 );
 export const crowdPrepare = db.reducer(
-  { ids: t.array(t.string()), localX: t.f64(), localY: t.f64() },
-  (ctx, { ids, localX, localY }) => {
+  { ids: t.array(t.string()), localX: t.f64(), localY: t.f64(), positions: t.array(t.f64()) },
+  (ctx, { ids, localX, localY, positions }) => {
     crowdOperator(ctx);
     ids.forEach((id, index) => {
       const actor = ctx.db.character.id.find(id)!;
       const motion = shipMotionOf(ctx.db, actor.shipId)!;
       // Every other row starts one metre short of an area border.
-      const x = 100000 + (index % 15) * 1500, y = 99999 + Math.floor(index / 15) * 1500;
+      const x = positions[2 * index] ?? 100000 + (index % 15) * 1500,
+        y = positions[2 * index + 1] ?? 99999 + Math.floor(index / 15) * 1500;
       const { cellX, cellY } = crowdCell({x, y});
       parkCrowd(ctx.db, {...motion, x, y, vx:0, vy:0, heading:0, omega:0, cellX:BigInt(cellX), cellY:BigInt(cellY)});
       saveCharacter(ctx, {...actor, localX, localY});
@@ -96,8 +104,55 @@ FIGHT = [
 ]
 
 
+# Optional counters at the point of flight consumption. Leave every decision and
+# clock unchanged and emit aggregates only, never an actor, ship or position.
+PHYSICS = "packages/world/src/shared-world-physics.ts"
+HELM = [
+    (PHYSICS, "let totalActuators = 0;", """
+    let totalActuators = 0;
+    const crowdHelm = { seated: 0, idle: 0, future: 0, expired: 0, lost: 0,
+      offline: 0, denied: 0, automatic: 0, selected: 0 };
+    """),
+    (PHYSICS, "const spaceBraking =", """
+    if (station?.occupantId) {
+      crowdHelm.seated++;
+      if (!input?.throttle) crowdHelm.idle++;
+      else if (age < 0n) crowdHelm.future++;
+      else if (age >= 300000n) crowdHelm.expired++;
+      else if (!helm) crowdHelm.lost++;
+      else if (!online) crowdHelm.offline++;
+      else if (!piloted) crowdHelm.denied++;
+      else if (steered) crowdHelm.automatic++;
+      else if (command) crowdHelm.selected++;
+    }
+    const spaceBraking ="""),
+    (PHYSICS, "bodies.push(...rockBodies);", """
+    if (crowdHelm.seated) console.info("crowd_helm " + JSON.stringify(crowdHelm));
+    bodies.push(...rockBodies);"""),
+]
+
+
+def report_helm(logs, windows):
+    for window in windows:
+        counts = Counter()
+        for line in logs.splitlines():
+            if "crowd_helm " not in line:
+                continue
+            row = json.loads(line)
+            if window["start"] <= row["ts"] < window["end"] and row["message"].startswith("crowd_helm "):
+                counts.update(json.loads(row["message"].split(" ", 1)[1]))
+        print("HELM", json.dumps(counts), flush=True)
+        if not counts["seated"]:
+            raise ValueError("No occupied helm samples")
+
+
 def build():
-    edits = [("packages/world/src/index.ts", None, PREPARE), *(FIGHT if sys.argv[2] in ("hall", "battle") else [])]
+    # Only the carbine energy override is needed for station fights in traffic.
+    scene = sys.argv[2]
+    patches = FIGHT[:1] if scene in ("port", "routes") else FIGHT if scene in ("hall", "battle") else []
+    edits = [("packages/world/src/index.ts", None, PREPARE), *patches]
+    if os.environ.get("CROWD_HELM") == "true":
+        edits.extend(HELM)
     originals = {name: (dev.ROOT / name).read_text() for name, *_ in edits}
     try:
         for name, old, new in edits:
@@ -131,19 +186,30 @@ def play(bundle, title):
         database = "crowd-smoke"
         _publish_group_database(dev, database, url, reset=False, env=_smoke_env_for_url(dev, url),
                                 module=module)
-        dev.run(["node_modules/.bin/tsx", "scripts/crowd.ts", *sys.argv[1:]],
-                env=dict(env, SIDEREAL_SMOKE_URL=url, SIDEREAL_SMOKE_DATABASE=database))
-        windows = [json.loads(line) for line in Path(env["CROWD_WINDOWS"]).read_text().splitlines()]
-        if profile or paths:
-            logs = dev.run(dev.CLI + ["logs", "--server", url, "--format", "json", "--no-config", database],
-                           stdout=subprocess.PIPE, text=True)
-            report(logs.stdout, windows)
+        try:
+            dev.run(["node_modules/.bin/tsx", "scripts/crowd.ts", *sys.argv[1:]],
+                    env=dict(env, SIDEREAL_SMOKE_URL=url, SIDEREAL_SMOKE_DATABASE=database))
+        finally:
+            # Even a failed sustained-motion check can tell us why a ship did not move.
+            path = Path(env["CROWD_WINDOWS"])
+            windows = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+            helm = os.environ.get("CROWD_HELM") == "true"
+            if windows and (profile or paths or helm):
+                logs = dev.run(dev.CLI + ["logs", "--server", url, "--format", "json", "--no-config", database],
+                               stdout=subprocess.PIPE, text=True)
+                if helm:
+                    report_helm(logs.stdout, windows)
+                if profile or paths:
+                    report(logs.stdout, windows)
         return windows
 
 
 def take(ref):
     """The game code of this commit, and only of this commit. The benchmark itself stays the new one."""
-    dev.run(["git", "restore", "--source", ref, "--staged", "--worktree", "packages"])
+    paths = ["packages"]
+    if os.environ.get("CROWD_HEARTBEAT") == "true":
+        paths.extend(["apps/client/src/intent-transmitter.ts", "apps/client/src/pilot-power.ts"])
+    dev.run(["git", "restore", "--source", ref, "--staged", "--worktree", *paths])
 
 
 # What a pair is judged by, and the digits to show.
@@ -162,18 +228,25 @@ def pair(base):
     told = []
     for side, ref in (("old", old), ("new", new), ("new", new), ("old", old)):
         take(ref)
-        for window in play(bundles[ref], side):
-            row = {"side": side, "commit": ref[:10], **{key: round(window[key], digits) for key, digits in JUDGED.items()}}
+        windows = play(bundles[ref], side)
+        if not windows:
+            raise ValueError("Missing measurement window")
+        for window in windows:
+            row = {"side": side, "commit": ref[:10], "incomplete": window["incomplete"], **{key: round(window[key], digits) for key, digits in JUDGED.items()}}
             print("PAIR", json.dumps(row), flush=True)
             told.append(row)
     keys = list(told[0])
     lines = [keys, ["---"] * len(keys), *([str(row[key]) for key in keys] for row in told)]
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
         out.write(f"\n### {headline(told)}\n\n" + "".join("| " + " | ".join(line) + " |\n" for line in lines))
+    if any(row["incomplete"] for row in told):
+        raise SystemExit("Incomplete measurement")
 
 
 def headline(told):
     mean = {side: sum(row["hz"] for row in told if row["side"] == side) / 2 for side in ("old", "new")}
+    if any(row["incomplete"] for row in told):
+        return "Incomplete movement in paired measurements"
     return f"{sys.argv[1]} in {sys.argv[2]}: {mean['old']:.1f} steps per second before, {mean['new']:.1f} after, on one machine"
 
 
