@@ -6013,7 +6013,7 @@ async function buildWorld(
         },
         root,
         true,
-        quietSlice(control),
+        control.quiet ? quietSlice(control) : undefined,
       );
       if (!control.urgent()) {
         value.prefab?.setDormant(true);
@@ -6622,6 +6622,7 @@ async function buildWorld(
         source: ConstructionRenderInput;
         ownerShipId: string;
         begin: boolean;
+        quiet?: boolean;
       };
     }) {
       doorstep = next?.at;

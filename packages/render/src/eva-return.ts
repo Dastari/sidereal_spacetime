@@ -13,6 +13,8 @@ export interface EvaReturnTarget {
   source: ConstructionRenderInput;
   ownerShipId: string;
   begin: boolean;
+  /** True while floating in EVA (strict quiet slices); false when docked right behind a station collar. */
+  quiet?: boolean;
 }
 
 export interface EvaReturnClaim<T> {
@@ -22,6 +24,7 @@ export interface EvaReturnClaim<T> {
 }
 
 export interface EvaReturnLoadControl {
+  readonly quiet: boolean;
   urgent(): boolean;
   /** Runs immediately when the player boards so suspended slices wake without waiting for rAF. */
   onUrgent(listener: () => void): () => void;
@@ -92,7 +95,11 @@ export function createEvaReturn<T extends { dispose(): void }>(
     current.source.furnishingsJson === next.furnishingsJson &&
     current.source.furnishingRevision === next.furnishingRevision;
 
-  function start(source: ConstructionRenderInput, ownerShipId: string) {
+  function start(
+    source: ConstructionRenderInput,
+    ownerShipId: string,
+    quiet: boolean,
+  ) {
     if (!options?.load) return;
     const key = sourceKey(source);
     let urgent = false;
@@ -104,6 +111,7 @@ export function createEvaReturn<T extends { dispose(): void }>(
       listeners.clear();
     };
     const control: EvaReturnLoadControl = {
+      quiet,
       urgent: () => urgent,
       onUrgent(listener) {
         if (urgent) {
@@ -205,7 +213,7 @@ export function createEvaReturn<T extends { dispose(): void }>(
       if (matchesSource(slot, valid.source, valid.ownerShipId)) return;
       clear();
       if (valid.begin && failedKey === undefined)
-        start(valid.source, valid.ownerShipId);
+        start(valid.source, valid.ownerShipId, valid.quiet ?? true);
     },
     /** Take an already-built own ship (sync hit). Clears mismatches. */
     take(

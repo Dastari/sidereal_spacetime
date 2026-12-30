@@ -155,7 +155,11 @@ export function ownShipAhead(
     insideOf(db, shipId) ??
     seen.get(shipId) ??
     (left?.instanceId === shipId ? left : undefined);
-  const pack = (source: ShipInside, begin: boolean): OwnShipPreparation => ({
+  const pack = (
+    source: ShipInside,
+    begin: boolean,
+    quiet: boolean,
+  ): OwnShipPreparation => ({
     key: JSON.stringify([
       source.instanceId,
       source.deckId,
@@ -163,8 +167,9 @@ export function ownShipAhead(
       source.documentJson.length,
       source.furnishingsJson?.length ?? 0,
       begin,
+      quiet,
     ]),
-    own: { source, ownerShipId: source.instanceId, begin },
+    own: { source, ownerShipId: source.instanceId, begin, quiet },
   });
 
   if (visit) {
@@ -172,8 +177,9 @@ export function ownShipAhead(
     if (!shipId || !db.ownShips?.id.find(shipId)) return;
     const source = findInside(shipId);
     if (!source) return;
-    // Docked at the same station or the person's return ship: stay kept and prepare quietly.
-    return pack(source, true);
+    // Docked behind the station collar: build ahead without rAF stalling so
+    // room-light shaders warm before the player steps through the hatch.
+    return pack(source, true, false);
   }
 
   if (eva) {
@@ -199,7 +205,7 @@ export function ownShipAhead(
       Math.hypot(dockedHost.x - eva.x, dockedHost.y - eva.y) < OWN_SHIP_DROP_M;
     if (far >= OWN_SHIP_DROP_M && !nearDockedStation) return;
     const begin = far <= OWN_SHIP_PREPARE_M || shipDoorOpen(db, owned.id);
-    return pack(source, begin);
+    return pack(source, begin, true);
   }
 
   // Already aboard our own ship: no parked slot needed.
@@ -208,7 +214,7 @@ export function ownShipAhead(
   // Projection gap while boarding our own ship: keep it parked and ready.
   if (!hasLocation && actor.shipId && db.ownShips?.id.find(actor.shipId)) {
     const source = findInside(actor.shipId);
-    if (source) return pack(source, true);
+    if (source) return pack(source, true, false);
     return;
   }
 
@@ -220,7 +226,7 @@ export function ownShipAhead(
       const other = shipAId === actor.shipId ? shipBId : shipAId;
       if (!db.ownShips?.id.find(other)) continue;
       const source = findInside(other);
-      if (source) return pack(source, true);
+      if (source) return pack(source, true, false);
     }
   }
   return;
