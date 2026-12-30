@@ -775,6 +775,10 @@ export async function loadAuthoredStudy(
     const isActive = () =>
       !disposed && !scene.isDisposed && !options.parent?.isDisposed();
     for (let pieceIndex = 0; pieceIndex < pieces.length; pieceIndex++) {
+      if (step.due()) {
+        await step.rest();
+        ensureActive();
+      }
       const piece = pieces[pieceIndex];
       ensureActive();
       const pendingPrefetch = prefetched.get(pieceIndex);

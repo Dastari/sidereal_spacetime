@@ -258,6 +258,8 @@ export interface PrefabShipViewOptions {
   theme?: ShipThemeId;
   /** Real point lights for the brightest deck-view room lights (0-8). Default: one per room, up to 8. */
   roomLights?: number;
+  /** Optional slice yield for background preparation so frames keep drawing. */
+  pause?: import("../steps").Pause;
   /** Skip component and furniture GLB lookups and always draw procedural stand-ins. */
   standinComponents?: boolean;
   /** Deck object GLBs (SHIPS-COMPONENTS ship-objects) load from `${objectsBaseUrl}<designId>.glb`.
@@ -682,7 +684,7 @@ async function createPrefabShipViewImpl(
             nativeAccess: out.separateAccess,
             furnishings: options.furnishings,
             previous: rooms?.previous.authored,
-            pause: rooms?.pause,
+            pause: rooms?.pause ?? options.pause,
           },
         );
       }
@@ -715,6 +717,12 @@ async function createPrefabShipViewImpl(
         options.batch !== false &&
         batchKey(out) === batchKey(rooms.previous)
       );
+      const stepPause = rooms?.pause ?? options.pause;
+      if (stepPause) {
+        await stepPause();
+        if (frame.isDisposed() || scene.isDisposed)
+          throw new Error("Prefab ship build cancelled");
+      }
       const loads = await Promise.allSettled(
         out.retainBatches
           ? []
@@ -747,7 +755,7 @@ async function createPrefabShipViewImpl(
         out.authored?.layered,
         options.exteriorOnly,
       )) {
-        // Remote prototypes stay hidden until the whole view is ready.
+        // Remote prototypes and background own-ship prep stay hidden until ready.
         if (
           options.exteriorOnly &&
           typeof requestAnimationFrame === "function"
@@ -755,9 +763,18 @@ async function createPrefabShipViewImpl(
           await nextDecalSheet(scene);
           if (frame.isDisposed() || scene.isDisposed)
             throw new Error("Exterior decals cancelled");
+        } else if (stepPause) {
+          await stepPause();
+          if (frame.isDisposed() || scene.isDisposed)
+            throw new Error("Decals cancelled");
         }
         const handle = draw();
         out.decals.push({ ...handle, tag: handle.decal.view });
+      }
+      if (stepPause) {
+        await stepPause();
+        if (frame.isDisposed() || scene.isDisposed)
+          throw new Error("Prefab ship batch cancelled");
       }
       if (options.batch !== false) batchBuilt(out);
       if (out.authored && localTemplate?.paintMapping) {

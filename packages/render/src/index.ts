@@ -58,7 +58,11 @@ import { createFieldJolt } from "./field-jolt";
 import { createPracticeBuoys } from "./practice-buoys";
 import { createFlightMotion, type FlightStamp } from "./flight-motion";
 import { createDeckInUse } from "./deck-in-use";
-import { createEvaReturn } from "./eva-return";
+import {
+  createEvaReturn,
+  warmPreparedShip,
+  type EvaReturnLoadControl,
+} from "./eva-return";
 import { sessionTemplate } from "./orbital-session";
 import { createVesselLifecycle } from "./vessel-lifecycle";
 import {
@@ -1650,13 +1654,6 @@ async function buildWorld(
   type LoadedDeck =
     Awaited<ReturnType<typeof loadConstructionInstance>> | StationVessel;
   const deckInUse = createDeckInUse<LoadedDeck>();
-  const evaReturn = createEvaReturn<{
-    root: TransformNode;
-    loaded: LoadedDeck;
-    prefab: PrefabShipViewHandle;
-    cabin: ParkedCabinLighting;
-    dispose(): void;
-  }>();
   type InitialVessel =
     | {
         kind: "construction";
@@ -5855,12 +5852,14 @@ async function buildWorld(
     input: VesselInput,
     root: TransformNode,
     ahead = false,
+    pause?: import("./steps").Pause,
   ) {
     let loaded:
       | Awaited<ReturnType<typeof loadConstructionInstance>>
       | StationVessel
       | undefined;
     let prefab: PrefabShipViewHandle | undefined;
+    let cabin: ParkedCabinLighting | undefined;
     try {
       if (!ahead) loadProgress.begin("place");
       if (input.station) {
@@ -5875,6 +5874,11 @@ async function buildWorld(
           ...(await stationInside(redrawVessel)),
         });
       } else {
+        if (pause) {
+          await pause();
+          if (root.isDisposed() || disposed)
+            throw Error("Vessel load cancelled");
+        }
         [loaded, prefab] = await allOrDispose([
           {
             promise: loadConstructionInstance(scene, root, input.construction!),
@@ -5883,29 +5887,43 @@ async function buildWorld(
             },
           },
           {
-            promise: loadPrefabShipPresentation(
-              scene,
-              root,
-              input.construction!.documentJson,
-              options.prefabVisualVariant,
-              input.construction!.furnishingsJson,
-              publishedAccessBytes,
-              ahead || state.interior || !!state.awaitingInterior,
-              missingFromShip,
-            ),
+            promise: (async () => {
+              if (pause) {
+                await pause();
+                if (root.isDisposed() || disposed)
+                  throw Error("Vessel load cancelled");
+              }
+              return loadPrefabShipPresentation(
+                scene,
+                root,
+                input.construction!.documentJson,
+                options.prefabVisualVariant,
+                input.construction!.furnishingsJson,
+                publishedAccessBytes,
+                ahead || state.interior || !!state.awaitingInterior,
+                missingFromShip,
+                pause,
+              );
+            })(),
             dispose: (value) => value?.dispose(),
           },
         ]);
         if (prefab) for (const mesh of loaded.meshes) mesh.setEnabled(false);
+        if (ahead && prefab && !root.isDisposed()) {
+          if (pause) await pause();
+          if (!root.isDisposed() && !disposed)
+            cabin = deckLight.prepareStructure(root.getChildMeshes());
+        }
       }
       return {
         input,
         root,
         loaded,
         prefab,
-        cabin: undefined as ParkedCabinLighting | undefined,
+        cabin,
       };
     } catch (error) {
+      cabin?.dispose();
       prefab?.dispose();
       loaded?.dispose();
       root.dispose();
@@ -5919,9 +5937,108 @@ async function buildWorld(
     value.loaded.dispose?.();
     value.root.dispose();
   }
+  const QUIET_SLICE_MS = 4;
+  const quietSlice = (
+    control: EvaReturnLoadControl,
+  ): import("./steps").Pause => {
+    let sliceStart = performance.now();
+    const waitFrameOrUrgent = () =>
+      new Promise<void>((done) => {
+        if (control.urgent() || disposed) {
+          done();
+          return;
+        }
+        let settled = false;
+        let rafId = 0;
+        let timerId: ReturnType<typeof setTimeout> | undefined;
+        let unsub = () => {};
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          cancelAnimationFrame(rafId);
+          if (timerId !== undefined) clearTimeout(timerId);
+          unsub();
+          done();
+        };
+        unsub = control.onUrgent(finish);
+        // Yield past the frame's render callback so background slices run in
+        // the inter-frame idle task rather than extending the render rAF.
+        rafId = requestAnimationFrame(() => {
+          if (settled) return;
+          timerId = setTimeout(finish, 0);
+        });
+      });
+    const fn = async () => {
+      if (control.urgent() || disposed) return;
+      const busy =
+        firstFrame ||
+        lastPicture.active ||
+        receivingRooms ||
+        !!state.combatActions?.length ||
+        !!state.shieldImpacts?.length;
+      if (!busy && performance.now() - sliceStart < QUIET_SLICE_MS) return;
+      do {
+        await waitFrameOrUrgent();
+      } while (
+        !control.urgent() &&
+        !disposed &&
+        (firstFrame ||
+          lastPicture.active ||
+          receivingRooms ||
+          !!state.combatActions?.length ||
+          !!state.shieldImpacts?.length)
+      );
+      sliceStart = performance.now();
+    };
+    Object.defineProperty(fn, "stepMs", {
+      get: () => (control.urgent() ? Infinity : QUIET_SLICE_MS),
+      enumerable: true,
+    });
+    return fn;
+  };
   const aheadFrame = new TransformNode("vessel-ahead", scene);
   let doorstep: StationDoorstep | undefined,
     stationAhead: ReturnType<typeof createStationAhead> | undefined;
+  /** The player's own ship kept ready in a slot of its own, separate from station hatches. */
+  const evaReturn = createEvaReturn<LoadedVessel & { dispose(): void }>({
+    async load(source, control) {
+      const root = new TransformNode("local-vessel", scene);
+      root.parent = null;
+      root.setEnabled(false);
+      const value = await loadVessel(
+        {
+          construction: source,
+          authoredFlightEffects: true,
+          ownedVesselId: source.instanceId,
+        },
+        root,
+        true,
+        control.quiet ? quietSlice(control) : undefined,
+      );
+      if (!control.urgent()) {
+        value.prefab?.setDormant(true);
+        parkedEvaRoot = root;
+        evaPrewarmDirty = true;
+        // Stop warming the instant the player claims/boards or the slot changes.
+        void warmPreparedShip(
+          scene,
+          root,
+          () =>
+            !control.urgent() &&
+            evaReturn.value?.root === root &&
+            !root.isDisposed() &&
+            !disposed,
+        );
+      }
+      return {
+        ...value,
+        dispose() {
+          if (parkedEvaRoot === root) parkedEvaRoot = undefined;
+          discardVessel(value);
+        },
+      };
+    },
+  });
   /** The other side of the hatch of a docked ship. */
   const vesselAhead = createVesselAhead<VesselInput, LoadedVessel>({
     key: (input) =>
@@ -5938,6 +6055,13 @@ async function buildWorld(
       const value = await loadVessel(input, root, true);
       value.prefab?.setDormant(true);
       evaPrewarmDirty = true;
+      if (!input.station && !root.isDisposed())
+        void warmPreparedShip(
+          scene,
+          root,
+          () =>
+            vesselAhead.value?.root === root && !root.isDisposed() && !disposed,
+        );
       return value;
     },
     discard: discardVessel,
@@ -5945,6 +6069,7 @@ async function buildWorld(
   let roomsAsked = 0;
   /** What `vesselAhead` had for the vessel that is now being installed. */
   let fromAhead: ReturnType<typeof vesselAhead.take>;
+  let claimingEvaReturn = false;
   let preparedDeck: string | undefined;
   /** A part of each frame for a station behind the hatch. */
   function tendAhead() {
@@ -6088,7 +6213,7 @@ async function buildWorld(
     // Crossing the airlock parks the same model and its cabin materials.
     // Preserve compiled state on both legs. A cache miss still performs
     // the full invalidation in install() before drawing a new vessel.
-    if (!parkedEvaRoot && !fromAhead) {
+    if (!parkedEvaRoot && !fromAhead && !claimingEvaReturn) {
       invalidateStaticMaterials(scene);
       engine.wipeCaches(true);
     }
@@ -6101,18 +6226,18 @@ async function buildWorld(
     initialKey: vesselKey(options),
     clear: clearVessel,
     prepare(input: VesselInput) {
-      const cached = evaReturn.take(input.construction, input.ownedVesselId);
-      if (cached) {
-        parkedEvaRoot = undefined;
-        evaPrewarmDirty = true;
-        const { root, loaded, prefab, cabin } = cached;
-        // The existing lifecycle checks the generation again before installation.
+      const claimed =
+        input.construction && input.ownedVesselId
+          ? evaReturn.claim(input.construction, input.ownedVesselId)
+          : undefined;
+      if (claimed) {
         return {
-          ready: Promise.resolve({ input, root, loaded, prefab, cabin }),
-          cancel: () => {
-            root.setEnabled(false);
-            cabin.dispose();
-          },
+          ready: claimed.ready.then((value) => {
+            if (parkedEvaRoot === value.root) parkedEvaRoot = undefined;
+            evaPrewarmDirty = true;
+            return { ...value, input };
+          }),
+          cancel: claimed.cancel,
         };
       }
       const ahead = fromAhead;
@@ -6343,6 +6468,7 @@ async function buildWorld(
     deckPrepared(id: string) {
       return (
         preparedDeck === id ||
+        evaReturn.readyFor(id) ||
         (vesselPresented &&
           (options.station?.id ?? options.construction?.instanceId) === id)
       );
@@ -6350,14 +6476,15 @@ async function buildWorld(
     setVessel(input: VesselInput) {
       const source = options.construction;
       const owner = input.ownedVesselId;
-      evaReturn.retainOnly(owner);
+      const keepOwner = input.evaReturnShipId ?? owner;
+      const prevKey = vesselKey(options);
+      const nextKey = vesselKey(input);
+      evaReturn.retainOnly(keepOwner);
       if (
-        owner &&
-        input.evaReturnShipId === owner &&
-        options.ownedVesselId === owner &&
-        source?.instanceId === owner &&
-        !input.construction &&
-        !input.station &&
+        options.ownedVesselId &&
+        keepOwner === options.ownedVesselId &&
+        source?.instanceId === options.ownedVesselId &&
+        nextKey !== prevKey &&
         deckInUse.untouched &&
         prefabView &&
         vesselPresented
@@ -6371,19 +6498,28 @@ async function buildWorld(
         root.setEnabled(false);
         root.parent = null;
         prefab.setDormant(true);
-        evaReturn.park(source, {
-          root,
-          loaded,
-          prefab,
-          cabin,
-          dispose() {
-            if (parkedEvaRoot === root) parkedEvaRoot = undefined;
-            cabin.dispose();
-            prefab.dispose();
-            loaded.dispose?.();
-            root.dispose();
+        evaReturn.park(
+          source,
+          {
+            input: {
+              construction: source,
+              authoredFlightEffects: options.authoredFlightEffects,
+              ownedVesselId: options.ownedVesselId,
+            },
+            root,
+            loaded,
+            prefab,
+            cabin,
+            dispose() {
+              if (parkedEvaRoot === root) parkedEvaRoot = undefined;
+              cabin.dispose();
+              prefab.dispose();
+              loaded.dispose?.();
+              root.dispose();
+            },
           },
-        });
+          options.ownedVesselId,
+        );
         parkedEvaRoot = root;
         evaPrewarmDirty = true;
         vesselRoot = new TransformNode("empty-vessel", scene);
@@ -6393,14 +6529,18 @@ async function buildWorld(
       }
       // Through the hatch of a docked ship: the two places change over.
       fromAhead =
-        vesselKey(options) !== vesselKey(input) && vesselAhead.holds(input)
+        prevKey !== nextKey && vesselAhead.holds(input)
           ? vesselAhead.take(input)
           : undefined;
+      const cachedEvaReturn = evaReturn.has(input.construction, owner);
+      claimingEvaReturn = cachedEvaReturn;
       preparedDeck = fromAhead?.loaded
         ? (input.station?.id ?? input.construction?.instanceId)
-        : undefined;
+        : cachedEvaReturn
+          ? input.construction?.instanceId
+          : undefined;
       if (
-        fromAhead &&
+        (fromAhead || cachedEvaReturn) &&
         deckInUse.untouched &&
         vesselPresented &&
         (stationVessel || prefabView)
@@ -6424,9 +6564,6 @@ async function buildWorld(
         prefabView = undefined;
         disposeConstruction = undefined;
       }
-      const prevKey = vesselKey(options);
-      const nextKey = vesselKey(input);
-      const cachedEvaReturn = evaReturn.has(input.construction, owner);
       const sameShipRebuild =
         !!source?.instanceId &&
         source.instanceId === input.construction?.instanceId &&
@@ -6472,17 +6609,25 @@ async function buildWorld(
         sameShipRebuild || sameStationRebuild,
       );
       fromAhead = undefined;
+      claimingEvaReturn = false;
       return installed;
     },
     /** The place behind the hatch while the clamps hold the ship, and where on a
      * station the player will come in. `begin` false: keep it if it is there. */
     prepareVessel(next?: {
-      input: VesselInput;
+      input?: VesselInput;
       at?: StationDoorstep;
       begin?: boolean;
+      own?: {
+        source: ConstructionRenderInput;
+        ownerShipId: string;
+        begin: boolean;
+        quiet?: boolean;
+      };
     }) {
       doorstep = next?.at;
       vesselAhead.want(next?.input, next?.begin);
+      evaReturn.want(next?.own);
     },
     /** Presentation-only crew handle for review harnesses (never simulation state). */
     getCrewVisual() {
@@ -7228,11 +7373,20 @@ async function buildWorld(
           state.interior &&
           !next.awaitingInterior &&
           (!!next.eva || !next.interior),
+        // Hold the EVA picture across boarding only when the destination deck is
+        // not already ready; an instant parked own-ship return needs no snapshot
+        // copy or crossfade pass (zero extra shaders/frames).
         outOfSpace =
           !!state.eva &&
           !next.eva &&
           !!next.awaitingInterior &&
-          (!!options.station || !!doorstep);
+          (!!options.station ||
+            !!doorstep ||
+            !(
+              next.mountShipId &&
+              (evaReturn.readyFor(next.mountShipId) ||
+                preparedDeck === next.mountShipId)
+            ));
       if (!firstFrame && (intoSpace || outOfSpace)) {
         throughBay = intoSpace && atCurtain(state);
         throughLock = lastPicture.take();
