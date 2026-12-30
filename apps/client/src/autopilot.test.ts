@@ -3,6 +3,7 @@ import {
   createAutopilot,
   createAutopilotNotice,
   createShipRoute,
+  createWaypointEta,
   flightInput,
   routeLine,
 } from "./autopilot";
@@ -207,4 +208,139 @@ it("suppresses walking during scene restore and resumes without keyboard repeat"
   keys.add("forward");
   flightInput(keys, true, false, false, false, true);
   expect(keys.size).toBe(0);
+});
+
+it("matches the helm's route time and stages, uses real closing speed by hand, and stays steady", () => {
+  let now = 0;
+  const routeOf = createShipRoute(),
+    etaOf = createWaypointEta(() => now),
+    envelope = {
+      forward: 7,
+      reverse: 5,
+      left: 1,
+      right: 1,
+      angularPositive: 1,
+      angularNegative: 1,
+      cruiseSpeed: 90,
+    },
+    waypoint = { x: 0, y: 24_800_000 },
+    ship = { x: 0, y: 0, vx: 0, vy: 0, heading: 0 };
+
+  // Autopilot: map ETA equals the helm's ShipRoute (with supercruise and stages).
+  const longOrder = { ...order, goalX: waypoint.x, goalY: waypoint.y };
+  const route = routeOf(longOrder, ship, [], envelope, false);
+  expect(route.left).toBe("2 min left");
+  expect(
+    etaOf({
+      waypoint,
+      ship,
+      shipRoute: route,
+      active: true,
+      stage: "Cruising",
+    }),
+  ).toBe("2 min");
+  const inSc = routeOf(longOrder, { x: 0, y: 12_000_000 }, [], envelope, true);
+  expect(
+    etaOf({
+      waypoint,
+      ship: { ...ship, y: 12_000_000 },
+      shipRoute: inSc,
+      active: true,
+      stage: "Cruising",
+      transit: { speed: 200_000 },
+    }),
+  ).toBe(inSc.left?.replace(/ left$/, ""));
+  const docking = routeOf(
+    { ...longOrder, stage: "Docking" },
+    ship,
+    [{ name: "Keystone", x: 0, y: 24_800_000 }],
+    envelope,
+    false,
+  );
+  expect(
+    etaOf({
+      waypoint,
+      ship,
+      shipRoute: docking,
+      active: true,
+      stage: "Docking",
+    }),
+  ).toBe("Docking");
+  const queueing = routeOf(
+    { ...longOrder, stage: "Queueing", reason: "Waiting for a turn" },
+    ship,
+    [],
+    envelope,
+    false,
+  );
+  expect(
+    etaOf({
+      waypoint,
+      ship,
+      shipRoute: queueing,
+      active: true,
+      stage: "Queueing",
+    }),
+  ).toBe("Waiting for a turn");
+
+  // Jump: passes through the helm's jump status directly.
+  expect(etaOf({ waypoint, ship, jumpStatus: "12 s" })).toBe("12 s");
+
+  // Manual flight: stopped, turning away, or flying sideways -> distance only (no time).
+  expect(etaOf({ waypoint: { x: 0, y: 1000 }, ship })).toBeUndefined();
+  expect(
+    etaOf({ waypoint: { x: 0, y: 1000 }, ship: { ...ship, vy: -50 } }),
+  ).toBeUndefined();
+  expect(
+    etaOf({ waypoint: { x: 0, y: 1000 }, ship: { ...ship, vx: 50, vy: 5 } }),
+  ).toBeUndefined();
+
+  // Manual supercruise uses real field speed along heading (even with vx=vy=0).
+  expect(
+    etaOf({
+      waypoint,
+      ship: { x: 0, y: 0, vx: 0, vy: 0, heading: 0 },
+      transit: { speed: 200_000 },
+    }),
+  ).toBe("2 min");
+  expect(
+    etaOf({
+      waypoint,
+      ship: { x: 0, y: 0, vx: 0, vy: 0, heading: Math.PI },
+      transit: { speed: 200_000 },
+    }),
+  ).toBeUndefined();
+
+  // Manual steady numbers: throttled to ~1 s and deadbanded across a boundary.
+  const manualGoal = { x: 0, y: 1005 };
+  now = 5000;
+  expect(
+    etaOf({
+      waypoint: manualGoal,
+      ship: { x: 0, y: 0, vx: 0, vy: 50, heading: 0 },
+    }),
+  ).toBe("25 s");
+  // Slight jitter across the 20 s boundary within 1 s and within deadband does not flicker.
+  now = 5400;
+  expect(
+    etaOf({
+      waypoint: manualGoal,
+      ship: { x: 0, y: 10, vx: 0, vy: 50, heading: 0 },
+    }),
+  ).toBe("25 s");
+  now = 6100;
+  expect(
+    etaOf({
+      waypoint: manualGoal,
+      ship: { x: 0, y: 10, vx: 0, vy: 50, heading: 0 },
+    }),
+  ).toBe("25 s");
+  // Real drop past the deadband updates after 1 s.
+  now = 7200;
+  expect(
+    etaOf({
+      waypoint: manualGoal,
+      ship: { x: 0, y: 155, vx: 0, vy: 50, heading: 0 },
+    }),
+  ).toBe("20 s");
 });
