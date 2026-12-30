@@ -1773,22 +1773,33 @@ export default function App({
         : undefined;
     screenDisplay.current = !!source;
     if (source) {
-      const siblings = consoleSiblings(screenPlaces.current, onScreen!.id),
+      const here = tipsOnce(),
+        siblings = consoleSiblings(screenPlaces.current, onScreen!.id).filter(
+          (place) =>
+            place.id === onScreen!.id ||
+            !!readPageThing(here?.object(pageScreenThing(place.id)))?.usable,
+        ),
         next =
           siblings.length > 1
             ? nextConsoleGlass(siblings, onScreen!.id, 1)
-            : undefined;
+            : undefined,
+        switchTo = (target: PageScreenPlace | undefined) => {
+          if (
+            target &&
+            readPageThing(tipsOnce()?.object(pageScreenThing(target.id)))
+              ?.usable
+          )
+            openServicePanel(screenPanelFor(target));
+        };
       pageScreens.open(
         onScreen!.id,
         source,
         next
           ? {
               label: screenTitleOf(next.page),
-              run: () => openServicePanel(screenPanelFor(next)),
-              step: (by) => {
-                const target = nextConsoleGlass(siblings, onScreen!.id, by);
-                if (target) openServicePanel(screenPanelFor(target));
-              },
+              run: () => switchTo(next),
+              step: (by) =>
+                switchTo(nextConsoleGlass(siblings, onScreen!.id, by)),
             }
           : undefined,
       );
@@ -1863,14 +1874,20 @@ export default function App({
     if (using)
       void c.reducers.setScreenUse({ screenId: glass! }).catch(() => {});
     // Read from the data: nothing draws the interface again for a step.
-    const from = c && activeCharacter(c.db);
-    // Whoever walks away leaves the screen.
+    const from = c && activeCharacter(c.db),
+      activePlace = screenPlaces.current.find((p) => p.id === glass);
+    // Whoever walks away or steps out of reach leaves the screen.
     const watch = setInterval(() => {
       const at = c && activeCharacter(c.db);
       if (
         !from ||
         at?.shipId !== from.shipId ||
-        Math.hypot(at.localX - from.localX, at.localY - from.localY) > 0.4
+        Math.hypot(at.localX - from.localX, at.localY - from.localY) > 0.4 ||
+        (activePlace &&
+          Math.hypot(
+            at.localX - activePlace.at[0],
+            at.localY - activePlace.at[1],
+          ) > activePlace.reachM)
       )
         closeServicePanel();
     }, 100);
@@ -6253,7 +6270,7 @@ export default function App({
             const page = readPageThing(
               tipsOnce()?.object(keyboardGlass.current),
             );
-            if (page && !page.far) return keyboardGlass.current;
+            if (page?.usable) return keyboardGlass.current;
             keyboardGlass.current = undefined;
             return undefined;
           })()
@@ -6350,9 +6367,8 @@ export default function App({
       const large = here?.near.flatMap((thing) => {
         const page = readPageThing(thing),
           place = screenPlaces.current.find(({ id }) => id === page?.id);
-        return page &&
+        return page?.usable &&
           place &&
-          !page.far &&
           !combatEnabled &&
           usableFromHere(
             place,
@@ -6942,7 +6958,7 @@ export default function App({
           facing = view.current?.playerFacing() ?? 0,
           usable = (place: PageScreenPlace) => {
             const page = readPageThing(here?.object(pageScreenThing(place.id)));
-            return !!page && !page.far;
+            return !!page?.usable;
           };
         if (key === "E" && !tip && here) {
           const glass = nearestLookedGlass(
