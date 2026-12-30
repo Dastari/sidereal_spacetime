@@ -108,6 +108,7 @@ export const GAME_VIEW_KEYS = [
   "nearbyGiantAsteroids",
   "visibleMiningBeams",
   "ownShipMiningNotice",
+  "ownShipPickupQueue",
   "ownInteractions",
   "ownCombat",
   "visibleSurfaceDamage",
