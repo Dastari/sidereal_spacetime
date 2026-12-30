@@ -69,6 +69,7 @@ export const GAME_VIEW_KEYS = [
   "ownShipShots",
   "visibleShipRailCharges",
   "ownShipDefense",
+  "ownShipAttackQueue",
   "ownShipRearm",
   "ownShipWeapons",
   "ownMissileLock",

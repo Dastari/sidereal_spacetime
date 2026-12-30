@@ -526,6 +526,11 @@ import {
 import * as shields from "./ship-shields";
 import * as shipMountActivations from "./ship-mount-activation";
 import {
+  shipAttackQueue,
+  shipAttackQueueProjection,
+} from "./ship-attack-queue-tables";
+import * as shipAttackQueues from "./ship-attack-queue";
+import {
   shipServiceRoute,
   shipServiceFeedthrough,
   shipServiceGraphState,
@@ -1661,6 +1666,7 @@ const db = schema(
     developerDraftStep,
     economyFactor,
     economyState,
+    shipAttackQueue,
   },
   {
     env: {
@@ -3528,6 +3534,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stepSalvageDoors(ctx);
     shipLogic.stepShipLogic(ctx);
     shipMountActivations.stepShipDefense(ctx, previous?.last);
+    shipAttackQueues.stepShipAttackQueue(ctx);
     stepDefensePlatforms(ctx, previous?.last);
     stepOwnStationDefence(ctx, previous?.last);
     pirates.stepPirates(ctx, previous?.last);
@@ -4718,6 +4725,11 @@ export const ownShipDefense = db.view(
   t.array(shipDefenseProjection),
   auth.gameView(shipMountActivations.ownShipDefense),
 );
+export const ownShipAttackQueue = db.view(
+  { name: "own_ship_attack_queue", public: true },
+  t.array(shipAttackQueueProjection),
+  auth.gameView(shipAttackQueues.ownShipAttackQueue),
+);
 export const ownShipRearm = db.view(
   { name: "own_ship_rearm", public: true },
   t.array(rearmProjection),
@@ -4887,6 +4899,22 @@ export const visibleShipWounds = db.view(
 export const setShipDefense = db.reducer(
   { shipId: t.string(), enabled: t.bool() },
   auth.gameAction(alive(shipMountActivations.setShipDefense)),
+);
+export const enqueueShipAttackTargets = db.reducer(
+  {
+    shipId: t.string(),
+    operationId: t.string(),
+    targetIds: t.array(t.string()),
+  },
+  auth.gameAction(alive(shipAttackQueues.enqueueShipAttackTargets)),
+);
+export const skipShipAttackTarget = db.reducer(
+  { shipId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(shipAttackQueues.skipShipAttackTarget)),
+);
+export const clearShipAttackQueue = db.reducer(
+  { shipId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(shipAttackQueues.clearShipAttackQueue)),
 );
 export const setShipFireMode = db.reducer(
   {

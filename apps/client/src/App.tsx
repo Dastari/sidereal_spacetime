@@ -92,6 +92,12 @@ import {
   weaponReadings,
 } from "./fire-control";
 import { chartHull, publishedChartHull } from "@sidereal/render/chart-hull";
+import {
+  attackTargetSpaceKey,
+  buildAttackQueueHud,
+  eligibleAttackCandidates,
+  hitTestAttackBox,
+} from "./attack-queue";
 import { sentinelApproach } from "./faction-navigation";
 import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import type { MissileVariant } from "@sidereal/sim/ship-defense";
@@ -1200,6 +1206,31 @@ export default function App({
   > | null>(null);
   /** Movement commands sent so far, to know whether an answer is the newest one's. */
   const walkOrder = useRef(0);
+  const [attackQueueNotice, setAttackQueueNotice] = useState("");
+  const attackQueueNoticeTimer = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const showAttackQueueNotice = (text: string) => {
+    if (attackQueueNoticeTimer.current) {
+      clearTimeout(attackQueueNoticeTimer.current);
+      attackQueueNoticeTimer.current = null;
+    }
+    setAttackQueueNotice(text);
+    if (text) {
+      attackQueueNoticeTimer.current = setTimeout(() => {
+        attackQueueNoticeTimer.current = null;
+        setAttackQueueNotice("");
+      }, 4000);
+    }
+  };
+  useEffect(
+    () => () => {
+      if (attackQueueNoticeTimer.current) {
+        clearTimeout(attackQueueNoticeTimer.current);
+      }
+    },
+    [],
+  );
   const walkFloor = useRef(
     createWalkFloor<DbConnection>({
       now: () => performance.now(),
@@ -4227,6 +4258,16 @@ export default function App({
           lastDamage: 0,
         })
       : undefined;
+  const attackQueueHud =
+    seated && c && ready && actor && prefabShip && sharedAdmission && !interior
+      ? buildAttackQueueHud(
+          c.db,
+          actor.shipId,
+          sharedAdmission.systemId,
+          ship,
+          attackQueueNotice || undefined,
+        )
+      : undefined;
   const markerTarget =
     lockedContact && c && ship && sharedAdmission
       ? {
@@ -4411,6 +4452,7 @@ export default function App({
         }
       : undefined;
   const uiState: GameUIState = {
+    attackQueue: attackQueueHud,
     networkTelemetry: network.read,
     ownsShip: ownsCurrentShip,
     flightTelemetry:
@@ -7682,6 +7724,74 @@ export default function App({
                   vault,
                   combat: () => setCombatEnabled((v) => !v),
                   targetFrames: (tracks) => view.current?.targetFrames(tracks),
+                  attackBox: (box) => {
+                    const { ship, uiState, dockedAtStation } = live.current;
+                    const conn = connection.current;
+                    const from = observerNow();
+                    const renderer = view.current;
+                    if (
+                      !conn?.isActive ||
+                      !ship ||
+                      !from ||
+                      !renderer ||
+                      !uiState.seated ||
+                      uiState.interior ||
+                      uiState.eva ||
+                      dockedAtStation
+                    )
+                      return;
+                    const candidates = eligibleAttackCandidates(conn.db, from);
+                    const targetIds = hitTestAttackBox(
+                      box,
+                      {
+                        width: element.clientWidth,
+                        height: element.clientHeight,
+                      },
+                      candidates,
+                      (tracks) => renderer.targetFrames(tracks),
+                    );
+                    if (!targetIds.length) {
+                      showAttackQueueNotice("No hostile contacts in selection");
+                      return;
+                    }
+                    showAttackQueueNotice("");
+                    void perform(() =>
+                      conn.reducers.enqueueShipAttackTargets({
+                        shipId: ship.id,
+                        operationId: createOperationId(),
+                        targetIds,
+                      }),
+                    );
+                  },
+                  attackQueue: {
+                    skip: () => {
+                      const { ship, uiState } = live.current;
+                      const conn = connection.current;
+                      if (!conn?.isActive || !ship || !uiState.seated) return;
+                      showAttackQueueNotice("");
+                      void perform(() =>
+                        conn.reducers.skipShipAttackTarget({
+                          shipId: ship.id,
+                          operationId: createOperationId(),
+                        }),
+                      );
+                    },
+                    clear: () => {
+                      const { ship, uiState } = live.current;
+                      const conn = connection.current;
+                      showAttackQueueNotice("");
+                      if (!conn?.isActive || !ship || !uiState.seated) return;
+                      void perform(() =>
+                        conn.reducers.clearShipAttackQueue({
+                          shipId: ship.id,
+                          operationId: createOperationId(),
+                        }),
+                      );
+                    },
+                    select: (targetId) => {
+                      selectTarget(attackTargetSpaceKey(targetId));
+                    },
+                  },
                   readOverlay: () => {
                     const {
                       envelopeMounts,

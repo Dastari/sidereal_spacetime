@@ -4341,6 +4341,9 @@ export type OwnSensorPingStatus = __Infer<typeof OwnSensorPingStatus>;
 export const OwnShipAtmosphere = __t.object("OwnShipAtmosphere", {});
 export type OwnShipAtmosphere = __Infer<typeof OwnShipAtmosphere>;
 
+export const OwnShipAttackQueue = __t.object("OwnShipAttackQueue", {});
+export type OwnShipAttackQueue = __Infer<typeof OwnShipAttackQueue>;
+
 export const OwnShipAutopilot = __t.object("OwnShipAutopilot", {});
 export type OwnShipAutopilot = __Infer<typeof OwnShipAutopilot>;
 
@@ -5751,6 +5754,33 @@ export const ShipAtmosphereStatus = __t.object("ShipAtmosphereStatus", {
   updatedMicros: __t.u64(),
 });
 export type ShipAtmosphereStatus = __Infer<typeof ShipAtmosphereStatus>;
+
+export const ShipAttackQueue = __t.object("ShipAttackQueue", {
+  shipId: __t.string(),
+  activeTargetId: __t.string(),
+  targetIds: __t.array(__t.string()),
+  assignedMounts: __t.array(__t.string()),
+  status: __t.string(),
+  lastNote: __t.string(),
+  updatedMicros: __t.u64(),
+  pilotId: __t.string(),
+  connection: __t.string(),
+  headingsJson: __t.string(),
+  dueMicros: __t.u64(),
+  recentRequests: __t.array(__t.string()),
+});
+export type ShipAttackQueue = __Infer<typeof ShipAttackQueue>;
+
+export const ShipAttackQueueStatus = __t.object("ShipAttackQueueStatus", {
+  shipId: __t.string(),
+  activeTargetId: __t.string(),
+  targetIds: __t.array(__t.string()),
+  assignedMounts: __t.array(__t.string()),
+  status: __t.string(),
+  lastNote: __t.string(),
+  updatedMicros: __t.u64(),
+});
+export type ShipAttackQueueStatus = __Infer<typeof ShipAttackQueueStatus>;
 
 export const ShipAutopilot = __t.object("ShipAutopilot", {
   shipId: __t.string(),

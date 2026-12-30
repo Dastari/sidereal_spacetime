@@ -1,3 +1,8 @@
+import {
+  attackQueueHeight,
+  drawAttackQueuePanel,
+  type AttackQueueHudState,
+} from "./attack-queue";
 import { drawHelmStrip, helmStripRect, type HelmActions } from "./helm-strip";
 import { drawSpecimens, type KitPage } from "./kit/gallery-page";
 import type { ShipHudState } from "./ship-hud";
@@ -20,6 +25,21 @@ export const helmPage: KitPage = {
   title: "At the helm",
   create(ui) {
     let cruise = false;
+    let queueTargets = [
+      { id: "pirate-1", name: "Jackal Raider", distance: "340 m" },
+      { id: "pirate-2", name: "Corsair Scout", distance: "620 m" },
+      { id: "pirate-3", name: "Raider Skiff", distance: "890 m" },
+    ];
+    let queueNote = "Added 3 targets";
+    const queueState = (): AttackQueueHudState => ({
+      active: queueTargets[0],
+      next: queueTargets[1],
+      remainingCount: Math.max(0, queueTargets.length - 1),
+      total: queueTargets.length,
+      status: queueTargets.length ? "Engaging" : "Idle",
+      assignedCount: queueTargets.length ? 2 : 0,
+      note: queueNote || undefined,
+    });
     const run = () => {},
       actions: HelmActions = {
         cruise: () => {
@@ -78,23 +98,81 @@ export const helmPage: KitPage = {
         { cruise: undefined, supercruise: undefined, autopilot: undefined },
       ],
     ];
-    return ({ area }) =>
-      drawSpecimens(
+    return ({ area }) => {
+      const liveQueue = queueState();
+      const manualQueue: AttackQueueHudState = {
+        active: { id: "pirate-9", name: "Heavy Raider", distance: "710 m" },
+        remainingCount: 0,
+        total: 1,
+        status: "Manual weapons only",
+        assignedCount: 0,
+        note: "Charge & release railgun manually",
+      };
+      return drawSpecimens(
         ui,
         area,
-        says.map(([label, state, trouble, more]) => ({
-          ...{ label, height: 68 },
-          draw: (r) =>
-            drawHelmStrip(
-              ui,
-              { ...helmStripRect(r.w + 91), x: r.x, y: r.y },
-              "Wayfarer",
-              { ...calm, cruiseActive: cruise, ...state },
-              { ...actions, ...more },
-              { state: trouble, toggle: run },
-            ),
-        })),
+        [
+          ...says.map(([label, state, trouble, more]) => ({
+            ...{ label, height: 68 },
+            draw: (r: { x: number; y: number; w: number; h: number }) =>
+              drawHelmStrip(
+                ui,
+                { ...helmStripRect(r.w + 91), x: r.x, y: r.y },
+                "Wayfarer",
+                { ...calm, cruiseActive: cruise, ...state },
+                { ...actions, ...more },
+                { state: trouble, toggle: run },
+              ),
+          })),
+          {
+            label: "Targeting computer queue (interactive Skip / Clear)",
+            height: attackQueueHeight(liveQueue) + 6,
+            draw: (r) =>
+              drawAttackQueuePanel(
+                ui,
+                {
+                  x: r.x,
+                  y: r.y,
+                  w: Math.min(268, r.w),
+                  h: attackQueueHeight(liveQueue),
+                },
+                liveQueue,
+                {
+                  skip: () => {
+                    queueTargets = queueTargets.slice(1);
+                    queueNote = queueTargets.length
+                      ? "Skipped target"
+                      : "Skipped last target";
+                    ui.invalidate();
+                  },
+                  clear: () => {
+                    queueTargets = [];
+                    queueNote = "Queue cleared";
+                    ui.invalidate();
+                  },
+                  select: () => {},
+                },
+              ),
+          },
+          {
+            label: "Targeting computer with manual charged weapons only",
+            height: attackQueueHeight(manualQueue) + 6,
+            draw: (r) =>
+              drawAttackQueuePanel(
+                ui,
+                {
+                  x: r.x,
+                  y: r.y,
+                  w: Math.min(268, r.w),
+                  h: attackQueueHeight(manualQueue),
+                },
+                manualQueue,
+                { skip: run, clear: run },
+              ),
+          },
+        ],
         330,
       );
+    };
   },
 };

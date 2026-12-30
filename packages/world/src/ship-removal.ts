@@ -46,6 +46,7 @@ export const MOMENTARY = [
   "shieldImpact",
   "shieldImpactDue",
   "shipAfterburner",
+  "shipAttackQueue",
   "shipDefense",
   "shipLastShot",
   "shipLoadedTubes",

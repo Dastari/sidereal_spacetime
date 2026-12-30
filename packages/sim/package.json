@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./attack-queue": "./src/attack-queue.ts",
     "./surface-damage": "./src/surface-damage.ts",
     "./star-route": "./src/star-route.ts",
     "./autopilot": "./src/autopilot.ts",
