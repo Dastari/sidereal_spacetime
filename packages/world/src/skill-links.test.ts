@@ -331,7 +331,7 @@ test("a drone foreman says what is fixed first, and lends the drones to a docked
       worldModule.setRepairBay(ctx, {
         deviceId: bay.deviceId,
         enabled: true,
-        expectedRevision: BigInt(bay.revision),
+        expectedRevision: 0n,
       }),
     ),
   ).toBe("");

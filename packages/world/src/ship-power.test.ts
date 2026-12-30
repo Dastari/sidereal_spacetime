@@ -1827,6 +1827,10 @@ test("installed bay escrows parts, pauses on isolation, launches once and repair
   tick(300);
   expect(db.shipComponentDamage.id.find(coreHit.id)).toBeFalsy();
   expect(report().patches).toBeLessThan(7);
+  // This fixture ticks power in isolation. Perform the next systems rebuild
+  // that the world normally runs after repairMount invalidates the solve.
+  f.compile();
+  tick(2);
   expect(currentShipPower(ctx, "ship")?.corePowered).toBe(true);
   // A component repair restores just the matching fitting, including its revision barrier.
   db.constructionFlightBinding.insert({ shipId: "ship", revision: 8n });

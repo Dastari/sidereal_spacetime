@@ -649,6 +649,7 @@ describe("factory machines damaged and destroyed by shots (#700)", () => {
                 ],
               },
             };
+        state.automatic = true;
         state.stock = kits > 0 ? { "patch-kit": kits } : {};
         const nextRow = {
           deviceId: repairBayDeviceId,
@@ -725,7 +726,7 @@ describe("factory machines damaged and destroyed by shots (#700)", () => {
   );
 
   test(
-    "a repair bay nobody has used yet starts with goods from the cargo grid (#1241)",
+    "a repair bay takes goods from the cargo grid only after explicit opt-in (#1241)",
     { timeout: 30_000 },
     () => {
       const worldCtx = createWorldTestContext({ rngSeed: 70_005 });
@@ -735,7 +736,11 @@ describe("factory machines damaged and destroyed by shots (#700)", () => {
       const alice = worldCtx.connectDevPlayer("alice-first-bay");
       const { shipId } = worldCtx.enterPlayer(alice, "Alice");
       worldCtx.stepWorldTicks(2);
-      worldCtx.upgradeBastionToRepairBay(alice, shipId, "first-bay-refit");
+      const { session, repairBayDeviceId } = worldCtx.upgradeBastionToRepairBay(
+        alice,
+        shipId,
+        "first-bay-refit",
+      );
       worldCtx.stepWorldTicks(4);
       const crate = addGridCrate(db, shipId, "kit-crate");
       db.inventoryItem.insert({
@@ -774,6 +779,16 @@ describe("factory machines damaged and destroyed by shots (#700)", () => {
       wakeShipPower(db, shipId);
       // No bay of the whole world has a row.
       expect([...db.shipRepairBay.iter()]).toEqual([]);
+      worldCtx.stepShipPowerTicks(20);
+      expect(db.inventoryItem.id.find("stored-kit")?.quantity).toBe(1);
+      expect([...db.shipRepairBay.iter()]).toEqual([]);
+      harness.withReducerTx(session.auth, (ctx) =>
+        worldModule.setRepairBay(ctx, {
+          deviceId: repairBayDeviceId,
+          enabled: true,
+          expectedRevision: 0n,
+        }),
+      );
       worldCtx.stepShipPowerTicks(20);
       expect(db.inventoryItem.id.find("stored-kit")).toBeNull();
       const [bay] = [...db.shipRepairBay.by_ship.filter(shipId)];
