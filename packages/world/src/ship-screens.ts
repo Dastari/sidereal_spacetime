@@ -145,8 +145,10 @@ export function shipPageInReach(ctx: ReadContext, id: string) {
     (screen.page
       ? screen.id
       : isShipPageScreen(screen.id)
-        ? `page:${screen.id}`
-        : "") === id &&
+        ? here.owns
+          ? `page:${screen.id}`
+          : ""
+        : screen.id) === id &&
     atGlass(ctx, here, screen)
   );
 }

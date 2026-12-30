@@ -37,6 +37,7 @@ import {
 } from "@sidereal/sim/prefab-deck-objects";
 import { ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
+import { shipPageScreens } from "@sidereal/sim/page-screens";
 import {
   inChamber,
   LOGIC_PANEL_HEIGHT_M,
@@ -63,6 +64,7 @@ import {
   PREFAB_OBJECT_PREFIX,
   prefabObjectName,
 } from "./prefab-objects";
+import { screenPanelFor } from "./page-screens";
 import type { LineStore } from "./station-factory";
 import { REFILL_SUIT_PROPELLANT } from "./suit-propellant";
 
@@ -627,8 +629,44 @@ export function shipTips(input: ShipTipsInput): {
         box = boxOf(id) ?? base?.box;
       if (!details || !box) return base;
       const known = new Set(base?.offers.map((offer) => offer.id)),
+        sideDesk =
+          ship && (input.owner || input.cameras)
+            ? (() => {
+                const obj = prefabShipObjects(
+                  ship.doc,
+                  ship.catalog,
+                  ship.furnishings,
+                ).find((o) => PREFAB_OBJECT_PREFIX + o.id === id);
+                if (obj?.designId !== "cabin.command.side") return [];
+                const cx = (box[0] + box[3]) / 2,
+                  cy = (box[1] + box[4]) / 2,
+                  glasses = shipPageScreens(ship.doc).filter(
+                    (p) => Math.hypot(p.at[0] - cx, p.at[1] - cy) < 0.8,
+                  ),
+                  main = input.owner
+                    ? (glasses.find((p) => p.page === "power") ?? glasses[0])
+                    : glasses.find((p) => p.page === "cameras");
+                return main
+                  ? [
+                      {
+                        id: "use-screen",
+                        verb: "screen" as const,
+                        label: "Use the screen",
+                        distanceM: boxGapM(box, at.x, at.y),
+                        reachM: main.reachM,
+                        blocked: !!input.sits,
+                        run: {
+                          kind: "panel" as const,
+                          panel: screenPanelFor(main),
+                        },
+                      },
+                    ]
+                  : [];
+              })()
+            : [],
         offers = [
           ...(base?.offers ?? []),
+          ...sideDesk,
           // The console in front of the chair is the helm too: E on it takes or
           // leaves the helm before it switches the console off.
           ...((!base && id === HELM_OBJECT && found.get(atHelm)?.offers) || []),

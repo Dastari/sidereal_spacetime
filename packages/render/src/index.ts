@@ -2106,6 +2106,11 @@ async function buildWorld(
     onLost: () => options.onObjectSelected?.(undefined),
     isCameraTurning: () => !!drag?.turns,
   };
+  let stationHover = () => false;
+  const prefabAsks = {
+    ...objectAsks,
+    yieldsHover: () => stationHover(),
+  };
   let prefabPicker: PrefabObjectPicker | undefined = prefabBinding
     ? createPrefabObjectPicker(
         scene,
@@ -2114,7 +2119,7 @@ async function buildWorld(
         prefabBinding,
         () => state.interior,
         roomShown,
-        objectAsks,
+        prefabAsks,
       )
     : undefined;
   const outlinePreview: PrefabObjectPicker["outlinePreview"] = (parts, valid) =>
@@ -2610,6 +2615,7 @@ async function buildWorld(
     ...objectAsks,
     onChange: () => fastSnapshot?.invalidate(),
   });
+  stationHover = () => !!stationInspector.state().hover;
   const graphics = createGraphicsSettings(scene);
   let resizeFrame: number | undefined,
     aaFrame: number | undefined,
@@ -5820,7 +5826,7 @@ async function buildWorld(
         prefabBinding,
         () => state.interior,
         roomShown,
-        objectAsks,
+        prefabAsks,
       );
       prefabPicker.select(state.selectedObject);
       prefabBeamClip = createPrefabBeamClip(shipRoot, prefabBinding, aboard);
@@ -5985,7 +5991,7 @@ async function buildWorld(
         prefabBinding,
         () => state.interior,
         roomShown,
-        objectAsks,
+        prefabAsks,
       );
       prefabBeamClip = createPrefabBeamClip(shipRoot, prefabBinding, aboard);
       furnishingPreview = createFurnishingPreview(
