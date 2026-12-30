@@ -1,3 +1,5 @@
+import { drawActionRows, type ActionTipRow } from "./kit/overlays/action-tip";
+import { drawFactList, factListHeight } from "./kit/data/facts";
 import { builds } from "./later-builds";
 import { loadBuilds } from "./control-builds";
 import { uiTheme } from "@sidereal/ui/theme";
@@ -28,6 +30,7 @@ export interface LockPanel {
   grade: number;
   advice?: readonly Advice[];
   theme?: ScreenTheme;
+  faction?: string;
 }
 const groups = [
   ["Access", "Sign in", "Open storage", "Use card", "Use code"],
@@ -56,8 +59,8 @@ const groups = [
   ["Signal", "Pulse", "Stop"],
 ];
 const labels: Record<string, string> = {
-  "Sign in": "Use computer",
-  Bypass: "Bypass by hand",
+  "Sign in": "Use Terminal",
+  Bypass: "Bypass",
   Automatic: "Auto bypass",
 };
 const icons: Record<string, KitIcon> = {
@@ -75,6 +78,7 @@ const icons: Record<string, KitIcon> = {
 };
 export interface ReaderOptions {
   phone?: boolean;
+  interactKey?: string;
   embedded?: boolean;
   pending?: boolean;
   error?: string;
@@ -153,24 +157,11 @@ function drawReader(
         cards.length > count ? Math.max(count, 2) : count,
       ) * 53;
   const lineW = w - 72 - width;
-  drawText(ui, inserted ? "Card accepted" : "Card reader", x + 66, y + 5, {
+  drawText(ui, inserted ? "Key card" : "Card reader", x + 66, y + 17, {
     size: 16,
     color: inserted ? palette.green : palette.text,
     width: lineW,
     least: 12,
-  });
-  const tip = inserted
-    ? "In use"
-    : cards.length
-      ? lineW < 106
-        ? "Tap a card"
-        : "Tap or drag a card"
-      : "Drop a key card here";
-  drawText(ui, tip, x + 66, y + 29, {
-    size: 14,
-    width: lineW,
-    least: 11,
-    color: palette.muted,
   });
   if (inserted) {
     drawButton(
@@ -230,6 +221,56 @@ function drawReader(
   ui.ctx.fillRect(x, r.y + readerHeight - 1, w, 1);
 }
 
+export function terminalRows(p: LockPanel, key = "E"): ActionTipRow[] {
+  const access = p.actions.includes("Sign in");
+  const list = access
+    ? ["Sign in", "Hack Terminal", "Bypass Security"]
+    : p.actions.filter(
+        (a) => !["Use code", "Use card", "Remove card"].includes(a),
+      );
+  return list
+    .filter((a) => p.actions.includes(a))
+    .map((id) => {
+      const hint = adviceFor(p, id);
+      return {
+        id,
+        key: id === "Sign in" ? key : undefined,
+        label:
+          id === "Hack Terminal"
+            ? "Hack Terminal (Hacking 4)"
+            : id === "Bypass Security"
+              ? "Bypass Security (-1 Bypass Tool)"
+              : (labels[id] ?? id),
+        allowed: hint?.enabled ?? !access,
+      };
+    });
+}
+function terminalContent(
+  ui: CanvasUI,
+  r: Rect,
+  p: LockPanel,
+  options: ReaderOptions,
+  choose?: (action: string) => void,
+) {
+  const facts = [{ label: "Faction", value: p.faction ?? "Unknown" }];
+  const rows = terminalRows(p, options.interactKey);
+  const row = options.phone || ui.pointerType === "touch" ? 48 : 34,
+    gap = 6;
+  const h =
+    (choose ? drawFactList(ui, r, facts) : factListHeight(ui, r.w, facts)) + 8;
+  if (!choose) return h + rows.length * (row + gap) - gap;
+  return (
+    h +
+    drawActionRows(ui, "object-action", { ...r, y: r.y + h }, rows, {
+      row,
+      gap,
+      outline: true,
+      pending: options.pending,
+      choose,
+    })
+  );
+}
+
 function content(
   ui: CanvasUI,
   r: Rect,
@@ -238,6 +279,7 @@ function content(
   options: ReaderOptions,
   choose?: (action: string) => void,
 ) {
+  if (p.label === "Terminal") return terminalContent(ui, r, p, options, choose);
   const { x, w } = r,
     { phone, pending, error } = options;
   let y = r.y + 10;
@@ -398,7 +440,7 @@ const glassHeight = (p: LockPanel) =>
 export function lockPanelHeight(ui: CanvasUI, p: LockPanel, w: number) {
   if (!p.grade) return 50 + ui.wrap(p.status, w - 40, 15, "body").length * 19;
   return (
-    74 +
+    (p.label === "Terminal" && keypad(p) ? 28 : 74) +
     glassHeight(p) +
     (reader(p) ? readerHeight : 0) +
     content(ui, { x: 0, y: 0, w: w - 40, h: 0 }, p, methods(p), {})
@@ -416,12 +458,17 @@ export function drawLockPanel(
   const view = local(ui, "lock-console", () => ({
     key: "",
     scroll: scrollState(),
-    input: { digits: "", saved: false },
+    input: { digits: "" },
   }));
-  const key = p.target + "/" + p.actions.join("/");
+  const key =
+    p.target +
+    "/" +
+    p.actions.join("/") +
+    "/" +
+    (adviceFor(p, "Use code")?.detail ?? "");
   if (view.key !== key) {
     view.key = key;
-    view.input = { digits: "", saved: false };
+    view.input = { digits: "" };
     view.scroll = scrollState();
   }
   const actions = methods(p);
@@ -506,11 +553,10 @@ export function drawLockPanel(
         status: p.status,
         theme: p.theme ?? "plain",
         pending: options.pending,
-        known: !!adviceFor(p, "Use code")?.enabled,
-        submit: (digits) =>
-          digits === undefined
-            ? choose("Use code")
-            : options.submit?.("Use code", digits),
+        hint: adviceFor(p, "Use code")?.enabled
+          ? adviceFor(p, "Use code")?.detail
+          : undefined,
+        submit: (digits) => options.submit?.("Use code", digits),
       });
     } else if (p.actions.includes("Stop")) {
       drawCircuit(ui, box, {
@@ -558,47 +604,25 @@ export const lockPage: import("./kit/gallery-page").KitPage = {
   create(ui) {
     const sample: LockPanel = {
       target: "sample",
-      label: "Computer",
+      label: "Terminal",
+      faction: "Riftjack",
       grade: 2,
       theme: "riftjack",
       status: "Locked",
-      actions: ["Use card", "Use code", "Bypass", "Automatic", "Sign in"],
+      actions: [
+        "Use card",
+        "Use code",
+        "Sign in",
+        "Hack Terminal",
+        "Bypass Security",
+      ],
       advice: [
-        {
-          action: "Use card",
-          enabled: false,
-          detail: "Hold a matching key card",
-          requirement: "",
-          warning: "",
-        },
         {
           action: "Use code",
           enabled: true,
-          detail: "Code saved",
-          requirement: "",
+          detail: "038529",
           warning: "",
-        },
-        {
-          action: "Sign in",
-          enabled: true,
-          detail: "Staff access",
           requirement: "",
-          warning: "",
-        },
-        {
-          action: "Bypass",
-          enabled: true,
-          detail: "3 pulses · 0.9 s each. Early or missed pulses end work.",
-          requirement:
-            "Bypass tool held · 24 uses left\nEngineering 0 · No perk required",
-          warning: "Permitted · Noise may draw guards.",
-        },
-        {
-          action: "Automatic",
-          enabled: true,
-          detail: "19.5 s · No pulses",
-          requirement: "",
-          warning: "",
         },
       ],
     };
@@ -621,9 +645,19 @@ export const lockPage: import("./kit/gallery-page").KitPage = {
       carryLimitKg: 20,
       revision: "1",
     };
-    const accept = (action: string) => {
+    const accept = (action: string, input: string) => {
+      if (action === "Use code" && input !== "038529") return;
       panel = {
         ...sample,
+        advice: [
+          {
+            action: "Sign in",
+            enabled: true,
+            detail: "",
+            warning: "",
+            requirement: "",
+          },
+        ],
         status: "Ready to sign in",
         actions:
           action === "Use card"
@@ -640,7 +674,6 @@ export const lockPage: import("./kit/gallery-page").KitPage = {
         { ...area, w, h },
         panel,
         (action) => {
-          if (action === "Use code") return accept(action);
           if (action === "Bypass")
             panel = {
               ...sample,

@@ -1,6 +1,7 @@
 import { table, t } from "spacetimedb/server";
 
-// Never project a credential, challenge or container through a lock.
+// Only a learned hint is visible to the active character. Card records,
+// challenge schedules and containers never leave these private tables.
 export const accessCard = table(
   { name: "access_card" },
   {

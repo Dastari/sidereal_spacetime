@@ -9,7 +9,15 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
-import { startWork, copyCard, tap, lockItems } from "./station-lock-work";
+import { spendItemUnit } from "./medkit-use";
+import {
+  startWork,
+  copyCard,
+  tap,
+  lockItems,
+  terminalOptions,
+  releaseTerminal,
+} from "./station-lock-work";
 import { computerAt, consolePanel, computerAction } from "./station-computers";
 import { lockerAt, openLocker } from "./station-lockers";
 import { isDead } from "./combat-damage";
@@ -25,6 +33,7 @@ import { isOwnStation } from "./own-station";
 import { shipPrefabBinding } from "./ship-logic";
 import { isTestCopy } from "./armoury";
 import {
+  savedCode,
   lockKey,
   areaRight,
   validPass,
@@ -46,6 +55,7 @@ export interface Lock {
   mode: string;
   kind: string;
   methods?: string;
+  codeGroup?: string;
   privateRoom?: boolean;
   localId: string;
 }
@@ -202,7 +212,9 @@ function options(lock: Lock, staff: boolean) {
       ? ["Open storage"]
       : []),
     ...(lock.powered && allowTools && lock.mode !== "Private · Open"
-      ? ["Bypass", "Automatic"]
+      ? lock.kind === "computer"
+        ? [...(credentials ? ["Hack Terminal"] : []), "Bypass Security"]
+        : ["Bypass", "Automatic"]
       : []),
     ...(lock.powered && credentials ? ["Copy card"] : []),
     ...(allowTools &&
@@ -390,7 +402,7 @@ export function stepLockPanels(ctx: Context) {
 }
 
 /** The only fields accepted from the reader are the chosen inventory item or
- * the digits entered. The old saved-code and held-card commands still work. */
+ * the digits entered. Only explicitly entered digits can unlock a keypad. */
 export function useLockReader(
   ctx: Context,
   args: { target: string; action: string; input: string },
@@ -482,6 +494,21 @@ function useControl(
     if (
       lock.kind === "computer" &&
       lock.powered &&
+      args.action === "Sign in" &&
+      !validPass(ctx, actor.id, lock.target) &&
+      !consolePanel(ctx, actor, lock)
+    ) {
+      const { card } = terminalOptions(ctx, actor, lock);
+      if (card)
+        useControl(ctx, actor, lock, {
+          ...args,
+          action: "Use card",
+          input: card.id,
+        });
+    }
+    if (
+      lock.kind === "computer" &&
+      lock.powered &&
       (args.action === "Sign in" || consolePanel(ctx, actor, lock))
     )
       return computerAction(ctx, actor, lock, args.action);
@@ -528,6 +555,29 @@ function useControl(
     else if (modes.includes(action)) set(action, lock.grade);
     return;
   }
+  if (action === "Hack Terminal" || action === "Bypass Security") {
+    if (validPass(ctx, actor.id, target))
+      return deny("Terminal already unlocked");
+    if (savedCode(ctx, actor.id, station, lock))
+      return deny("Code already saved");
+    const { trained, tool } = terminalOptions(ctx, actor, lock);
+    if (action === "Hack Terminal") {
+      if (!trained) return deny("Requires Hacking 4");
+      return releaseTerminal(ctx, actor, lock, true);
+    }
+    if (!tool) return deny("Requires a bypass tool");
+    return transaction(ctx, args, "terminal-bypass", [target], (a) => {
+      spendItemUnit(
+        ctx,
+        tool,
+        { actorId: actor.id, causationId: a.causationId! },
+        "terminal-bypass",
+      );
+      if (!ctx.db.inventoryItem.id.find(tool.id))
+        ctx.db.lockWear?.itemId.delete(tool.id);
+      releaseTerminal(ctx, actor, lock);
+    });
+  }
   if (action === "Open storage") return openLocker(ctx, actor, lock.target);
   if (action === "Cut" && ctx.db.brokenLock.id.find(target))
     return deny("Already broken");
@@ -551,11 +601,12 @@ function useControl(
   const staff = stationStaff(ctx.db, actor.owner);
   const now = ctx.timestamp.microsSinceUnixEpoch;
   if (action === "Use code") {
-    const saved = validPass(ctx, actor.id, lockKey(station, "code", room));
+    const saved = savedCode(ctx, actor.id, station, lock);
     if (!saved) return deny("You have not learned this code today");
     if (
-      args.input !== undefined &&
-      (!/^[0-9]{6}$/.test(args.input) || saved !== args.input)
+      args.input === undefined ||
+      !/^[0-9]{6}$/.test(args.input) ||
+      saved !== args.input
     )
       return deny("Code not accepted");
     issuePass(ctx, actor.id, target, "code");

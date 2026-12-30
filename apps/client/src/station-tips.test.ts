@@ -393,11 +393,11 @@ test("E talks with whoever one stands before, also over a computer on the desk",
   expect(missed).toEqual([]);
 });
 
-test("Use lock belongs to the door or vault in reach, Use computer to the desk", () => {
+test("Use lock belongs to the door or vault in reach, Use Terminal to the desk", () => {
   const station = stationStructure("keystone", 3)!;
   for (const [id, x, y, label] of [
     ["council--traffic", 134, 127, "Use lock"],
-    ["hq/top.monitor-1", 97.6, 49.4, "Use computer"],
+    ["hq/top.monitor-1", 97.6, 49.4, "Use Terminal"],
     ["hq/locker.row.2-1", 92, 37.7, "Use lock"],
   ] as const) {
     const tips = stationTips(station, {
@@ -484,7 +484,7 @@ test("a glass and its computer are one thing, and the key goes to the page on it
       id,
     ).toEqual([
       ["E", "Use the screen"],
-      ["X", "Use computer"],
+      ["X", "Use Terminal"],
     ]);
     // Beside it there is no second thing with the same computer.
     expect(

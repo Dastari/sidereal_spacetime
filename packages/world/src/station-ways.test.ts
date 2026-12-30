@@ -7,7 +7,13 @@ import {
   useLockReader,
 } from "./station-locks";
 import { stepLockWork } from "./station-lock-work";
-import { issuePass, learnCode } from "./station-lock-rights";
+import {
+  issuePass,
+  learnCode,
+  rememberTerminal,
+  savedCode,
+  validPass,
+} from "./station-lock-rights";
 import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
@@ -606,7 +612,7 @@ test("a learned code releases only its door and only for its reader in reach", (
     ownLockPanel(as(n))[0].advice.find((a) => a.action === "Use code")!.enabled;
   expect(known(0)).toBe(true);
   expect(known(1)).toBe(false);
-  expect(JSON.stringify(ownLockPanel(as(0)))).not.toContain(
+  expect(JSON.stringify(ownLockPanel(as(1)))).not.toContain(
     db.accessPass.iter()[0].source,
   );
   expect(() => operateLock(as(1), args)).toThrow();
@@ -623,7 +629,7 @@ test("a learned code releases only its door and only for its reader in reach", (
   ).toThrow("Code not accepted");
   useLockReader(as(0), { ...args, input });
   expect(ownLockPanel(as(0))[0].status).toBe("Released");
-  operateLock(as(0), args);
+  expect(() => operateLock(as(0), args)).toThrow("Code not accepted");
   expect(ownLockPanel(as(0))[0].status).toBe("Released");
   tick(1);
   expect(db.stationDoorState.id.find("keystone/council--traffic").open).toBe(
@@ -682,7 +688,7 @@ test("only a signed-in visitor can use local desk controls", () => {
   db.lockCircuit = table("id", { by_station: "stationId" });
   put(0, 128.5, 109.6, 3);
   const [panel] = inspect(0, "counter/top.monitor-1");
-  expect(panel.label).toBe("Computer");
+  expect(panel.label).toBe("Terminal");
   const ask = (action: string) =>
     operateLock(as(0), {
       target: panel.target,
@@ -758,7 +764,98 @@ test("an owner's storage has no visitor action even with the exact target and a 
   expect(() => inspect(1, "bin")).toThrow();
 });
 
-test("computer advice tracks the hand, tool wear, training and staff permission", () => {
+test("hacking earns a persistent manual hint scoped to one character and terminal group", () => {
+  db.accessPass = table("id");
+  db.lastingSecretRow = table("id");
+  db.lastingSecretRow.insert({ id: 0, value: "42".repeat(32) });
+  db.characterSkill = table("id", { by_character: "characterId" });
+  put(0, 128.5, 109.6, 3);
+  const [panel] = inspect(0, "counter/top.monitor-1");
+  const args = {
+    target: panel.target,
+    action: "Hack Terminal",
+    operationId: "hack",
+    expectedRevision: 0n,
+  };
+  const hint = () =>
+    ownLockPanel(as(0))[0].advice.find((a) => a.action === "Use code")?.detail;
+  db.characterSkill.insert({
+    id: "rank",
+    characterId: "c0",
+    skill: "hacking",
+    experience: 9999n,
+  });
+  expect(() => operateLock(as(0), args)).toThrow("Hacking 4");
+  db.characterSkill.id.update({
+    id: "rank",
+    characterId: "c0",
+    skill: "hacking",
+    experience: 10000n,
+  });
+  operateLock(as(0), args);
+  const digits = hint();
+  expect(digits).toMatch(/^\d{6}$/);
+  ctx.timestamp.microsSinceUnixEpoch += 90000000000n;
+  stepLockPanels(ctx);
+  expect(hint()).toBe(digits);
+  expect(() => operateLock(as(0), args)).toThrow("already saved");
+  expect(() => operateLock(as(0), { ...args, action: "Use code" })).toThrow(
+    "Code not accepted",
+  );
+  useLockReader(as(0), { ...args, action: "Use code", input: digits! });
+  // Walk to the other end of the counter. Knowledge travels, access does not.
+  db.lockSession = table("characterId", { by_station: "stationId" });
+  put(0, 131.5, 109.6, 3);
+  const [second] = inspect(0, "counter/top.monitor-2");
+  expect(second.target).not.toBe(panel.target);
+  expect(hint()).toBe(digits);
+  const next = { ...args, target: second.target };
+  expect(() => operateLock(as(0), next)).toThrow("already saved");
+  const login = () => operateLock(as(0), { ...next, action: "Sign in" });
+  expect(login).toThrow("Unlock the terminal first");
+  useLockReader(as(0), { ...next, action: "Use code", input: digits! });
+  login();
+  expect(db.lockSession.characterId.find("c0")?.target).toBe(second.target);
+  expect(validPass(ctx, "c0", second.target)).toBeFalsy();
+  const peer = { kind: "computer", target: "different", room: "counter" };
+  expect(savedCode(ctx, "c0", "keystone", peer)).toBe(digits);
+  expect(savedCode(ctx, "c1", "keystone", peer)).toBeFalsy();
+  expect(savedCode(ctx, "c0", "other", peer)).toBeFalsy();
+  const group = { ...peer, codeGroup: "ops" };
+  expect(savedCode(ctx, "c0", "keystone", group)).toBeFalsy();
+  expect(rememberTerminal(ctx, "c0", "keystone", group)).toBe(true);
+  expect(
+    rememberTerminal(ctx, "c0", "keystone", { ...group, room: "hq" }),
+  ).toBe(false);
+  expect(savedCode(ctx, "c0", "keystone", { ...group, room: "hq" })).toBe(
+    savedCode(ctx, "c0", "keystone", group),
+  );
+});
+
+test("a bypass pays for one terminal session and teaches no code", () => {
+  db.accessPass = table("id");
+  db.lockSession = table("characterId", { by_station: "stationId" });
+  put(0, 128.5, 109.6, 3);
+  const [panel] = inspect(0, "counter/top.monitor-1");
+  const ask = (action: string) =>
+    operateLock(as(0), {
+      target: panel.target,
+      action,
+      operationId: "one",
+      expectedRevision: 0n,
+    });
+  expect(() => ask("Bypass Security")).toThrow("Requires a bypass tool");
+  issuePass(ctx, "c0", panel.target, "bypass");
+  ask("Sign in");
+  expect(validPass(ctx, "c0", panel.target)).toBeFalsy();
+  ask("Sign out");
+  expect(() => ask("Sign in")).toThrow();
+  expect(
+    ownLockPanel(as(0))[0].advice.find((a) => a.action === "Use code")?.enabled,
+  ).toBe(false);
+});
+
+test("terminal actions check the skill, carried tool, card and staff permission", () => {
   db.lockWear = table("itemId");
   db.inventoryItem = table("id", { by_character: "characterId" });
   db.inventoryContainer = table("id", { by_character: "characterId" });
@@ -771,14 +868,10 @@ test("computer advice tracks the hand, tool wear, training and staff permission"
   const read = (action: string) =>
     ownLockPanel(as(0))[0].advice.find((a) => a.action === action)!;
   expect(panel.grade).toBe(2);
-  expect(read("Bypass")).toMatchObject({
-    enabled: false,
-    warning: expect.stringContaining("Illegal"),
-    detail: expect.stringContaining("3 pulses · 0.9 s"),
-  });
-  expect(read("Bypass").detail).not.toContain("alarm");
-  expect(read("Bypass").requirement).toContain("No skill or perk");
-  expect(read("Automatic").detail).toContain("19.5 s");
+  expect(panel.actions).not.toContain("Bypass");
+  expect(panel.actions).not.toContain("Automatic");
+  expect(read("Hack Terminal").enabled).toBe(false);
+  expect(read("Bypass Security").enabled).toBe(false);
   expect(read("Sign in").enabled).toBe(false);
   expect(read("Issue card")).toBeUndefined();
   const hand = {
@@ -796,31 +889,21 @@ test("computer advice tracks the hand, tool wear, training and staff permission"
     experience: 55000n,
   });
   stepLockPanels(ctx);
-  expect(read("Bypass")).toMatchObject({
-    enabled: true,
-    warning: expect.stringContaining("Permitted"),
-    detail: expect.stringContaining("1.8 s"),
-  });
-  expect(read("Bypass").requirement).toContain("Bypass tool held");
-  expect(read("Automatic").detail).toContain("12.675 s");
+  expect(read("Bypass Security").enabled).toBe(true);
+  expect(read("Hack Terminal").enabled).toBe(false);
   expect(read("Sign in").enabled).toBe(true);
-  expect(read("Issue card").enabled).toBe(false);
   expect(JSON.stringify(ownLockPanel(as(0)))).not.toContain(hand.id);
   const args = {
     target: panel.target,
-    action: "Automatic",
     operationId: "test",
     expectedRevision: 0n,
   };
-  operateLock(as(0), args);
-  const work = db.lockWork.characterId.find("c0");
-  expect(work.due - work.started).toBe(12675);
-  operateLock(as(0), { ...args, action: "Stop" });
-  db.lockWear.itemId.update({ itemId: hand.id, uses: 24 });
-  expect(() => operateLock(as(0), args)).toThrow("worn out");
+  expect(() => operateLock(as(0), { ...args, action: "Bypass" })).toThrow(
+    "No such control",
+  );
+  db.lockWear.insert({ itemId: hand.id, uses: 24 });
   stepLockPanels(ctx);
-  expect(read("Automatic").enabled).toBe(false);
-  expect(read("Automatic").requirement).toContain("worn out");
+  expect(read("Bypass Security").enabled).toBe(false);
   db.inventoryItem.id.update({ ...hand, definitionId: "key-card" });
   stepLockPanels(ctx);
   expect(read("Issue card").enabled).toBe(true);

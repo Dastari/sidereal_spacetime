@@ -76,16 +76,23 @@ test.each(["riftjack", "federation"] as const)(
     const inspect = createObjectDetailsUI(f.ui, { action() {}, close });
     const panel = {
       target: "desk",
-      label: "Computer",
+      label: "Terminal",
+      faction: "Federation",
       status: "Locked",
       grade: 2,
       theme,
-      actions: ["Use code", "Use card", "Bypass"],
+      actions: [
+        "Use code",
+        "Use card",
+        "Sign in",
+        "Hack Terminal",
+        "Bypass Security",
+      ],
       advice: [
         {
           action: "Use code",
           enabled: true,
-          detail: "Saved",
+          detail: "038529",
           requirement: "",
           warning: "",
         },
@@ -110,7 +117,7 @@ test.each(["riftjack", "federation"] as const)(
     };
     const state = {
       placementId: "desk",
-      name: "Computer",
+      name: "Terminal",
       category: "Access",
       actions: [],
       stats: [],
@@ -125,9 +132,13 @@ test.each(["riftjack", "federation"] as const)(
     for (const key of "038529") f.click("lock-key-" + key);
     f.click("lock-key-OK");
     expect(submit).toHaveBeenCalledWith("Use code", "038529");
-    f.click("lock-key-saved");
+    expect(f.has("lock-key-saved")).toBe(false);
     f.click("lock-key-OK");
-    expect(choose).toHaveBeenCalledWith("Use code");
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(choose).not.toHaveBeenCalled();
+    expect(f.has("object-action-Sign in")).toBe(true);
+    expect(f.has("object-action-Hack Terminal")).toBe(true);
+    expect(f.has("object-action-Bypass Security")).toBe(true);
     f.click("lock-card-blue");
     expect(submit).toHaveBeenLastCalledWith("Use card", "blue");
     panel.actions = ["Remove card", "Sign in"];

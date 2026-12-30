@@ -1,5 +1,5 @@
 import { lockRules as rules } from "@sidereal/content/station-panels";
-import { areaRight, lockKey, validPass } from "./station-lock-rights";
+import { areaRight, savedCode, validPass } from "./station-lock-rights";
 import { stationPlace } from "./station-visit";
 import type { Lock } from "./station-locks";
 import {
@@ -7,6 +7,7 @@ import {
   cardKit,
   engineering,
   lockItems,
+  terminalOptions,
   lockSteps,
   proficiency,
   pulseWindow,
@@ -17,7 +18,7 @@ import {
 const seconds = (ms: number) => Number((ms / 1000).toFixed(3)) + " s";
 const life = (s: number) => (s % 60 ? s + " s" : s / 60 + " min");
 
-/** Only facts the actor needs for this offer. Never send card records, code digits,
+/** Only facts the actor needs for this offer. Only learned hints are visible. Never send card records,
  * observers, work seeds or deadlines. The reducer still rechecks every command. */
 export function lockAdvice(
   ctx: Parameters<typeof lockItems>[0],
@@ -29,6 +30,8 @@ export function lockAdvice(
   if (!actions.length || actions.includes("Stop")) return [];
   const { grade, kind, target } = lock;
   const items = lockItems(ctx, actor);
+  const terminal =
+    kind === "computer" ? terminalOptions(ctx, actor, lock, items) : undefined;
   const held = items.find((i) => i.equipmentSlot === "hand");
   const uses = (id: string) =>
     Math.max(0, rules.uses - (ctx.db.lockWear?.itemId.find(id)?.uses ?? 0));
@@ -44,6 +47,9 @@ export function lockAdvice(
     !!(place && here && areaRight(ctx, place.stationId, here, actor.id));
   const house = place?.station.plan.id === "nelcynda";
   const pass = !lock.property && validPass(ctx, actor.id, target);
+  const known = actions.includes("Use code")
+    ? savedCode(ctx, actor.id, actor.shipId, lock)
+    : undefined;
   const vault = kind === "vault";
   const pairedCard = vault && pass === "card";
   const rank = engineering(ctx, actor.id);
@@ -72,6 +78,10 @@ export function lockAdvice(
       requirement = "",
     ) => ({ action, enabled, detail, warning, requirement });
     switch (action) {
+      case "Hack Terminal":
+        return row(!!terminal?.trained && !pass && !known, "Hacking 4", risk);
+      case "Bypass Security":
+        return row(!!terminal?.tool && !pass && !known, "-1 Bypass Tool", risk);
       case "Sign in":
       case "Open storage": {
         if (vault && pass !== "paired")
@@ -80,12 +90,12 @@ export function lockAdvice(
             pairedCard ? "Finish the bypass" : "Use a card, then bypass",
           );
         return row(
-          !!(allowed || pass),
+          !!(allowed || pass || terminal?.card),
           staff && !vault
             ? "Staff access"
             : allowed && !vault
               ? "Room access"
-              : pass
+              : pass || terminal?.card
                 ? "Access granted"
                 : "Unlock first",
           sessionRisk,
@@ -103,14 +113,9 @@ export function lockAdvice(
               : "Insert a matching key card",
         );
       case "Use code": {
-        const known = !!validPass(
-          ctx,
-          actor.id,
-          lockKey(actor.shipId, "code", lock.room),
-        );
         return row(
-          known,
-          known ? "Today’s code saved" : "Learn today’s code",
+          !!known,
+          known ?? "",
           kind === "door" &&
             !staff &&
             place &&

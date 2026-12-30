@@ -22,6 +22,7 @@ import { stationPower } from "./station-power";
 import {
   areaRight,
   learnCode,
+  ticket,
   lockKey,
   validPass,
 } from "./station-lock-rights";
@@ -55,10 +56,14 @@ export function computerAt(
     best = {
       methods: room.entries?.[id]?.method,
       kind: "computer",
+      codeGroup:
+        room.computers?.[id]?.codeGroup ??
+        room.terminalCodeGroup ??
+        station.plan.terminalCodeGroup,
       localId: id,
       target: lockKey(stationId, "computer", id),
       room: room.id,
-      label: "Computer",
+      label: "Terminal",
       grade: room.computers?.[id]?.grade ?? 2,
       property: false,
       powered: stationPower(ctx, stationId).room(room.id).level === "mains",
@@ -132,7 +137,7 @@ export function computerAction(
       !areaRight(ctx, stationId, station.rooms.get(lock.room)!, actor.id) &&
       !validPass(ctx, actor.id, lock.target)
     )
-      throw new SenderError("Unlock the computer first");
+      throw new SenderError("Unlock the terminal first");
     const row = {
       characterId,
       stationId,
@@ -140,6 +145,10 @@ export function computerAction(
       until,
       message: "",
     };
+    // Passes admit one session. A learned code can be entered again.
+    const source = validPass(ctx, actor.id, lock.target);
+    if (source === "bypass" || source === "code")
+      ctx.db.accessPass.id.delete(ticket(actor.id, lock.target));
     if (old) rows.characterId.update(row);
     else rows.insert(row);
     return;

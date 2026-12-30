@@ -230,7 +230,11 @@ export function createSkillsWindow(
           palette.text,
         );
       say(`Train it: ${skill.trainedBy}.`, 14, palette.muted);
-      say(`Each rank: ${skill.perRank}.`, 14, palette.muted);
+      say(
+        skill.rankOnly ? skill.perRank + "." : `Each rank: ${skill.perRank}.`,
+        14,
+        palette.muted,
+      );
       y += 6;
     }
     /** The words of a node, and the button that buys it. */

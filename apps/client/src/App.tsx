@@ -413,6 +413,7 @@ import {
 } from "./crew-work";
 import { seatOnStation, ownSeat } from "./station-seat";
 import {
+  factionName,
   STATION_THING_PREFIX,
   groundItemDetails,
   stationObjectDetails,
@@ -4766,6 +4767,12 @@ export default function App({
           ? [...c.db.ownLockPanel.iter()][0]
           : undefined;
       if (!panel) return;
+      const faction =
+        factionName(
+          stationRoom
+            ? stationNow?.rooms.get(stationRoom)?.factionId
+            : undefined,
+        ) ?? factionName(stationHere?.factionId);
       // Match the focused physical monitor even if the player has since
       // selected another device or opened this panel via proximity.
       if (
@@ -4783,10 +4790,10 @@ export default function App({
           const screen = screenPlaces.current.find(
             (p) => p.id === "device:" + stationRoom + ":" + device.index + ":0",
           );
-          if (screen) return { ...panel, theme: screen.theme };
+          if (screen) return { ...panel, faction, theme: screen.theme };
         }
       }
-      return { ...panel, theme: placeLook };
+      return { ...panel, faction, theme: placeLook };
     })(),
     stationStaff: onStationWays ? stationWays?.staff : undefined,
     stationHangar:

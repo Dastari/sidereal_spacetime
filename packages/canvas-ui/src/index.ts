@@ -1,5 +1,5 @@
 import { aimRevision } from "./target-card";
-import { type LockPanel } from "./lock-panel";
+import { terminalRows, type LockPanel } from "./lock-panel";
 import { skillReaders } from "./skill-link";
 import { createPlayerChat, type ChatActions } from "./player-chat";
 export type { PlayerLine } from "./player-chat";
@@ -1332,6 +1332,22 @@ export function createGameUI(
     }
     const on = (id: ActionId) =>
       code === "@" + id || controls.bindings.keys(id).includes(code);
+    const terminal = state.lockPanel;
+    if (
+      on("interact") &&
+      terminal?.label === "Terminal" &&
+      terminal.actions.includes("Sign in") &&
+      state.connected &&
+      !menu &&
+      !talking() &&
+      !inventory?.isOpen() &&
+      !ui.modal
+    ) {
+      const use = terminalRows(terminal).find((r) => r.id === "Sign in");
+      if (!state.pending && use?.allowed)
+        currentActions.operateLock?.(terminal.target, use.id);
+      return true;
+    }
     const numbered = (
       name: "slot" | "group" | "skill" | "helm-skill",
       last: number,
@@ -5322,6 +5338,9 @@ export function createGameUI(
                 options: {
                   pending: state.pending,
                   inventory: state.inventory,
+                  interactKey: controls.bindings
+                    .keys("interact")[0]
+                    ?.replace(/^Key/, ""),
                   submit: (action, input) =>
                     currentActions.useLockReader?.(lock.target, action, input),
                 },

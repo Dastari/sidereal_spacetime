@@ -18,7 +18,7 @@ import { stationPlace } from "./station-visit";
 import { isTestCopy } from "./armoury";
 import { carriedItems } from "./law-case";
 import { lastingSecret } from "./lasting-secret";
-import { issuePass, validPass } from "./station-lock-rights";
+import { issuePass, validPass, rememberTerminal } from "./station-lock-rights";
 import { nearbyLock, type Lock } from "./station-locks";
 import { isDead } from "./combat-damage";
 
@@ -31,8 +31,15 @@ type Work = NonNullable<
 const time = (ctx: Context) =>
   Number(ctx.timestamp.microsSinceUnixEpoch / 1000n);
 export function engineering(ctx: Context, characterId: string) {
+  return trainedRank(ctx, characterId, "engineering");
+}
+function trainedRank(
+  ctx: Context,
+  characterId: string,
+  skill: "engineering" | "hacking",
+) {
   for (const s of ctx.db.characterSkill?.by_character.filter(characterId) ?? [])
-    if (s.skill === "engineering")
+    if (s.skill === skill)
       return skillProgress(Number(s.experience), SKILL_RANKS).rank;
   return 0;
 }
@@ -90,6 +97,47 @@ export function lockItems(ctx: Context, actor: Actor) {
   return carriedItems(ctx.db, actor.id, (id) => equipment.has(id)).filter(
     (i) => !isTestCopy(ctx, i.id),
   );
+}
+
+export function terminalOptions(
+  ctx: Context,
+  actor: Actor,
+  lock: Lock,
+  items = lockItems(ctx, actor),
+) {
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const card = items.find((i) => {
+    if (i.definitionId !== "key-card" || lock.methods === "Tools") return false;
+    const row = ctx.db.accessCard?.itemId.find(i.id);
+    return row?.target === lock.target && row.until > now;
+  });
+  // A terminal consumes one ordinary tool. Never silently spend a precision tool.
+  const tool = items.find(
+    (i) =>
+      i.definitionId === "bypass-tool" &&
+      (ctx.db.lockWear?.itemId.find(i.id)?.uses ?? 0) < rules.uses,
+  );
+  return { card, tool, trained: trainedRank(ctx, actor.id, "hacking") >= 4 };
+}
+
+export function releaseTerminal(
+  ctx: Context,
+  actor: Actor,
+  lock: Lock,
+  hack = false,
+) {
+  if (hack && !rememberTerminal(ctx, actor.id, actor.shipId, lock))
+    throw new SenderError("Terminal code unavailable");
+  seenAtLock(ctx, actor.id);
+  bangOf(ctx, actor.id, rules.noise * (1 - training(ctx, actor.id)));
+  issuePass(ctx, actor.id, lock.target, hack ? "code" : "bypass");
+  payExperience(ctx, actor.id, {
+    name: hack ? "Hacked terminal" : "Bypassed terminal",
+    skill: "hacking",
+    amount: rules.terminalXp,
+    key: (hack ? "hack:" : "bypass:") + lock.target,
+    everyMs: hack ? undefined : EXPERIENCE.fitPartRepeatMs,
+  });
 }
 
 export function cardKit(ctx: Context, items: ReturnType<typeof lockItems>) {

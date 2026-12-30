@@ -10,10 +10,9 @@ import { pageLook } from "./page-themes";
 
 export interface KeypadState {
   digits: string;
-  saved: boolean;
 }
 /** An inline device page. Keep the monitor's skin inside its glass, including
- * the number buttons. An already learned code never reaches this canvas. */
+ * the number buttons. A learned code is only a hint. Always begin with an empty input. */
 export function drawKeypad(
   ui: CanvasUI,
   r: Rect,
@@ -23,13 +22,13 @@ export function drawKeypad(
     theme: ScreenTheme;
     status: string;
     grade: number;
-    known: boolean;
+    hint?: string;
     pending?: boolean;
-    submit: (digits?: string) => void;
+    submit: (digits: string) => void;
   },
 ) {
   const look = pageLook(options.theme);
-  if (!options.known) state.saved = false;
+
   withSkin(look.skin, () => {
     const c = ui.ctx;
     c.save();
@@ -95,7 +94,7 @@ export function drawKeypad(
       palette.muted,
     );
     words(options.status.toUpperCase(), top + kh * 0.33, 17, tone);
-    const count = state.saved ? 6 : state.digits.length;
+    const count = state.digits.length;
     words(
       Array.from({ length: 6 }, (_, i) =>
         i < count ? (look.text ? "*" : "●") : "_",
@@ -104,26 +103,11 @@ export function drawKeypad(
       17,
     );
     const change = () => ui.invalidate();
-    const ready = options.known && count === 6 && !options.pending;
-    if (options.known) {
-      drawButton(
-        ui,
-        id + "-saved",
-        "Saved code",
-        { x: left, y: top + kh - 44, w: lw, h: 44 },
-        () => {
-          state.digits = "";
-          state.saved = !state.saved;
-          change();
-        },
-        {
-          selected: state.saved,
-          disabled: options.pending,
-          fontSize: 14,
-          variant: "secondary",
-        },
-      );
-    } else words("No saved code", top + kh - 32, 14, palette.muted);
+    const ready = count === 6 && !options.pending;
+    if (options.hint) {
+      words("Saved code", top + kh - 44, 14, palette.muted);
+      words(options.hint, top + kh - 25, 19, tone);
+    }
     const keys = [
       "1",
       "2",
@@ -156,22 +140,17 @@ export function drawKeypad(
         () => {
           if (submit) {
             if (!ready) return;
-            options.submit(state.saved ? undefined : state.digits);
+            options.submit(state.digits);
             state.digits = "";
-            state.saved = false;
           } else if (reset) {
             state.digits = "";
-            state.saved = false;
           } else {
-            state.digits = (state.saved ? "" : state.digits) + key;
-            state.saved = false;
+            state.digits += key;
           }
           change();
         },
         {
-          disabled:
-            options.pending ||
-            (submit ? !ready : !reset && !state.saved && count >= 6),
+          disabled: options.pending || (submit ? !ready : !reset && count >= 6),
           variant: submit ? "primary" : "secondary",
           fontSize: key.length > 1 ? 14 : 17,
           description: submit ? "Submit code" : reset ? "Clear input" : key,
