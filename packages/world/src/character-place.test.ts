@@ -15,6 +15,7 @@ import {
 const TABLES = [
   "characterPlace",
   "characterSight",
+  "deckAutoDoors",
   "shipPlace",
   "shipCell",
   "systemPlace",
@@ -63,6 +64,8 @@ describe("a scenario with an owner, a guest and a stranger", () => {
         ctx.db.characterPlace.id.delete(place.id);
       for (const sight of [...ctx.db.characterSight.iter()])
         ctx.db.characterSight.id.delete(sight.id);
+      for (const doors of [...ctx.db.deckAutoDoors.iter()])
+        ctx.db.deckAutoDoors.id.delete(doors.id);
       for (const reach of [...ctx.db.characterCargoReach.iter()])
         ctx.db.characterCargoReach.id.delete(reach.id);
     });

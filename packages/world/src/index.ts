@@ -16,7 +16,7 @@ import { MAX_SPACE_COORDINATE_METERS } from "@sidereal/sim/spatial-cells";
 import { activeCharacterFor, activeCharacterIdFor } from "./active-character";
 import { SHIP_RIGHT } from "@sidereal/sim/passenger-admission";
 import { characterPlace } from "./character-place-tables";
-import { characterSight } from "./character-sight-tables";
+import { characterSight, deckAutoDoors } from "./character-sight-tables";
 import { characterCargoReach } from "./character-cargo-reach-tables";
 import {
   shipCell,
@@ -135,7 +135,14 @@ import {
   shipRunning,
   shipRunningOrder,
 } from "./ship-running-tables";
-import { checkSight, syncSight } from "./character-sight";
+import {
+  checkSight,
+  createShipSightBatch,
+  flushShipSights,
+  queueShipSight,
+  syncSight,
+  type ShipSightBatch,
+} from "./character-sight";
 import { checkAccess, watchedContext } from "./access-marks";
 import {
   fillPlaces,
@@ -1429,6 +1436,7 @@ const db = schema(
     character,
     characterPlace,
     characterSight,
+    deckAutoDoors,
     characterCargoReach,
     shipPlace,
     shipCell,
@@ -2823,9 +2831,13 @@ function walkFor(
   stationSweeps?: Map<string, Map<string, readonly [number, number]>>,
   passages?: stationPlan.WalkPassages,
   sightDoors?: stationWays.SightDoors,
+  shipSights?: ShipSightBatch,
 ) {
   const before = ctx.db.character.id.find(characterId);
   const beforeVisit = ctx.db.stationVisit.characterId.find(characterId);
+  const beforeLoc = shipSights
+    ? ctx.db.constructionLocation.characterId.find(characterId)
+    : undefined;
   const paid = crewStanceRules.walkInStance(
     ctx.db,
     characterId,
@@ -2856,7 +2868,15 @@ function walkFor(
     after &&
     (after.localX !== before?.localX || after.localY !== before.localY)
   ) {
-    syncSight(ctx.db, after);
+    if (shipSights)
+      queueShipSight(
+        ctx.db,
+        shipSights,
+        after.id,
+        beforeLoc?.instanceId,
+        beforeLoc?.deckId,
+      );
+    else syncSight(ctx.db, after);
     // Movement can take several collision sweeps. Only the final point
     // can reach a view, in the transaction that also settles the doors.
     if (batch) stationWays.syncStationSight(ctx.db, after, sightDoors, true);
@@ -3586,6 +3606,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     const passages: stationPlan.WalkPassages = new Map();
     // Doors settle only after the walk sweeps. Never reuse this map for the next step.
     const sightDoors: stationWays.SightDoors = new Map();
+    const shipSights = createShipSightBatch();
     const stationSweeps = new Map<
       string,
       Map<string, readonly [number, number]>
@@ -3617,7 +3638,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       DISCONNECTED_WALK_CLEARED.delete(actor.id);
       // Every write already updated character_place; once a second covers operator SQL edits.
       if (secondChanged) syncPlace(ctx.db, actor);
-      checkSight(ctx.db, actor);
+      checkSight(ctx.db, actor, shipSights);
       connected.push(actor);
       const command = ctx.db.input.characterId.find(actor.id);
       const admitted = auth.canConsume(ctx, actor.owner);
@@ -3676,8 +3697,10 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         stationSweeps,
         passages,
         sightDoors,
+        shipSights,
       );
     }
+    flushShipSights(ctx.db, shipSights);
     for (const [stationId, sweptFrom] of stationSweeps)
       stationWays.stepStationWaysFor(ctx, stationId, undefined, sweptFrom);
     crewSpots.stepCrewSpots(ctx);

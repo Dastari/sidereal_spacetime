@@ -154,6 +154,7 @@ export const WIPED_SHIP_TABLES = [
   "pilotLayoutReceipt",
   // Doors, airlocks, pressure, stairs, traversal
   "constructionDoor",
+  "deckAutoDoors",
   "constructionAirlock",
   "constructionNativePressure",
   "constructionAtmosphere",
