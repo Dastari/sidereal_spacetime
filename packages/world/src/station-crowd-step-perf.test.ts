@@ -409,15 +409,19 @@ describe("station crowd world-step hot-path parity (#1763, #1858)", () => {
         expireSessions(stepCtx);
         expect(iters).toBe(1);
         // Next step before expiry and within 1 s safety window skips iter()
-        stepCtx.timestamp = {
-          microsSinceUnixEpoch: session.expiresMicros - 100_000n,
-        } as typeof ctx.timestamp;
+        Object.assign(stepCtx, {
+          timestamp: {
+            microsSinceUnixEpoch: session.expiresMicros - 100_000n,
+          },
+        });
         expireSessions(stepCtx);
         expect(iters).toBe(1);
         // Exact deadline triggers scan and expires the session
-        stepCtx.timestamp = {
-          microsSinceUnixEpoch: session.expiresMicros,
-        } as typeof ctx.timestamp;
+        Object.assign(stepCtx, {
+          timestamp: {
+            microsSinceUnixEpoch: session.expiresMicros,
+          },
+        });
         expireSessions(stepCtx);
         expect(iters).toBe(2);
         expect(
