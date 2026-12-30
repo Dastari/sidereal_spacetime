@@ -14,6 +14,7 @@ import {
 import type world from "./index";
 import {
   cargoContainerSpec,
+  cargoFootprintForRotation,
   findStackedCargoAbove,
   projectCargoFootprintToShipLocal,
   validateCargoGridPlacement,
@@ -50,6 +51,7 @@ import {
 import {
   CRATE_IN_BEAM,
   crateInStationBeam,
+  crateSealed,
   placeKeptForBeam,
 } from "./cargo-in-beam";
 import { clearAim, isStunned } from "./combat";
@@ -75,7 +77,7 @@ import {
   readCargo,
   synchronizeLegacyInventory,
 } from "./scoped-inventory-authority";
-import { crateCorners } from "./ship-stores-fit";
+import { crateCorners, usableNow } from "./ship-stores-fit";
 import { PREFAB_DECK_ID } from "@sidereal/sim/prefab-construction";
 import { shipPrefabBinding } from "./ship-logic";
 import { placeCrate } from "./station-cargo";
@@ -766,7 +768,7 @@ export function afterInspection(
 }
 
 /** Stands a crate on this place of the plan, on this ship or another. Throws when it does not fit. */
-function standCrate(
+function cratePlace(
   ctx: Context,
   id: string,
   to: Pick<Place, "shipId" | "deckId" | "x" | "y"> & { quarterTurns: number },
@@ -814,74 +816,157 @@ function standCrate(
     heightM: check.spec.heightM,
     existingOnDeck: existing.filter((c) => c.deckId === deckId),
   });
+  return {
+    shipId,
+    deckId,
+    quarterTurns,
+    x: check.footprint.x,
+    y: check.footprint.y,
+    baseZM: check.baseZM,
+    centre: centreM,
+    access: accessPointM,
+    open: true,
+  };
+}
+
+function standCrate(...args: Parameters<typeof cratePlace>) {
+  const [ctx, id] = args;
+  const place = cratePlace(...args);
+  commitLanding(ctx, id, place);
+}
+
+function commitLanding(
+  ctx: Context,
+  id: string,
+  place: ReturnType<typeof cratePlace>,
+) {
+  const crate = ctx.db.shipCargoContainer.id.find(id)!;
   placeCrate(
     ctx,
     { ...crate, revision: effectiveCargoRevision(ctx, id, crate.revision) },
-    {
-      shipId,
-      deckId,
-      quarterTurns,
-      x: check.footprint.x,
-      y: check.footprint.y,
-      baseZM: check.baseZM,
-      centre: centreM,
-      access: accessPointM,
-      open: true,
-    },
+    place,
   );
-  markShipFlightDirty(ctx, shipId);
+  markShipFlightDirty(ctx, place.shipId);
 }
 
-/** Catch the whole object, never decant it as wreckage. A loose stack rests at
- * the hold's accessible side, just like goods put down there by a person. */
-export function landFreight(
-  ctx: Context,
-  shipId: string,
-  id: string,
-  holdId?: string,
-) {
-  const crate = ctx.db.shipCargoContainer.id.find(id);
-  if (!crate) {
-    const scope =
-      holdId && ctx.db.inventoryContainerScope.containerId.find(holdId);
-    if (!scope || !ctx.db.storageBinding.containerId.find(id)) return false;
-    lay(ctx, id, {
-      shipId,
-      deckId: scope.deckId,
-      x: scope.accessX,
-      y: scope.accessY,
-      elevationM: scope.accessZ,
-    });
-    return true;
-  }
-  const binding = shipPrefabBinding(ctx.db, shipId),
-    spec = cargoContainerSpec(crate.sizeClass);
-  const deck = [...ctx.db.constructionDeck.by_instance.filter(shipId)].find(
-    (d) => d.sourceDeckId === PREFAB_DECK_ID,
-  );
-  if (!binding || !spec || !deck) return false;
-  for (const {
-    stack,
-    corner: [x, y],
-  } of crateCorners(
+/** The hoist and the commit use the same search. Never mutate the crate to
+ * preview a candidate. Try all level supports before any bare floor. */
+export function freightPlace(ctx: Context, shipId: string, id: string) {
+  const crate = ctx.db.shipCargoContainer.id.find(id),
+    binding = shipPrefabBinding(ctx.db, shipId),
+    instance = ctx.db.constructionInstance.id.find(shipId),
+    spec = crate && cargoContainerSpec(crate.sizeClass),
+    deck = [...ctx.db.constructionDeck.by_instance.filter(shipId)].find(
+      (d) => d.sourceDeckId === PREFAB_DECK_ID,
+    );
+  const root = ctx.db.inventoryContainer.id.find(id);
+  const scope = ctx.db.inventoryContainerScope.containerId.find(id);
+  if (
+    !crate ||
+    crate.shipId ||
+    !binding ||
+    !instance ||
+    !spec ||
+    !deck ||
+    crateInStationBeam(ctx.db, id) ||
+    !root ||
+    root.shipId ||
+    root.parentItemId ||
+    root.carried ||
+    !scope ||
+    scope.rootContainerId !== id ||
+    scope.rootKind !== "instance" ||
+    scope.instanceId ||
+    scope.lifecycle !== "stored" ||
+    scope.placedObjectId !== "cargo:" + id ||
+    !cargoFootprintForRotation(spec, crate.quarterTurns) ||
+    !containerContentsMassKg(ctx, id).ok ||
+    crateBindings(ctx, id).length
+  )
+    return;
+  const existing = standingCrates(ctx, shipId);
+  if (existing.length >= MAX_CONTAINERS_PER_SHIP) return;
+  const bounds = deckCargoGridBounds(ctx, shipId, deck.id),
+    clear = deckClearHeightM(ctx, deck.id),
+    floor: (readonly [number, number])[] = [],
+    quarterTurns = crate.quarterTurns;
+  let open: ReturnType<typeof waysAround> | undefined;
+  let usable: Set<string> | undefined;
+  const checkPlace = ([x, y]: readonly [number, number]) => {
+    try {
+      const place = cratePlace(ctx, id, {
+        shipId,
+        deckId: deck.id,
+        x,
+        y,
+        quarterTurns,
+      });
+      // A supported stack adds no floor obstruction. A new footprint must
+      // preserve paths as well as the last approach to every usable store.
+      if (!place.baseZM) {
+        const { polygonM } = projectCargoFootprintToShipLocal({
+          ...place,
+          ...cargoFootprintForRotation(spec, quarterTurns)!,
+          prefabOriginM: prefabOrigin(binding.doc),
+        });
+        open ??= waysAround(ctx, instance, deck.id, id);
+        if (!open(polygonM)) return;
+      }
+      usable ??= usableNow(ctx, instance, deck.id);
+      const after = usableNow(ctx, instance, deck.id, { ...crate, ...place });
+      for (const key of usable) if (!after.has(key)) return;
+      if (after.has("cargo:" + id)) return place;
+    } catch (error) {
+      if (!(error instanceof SenderError)) throw error;
+    }
+  };
+  for (const { corner } of crateCorners(
     ctx,
     shipId,
     deck.id,
     binding.doc,
     [{ sizeClass: spec.sizeClass, label: crate.label }],
     true,
-  ))
+    binding.eva.entries.filter((e) => !e.airlock).map((e) => e.room),
+    [quarterTurns],
+  )) {
+    const check = validateCargoGridPlacement({
+      deckId: deck.id,
+      sizeClass: spec.sizeClass,
+      quarterTurns,
+      x: corner[0],
+      y: corner[1],
+      bounds,
+      existing,
+      deckClearHeightM: clear,
+    });
+    if (!check.ok) continue;
+    if (!check.supportingIds.length) {
+      floor.push(corner);
+      continue;
+    }
     if (
-      tryCrate(ctx, id, {
-        shipId,
-        deckId: deck.id,
-        x,
-        y,
-        quarterTurns: stack.quarterTurns,
-      })
+      check.supportingIds.some(
+        (support) =>
+          crateInStationBeam(ctx.db, support) || crateSealed(ctx.db, support),
+      )
     )
-      return true;
-  return false;
+      continue;
+    const place = checkPlace(corner);
+    if (place) return place;
+  }
+  for (const corner of floor) {
+    const place = checkPlace(corner);
+    if (place) return place;
+  }
+}
+
+/** Only real physical containers land intact. Wrappers use ordinary inventory moves. */
+export function landFreight(ctx: Context, shipId: string, id: string) {
+  const place = freightPlace(ctx, shipId, id);
+  if (!place) return false;
+  commitLanding(ctx, id, place);
+  return true;
 }
 
 /** To the nearest free floor around this place where it closes no way. False: there is none. When
@@ -1120,7 +1205,7 @@ function moveLoad(ctx: Context, row: Row, at: Place) {
       x: 0,
       y: 0,
       baseZM: 0,
-      quarterTurns: 0,
+      quarterTurns: crate.quarterTurns,
       centre: [at.x, at.y],
       access: [at.x, at.y, at.elevationM],
       open: aboard,
