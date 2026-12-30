@@ -37,6 +37,7 @@ import {
 } from "@sidereal/sim/prefab-deck-objects";
 import { ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
+import { shipPageScreens } from "@sidereal/sim/page-screens";
 import {
   inChamber,
   LOGIC_PANEL_HEIGHT_M,
@@ -63,6 +64,7 @@ import {
   PREFAB_OBJECT_PREFIX,
   prefabObjectName,
 } from "./prefab-objects";
+import { screenPanelFor } from "./page-screens";
 import type { LineStore } from "./station-factory";
 import { REFILL_SUIT_PROPELLANT } from "./suit-propellant";
 
@@ -627,8 +629,43 @@ export function shipTips(input: ShipTipsInput): {
         box = boxOf(id) ?? base?.box;
       if (!details || !box) return base;
       const known = new Set(base?.offers.map((offer) => offer.id)),
+        sideDesk =
+          ship &&
+          (input.owner || input.cameras) &&
+          id.startsWith(PREFAB_OBJECT_PREFIX + "fixture:")
+            ? (() => {
+                const fixtureId = id.slice(
+                    (PREFAB_OBJECT_PREFIX + "fixture:").length,
+                  ),
+                  glasses = shipPageScreens(ship.doc).filter(
+                    (p) =>
+                      p.id === `page:${fixtureId}/side` ||
+                      p.id === `${fixtureId}/watch`,
+                  ),
+                  main = input.owner
+                    ? (glasses.find((p) => p.page === "power") ?? glasses[0])
+                    : glasses.find((p) => p.page === "cameras");
+                return main
+                  ? [
+                      {
+                        id: "use-screen",
+                        verb: "screen" as const,
+                        label: "Use the screen",
+                        distanceM: boxGapM(box, at.x, at.y),
+                        reachM: main.reachM,
+                        blocked: !!input.sits,
+                        run: {
+                          kind: "panel" as const,
+                          panel: screenPanelFor(main),
+                        },
+                      },
+                    ]
+                  : [];
+              })()
+            : [],
         offers = [
           ...(base?.offers ?? []),
+          ...sideDesk,
           // The console in front of the chair is the helm too: E on it takes or
           // leaves the helm before it switches the console off.
           ...((!base && id === HELM_OBJECT && found.get(atHelm)?.offers) || []),

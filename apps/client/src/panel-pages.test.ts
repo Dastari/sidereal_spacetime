@@ -1,8 +1,18 @@
 import type { WirableCamera } from "@sidereal/canvas-ui/screens";
+import { SHIP_PLANS } from "@sidereal/content/prefabs";
 import { expect, test } from "vitest";
-import { stationPageScreens } from "@sidereal/sim/page-screens";
+import {
+  shipPageScreens,
+  stationPageScreens,
+} from "@sidereal/sim/page-screens";
 import { stationStructure } from "@sidereal/sim/station-structure";
+import {
+  consoleSiblings,
+  nearestLookedGlass,
+  nextConsoleGlass,
+} from "./page-screens";
 import { createPanelPages } from "./panel-pages";
+import { shipPanelCameras, shipWirableCameras } from "./ship-screens";
 
 test("a wall screen of a ship: its owner wires a camera to it, the crew only choose", () => {
   const all = [
@@ -80,4 +90,75 @@ test("the map on every panel leads to public places, from rooms for staff as wel
     for (const { id } of map.sheet().tiles!)
       expect(station.rooms.get(id)?.access, `${room} ${id}`).toBe("public");
   }
+});
+
+test("bridge desk camera glasses open the cameras page with rights enforcement and no dead wire control", () => {
+  const albatross = SHIP_PLANS.find((p) => p.name === "Albatross")!;
+  const row = { shipId: "ship-1", out: "", insideScreens: [], panels: [] };
+  const states = { inside: "live" as const, outside: "live" as const };
+  // Guest (no server row): no access and no camera names disclosed.
+  expect(
+    shipPanelCameras(albatross, undefined, states, "post-s/watch"),
+  ).toBeUndefined();
+  expect(shipWirableCameras(albatross, undefined, "post-s/watch")).toEqual([]);
+  // Owner / crew: desk camera glasses list available ship cameras, default to slot 0, and cannot be wired.
+  const watch = shipPanelCameras(albatross, row, states, "post-s/watch");
+  expect(watch).toBeDefined();
+  expect(watch!.cameras.length).toBeGreaterThan(1);
+  expect(watch!.chosen).toBeTruthy();
+  expect(watch!.state).toBe("live");
+  expect(shipWirableCameras(albatross, row, "post-s/watch")).toEqual([]);
+  // Power glass is not a camera screen.
+  expect(
+    shipPanelCameras(albatross, row, states, "post-s/side"),
+  ).toBeUndefined();
+});
+
+test("multi-glass console helpers group sibling glasses on ships and stations and find the nearest looked-at glass", () => {
+  const albatross = SHIP_PLANS.find((p) => p.name === "Albatross")!;
+  const shipPlaces = shipPageScreens(albatross);
+  expect(consoleSiblings(shipPlaces, "post-s/watch").map((p) => p.id)).toEqual([
+    "post-s/watch",
+    "page:post-s/side",
+  ]);
+  expect(nextConsoleGlass(shipPlaces, "post-s/watch", 1)?.id).toBe(
+    "page:post-s/side",
+  );
+  expect(nextConsoleGlass(shipPlaces, "page:post-s/side", 1)?.id).toBe(
+    "post-s/watch",
+  );
+  expect(
+    consoleSiblings(shipPlaces, "post-front/main").map((p) => p.id),
+  ).toEqual(["post-front/port", "post-front/main", "post-front/starboard"]);
+
+  // Standing before post-s looking toward starboard (+X -> facing = +PI/2): finds nearest looked-at glass.
+  const watch = shipPlaces.find((p) => p.id === "post-s/watch")!;
+  const looked = nearestLookedGlass(
+    shipPlaces,
+    { x: watch.at[0] - 0.9, y: watch.at[1] },
+    Math.PI / 2,
+    () => true,
+  );
+  expect(looked?.id).toBe("post-s/watch");
+  // Facing aft-port (-3*PI/4) away from all bridge consoles: selects nothing.
+  expect(
+    nearestLookedGlass(
+      shipPlaces,
+      { x: watch.at[0] - 0.9, y: watch.at[1] },
+      (-3 * Math.PI) / 4,
+      () => true,
+    ),
+  ).toBeUndefined();
+
+  // Keystone multi-glass consoles (power-console + console.desk.2) group cleanly; reach-0 decorative displays do not.
+  const keystone = stationPageScreens(stationStructure("keystone", 3)!);
+  expect(
+    consoleSiblings(keystone, "console:power-console-hall").map((p) => p.id),
+  ).toEqual(["console:power-console-hall", "console:power-console-hall:map"]);
+  expect(
+    consoleSiblings(keystone, "device:traffic:0:0").map((p) => p.id),
+  ).toEqual(["device:traffic:0:0", "device:traffic:0:1"]);
+  const decorative = keystone.find((p) => p.reachM === 0);
+  expect(decorative).toBeDefined();
+  expect(consoleSiblings(keystone, decorative!.id)).toEqual([]);
 });

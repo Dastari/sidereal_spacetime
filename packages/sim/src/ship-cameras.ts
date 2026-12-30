@@ -246,28 +246,21 @@ const desksOf = ({ design, facing }: PrefabFixture) =>
 const DESK_Z_M = 1.012,
   DESK_HIGH_M = 0.362,
   DESK_LEAN_DEG = 12;
-/** Height over width of a camera picture. */
-const SHAPE = 9 / 16;
 
-/** The large picture in the middle with the next camera beside it. */
-function deskSlots(id: string, wide: number, cameras: readonly ShipCamera[]) {
-  const slot = (n: number, x: number, w: number, main = false): ScreenSlot => {
-    const high = (w * SHAPE) / DESK_HIGH_M;
-    return {
-      ...{ x: x / wide, y: main ? 0 : 0.06, w: w / wide, h: Math.min(1, high) },
-      camera: cameras[n % cameras.length]!.id,
-      ...(main && { main }),
-    };
-  };
+/** Each desk glass shows one full-pane camera behind its cameras page. Only `watch`
+ * and `main` are primary feeds so side glasses stay low-cost until opened. */
+function deskSlots(id: string, _wide: number, cameras: readonly ShipCamera[]) {
+  const slot = (n: number, main = false): ScreenSlot => ({
+    ...{ x: 0, y: 0, w: 1, h: 1 },
+    camera: cameras[n % cameras.length]!.id,
+    ...(main && { main }),
+  });
   // In view all the time, so a room with light in it: outside is mostly black in flight.
   if (id === "watch") {
     const inside = cameras.findIndex(({ part }) => part === "inside");
-    return [slot(Math.max(0, inside), 0, wide, true)];
+    return [slot(Math.max(0, inside), true)];
   }
-  const whole = DESK_HIGH_M / SHAPE;
-  return id === "main"
-    ? [slot(0, (wide - whole) / 2, whole, true)]
-    : [slot(id === "port" ? 1 : 2, 0, wide)];
+  return id === "main" ? [slot(0, true)] : [slot(id === "port" ? 1 : 2)];
 }
 /** So many cameras at most on one wall screen. */
 export const MAX_WIRED_CAMERAS = 8;

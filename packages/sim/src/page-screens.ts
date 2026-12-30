@@ -403,11 +403,14 @@ export const isShipPageScreen = (id: string) => id.endsWith("/side");
 export const shipPageScreens = (doc: ShipPrefabDocumentV1) => [
   ...shipDeskGlasses(doc),
   ...shipScreens(doc).flatMap((s): PageScreenPlace[] => {
-    const wall = !!s.page;
-    if (!wall && !isShipPageScreen(s.id)) return [];
+    const wall = !!s.page,
+      power = !wall && isShipPageScreen(s.id);
     return [
       {
-        ...{ id: wall ? s.id : `page:${s.id}`, page: s.page ?? "power" },
+        ...{
+          id: power ? `page:${s.id}` : s.id,
+          page: s.page ?? (power ? "power" : "cameras"),
+        },
         ...{ about: "", deck: s.deck, room: s.room, at: s.at },
         ...{ facingDeg: s.facingDeg, leanDeg: s.leanDeg },
         ...{ widthM: s.widthM, heightM: s.heightM, theme: s.theme },

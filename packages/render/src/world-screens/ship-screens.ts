@@ -103,7 +103,9 @@ export function createShipScreens(
       {
         owner,
         screens: pageDrawing
-          ? list.filter(({ id }) => !isShipPageScreen(id))
+          ? list
+              .filter(({ id }) => !isShipPageScreen(id))
+              .map((screen) => ({ ...screen, page: "cameras" as const }))
           : list,
         floorM: () => FLOOR_M,
         pose(id) {
@@ -172,6 +174,7 @@ export function createShipScreens(
       });
       const pictures = screens?.frame({
         deck: 0,
+        inUse: f.pages?.used,
         feeds: screens.list.flatMap((screen) =>
           screen.slots.flatMap(({ camera }, slot) => {
             const cameraId = state.picks?.get(`${screen.id}:${slot}`) ?? camera,
