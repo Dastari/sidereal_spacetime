@@ -17,6 +17,7 @@ import * as combat from "./combat";
 import * as combatDamage from "./combat-damage";
 import * as eva from "./eva";
 import { fitLockersOf } from "./gun-lockers";
+import { migrateFixedCratesOfOwner } from "./migrate-fixed-crates";
 import * as inputControl from "./input-control";
 import * as interactions from "./interactions";
 import * as inventory from "./inventory";
@@ -202,6 +203,7 @@ export function hydrateAndConnectCharacter(
   moveWornNeckwear(ctx, target.id);
   giveStarterClothing(ctx, target.id);
   fitLockersOf(ctx, target.owner);
+  migrateFixedCratesOfOwner(ctx, target.owner);
   settlePassengerAshore(ctx, target.id);
   if (
     !target.connected &&

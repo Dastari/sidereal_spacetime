@@ -15,7 +15,7 @@ const NAMES: ReadonlyMap<string, string> = new Map([
     "fuel-tank.canister": "Fuel tank",
     "quantum-tank.canister": "Quantum fuel tank",
     "cargo.fluid.medium": "Fluid canister",
-    "cargo.standard.medium": "Storage crate",
+    "cargo.standard.medium": "Small crate",
     "pale-studless.kitchen.standard": "Kitchen cupboard",
     "shipyard.equipment.bridge-bank": "Bridge screens",
     "shipyard.equipment.command-console": "Command console",

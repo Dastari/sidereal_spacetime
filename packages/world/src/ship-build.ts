@@ -129,6 +129,8 @@ import { ownersPart } from "./ship-kept-material";
 import { issueEmptySocketStorage } from "./ship-cargo-operator";
 import { isBuiltFromHull, newShipAtCounter } from "./ship-build-new";
 import { shipBuildId } from "./ship-feature-qualification";
+import { furnishingState } from "./ship-furnishings-tables";
+import { isMigratedCrateTombstonesOnly } from "./migrate-fixed-crates";
 import { shipPrefabBinding } from "./ship-logic";
 import { settleShipMotion, shipMotionOf } from "./ship-motion";
 import { wakeShip } from "./ship-rest";
@@ -256,6 +258,8 @@ export function shipInBerth(
       [...db.shipVoxelDamage.by_ship.filter(shipId)].length)
   )
     fail(`Repair ${ship.name} first`);
+  const design = namedShip(readShipPrefab(document.prefab.document), ship.name);
+  const catalog = shipBuildCatalogFor(document.prefab.catalog);
   // Structure and wiring that no design of a player can have, so nothing here could keep it.
   for (const [table, column] of [
     ...UPGRADE_REFUSED_SHIP_TABLES.filter(
@@ -281,13 +285,21 @@ export function shipInBerth(
         column === "deck" ? decks[0]!.id : shipId,
       ).length
     ) {
+      if (
+        table === "shipFurnishingState" &&
+        isMigratedCrateTombstonesOnly(
+          design,
+          catalog,
+          furnishingState(db, shipId).overrides,
+        )
+      )
+        continue;
       if (table === "constructionPassengerVisit" && isOwnStation(db, shipId))
         fail(
           "A guest is aboard. Wait until they leave, or take their pass back",
         );
       fail("This ship cannot be changed here");
     }
-  const design = namedShip(readShipPrefab(document.prefab.document), ship.name);
   if (design.id === "ind.s.station-core" && isOwnStation(db, shipId))
     design.sizeClass = hullPlanStatusFor(ctx, actor.id).highestPlan;
   return {
@@ -297,7 +309,7 @@ export function shipInBerth(
     design,
     catalogPin: document.prefab.catalog,
     /** With the parts that only the ship builder knows: `rebuild` decides whether the ship needs it. */
-    catalog: shipBuildCatalogFor(document.prefab.catalog),
+    catalog,
   };
 }
 export type Berthed = ReturnType<typeof shipInBerth>;

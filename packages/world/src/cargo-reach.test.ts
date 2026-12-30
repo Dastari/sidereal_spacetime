@@ -76,6 +76,11 @@ describe("storage within reach on a ship with many crates", () => {
       { session } = world.upgradeBastionToRepairBay(first, shipId),
       owner = { session, id: characterId },
       plan = db.constructionInstance.id.find(shipId)!;
+    for (const row of [...db.shipCargoContainer.by_ship.filter(shipId)]) {
+      db.shipCargoContainer.id.delete(row.id);
+      db.inventoryContainerScope.containerId.delete(row.id);
+      db.inventoryContainer.id.delete(row.id);
+    }
     world.harness.withReducerTx(world.operatorAuth, (ctx) =>
       worldModule.operatorFitShipStores(ctx, {
         operationId: "reach-stores-fit",

@@ -189,7 +189,7 @@ export const HULL_PLAN_SHIPS: Readonly<
   },
   M: {
     ...{ beds: [4, 6], cargoM2: [4, 112], guns: [1, 3] },
-    ...{ cruiseMs: 150, line: "smelter" },
+    ...{ cruiseMs: 150, line: "line" },
   },
   L: {
     ...{ beds: [6, 14], cargoM2: [30, 360], guns: [2, 6] },

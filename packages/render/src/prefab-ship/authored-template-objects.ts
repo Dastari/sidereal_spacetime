@@ -95,6 +95,7 @@ export function authoredTemplateObjects(
     rooms.set(o.room, n + 1);
     const crate = o.designId === "cargo.standard.medium",
       pose = crate ? furnishings[sourceId] : undefined;
+    if (pose?.deleted) return [];
     const id = authoredTemplateObjectPiece(o);
     if (!id) return [];
     const piece = pieces.get(id);

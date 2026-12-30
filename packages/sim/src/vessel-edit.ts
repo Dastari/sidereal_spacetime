@@ -1301,6 +1301,12 @@ function mayChange(w: Working, kind: VesselPieceKind, id: string) {
     throw new Refused("profile", "This piece cannot be changed here", id);
 }
 function mayPlace(w: Working, what: string, id: string) {
+  if (what === "cargo.standard.medium")
+    throw new Refused(
+      "profile",
+      "Crates are placed as cargo, not furniture",
+      id,
+    );
   if (w.profile.allowed && !w.profile.allowed.includes(what))
     throw new Refused(
       "profile",

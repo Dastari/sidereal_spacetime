@@ -28,7 +28,6 @@ import {
 const locker = "shipyard.equipment.wall-locker";
 const table = "pale-studless.table.standard";
 const sofa = "shipyard.equipment.lounge-sofa";
-const crate = "cargo.standard.medium";
 const bed = "shipyard.equipment.medical-bed";
 
 const plate = (
@@ -52,7 +51,7 @@ const OUTLINE: Pt[] = [
 ];
 export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "rj.m.marauder-plan",
-  revision: 4,
+  revision: 5,
   name: "Marauder",
   description:
     "Raider built around one table: arms, lock and the shares, all in the same hall.",
@@ -179,10 +178,6 @@ export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("tools", locker, [12.25, -3.7], "starboard"),
     fixture("parts", locker, [13, -3.7], "starboard"),
     fixture("sofa", sofa, [13.8, 3.4], "fore"),
-    fixture("crate-a", crate, [7.2, 7.8], "starboard"),
-    fixture("crate-b", crate, [8.2, 7.8], "starboard"),
-    fixture("crate-c", crate, [7.2, 5.3], "fore"),
-    fixture("crate-d", crate, [7.2, 6.3], "fore"),
     fixture("locker-a", locker, [5.2, 1.3], "fore"),
     fixture("locker-b", locker, [5.2, 2.1], "fore"),
     fixture("chest", locker, [20.3, 1.2], "aft"),

@@ -17,6 +17,7 @@ import {
   settleAmmoStore,
 } from "./ship-ammo-stores";
 import { insertShipStock } from "./ship-cargo-operator";
+import { issueStarterSmallCrates } from "./first-cargo";
 import { issueCargoCrate } from "./ship-stores-fit";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -27,7 +28,10 @@ export function armCrewShip(ctx: Context, shipId: string, spare: boolean) {
   const { db } = ctx;
   fitAmmoStores(ctx, shipId);
   const loads = spare ? roundsIn(ctx, shipId) : [];
-  if (!loads.length) return;
+  if (!loads.length) {
+    issueStarterSmallCrates(ctx, shipId);
+    return;
+  }
   const crate = db.inventoryContainer.id.find(issueCargoCrate(ctx, shipId))!,
     stacks: Parameters<typeof insertShipStock>[4] = [],
     taken: { x: number; y: number; w: number; h: number }[] = [];
@@ -50,6 +54,7 @@ export function armCrewShip(ctx: Context, shipId: string, spare: boolean) {
     db.inventoryContainerScope.containerId.find(crate.id)!,
     stacks,
   );
+  issueStarterSmallCrates(ctx, shipId);
 }
 
 /** All rounds that are still in its weapons and on its cargo grid, out of the ship. */

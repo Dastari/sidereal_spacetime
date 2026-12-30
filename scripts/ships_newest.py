@@ -193,12 +193,24 @@ def verify(args, saved):
         check(amounts(old_items) == amounts(items), 'item totals changed')
         def ammo(i):
             return i['definition_id'].startswith('ship-ammo-')
+        old_bindings = {r['container_id'] for r in before['instance_inventory_binding'] if r['instance_id'] == sid}
+        new_crates = {r['id'] for r in after['ship_cargo_container'] if r['ship_id'] == sid}
         for cid, box in old_boxes.items():
             if cid not in boxes and any(r['container_id'] == cid and r['placed_object_id'].endswith('/ammo')
                                         for r in before['inventory_container_scope']):
                 continue
             current = boxes.get(cid, {})
-            check(all(current.get(k) == v for k, v in box.items() if k not in ('local_x', 'local_y', 'ship_id')),
+            promoted = cid in old_bindings and cid in new_crates
+            def box_ok(k, v):
+                if k in ('local_x', 'local_y', 'ship_id'):
+                    return True
+                if promoted:
+                    if k in ('width', 'height', 'max_mass_kg'):
+                        return current.get(k, -1) >= v
+                    if k == 'name' and v in ('Storage crate', 'Cargo crate', 'Storage', '') and current.get(k) == 'Small crate':
+                        return True
+                return current.get(k) == v
+            check(bool(current) and all(box_ok(k, v) for k, v in box.items()),
                   'missing or changed container ' + cid)
         for iid, item in old_items.items():
             if not ammo(item):

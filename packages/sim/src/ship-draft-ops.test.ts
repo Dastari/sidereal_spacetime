@@ -1152,7 +1152,7 @@ describe("ship-draft-ops pure operations (#188)", () => {
         kind: "place_furnishing",
         deckIndex: 0,
         placementId: "wall-flush",
-        objectId: "cargo.standard.medium",
+        objectId: "shipyard.equipment.wall-locker",
         x: 2.5,
         y: 4,
         yaw: 0,
@@ -1160,6 +1160,21 @@ describe("ship-draft-ops pure operations (#188)", () => {
       catalog,
     );
     expect(flushAgainstWall.furnishings).toHaveLength(1);
+    expect(() =>
+      applyShipDraftOperation(
+        withPartition,
+        {
+          kind: "place_furnishing",
+          deckIndex: 0,
+          placementId: "crate-as-furniture",
+          objectId: "cargo.standard.medium",
+          x: 2.5,
+          y: 4,
+          yaw: 0,
+        },
+        catalog,
+      ),
+    ).toThrow(/cargo, not furniture/);
 
     // Reject overlapping a derived room socket on Wren, and keep legacy Wren obstacles unchanged.
     const wren = prefabById("fed.s.wren")!;

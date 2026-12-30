@@ -96,7 +96,7 @@ export const CARGO_CONTAINER_SPECS: Readonly<
 > = {
   "cargo-crate-quarter": {
     sizeClass: "cargo-crate-quarter",
-    displayName: "Quarter Cargo Crate",
+    displayName: "Quarter crate",
     mountKind: "floor",
     freightKind: "dry",
     stackable: true,
@@ -112,7 +112,7 @@ export const CARGO_CONTAINER_SPECS: Readonly<
   },
   "cargo-crate-half": {
     sizeClass: "cargo-crate-half",
-    displayName: "Half Cargo Crate",
+    displayName: "Half crate",
     mountKind: "floor",
     freightKind: "dry",
     stackable: true,
@@ -128,7 +128,7 @@ export const CARGO_CONTAINER_SPECS: Readonly<
   },
   "cargo-crate-flat": {
     sizeClass: "cargo-crate-flat",
-    displayName: "Flat Cargo Crate",
+    displayName: "Flat crate",
     mountKind: "floor",
     freightKind: "dry",
     stackable: true,
@@ -144,7 +144,7 @@ export const CARGO_CONTAINER_SPECS: Readonly<
   },
   "cargo-crate-long": {
     sizeClass: "cargo-crate-long",
-    displayName: "Long Cargo Crate",
+    displayName: "Long crate",
     mountKind: "floor",
     freightKind: "dry",
     stackable: true,
@@ -160,7 +160,7 @@ export const CARGO_CONTAINER_SPECS: Readonly<
   },
   "cargo-crate-small": {
     sizeClass: "cargo-crate-small",
-    displayName: "Small Cargo Crate",
+    displayName: "Small crate",
     mountKind: "floor",
     freightKind: "dry",
     stackable: true,
@@ -176,7 +176,7 @@ export const CARGO_CONTAINER_SPECS: Readonly<
   },
   "cargo-crate-tall": {
     sizeClass: "cargo-crate-tall",
-    displayName: "Tall Cargo Crate",
+    displayName: "Tall crate",
     mountKind: "floor",
     freightKind: "dry",
     stackable: true,
@@ -192,7 +192,7 @@ export const CARGO_CONTAINER_SPECS: Readonly<
   },
   "cargo-crate-medium": {
     sizeClass: "cargo-crate-medium",
-    displayName: "Medium Cargo Crate",
+    displayName: "Medium crate",
     mountKind: "floor",
     freightKind: "dry",
     stackable: true,
@@ -208,7 +208,7 @@ export const CARGO_CONTAINER_SPECS: Readonly<
   },
   "cargo-crate-large": {
     sizeClass: "cargo-crate-large",
-    displayName: "Large Cargo Crate",
+    displayName: "Large crate",
     mountKind: "floor",
     freightKind: "dry",
     stackable: true,

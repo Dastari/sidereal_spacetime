@@ -1368,6 +1368,8 @@ export function applyShipDraftOperation(
     }
 
     case "place_furnishing": {
+      if (op.objectId === "cargo.standard.medium")
+        throw Error("Crates are placed as cargo, not furniture");
       if (furnishings.some((f) => f.placementId === op.placementId))
         throw Error(`Furnishing ${op.placementId} already exists`);
       const nextFurnishing: ShipDraftFurnishing = {

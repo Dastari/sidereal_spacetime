@@ -393,15 +393,18 @@ export function prefabShipObjects(
         ),
       }));
   if (Object.keys(furnishings).length)
-    return prefabShipObjects(doc, catalog).map((o) => {
+    return prefabShipObjects(doc, catalog).flatMap((o) => {
       const p = furnishings[o.sourceId];
-      if (!p || o.designId !== "cargo.standard.medium") return o;
+      if (!p || o.designId !== "cargo.standard.medium") return [o];
+      if (p.deleted) return [];
       const offset = (v: readonly number[]): [number, number, number] => [
         v[0] + p.dx,
         v[1] + p.dy,
         v[2] + (p.lift ?? 0),
       ];
-      return { ...o, min: offset(o.min), max: offset(o.max), blocks: !p.lift };
+      return [
+        { ...o, min: offset(o.min), max: offset(o.max), blocks: !p.lift },
+      ];
     });
   const hit = cache.get(doc);
   if (hit) return hit;

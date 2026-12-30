@@ -625,6 +625,13 @@ describe("asteroid mining loop (#1180, #1045)", () => {
         });
       });
 
+      for (const row of [
+        ...harness.db.shipCargoContainer.by_ship.filter(shipId),
+      ]) {
+        harness.db.shipCargoContainer.id.delete(row.id);
+        harness.db.inventoryContainerScope.containerId.delete(row.id);
+        harness.db.inventoryContainer.id.delete(row.id);
+      }
       addCargoCrate(harness.db, shipId, "bob-hold", 6, 6);
       const at = harness.db.shipWorldMotion.shipId.find(shipId)!;
       let pieceId = "";
