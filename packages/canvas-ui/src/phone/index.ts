@@ -21,6 +21,7 @@ export {
   selectionCamera,
   chartReserved,
   chartHeader,
+  starsRoom,
   placeStrip,
 } from "./chart";
 export { roomsAt, roomChoices, decks } from "./places";

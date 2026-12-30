@@ -43,6 +43,12 @@ export function chartReserved(ui: CanvasUI, selected: boolean) {
     ),
   ];
 }
+/** Where the stars stand when all of them are shown. */
+export function starsRoom(ui: CanvasUI, selected: boolean) {
+  const a = room(ui),
+    foot = selected ? stripHeight(a) + 46 : 62;
+  return rect(a.x + 40, a.y + 84, a.w - 40 - 96, a.h - 84 - foot);
+}
 export function chartHeader(
   ui: CanvasUI,
   opts: {
@@ -51,6 +57,8 @@ export function chartHeader(
     close: () => void;
     home: () => void;
     onFoot: boolean;
+    /** From the system to the chart of the stars, and back. */
+    stars?: { shown: boolean; toggle: () => void };
     scan?: () => void;
     station?: () => void;
     goal?: string;
@@ -104,7 +112,9 @@ export function chartHeader(
       },
     );
   const top = a.y + 58;
-  const row = (a.h < 330 && opts.selected) || (a.h < 270 && !!opts.goal);
+  const row =
+    (a.h < (opts.stars ? 410 : 330) && opts.selected) ||
+    (a.h < 270 && !!opts.goal);
   drawIconButton(
     ui,
     "chart-in",
@@ -129,6 +139,15 @@ export function chartHeader(
     rect(right - (row ? 160 : 48), top + (row ? 0 : 112), 48),
     opts.fit,
   );
+  if (opts.stars)
+    drawIconButton(
+      ui,
+      "chart-stars",
+      opts.stars.shown ? "orbit" : "star-map",
+      opts.stars.shown ? "This star system" : "All star systems",
+      rect(right - (row ? 216 : 48), top + (row ? 0 : 168), 48),
+      opts.stars.toggle,
+    );
   if (opts.selected) return;
   if (!opts.goal) {
     drawText(ui, opts.scale, a.x + 6, b - 28, {

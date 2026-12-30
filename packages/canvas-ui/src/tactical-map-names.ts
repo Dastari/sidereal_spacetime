@@ -30,6 +30,8 @@ export type ChartName = {
   first?: "under" | "on";
   /** The edge of an area, where the name may stand as well. */
   around?: { at: Point; radius: number };
+  /** Only right beside its sign: where many signs stand, a name further off would belong to nobody. */
+  near?: boolean;
   /** Written even where nothing is free, at the place that hides least. */
   always?: boolean;
   /** 0 to 1: it goes out together with its sign. */
@@ -67,7 +69,7 @@ function places(name: ChartName, w: number, h: number): Place[] {
     ...(first === "on" ? [middle(at.y - h / 2)] : []),
     ...(first ? [under, over, ...beside] : [...beside, over, under]),
     ...corners,
-    ...aslant,
+    ...(name.near ? [] : aslant),
     ...(around
       ? [
           box(around.at.x + around.radius + 8, around.at.y - h / 2, "left"),

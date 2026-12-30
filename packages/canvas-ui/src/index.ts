@@ -781,6 +781,8 @@ export type GameUIActions = FireActions &
     ): Survey | undefined;
     /** To a station, a jump gate or the point of a task: the way there, and the autopilot when the player may fly. */
     courseTo?(to: string | { x: number; y: number }): void;
+    /** A course to another star system; nothing: no course. */
+    starCourse?(systemId: string | undefined): void;
     /** Keeps how the chart was left beyond this page. */
     chartView?: {
       read(): ChartView | undefined;
