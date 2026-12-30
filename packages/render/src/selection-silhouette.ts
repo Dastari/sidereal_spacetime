@@ -6,6 +6,7 @@ import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import type { Scene } from "@babylonjs/core/scene";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { disablePrePassOnTarget } from "./prepass-target";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
@@ -84,15 +85,17 @@ export function createSelectionSilhouette(
     width: engine.getRenderWidth(),
     height: engine.getRenderHeight(),
   });
-  const mask = new RenderTargetTexture(
-    "object-selection-mask",
-    size(),
-    scene,
-    false,
-    true,
-    undefined,
-    false,
-    Texture.NEAREST_SAMPLINGMODE,
+  const mask = disablePrePassOnTarget(
+    new RenderTargetTexture(
+      "object-selection-mask",
+      size(),
+      scene,
+      false,
+      true,
+      undefined,
+      false,
+      Texture.NEAREST_SAMPLINGMODE,
+    ),
   );
   mask.clearColor = new Color4(0, 0, 0, 1);
   mask.renderParticles = false;
