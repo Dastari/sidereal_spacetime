@@ -150,9 +150,6 @@ function fakeBrowser({
     return new Response(new TextEncoder().encode(url), { status: 200 });
   });
 
-  const scoreFile = (id: string) =>
-    musicCatalogue.find((t) => t.id === id)!.score;
-
   return {
     fetched,
     contexts,
@@ -160,11 +157,17 @@ function fakeBrowser({
     storage,
     doc,
     win,
-    scoreFile,
     allowResume() {
       allowAutoplay = true;
     },
   };
+}
+
+// The release may replace the title score while keeping the same entry flow.
+function expectTitleRequest(fetched: string[]) {
+  const themes = musicCatalogue.filter((track) => track.tag === "Main theme");
+  expect(themes).toHaveLength(1);
+  expect(fetched).toContain(`/music/${themes[0]!.score}`);
 }
 
 afterEach(() => {
@@ -187,13 +190,7 @@ it("starts first-landing intro playback after 300 ms when autoplay is permitted"
     expect(env.contexts).toHaveLength(1);
     expect(loadEntrySound).toHaveBeenCalledOnce();
 
-    await vi.waitFor(() =>
-      expect(
-        env.fetched.some((u) =>
-          u.endsWith(env.scoreFile("06-theme-finale-v02b")),
-        ),
-      ).toBe(true),
-    );
+    await vi.waitFor(() => expectTitleRequest(env.fetched));
   } finally {
     remove();
   }
@@ -220,13 +217,7 @@ it("recovers from blocked autoplay on first pointer or key gesture without eager
     expect(env.contexts[0]!.resumeCalls).toBeGreaterThanOrEqual(2);
     expect(loadEntrySound).toHaveBeenCalledOnce();
 
-    await vi.waitFor(() =>
-      expect(
-        env.fetched.some((u) =>
-          u.endsWith(env.scoreFile("06-theme-finale-v02b")),
-        ),
-      ).toBe(true),
-    );
+    await vi.waitFor(() => expectTitleRequest(env.fetched));
   } finally {
     remove();
   }
