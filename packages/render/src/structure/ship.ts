@@ -59,6 +59,7 @@ export { cabinWeight } from "./ship-buffers";
 import { ShipSkin, shipSkinOptions } from "./skin";
 
 import { STRUCTURE_CUT, structureCockpit } from "./switch";
+import { deckParts } from "./doorway";
 
 type Slot = StructureSlot;
 const FINISH: Record<Slot, SurfaceFamily> = {
@@ -357,6 +358,8 @@ export function createShipStructure(
         register(mesh);
       }
     }
+    if (inside && deck === 0 && (kind === "floor" || kind === "walls"))
+      deckParts.set(mesh, { doc, catalog, part });
     made.push({ mesh, kind, part });
   }
   function setTheme(next: ShipThemeId) {

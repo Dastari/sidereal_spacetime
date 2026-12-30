@@ -1520,6 +1520,14 @@ async function buildWorld(
       localShipId: () =>
         vesselPresented ? sharedShips!.localShipId() : undefined,
       warmShipId: sharedShips!.warmShipId,
+      entryDeck: (id) => {
+        const ahead = vesselAhead.value;
+        return entryDoor &&
+          stationVessel &&
+          ahead?.input.construction?.instanceId === id
+          ? { root: ahead.root, door: entryDoor }
+          : undefined;
+      },
       exteriorLogic: sharedShips!.exteriorLogic,
       accessResolver: publishedAccessBytes,
       covers: sharedShips!.covers,
@@ -5920,6 +5928,7 @@ async function buildWorld(
     value.root.dispose();
   }
   const aheadFrame = new TransformNode("vessel-ahead", scene);
+  let entryDoor: string | undefined;
   let doorstep: StationDoorstep | undefined,
     stationAhead: ReturnType<typeof createStationAhead> | undefined;
   /** The other side of the hatch of a docked ship. */
@@ -6480,7 +6489,10 @@ async function buildWorld(
       input: VesselInput;
       at?: StationDoorstep;
       begin?: boolean;
+      /** Current private return-ship plan at a docked berth only. */
+      entryDoor?: string;
     }) {
+      entryDoor = next?.entryDoor;
       doorstep = next?.at;
       vesselAhead.want(next?.input, next?.begin);
     },

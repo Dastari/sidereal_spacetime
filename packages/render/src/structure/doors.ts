@@ -51,6 +51,7 @@ import { cabinSources, cabinWeight } from "./ship-buffers";
 import { deckLampWalls } from "../lamp-walls";
 import { tileOf } from "./skin-map";
 import { STRUCTURE_CUT } from "./switch";
+import { doorwayMesh, type EntryDeck } from "./doorway";
 
 type View = "deck" | "flight";
 /** One box of a leaf, metres: `u` along the wall from the middle of the door. */
@@ -78,6 +79,7 @@ interface Board {
 interface Door {
   spec: PrefabDoorSpec;
   open: number;
+  doorway?: { mesh: Mesh; source?: TransformNode };
   /** By view; made when first shown. */
   boards: Partial<Record<View, { list: Board[]; half: number }>>;
 }
@@ -444,6 +446,11 @@ export function createStructureDoors(
     setView(next: View) {
       if (options.exteriorOnly || next === view) return;
       view = next;
+      if (view === "deck")
+        for (const door of doors) {
+          door.doorway?.mesh.dispose();
+          door.doorway = undefined;
+        }
       rebuild();
     },
     /** Which interior doors a visitor may see (ship-local metres); every door when absent. */
@@ -452,7 +459,7 @@ export function createStructureDoors(
       shown = next;
       rebuild();
     },
-    update(input: DoorUpdate) {
+    update(input: DoorUpdate, deck?: EntryDeck) {
       let moving: Door[] | undefined;
       const now = input.alarm ?? [],
         relight =
@@ -470,6 +477,18 @@ export function createStructureDoors(
                     : doorTarget(spec, input),
                   input.dt,
                 );
+        if (view === "flight" && spec.airlock && !hooded) {
+          const source = deck?.door === spec.id ? deck.root : undefined;
+          if (door.doorway && (!next || door.doorway.source !== source)) {
+            door.doorway.mesh.dispose();
+            door.doorway = undefined;
+          }
+          if (next && !door.doorway)
+            door.doorway = {
+              mesh: doorwayMesh(parent, doc, spec, source),
+              source,
+            };
+        }
         if (next === door.open) continue;
         door.open = next;
         (moving ??= []).push(door);
@@ -487,6 +506,7 @@ export function createStructureDoors(
     },
     dispose() {
       scene.getEngine().onContextRestoredObservable.remove(restored);
+      for (const door of doors) door.doorway?.mesh.dispose();
       fields?.dispose();
       for (const mesh of all) mesh.dispose();
       for (const material of materials) material.dispose();

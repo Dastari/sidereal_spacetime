@@ -123,10 +123,8 @@ const NEAR_LOCK_M = 90;
 /** So far away they are dropped again (m). */
 const LEFT_LOCK_M = 400;
 function insideOf(
-  db: DbConnection["db"],
-  shipId: string,
+  row: ReturnType<typeof constructionInstances>[number] | undefined,
 ): ShipInside | undefined {
-  const row = constructionInstances(db).find(({ id }) => id === shipId);
   return (
     row && {
       instanceId: row.id,
@@ -163,7 +161,9 @@ function collarAhead(
   const [next] = [...metres]
     .filter(([, far]) => far < LEFT_LOCK_M)
     .flatMap(([id, far]) => {
-      const inside = insideOf(db, id) ?? seen.get(id);
+      const inside =
+        insideOf(constructionInstances(db).find((row) => row.id === id)) ??
+        seen.get(id);
       return inside
         ? [{ inside, far, other: Number(!db.ownShips?.id.find(id)) }]
         : [];
@@ -234,8 +234,15 @@ export function boardingAhead(
   const [x, y] = point;
   if (!visit)
     return { ...files, ...stationAhead(host, station, claim.berthId, point) };
+  // Cached visits can warm a deck but never grant a look inside from the collar.
+  const row = constructionInstances(db).find(({ id }) => id === shipId);
+  const disclosed = insideOf(row);
+  const entryDoor =
+    disclosed && claim.phase === "docked" && db.ownShips?.id.find(shipId)
+      ? claim.entryId
+      : undefined;
   const ship =
-    insideOf(db, shipId) ??
+    disclosed ??
     seen.get(shipId) ??
     (left?.instanceId === shipId ? left : undefined);
   if (!ship) return { key: "files", ...files };
@@ -245,12 +252,14 @@ export function boardingAhead(
       shipId,
       String(ship.furnishingRevision),
       // A refit at the yard while they are ashore.
-      ship.documentJson.length,
+      row ? String(row.revision) : ship.documentJson.length,
+      entryDoor,
       begin,
     ]),
     ...files,
     ahead: {
       input: { construction: ship, authoredFlightEffects: true },
+      ...(entryDoor && begin && { entryDoor }),
       begin,
     },
   };

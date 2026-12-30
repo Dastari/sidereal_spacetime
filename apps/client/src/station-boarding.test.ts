@@ -28,7 +28,12 @@ function world(o: {
   floats?: readonly [number, number];
 }) {
   const [localX, localY] = o.ashore ?? [0, 0];
-  const claim = { shipId: "wren", stationId: "keystone", berthId: "N2" };
+  const claim = {
+    shipId: "wren",
+    stationId: "keystone",
+    berthId: "N2",
+    entryId: "outer",
+  };
   return {
     ownCharacters: table("id", [
       {
@@ -39,6 +44,7 @@ function world(o: {
         localY,
       },
     ]),
+    ownShips: table("id", [{ id: "wren" }]),
     ownEvaBody: table(
       "characterId",
       o.floats
@@ -140,10 +146,28 @@ it("makes their ship ready for somebody who loads the page ashore", () => {
       { ...ship, id: "wren", spawnDeckId: "main", revision: 2n },
     ]),
   });
-  expect(boardingAhead(ashore)!.ahead).toMatchObject({
+  const ready = boardingAhead(ashore)!;
+  expect(ready.ahead).toMatchObject({
     begin: true,
+    entryDoor: "outer",
     input: { construction: ship },
   });
+  // Refitting can change a room without changing the document length.
+  Object.assign(ashore, {
+    ownConstructionInstances: table("id", [
+      { ...ship, id: "wren", spawnDeckId: "main", revision: 3n },
+    ]),
+  });
+  expect(boardingAhead(ashore)!.key).not.toBe(ready.key);
+  Object.assign(ashore, { ownShips: table("id") });
+  expect(boardingAhead(ashore)!.ahead?.entryDoor).toBeUndefined();
+  Object.assign(ashore, {
+    ownShips: table("id", [{ id: "wren" }]),
+    ownConstructionInstances: table("id"),
+  });
+  const cached = boardingAhead(ashore, ship)!;
+  expect(cached.ahead?.entryDoor).toBeUndefined();
+  expect(cached.key).not.toBe(ready.key);
 });
 
 it("does not take another ship for the one at the berth", () => {
