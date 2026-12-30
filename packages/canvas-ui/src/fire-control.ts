@@ -1,3 +1,4 @@
+import { drawSegmented } from "./kit/choices/toggles";
 import type { BarBadge } from "./bar";
 import { drawMeterBar } from "./kit/charts/meters";
 import { drawReticle, reticleTone, type Reticle } from "./targeting";
@@ -15,7 +16,26 @@ import type { Rect } from "./layout";
 import type { LinePen } from "./line-pen";
 import { palette, type CanvasUI } from "./toolkit";
 
+export const groupModes = ["Together", "Alternate", "Round robin"] as const;
+export type GroupMode = (typeof groupModes)[number];
+
+export function drawGroupMode(
+  ui: CanvasUI,
+  r: Rect,
+  group: number,
+  value: GroupMode,
+  change: (mode: GroupMode) => void,
+) {
+  drawSegmented(ui, "group-mode-" + group, r, {
+    label: "Group " + group + " firing mode",
+    value,
+    change,
+    options: groupModes.map((mode) => ({ value: mode, label: mode })),
+  });
+}
+
 export type BatterySlot = {
+  mode?: GroupMode;
   number: number;
   guns: number;
   missiles: number;

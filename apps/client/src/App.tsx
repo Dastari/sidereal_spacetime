@@ -83,6 +83,8 @@ import {
   groupReadouts,
   pingTimerFromRow,
   readBindings,
+  readGroupModes,
+  saveGroupMode,
   weaponReadings,
 } from "./fire-control";
 import { chartHull, publishedChartHull } from "@sidereal/render/chart-hull";
@@ -3785,6 +3787,17 @@ export default function App({
     () => readBindings(bindingsKey),
     [bindingsKey, bindingChange],
   );
+  const groupModes = useMemo(
+    () => readGroupModes(bindingsKey),
+    [bindingsKey, bindingChange],
+  );
+  const switchedOff = new Set(
+    c && ready && ship
+      ? [...c.db.ownShipSwitches.iter()]
+          .filter((s) => s.shipId === ship.id && !s.enabled)
+          .map((s) => s.mountId)
+      : [],
+  );
   const inspected = helmMounts.find(
     (m) => selectedObject === PREFAB_OBJECT_PREFIX + "mount:" + m.mount,
   );
@@ -3799,6 +3812,8 @@ export default function App({
       : shipPower && !shipPower.corePowered
         ? "Core offline"
         : undefined,
+    switchedOff,
+    groupModes,
   );
   const magazine =
     seated && ready && c && ship && helmMounts.length
@@ -3836,6 +3851,7 @@ export default function App({
       prefabDetails.canChangeMode = seated;
     }
     prefabDetails.fireGroup = assignedGroup(inspected, bindings);
+    prefabDetails.groupMode = groupModes[prefabDetails.fireGroup] ?? "Together";
     const power = prefabDetails.stats.find((r) => r.label === "Power draw");
     const exclude = [
       "Range",
@@ -7667,6 +7683,22 @@ export default function App({
                         }),
                       );
                     },
+                    setGroupMode: (placement, group, mode) => {
+                      const { bindingsKey, uiState } = live.current;
+                      if (
+                        !bindingsKey ||
+                        uiState.objectDetails?.placementId !== placement ||
+                        uiState.objectDetails.fireGroup !== group
+                      )
+                        return;
+                      trigger.cancel();
+                      try {
+                        saveGroupMode(bindingsKey, group, mode);
+                        invalidateBindings((v) => v + 1);
+                      } catch {
+                        setError("Unable to save firing mode in this browser.");
+                      }
+                    },
                     assignGroup: (placement, n) => {
                       const { bindingsKey, bindings, uiState } = live.current;
                       if (
@@ -10044,7 +10076,7 @@ export default function App({
         gui.current?.pointerBlocked()
       )
         return;
-      const armed = live.current.weapons.active.count > 0,
+      const armed = live.current.weapons.active.enabled.length > 0,
         target = view.current?.targetAtPointer(event);
       if (!armed) {
         if (target) selectTarget(target);

@@ -1,4 +1,9 @@
-import type { BarBadge, BatterySlot } from "@sidereal/canvas-ui";
+import {
+  groupModes,
+  type GroupMode,
+  type BarBadge,
+  type BatterySlot,
+} from "@sidereal/canvas-ui";
 import {
   formatTimerSeconds,
   RING_TIMER_FLASH_MS,
@@ -34,6 +39,28 @@ export function readBindings(key: string): Bindings {
   }
 }
 
+export type GroupModes = Partial<Record<number, GroupMode>>;
+export function readGroupModes(key: string): GroupModes {
+  try {
+    const stored = JSON.parse(localStorage.getItem(key + ":modes") ?? "{}");
+    return Object.fromEntries(
+      Object.entries(stored).filter(
+        ([n, mode]) =>
+          /^[1-6]$/.test(n) && groupModes.some((value) => mode === value),
+      ),
+    );
+  } catch {
+    return {};
+  }
+}
+export function saveGroupMode(key: string, group: number, mode: GroupMode) {
+  if (!key || !validGroup(group) || !groupModes.includes(mode)) return;
+  localStorage.setItem(
+    key + ":modes",
+    JSON.stringify({ ...readGroupModes(key), [group]: mode }),
+  );
+}
+
 export const assignment = (m: HelmMount, b: Bindings) =>
   validGroup(b[m.mount]) ? b[m.mount] : m.group === "guns" ? 1 : 2;
 
@@ -44,11 +71,14 @@ export function controls(
   inspected: string | undefined,
   disabled: Parameters<typeof batteries>[2],
   blocked?: string,
+  switchedOff: ReadonlySet<string> = new Set(),
+  modes: GroupModes = {},
 ) {
   const groups = Array.from({ length: 6 }, (_, i) => {
     const fits = mounts.filter((m) => assignment(m, bindings) === i + 1);
     return {
       number: i + 1,
+      mode: modes[i + 1] ?? "Together",
       guns: fits.filter((m) => m.group === "guns").length,
       missiles: fits.filter((m) => m.group === "missiles").length,
     };
@@ -61,15 +91,20 @@ export function controls(
   const service =
     chosen.find((m) => m.mount === inspected)?.group ??
     (chosen.some((m) => m.group === "missiles") ? "missiles" : "guns");
-  const banks = batteries(chosen, service, disabled, blocked);
+  const banks = batteries(chosen, service, disabled, blocked, switchedOff);
+  // Keep the original aim order. Rotation uses the full installed order in members.
   const enabled = [...banks.guns.enabled, ...banks.missiles.enabled];
   const active = {
     count: chosen.length,
+    members: chosen,
+    mode: modes[number] ?? "Together",
     blocked:
       blocked ??
       (!enabled.length
         ? chosen.length
-          ? "Destroyed"
+          ? chosen.some((m) => switchedOff.has(m.mount))
+            ? "Switched off"
+            : "Destroyed"
           : "Empty group"
         : undefined),
     enabled,

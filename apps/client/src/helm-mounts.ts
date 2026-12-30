@@ -131,11 +131,13 @@ export function batteries(
   selected: Battery,
   disabled: readonly { objectId: string; hp: number }[],
   blocked?: string,
+  switchedOff: ReadonlySet<string> = new Set(),
 ) {
   const bank = (key: Battery) => {
     const fitted = mounts.filter((m) => m.group === key);
     const enabled = fitted.filter(
       (m) =>
+        !switchedOff.has(m.mount) &&
         !disabled.some((o) => o.hp <= 0 && o.objectId === "mount:" + m.mount),
     );
     return {
@@ -143,7 +145,9 @@ export function batteries(
       blocked: !fitted.length
         ? "Not fitted"
         : !enabled.length
-          ? "Destroyed"
+          ? fitted.some((m) => switchedOff.has(m.mount))
+            ? "Switched off"
+            : "Destroyed"
           : blocked,
       enabled,
     };

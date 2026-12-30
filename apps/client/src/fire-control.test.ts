@@ -8,6 +8,8 @@ import {
   groupReadouts,
   pingTimerFromRow,
   readBindings,
+  readGroupModes,
+  saveGroupMode,
   toggleGroup,
   validGroup,
   weaponReadings,
@@ -345,4 +347,57 @@ test("groupReadouts computes right times with clock offset, no ring when ready, 
     { now, toLocalMs },
   );
   expect(lockedGroups[0].timer).toBeUndefined();
+});
+
+test("mode persistence is scoped, validates stored values and leaves v1 assignments intact", () => {
+  const store = new Map([
+    ["a", '{"flak":4}'],
+    ["a:modes", '{"1":"Alternate","0":"Together","2":"bad"}'],
+  ]);
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => store.get(key),
+    setItem: (key: string, value: string) => store.set(key, value),
+  });
+  try {
+    saveGroupMode("a", 4, "Round robin");
+    expect(readGroupModes("a")).toEqual({ 1: "Alternate", 4: "Round robin" });
+    expect(readGroupModes("b")).toEqual({});
+    expect(readBindings("a")).toEqual({ flak: 4 });
+    expect(
+      controls(
+        mounts,
+        readBindings("a"),
+        4,
+        undefined,
+        [],
+        undefined,
+        new Set(),
+        readGroupModes("a"),
+      ).active.mode,
+    ).toBe("Round robin");
+    expect(controls(mounts, {}, 1, undefined, []).active.mode).toBe("Together");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("switches remove inspected and secondary cones while keeping all-off groups selectable", () => {
+  const bindings = { flak: 6, missiles: 6 };
+  const group = (...off: string[]) =>
+    controls(mounts, bindings, 6, "flak", [], undefined, new Set(off));
+  expect(group("flak").active.enabled.map((m) => m.mount)).toEqual([
+    "missiles",
+  ]);
+  expect(group("missiles").active.enabled.map((m) => m.mount)).toEqual([
+    "flak",
+  ]);
+  const off = group("flak", "missiles");
+  expect(off.number).toBe(6);
+  expect(off.active).toMatchObject({
+    count: 2,
+    enabled: [],
+    blocked: "Switched off",
+  });
+  expect(off.groups[5]).toMatchObject({ guns: 1, missiles: 1 });
+  expect(new Set(group().active.enabled)).toEqual(new Set(off.active.members));
 });
