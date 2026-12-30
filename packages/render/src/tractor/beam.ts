@@ -33,6 +33,8 @@ export interface BeamMoment {
   power: number;
   /** 1 is a ship's projector; the second beam at the door and one in the hand are smaller. */
   size: number;
+  /** Concurrent beams share the available light at the same lens. */
+  lensShare: number;
   /** Which of several: they do not move in step. */
   seed: number;
   tint: Tint;
@@ -374,12 +376,12 @@ export function createTractorBeam(batch: () => FeelBatch) {
       if (m.lines && !(m.veil > 0)) {
         light(
           ...([Shape.Glow, m.from, 0.85 * m.size * scale, m.tint] as const),
-          ...([0.6 * m.power, 0.8] as const),
+          ...([0.6 * m.power * m.lensShare, 0.8] as const),
         );
         if (!m.plain)
           light(
             ...([Shape.Flare, m.from, 1.7 * m.size * scale, m.tint] as const),
-            ...([0.35 * m.power, 0.8] as const),
+            ...([0.35 * m.power * m.lensShare, 0.8] as const),
           );
       }
       if (m.reach < 1) {

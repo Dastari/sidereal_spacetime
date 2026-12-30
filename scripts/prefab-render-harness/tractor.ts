@@ -2,7 +2,7 @@
  * Review of the tractor beam (#3030) with the real game renderer and no server: a class L ship, a crate and
  * scrap outside, and the way into the hold as the rules of the server count it (packages/world/src/salvage-intake.ts). The clock moves only when it is told to (tractor-film.mjs).
  *   ?w=1280&h=720&design=ribbon|today
- *   &turn (moving close-up)  &plain (reduced motion)  &low  &backend=webgpu
+ *   &turn (moving close-up) &fan=1|2|4|6 (concurrent fixture, LG for six)  &plain (reduced motion)  &low  &backend=webgpu
  *   await __tractor.at(seconds)   // that moment of the scene, with the camera of the film
  *   __tractor.camera = { at: [x, y, height], half, beta, alpha } holds another camera; `null` goes back
  */
@@ -66,7 +66,23 @@ function glide(a: View, b: View, t: number): View {
 
 async function main() {
   const catalog = defaultPrefabComponentCatalog(),
-    doc = prefabById(q.get("prefab") ?? "fed.l.bastion-plan")!,
+    plan = prefabById(q.get("prefab") ?? "fed.l.bastion-plan")!,
+    fan = Number(q.get("fan")),
+    // The test refit uses an existing LG roof socket. The renderer never
+    // infers capacity or reserves loads. The fixture supplies visible rows.
+    doc =
+      fan === 6
+        ? {
+            ...plan,
+            mounts: plan.mounts
+              .filter((m) => m.id !== "tractor")
+              .map((m) =>
+                m.id === "drones"
+                  ? { ...m, id: "tractor", component: "tractor-projector.lg" }
+                  : m,
+              ),
+          }
+        : plan,
     ship = prefabConstructionDocument(doc, catalog),
     [ox, oy] = prefabOrigin(doc),
     /** Metres of the plan to metres of the ship. */
@@ -224,6 +240,9 @@ async function main() {
     side: look(20, -14, 0, 17, 0.5, -Math.PI / 2),
   };
   function filmed(t: number): View {
+    if (fan) {
+      return { at: [17, -7, 2.5], half: 23, beta: 0.45, alpha: -Math.PI / 2 };
+    }
     if (turning) {
       // Keep the lens in the frame without locking the camera to ship heading.
       const wide = look(16, -11, 2.5, 12, 0.63, -0.4);
@@ -328,6 +347,36 @@ async function main() {
           ...{ wide: gate.span, high: 2.4 },
         },
       });
+    }
+    if (fan) {
+      piles.length = loads.length = 0;
+      const [px, py] = fan === 6 ? [0, -8] : [5, -6];
+      for (let i = 0; i < fan; i++) {
+        const angle =
+          (i / Math.max(1, fan - 1) - 0.5) *
+          (fan === 6 ? Math.PI / 2 : fan === 1 ? 0 : Math.PI / 3);
+        const id = `lane-${i}`,
+          x = px + 28 * Math.cos(angle),
+          y = py + 28 * Math.sin(angle);
+        piles.push({
+          id,
+          x,
+          y,
+          theme: "federation",
+          find: "crate",
+          debris: "hull:2",
+        });
+        if (t >= 0.5)
+          loads.push({
+            id,
+            shipId: "own",
+            mountId: projector.mountId,
+            phase: "approach",
+            points: [],
+            startedMs: Date.now(),
+            direct: { x, y, seconds: 5 },
+          });
+      }
     }
     const [lx, ly] = local(41, 0),
       works = loads.some(({ id }) => !id.startsWith("floor:"));

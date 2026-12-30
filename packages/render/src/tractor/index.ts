@@ -101,7 +101,7 @@ interface Held {
   since: number;
   inside: number;
   off: number;
-  tool: AimedTool;
+  tool: AimedTool & { lanes: number };
   at: WayPlace;
   /** Scene metres. */
   place: Vector3;
@@ -119,6 +119,7 @@ interface Held {
 export function createTractor(scene: Scene, changed: () => void) {
   const held = new Map<string, Held>(),
     tools: AimedTool[] = [],
+    active = new Map<string, Held["tool"]>(),
     idle = new Map<string, AimedTool>(),
     root = { matrix: Matrix.Identity(), yaw: 0 },
     from = new Vector3(),
@@ -138,7 +139,8 @@ export function createTractor(scene: Scene, changed: () => void) {
       (batch ??= createFeelBatch(
         scene,
         (node ??= new TransformNode("tractor-effects", scene)),
-        { soft: 1200, solid: 128 },
+        // Two fully populated six-lane projectors and independent door grips.
+        { soft: 4096, solid: 192 },
       )),
     beam = createTractorBeam(fx),
     key = (shipId: string, mountId: string) => `${shipId}/${mountId}`;
@@ -202,6 +204,7 @@ export function createTractor(scene: Scene, changed: () => void) {
               on: load.direct ? 0 : load.phase === "approach" ? since : 9,
               ...{ since, inside: 0, off: -1, turn: 0, size: 1, foot: 0 },
               tool: {
+                lanes: 0,
                 shipId: load.shipId,
                 mountId: load.mountId,
                 projector: true,
@@ -225,8 +228,8 @@ export function createTractor(scene: Scene, changed: () => void) {
         one.inside = load.phase === "inside" ? since : 0;
         if (load.direct) {
           const { x, y } = load.direct;
-          one.tool.target.x = x;
-          one.tool.target.y = y;
+          one.world.x = x;
+          one.world.y = y;
           one.place.set(x - origin.x, FLOAT_M, origin.y - y);
           continue;
         }
@@ -276,29 +279,39 @@ export function createTractor(scene: Scene, changed: () => void) {
         onShip(one.at.x, one.at.y, one.at.h, one.place);
         one.world.x = one.place.x + origin.x;
         one.world.y = origin.y - one.place.z;
-        one.tool.target.x = one.world.x;
-        one.tool.target.y = one.world.y;
       }
       for (const [id, one] of held)
         if (!now.has(id)) {
           one.off = one.off < 0 ? 0 : one.off + dt;
           if (one.off > GONE_S) held.delete(id);
         }
-      const busy = new Set<string>();
+      active.clear();
       const ease = 1 - Math.exp(-dt * 7);
       for (const one of held.values()) {
         if (one.state.drone || one.off >= 0) continue;
         // At the door it hands over and is free for the next one.
         if (one.state.phase === "inside" && one.inside > GONE_S) continue;
         const id = key(one.state.shipId, one.state.mountId);
-        if (busy.has(id)) continue;
-        busy.add(id);
-        one.tool.ease = ease;
-        tools.push(one.tool);
+        // One physical head serves all concurrent loads on this fitting.
+        // Average in world space, then let the mount pass turn and resolve
+        // the shared lens once. Each lane keeps its own path and grip.
+        let tool = active.get(id);
+        if (!tool) {
+          tool = one.tool;
+          tool.lanes = 0;
+          tool.ease = ease;
+          tool.target.x = tool.target.y = 0;
+          active.set(id, tool);
+          tools.push(tool);
+        }
+        one.tool = tool;
+        tool.lanes++;
+        tool.target.x += (one.world.x - tool.target.x) / tool.lanes;
+        tool.target.y += (one.world.y - tool.target.y) / tool.lanes;
       }
       for (const { shipId, mountId } of state.heads) {
         const id = key(shipId, mountId);
-        if (busy.has(id)) continue;
+        if (active.has(id)) continue;
         let tool = idle.get(id);
         if (!tool)
           idle.set(
@@ -424,7 +437,8 @@ export function createTractor(scene: Scene, changed: () => void) {
           moment.reach = reach;
           moment.grip = grip;
           moment.power = passed * gone * (load.direct ? one.size : 1);
-          moment.size = 1;
+          moment.lensShare = 1 / tool.lanes;
+          moment.size = 1 / Math.sqrt(1 + 0.18 * (tool.lanes - 1));
           moment.holds = 1 - hands;
           moment.arch =
             Math.min(3.6, 0.09 * Vector3.Distance(tool.muzzle, middle)) + 0.6;
@@ -438,7 +452,13 @@ export function createTractor(scene: Scene, changed: () => void) {
           // Its light on the roof about the projector.
           if (tool.foot && !open) {
             out.set(tool.foot.x, tool.foot.y + 0.12, tool.foot.z);
-            beam.patch(out, up, 4.2, tint, 0.32 * passed * gone * reach);
+            beam.patch(
+              out,
+              up,
+              4.2,
+              tint,
+              0.32 * passed * gone * reach * moment.lensShare,
+            );
           }
         }
         // Under a shut roof nobody sees it, and its ring would stick out.
@@ -462,6 +482,7 @@ export function createTractor(scene: Scene, changed: () => void) {
               : 0;
         if (!door || lit + carried <= 0.01) continue;
         moment.veil = 0;
+        moment.lensShare = 1;
         // While it lets go, the field stays where the load is.
         moment.reach = carried || one.inside > rests ? 1 : clamp(hands * 1.6);
         moment.grip = carried || smooth((hands - 0.5) * 2);
@@ -535,6 +556,7 @@ export function createTractor(scene: Scene, changed: () => void) {
     },
     dispose() {
       held.clear();
+      active.clear();
       batch?.dispose();
       node?.dispose();
     },

@@ -126,3 +126,61 @@ it("shows an open drone lift on reduced motion and closes it when the last drone
     engine.dispose();
   }
 });
+
+it("aims once per fitted head and keeps every load on its own path when the first lane frees", () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine);
+    const root = new TransformNode("ship", scene);
+    const tractor = createTractor(scene, () => {});
+    const loads = Array.from({ length: 12 }, (_, i) => ({
+      id: String(i),
+      shipId: "s",
+      mountId: i < 6 ? "port" : "starboard",
+      startedMs: 0,
+      phase: "approach" as const,
+      points: [],
+      direct: { x: 95 + i, y: 30 + 2 * i, seconds: 2 },
+    }));
+    const camera = { x: 20, y: 10 };
+    const frame = (rows: typeof loads, ms: number) => {
+      tractor.begin({ loads: rows, heads: [] }, () => root, camera, ms, 0.1);
+      expect(tractor.tools).toHaveLength(2);
+      for (const tool of tractor.tools) {
+        const x = tool.mountId === "port" ? -3 : 3;
+        tool.muzzle = new Vector3(x, 4, 0);
+      }
+      tractor.afterAim(camera);
+    };
+    frame(loads, 0);
+    expect(tractor.tools[0]!.target).toEqual({ x: 97.5, y: 35 });
+    frame([...loads].reverse(), 1000);
+    expect(tractor.tools[0]!.target).toEqual({ x: 97.5, y: 35 });
+    // Even at maximum detail two full fans fit the shared batch.
+    const draws = tractor.draw(() => root, 25, { plain: false, detail: 1 })!;
+    expect(draws.soft).toBeGreaterThan(1200);
+    expect(draws.soft).toBeLessThan(4096);
+    for (const load of loads) {
+      const x = load.mountId === "port" ? 17 : 23;
+      expect(tractor.lifted(load.id)!.x).toBeCloseTo(
+        load.direct.x + (x - load.direct.x) * 0.5 ** 1.5,
+      );
+    }
+    const backfill = {
+      ...loads[0]!,
+      id: "next",
+      direct: { x: 101, y: 42, seconds: 2 },
+    };
+    frame([...loads.slice(1), backfill], 2000);
+    expect(tractor.lifted("0")).toBeUndefined();
+    expect(tractor.tools[0]!.target).toEqual({ x: 98.5, y: 37 });
+    expect(tractor.lifted("next")!.x).toBe(101);
+    for (const load of loads.slice(1))
+      expect(tractor.lifted(load.id)!.x).toBe(
+        load.mountId === "port" ? 17 : 23,
+      );
+    tractor.dispose();
+  } finally {
+    engine.dispose();
+  }
+});
