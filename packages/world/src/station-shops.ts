@@ -46,6 +46,7 @@ import {
   validateInventory,
 } from "@sidereal/sim/inventory";
 import {
+  canHaveResaleWorth,
   canReachShop,
   quotePurchase,
   CRAFTED_ITEM_SOURCE,
@@ -106,6 +107,7 @@ import { stationRoomInView } from "./station-ways";
 import { shopPlace, type ShopPlace } from "./station-shop-place";
 import { questEvent } from "./rules/quests";
 import { stackMark, deliveryMark } from "./stack-marks";
+import { legacyInventorySnapshot } from "./scoped-inventory-authority";
 import { paySale } from "./progression";
 
 export type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -879,13 +881,18 @@ export function callStationDelivery(
   callDelivery(ctx, args.stationId, args.route, ctx.sender.toHexString());
 }
 
-// A display is in reach on its own too, so its shop and shelf are sent then.
-export function shopsInView(ctx: Pick<ReadContext, "db" | "sender">) {
+function shopPlaceInView(ctx: Pick<ReadContext, "db" | "sender">) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   const place = actor?.connected
     ? shopPlace(ctx, actor, stationRoomInView)
     : undefined;
-  if (!place) return undefined;
+  return place && actor ? { actor, place } : undefined;
+}
+// A display is in reach on its own too, so its shop and shelf are sent then.
+export function shopsInView(ctx: Pick<ReadContext, "db" | "sender">) {
+  const here = shopPlaceInView(ctx);
+  if (!here) return undefined;
+  const { place } = here;
   return {
     place,
     shops: STATION_SHOPS.filter((shop) => {
@@ -899,9 +906,14 @@ export function shopsInView(ctx: Pick<ReadContext, "db" | "sender">) {
 }
 /** The station whose shop the caller stands in, so a view about that shop costs nothing elsewhere. */
 export const stationOfShopInView = (ctx: ReadContext, shopId: string) => {
-  const seen = shopsInView(ctx);
-  return seen?.shops.some(({ id }) => id === shopId)
-    ? seen.place.stationId
+  const here = shopPlaceInView(ctx);
+  if (!here) return undefined;
+  const { place } = here;
+  const shop = stationShop(shopId, place.plan.id);
+  return shop &&
+    (!place.visitor ||
+      !!shopLayout(place, shop)?.rooms.includes(place.visitor.room))
+    ? place.stationId
     : undefined;
 };
 export function visibleStationShops(ctx: ReadContext) {
@@ -1009,17 +1021,80 @@ export function visibleTradeNews(ctx: ReadContext) {
       : [];
   });
 }
+const EMPTY_CONTAINERS: Container[] = [];
 export function ownResaleOffers(ctx: ReadContext) {
-  if (!shopsInView(ctx)?.shops.length) return [];
-  const a = access(ctx);
-  if (!a) return [];
-  return a.data.items.flatMap((item) => {
-    if (item.equipmentSlot || !a.carriedContainer(item.containerId)) return [];
-    const resale = resaleOf(ctx, a, item);
-    return "worth" in resale
-      ? [{ itemId: item.id, credits: resale.worth }]
-      : [];
-  });
+  const here = shopPlaceInView(ctx);
+  if (!here) return [];
+  const { actor, place } = here;
+  const hasShop = STATION_SHOPS.some(
+    (shop) =>
+      shop.planId === place.plan.id &&
+      (!place.visitor ||
+        !!shopLayout(place, shop)?.rooms.includes(place.visitor.room)),
+  );
+  if (!hasShop) return [];
+  const data = legacyInventorySnapshot(ctx, actor.id);
+  if (!data.items.length) return [];
+  const containerById = new Map<string, Container>();
+  const childrenByParent = new Map<string, Container[]>();
+  for (const c of data.containers) {
+    containerById.set(c.id, c);
+    if (c.parentItemId) {
+      let list = childrenByParent.get(c.parentItemId);
+      if (!list) childrenByParent.set(c.parentItemId, (list = []));
+      list.push(c);
+    }
+  }
+  const itemById = new Map<string, Item>();
+  for (const item of data.items) itemById.set(item.id, item);
+  const carriedCache = new Map<string, boolean>();
+  const carriedContainer = (id: string, path: string[] = []): boolean => {
+    if (!path.length) {
+      const known = carriedCache.get(id);
+      if (known !== undefined) return known;
+    }
+    if (path.length > 6 || path.includes(id)) return false;
+    const container = containerById.get(id);
+    if (!container) return false;
+    const result = !container.parentItemId
+      ? container.carried
+      : (() => {
+          const parent = itemById.get(container.parentItemId);
+          return (
+            !!parent &&
+            (!!parent.equipmentSlot ||
+              carriedContainer(parent.containerId, [...path, id]))
+          );
+        })();
+    if (!path.length) carriedCache.set(id, result);
+    return result;
+  };
+  let defs: ReturnType<typeof itemDefinitions> | undefined;
+  const out: { itemId: string; credits: bigint }[] = [];
+  for (const item of data.items) {
+    if (
+      item.equipmentSlot ||
+      (item.grade ?? 1) > 1 ||
+      !carriedContainer(item.containerId)
+    )
+      continue;
+    defs ??= itemDefinitions(ctx);
+    const d = defs.find(item);
+    if (!d || !canHaveResaleWorth(d, defs.pinSource(item))) continue;
+    const resale = resaleOf(
+      ctx,
+      {
+        defs,
+        data: {
+          containers: childrenByParent.get(item.id) ?? EMPTY_CONTAINERS,
+          items: data.items,
+        },
+      },
+      item,
+    );
+    if ("worth" in resale) out.push({ itemId: item.id, credits: resale.worth });
+  }
+  return out;
 }
 
 /** Only an open counter within reach which actually trades in these goods. */

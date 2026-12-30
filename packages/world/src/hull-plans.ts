@@ -191,12 +191,11 @@ function skillRanksOf(db: ReadContext["db"], characterId: string): number[] {
   );
 }
 
-/** Computes the authoritative `HullPlanStatus` for an actor (respecting tester gate). */
-export function hullPlanStatusFor(
+function hullPlanStatusFromRow(
   ctx: Pick<ReadContext, "db" | "sender">,
   characterId: string,
+  row: ReturnType<typeof planRowOf>,
 ): HullPlanStatus {
-  const row = planRowOf(ctx.db, characterId);
   return hullPlanProgress({
     highestPlan: normalizeHighestPlan(row.highestPlan),
     xpSinceUnlock: Number(row.planXpSinceUnlock),
@@ -206,6 +205,18 @@ export function hullPlanStatusFor(
     skillRanks: skillRanksOf(ctx.db, characterId),
     canUseAboveS: canUsePlansAboveS(ctx),
   });
+}
+
+/** Computes the authoritative `HullPlanStatus` for an actor (respecting tester gate). */
+export function hullPlanStatusFor(
+  ctx: Pick<ReadContext, "db" | "sender">,
+  characterId: string,
+): HullPlanStatus {
+  return hullPlanStatusFromRow(
+    ctx,
+    characterId,
+    planRowOf(ctx.db, characterId),
+  );
 }
 
 /** Why somebody cannot have a ship of that size: they have not earned its hull plan. */
@@ -309,10 +320,44 @@ export function bumpShipContainer(ctx: Context, containerId: string) {
     });
 }
 
+type OwnedDockedShip = {
+  ship: NonNullable<ReturnType<Db["ship"]["id"]["find"]>>;
+  claim: NonNullable<ReturnType<Db["stationBerthClaim"]["shipId"]["find"]>>;
+};
+
+/** Actor-owned ships docked at this station. Queries `ship.by_owner` + PK on
+ * `station_berth_claim` so unrelated ships docking/undocking at the same station
+ * never scan or invalidate `own_hull_plans`. */
+function ownDockedShipsAt(
+  db: ReadContext["db"],
+  actor: Pick<Actor, "owner">,
+  stationId: string,
+): OwnedDockedShip[] {
+  const byOwner = db.ship?.by_owner;
+  const out: OwnedDockedShip[] = [];
+  if (byOwner && db.stationBerthClaim) {
+    for (const ship of byOwner.filter(actor.owner)) {
+      const claim = db.stationBerthClaim.shipId.find(ship.id);
+      if (claim?.stationId === stationId && claim.phase === "docked") {
+        out.push({ ship, claim });
+      }
+    }
+  } else {
+    for (const claim of db.stationBerthClaim.by_station.filter(stationId)) {
+      if (claim.phase !== "docked") continue;
+      const ship = db.ship.id.find(claim.shipId);
+      if (ship?.owner.isEqual(actor.owner)) out.push({ ship, claim });
+    }
+  }
+  out.sort((a, b) => a.ship.id.localeCompare(b.ship.id));
+  return out;
+}
+
 function trialContainers(
   db: ReadContext["db"],
   actor: Pick<Actor, "id" | "owner">,
   stationId: string,
+  docked?: readonly OwnedDockedShip[],
 ): { id: string; shipId?: string }[] {
   const seen = new Set<string>();
   const out: { id: string; shipId?: string }[] = [];
@@ -324,13 +369,8 @@ function trialContainers(
     out.push({ id, shipId });
   };
   // Docked ships owned by this actor at this station (their cargo grids, #1241).
-  const dockedShips = [...db.stationBerthClaim.by_station.filter(stationId)]
-    .filter(
-      (claim) =>
-        claim.phase === "docked" &&
-        db.ship.id.find(claim.shipId)?.owner.isEqual(actor.owner),
-    )
-    .map((c) => c.shipId)
+  const dockedShips = (docked ?? ownDockedShipsAt(db, actor, stationId))
+    .map((entry) => entry.ship.id)
     .sort();
   for (const shipId of dockedShips) {
     for (const { container } of gridStorageOf(db, shipId))
@@ -640,6 +680,8 @@ function trialStockAtStation(
   actor: Pick<Actor, "id" | "owner">,
   stationId: string,
   status: HullPlanStatus,
+  made: bigint,
+  docked: readonly OwnedDockedShip[],
 ): HullPlanTrialStock | undefined {
   const { db } = ctx;
   const next = status.next;
@@ -654,21 +696,25 @@ function trialStockAtStation(
       emptyReason: "Shipyard work for this plan is complete.",
     };
   }
-  const containers = trialContainers(db, actor, stationId);
+  const containers = trialContainers(db, actor, stationId, docked);
   const craftedByDef = new Map<string, number>();
   const boughtByDef = new Map<string, number>();
   for (const defId of SHIP_GOODS) {
     const freight = freightRow(ctx, actor.id, stationId, defId, COMMON);
     if (freight && freight.quantity > 0) {
-      const made = craftedFreight(db, freight);
-      craftedByDef.set(defId, made);
-      boughtByDef.set(defId, freight.quantity - made);
+      const madeFreight = craftedFreight(db, freight);
+      craftedByDef.set(defId, madeFreight);
+      boughtByDef.set(defId, freight.quantity - madeFreight);
     }
   }
   for (const container of containers) {
     for (const item of db.inventoryItem.by_container.filter(container.id)) {
       if (!isShipGoods(item.definitionId) || item.equipmentSlot) continue;
-      if ([...db.inventoryContainer.by_parent_item.filter(item.id)].length)
+      const def = inventoryDefinition(item.definitionId);
+      if (
+        (!def || def.storage || def.reservoir) &&
+        [...db.inventoryContainer.by_parent_item.filter(item.id)].length
+      )
         continue;
       const qty = item.quantity ?? 1;
       if (qty <= 0) continue;
@@ -685,8 +731,7 @@ function trialStockAtStation(
       }
     }
   }
-  const { madeKg: made } = planRowOf(db, actor.id),
-    madeKg = Number(made);
+  const madeKg = Number(made);
   const items: HullPlanTrialStockItem[] = [];
   let totalCraftedKg = 0;
   let totalBoughtOnlyKg = 0;
@@ -739,24 +784,15 @@ function sizeProblem({ doc, catalog }: Binding, sizeClass: HullPlanId) {
 
 function berthedShipsAtStation(
   ctx: ReadContext,
-  actor: Pick<Actor, "id" | "owner">,
-  stationId: string,
   status: HullPlanStatus,
+  docked: readonly OwnedDockedShip[],
 ): BerthedShipPlanInfo[] {
   const { db } = ctx;
-  const claims = [...db.stationBerthClaim.by_station.filter(stationId)]
-    .filter(
-      (claim) =>
-        claim.phase === "docked" &&
-        db.ship.id.find(claim.shipId)?.owner.isEqual(actor.owner),
-    )
-    .sort((a, b) => a.shipId.localeCompare(b.shipId));
   const out: BerthedShipPlanInfo[] = [];
-  for (const claim of claims) {
-    const ship = db.ship.id.find(claim.shipId);
+  for (const { ship, claim } of docked) {
     const inst = db.constructionInstance?.id.find(claim.shipId);
     const binding = shipPrefabBinding(db, claim.shipId);
-    if (!ship || !inst || !binding) continue;
+    if (!inst || !binding) continue;
     const current = binding.doc.sizeClass as HullPlanId;
     const outside = publishedShipExterior(db, claim.shipId);
     const queueRunning = !!db.shipBuildQueue?.shipId.find(claim.shipId);
@@ -828,17 +864,27 @@ export function ownHullPlans(ctx: ReadContext): HullPlansViewRow[] {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor) return [];
   const row = planRowOf(ctx.db, actor.id);
-  const base = hullPlanStatusFor(ctx, actor.id);
-  // This view runs again with every step of the character, so the stock is only counted in the Ship Hall.
+  const base = hullPlanStatusFromRow(ctx, actor.id, row);
+  // Room check uses `station_seen`, so adjacent-room sight changes do not wake
+  // this view; stock and berthed ships are only read while in the Ship Hall.
   const stationId = stationOfShopInView(ctx, SHIP_BUILD_SHOP_ID);
-  const status: HullPlanStatus = stationId
-    ? {
-        ...base,
-        trialStock: trialStockAtStation(ctx, actor, stationId, base),
-        berthedShips: berthedShipsAtStation(ctx, actor, stationId, base),
-        fleet: fleetOf(ctx.db, actor),
-      }
-    : base;
+  let status: HullPlanStatus = base;
+  if (stationId) {
+    const docked = ownDockedShipsAt(ctx.db, actor, stationId);
+    status = {
+      ...base,
+      trialStock: trialStockAtStation(
+        ctx,
+        actor,
+        stationId,
+        base,
+        row.madeKg,
+        docked,
+      ),
+      berthedShips: berthedShipsAtStation(ctx, base, docked),
+      fleet: fleetOf(ctx.db, actor),
+    };
+  }
   return [
     {
       characterId: actor.id,
