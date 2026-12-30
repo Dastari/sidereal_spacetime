@@ -8,6 +8,9 @@ import { MultiMaterial } from "@babylonjs/core/Materials/multiMaterial";
 import type { Material } from "@babylonjs/core/Materials/material";
 import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import type { Skeleton } from "@babylonjs/core/Bones/skeleton";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { SerializationHelper } from "@babylonjs/core/Misc/decorators.serialization";
+import { setupCrewMaterials } from "./crew-material-setup";
 import "@babylonjs/loaders/glTF";
 
 // A GPU buffer belongs to its engine. Retain only the common body GLB
@@ -32,6 +35,27 @@ function sourceFor(url: string): string | Promise<Uint8Array> {
 const caches = new WeakMap<Scene, Map<string, Promise<AssetContainer>>>();
 
 /**
+ * The pinned body uses only KHR_materials_clearcoat. Copy its factors and
+ * independent texture transforms, leaving the other plugins as constructed
+ * for this scene. Babylon's general clone serializes, parses and copies every
+ * plugin, including those that have no authored state on the body.
+ */
+function cloneBodyMaterial(
+  this: PBRMaterial,
+  name: string,
+  cloneTexturesOnlyOnce = true,
+) {
+  const copy = new PBRMaterial(name, this.getScene());
+  setupCrewMaterials([copy], () => {
+    SerializationHelper.Clone(() => copy, this, { cloneTexturesOnlyOnce });
+    copy.id = copy.name = name;
+    this.stencil.copyTo(copy.stencil);
+    this.clearCoat.copyTo(copy.clearCoat);
+  });
+  return copy;
+}
+
+/**
  * One parsed GLB per scene and URL, never added to the scene itself: callers instantiate copies.
  * Every crew body (the local character and each visible crewmate) clones its meshes from this
  * source, so the vertex and index buffers are uploaded once. Released with the scene.
@@ -53,9 +77,22 @@ export function sharedCrewContainer(
   }
   let pending = cache.get(url);
   if (!pending) {
-    const loading = Promise.resolve(sourceFor(url)).then((source) =>
-      SceneLoader.LoadAssetContainerAsync("", source, scene, undefined, ".glb"),
-    );
+    const loading = Promise.resolve(sourceFor(url)).then(async (source) => {
+      const container = await SceneLoader.LoadAssetContainerAsync(
+        "",
+        source,
+        scene,
+        undefined,
+        ".glb",
+      );
+      // Only specialize the private templates. Keep Babylon's per-instance
+      // material map: cloneMaterials=false would add the originals to the scene.
+      if (url === crewStudyUrl(CREW_STUDY.body.file))
+        for (const material of container.materials)
+          if (material instanceof PBRMaterial)
+            material.clone = cloneBodyMaterial;
+      return container;
+    });
     pending = loading;
     cache.set(url, loading);
     // A failed load may be retried by the next caller.

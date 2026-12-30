@@ -1,3 +1,4 @@
+import { setupCrewMaterials } from "./crew-material-setup";
 import { scaleCrewEmission } from "./crew-recolor";
 import { STUDY_EMISSIVE_SCALE } from "./crew-study-materials";
 import { setPbrLightBudget, GAME_PBR_LIGHT_LIMIT } from "../pbr-light-budget";
@@ -26,20 +27,23 @@ type VoxelCrew = Awaited<ReturnType<typeof createVoxelCrewVisual>>;
  */
 export const CREW_MAX_LIGHTS = GAME_PBR_LIGHT_LIMIT;
 export function toneCrewEmissive(meshes: readonly AbstractMesh[]) {
-  applyMoldedFinishToMeshes(meshes);
+  const materials = new Set<PBRMaterial>();
   for (const mesh of meshes) {
     const material = mesh.material;
     const list =
       material instanceof MultiMaterial ? material.subMaterials : [material];
-    for (const m of list) {
-      if (!(m instanceof PBRMaterial)) continue;
+    for (const m of list) if (m instanceof PBRMaterial) materials.add(m);
+  }
+  setupCrewMaterials(materials, () => {
+    applyMoldedFinishToMeshes(meshes);
+    for (const m of materials) {
       if (m.metadata?.studyExportedEmissiveStrength !== undefined)
         scaleCrewEmission(m, STUDY_EMISSIVE_SCALE);
       else if (m.emissiveIntensity > CREW_EMISSIVE_INTENSITY)
         m.emissiveIntensity = CREW_EMISSIVE_INTENSITY;
       setPbrLightBudget(m, CREW_MAX_LIGHTS);
     }
-  }
+  });
 }
 
 /**
