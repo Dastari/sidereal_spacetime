@@ -145,7 +145,11 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
     }
     targetCopies.clear();
   }
-  function separate(receivers: Set<AbstractMesh>) {
+  function separateInto(
+    receivers: Set<AbstractMesh>,
+    targetOriginals: Map<AbstractMesh, PBRMaterial>,
+    targetCopies: Map<PBRMaterial, PBRMaterial>,
+  ) {
     const outside = new Set(
       scene.meshes.filter((m) => !receivers.has(m)).map((m) => m.material),
     );
@@ -154,19 +158,22 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
       const source = mesh.material;
       if (
         !(source instanceof PBRMaterial) ||
-        originals.has(mesh) ||
+        targetOriginals.has(mesh) ||
         !outside.has(source)
       )
         continue;
-      let copy = copies.get(source);
+      let copy = targetCopies.get(source);
       if (!copy) {
         copy = cloneShipMaterial(source);
-        copies.set(source, copy);
+        targetCopies.set(source, copy);
       }
       copyCabinBounce(mesh, source, copy);
-      originals.set(mesh, source);
+      targetOriginals.set(mesh, source);
       mesh.material = copy;
     }
+  }
+  function separate(receivers: Set<AbstractMesh>) {
+    separateInto(receivers, originals, copies);
   }
   function release() {
     disposeCopies(originals, copies);
@@ -295,6 +302,73 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
       doors = meshes.filter((m) => outerDoor(m) && !cabinReceiver(m));
       deckSet = new Set(deck);
       dirty = true;
+    },
+    /** Prepare cabin materials, light masks and finish on a background-loaded
+     * ship without disturbing the live deck, so shaders/pipelines prewarm with
+     * the real cabin lighting and boarding needs no full cache wipe. */
+    prepareStructure(meshes: AbstractMesh[]): ParkedCabinLighting {
+      const parkedDeck = meshes.filter(cabinReceiver);
+      const parkedDoors = meshes.filter(
+        (m) => outerDoor(m) && !cabinReceiver(m),
+      );
+      const receivers = new Set(
+        parkedDeck.filter((m) => !m.isDisposed() && m.layerMask !== 0),
+      );
+      for (const m of receivers)
+        if (m instanceof InstancedMesh) receivers.add(m.sourceMesh);
+      const parkedCopies = new Map<PBRMaterial, PBRMaterial>();
+      const parkedOriginals = new Map<AbstractMesh, PBRMaterial>();
+      separateInto(receivers, parkedOriginals, parkedCopies);
+      const parkedCovered = new Set<AbstractMesh>();
+      const parkedMaterials = new Set<PBRMaterial>();
+      for (const m of receivers) {
+        m.layerMask |= COVERED;
+        m._resyncLightSources();
+        parkedCovered.add(m);
+        if (m.material instanceof PBRMaterial) parkedMaterials.add(m.material);
+      }
+      const parkedFinish = new Map<
+        PBRMaterial,
+        { environment: number; coat: boolean }
+      >();
+      for (const m of parkedMaterials) {
+        parkedFinish.set(m, {
+          environment: m.environmentIntensity,
+          coat: m.clearCoat.isEnabled,
+        });
+        if (m.environmentIntensity !== 0 || m.clearCoat.isEnabled) {
+          if (m.isFrozen) m.unfreeze();
+          m.environmentIntensity = 0;
+          m.clearCoat.isEnabled = false;
+        }
+      }
+      const state: ParkedCabinState = {
+        deck: parkedDeck,
+        doors: parkedDoors,
+        copies: parkedCopies,
+        originals: parkedOriginals,
+        covered: parkedCovered,
+        finish: parkedFinish,
+        disposed: false,
+        dispose() {
+          if (state.disposed) return;
+          state.disposed = true;
+          const ownedCopies = new Set(state.copies.values());
+          disposeCopies(state.originals, state.copies);
+          for (const [m, base] of state.finish) {
+            if (!ownedCopies.has(m) && scene.materials.includes(m)) {
+              if (m.isFrozen) m.unfreeze();
+              m.environmentIntensity = base.environment;
+              m.clearCoat.isEnabled = base.coat;
+            }
+          }
+          state.covered.clear();
+          state.finish.clear();
+          state.deck.length = 0;
+          state.doors.length = 0;
+        },
+      };
+      return state;
     },
     /** Preserve cloned cabin materials and compiled shaders across EVA parking. */
     detachStructure(): ParkedCabinLighting {

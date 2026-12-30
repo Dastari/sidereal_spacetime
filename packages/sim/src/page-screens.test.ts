@@ -183,3 +183,41 @@ test("ship desk monitors carry only the owner's systems page and keep the ship l
     },
   ]);
 });
+
+test("every bridge camera and power glass on Class M and L ships is individually selectable, and decorative consoles are not", () => {
+  for (const name of ["Albatross", "Bastion", "Wayfarer", "Heron"]) {
+    const plan = SHIP_PLANS.find((p) => p.name === name)!;
+    const pages = shipPageScreens(plan);
+    const ids = pages.map((p) => p.id);
+    expect(ids, name).toEqual(
+      expect.arrayContaining([
+        "post-s/watch",
+        "page:post-s/side",
+        "post-front/port",
+        "post-front/main",
+        "post-front/starboard",
+      ]),
+    );
+    expect(pages.find((p) => p.id === "post-s/watch")?.page, name).toBe(
+      "cameras",
+    );
+    expect(pages.find((p) => p.id === "page:post-s/side")?.page, name).toBe(
+      "power",
+    );
+    expect(pages.find((p) => p.id === "post-front/main")?.page, name).toBe(
+      "cameras",
+    );
+    // Decorative starboard-facing side console (`post-p`) has no selectable glasses.
+    expect(
+      ids.some((id) => id.includes("post-p")),
+      name,
+    ).toBe(false);
+    // Distinct glasses do not overlap in 3D space.
+    for (const [i, a] of pages.entries())
+      for (const b of pages.slice(i + 1))
+        expect(
+          Math.hypot(...a.at.map((v, axis) => v - b.at[axis]!)),
+          `${name} ${a.id} vs ${b.id}`,
+        ).toBeGreaterThan(0.2);
+  }
+});

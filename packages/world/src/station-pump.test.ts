@@ -55,8 +55,8 @@ function placed(plan: ShipPrefabDocumentV1) {
     { systemId, x, y } = w.motion();
   let home = "";
   w.operator((ctx) => {
-    const old = ctx.db.ownStation.characterId.find(characterId);
-    if (old) ctx.db.ownStation.shipId.delete(old.shipId);
+    for (const old of [...ctx.db.ownStation.characterId.filter(characterId)])
+      ctx.db.ownStation.shipId.delete(old.shipId);
     home = installAnchoredStation(
       ctx,
       ctx.db.character.id.find(characterId)!,

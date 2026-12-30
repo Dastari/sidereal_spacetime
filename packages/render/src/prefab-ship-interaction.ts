@@ -9,6 +9,8 @@ import { wholePieces, type TriangleSoup } from "./whole-pieces";
 import { inHelmBatch } from "./prefab-ship/helm-detail-batches";
 import {
   doorInstancePoses,
+  DOOR_DECK_HEIGHT_M,
+  DOOR_FLOOR_M,
   interiorLeafM,
   prefabDoorSpecs,
 } from "./prefab-ship/doors";
@@ -174,10 +176,21 @@ export function createPrefabBeamClip(
           y = -o.z - door.center[1];
         const t = -(x * nx + y * ny) / rate;
         if (t < 0 || t > range || t >= best) continue;
-        const along = Math.abs(
-          (x + t * d.x) * door.along[0] + (y - t * d.z) * door.along[1],
-        );
-        if (along > door.span / 2 || along < opening * interiorLeafM(door.span))
+        const at =
+            (x + t * d.x) * door.along[0] + (y - t * d.z) * door.along[1],
+          along = Math.abs(at),
+          half = interiorLeafM(door.span);
+        if (along > door.span / 2) continue;
+        // Two leaves part in the middle. A single one uncovers the way from the
+        // edge that leads, or from the floor.
+        if (
+          door.slide === undefined
+            ? along < opening * half
+            : along < half &&
+              (door.slide
+                ? at * door.slide < (2 * opening - 1) * half
+                : o.y + t * d.y < DOOR_FLOOR_M + opening * DOOR_DECK_HEIGHT_M)
+        )
           continue;
         best = Math.max(0, t - 0.035 / Math.abs(rate));
       }
@@ -830,6 +843,8 @@ export function createPrefabObjectPicker(
     onLost?(): void;
     /** True while the user is actively turning the camera. */
     isCameraTurning?(): boolean;
+    /** True while a higher-priority picker (e.g. a screen glass) owns the pointer. */
+    yieldsHover?(): boolean;
     /** Clock in ms for hover throttling (defaults to performance.now). */
     now?(): number;
   } = {},
@@ -1091,6 +1106,10 @@ export function createPrefabObjectPicker(
     if (wasTurning) {
       wasTurning = false;
       if (lastPointer) pointerDirty = true;
+    }
+    if (asks.yieldsHover?.()) {
+      hover(undefined);
+      return;
     }
     if (!lastPointer) return;
     const camera = scene.activeCamera;

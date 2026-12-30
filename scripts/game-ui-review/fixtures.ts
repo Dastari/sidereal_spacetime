@@ -246,10 +246,12 @@ const ship: NonNullable<GameUIState["shipHud"]> = {
 };
 /** What stands beside an object in each picture. */
 const tipOf = (state: GameUIState): ObjectTipState | undefined => {
-  const only = (name: string, label: string) => ({
+  const only = (name: string, label: string, object?: string) => ({
     name,
     brief: true,
-    rows: [{ id: "use", label, key: "E", allowed: true }],
+    rows: [
+      { id: "use", label, ...(object && { object }), key: "E", allowed: true },
+    ],
   });
   if (state.seated) return only("Helm", "Leave the helm");
   const anchor = {
@@ -262,7 +264,7 @@ const tipOf = (state: GameUIState): ObjectTipState | undefined => {
   if (state.eva && state.combat?.enabled) return;
   if (state.eva) return { ...only("Hull button", "Open outer door"), anchor };
   if (state.airlock) return { ...only("Wall button", "Stop"), anchor };
-  return { ...only("Cargo locker", "Open cargo locker"), anchor };
+  return { ...only("Cargo locker", "Open", "Cargo locker"), anchor };
 };
 const helm: GameUIState = {
   ...foot,
@@ -864,6 +866,7 @@ export function fixtureActions(
     setWar: (id, yourWar) => changeFaction(id, { yourWar }),
     sentinelWaypoint: call("sentinel-waypoint"),
     waypoint: call("waypoint"),
+    starCourse: call("star-course"),
     ...readingActions,
     sharedEntry: { join: call("join"), review: call("review") },
     readOverlay: () =>

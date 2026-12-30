@@ -29,11 +29,10 @@ const table = "pale-studless.table.standard";
 const sofa = "shipyard.equipment.lounge-sofa";
 const bed = "shipyard.equipment.medical-bed";
 const bench = "cabin.workbench";
-const crate = "cargo.standard.medium";
 
 export const BASTION_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.l.bastion-plan",
-  revision: 3,
+  revision: 4,
   name: "Bastion",
   description:
     "Frigate with a ring: two ways run round an armoured core that holds damage control, the shield and the long table.",
@@ -214,10 +213,6 @@ export const BASTION_PLAN: ShipPrefabDocumentV1 = prefab({
   ],
   fixtures: [
     ...commandPost([37, -0.5]),
-    fixture("crate-1", crate, [8.25, -9.7], "fore"),
-    fixture("crate-2", crate, [8.3, -8.7], "fore"),
-    fixture("crate-3", crate, [8.3, -7.7], "fore"),
-    fixture("crate-4", crate, [12.8, -8.6], "aft"),
     fixture("tools", locker, [12.1, 1.3], "starboard"),
     fixture("patches", locker, [10.2, 1.05], "fore"),
     fixture("bench-1", bench, [14.75, -9.8], "port"),

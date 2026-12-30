@@ -471,7 +471,10 @@ function createMarkerSource(scene: Scene): Mesh {
 interface ExteriorAccessHandle {
   doors?(): readonly { id: string; open: number }[];
   setView(view: "deck" | "flight"): void;
-  update(input: DoorUpdate): void;
+  update(
+    input: DoorUpdate,
+    deck?: import("../structure/doorway").EntryDeck,
+  ): void;
   dispose(): void;
 }
 async function createExteriorAccess(
@@ -702,6 +705,9 @@ export interface RemoteShipExteriorsOptions {
   accessResolver?: (piece: ShipAccessDoorPiece) => Promise<Uint8Array>;
   localShipId: () => string | undefined;
   warmShipId?: () => string | undefined;
+  entryDeck?: (
+    shipId: string,
+  ) => import("../structure/doorway").EntryDeck | undefined;
   exteriorLogic?: () => ReadonlyMap<
     string,
     {
@@ -1343,6 +1349,18 @@ export function createRemoteShipExteriors(
             : (e.prototype?.radius ?? DEFAULT_RADIUS_M),
       };
     },
+    /** Transform root of any active visible remote ship hull (for hull marks without breaking batches). */
+    rootOf(id: string): TransformNode | undefined {
+      const entry = entries.get(id);
+      if (
+        entry &&
+        !entry.leaving &&
+        entry.root.isEnabled() &&
+        (entry.full?.isEnabled() || entry.proxy?.isEnabled())
+      )
+        return entry.root;
+      return undefined;
+    },
     activationTarget(id: string) {
       const entry = entries.get(id);
       const binding = entry?.prototype?.nativeAccess;
@@ -1743,15 +1761,20 @@ export function createRemoteShipExteriors(
           (entry.prototype?.fullReady && !entry.prototype.fullReady());
         const logic = exteriorLogic?.get(id);
         if (tier === 0)
-          entry.access?.update({
-            actors: [],
-            nowMs,
-            // Promotion reflects current accepted state before enabling full
-            // meshes; hidden animations are never replayed from stale states.
-            dt: promoted || entry.accessNeedsSync ? 1 : accessDt,
-            logic: logic?.doors,
-            fields: logic?.fields,
-          });
+          entry.access?.update(
+            {
+              actors: [],
+              nowMs,
+              // Promotion reflects current accepted state before enabling full
+              // meshes; hidden animations are never replayed from stale states.
+              dt: promoted || entry.accessNeedsSync ? 1 : accessDt,
+              logic: logic?.doors,
+              fields: logic?.fields,
+            },
+            entry.prototype?.nativeAccess?.exact && !runningDark?.has(id)
+              ? options.entryDeck?.(id)
+              : undefined,
+          );
         if (tier === 0 && entry.access) entry.accessNeedsSync = false;
         if (tier === 0) poseHood(entry);
         if (tier === 0) entry.panels?.update(logic?.panels);

@@ -239,11 +239,21 @@ beforeEach(() => {
   const entered = world.enterPlayer(session, "Builder");
   owner = { session, id: entered.characterId };
   ({ shipId } = entered);
+  // Commission the computer and power network before advancing the factory clock.
+  world.stepWorldTicks(4);
   const room = buildRooms(
     prefabById("fed.l.bastion")!,
     prefabComponentCatalogFor("ship-components-v1@4"),
   ).find(({ id }) => id === ROOM)!;
   const [door] = room.doors;
+  // Clear starter crates so the test only sees storage placed by the builder.
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    for (const row of [...ctx.db.shipCargoContainer.by_ship.filter(shipId)]) {
+      ctx.db.shipCargoContainer.id.delete(row.id);
+      ctx.db.inventoryContainerScope.containerId.delete(row.id);
+      ctx.db.inventoryContainer.id.delete(row.id);
+    }
+  });
   put(owner, (door!.x0 + door!.x1) / 2, (door!.y0 + door!.y1) / 2);
 });
 

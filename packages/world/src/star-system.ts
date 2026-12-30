@@ -93,6 +93,7 @@ function insertSystem(ctx: Context, system: StarSystem) {
     seedSha256: constructionHash(JSON.stringify(system)),
     migrationRevision: 2n,
     lastSimulationTick: 0n,
+    law: "",
   });
   for (const body of system.bodies) {
     const { cellX, cellY } = spatialCell(body);

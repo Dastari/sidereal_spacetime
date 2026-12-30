@@ -6,6 +6,7 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import "@babylonjs/core/Materials/standardMaterial";
 import { Scene } from "@babylonjs/core/scene";
+import { createPlanetNight } from "./environment/planet-night";
 import { createWebGPUPipelinePrewarm } from "./webgpu-pipeline-prewarm";
 import {
   createTargetView,
@@ -192,5 +193,163 @@ it("opens the card before preparing the picture and only waits for its first dra
   view.frame(1232);
   expect(scene.getCameraByName("target-view")).toBeNull();
   prewarm.dispose();
+  engine.dispose();
+});
+
+it.each([
+  {
+    label: "ultrawide 2752x991 with 2:1 box",
+    sw: 2752,
+    sh: 991,
+    bw: 312,
+    bh: 150,
+  },
+  {
+    label: "ultrawide 2752x991 with 1:1 box",
+    sw: 2752,
+    sh: 991,
+    bw: 180,
+    bh: 180,
+  },
+  {
+    label: "1080p 1920x1080 with 2:1 box",
+    sw: 1920,
+    sh: 1080,
+    bw: 312,
+    bh: 150,
+  },
+  { label: "phone 390x844 with 2:1 box", sw: 390, sh: 844, bw: 312, bh: 150 },
+  { label: "phone 390x844 with 1:1 box", sw: 390, sh: 844, bw: 150, bh: 150 },
+])(
+  "keeps a sphere round and frames every target kind ($label)",
+  ({ sw, sh, bw, bh }) => {
+    const engine = new NullEngine({
+        renderWidth: sw,
+        renderHeight: sh,
+        textureSize: 512,
+        deterministicLockstep: false,
+        lockstepMaxSteps: 1,
+      }),
+      scene = new Scene(engine),
+      camera = new ArcRotateCamera("game", 0, 1, 90, Vector3.Zero(), scene);
+    scene.useRightHandedSystem = true;
+    engine.getRenderingCanvasClientRect = () =>
+      ({ width: sw, height: sh }) as DOMRect;
+    CreateBox("subject", { size: 10 }, scene);
+
+    const radius = 36;
+    const view = createTargetView(scene, camera, () => ({
+      x: 0,
+      y: 0,
+      z: 0,
+      radius,
+    }));
+    const box = { x: 12, y: 80, w: bw, h: bh };
+
+    // Check roundness using the eye's actual forced projection matrix (as ObjectRenderer.initRender uses).
+    expect(view.show("space:body:planet", box, box)).toBe(true);
+    view.frame(0);
+    const picture = scene.customRenderTargets[0]!;
+    const eye = picture.activeCamera!;
+    const vp = eye.getViewMatrix(true).multiply(eye.getProjectionMatrix(true));
+    const at = (point: Vector3) => {
+      const p = Vector3.TransformCoordinates(point, vp);
+      return [(p.x * bw) / 2, (p.y * bh) / 2] as const;
+    };
+    const [cx, cy] = at(Vector3.Zero());
+    const [rx] = at(eye.getDirection(Vector3.Right()).scale(radius));
+    const [, uy] = at(eye.getDirection(Vector3.Up()).scale(radius));
+    expect(Math.abs(rx - cx) / Math.abs(uy - cy)).toBeCloseTo(1, 3);
+
+    // Check framing across all target kinds: whole target visible (<= 0.96 of box) and not tiny (>= 0.30).
+    const kinds = ["body", "ship", "station", "gate", "salvage"] as const;
+    kinds.forEach((kind, idx) => {
+      expect(view.show(`space:${kind}:t${idx}`, box, box)).toBe(true);
+      view.frame((idx + 1) * 5000);
+      const tEye = scene.customRenderTargets[0]!.activeCamera!;
+      const tVp = tEye
+        .getViewMatrix(true)
+        .multiply(tEye.getProjectionMatrix(true));
+      const rightNdc = Math.abs(
+        Vector3.TransformCoordinates(
+          tEye.getDirection(Vector3.Right()).scale(radius),
+          tVp,
+        ).x,
+      );
+      const upNdc = Math.abs(
+        Vector3.TransformCoordinates(
+          tEye.getDirection(Vector3.Up()).scale(radius),
+          tVp,
+        ).y,
+      );
+      // Horizontal extent (ships/stations can span full radius horizontally) must never clip.
+      expect(rightNdc).toBeLessThanOrEqual(0.96);
+      // Vertical extent for spherical bodies/gates/salvage must never clip.
+      if (kind === "body" || kind === "gate" || kind === "salvage") {
+        expect(upNdc).toBeLessThanOrEqual(0.96);
+      }
+      // Target must remain clearly visible, not tiny.
+      expect(Math.max(rightNdc, upNdc)).toBeGreaterThanOrEqual(0.35);
+    });
+
+    view.dispose();
+    engine.dispose();
+  },
+);
+
+it("includes a planet's night shade, re-aims it for the target eye, and restores it after unbind", () => {
+  const engine = new NullEngine({
+      renderWidth: 2752,
+      renderHeight: 991,
+      textureSize: 512,
+      deterministicLockstep: false,
+      lockstepMaxSteps: 1,
+    }),
+    scene = new Scene(engine),
+    camera = new ArcRotateCamera("game", 0, 1, 120, Vector3.Zero(), scene),
+    planet = new TransformNode("planet:ice", scene);
+  planet.position.set(10, -80, 0);
+  planet.scaling.setAll(36);
+  const globe = CreateBox("globe", { size: 1 }, scene);
+  globe.parent = planet;
+  const night = createPlanetNight(scene, "ice", planet, false, "ice-r026");
+  // Main camera sees the planet from straight above.
+  const mainCamPos = new Vector3(10, 120, 0);
+  night.update(mainCamPos, new Vector3(0, 0.6, 0.8).normalize());
+  scene.render();
+  const mainNightPos = night.mesh.position.clone();
+  const mainNightScale = night.mesh.scaling.x;
+
+  const box = { x: 12, y: 80, w: 312, h: 150 },
+    view = createTargetView(scene, camera, () => ({
+      x: 10,
+      y: -80,
+      z: 0,
+      radius: 36,
+    }));
+  engine.getRenderingCanvasClientRect = () =>
+    ({ width: 2752, height: 991 }) as DOMRect;
+  expect(view.show("space:body:ice", box, box)).toBe(true);
+  view.frame(0);
+  const picture = scene.customRenderTargets[0]!;
+  expect(picture.renderList).toContain(night.mesh);
+
+  let posDuringBind: Vector3 | undefined;
+  picture.onBeforeRenderObservable.add(() => {
+    posDuringBind = night.mesh.position.clone();
+  });
+  scene.render();
+
+  // During the target-view pass, the night shade aimed toward the target-view eye (tilted, not straight up).
+  expect(posDuringBind).toBeDefined();
+  expect(posDuringBind!.equalsWithEpsilon(mainNightPos, 1e-3)).toBe(false);
+  // After unbind, the night shade was restored for the main camera pass.
+  expect(night.mesh.position.x).toBeCloseTo(mainNightPos.x, 5);
+  expect(night.mesh.position.y).toBeCloseTo(mainNightPos.y, 5);
+  expect(night.mesh.position.z).toBeCloseTo(mainNightPos.z, 5);
+  expect(night.mesh.scaling.x).toBeCloseTo(mainNightScale, 5);
+
+  view.dispose();
+  night.dispose();
   engine.dispose();
 });

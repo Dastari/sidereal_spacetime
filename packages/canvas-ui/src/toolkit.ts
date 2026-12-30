@@ -1338,6 +1338,13 @@ export class CanvasUI {
   fluid = false;
   /** Motion preference. The game may replace it with its own setting. */
   reducedMotion: () => boolean = () => lessMotion();
+  /** Reduced-flashing preference. Defaults to `reducedMotion` when not set. */
+  reducedFlash: () => boolean = () => this.reducedMotion();
+  private frameTime = 0;
+  /** Monotonic timestamp for the current paint or piece pass, stable across dry/verify runs. */
+  get now() {
+    return this.frameTime || performance.now();
+  }
   private wakeAt = 0;
   /** Repaint once after `ms`, unless something else repaints first. Slow
    * animation and delays use this instead of holding the 30 Hz cadence. */
@@ -2937,8 +2944,9 @@ export class CanvasUI {
     if (this.part && this.widgets?.size)
       for (const { due } of this.widgets.values())
         if (due !== undefined) this.dirty = true;
-    const now = performance.now(),
-      pieces = !this.dirty && !this.part && !fluid && this.widgets?.size,
+    const now = performance.now();
+    this.frameTime = now;
+    const pieces = !this.dirty && !this.part && !fluid && this.widgets?.size,
       moved =
         (followed ? (pieces ? this.follow(now) : false) : true) &&
         (pieceFollowed
@@ -2965,6 +2973,7 @@ export class CanvasUI {
     )
       return;
     this.lastPaint = performance.now();
+    this.frameTime = this.lastPaint;
     if (projectionChanged) this.because("words over the picture");
     if (typeof broken === "string")
       this.because(`${broken}, beside something else`);
@@ -3538,6 +3547,8 @@ export class CanvasUI {
               selected: boolean;
             },
           ) => void);
+      /** No box around it in any theme: a ground under the pointer, a ring for the keys. */
+      bare?: boolean;
       /** Paint the inside instead of the standard label, icon and pending mark. */
       content?: (paint: {
         readonly style: ReturnType<typeof canvasControlState>;
@@ -3569,7 +3580,8 @@ export class CanvasUI {
     const ring =
       style.focus !== "transparent" &&
       (options.focused || this.keyboard || this.inputModality !== "pointer");
-    if (style.build === "outline" || !builds.control)
+    if (options.bare) this.bareBox(r, !!active, !!down, ring);
+    else if (style.build === "outline" || !builds.control)
       this.outlineBox(r, style, options, lit, ring);
     else builds.control(c, r, style, { selected: options.selected, ring });
     const keycap = options.content
@@ -3699,13 +3711,12 @@ export class CanvasUI {
           position: options.a11y.position,
         }
       : undefined;
+    const hitLabel = options.a11y?.label ?? options.description ?? label;
     this.hits.push({
       id,
       grid: options.grid,
       a11y: resolvedAria,
-      label: options.pending
-        ? `${options.description ?? label}, pending`
-        : (options.description ?? label),
+      label: options.pending ? `${hitLabel}, pending` : hitLabel,
       rect: r,
       confirmation: options.confirmation
         ? { ...options.confirmation, run: controlAction(action, () => options) }
@@ -3732,6 +3743,20 @@ export class CanvasUI {
       ),
       disabled: !style.interactive,
     });
+  }
+  /** A sign or word that stands straight on the picture. */
+  private bareBox(r: Rect, active: boolean, down: boolean, ring: boolean) {
+    const c = this.ctx;
+    if (active || down) {
+      this.framePath(r, 0.5);
+      c.fillStyle = rgba(uiTheme.colors.primary, down ? 0.12 : 0.2);
+      c.fill();
+    }
+    if (!ring) return;
+    this.framePath(r, 1.5);
+    c.strokeStyle = uiTheme.colors.primary;
+    c.lineWidth = uiTheme.frame.focusWidth;
+    c.stroke();
   }
   /** The dark box with a lit edge that the game's own controls are made of. */
   private outlineBox(

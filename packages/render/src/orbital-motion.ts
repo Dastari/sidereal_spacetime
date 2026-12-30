@@ -341,6 +341,12 @@ export function machineryMotion(
   let previousMountFaults: Playback["mountFaults"];
   let previousMachines: Playback["machines"];
   let previousPaused: boolean | undefined;
+  // Fitted actions remain visible with the ambient machinery clock paused.
+  // Include the frame that clears the last command so the hatch closes.
+  const hasFittedActions = meshes.some((mesh) =>
+    /^(hatch[LR]|projector$)/.test(mesh.metadata?.orbitalJoint ?? ""),
+  );
+  let hadCommand = false;
   let cycle = 0,
     wave = 0,
     previousLoad = -1,
@@ -435,7 +441,14 @@ export function machineryMotion(
         starting = true;
       if (machine.speed) cold = false;
     }
+    const commanded =
+      hasFittedActions &&
+      controls.paused &&
+      !!(controls.activeMounts?.size || controls.mountHeadings?.size);
+    const updateFit = commanded || hadCommand;
+    hadCommand = commanded;
     if (
+      !updateFit &&
       !changed &&
       previousDamage === controls.damage &&
       previousInstruments === controls.instruments &&

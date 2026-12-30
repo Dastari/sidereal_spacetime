@@ -16,6 +16,7 @@ import type { ShipSystemsReport } from "@sidereal/sim/ship-systems";
 import type world from "./index";
 import { shipAirLeaks } from "./compartment-pressure";
 import { isShipCrew } from "./ship-crew-access";
+import { solvedShipPower } from "./ship-power";
 import { fittedDevices } from "./ship-running";
 import { shipPart, saveShipInstruments } from "./ship-parts-kept";
 import { serviceStation } from "./ship-service-station";
@@ -162,7 +163,7 @@ export function settleAir(
     shipId,
     fittedDevices(db, shipId),
     holes,
-    db.shipPowerState.shipId.find(shipId),
+    solvedShipPower({ db }, shipId),
   );
   if (!system.units.length) return;
   // A gap in the sampling clock is downtime, never a long flight. Stopped

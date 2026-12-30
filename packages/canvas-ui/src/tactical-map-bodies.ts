@@ -3,6 +3,7 @@ import {
   portraitRadiusFraction,
   portraitUrl,
 } from "@sidereal/content/celestial-assets";
+import { drawnTimes } from "@sidereal/content/body-size";
 import type { GameUIState } from "./index";
 import type { CanvasUI } from "./toolkit";
 import { palette } from "./toolkit";
@@ -146,6 +147,16 @@ function drawLight(
   c.restore();
 }
 
+/** Half the size of a sign: a star over its planets, a planet over its moons. What is drawn larger in space (#3153)
+ * has a larger sign too, but far less so, or names and ships would have no room. */
+function signRadius(body: Body) {
+  const style = body.appearance && celestialAsset(body.appearance)?.style,
+    size = body.kind === "star" ? 26 : style === "moon" ? 10 : 18;
+  return (
+    size *
+    drawnTimes({ kind: body.kind, appearance: body.appearance ?? "" }) ** 0.25
+  );
+}
 export function layoutBodies(
   bodies: readonly Body[],
   project: (p: ChartPoint) => ChartPoint,
@@ -159,8 +170,7 @@ export function layoutBodies(
   const ranked = bodies
     .map((body) => {
       const asset = body.appearance && celestialAsset(body.appearance);
-      const radius =
-        body.kind === "star" ? 26 : asset && asset.style === "moon" ? 10 : 18;
+      const radius = signRadius(body);
       const pixel = project(body);
       return {
         id: body.id,

@@ -78,6 +78,7 @@ import {
   pirateShip,
 } from "./pirate-tables";
 import { shipRestOf, wakeShip, wakeShipAir } from "./ship-rest";
+import { releaseAllControls } from "./input-release";
 import {
   flightFittings,
   shipPart,
@@ -155,14 +156,20 @@ import {
   explorationCursor,
   explorationFocus,
   explorationProjection,
+  systemVisit,
 } from "./exploration-tables";
+import * as starChart from "./star-chart";
+import {
+  ownStarLaneProjection,
+  ownStarSystemProjection,
+} from "./star-chart-tables";
 import * as exploration from "./exploration";
 import {
   OCCUPY_CONTROL_STATION_ERROR,
-  STALE_SHIP_POWER_ERROR,
   pilotRefusal,
 } from "./pilot-intent-guard";
 import { shipFurnishingState } from "./ship-furnishings-tables";
+import { stepFixedCrateMigration } from "./migrate-fixed-crates";
 import { editShipFurnishing as editFurnishing } from "./ship-furnishings";
 import * as passengerViews from "./construction-passenger-views";
 import { queueWayfarerFixedMainCorrection } from "./wayfarer-fixed-main-migration";
@@ -246,6 +253,12 @@ import { quickIdentities } from "./identity-compare";
 import { tablesWithoutQueryBuilder } from "./view-query-builder";
 import { nearbyFieldRocksForMover, stepFieldRespawns } from "./asteroid-fields";
 import { cruiseObstacles } from "./cruise-obstacles";
+import {
+  flightComputerOnline,
+  hasFlightComputer,
+  releaseInterruptedFlight,
+  releaseOfflineFlight,
+} from "./flight-computer";
 import { endField } from "./supercruise";
 import { cruiseArrival } from "./arrival-cruise";
 import { endArrival } from "./arrival-flight";
@@ -325,7 +338,6 @@ import {
   enterConstructionPilotAuthority,
   canConsumeConstructionPilot,
   canRecordConstructionPilot,
-  canRepeatSteering,
   recoverConstructionPilotAuthority,
   recoverPendingConstructionPilots,
 } from "./construction-pilot-authority";
@@ -485,6 +497,7 @@ import {
   shipBarrelProjection,
   missileLockProjection,
   shipRailCharge,
+  shipFireGroupState,
   railChargeProjection,
   shipWeaponProjection,
 } from "./ship-fire-control-tables";
@@ -512,6 +525,11 @@ import {
 } from "./shield-tables";
 import * as shields from "./ship-shields";
 import * as shipMountActivations from "./ship-mount-activation";
+import {
+  shipAttackQueue,
+  shipAttackQueueProjection,
+} from "./ship-attack-queue-tables";
+import * as shipAttackQueues from "./ship-attack-queue";
 import {
   shipServiceRoute,
   shipServiceFeedthrough,
@@ -969,12 +987,18 @@ import {
   shipSalvageDrone,
   visibleShipSalvageDroneProjection,
 } from "./salvage-tables";
+import * as derelicts from "./derelict-salvage";
 import * as salvage from "./salvage";
 import { dropScrap } from "./scrap";
 import {
   collectSalvage as collect,
   stepShipSalvageBeams,
 } from "./ship-salvage-beam";
+import {
+  shipPickupQueue,
+  pickupQueueProjection,
+} from "./ship-pickup-queue-tables";
+import * as pickups from "./ship-pickup-queue";
 import {
   collectSalvageByDrone as collectByDrone,
   stepShipSalvageDrones,
@@ -1063,6 +1087,8 @@ const input = table(
     walkFloorId: t.string().default(""),
     /** Walking time that repeats of a held key have earned and nobody has walked yet: `settleWalk`. */
     walkDueMicros: t.u64().default(0n),
+    /** Held Space brake at the helm. Rechecked against seat, lease, power and grants each tick. */
+    brake: t.bool().default(false),
   },
 );
 const editReceipt = table(
@@ -1240,6 +1266,7 @@ const db = schema(
     explorationChunk,
     explorationCursor,
     explorationFocus,
+    systemVisit,
     worldAdmission,
     worldJoinReceipt,
     legacyBodyAlias,
@@ -1320,6 +1347,7 @@ const db = schema(
     shipWeaponCycle,
     shipWeaponCharge,
     shipRailCharge,
+    shipFireGroupState,
     shipReserve,
     defensePlatform,
     defensePlatformBerth,
@@ -1386,7 +1414,9 @@ const db = schema(
     shipSalvageBeam,
     salvageIntake,
     salvageDoor,
+    derelictOrders: derelicts.derelictOrders,
     shipSalvageDrone,
+    shipPickupQueue,
     stationConveyorLane,
     stationConveyorReceipt,
     stationConveyorBinding,
@@ -1638,10 +1668,12 @@ const db = schema(
     developerDraftStep,
     economyFactor,
     economyState,
+    shipAttackQueue,
   },
   {
     env: {
       [SHOP_TEST_PLAN_ENV_KEY]: t.option(t.string()),
+      SIDEREAL_TEST_REPAIR_STOCK: t.option(t.string()),
       [OPERATOR_IDENTITY_ENV_KEY]: t.option(t.string()),
     },
   },
@@ -2033,7 +2065,12 @@ export const setSupercruise = db.reducer(
     if (!enabled) {
       if (current) {
         // The field runs down and leaves the ship in ordinary cruise.
-        const cruises = endField(ctx.db, shipId);
+        const online = flightComputerOnline(ctx, shipId);
+        const cruises = endField(
+          ctx.db,
+          shipId,
+          online ? LET_GO : "Drive offline",
+        );
         if (!cruises) {
           ctx.db.shipTransit.shipId.delete(shipId);
           if (ctx.db.shipArrival.shipId.find(shipId)?.mode === "cruise")
@@ -2045,9 +2082,11 @@ export const setSupercruise = db.reducer(
           ctx.db.input.characterId.update({
             ...prior,
             sequence,
-            throttle: cruises ? 1 : 0,
+            throttle: online && cruises ? 1 : 0,
             turn: 0,
-            sprint: cruises,
+            dx: 0,
+            sprint: online && cruises,
+            brake: false,
             updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
           });
       }
@@ -2121,6 +2160,7 @@ export const setSupercruise = db.reducer(
       throttle: 1,
       turn: 0,
       sprint: true,
+      brake: false,
       dx: 0,
       dy: 0,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
@@ -2238,8 +2278,13 @@ export const setAfterburner = db.reducer(
       combatDamage.isDead(ctx, actor.id)
     )
       throw new SenderError("Occupy the helm first");
+    if (!canRecordConstructionPilot(ctx, actor.id))
+      throw new SenderError(
+        pilotRefusal(ctx, actor.id, "Afterburner requires a powered helm"),
+      );
     const row = {
       mode: "",
+      brakeMode: "",
       heat: 0,
       locked: false,
       ...current,
@@ -2249,6 +2294,66 @@ export const setAfterburner = db.reducer(
       requested: true,
     };
     saveAfterburner(ctx.db, row);
+  },
+);
+/** Edge of the held space brake key at the helm. The physics tick rechecks the helm,
+ * lease, power and grants every step; this column grants nothing by itself. */
+export const setSpaceBrake = db.reducer(
+  { enabled: t.bool(), sequence: t.u64() },
+  (ctx, { enabled, sequence }) => {
+    auth.requireGame(ctx);
+    const actor = activeCharacterFor(ctx.db, ctx.sender);
+    const command = actor?.connected
+      ? ctx.db.input.characterId.find(actor.id)
+      : undefined;
+    if (
+      !actor?.connected ||
+      !command ||
+      !inputControl.canRecordInput(ctx, actor.id, sequence, { actor, command })
+    )
+      return;
+    if (!enabled) {
+      if (!command.brake) return;
+      if (!inputControl.recordInput(ctx, actor.id, sequence)) return;
+      ctx.db.input.characterId.update({
+        ...command,
+        sequence,
+        brake: false,
+      });
+      return;
+    }
+    const seat = ctx.db.station.shipId.find(actor.shipId);
+    if (
+      ctx.db.evaBody.characterId.find(actor.id) ||
+      !seat?.operational ||
+      seat.occupantId !== actor.id ||
+      !mayAboard(
+        ctx,
+        actor.id,
+        actor.shipId,
+        "fly",
+        ctx.timestamp.microsSinceUnixEpoch,
+      ) ||
+      combatDamage.isDead(ctx, actor.id)
+    )
+      throw new SenderError("Occupy the helm first");
+    if (
+      shipDocked(ctx, actor.shipId) ||
+      transitGate.isShipLockedInTransit(ctx.db, actor.shipId)
+    )
+      return;
+    if (!inputControl.recordInput(ctx, actor.id, sequence)) return;
+    endShipAutopilot(ctx.db, actor.shipId, "Manual control");
+    endField(ctx.db, actor.shipId, LET_GO);
+    ctx.db.input.characterId.update({
+      ...command,
+      sequence,
+      throttle: 0,
+      sprint: false,
+      brake: true,
+      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
+    wakeShip(ctx.db, actor.shipId);
   },
 );
 export const ownAfterburner = db.view(
@@ -2261,6 +2366,8 @@ export const ownAfterburner = db.view(
       locked: t.bool(),
       /** Engine temperature as a fraction of its limit, in whole percent. */
       heat: t.f64(),
+      /** "" | "brake" | "emergency": server-confirmed helm space brake mode. */
+      brakeMode: t.string(),
     }),
   ),
   auth.gameView((ctx) => {
@@ -2274,6 +2381,7 @@ export const ownAfterburner = db.view(
             active: row.active,
             locked: row.locked,
             heat: row.heat,
+            brakeMode: row.brakeMode ?? "",
           },
         ]
       : [];
@@ -2347,30 +2455,21 @@ export const setIntent = db.reducer(
     const boundFlight = !!ctx.db.constructionFlightBinding.shipId.find(
       actor.shipId,
     );
-    const repeats =
-      (args.throttle !== 0 || args.turn !== 0) &&
-      !command.dx &&
-      !command.dy &&
-      command.throttle === args.throttle &&
-      command.turn === args.turn &&
-      command.sprint === (args.sprint && args.throttle > 0) &&
-      !args.dx &&
-      !args.dy;
+    // At the occupied helm dx is hull-relative strafe. Walking and EVA own
+    // both axes everywhere else. A lateral command never doubles as yaw.
+    const strafe = !jetpack && seat?.occupantId === actor.id && args.dx !== 0;
+    if (strafe && (args.dy || args.turn))
+      throw new SenderError("Invalid helm axes");
+    const steering = args.throttle !== 0 || args.turn !== 0 || strafe;
     const controlled =
       !!(args.throttle || args.turn || args.dx || args.dy) &&
       !evaBody &&
       seat?.operational &&
       seat.occupantId === actor.id &&
-      (!boundFlight ||
-        (repeats &&
-          canRepeatSteering(
-            ctx,
-            actor.id,
-            actor.shipId,
-            command.updatedMicros,
-          )) ||
-        canRecordConstructionPilot(ctx, actor.id));
-    if ((args.throttle !== 0 || args.turn !== 0) && !controlled && !jetpack) {
+      (boundFlight
+        ? canRecordConstructionPilot(ctx, actor.id)
+        : flightComputerOnline(ctx, actor.shipId));
+    if (steering && !controlled && !jetpack) {
       const reason =
         !evaBody &&
         seat?.operational &&
@@ -2378,27 +2477,6 @@ export const setIntent = db.reducer(
         boundFlight
           ? pilotRefusal(ctx, actor.id, OCCUPY_CONTROL_STATION_ERROR)
           : OCCUPY_CONTROL_STATION_ERROR;
-      // A fresh packet can repeat the same manual controls even if the last
-      // packet has expired while the server was busy. Only the stale-power
-      // classification proves the seat, grant, lease and clean powered solve.
-      // Keep the original controls. Do not start cruise or cancel autopilot.
-      // Physics checks authority, power and this packet's 300 ms lifetime again.
-      if (
-        reason === STALE_SHIP_POWER_ERROR &&
-        repeats &&
-        !args.sprint &&
-        command.updatedMicros <= ctx.timestamp.microsSinceUnixEpoch &&
-        !ctx.db.constructionFlightDirty.shipId.find(actor.shipId) &&
-        !ctx.db.shipAutopilot.shipId.find(actor.shipId)?.active &&
-        !combatDamage.isDead(ctx, actor.id)
-      ) {
-        ctx.db.input.characterId.update({
-          ...command,
-          sequence: args.sequence,
-          updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
-        });
-        return;
-      }
       throw new SenderError(reason);
     }
     // Dead characters' movement and helm intents are ignored (their input was zeroed).
@@ -2415,7 +2493,7 @@ export const setIntent = db.reducer(
       !inputControl.canRecordInput(ctx, actor.id, args.sequence)
     )
       return;
-    if (controlled && (args.throttle !== 0 || args.turn !== 0))
+    if (controlled && steering)
       endShipAutopilot(ctx.db, actor.shipId, "Manual control");
     progression.noteActivity(ctx, actor.id, command, args);
     ctx.db.input.characterId.update({
@@ -2427,8 +2505,15 @@ export const setIntent = db.reducer(
         args.sprint &&
         !evaBody &&
         (controlled
-          ? args.throttle > 0 && args.dx === 0 && args.dy === 0
+          ? args.throttle > 0 && args.dy === 0
           : args.dx !== 0 || args.dy !== 0),
+      brake:
+        command.brake &&
+        !evaBody &&
+        seat?.operational === true &&
+        seat.occupantId === actor.id &&
+        args.dx === 0 &&
+        args.dy === 0,
       ...paid,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
@@ -2554,16 +2639,7 @@ export const useStation = db.reducer((ctx) => {
       sprinting: false,
     });
   combat.clearAim(ctx, actor.id);
-  const command = ctx.db.input.characterId.find(actor.id);
-  if (command)
-    ctx.db.input.characterId.update({
-      ...command,
-      throttle: 0,
-      turn: 0,
-      dx: 0,
-      dy: 0,
-      sprint: false,
-    });
+  releaseAllControls(ctx.db, actor.id);
 });
 export const renameShip = db.reducer(
   {
@@ -2994,6 +3070,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     migrateSolarSystem(ctx.db, ctx.timestamp.microsSinceUnixEpoch);
     fillPlaces(ctx.db);
     fillInstanceHeads(ctx.db);
+    stepFixedCrateMigration(ctx);
     changeMarkKey(ctx);
     makeLastingSecret(ctx);
     auth.expireSessions(ctx);
@@ -3044,6 +3121,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     // Power and physics ask for every ship; one reading of each table answers them all.
     for (const { id } of ctx.db.ship.iter()) shipExistsCache.set(id, true);
     for (const row of ctx.db.station.iter()) stationCache.set(row.shipId, row);
+    releaseInterruptedFlight(ctx, stationCache);
     shipPower.stepShipPower(ctx, {
       instances: instanceCache,
       ships: shipExistsCache,
@@ -3059,6 +3137,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     if (ctx.db.ship.count() !== shipCountBeforeEconomy) {
       shipExistsCache.clear();
       stationCache.clear();
+      for (const row of ctx.db.station.iter())
+        stationCache.set(row.shipId, row);
     }
     // Each star system's contact island advances once for all admitted ships/bodies,
     // never inside the legacy per-owner loop below. The first one keeps the statistics.
@@ -3118,8 +3198,23 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         );
       return powerCache.get(shipId);
     };
+    const computerOnline = (id: string) =>
+      hasFlightComputer(
+        bindingOf(id),
+        instanceOf(id),
+        () => !!powerOf(id)?.corePowered,
+      );
+    // Check all occupied helms and fields, including ships deferred by this
+    // step's physics budget. A short outage must not replay a held command.
+    for (const seat of stationCache.values())
+      if (seat?.occupantId && !computerOnline(seat.shipId))
+        releaseOfflineFlight(ctx, seat.shipId, seat.occupantId);
     const hasTransit = ctx.db.shipTransit.count() > 0n;
-    const orders = autopilotStep(ctx, shipDocked),
+    if (hasTransit)
+      for (const field of ctx.db.shipTransit.iter())
+        if (!field.reason && !field.ending && !computerOnline(field.shipId))
+          releaseOfflineFlight(ctx, field.shipId);
+    const orders = autopilotStep(ctx, shipDocked, computerOnline),
       captains = [
         pirates.captainsAtTheHelm(ctx),
         freighters.freightersAtTheHelm(ctx),
@@ -3222,35 +3317,24 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
               ending: row.ending ?? "",
             });
             if (row.reason) {
-              const prior = ctx.db.input.characterId.find(row.characterId);
               if (
-                prior &&
                 ctx.db.station.shipId.find(row.shipId)?.occupantId ===
                   row.characterId &&
                 ctx.db.inputControl.characterId.find(row.characterId)
                   ?.connectionId === row.connectionId
               )
-                ctx.db.input.characterId.update({
-                  ...prior,
-                  throttle: 0,
-                  turn: 0,
-                  sprint: false,
-                });
+                releaseAllControls(ctx.db, row.characterId);
             }
           },
-          ready: (shipId) =>
-            !!powerOf(shipId)?.corePowered && !shipDocked(ctx, shipId),
-          // Only a missing solve is transient. A powered-off core, a dock, death
-          // or a vacated seat ends the run on the same tick.
+          ready: (shipId) => computerOnline(shipId) && !shipDocked(ctx, shipId),
+          // A flight recompile can wait briefly only with live computer power.
           holds: (shipId, characterId) => {
-            const power = powerOf(shipId);
+            if (!computerOnline(shipId)) return false;
             // The autopilot holds its own field: no pilot to lose.
-            if (!characterId)
-              return (!power || power.corePowered) && !shipDocked(ctx, shipId);
+            if (!characterId) return !shipDocked(ctx, shipId);
             const seat =
               ctx.db.constructionPilotSeat.characterId.find(characterId);
             return (
-              (!power || power.corePowered) &&
               !shipDocked(ctx, shipId) &&
               !combatDamage.isDead(ctx, characterId) &&
               !(lockedTransitShips
@@ -3262,10 +3346,17 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           },
         },
         autopilot,
+        computerOnline: (id) => {
+          const online = computerOnline(id);
+          // Physics skips steering without power. Still start the stranded
+          // captain's timeout, without asking it for a flight command.
+          if (!online) captainOf(id)?.powerLost(id);
+          return online;
+        },
         flownByHand: lookout?.look,
         afterburner: {
           read: (shipId) => shipFigures.burnerOf(ctx.db, shipId),
-          write: (row) => saveAfterburner(ctx.db, row),
+          write: (row) => saveAfterburner(ctx.db, { brakeMode: "", ...row }),
           supplied: (shipId) => {
             const power = powerOf(shipId);
             return !!power?.corePowered && !power.brownout;
@@ -3391,10 +3482,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
                       inputLeaseVerified: true,
                       binding: bindingOf(shipId),
                       shipMotion,
-                      corePowered:
-                        !instanceOf(shipId) ||
-                        !combatDamage.prefabBindingOf(instanceOf(shipId)!) ||
-                        !!powerOf(shipId)?.corePowered,
+                      corePowered: computerOnline(shipId),
                     }
                   : undefined,
               ))
@@ -3455,6 +3543,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stepSalvageDoors(ctx);
     shipLogic.stepShipLogic(ctx);
     shipMountActivations.stepShipDefense(ctx, previous?.last);
+    shipAttackQueues.stepShipAttackQueue(ctx);
     stepDefensePlatforms(ctx, previous?.last);
     stepOwnStationDefence(ctx, previous?.last);
     pirates.stepPirates(ctx, previous?.last);
@@ -3508,11 +3597,15 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       if (!actor.connected) {
         if (!DISCONNECTED_WALK_CLEARED.has(actor.id)) {
           const stored = ctx.db.input.characterId.find(actor.id);
-          if (stored && (stored.walkOwedMicros || stored.walkDueMicros))
+          if (
+            stored &&
+            (stored.walkOwedMicros || stored.walkDueMicros || stored.brake)
+          )
             ctx.db.input.characterId.update({
               ...stored,
               walkOwedMicros: 0n,
               walkDueMicros: 0n,
+              brake: false,
             });
           if (DISCONNECTED_WALK_CLEARED.size >= MAX_DISCONNECTED_WALK_CLEARED)
             DISCONNECTED_WALK_CLEARED.clear();
@@ -3602,7 +3695,9 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     crewCarryRules.stepCarried(ctx);
     dropScrap(ctx);
     stepShipSalvageBeams(ctx);
+    derelicts.stepDerelictOrders(ctx);
     stepShipSalvageDrones(ctx);
+    pickups.stepShipPickups(ctx);
     mining.stepShipMiningBeams(ctx);
     mining.stepMiningContactCollect(ctx);
     salvage.expireSalvageContainers(ctx);
@@ -3628,6 +3723,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       stationWays.checkStationSights(ctx.db);
       systemMap.checkSystemScapes(ctx.db);
       findPlaces(ctx);
+      starChart.noteVisits(ctx, connected);
       if (hasOwnStations) ownedStations.findOwnStations(ctx);
       knowledge.stepLeads(ctx, connected);
     }
@@ -4639,6 +4735,11 @@ export const ownShipDefense = db.view(
   t.array(shipDefenseProjection),
   auth.gameView(shipMountActivations.ownShipDefense),
 );
+export const ownShipAttackQueue = db.view(
+  { name: "own_ship_attack_queue", public: true },
+  t.array(shipAttackQueueProjection),
+  auth.gameView(shipAttackQueues.ownShipAttackQueue),
+);
 export const ownShipRearm = db.view(
   { name: "own_ship_rearm", public: true },
   t.array(rearmProjection),
@@ -4809,6 +4910,22 @@ export const setShipDefense = db.reducer(
   { shipId: t.string(), enabled: t.bool() },
   auth.gameAction(alive(shipMountActivations.setShipDefense)),
 );
+export const enqueueShipAttackTargets = db.reducer(
+  {
+    shipId: t.string(),
+    operationId: t.string(),
+    targetIds: t.array(t.string()),
+  },
+  auth.gameAction(alive(shipAttackQueues.enqueueShipAttackTargets)),
+);
+export const skipShipAttackTarget = db.reducer(
+  { shipId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(shipAttackQueues.skipShipAttackTarget)),
+);
+export const clearShipAttackQueue = db.reducer(
+  { shipId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(shipAttackQueues.clearShipAttackQueue)),
+);
 export const setShipFireMode = db.reducer(
   {
     shipId: t.string(),
@@ -4870,6 +4987,31 @@ export const fireShipMountAtPoint = db.reducer(
     aimM: t.f64(),
   },
   auth.gameAction(alive(shipMountActivations.fireShipMountAt)),
+);
+export const shipChargeTrigger = db.reducer(
+  {
+    shipId: t.string(),
+    mountId: t.string(),
+    action: t.string(),
+    operationId: t.string(),
+    localHeading: t.f64(),
+    aimM: t.f64(),
+  },
+  auth.gameAction(alive(shipMountActivations.shipChargeTrigger)),
+);
+export const shipFireGroup = db.reducer(
+  {
+    shipId: t.string(),
+    group: t.u8(),
+    mode: t.string(),
+    membersJson: t.string(),
+    action: t.string(),
+    variant: t.string(),
+    payload: t.string(),
+    targetShipId: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipMountActivations.shipFireGroup)),
 );
 export const ownShipMountSlots = db.view(
   { name: "own_ship_mount_slots", public: true },
@@ -5394,6 +5536,16 @@ export const ownExplorationChunks = db.view(
   { name: "own_exploration_chunks", public: true },
   t.array(explorationProjection),
   auth.gameView(exploration.ownExplorationChunks),
+);
+export const ownStarSystems = db.view(
+  { name: "own_star_systems", public: true },
+  t.array(ownStarSystemProjection),
+  auth.gameView(starChart.ownStarSystems),
+);
+export const ownStarLanes = db.view(
+  { name: "own_star_lanes", public: true },
+  t.array(ownStarLaneProjection),
+  auth.gameView(starChart.ownStarLanes),
 );
 export const setExplorationFocus = db.reducer(
   { systemId: t.string(), chunkX: t.i32(), chunkY: t.i32(), active: t.bool() },
@@ -6381,6 +6533,20 @@ export const collectSalvageByDrone = db.reducer(
   auth.gameAction(alive(collectByDrone)),
 );
 
+export const orderShipPickups = db.reducer(
+  { shipId: t.string(), salvageIds: t.array(t.string()), drone: t.bool() },
+  auth.gameAction(alive(pickups.enqueueShipPickups)),
+);
+export const cancelShipPickups = db.reducer(
+  { shipId: t.string() },
+  auth.gameAction(alive(pickups.cancelShipPickups)),
+);
+export const ownShipPickupQueue = db.view(
+  { name: "own_ship_pickup_queue", public: true },
+  t.array(pickupQueueProjection),
+  auth.gameView(pickups.ownShipPickupQueue),
+);
+
 // Procedural asteroid mining (#1180, #1045).
 export const visibleMiningBeams = db.view(
   { name: "visible_mining_beams", public: true },
@@ -6612,6 +6778,10 @@ export const ownLockPanel = db.view(
   { name: "own_lock_panel", public: true },
   t.array(lockTables.lockPanel),
   auth.gameView(locks.ownLockPanel),
+);
+export const useLockReader = db.reducer(
+  { target: t.string(), action: t.string(), input: t.string() },
+  auth.gameAction(alive(locks.useLockReader)),
 );
 export const operateLock = db.reducer(
   {
@@ -7233,6 +7403,7 @@ export const flyDraft = db.procedure(
     aimY: t.f64(),
     boost: t.bool(),
     cruise: t.bool(),
+    brake: t.bool(),
   },
   t.string(),
   (ctx, args) => ctx.withTx((tx) => trials.flyDraft(tx, args)),
@@ -7290,6 +7461,18 @@ export const startNewShip = db.reducer(
   auth.gameAction(alive(shipBuildNew.startNewShip)),
 );
 /** Additive (#986): repair damaged/destroyed hull sections and components via the same drone build queue. */
+export const orderDroneRepairs = db.reducer(
+  {
+    shipId: t.string(),
+    operationId: t.string(),
+    damageIds: t.array(t.string()),
+  },
+  auth.gameAction(alive(shipBuildQueueOps.orderDroneRepairs)),
+);
+export const orderDerelictSalvage = db.reducer(
+  { shipId: t.string(), targets: t.array(t.string()) },
+  auth.gameAction(alive(derelicts.orderDerelictSalvage)),
+);
 export const startShipRepairQueue = db.reducer(
   {
     shipId: t.string(),
@@ -7494,11 +7677,11 @@ export const stampHomePad = db.reducer(
   auth.gameAction(alive(installHomePad)),
 );
 export const sellOwnStation = db.reducer(
-  { expectedCredits: t.u64(), operationId: t.string() },
+  { shipId: t.string(), expectedCredits: t.u64(), operationId: t.string() },
   auth.gameAction(alive(ownStationTrade.sellOwnStation)),
 );
 export const setStationGuest = db.reducer(
-  { name: t.string(), allow: t.bool(), uses: t.bool() },
+  { shipId: t.string(), name: t.string(), allow: t.bool(), uses: t.bool() },
   auth.gameAction(ownedStations.setStationGuest),
 );
 export const visibleOwnStations = db.view(

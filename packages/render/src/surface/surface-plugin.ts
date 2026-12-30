@@ -129,7 +129,7 @@ export function surfaceTable() {
 }
 
 /** Brings one layer to the graphics card, with its smaller pictures. Babylon can only send all layers at once. */
-function putLayer(
+export function putLayer(
   picture: RawTexture2DArray,
   at: number,
   size: number,

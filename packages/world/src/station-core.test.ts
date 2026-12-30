@@ -6,6 +6,7 @@ import { visibleStations } from "./station-plan-host";
 import { stampHomePad } from "./index";
 import { bridgeStampId } from "@sidereal/content/ship-starts";
 import { insertPart } from "./ship-parts-kept";
+import { saveFuel, tanksOf } from "./ship-running";
 import { startNewShip, cancelShipBuildQueue, undockShip } from "./index";
 import { ownShipBuildQueue } from "./ship-build-queue";
 import { partMaterials } from "@sidereal/content/ship-materials";
@@ -80,11 +81,11 @@ function deployCore() {
   expect(() => deploy("overlap", { x, y })).toThrow(/place/);
   deploy("place");
   deploy("place");
-  expect(() => deploy("another")).toThrow(/already/);
+  expect(() => deploy("another")).toThrow(/cargo grid/);
   expect(
     [...db.inventoryItem.iter()].some((i) => i.definitionId === "station-core"),
   ).toBe(false);
-  const home = db.ownStation.characterId.find(characterId)!.shipId;
+  const home = [...db.ownStation.characterId.filter(characterId)][0]!.shipId;
   expect(shipPrefabBinding(db, home)!.doc).toMatchObject({
     station: true,
     sizeClass: "S",
@@ -131,6 +132,60 @@ function deployCore() {
   expect(autopilot).not.toThrow();
   return { ...w, home };
 }
+
+it("places a second station core like the first, keeping clear of the first", () => {
+  const w = deployCore(),
+    { db, shipId, pilot, characterId, home } = w;
+  const { x, y, systemId } = w.motion();
+  // Load a second packed core on the cargo grid while already owning Station 01.
+  w.operator((ctx) => {
+    const { ops, fits } = gridRoomFor(ctx, shipId, { "station-core": 1 });
+    expect(fits["station-core"]).toBe(1);
+    putGoods(
+      ctx,
+      ctx.db.character.id.find(characterId)!,
+      shipId,
+      ops,
+      CRAFTED_ITEM_SOURCE,
+    );
+  });
+  const offers = ownStationOffers(w.harness.viewContext(pilot.auth));
+  const placeOffer = offers.find((o) => !o.ownId);
+  expect(placeOffer).toMatchObject({ stationId: shipId, systemId });
+  const blocks = JSON.parse(placeOffer!.blocksJson) as { name: string }[];
+  expect(blocks.some((b) => b.name === "Station 01")).toBe(true);
+  // Too close to Station 01 is refused.
+  expect(() =>
+    w.run(pilot.auth, (ctx) =>
+      placeStationCore(ctx, {
+        shipId,
+        systemId,
+        x: x + 300,
+        y,
+        name: "Station 02",
+        operationId: "too-close",
+      }),
+    ),
+  ).toThrow(/Station 01/);
+  // Clear of Station 01 succeeds.
+  w.run(pilot.auth, (ctx) =>
+    placeStationCore(ctx, {
+      shipId,
+      systemId,
+      x: x - 1_500,
+      y,
+      name: "Station 02",
+      operationId: "place-second",
+    }),
+  );
+  const owned = [...db.ownStation.characterId.filter(characterId)];
+  expect(owned).toHaveLength(2);
+  const second = owned.find((r) => r.shipId !== home)!.shipId;
+  expect(shipPrefabBinding(db, second)!.doc).toMatchObject({
+    station: true,
+    markings: { name: "STATION 02" },
+  });
+}, 120_000);
 function paintStation(w: ReturnType<typeof deployCore>, start: () => void) {
   const { db, characterId, home } = w;
   const queue = () => db.shipBuildQueue.shipId.find(home);
@@ -623,16 +678,36 @@ it("builds a separate hull on station drones, pauses, refunds unspent goods and 
   expect(db.character.id.find(characterId)?.shipId).toBe(id);
   release(id);
   expect(db.shipDockingLink.id.find(link.id)).toBeFalsy();
-  w.run(pilot.auth, (ctx) =>
-    requestShipDock(ctx, {
-      shipId: id,
-      entryId: link.entryBId,
-      targetShipId: home,
-      targetEntryId: link.entryAId,
-      operationId: "return-home",
-    }),
+  const redock = () =>
+    w.run(pilot.auth, (ctx) =>
+      requestShipDock(ctx, {
+        shipId: id,
+        entryId: link.entryBId,
+        targetShipId: home,
+        targetEntryId: lock.id,
+        operationId: "return-home",
+      }),
+    );
+  // The yard can deliver an empty hull and its collar can be released by
+  // hand. A new approach requires a working computer.
+  expect(redock).toThrow("Docking requires a working ship computer");
+  w.operator((ctx) =>
+    saveFuel(
+      ctx.db,
+      id,
+      tanksOf(ctx.db, id).map((t) => ({ ...t, remainingL: t.capacityL })),
+    ),
   );
-  expect([...db.shipDockingLink.by_ship_b.filter(id)][0]?.state).toBe("docked");
+  // This build installed the devices without routing their services. Filling
+  // the tank alone cannot give either the reactor or the core a supply.
+  w.stepShipPowerTicks(2);
+  expect(tanksOf(db, id).some((tank) => tank.remainingL > 0)).toBe(true);
+  expect(db.shipPowerState.shipId.find(id)).toMatchObject({
+    generationW: 0,
+    corePowered: false,
+  });
+  expect(redock).toThrow("Docking requires a working ship computer");
+  expect([...db.shipDockingLink.by_ship_b.filter(id)]).toHaveLength(0);
 }, 120000);
 
 it("stamps one XL landing pad, powers it from the core and links the lobby to the workshop", () => {

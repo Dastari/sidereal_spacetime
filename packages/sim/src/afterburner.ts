@@ -313,6 +313,8 @@ export function overdriveLoad(
   lit: boolean,
   /** Unboosted nozzles on the same physical drive. */
   other = 0,
+  /** Upper impulse cap for boosted nozzles (emergency cruise braking can stack above AFTERBURNER.thrust). */
+  maxLoad = AFTERBURNER.thrust,
 ): { fuel: number; energy: number } {
   if (mode === "brake")
     return {
@@ -322,7 +324,7 @@ export function overdriveLoad(
   if (mode === "burn" && lit)
     return {
       fuel:
-        Math.min(AFTERBURNER.thrust, Math.max(AFTERBURNER.minimumLoad, load)) *
+        Math.min(maxLoad, Math.max(AFTERBURNER.minimumLoad, load)) *
           AFTERBURNER.fuel +
         Math.min(1, other),
       energy: AFTERBURNER.energy,

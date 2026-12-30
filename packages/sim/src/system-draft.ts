@@ -29,6 +29,7 @@ export type SystemSettings = Partial<
   Pick<
     SystemMapDocument,
     | "name"
+    | "law"
     | "radius"
     | "backgroundId"
     | "ambience"
@@ -71,7 +72,7 @@ const pick = (v: unknown, keys: readonly string[]) => {
 };
 const SETTINGS = [
   ...["name", "radius", "backgroundId", "ambience", "color", "primaryStarId"],
-  "center",
+  ...["center", "law"],
 ];
 const PLACE = ["x", "y", "height"] as const,
   VOLUME = [
@@ -214,7 +215,7 @@ export function plainSystemMap(document: SystemMapDocument): SystemMapDocument {
   return {
     ...pick(document, [
       ...["version", "id", "name", "color", "center", "primaryStarId"],
-      ...["feather", "radius", "backgroundId", "ambience"],
+      ...["feather", "radius", "backgroundId", "ambience", "law"],
     ]),
     ...lists,
   } as unknown as SystemMapDocument;
@@ -402,6 +403,13 @@ export function systemDifference(
       systemCenter(d),
     ];
   if (was.name !== is.name) lines.push(`The system is called ${is.name}`);
+  // A map from before says nothing about it, and changes nothing.
+  if (is.law && is.law !== was.law)
+    lines.push(
+      is.law === "watch"
+        ? "The Common Watch keeps order in the system"
+        : "The system is wild and has no police",
+    );
   if (was.radius !== is.radius)
     lines.push(`The system reaches out to ${far(is.radius)}`);
   if (was.backgroundId !== is.backgroundId)

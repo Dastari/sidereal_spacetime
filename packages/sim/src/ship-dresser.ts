@@ -548,8 +548,35 @@ export interface DressOptions {
   catalog: PrefabComponentCatalog;
 }
 
+const DRESS_CACHE_LIMIT = 4;
+const dressCache = new WeakMap<
+  PrefabComponentCatalog,
+  Map<string, DressedShip>
+>();
+
 /** Dress a prefab. Both views are produced at once; the renderer toggles by `view`. */
 export function dressShip(
+  doc: ShipPrefabDocumentV1,
+  options: DressOptions,
+): DressedShip {
+  let byDoc = dressCache.get(options.catalog);
+  const cacheKey = JSON.stringify(doc);
+  const cached = byDoc?.get(cacheKey);
+  if (cached) return cached;
+  const result = computeDressedShip(doc, options);
+  if (!byDoc) {
+    byDoc = new Map();
+    dressCache.set(options.catalog, byDoc);
+  }
+  byDoc.set(cacheKey, result);
+  while (byDoc.size > DRESS_CACHE_LIMIT) {
+    const oldest = byDoc.keys().next().value;
+    if (oldest !== undefined) byDoc.delete(oldest);
+  }
+  return result;
+}
+
+function computeDressedShip(
   doc: ShipPrefabDocumentV1,
   options: DressOptions,
 ): DressedShip {

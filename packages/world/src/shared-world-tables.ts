@@ -8,6 +8,8 @@ export const worldSystem = table(
     seedSha256: t.string(),
     migrationRevision: t.u64(),
     lastSimulationTick: t.u64().default(0n),
+    /** Who keeps order there: "watch", "wild", or "" as the content says (#3145, `lawOf`). */
+    law: t.string().default(""),
   },
 );
 const motion = {
@@ -180,5 +182,7 @@ export const shipAfterburner = table(
     mode: t.string(),
     heat: t.f64(),
     locked: t.bool(),
+    /** "" | brake | emergency: active Space brake or Shift+Space emergency stop. */
+    brakeMode: t.string().default(""),
   },
 );

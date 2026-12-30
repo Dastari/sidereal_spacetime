@@ -591,6 +591,20 @@ describe("createMovementSync", () => {
     expect(f.sceneState.current.flightActuators?.[0]?.throttle).toBe(0.9);
     expect(f.live.current.uiState.shipHud?.shields?.[0]?.chargeHp).toBe(90);
 
+    expect(f.sceneState.current.shieldUp).toBe(true);
+
+    // The radiation wind must follow the shield even without the ship systems overlay.
+    f.sceneState.current.shipSystems = undefined;
+    for (const [powered, chargeHp, up] of [
+      [true, 0, false],
+      [true, 20, true],
+      [false, 20, false],
+    ] as const) {
+      f.shields[0] = { ...f.shields[0]!, powered, chargeHp };
+      expect(sync.tryHandle(new Set(["ownShipShields"]))).toBe(true);
+      expect(f.sceneState.current.shieldUp).toBe(up);
+    }
+
     // Crossing fuel to 0 must fall back so low-fuel/no-fuel warnings run immediately.
     f.propellant[0] = { ...f.propellant[0]!, remainingL: 0 };
     expect(sync.tryHandle(new Set(["ownShipPropellant"]))).toBe(false);

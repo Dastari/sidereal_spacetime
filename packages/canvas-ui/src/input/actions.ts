@@ -102,7 +102,8 @@ export const PLAYER_ACTIONS = {
     group: "Helm",
     when: helm,
     label: "Fire with a key",
-    keys: ["Space"],
+    keys: ["Digit0"],
+    hint: "0",
     hold: true,
   },
   combat: {
@@ -220,6 +221,16 @@ export const PLAYER_ACTIONS = {
     hold: true,
     touch: { icon: "flame", order: 2 },
   },
+  brake: {
+    group: "Helm",
+    when: helm,
+    label: "Space brake",
+    keys: ["Space"],
+    pad: "Pad2",
+    hint: "Space",
+    hold: true,
+    touch: { icon: "stop", order: 3 },
+  },
   cruise: {
     group: "Helm",
     when: helm,
@@ -270,6 +281,20 @@ export const PLAYER_ACTIONS = {
     label: "Pay pirate demand",
     keys: ["KeyR"],
     hint: "R",
+  },
+  "tractor-pickup": {
+    group: "Helm",
+    when: helm,
+    label: "Tractor beam · target or selection",
+    keys: ["BracketLeft"],
+    hint: "[",
+  },
+  "drone-pickup": {
+    group: "Helm",
+    when: helm,
+    label: "Salvage drones · target or selection",
+    keys: ["BracketRight"],
+    hint: "]",
   },
   "return-fire": {
     group: "Helm",

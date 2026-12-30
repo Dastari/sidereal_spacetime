@@ -86,15 +86,27 @@ function showById<T extends CompactRow>(
 
 type Burner = Infer<typeof shipAfterburner.rowType>;
 /** Whole percent, as the ship HUD shows it. */
-const burnerShown = ({ shipId, requested, mode, locked, heat }: Burner) => ({
+const burnerShown = ({
+  shipId,
+  requested,
+  mode,
+  brakeMode = "",
+  locked,
+  heat,
+}: Burner) => ({
   shipId,
   requested,
   active: mode === "burn",
   locked,
   heat: Math.round(heat * 100) / 100,
+  brakeMode,
 });
-const burnerFlags = ({ requested, mode, locked }: Burner) =>
-  (requested ? 1 : 0) | (mode === "burn" ? 2 : 0) | (locked ? 4 : 0);
+const burnerFlags = ({ requested, mode, brakeMode, locked }: Burner) =>
+  (requested ? 1 : 0) |
+  (mode === "burn" ? 2 : 0) |
+  (locked ? 4 : 0) |
+  (brakeMode === "brake" ? 8 : 0) |
+  (brakeMode === "emergency" ? 16 : 0);
 const burnerHeatPct = (heat: number) =>
   Math.max(0, Math.min(255, Math.round(heat * 100)));
 /** The one way to write engine heat and the burner request. */
@@ -143,9 +155,11 @@ export function shownBurner(db: ReadDb, shipId: string) {
         active: Boolean(compact.flags & 2),
         locked: Boolean(compact.flags & 4),
         heat: compact.heatPct / 100,
+        brakeMode:
+          compact.flags & 16 ? "emergency" : compact.flags & 8 ? "brake" : "",
       };
     const shown = db.shipBurnerShown?.shipId.find(shipId);
-    if (shown) return shown;
+    if (shown) return { ...shown, brakeMode: shown.brakeMode ?? "" };
   }
   const row = burnerOf(db, shipId);
   return row && burnerShown(row);
@@ -275,6 +289,7 @@ export function savePowerMeter(
   tick: bigint,
   now: boolean,
   measure: () => { thermal: number; em: number },
+  railBanks?: () => string,
 ) {
   const { shipPowerMeter, shipRunningOrder, shipPingCharge } = db as ShownDb &
     RunningDb;
@@ -294,7 +309,8 @@ export function savePowerMeter(
   const signal = measure(),
     totalJ = fourDigits(grid.energyJ),
     generationW = fourDigits(grid.generationW),
-    costJ = SENSOR_PING.energy;
+    costJ = SENSOR_PING.energy,
+    railBanksJson = railBanks ? railBanks() : "";
   showById(shipPowerMeter, {
     id,
     energyJ: stores.map((s) =>
@@ -306,12 +322,41 @@ export function savePowerMeter(
     demandW: fourDigits(grid.demandW),
     thermal: fourDigits(signal.thermal),
     em: fourDigits(signal.em),
+    railBanksJson,
   });
   showById(shipPingCharge, {
     id,
     costJ,
     low: generationW >= 0 && totalJ < costJ,
   });
+}
+/** Update only the exact weapon charge-bank snapshot on an existing meter row. */
+export function saveRailBanks(
+  db: object,
+  shipId: string,
+  railBanksJson: string,
+) {
+  const { shipPowerMeter, shipRunningOrder } = db as ShownDb & RunningDb;
+  if (!shipPowerMeter || !shipRunningOrder) return;
+  const runId = orderOf(db, shipId)?.runId;
+  if (!runId) return;
+  const old = shipPowerMeter.id.find(runId);
+  if (!old || old.railBanksJson === railBanksJson) return;
+  shipPowerMeter.id.update({ ...old, railBanksJson });
+}
+export function shownRailBanks(
+  db: ReadDb,
+  shipId: string,
+): Record<string, number> | undefined {
+  if (!remembers(db)) return undefined;
+  const runId = orderOf(db, shipId)?.runId;
+  const row = runId ? db.shipPowerMeter?.id.find(runId) : undefined;
+  if (!row?.railBanksJson) return undefined;
+  try {
+    return JSON.parse(row.railBanksJson) as Record<string, number>;
+  } catch {
+    return undefined;
+  }
 }
 /** Views only. Old ships and a changed cost use the meter until its next scheduled refresh.
  * Sending a ping always checks the actual stores. */

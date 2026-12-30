@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { TRANSIT_SPEED } from "@sidereal/sim/flight-speeds";
+import { createPlayerControls } from "./input/controls";
 import { helmLine, helmModes, helmPages, shipSpeed } from "./helm-strip";
 import type { ShipHudState } from "./ship-hud";
 import type { ShipTroubleState } from "./ship-trouble";
@@ -93,6 +94,29 @@ it("says one thing in the line: danger, then the flight, then what can wait", ()
   expect(
     line({ afterburner: { active: false, locked: true, heat: 0.93 } }),
   ).toMatchObject({ text: "Engines hot", value: "93%", tone: "danger" });
+  expect(line({ brake: { mode: "brake", stopM: 84.2 } })).toMatchObject({
+    text: "BRAKE",
+    value: "84 m",
+    icon: "stop",
+    tone: "warn",
+  });
+  expect(
+    line({
+      afterburner: {
+        active: true,
+        locked: false,
+        heat: 0.58,
+        brakeMode: "emergency",
+      },
+      brake: { mode: "emergency", stopM: 1240 },
+    }),
+  ).toMatchObject({
+    text: "EMERGENCY STOP",
+    value: "1.2 km",
+    icon: "flame",
+    tone: "danger",
+    progress: 0.58,
+  });
 });
 it("a ship in transit reads in kilometres", () => {
   expect(shipSpeed(142.6, 1)).toBe("142.6 m/s");
@@ -100,4 +124,19 @@ it("a ship in transit reads in kilometres", () => {
   expect(shipSpeed(999.96, 1)).toBe("1.0 km/s");
   expect(shipSpeed(48_000, 1)).toBe("48.0 km/s");
   expect(shipSpeed(200_000)).toBe("200 km/s");
+});
+
+it("shows the current steering keys in helm tips only for a keyboard", () => {
+  const controls = createPlayerControls();
+  controls.situation = () => "helm";
+  const cells = () =>
+    helmModes(calm, { cruise: run, pilotActive: true }, controls.hints);
+  expect(cells()[0]!.note).toContain("Alt+A and Alt+D");
+  controls.bindings.set("keys", "left", "KeyJ");
+  controls.bindings.set("keys", "right", "KeyL");
+  expect(cells()[0]!.note).toContain("J or L to turn");
+  expect(cells()[2]!.note).toContain("Alt+J and Alt+L");
+  controls.use("gamepad");
+  expect(cells()[0]!.note).not.toContain("Alt");
+  expect(cells()[2]!.note).toBeUndefined();
 });

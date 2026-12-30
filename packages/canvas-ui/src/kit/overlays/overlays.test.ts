@@ -698,3 +698,65 @@ test("the count opens the other actions without triggering the first one", () =>
   f.click("Open locker");
   expect(choose).toHaveBeenLastCalledWith("open");
 });
+
+test("compact tooltip shows verb then quieter name; expanded tooltip moves the name to the heading", () => {
+  const rows = [
+    {
+      id: "open",
+      label: "Open",
+      object: "Gun locker",
+      key: "E",
+      allowed: true,
+    },
+    { id: "lock", label: "Lock", allowed: true },
+    {
+      id: "take",
+      label: "Take",
+      object: "5.7 mm rifle",
+      key: "X",
+      allowed: true,
+    },
+  ];
+  const paintTip = (brief: boolean) => {
+    const drawn: { text: string; font: string; color: string }[] = [];
+    const f = kitFixture(960, 640);
+    f.ui.modal = true;
+    f.ui.ctx.fillText = (text: string) => {
+      drawn.push({
+        text,
+        font: f.ui.ctx.font,
+        color: String(f.ui.ctx.fillStyle),
+      });
+    };
+    f.ui.draw = () => {
+      drawn.length = 0;
+      drawActionTip(f.ui, "tip", {
+        id: "locker",
+        name: "Gun locker",
+        anchor: box,
+        brief,
+        choose() {},
+        rows,
+      });
+    };
+    f.paint();
+    return { f, drawn };
+  };
+
+  const compact = paintTip(true);
+  const openVerb = compact.drawn.find((d) => d.text === "OPEN")!;
+  const openName = compact.drawn.find((d) => d.text === "GUN LOCKER")!;
+  expect(openVerb).toBeDefined();
+  expect(openName).toBeDefined();
+  expect(openName.color).not.toBe(openVerb.color);
+  expect(openName.font).not.toBe(openVerb.font);
+  expect(compact.f.find("tip-open").label).toBe("Open gun locker");
+
+  const full = paintTip(false);
+  expect(full.drawn.filter((d) => d.text === "GUN LOCKER")).toHaveLength(1);
+  expect(full.drawn.map((d) => d.text)).toContain("OPEN");
+  expect(full.drawn.map((d) => d.text)).toContain("LOCK");
+  expect(full.drawn.map((d) => d.text)).toContain("TAKE");
+  expect(full.drawn.map((d) => d.text)).toContain("5.7 mm RIFLE");
+  expect(full.f.find("tip-open").label).toBe("Open gun locker");
+});

@@ -10,7 +10,10 @@ import {
 import { HOME_SYSTEM } from "@sidereal/content/star-systems";
 import { evaSolids, type EvaShipModel, type P2 } from "./eva";
 import { jumpTravelMicros } from "./jump-travel";
-import type { TransitPhaseDurationsMicros } from "./transit-gate";
+import {
+  DEFAULT_TRANSIT_DURATIONS_MICROS,
+  type TransitPhaseDurationsMicros,
+} from "./transit-gate";
 
 export interface GatePose {
   x: number;
@@ -43,6 +46,27 @@ export const gateDurations = (
     jumpTravelMicros(Math.hypot(to.x - from.x, to.y - from.y)),
   exitMicros: BigInt(EXIT_S * 1e6),
 });
+
+/** From the pilot's word until the ship flies free on the other side, when the way out is free. */
+export function gateJumpSeconds(
+  look: GateLook,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+) {
+  const planned = {
+    ...DEFAULT_TRANSIT_DURATIONS_MICROS.jump_gate,
+    ...gateDurations(look, from, to),
+  };
+  return (
+    Number(
+      planned.alignmentMicros +
+        planned.minChargingMicros +
+        planned.openingMicros +
+        planned.transitMicros +
+        planned.exitMicros,
+    ) / 1e6
+  );
+}
 
 /** The ship stays in the light while its way out is not free, but not for ever. */
 const LONGER_MICROS = 1_000_000n,

@@ -1,3 +1,4 @@
+import { withTestModuleEnv } from "./module-test-harness";
 import { droneBayAdvice } from "./station-shops";
 import { createRoll } from "./item-rolls";
 import { describe, expect, test } from "vitest";
@@ -49,13 +50,23 @@ describe("production world module: manufacturing & freight input, output, full c
 
       const opCountBefore = [...harness.db.shipOperatorOperation.iter()].length;
 
+      expect(() =>
+        harness.withReducerTx(operatorAuth, (ctx) =>
+          worldModule.operatorSupplyRepairBay(ctx, {
+            deviceId: repairBayDeviceId,
+            operationId: "live-disabled",
+          }),
+        ),
+      ).toThrow(/test stock is disabled/i);
       // 1. Non-operator cannot supply manufacturing inputs -> rejects and rolls back
       expect(() =>
         harness.withReducerTx(alice.auth, (ctx) => {
-          worldModule.operatorSupplyRepairBay(ctx, {
-            deviceId: repairBayDeviceId,
-            operationId: "alice-unauthorized-supply",
-          });
+          withTestModuleEnv({ SIDEREAL_TEST_REPAIR_STOCK: "1" }, () =>
+            worldModule.operatorSupplyRepairBay(ctx, {
+              deviceId: repairBayDeviceId,
+              operationId: "alice-unauthorized-supply",
+            }),
+          );
         }),
       ).toThrow(/operator/i);
       expect([...harness.db.shipRepairBay.by_ship.filter(shipId)]).toHaveLength(
@@ -71,10 +82,12 @@ describe("production world module: manufacturing & freight input, output, full c
       ].find((d) => !d.definition.includes("/drone-bay."))!;
       expect(() =>
         harness.withReducerTx(operatorAuth, (ctx) => {
-          worldModule.operatorSupplyRepairBay(ctx, {
-            deviceId: nonBayDevice.id,
-            operationId: "op-bad-device-supply",
-          });
+          withTestModuleEnv({ SIDEREAL_TEST_REPAIR_STOCK: "1" }, () =>
+            worldModule.operatorSupplyRepairBay(ctx, {
+              deviceId: nonBayDevice.id,
+              operationId: "op-bad-device-supply",
+            }),
+          );
         }),
       ).toThrow(/Installed repair bay required/);
       expect([...harness.db.shipRepairBay.by_ship.filter(shipId)]).toHaveLength(
@@ -86,10 +99,12 @@ describe("production world module: manufacturing & freight input, output, full c
 
       // 3. Operator supplies manufacturing inputs into the 4-slot drone-bay.lg
       harness.withReducerTx(operatorAuth, (ctx) => {
-        worldModule.operatorSupplyRepairBay(ctx, {
-          deviceId: repairBayDeviceId,
-          operationId: "op-supply-bay-001",
-        });
+        withTestModuleEnv({ SIDEREAL_TEST_REPAIR_STOCK: "1" }, () =>
+          worldModule.operatorSupplyRepairBay(ctx, {
+            deviceId: repairBayDeviceId,
+            operationId: "op-supply-bay-001",
+          }),
+        );
       });
 
       const rowAfterSupply =
@@ -118,10 +133,12 @@ describe("production world module: manufacturing & freight input, output, full c
 
       // 4. Exact replay is idempotent (no duplicate stock, no revision bump)
       harness.withReducerTx(operatorAuth, (ctx) => {
-        worldModule.operatorSupplyRepairBay(ctx, {
-          deviceId: repairBayDeviceId,
-          operationId: "op-supply-bay-001",
-        });
+        withTestModuleEnv({ SIDEREAL_TEST_REPAIR_STOCK: "1" }, () =>
+          worldModule.operatorSupplyRepairBay(ctx, {
+            deviceId: repairBayDeviceId,
+            operationId: "op-supply-bay-001",
+          }),
+        );
       });
       expect(
         harness.db.shipRepairBay.deviceId.find(repairBayDeviceId)!.revision,
@@ -132,10 +149,12 @@ describe("production world module: manufacturing & freight input, output, full c
         .length;
       expect(() =>
         harness.withReducerTx(operatorAuth, (ctx) => {
-          worldModule.operatorSupplyRepairBay(ctx, {
-            deviceId: repairBayDeviceId,
-            operationId: "op-supply-bay-duplicate",
-          });
+          withTestModuleEnv({ SIDEREAL_TEST_REPAIR_STOCK: "1" }, () =>
+            worldModule.operatorSupplyRepairBay(ctx, {
+              deviceId: repairBayDeviceId,
+              operationId: "op-supply-bay-duplicate",
+            }),
+          );
         }),
       ).toThrow(/Use remaining repair supplies first/);
       expect(
@@ -186,10 +205,12 @@ describe("production world module: manufacturing & freight input, output, full c
         worldCtx.upgradeBastionToRepairBay(alice0, shipId, "mfg-cycle-refit");
 
       harness.withReducerTx(operatorAuth, (ctx) => {
-        worldModule.operatorSupplyRepairBay(ctx, {
-          deviceId: repairBayDeviceId,
-          operationId: "op-supply-cycle-1",
-        });
+        withTestModuleEnv({ SIDEREAL_TEST_REPAIR_STOCK: "1" }, () =>
+          worldModule.operatorSupplyRepairBay(ctx, {
+            deviceId: repairBayDeviceId,
+            operationId: "op-supply-cycle-1",
+          }),
+        );
       });
 
       const readPrivate = () =>
@@ -274,10 +295,12 @@ describe("production world module: manufacturing & freight input, output, full c
       // While a job is active and supplies remain, re-supplying is still denied & rolled back
       expect(() =>
         harness.withReducerTx(operatorAuth, (ctx) => {
-          worldModule.operatorSupplyRepairBay(ctx, {
-            deviceId: repairBayDeviceId,
-            operationId: "op-resupply-while-crafting",
-          });
+          withTestModuleEnv({ SIDEREAL_TEST_REPAIR_STOCK: "1" }, () =>
+            worldModule.operatorSupplyRepairBay(ctx, {
+              deviceId: repairBayDeviceId,
+              operationId: "op-resupply-while-crafting",
+            }),
+          );
         }),
       ).toThrow(/Use remaining repair supplies first/);
 
@@ -362,7 +385,7 @@ describe("production world module: manufacturing & freight input, output, full c
         shipId,
         mountId: "mount:repair",
         componentId: "drone-bay.lg",
-        enabled: true,
+        enabled: false,
         revision: 0n,
         patches: 0,
         stockJson: "{}",
@@ -399,10 +422,12 @@ describe("production world module: manufacturing & freight input, output, full c
 
       // 2. Operator supplies bay, verify stock hidden out of reach and visible in reach
       harness.withReducerTx(operatorAuth, (ctx) => {
-        worldModule.operatorSupplyRepairBay(ctx, {
-          deviceId: repairBayDeviceId,
-          operationId: "op-stock-supply-1",
-        });
+        withTestModuleEnv({ SIDEREAL_TEST_REPAIR_STOCK: "1" }, () =>
+          worldModule.operatorSupplyRepairBay(ctx, {
+            deviceId: repairBayDeviceId,
+            operationId: "op-stock-supply-1",
+          }),
+        );
       });
 
       stand(12, 5.4);

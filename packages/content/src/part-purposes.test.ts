@@ -1,5 +1,7 @@
+import { TECHNOLOGIES, technologyPartId, tractorCapacity } from "./technology";
+import { shipPart } from "./ship-part-items";
 import { expect, test } from "vitest";
-import { PART_GROUPS, partPurpose } from "./part-purposes";
+import { PART_GROUPS, partPurpose, tractorFacts } from "./part-purposes";
 import {
   buildShipComponentCatalog,
   SHIP_COMPONENT_CATALOG_REVISIONS,
@@ -26,4 +28,30 @@ test("every part of every catalogue has a group and a sentence, and every group 
     },
   );
   expect(used).toEqual(groups);
+});
+
+test("every crated tractor reports the capacity of the corresponding fitting", () => {
+  for (const technology of TECHNOLOGIES) {
+    for (const [size, base, width] of [
+      ["sm", 1, 0],
+      ["md", 2, 60],
+      ["lg", 3, 90],
+    ] as const) {
+      const id = technologyPartId(`tractor-projector.${size}`, technology);
+      const part = shipPart(`part.${id}`)!;
+      const maximum = technology < 3 ? base : base * 2;
+      const arcDeg = technology < 3 ? 0 : width;
+      const independent = arcDeg ? base : maximum;
+      expect(tractorCapacity(part)).toEqual({ independent, maximum, arcDeg });
+      expect(tractorFacts(part)).toEqual([
+        ["Independent pulls", String(independent)],
+        ...(arcDeg
+          ? [["Grouped pulls", `Up to ${maximum} in ${arcDeg}°`]]
+          : []),
+      ]);
+      expect(partPurpose(part, mountTraceRange)?.does.includes("°")).toBe(
+        !!arcDeg,
+      );
+    }
+  }
 });

@@ -1,5 +1,6 @@
 import type { ContextNotice } from "@sidereal/canvas-ui";
 import { HOLD_REFUSAL } from "@sidereal/sim/salvage";
+import { parseSalvageReceiptEnvelope } from "@sidereal/sim/salvage-receipt";
 import { gradeMark } from "@sidereal/content/material-stock";
 /**
  * Client-side helpers for asteroid mining tooltips and cargo-full notices (#1180, #1045).
@@ -253,23 +254,83 @@ const NOTICE_HELP: readonly (readonly [word: string, help: string])[] = [
   ["charged crystals", "Free one square in a container on the cargo grid."],
   ["take up a charge", "4 kg a minute, for as long as the ship stays here."],
 ];
-/** Active server mining notice for the player's ship. */
+const RECEIPT_SEEN_MAX = 16;
+const receiptSeenAtMs = new Map<string, number>();
+
+function receiptDisplayActive(
+  shipId: string,
+  receiptId: string,
+  lifetimeMs: number,
+  nowMs: number,
+): boolean {
+  const key = `${shipId}:${receiptId}`;
+  let first = receiptSeenAtMs.get(key);
+  if (first === undefined) {
+    first = nowMs;
+    receiptSeenAtMs.set(key, first);
+    if (receiptSeenAtMs.size > RECEIPT_SEEN_MAX) {
+      const oldest = receiptSeenAtMs.keys().next().value;
+      if (oldest !== undefined) receiptSeenAtMs.delete(oldest);
+    }
+  }
+  return nowMs - first < lifetimeMs;
+}
+
+/** Active server mining/salvage notice for the player's ship. */
 export function activeMiningNotice(
   db: DbConnection["db"] | null | undefined,
   shipId: string | undefined,
+  nowMs = Date.now(),
 ): ContextNotice | undefined {
   if (!db?.ownShipMiningNotice || !shipId) return undefined;
   const row = [...db.ownShipMiningNotice.iter()].find(
     (n) => n.shipId === shipId,
   );
   if (!row || !row.message) return undefined;
-  const [, help] = NOTICE_HELP.find(([word]) => row.message.includes(word)) ?? [
-    "",
-    "Install a cargo crate to collect floating ore.",
-  ];
+  const receipt = parseSalvageReceiptEnvelope(row.message);
+  if (receipt && receipt.shipId === shipId) {
+    const latest = receipt.entries[receipt.entries.length - 1];
+    if (!latest) return undefined;
+    // If multiple drones/beams completed on the exact same tick, show all their
+    // concise summaries together so none are visually skipped.
+    const sameTick = receipt.entries.filter(
+      (entry) => entry.atMicros === latest.atMicros,
+    );
+    const lines =
+      sameTick.length > 1
+        ? sameTick.map((entry) => entry.detail)
+        : [latest.detail];
+    const allGood = sameTick.every((entry) => entry.outcome === "success");
+    const seconds = allGood ? 6 : 8;
+    // Release the notice slot once the client display lifetime elapses so
+    // lower-priority notices (e.g. door/tractor cycling) can surface cleanly
+    // before the 15 s server ring-buffer row expires.
+    if (!receiptDisplayActive(shipId, latest.id, seconds * 1000, nowMs))
+      return undefined;
+    return {
+      id: "salvage-receipt:" + latest.id,
+      event: true,
+      title:
+        sameTick.length > 1 && allGood
+          ? `${sameTick.length} salvage loads stored`
+          : latest.title,
+      lines,
+      short: lines[0],
+      icon: "cargo",
+      tone: allGood ? "good" : "warning",
+      seconds,
+      knownS: 0,
+    };
+  }
+  const match = NOTICE_HELP.find(([word]) => row.message.includes(word));
   // It stays full for a long time. Said once, and not again for as long as nothing changes.
   return {
-    ...{ title: row.message, lines: [help], icon: "cargo", tone: "warning" },
+    ...{
+      title: row.message,
+      lines: match ? [match[1]] : [],
+      icon: "cargo",
+      tone: "warning",
+    },
     ...{ seconds: 10, knownS: 180 },
   };
 }

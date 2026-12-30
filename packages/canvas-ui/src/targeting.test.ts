@@ -163,8 +163,16 @@ it("draws one cone per selected mount and a turn paints no canvas anew", () => {
       { x: 0.3, y: 0.2 },
       { x: 0.5, y: 0.2 },
     ],
-    outer: [{ x: 0.4, y: 0.1 }],
-    inner: [{ x: 0.4, y: 0.2 }],
+    outer: [
+      { x: 0.3, y: 0.2 },
+      { x: 0.4, y: 0.1 },
+      { x: 0.5, y: 0.2 },
+    ],
+    inner: [
+      { x: 0.33, y: 0.3 },
+      { x: 0.4, y: 0.2 },
+      { x: 0.47, y: 0.3 },
+    ],
   };
   const one = { ...overlay, ...cone, distance: 100 };
   const three = { ...one, others: [cone, { ...cone, inside: false }] };
@@ -173,7 +181,7 @@ it("draws one cone per selected mount and a turn paints no canvas anew", () => {
     drawFireLines(pen, frame, undefined, 640, 480);
     return pen.fill.mock.calls.length;
   };
-  expect(drawn(three) - drawn(one)).toBe(2);
+  expect(drawn(three) - drawn(one)).toBe(8);
   expect(sample(undefined, three).labels).toEqual(
     sample(undefined, one).labels,
   );
@@ -301,3 +309,63 @@ it("a stationary pointer updates when the aimed part loses health", () => {
     overlayRevision(frame(55), 640, 480),
   );
 });
+
+it("interpolates each corner's opacity on GPU range fans", () => {
+  const pen = new LineStrips();
+  pen.fill(
+    [
+      { x: 0, y: 0 },
+      { x: 1, y: 1 },
+      { x: 1, y: 0 },
+    ],
+    { color: "#4080ff", alpha: 0.5 },
+    [0, 0.5, 1],
+  );
+  expect([1, 2, 3].map((n) => pen.data[n * LINE_STRIDE - 1])).toEqual([
+    0, 0.25, 0.5,
+  ]);
+});
+it.each([
+  "railgun",
+  "laser-cannon",
+  "autocannon",
+  "plasma-turret",
+  "missile-pod",
+  "torpedo-launcher",
+  "flak-cannon",
+  "point-defense",
+  "side-cannon",
+])(
+  "renders a bounded %s cue without connecting across projection gaps",
+  (kind) => {
+    const pen = new LineStrips();
+    const rim = Array.from({ length: 15 }, (_, i) =>
+      i === 3 ? undefined : { x: i / 16, y: 0.2 + (i * i) / 2000 },
+    );
+    const frame = {
+      ...overlay,
+      component: kind + ".md",
+      charge: kind === "railgun" ? 0.5 : 0,
+      arc: 80,
+      aimFraction: 0.5,
+      inner: rim,
+      outer: rim,
+    };
+    drawFireLines(pen, frame, undefined, 800, 600);
+    expect(pen.count).toBeGreaterThan(0);
+    const data = pen.data.slice(0, pen.count * LINE_STRIDE);
+    expect(data.every(Number.isFinite)).toBe(true);
+    for (let i = LINE_STRIDE - 1; i < data.length; i += LINE_STRIDE)
+      expect(data[i] >= 0 && data[i] <= 1).toBe(true);
+    const count = pen.count;
+    pen.clear();
+    drawFireLines(
+      pen,
+      frame,
+      { variant: "seeker", target: "locked", alone: true, ready: true },
+      800,
+      600,
+    );
+    expect(pen.count).toBeLessThan(count);
+  },
+);

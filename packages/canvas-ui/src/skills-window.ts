@@ -68,6 +68,8 @@ export interface AbilityState {
   id: string;
   slot: number;
   readyAt: number;
+  /** Monotonic `performance.now()` ms when the wait started (defaults to `readyAt - waitMs`). */
+  startedAt?: number;
   /** A medkit is set in advance. */
   armed?: boolean;
 }
@@ -230,7 +232,11 @@ export function createSkillsWindow(
           palette.text,
         );
       say(`Train it: ${skill.trainedBy}.`, 14, palette.muted);
-      say(`Each rank: ${skill.perRank}.`, 14, palette.muted);
+      say(
+        skill.rankOnly ? skill.perRank + "." : `Each rank: ${skill.perRank}.`,
+        14,
+        palette.muted,
+      );
       y += 6;
     }
     /** The words of a node, and the button that buys it. */

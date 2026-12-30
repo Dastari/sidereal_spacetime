@@ -219,6 +219,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     nearbyGiantAsteroids: "world",
     visibleMiningBeams: "eva",
     ownShipMiningNotice: "inventory",
+    ownShipPickupQueue: "inventory",
     // Inventory, cargo, ground items & item presentation definitions
     ownInventoryState: "inventory",
     ownInventoryItems: "inventory",
@@ -281,6 +282,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownShipShots: "combat",
     visibleShipRailCharges: "combat",
     ownShipDefense: "combat",
+    ownShipAttackQueue: "combat",
     ownShipRearm: "combat",
     ownShipWeapons: "combat",
     ownMissileLock: "combat",
@@ -368,6 +370,8 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownEditReceipts: "world",
     ownSpaceBodies: "world",
     admittedSystemScapes: "world",
+    ownStarSystems: "world",
+    ownStarLanes: "world",
     ownInteractions: "world",
   });
 

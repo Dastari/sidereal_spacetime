@@ -21,6 +21,22 @@ const specific: Readonly<Record<string, string>> = {
     "Maximum number of distant rock bearings from one pulse.",
   "sensor-ping:goods":
     "Maximum number of distant wreck and cargo bearings from one pulse.",
+  "space-brake:thrust":
+    "Plain Space brake thrust multiplier across installed braking jets (1 = full rated thrust).",
+  "space-brake:emergencyThrust":
+    "Shift+Space emergency stop afterburner thrust multiplier across all helping jets.",
+  "space-brake:flipGainShare":
+    "Minimum fraction of stopping time saved before emergency stop flips to burn main drives.",
+  "space-brake:flipGainSeconds":
+    "Minimum seconds saved before emergency stop flips to burn main drives.",
+  "space-brake:flipMinSpeedMs":
+    "Minimum ship speed before emergency stop considers flipping to burn main drives.",
+  "space-brake:flipReleaseSpeedMs":
+    "Low speed at which an active flip-and-burn releases heading hold to finish cleanly.",
+  "space-brake:flipMaxTurnScale":
+    "Maximum yaw-rate ceiling multiplier during an emergency flip-and-burn.",
+  "space-brake:touchLongHoldMs":
+    "Hold time on the phone touch Brake button before emergency stop engages.",
   "works:rate": "Most ore the station can smelt in an hour.",
   "shop_stock:emptyShare": "Chance a shelf starts completely empty.",
   "shop_stock:leastShare":

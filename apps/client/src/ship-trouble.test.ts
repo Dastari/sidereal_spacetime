@@ -100,6 +100,24 @@ test("one hole is a warning while life support keeps up", () => {
   expect(only!.losingAir).toBeUndefined();
 });
 
+test("a broken window can be chosen for repair by hand from close to it", () => {
+  const pane = {
+      ...{ targetId: "wall-3", kind: "glass", weaponId: "compact-pistol" },
+      ...{ x: 2, y: 1, z: 1.3, nx: 1, ny: 0, nz: 0, atMs: 5, expiresMs: 0 },
+    },
+    seen = (hits: number, x: number, expiresMs = 0) =>
+      shipTroubles({
+        ...nothing,
+        at: { x, y: 1 },
+        damage: [{ id: "row", panes: [{ ...pane, hits, expiresMs }] }],
+      });
+  expect(seen(1, 1)).toEqual([]);
+  expect(seen(3, 1)[0]!.patch).toMatch(/^pane:/);
+  expect(seen(3, 30)[0]!.far).toBe(true);
+  // The staff of a station replace theirs.
+  expect(seen(3, 1, 9)).toEqual([]);
+});
+
 test("the clock of a repair runs from its arrival and tells once how it ended", () => {
   let now = 1000;
   // A device clock that is an hour wrong.

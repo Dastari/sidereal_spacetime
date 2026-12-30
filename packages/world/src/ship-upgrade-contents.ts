@@ -314,15 +314,44 @@ export function findPlace(
           };
           before ??= deck.reached(now, taken);
           const crates = [...taken, row],
-            after = deck.reached(
-              cargoContainerCollision(deck.frame, crates, origin),
-              crates,
-            );
+            afterFrame = cargoContainerCollision(deck.frame, crates, origin),
+            after = deck.reached(afterFrame, crates);
           if (
-            after.has(`crate ${row.id}`) &&
-            [...before].every((id) => after.has(id))
+            !after.has(`crate ${row.id}`) ||
+            ![...before].every((id) => after.has(id))
           )
-            return row;
+            continue;
+          // Ensure every previously placed floor crate still passes full
+          // deck placement (discrete approach + clear access ray) once `row` is added.
+          const approachesKept = taken.every((existing) => {
+            if (existing.baseZM > EPS) return true;
+            const existingSpec = cargoContainerSpec(existing.sizeClass);
+            if (!existingSpec) return true;
+            const fp = cargoFootprintForRotation(
+              existingSpec,
+              existing.quarterTurns,
+            );
+            if (!fp) return true;
+            const proj = projectCargoFootprintToShipLocal({
+              x: existing.x,
+              y: existing.y,
+              width: fp.width,
+              height: fp.height,
+              quarterTurns: existing.quarterTurns,
+              prefabOriginM: origin,
+            });
+            return validateCargoDeckPlacement({
+              containerId: existing.id,
+              cellPolygonM: proj.cellPolygonM,
+              polygonM: proj.polygonM,
+              approachesM: proj.approachesM,
+              frame: afterFrame,
+              supportHeightM: deck.floorZM,
+              crewPositionsM: deck.people,
+              protectedSegments: deck.protectedSegments,
+            }).ok;
+          });
+          if (approachesKept) return row;
         }
     }
   return undefined;
@@ -595,7 +624,7 @@ export function settlePeople(
     if (input)
       db.input.characterId.update({
         ...input,
-        ...{ throttle: 0, turn: 0, dx: 0, dy: 0, sprint: false },
+        ...{ throttle: 0, turn: 0, dx: 0, dy: 0, sprint: false, brake: false },
         ...{
           updatedMicros: now,
           walkOwedMicros: 0n,

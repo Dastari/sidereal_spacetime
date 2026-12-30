@@ -320,8 +320,9 @@ export function createCollection<T>(
     if (options.anchor === "end" && area.y >= area.limit.y - 2) return;
     const [first, last] = layout.range(area.y, area.y + area.viewport.h);
     for (let i = first; i < last; i++) {
-      // A heading may move to the arrivals, so it is no fixed point.
-      if (painted.isHeading?.(painted.items[i], i)) continue;
+      // Sticky headings move. Read-only chat entries scroll like ordinary rows.
+      if (painted.stickyHeadings && painted.isHeading?.(painted.items[i], i))
+        continue;
       const y = layout.rect(i).y;
       if (y >= area.y - 0.5 || i === last - 1)
         return {

@@ -39,6 +39,8 @@ const scenery = new Set([
   "nearbyFieldRockVeins",
   "nearbyRockShapes",
   "admittedSystemScapes",
+  "ownStarSystems",
+  "ownStarLanes",
   "ownArrivalScenery",
 ]);
 const counts = () => ({

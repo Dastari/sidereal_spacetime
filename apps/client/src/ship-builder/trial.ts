@@ -6,6 +6,8 @@ import {
 import { mountCanvasOverlay } from "@sidereal/canvas-ui/canvas-overlay";
 import { createDialog, drawText } from "@sidereal/canvas-ui/kit";
 import { compiledCruiseSpeed } from "@sidereal/sim/flight-definition";
+import { PREFAB_FLIGHT_PROFILE } from "@sidereal/sim/prefab-flight";
+import { brakeStopDistanceM } from "@sidereal/sim/space-brake";
 import { readServerAnswer } from "@sidereal/sim/server-answer";
 import { practiceRocks } from "./trial-rocks";
 import type { SceneState, createWorld } from "@sidereal/render";
@@ -49,7 +51,10 @@ export function trialHelm(
   redraw: () => void,
 ) {
   const ship = prefabShipOf(documentJson)!;
-  const { actuators } = compileDraftFlight(ship.doc, ship.catalog.revision);
+  const { actuators, envelope } = compileDraftFlight(
+    ship.doc,
+    ship.catalog.revision,
+  );
   const mounts = helmLayout(ship)?.() ?? [];
   const overlay = mountCanvasOverlay("Practice flight", bench.ui.canvas);
   const { canvas } = overlay,
@@ -147,7 +152,25 @@ export function trialHelm(
               brownout: f.powerKw > f.generationKw,
             },
             propellant: { remainingL: f.fuel, capacityL: f.capacityL },
-            afterburner: { active: f.boosting, locked: f.locked, heat: f.heat },
+            afterburner: {
+              active: f.boosting,
+              locked: f.locked,
+              heat: f.heat,
+              brakeMode: f.brakeMode,
+            },
+            brake:
+              f.brakeMode === "brake" || f.brakeMode === "emergency"
+                ? {
+                    mode: f.brakeMode,
+                    stopM: brakeStopDistanceM(
+                      f.motion,
+                      envelope,
+                      f.brakeMode,
+                      PREFAB_FLIGHT_PROFILE,
+                    ),
+                    flipping: f.flipping,
+                  }
+                : undefined,
             rearm: {
               shipId,
               bank: "guns",
@@ -226,6 +249,7 @@ export function trialHelm(
         choose(id === "target-next" ? 1 : -1);
       else if (id === "fire" || id === "fire-key") firePressed = true;
       else if (id === "cruise") toggleCruise();
+      else if (id === "brake") cruise.cancel();
       else if (id === "straighten") view.straightenView();
     },
     aim: ({ x, y }) => {
@@ -279,10 +303,13 @@ export function trialHelm(
     const at = aiming ? view.spaceAtPointer() : undefined;
     const fire = firePressed || mouse || held("fire") || held("fire-key");
     firePressed = false;
-    const throttle =
-      Number(held("forward")) - Number(held("back")) || -controls.move.y;
+    const braking = !blocked && held("brake");
+    if (braking) cruise.cancel();
+    const throttle = braking
+      ? 0
+      : Number(held("forward")) - Number(held("back")) || -controls.move.y;
     return {
-      throttle: cruise.demand(throttle, trialId, blocked),
+      throttle: braking ? 0 : cruise.demand(throttle, trialId, blocked),
       turn: blocked
         ? 0
         : Number(held("left")) - Number(held("right")) || -controls.move.x,
@@ -291,7 +318,8 @@ export function trialHelm(
       aimX: at?.x ?? 0,
       aimY: at?.y ?? 0,
       boost: !blocked && held("afterburner"),
-      cruise: cruise.active,
+      cruise: !braking && cruise.active,
+      brake: braking,
     };
   };
   const scene = (game: SceneState): SceneState => {

@@ -52,9 +52,13 @@ export function cruiseObstacles(
   for (const { shipId, motion } of ownStationsIn(db, systemId))
     if (inReach(motion) && ownStationKnownTo(db, shipId, owner))
       add(motion, ownStationRadiusM(db, shipId));
+  // Explicit rule (#3169): when already inside a star's radiation, take the direct route out or
+  // across rather than collapsing supercruise immediately; preserve avoidance from outside.
   for (const { x, y, reachM } of radiatingStars(db, systemId))
-    found.push({ x, y, radius: reachM, kind: "Radiation of the star" });
-  // The field ends before a storm: nobody falls out of it in its heart.
+    if (Math.hypot(ship.x - x, ship.y - y) > reachM)
+      found.push({ x, y, radius: reachM, kind: "Radiation of the star" });
+  // The field ends before a storm: nobody falls out of it in its heart, while a storm already
+  // containing the ship is skipped so it can fly straight out or across.
   for (const { x, y, radius, name } of harmfulAreas(db, systemId, [ship]))
     found.push({ x, y, radius, kind: name });
   for (const gate of knownGates(db, systemId, owner, inReach))

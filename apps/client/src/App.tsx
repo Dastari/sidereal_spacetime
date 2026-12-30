@@ -1,6 +1,7 @@
 import { hasCrewBerth, openShipRights, roleOf } from "./ship-rights";
 import { SHIP_RIGHT } from "@sidereal/sim/passenger-admission";
 import { HOME_SYSTEM, STAR_SYSTEMS } from "@sidereal/content/star-systems";
+import { watchDocking } from "./docking-history";
 import { chatInbox } from "./player-chat";
 import { createFrameReport } from "./frame-report";
 import { usePolledState } from "./polled-state";
@@ -39,14 +40,16 @@ import {
   type Observer,
   type SystemPlaces,
 } from "./space-targets";
+import { createPickupQueue } from "./pickup-queue";
 import { createHelmTap, enemyNear } from "./helm-tap";
 import { flushSync } from "react-dom";
 import { chartView } from "./chart-view";
 import { targetWindowChoice } from "./target-window-choice";
-import { openOwnStationService, ownStationHere } from "./own-station-service";
-import { letGoMark } from "./let-go";
+import { openOwnStationService, ownStationsHere } from "./own-station-service";
+import { bodyEndsSupercruise, letGoMark } from "./let-go";
 import { planOf } from "./station-plan";
-import { courseTo, goalPlaces, placeAt, placesOf } from "./places";
+import { createStarChart, createStarCourse } from "./star-chart";
+import { placeRows, courseTo, goalPlaces, placeAt, placesOf } from "./places";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
 import { useShipBuilder } from "./ship-builder/hook";
@@ -56,6 +59,7 @@ import {
   openBenchRepair,
   stationRepairOffer,
 } from "./station-repair";
+import { droneSelection, type DroneBox } from "./drone-box";
 import { queueRepairBays } from "./ship-builder/queue-bays";
 import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
@@ -63,9 +67,15 @@ import { flightReading } from "./flight-diagnostics";
 import { defaults, gameAudio } from "./game-audio";
 import type { LiveGraphics } from "./entry-settings";
 import { onSettingsChanged } from "./settings-news";
-import { lessMotion, saveLessMotion } from "@sidereal/canvas-ui/settings";
+import {
+  lessMotion,
+  saveLessMotion,
+  savedFloorDirections,
+  saveFloorDirections,
+} from "@sidereal/canvas-ui/settings";
 import { HELM_REACH_M } from "@sidereal/sim/construction-pilot";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
+import { shipPartIcon } from "@sidereal/content/item-models";
 import { shipAmmoItemId } from "@sidereal/content/ship-ammunition";
 import { lockerSound, lockerDesign } from "./fitting-audio";
 import { musicContacts } from "./combat-music";
@@ -76,24 +86,34 @@ import { createWorldSound, playTargetChange } from "./game-audio-events";
 import { createSensorPingView, hostileContacts } from "./sensor-ping-view";
 import {
   controls,
+  type WeaponGroupTelemetry,
   assignment as assignedGroup,
   toggleGroup,
   validGroup,
+  darkTimerFromRow,
+  groupReadouts,
+  pingTimerFromRow,
   readBindings,
+  readGroupModes,
+  saveGroupMode,
   weaponReadings,
 } from "./fire-control";
 import { chartHull, publishedChartHull } from "@sidereal/render/chart-hull";
+import {
+  attackTargetSpaceKey,
+  buildAttackQueueHud,
+  eligibleAttackCandidates,
+  hitTestAttackBox,
+} from "./attack-queue";
 import { sentinelApproach } from "./faction-navigation";
 import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import type { MissileVariant } from "@sidereal/sim/ship-defense";
-import { weaponsCold } from "@sidereal/sim/running-dark";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import {
   isRackContainer,
   rackContainerId,
   stationRacks,
 } from "@sidereal/sim/station-racks";
-import { berthOpensToSpace } from "@sidereal/content/station-plan";
 import { berthHoldsShip } from "@sidereal/sim/station-docking";
 import {
   hasStationPlan,
@@ -107,7 +127,14 @@ import {
   stationReader,
   syncVisibleStationPlans,
 } from "./station-plan-loader";
-import { helmLayout, helmTrigger, mountShots } from "./helm-mounts";
+import {
+  helmLayout,
+  helmTrigger,
+  groupIntent,
+  type GroupIntent,
+  mountShots,
+  type FireSource,
+} from "./helm-mounts";
 import {
   enterOnFreshPower,
   isDamageUpdate,
@@ -118,6 +145,7 @@ import {
 } from "./pilot-power";
 import {
   createShipRoute,
+  createWaypointEta,
   routeLine,
   createAutopilot,
   createAutopilotNotice,
@@ -256,8 +284,11 @@ import {
   createKeyHandover,
   retainsHeldInput,
   createAfterburnerControl,
+  createSpaceBrakeControl,
   DIRECTIONS,
 } from "./flight-controls";
+import { PREFAB_FLIGHT_PROFILE } from "@sidereal/sim/prefab-flight";
+import { brakeStopDistanceM } from "@sidereal/sim/space-brake";
 import { shipComponentIntegrity } from "./ship-hud";
 import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
 import { LAB_STORAGE_FIXTURES } from "@sidereal/content/storage-fixtures";
@@ -302,6 +333,7 @@ import {
   cratesInBeams,
   berthLead,
   createDockingCommands,
+  dockingReply,
   dockingPanel,
   hangarPanelAt,
   hangarStairsFoot,
@@ -310,6 +342,8 @@ import {
   opensHangar,
   hatchesIntoStation,
   stationDockingScene,
+  serverMicrosToLocalMs,
+  serverNowMs,
   serverSeconds,
 } from "./station-docking";
 import {
@@ -318,6 +352,7 @@ import {
   jumpDriveHud,
   jumpGateScene,
   jumpInProgress,
+  jumpTravelStatus,
   leavesSystem,
   setKeepsGuns,
 } from "./jump-gate";
@@ -413,6 +448,7 @@ import {
 } from "./crew-work";
 import { seatOnStation, ownSeat } from "./station-seat";
 import {
+  factionName,
   STATION_THING_PREFIX,
   groundItemDetails,
   stationObjectDetails,
@@ -456,6 +492,7 @@ import { stationGunTips } from "./station-gun-tips";
 import { gunsOfStation } from "@sidereal/sim/ship-ammo-store";
 import {
   readStationThingId,
+  stationPieceRows,
   stationThingText,
 } from "@sidereal/content/station-things";
 import {
@@ -478,7 +515,8 @@ import {
 } from "./salvage";
 import { miningLasers } from "@sidereal/sim/mining";
 import { activeMiningNotice, shipMiningTips } from "./mining";
-import { miningForScene } from "./mining-scene";
+import { tractorForScene, tractorNotice } from "./tractor-scene";
+import { minedFind, miningForScene } from "./mining-scene";
 import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
 import {
   carriedCrate,
@@ -486,6 +524,8 @@ import {
   engagePersonalTractor,
   ownTractorLink,
   pullPersonalTractorCloser,
+  isCrateStackedAbove,
+  knownCrateContentsMassKg,
   releasePersonalTractor,
   rotatePersonalTractor,
   snapPersonalTractorToGrid,
@@ -494,7 +534,10 @@ import {
 } from "./tractor-beam-service";
 import { BENCH_PANEL, READ_PANEL, stationTips } from "./station-tips";
 import {
+  consoleSiblings,
   createPageScreens,
+  nearestLookedGlass,
+  nextConsoleGlass,
   type PageOptions,
   pageScreenDetails,
   pageScreenThing,
@@ -502,6 +545,8 @@ import {
   withGlasses,
   readPageThing,
   readScreenPanel,
+  screenPanelFor,
+  screenTitleOf,
   type ScreenStand,
 } from "./page-screens";
 import {
@@ -588,6 +633,7 @@ import {
   radioChart,
   radioSuffix,
   radioReply,
+  radioResponse,
   radioNotice,
 } from "./flight-calls";
 import { pirateMark, pirateNotice } from "./pirate-notice";
@@ -601,6 +647,7 @@ import {
   shieldOfDocument,
   shipLightning,
 } from "./star-radiation";
+import { shipShieldHazards } from "./shield-hazard-load";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
@@ -641,6 +688,7 @@ import type { SceneState, SpaceBodyState } from "@sidereal/render";
 import {
   asPrepared,
   boardingAhead,
+  ownShipAhead,
   ownShipDoor,
   type ShipInside,
 } from "./station-boarding";
@@ -701,7 +749,7 @@ const renderModulePreloader = createModulePreloader(
 export type GamePresentation = {
   state: EntryState;
   leaveGame?: () => Promise<void>;
-  enter: (departing?: boolean) => void;
+  enter: (departing?: boolean, holdWorld?: boolean) => void;
   departed?: () => void;
   arrive?: () => void;
   moving?: () => boolean;
@@ -791,8 +839,11 @@ export default function App({
   const [warhead, setWarhead] = useState<"he" | "emp" | "cluster">("he");
   const [trigger] = useState(helmTrigger);
   const [autopilot] = useState(createAutopilot);
+  const [starsOf] = useState(createStarChart);
+  const [starCourse] = useState(createStarCourse);
   const [autopilotNotice] = useState(createAutopilotNotice);
   const [routeOf] = useState(createShipRoute);
+  const [etaOf] = useState(createWaypointEta);
   const [worldSound] = useState(() => createWorldSound());
   const [pingView] = useState(createSensorPingView);
   useEffect(
@@ -805,6 +856,7 @@ export default function App({
   const [cruise] = useState(createCruiseControl);
   const [continuity] = useState(createHelmContinuity);
   const [burner] = useState(createAfterburnerControl);
+  const [spaceBrake] = useState(createSpaceBrakeControl);
   /** The canvas service panel opened from the system menu ("" when none). */
   const [servicePanel, setServicePanel] = useState(""),
     openPanel = servicePanel;
@@ -840,11 +892,32 @@ export default function App({
   }, []);
   /** Pages of wall panels that no window has. */
   const panelPages = useRef<ReturnType<typeof createPanelPages>>(undefined);
+  /** A large screen near the player that is usable from where they stand. */
+  const [screenHere, setScreenHere] = usePolledState<string>(""),
+    screenHereRef = useRef(""),
+    dismissedScreenHere = useRef(""),
+    keyboardGlass = useRef<string | undefined>(undefined),
+    /** The screens on this deck, and in which of the two ways the one above is used. */
+    screenPlaces = useRef<readonly PageScreenPlace[]>([]),
+    screenStand = useRef<ScreenStand>("window"),
+    screenDisplay = useRef(false);
+  screenHereRef.current = screenHere;
   const pageScreens = useMemo(
     () =>
       createPageScreens({
         view: () => view.current ?? undefined,
-        leave: closeServicePanel,
+        leave: () => {
+          if (servicePanelOpen.current) {
+            closeServicePanel();
+            return;
+          }
+          const hereId = readScreenPanel(screenHereRef.current)?.id ?? "";
+          if (hereId) {
+            dismissedScreenHere.current = hereId;
+            screenStand.current = "window";
+            setScreenHere("");
+          }
+        },
         heard: (sound, id, text) =>
           worldSound.screen(
             sound,
@@ -855,15 +928,8 @@ export default function App({
         own: (id, page) => panelPages.current?.(id, page),
         reducedMotion: () => sceneState.current.reducedMotion ?? false,
       }),
-    [closeServicePanel, worldSound],
+    [closeServicePanel, worldSound, setScreenHere],
   );
-  /** Screens whose page is there without going close: the one in the window about it,
-   * or else a large one near the player. */
-  const [screenHere, setScreenHere] = usePolledState<string>(""),
-    /** The screens on this deck, and in which of the two ways the one above is used. */
-    screenPlaces = useRef<readonly PageScreenPlace[]>([]),
-    screenStand = useRef<ScreenStand>("window"),
-    screenDisplay = useRef(false);
   const shownPanel = openPanel || screenHere;
   const openDeveloper = useRef<() => unknown>(() => {});
   const openBuilder = useRef(async () => {});
@@ -886,6 +952,10 @@ export default function App({
       }
       const person = talkOfPanel(name);
       if (person) return talk.start(person);
+      if (readScreenPanel(name)) {
+        dismissedScreenHere.current = "";
+        keyboardGlass.current = undefined;
+      }
       supplyRequest.current = supplyId;
       cargoDrag.current = undefined;
       furnishingCancel.current?.();
@@ -946,6 +1016,7 @@ export default function App({
     ),
   );
   const [windowColours, setWindowColours] = useState(readWindowColours);
+  const [floorDirections, setFloorDirections] = useState(savedFloorDirections);
   const [chatter, setChatter] = useState(readStationChatter);
   const [ideas, setIdeas] = useState(readIdeas);
   // The pages before the game have the same settings.
@@ -957,6 +1028,7 @@ export default function App({
         setEffectAmount(readEffectAmount());
         setWindowColours(readWindowColours());
         setChatter(readStationChatter());
+        setFloorDirections(savedFloorDirections());
         setIdeas(readIdeas());
         gui.current?.settingsChanged();
         refresh((v) => v + 1);
@@ -982,6 +1054,7 @@ export default function App({
   const [entering, setEntering] = useState<{
     id: string;
     departing: boolean;
+    holdWorld: boolean;
   }>();
   const [entryBusy, setEntryBusy] = useState<"select" | "create" | "save">();
   const [entryError, setEntryError] = useState("");
@@ -1144,6 +1217,31 @@ export default function App({
   > | null>(null);
   /** Movement commands sent so far, to know whether an answer is the newest one's. */
   const walkOrder = useRef(0);
+  const [attackQueueNotice, setAttackQueueNotice] = useState("");
+  const attackQueueNoticeTimer = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const showAttackQueueNotice = (text: string) => {
+    if (attackQueueNoticeTimer.current) {
+      clearTimeout(attackQueueNoticeTimer.current);
+      attackQueueNoticeTimer.current = null;
+    }
+    setAttackQueueNotice(text);
+    if (text) {
+      attackQueueNoticeTimer.current = setTimeout(() => {
+        attackQueueNoticeTimer.current = null;
+        setAttackQueueNotice("");
+      }, 4000);
+    }
+  };
+  useEffect(
+    () => () => {
+      if (attackQueueNoticeTimer.current) {
+        clearTimeout(attackQueueNoticeTimer.current);
+      }
+    },
+    [],
+  );
   const walkFloor = useRef(
     createWalkFloor<DbConnection>({
       now: () => performance.now(),
@@ -1184,6 +1282,14 @@ export default function App({
       closeShop: () => closeServicePanel(),
       failed: (reason) => setError(cargoFailure(reason)),
       asked: () => setError(""),
+      reply: (body) => {
+        const owner = live.current.actor?.id,
+          sentMicros = BigInt(Date.now()) * 1000n;
+        return () => {
+          if (owner && live.current.actor?.id === owner)
+            gui.current?.chatNote({ name: "You", body, sentMicros });
+        };
+      },
       still: () => sceneState.current.reducedMotion ?? false,
       changed: () => gui.current?.invalidate(),
       // The music player that can do this comes with the soundplan.
@@ -1425,10 +1531,11 @@ export default function App({
     );
   }, [signedIn, status === "ready"]);
   const c = connection.current;
-  // Keep heavy 3D world creation off the main thread while browsing the roster:
-  // network file prefetches still warm the cache, and building starts at ENTER
-  // (overlapping the departure beam) and then outlives connection drops until
-  // the account changes.
+  // Keep heavy 3D world creation off the main thread while browsing the roster
+  // and while the departure beam plays: non-blocking file prefetches and
+  // off-thread hashing stay active meanwhile, and building starts once the beam
+  // finishes (or immediately when reduced motion skips it) and then outlives
+  // connection drops until the account changes.
   const worldKey = c?.identity?.toHexString();
   const startedKey = useRef<string | undefined>(undefined);
   const { nextStartedKey, worldStarted } = resolveWorldStart({
@@ -1436,6 +1543,7 @@ export default function App({
     worldKey,
     startedKey: startedKey.current,
     entering: !!entering,
+    departing: !!entering?.holdWorld,
     enteredWorld,
   });
   startedKey.current = nextStartedKey;
@@ -1562,6 +1670,14 @@ export default function App({
           ),
           dispose: () => knowledge.stop(),
         };
+      if (servicePanel.startsWith("own-station:"))
+        return openOwnStationService(
+          connection,
+          closeServicePanel,
+          invalidate,
+          () => openBuilder.current(),
+          { shipId: servicePanel.slice("own-station:".length) },
+        );
       switch (servicePanel) {
         case "inventory-operations":
           return openInventoryOperations(
@@ -1587,6 +1703,14 @@ export default function App({
             closeServicePanel,
             invalidate,
             deck,
+          );
+        case "place-station-core":
+          return openOwnStationService(
+            connection,
+            closeServicePanel,
+            invalidate,
+            () => openBuilder.current(),
+            { mode: "place" },
           );
         case "own-station":
           return openOwnStationService(
@@ -1667,7 +1791,12 @@ export default function App({
             focus: controlFocus.current,
           });
         case "eva-links":
-          return openEvaLinksService(connection, closeServicePanel, invalidate);
+          return openEvaLinksService(
+            connection,
+            closeServicePanel,
+            invalidate,
+            (body) => gui.current?.chatNote({ name: "You", body }),
+          );
         case "eva-suit":
           return openEvaSuitService(connection, closeServicePanel, invalidate);
         case "ship-systems":
@@ -1749,7 +1878,38 @@ export default function App({
           })
         : undefined;
     screenDisplay.current = !!source;
-    if (source) pageScreens.open(onScreen!.id, source);
+    if (source) {
+      const here = tipsOnce(),
+        siblings = consoleSiblings(screenPlaces.current, onScreen!.id).filter(
+          (place) =>
+            place.id === onScreen!.id ||
+            !!readPageThing(here?.object(pageScreenThing(place.id)))?.usable,
+        ),
+        next =
+          siblings.length > 1
+            ? nextConsoleGlass(siblings, onScreen!.id, 1)
+            : undefined,
+        switchTo = (target: PageScreenPlace | undefined) => {
+          if (
+            target &&
+            readPageThing(tipsOnce()?.object(pageScreenThing(target.id)))
+              ?.usable
+          )
+            openServicePanel(screenPanelFor(target));
+        };
+      pageScreens.open(
+        onScreen!.id,
+        source,
+        next
+          ? {
+              label: screenTitleOf(next.page),
+              run: () => switchTo(next),
+              step: (by) =>
+                switchTo(nextConsoleGlass(siblings, onScreen!.id, by)),
+            }
+          : undefined,
+      );
+    }
     // Where a page is used is decided below, without making it again.
     serviceDisplay.current =
       source || !service.display
@@ -1820,14 +1980,20 @@ export default function App({
     if (using)
       void c.reducers.setScreenUse({ screenId: glass! }).catch(() => {});
     // Read from the data: nothing draws the interface again for a step.
-    const from = c && activeCharacter(c.db);
-    // Whoever walks away leaves the screen.
+    const from = c && activeCharacter(c.db),
+      activePlace = screenPlaces.current.find((p) => p.id === glass);
+    // Whoever walks away or steps out of reach leaves the screen.
     const watch = setInterval(() => {
       const at = c && activeCharacter(c.db);
       if (
         !from ||
         at?.shipId !== from.shipId ||
-        Math.hypot(at.localX - from.localX, at.localY - from.localY) > 0.4
+        Math.hypot(at.localX - from.localX, at.localY - from.localY) > 0.4 ||
+        (activePlace &&
+          Math.hypot(
+            at.localX - activePlace.at[0],
+            at.localY - activePlace.at[1],
+          ) > activePlace.reachM)
       )
         closeServicePanel();
     }, 100);
@@ -1984,9 +2150,18 @@ export default function App({
     c && status === "ready"
       ? boardingAhead(c.db, lastInside.current, seenInside)
       : undefined;
+  const ownShip =
+    c && status === "ready"
+      ? ownShipAhead(c.db, lastInside.current, seenInside)
+      : undefined;
+  // Remember the owner's own ship plan as soon as the server sends it (ashore or in EVA).
+  if (ownShip) {
+    const { source } = ownShip.own;
+    seenInside.set(source.instanceId, source);
+  }
   // Vessels behind a lock as they were made ready, each until the player is aboard it.
   const [preparedInside] = useState(() => new Map<string, ShipInside>());
-  const insideAhead = boarding?.ahead?.input.construction;
+  const insideAhead = boarding?.ahead?.input?.construction;
   if (insideAhead) preparedInside.set(insideAhead.instanceId, insideAhead);
   const aboardStation = !!stationHere || !!boarding?.files;
   const spotHere: StationSpot | undefined = stationVisit &&
@@ -1999,7 +2174,7 @@ export default function App({
     };
   const spotNow = useRef({ here: spotHere, ahead: boarding?.files });
   spotNow.current = { here: spotHere, ahead: boarding?.files };
-  const aboardShip = !!actor?.shipId && !aboardStation;
+  const aboardShip = !!actor?.shipId && !stationHere;
   // The first character starts on a ship of its own: its files come while it is made.
   const newcomer =
     !!c && status === "ready" && !c.db.ownCharacters.iter().next().value;
@@ -2007,25 +2182,6 @@ export default function App({
   // switch begins, including one while the renderer module is still loading.
   const waitingForChoice = !enteredWorld && (!!entryBusy || status !== "ready");
   const placeOwner = waitingForChoice ? undefined : actor?.id;
-  useEffect(() => {
-    if (!newcomer && (!placeOwner || (!aboardShip && !aboardStation))) return;
-    let release: (() => void) | undefined,
-      left = false;
-    void renderModulePreloader.load().then(
-      ({ fetchStationFiles, fetchShipFiles }) => {
-        if (left) return;
-        const { here, ahead } = spotNow.current;
-        release = aboardStation
-          ? fetchStationFiles(here, ahead)
-          : fetchShipFiles(newcomer);
-      },
-      () => undefined,
-    );
-    return () => {
-      left = true;
-      release?.();
-    };
-  }, [aboardStation, aboardShip, newcomer, placeOwner]);
   const jumpsAway = !!c && status === "ready" && leavesSystem(c.db);
   useEffect(() => {
     if (!jumpsAway) return;
@@ -2152,7 +2308,31 @@ export default function App({
     status === "ready" && actor?.connected && ownedShip
       ? actor.shipId
       : undefined;
-  const evaReturnShipId = evaBody ? ownedVesselId : undefined;
+  const returnOwnedShipId =
+    status === "ready" && actor?.connected && c
+      ? stationVisit?.returnShipId &&
+        c.db.ownShips.id.find(stationVisit.returnShipId)
+        ? stationVisit.returnShipId
+        : (() => {
+            for (const table of [
+              c.db.ownShipDockingLinks,
+              c.db.visibleShipDockingLinks,
+            ]) {
+              for (const link of table.iter()) {
+                if (link.state !== "docked") continue;
+                const other =
+                  link.shipAId === actor.shipId
+                    ? link.shipBId
+                    : link.shipBId === actor.shipId
+                      ? link.shipAId
+                      : undefined;
+                if (other && c.db.ownShips.id.find(other)) return other;
+              }
+            }
+            return undefined;
+          })()
+      : undefined;
+  const evaReturnShipId = ownedVesselId ?? returnOwnedShipId;
   // Missing pieces of the place have come: it is built again, but not under a
   // player who flies or fights.
   const [vesselOutdated, setVesselOutdated] = useState(0),
@@ -2573,24 +2753,43 @@ export default function App({
           (row) => row.shipId === actor.shipId,
         )
       : undefined;
-  const radiation =
+  const radRow =
     c && ready && actor?.connected
-      ? hazardWarning(
-          [...c.db.ownShipRadiation.iter()].find(
-            (row) => row.shipId === actor.shipId,
-          ),
-          knownHazards(
-            bodyDestinations(navigationBodies),
-            activeSpaceRegion?.zones,
-          ),
-          ship,
-          shieldNow(
-            shieldRows,
-            constructionInstance?.id === actor.shipId
-              ? shieldOfDocument(constructionInstance.documentJson)
-              : undefined,
-          ),
+      ? [...c.db.ownShipRadiation.iter()].find(
+          (row) => row.shipId === actor.shipId,
         )
+      : undefined;
+  const knownSpaceHazards =
+    c && ready && actor?.connected
+      ? knownHazards(
+          bodyDestinations(navigationBodies),
+          activeSpaceRegion?.zones,
+        )
+      : [];
+  const radiation = radRow
+    ? hazardWarning(
+        radRow,
+        knownSpaceHazards,
+        ship,
+        shieldNow(
+          shieldRows,
+          constructionInstance && constructionInstance.id === actor?.shipId
+            ? shieldOfDocument(constructionInstance.documentJson)
+            : undefined,
+        ),
+      )
+    : undefined;
+  const shieldHazards =
+    !stationHere && radRow
+      ? shipShieldHazards({
+          row: radRow,
+          hazards: knownSpaceHazards,
+          bodies: navigationBodies,
+          zones: activeSpaceRegion?.zones,
+          ship,
+          shields: shieldRows,
+          piloted: seated,
+        })
       : undefined;
   const outsideView = allowsOutsideView({ atHelm: seated || atConsole });
   const closeOutsideView = closesOutsideView({
@@ -2833,10 +3032,7 @@ export default function App({
   const stances = stancesOf(c?.db.visibleCrewStance.iter() ?? []);
   const works = worksOf(c?.db.visibleCrewWork.iter() ?? []);
   addBenchWork(works, c?.db.visibleAbilityCues.iter() ?? []);
-  const loads = loadsOf(
-      c?.db.visibleCrewCarry.iter() ?? [],
-      c && actor ? shipPlan(c.db, actor.shipId)?.paintKey : undefined,
-    ),
+  const loads = loadsOf(c?.db.visibleCrewCarry.iter() ?? []),
     ownArms = c && ready ? ownLoad(c.db, actor?.id) : undefined;
   const [carry] = useState(createCarry);
   /** The own body, and where its crate would stand now. */
@@ -2971,6 +3167,27 @@ export default function App({
       ),
     [constructionInstance?.documentJson, constructionInstance?.furnishingsJson],
   );
+  useEffect(() => {
+    if (!newcomer && (!placeOwner || (!aboardShip && !aboardStation))) return;
+    const plan = prefabShip?.doc;
+    let releases: (() => void)[] = [],
+      left = false;
+    void renderModulePreloader.load().then(
+      ({ fetchStationFiles, fetchShipFiles }) => {
+        if (left) return;
+        const { here, ahead } = spotNow.current;
+        if (aboardStation) releases.push(fetchStationFiles(here, ahead));
+        if (newcomer || aboardShip)
+          releases.push(fetchShipFiles(newcomer, plan));
+      },
+      () => undefined,
+    );
+    return () => {
+      left = true;
+      for (const release of releases) release();
+      releases = [];
+    };
+  }, [aboardStation, aboardShip, newcomer, placeOwner, prefabShip?.doc]);
   const shipRadiusM = useMemo(
     () =>
       worldStarted && constructionInstance
@@ -2984,6 +3201,9 @@ export default function App({
     prefabShip?.catalog.revision,
   );
   const [ore] = useState(oreCollector);
+  const [pickups] = useState(() =>
+    createPickupQueue(() => gui.current?.invalidate()),
+  );
   useEffect(() => {
     if (c && seated && ship)
       return ore.listen(c, ship.id, (e) => setError(cargoFailure(e)));
@@ -3027,6 +3247,55 @@ export default function App({
         : undefined,
     [worldStarted, ownsCurrentShip, prefabShip, readPlacement],
   );
+  // Pre-warm the placement, ship-structure, or station-inside caches while idle
+  // on the roster so entering does not pay synchronous compile cost during or
+  // after the beam.
+  useEffect(() => {
+    if (
+      worldStarted ||
+      entering ||
+      !ready ||
+      (!stationHere && (!ownsCurrentShip || !prefabShip)) ||
+      typeof requestIdleCallback !== "function"
+    )
+      return;
+    let cancelled = false;
+    const stillIdle = () => !cancelled && !enteringRef.current;
+    const id = requestIdleCallback(
+      () => {
+        if (!stillIdle()) return;
+        if (ownsCurrentShip && prefabShip) void readPlacement(prefabShip);
+        void renderModulePreloader.load().then(
+          ({ prewarmShipStructure, prewarmStationInside }) => {
+            if (!stillIdle()) return;
+            if (stationHere) {
+              prewarmStationInside(spotNow.current.here, stillIdle);
+            } else if (ownsCurrentShip && prefabShip) {
+              prewarmShipStructure(
+                prefabShip.doc,
+                prefabShip.catalog,
+                stillIdle,
+              );
+            }
+          },
+          () => undefined,
+        );
+      },
+      { timeout: 2500 },
+    );
+    return () => {
+      cancelled = true;
+      cancelIdleCallback(id);
+    };
+  }, [
+    worldStarted,
+    !!entering,
+    ready,
+    !!stationHere,
+    ownsCurrentShip,
+    prefabShip,
+    readPlacement,
+  ]);
   const currentShipDamage =
     c && ready && ownsCurrentShip && ship
       ? [...c.db.ownShipComponentDamage.iter()].filter(
@@ -3070,6 +3339,7 @@ export default function App({
             ? "passenger"
             : undefined,
         {
+          developer: developer.active,
           doorReadings: doorReadings(logicRows, logicShipId, logicModel),
           travel: view.current?.doorTravel(),
           ...(ownsCurrentShip && c && ship
@@ -3419,6 +3689,17 @@ export default function App({
   )
     fireRows.current = visibleFires;
   const fireScene = fireRows.current;
+  // Another list only when a row changed: then the marks are laid out anew.
+  const damageNow =
+      ready && c && actor?.connected
+        ? [...c.db.visibleSurfaceDamage.iter()]
+        : [],
+    damageRows = useRef(damageNow);
+  if (
+    damageNow.length !== damageRows.current.length ||
+    damageNow.some((row, i) => row !== damageRows.current[i])
+  )
+    damageRows.current = damageNow;
   useEffect(() => {
     if (combat?.weaponDefinitionId === EXTINGUISHER) setCombatEnabled(true);
   }, [combat?.weaponDefinitionId]);
@@ -3526,6 +3807,7 @@ export default function App({
           routes: aboardHere(c.db.ownShipServiceRoutes.iter()),
           grid: shipPower,
           at: actorShipLocalPos(c.db, ship.id),
+          damage: aboardHere(damageRows.current),
         })
       : [];
   const itemEffects = effectClock.current(
@@ -3694,16 +3976,28 @@ export default function App({
         ...(actor?.shipId
           ? [{ id: "eva-links", label: "Docking & rescue" }]
           : []),
-        ...(ready && c && ownStationHere(c.db)
-          ? [{ id: "own-station", label: "Your station" }]
+        ...(ready &&
+        c &&
+        seated &&
+        [...c.db.ownStationOffers.iter()].some((row) => !row.ownId)
+          ? [{ id: "place-station-core", label: "Place station core" }]
+          : []),
+        ...(ready && c && ownStationsHere(c.db).length
+          ? [
+              {
+                id: "own-station",
+                label:
+                  ownStationsHere(c.db).length > 1
+                    ? "Your stations"
+                    : "Your station",
+              },
+            ]
           : ready &&
               c &&
               seated &&
-              [...c.db.ownStationOffers.iter()].some((row) => !row.ownId)
-            ? [{ id: "own-station", label: "Place station core" }]
-            : ready && c && seated
-              ? [{ id: "own-station", label: "How to build a station" }]
-              : []),
+              ![...c.db.ownStationOffers.iter()].some((row) => !row.ownId)
+            ? [{ id: "own-station", label: "How to build a station" }]
+            : []),
         ...(evaSuitRow ? [{ id: "eva-suit", label: "EVA suit" }] : []),
         ...developer.menu,
       ];
@@ -3721,6 +4015,23 @@ export default function App({
     // The place of a station that holds the ship is no place of the ship.
     stationHere ? undefined : evaShipPose,
   );
+  const stars =
+    c && ready && sharedAdmission
+      ? starsOf(
+          c.db,
+          sharedAdmission.systemId,
+          ship?.id,
+          starCourse.goalOf(actor?.id),
+        )
+      : undefined;
+  // Behind a jump the mark moves on to the next gate. The pilot says when the ship flies there.
+  if (c && routeScope && evaShipPose && !evaBody)
+    starCourse.follow(stars, (gateId) => {
+      const rows = placeRows(c.db);
+      if (!rows.gates.some((row) => row.gateId === gateId)) return false;
+      autopilot.set(routeScope, courseTo(rows, gateId, evaShipPose));
+      return true;
+    });
   const job =
     c && ready ? jobObjective(c, sharedAdmission?.systemId) : undefined;
   const shipRoute =
@@ -3744,6 +4055,25 @@ export default function App({
         )
       : undefined;
   const autopilotText = shipRoute ? routeLine(shipRoute) : autopilot.gaveUp;
+  const routeWaypoint =
+    routeScope && autopilot.waypoint?.scope === routeScope
+      ? autopilot.waypoint
+      : undefined;
+  const jumpStatus =
+    c && ship && !evaBody && !stationHere
+      ? jumpTravelStatus(c.db, ship.id)
+      : undefined;
+  const waypointEta = etaOf({
+    waypoint: routeWaypoint,
+    ship: evaShipPose,
+    shipRoute,
+    active: autopilot.active,
+    stage: autopilot.stage,
+    envelope,
+    transit,
+    jumpStatus,
+    onStation: !!stationHere,
+  });
   const layout = useMemo(
     () =>
       ownsCurrentShip || rights & SHIP_RIGHT.guns
@@ -3763,11 +4093,14 @@ export default function App({
         ? [...c.db.ownShipMountSlots.iter()].filter((m) => m.shipId === ship.id)
         : [],
     )?.map((m) => {
-      const telemetry = weaponRows.find((r) => r.mountId === m.mount);
+      const telemetry: WeaponGroupTelemetry | undefined = weaponRows.find(
+        (r) => r.mountId === m.mount,
+      );
       const reach = m.group === "guns" ? { ...m, reach: gunRange } : m;
       return telemetry?.cooldownMs
         ? {
             ...reach,
+            chargeMs: telemetry.chargeMs ?? m.chargeMs,
             cadenceMs: telemetry.cooldownMs + (m.rotary ? 0 : 20),
           }
         : reach;
@@ -3780,6 +4113,19 @@ export default function App({
     () => readBindings(bindingsKey),
     [bindingsKey, bindingChange],
   );
+  const groupModes = useMemo(
+    () => readGroupModes(bindingsKey),
+    [bindingsKey, bindingChange],
+  );
+  const switchedOff = new Set(
+    c && ready && ship
+      ? [...c.db.ownShipSwitches.iter()]
+          .filter((s) => s.shipId === ship.id && !s.enabled)
+          .map((s) => s.mountId)
+      : [],
+  );
+  for (const row of weaponRows as readonly WeaponGroupTelemetry[])
+    if (row.switchedOn === false) switchedOff.add(row.mountId);
   const inspected = helmMounts.find(
     (m) => selectedObject === PREFAB_OBJECT_PREFIX + "mount:" + m.mount,
   );
@@ -3794,21 +4140,26 @@ export default function App({
       : shipPower && !shipPower.corePowered
         ? "Core offline"
         : undefined,
+    switchedOff,
+    groupModes,
   );
   const magazine =
     seated && ready && c && ship && helmMounts.length
       ? (c.db.ownShipRearm.shipId.find(ship.id) ?? undefined)
       : undefined;
   /** Rounds for this weapon in crates on the cargo grid, as the helm knows them. */
-  const roundsAboard = (component: string): number | undefined => {
+  const ammoSpareInfo = (component: string) => {
     const type =
       prefabShip &&
       shipComponentCatalogFor(prefabShip.catalog.revision).components.find(
         (part) => part.id === component,
       )?.weapon?.ammoType;
     if (!magazine || !type) return undefined;
-    return JSON.parse(magazine.aboardJson)[shipAmmoItemId(type)] ?? 0;
+    const aboard = JSON.parse(magazine.aboardJson)[shipAmmoItemId(type)] ?? 0;
+    return { ammoType: type, aboard };
   };
+  const roundsAboard = (component: string): number | undefined =>
+    ammoSpareInfo(component)?.aboard;
   if (inspected && prefabDetails && bindingsKey) {
     const row = weaponRows.find((r) => r.mountId === inspected.mount),
       missile = inspected.group === "missiles";
@@ -3827,7 +4178,9 @@ export default function App({
       };
       prefabDetails.canChangeMode = seated;
     }
+    prefabDetails.image ??= shipPartIcon(inspected.component);
     prefabDetails.fireGroup = assignedGroup(inspected, bindings);
+    prefabDetails.groupMode = groupModes[prefabDetails.fireGroup] ?? "Together";
     const power = prefabDetails.stats.find((r) => r.label === "Power draw");
     const exclude = [
       "Range",
@@ -3928,6 +4281,16 @@ export default function App({
           shotsLeft: -1,
           lastDamage: 0,
         })
+      : undefined;
+  const attackQueueHud =
+    seated && c && ready && actor && prefabShip && sharedAdmission && !interior
+      ? buildAttackQueueHud(
+          c.db,
+          actor.shipId,
+          sharedAdmission.systemId,
+          ship,
+          attackQueueNotice || undefined,
+        )
       : undefined;
   const markerTarget =
     lockedContact && c && ship && sharedAdmission
@@ -4113,6 +4476,7 @@ export default function App({
         }
       : undefined;
   const uiState: GameUIState = {
+    attackQueue: attackQueueHud,
     networkTelemetry: network.read,
     ownsShip: ownsCurrentShip,
     flightTelemetry:
@@ -4198,7 +4562,15 @@ export default function App({
             goal:
               autopilot.waypoint?.scope === routeScope
                 ? autopilot.waypoint
-                : selectedTarget?.kind !== "body" && contactKey
+                : contactKey &&
+                    !(
+                      selectedTarget?.kind === "body" &&
+                      bodyEndsSupercruise(
+                        systemPlaces.bodies.find(
+                          (b) => b.id === selectedTarget.id,
+                        ),
+                      )
+                    )
                   ? targetAt(c!.db, contactKey, observer!, systemPlaces)
                   : undefined,
             rocks: c?.db.nearbyFieldAsteroids.iter(),
@@ -4221,10 +4593,8 @@ export default function App({
             scope: routeScope,
             characterId: actor.id,
             systemId: sharedAdmission.systemId,
-            waypoint:
-              autopilot.waypoint?.scope === routeScope
-                ? autopilot.waypoint
-                : undefined,
+            waypoint: routeWaypoint,
+            eta: waypointEta,
             active: autopilot.active,
             stage: autopilot.stage,
             // A running autopilot can be stopped even while a reading is missing.
@@ -4243,11 +4613,19 @@ export default function App({
             harms: chartedHarms(activeSpaceRegion?.zones),
             finds: findsOnChart(airCaches, shipWakes, Date.now() * 1000),
             leads: knowledge.chart(),
+            stars,
             onStation: stationHere
               ? (() => {
                   const ownShip = c
-                    ? [...c.db.ownShips.iter()].find(
-                        (s) => s.id !== stationHere.stationId,
+                    ? (stationVisit?.returnShipId &&
+                        !c.db.visibleOwnStations.shipId.find(
+                          stationVisit.returnShipId,
+                        ) &&
+                        c.db.ownShips.id.find(stationVisit.returnShipId)) ||
+                      [...c.db.ownShips.iter()].find(
+                        (s) =>
+                          s.id !== stationHere.stationId &&
+                          !c.db.visibleOwnStations.shipId.find(s.id),
                       )
                     : undefined;
                   const motion =
@@ -4322,7 +4700,9 @@ export default function App({
         ? SHIP_AWAY_NOTICE
         : undefined) ??
       batteryNews ??
+      // A receipt can arrive while another load waits at the gate.
       activeMiningNotice(c?.db, actor?.shipId) ??
+      tractorNotice(c?.db, actor?.shipId) ??
       (outsideViewHint && !outsideView ? OUTSIDE_VIEW_HINT : undefined) ??
       airlockNotice(logicRows, logicShipId, logicModel, aboardPoint) ??
       (awaitingShip
@@ -4511,28 +4891,71 @@ export default function App({
           weapons: seated && ready && prefabShip ? weapons : undefined,
           fire:
             seated && ready && prefabShip && helmMounts.length
-              ? {
-                  groups: weapons.groups,
-                  number: weapons.number,
-                  active: {
-                    count: weapons.active.count,
-                    blocked: weapons.active.blocked,
-                  },
-                  missile: launcher
-                    ? {
-                        variant,
-                        warhead,
-                        target: lock?.targetShipId,
-                        ready: lock?.ready,
-                        alone: weapons.active.enabled.every(
-                          (m) => m.group === "missiles",
-                        ),
-                        name: contacts.find(
-                          (t) => t.shipId === lock?.targetShipId,
-                        )?.name,
-                      }
-                    : undefined,
-                }
+              ? (() => {
+                  const now = performance.now();
+                  const pingRow =
+                    c && actor
+                      ? c.db.ownSensorPing.shipId.find(actor.shipId)
+                      : undefined;
+                  const darkRow =
+                    c && actor
+                      ? c.db.ownShipRunningDark.shipId.find(actor.shipId)
+                      : undefined;
+                  const stamps: bigint[] = [];
+                  if (pingRow?.startMicros) stamps.push(pingRow.startMicros);
+                  if (darkRow?.sinceMicros) stamps.push(darkRow.sinceMicros);
+                  for (const w of weaponRows)
+                    if (w.lastFiredMicros) stamps.push(w.lastFiredMicros);
+                  const railCharges =
+                    c && ship
+                      ? [...c.db.visibleShipRailCharges.iter()].filter(
+                          (r) => r.shipId === ship.id,
+                        )
+                      : [];
+                  for (const rc of railCharges)
+                    if (rc.startedMicros) stamps.push(rc.startedMicros);
+                  if (stamps.length) serverSeconds(stamps);
+                  const toLocalMs = (m: bigint) =>
+                    serverMicrosToLocalMs(m, now);
+                  return {
+                    groups: groupReadouts(
+                      weapons.groups,
+                      helmMounts,
+                      bindings,
+                      currentShipDamage ?? [],
+                      weaponRows,
+                      {
+                        railCharges,
+                        switchedOff,
+                        missilesLockedOut:
+                          variant !== "standard" && !lock?.ready,
+                        sparesOf: ammoSpareInfo,
+                        capacitors: helmStores?.capacitors,
+                        now,
+                        toLocalMs,
+                      },
+                    ),
+                    number: weapons.number,
+                    active: {
+                      count: weapons.active.count,
+                      blocked: weapons.active.blocked,
+                    },
+                    missile: launcher
+                      ? {
+                          variant,
+                          warhead,
+                          target: lock?.targetShipId,
+                          ready: lock?.ready,
+                          alone: weapons.active.enabled.every(
+                            (m) => m.group === "missiles",
+                          ),
+                          name: contacts.find(
+                            (t) => t.shipId === lock?.targetShipId,
+                          )?.name,
+                        }
+                      : undefined,
+                  };
+                })()
               : undefined,
           rearm:
             weapons.number !== 0 && magazine && left !== undefined && left >= 0
@@ -4556,15 +4979,35 @@ export default function App({
           defense: shipDefense,
           ping:
             seated && c && ready && prefabShip
-              ? (c.db.ownSensorPing.shipId.find(actor.shipId) ?? undefined)
+              ? (() => {
+                  const row = c.db.ownSensorPing.shipId.find(actor.shipId);
+                  if (!row) return undefined;
+                  if (row.startMicros) serverSeconds([row.startMicros]);
+                  const now = performance.now();
+                  return {
+                    ...row,
+                    timer: pingTimerFromRow(row, (m) =>
+                      serverMicrosToLocalMs(m, now),
+                    ),
+                  };
+                })()
               : undefined,
           dark:
             seated && c && ready && prefabShip
-              ? {
-                  row:
+              ? (() => {
+                  const row =
                     c.db.ownShipRunningDark.shipId.find(actor.shipId) ??
-                    undefined,
-                }
+                    undefined;
+                  if (row?.sinceMicros) serverSeconds([row.sinceMicros]);
+                  const now = performance.now();
+                  return {
+                    row,
+                    timer: darkTimerFromRow(row, (m) =>
+                      serverMicrosToLocalMs(m, now),
+                    ),
+                    nowMs: serverNowMs(now),
+                  };
+                })()
               : undefined,
           lamps:
             seated && c && ready && prefabShip
@@ -4601,6 +5044,30 @@ export default function App({
                   (r) => r.shipId === ship.id,
                 )
               : undefined,
+          brake: (() => {
+            const row =
+              c && ship
+                ? [...c.db.ownAfterburner.iter()].find(
+                    (r) => r.shipId === ship.id,
+                  )
+                : undefined;
+            const mode =
+              row?.brakeMode === "emergency" || row?.brakeMode === "brake"
+                ? row.brakeMode
+                : undefined;
+            if (!mode || !ship || transit) return undefined;
+            return {
+              mode,
+              stopM: envelope
+                ? brakeStopDistanceM(
+                    ship,
+                    envelope,
+                    mode,
+                    PREFAB_FLIGHT_PROFILE,
+                  )
+                : undefined,
+            };
+          })(),
           cruiseAvailable: !!cruiseRelation,
           cruiseActive:
             (!!transit || cruise.active || autopilot.stage === "Cruising") &&
@@ -4759,10 +5226,40 @@ export default function App({
         ? (stationAttackNotice(c.db) ??
           (seated ? radiation?.notice : undefined))
         : undefined,
-    lockPanel:
-      c && ready && actor?.connected
-        ? [...c.db.ownLockPanel.iter()][0]
-        : undefined,
+    lockPanel: (() => {
+      const panel =
+        c && ready && actor?.connected
+          ? [...c.db.ownLockPanel.iter()][0]
+          : undefined;
+      if (!panel) return;
+      const faction =
+        factionName(
+          stationRoom
+            ? stationNow?.rooms.get(stationRoom)?.factionId
+            : undefined,
+        ) ?? factionName(stationHere?.factionId);
+      // Match the focused physical monitor even if the player has since
+      // selected another device or opened this panel via proximity.
+      if (
+        stationNow &&
+        stationVisit &&
+        stationRoom &&
+        panel.actions.includes("Use code")
+      ) {
+        const device = stationPieceRows(stationNow.furnish, stationRoom).find(
+          ({ id }) =>
+            JSON.stringify([stationVisit.stationId, "computer", id]) ===
+            panel.target,
+        );
+        if (device) {
+          const screen = screenPlaces.current.find(
+            (p) => p.id === "device:" + stationRoom + ":" + device.index + ":0",
+          );
+          if (screen) return { ...panel, faction, theme: screen.theme };
+        }
+      }
+      return { ...panel, faction, theme: placeLook };
+    })(),
     stationStaff: onStationWays ? stationWays?.staff : undefined,
     stationHangar:
       onStationWays && c && stationHere && stationWays?.hangarLock
@@ -4858,6 +5355,7 @@ export default function App({
       }).length > 0,
     windowLooks: windowColours ? windowLooks(placeLook) : undefined,
     chatter,
+    floorDirections,
     ideas,
     destinations: bodyDestinations(navigationBodies),
   };
@@ -4937,6 +5435,8 @@ export default function App({
             stationId: stationAirlock.stationId,
             name: "Airlock",
             label: stationAirlock.label,
+            object: stationAirlock.object,
+            spoken: stationAirlock.spoken,
             refusal: stationAirlock.refusal,
             x: stationAirlock.at[0],
             y: stationAirlock.at[1],
@@ -5155,6 +5655,14 @@ export default function App({
             : liftCrateOffers(
                 c.db.ownShipCargoContainers.id.find(crateId),
                 distanceM,
+                {
+                  contentsMassKg: knownCrateContentsMassKg(c.db, crateId),
+                  stackedAbove: isCrateStackedAbove(
+                    c.db,
+                    actor.shipId,
+                    crateId,
+                  ),
+                },
               )),
           ...crateTractorOffers({
             db: c.db,
@@ -5408,6 +5916,63 @@ export default function App({
       !!evaBody && (evaBody.stranded || evaBody.returnEndsMicros > 0n),
     shipHeading: evaShipPose?.heading ?? 0,
   };
+  const pickupContext = () => {
+    const conn = connection.current,
+      { helmIdentity, uiState, observer, transit, actor } = live.current;
+    if (
+      !conn?.isActive ||
+      !movementControl.current?.canSend(conn) ||
+      !helmIdentity ||
+      uiState.interior ||
+      !observer ||
+      observer.pose !== "helm" ||
+      transit ||
+      loadingRef.current ||
+      entryBlocked.current ||
+      !actor?.connected
+    )
+      return;
+    // Read the current subscription too. A seat or admission can disappear
+    // between two paints, even when the same character returns to that ship.
+    const { shipId } = observer;
+    const flight = conn.db.ownAuthoredFlights.shipId.find(shipId);
+    if (
+      !flight ||
+      flight.seatState !== "seated" ||
+      [
+        actor.id,
+        shipId,
+        flight.stationId,
+        flight.seatRevision,
+        flight.admissionRevision,
+      ].join(":") !== helmIdentity
+    )
+      return;
+    return { c: conn, shipId };
+  };
+  const orderPickups = (method: "tractor" | "drone", box?: string[]) => {
+    const ctx = pickupContext();
+    if (!ctx || gui.current?.blocked() || servicePanelOpen.current) return;
+    const single = () =>
+      (!gui.current?.pointerBlocked() && view.current?.salvageAtPointer()) ||
+      live.current.selectedObject;
+    const keys =
+      box ?? (pickups.selected.size ? [...pickups.selected] : [single() ?? ""]);
+    if (keys.some((k) => k.startsWith("salvage:"))) ore.stop();
+    pickups.start(ctx, method, keys);
+  };
+  const pickupShipId = observer?.shipId;
+  useEffect(() => {
+    if (!c || !helmIdentity || interior || !pickupShipId) return;
+    return pickups.listen({ c, shipId: pickupShipId });
+  }, [
+    c,
+    helmIdentity,
+    interior,
+    pickupShipId,
+    sharedAdmission?.systemId,
+    pickups,
+  ]);
   const submitFurnishing = useCallback((request: FurnishingRequest) => {
     const current = connection.current;
     if (
@@ -5529,6 +6094,16 @@ export default function App({
     autopilot.asked(!!goal);
     const epoch = connectionEpoch.current;
     const operationId = createOperationId();
+    const owner = live.current.actor?.id;
+    const station =
+      goal && typeof goal === "object" && "stationId" in goal
+        ? conn.db.visibleOwnStations.shipId.find(goal.stationId)?.name
+        : undefined;
+    if (station)
+      gui.current?.chatNote({
+        name: "You",
+        body: `${station}, requesting docking.`,
+      });
     void orderFromHelm(conn, control, (sequence) =>
       goal === "berth"
         ? conn.reducers.dockShipAutopilot({ sequence })
@@ -5545,6 +6120,10 @@ export default function App({
       if (conn !== connection.current || connectionEpoch.current !== epoch)
         return;
       autopilot.refused();
+      if (station && owner === live.current.actor?.id) {
+        const body = dockingReply(e);
+        if (body) gui.current?.chatNote({ name: station, body });
+      }
       setError(String(e), "autopilot");
       refresh((v) => v + 1);
     });
@@ -5735,9 +6314,39 @@ export default function App({
       createDockingCommands(
         () => connection.current,
         () => gui.current?.update(live.current.uiState),
+        (note) => gui.current?.chatNote(note),
       ),
     [],
   );
+  useEffect(() => {
+    if (
+      !ready ||
+      !c ||
+      !actor?.connected ||
+      !actor.shipId ||
+      stationHere ||
+      evaBody
+    )
+      return;
+    return watchDocking(
+      c.db,
+      actor.id,
+      actor.shipId,
+      () => live.current.uiState.seated,
+      (note) => {
+        if (live.current.actor?.id === actor.id && connection.current === c)
+          gui.current?.chatNote(note);
+      },
+    );
+  }, [
+    ready,
+    c,
+    actor?.id,
+    actor?.shipId,
+    actor?.connected,
+    !!stationHere,
+    !!evaBody,
+  ]);
   useEffect(() => dockingCommands.dispose, [dockingCommands]);
   const inventoryCommand = () => ({
     expectedRevision: BigInt(live.current.uiState.inventory?.revision ?? "0"),
@@ -6195,17 +6804,37 @@ export default function App({
       facing = view.current?.playerFacing() ?? 0,
       previous = last.tip?.by === "pointer" ? last.tip.object.id : undefined,
       over =
-        mode === "pointer" && previous && gui.current?.overTip() === previous,
-      pointer = over
-        ? previous
-        : playerControls.device !== "keyboard" || gui.current?.pointerBlocked()
-          ? undefined
-          : (pointerAsks() && canvas.current?.dataset.prefabObject) ||
-            (uiState.seated && view.current?.salvageAtPointer()) ||
-            (pointerAsks() &&
-              view.current?.pointedAt(tipsOnce()?.projected ?? [], previous)
-                ?.id) ||
-            undefined;
+        mode === "pointer" && previous && gui.current?.overTip() === previous;
+    const hovered = pointerAsks()
+      ? canvas.current?.dataset.prefabObject || undefined
+      : undefined;
+    if (hovered) keyboardGlass.current = undefined;
+    const focusedGlass =
+      mode === "pointer" &&
+      !over &&
+      !hovered &&
+      !selectedObject &&
+      keyboardGlass.current
+        ? (() => {
+            const page = readPageThing(
+              tipsOnce()?.object(keyboardGlass.current),
+            );
+            if (page?.usable) return keyboardGlass.current;
+            keyboardGlass.current = undefined;
+            return undefined;
+          })()
+        : undefined;
+    const pointer = over
+      ? previous
+      : playerControls.device !== "keyboard" || gui.current?.pointerBlocked()
+        ? undefined
+        : hovered ||
+          (uiState.seated && view.current?.salvageAtPointer()) ||
+          (pointerAsks() &&
+            view.current?.pointedAt(tipsOnce()?.projected ?? [], previous)
+              ?.id) ||
+          focusedGlass ||
+          undefined;
     const waiting = onePressAtATime.shown();
     if (waiting)
       return mode === "nearest" ||
@@ -6269,41 +6898,26 @@ export default function App({
     }
     return asked.current.here;
   };
-  /** The page of the thing whose window is open, and why it cannot be used. */
-  const screenOf = (id: string) => {
-    const thing = readPageThing(tipsOnce()?.object(id)),
-      place =
-        thing?.place ??
-        screenPlaces.current.find(
-          (screen) =>
-            screen.id === thing?.id || pageScreenThing(screen.id) === id,
-        );
-    return place && { place, far: thing?.far };
-  };
   useEffect(() => {
     if (!c) return;
     // Which screen can be used from where the player stands.
     const look = () => {
-      const { selectedObject, combatEnabled } = live.current,
+      const { combatEnabled } = live.current,
         renderer = view.current,
         open = servicePanelOpen.current,
         here =
           renderer &&
-          (selectedObject || renderer.hasPageScreens()) &&
+          renderer.hasPageScreens() &&
           !entryBlocked.current &&
           !loadingRef.current &&
           (!open || !!readScreenPanel(open))
             ? tipsOnce()
-            : undefined,
-        inspected = readPageThing(
-          selectedObject ? here?.object(selectedObject) : undefined,
-        );
+            : undefined;
       const large = here?.near.flatMap((thing) => {
         const page = readPageThing(thing),
           place = screenPlaces.current.find(({ id }) => id === page?.id);
-        return page &&
+        return page?.usable &&
           place &&
-          !page.far &&
           !combatEnabled &&
           usableFromHere(
             place,
@@ -6313,9 +6927,15 @@ export default function App({
           ? [page.panel]
           : [];
       })[0];
-      const next = (!inspected?.far && inspected?.panel) || large || "";
-      // In both ways at once: on the glass and in the window about it.
-      screenStand.current = next && next === large ? "here" : "window";
+      const largeId = large ? readScreenPanel(large)?.id : undefined;
+      if (
+        dismissedScreenHere.current &&
+        dismissedScreenHere.current !== largeId
+      )
+        dismissedScreenHere.current = "";
+      const next =
+        large && largeId !== dismissedScreenHere.current ? large : "";
+      screenStand.current = next ? "here" : "window";
       if (!servicePanelOpen.current) pageScreens.stand(screenStand.current);
       setScreenHere(next);
     };
@@ -6493,6 +7113,13 @@ export default function App({
           }),
         );
       case "collect":
+        if (pickupContext())
+          return orderPickups(
+            "tractor",
+            pickups.selected.size && !pickups.running
+              ? undefined
+              : ["salvage:" + command.pile],
+          );
         return void perform(() =>
           ore.collect(current, live.current.ship!.id, command.pile),
         );
@@ -6526,6 +7153,13 @@ export default function App({
           } else await releasePersonalTractor(current);
         });
       case "drone-collect":
+        if (pickupContext())
+          return orderPickups(
+            "drone",
+            pickups.selected.size && !pickups.running
+              ? undefined
+              : ["salvage:" + command.pile],
+          );
         return void perform(() =>
           current.reducers.collectSalvageByDrone({
             shipId: live.current.ship!.id,
@@ -6672,6 +7306,7 @@ export default function App({
       { observer, systemPlaces } = live.current;
     if (!conn || !observer || !targetAt(conn.db, id, observer, systemPlaces))
       return false;
+    if (!pickups.running) pickups.clear();
     setObjectMenuAt(undefined);
     playTargetChange(gameAudio.play, contactKeyNow.current, id);
     setSelectedObject(id);
@@ -6754,6 +7389,8 @@ export default function App({
     if (!conn || !control?.canSend(conn) || !live.current.helmIdentity) return;
     const reply = radioReply(conn.db, key, row);
     if (!reply) return;
+    const response = radioResponse(conn.db, reply);
+    if (response) gui.current?.chatNote({ name: "You", body: response });
     void orderFromHelm(conn, control, (sequence) =>
       conn.reducers.answerFlightCall({ ...reply, sequence }),
     ).catch((e) => setError(String(e), "autopilot"));
@@ -6772,6 +7409,7 @@ export default function App({
           goal =
             from && targetCourse(conn.db, key, from, live.current.systemPlaces);
         if (!goal || !nav) return;
+        starCourse.clear();
         autopilot.set(nav.scope, goal);
         if (nav.canPilot && (autopilot.active || !stopField()))
           orderAutopilot(goal);
@@ -6794,7 +7432,9 @@ export default function App({
         return;
       }
       case STATION_GUESTS:
-        return openServicePanel("own-station");
+        return openServicePanel(
+          "own-station:" + key.slice("space:ship:".length),
+        );
       case GATE_OPEN:
       case GATE_STOP:
         return gateCommand(
@@ -6873,7 +7513,58 @@ export default function App({
     }
     const tip = readTip(),
       row = [...(tip?.rows ?? []), tip?.leave].find((r) => r?.key === key);
-    if (!tip || !row) return false;
+    if (!tip || !row) {
+      // Keyboard on foot without mouse aim: E opens the nearest glass looked at,
+      // and X cycles among the glasses of a multi-glass console.
+      if (
+        playerControls.device === "keyboard" &&
+        !talk.read() &&
+        !servicePanelOpen.current &&
+        !live.current.uiState.seated &&
+        !live.current.evaPhase
+      ) {
+        const here = tipsOnce(),
+          facing = view.current?.playerFacing() ?? 0,
+          usable = (place: PageScreenPlace) => {
+            const page = readPageThing(here?.object(pageScreenThing(place.id)));
+            return !!page?.usable;
+          };
+        if (key === "E" && !tip && here) {
+          const glass = nearestLookedGlass(
+            screenPlaces.current,
+            here.at,
+            facing,
+            usable,
+          );
+          if (glass) {
+            setSelectedObject(undefined);
+            openServicePanel(screenPanelFor(glass));
+            return true;
+          }
+        }
+        if (key === "X" && here) {
+          const currentId = tip?.object.id ?? keyboardGlass.current,
+            current =
+              screenPlaces.current.find(
+                (place) => pageScreenThing(place.id) === currentId,
+              ) ??
+              nearestLookedGlass(screenPlaces.current, here.at, facing, usable),
+            siblings = current
+              ? consoleSiblings(screenPlaces.current, current.id).filter(usable)
+              : [];
+          if (current && siblings.length > 1) {
+            const next = nextConsoleGlass(siblings, current.id, 1);
+            if (next) {
+              keyboardGlass.current = pageScreenThing(next.id);
+              lastTip.current = {};
+              gui.current?.invalidate();
+              return true;
+            }
+          }
+        }
+      }
+      return false;
+    }
     if (
       playerControls.device === "keyboard" &&
       key === "E" &&
@@ -7104,6 +7795,74 @@ export default function App({
                   vault,
                   combat: () => setCombatEnabled((v) => !v),
                   targetFrames: (tracks) => view.current?.targetFrames(tracks),
+                  attackBox: (box) => {
+                    const { ship, uiState, dockedAtStation } = live.current;
+                    const conn = connection.current;
+                    const from = observerNow();
+                    const renderer = view.current;
+                    if (
+                      !conn?.isActive ||
+                      !ship ||
+                      !from ||
+                      !renderer ||
+                      !uiState.seated ||
+                      uiState.interior ||
+                      uiState.eva ||
+                      dockedAtStation
+                    )
+                      return;
+                    const candidates = eligibleAttackCandidates(conn.db, from);
+                    const targetIds = hitTestAttackBox(
+                      box,
+                      {
+                        width: element.clientWidth,
+                        height: element.clientHeight,
+                      },
+                      candidates,
+                      (tracks) => renderer.targetFrames(tracks),
+                    );
+                    if (!targetIds.length) {
+                      showAttackQueueNotice("No hostile contacts in selection");
+                      return;
+                    }
+                    showAttackQueueNotice("");
+                    void perform(() =>
+                      conn.reducers.enqueueShipAttackTargets({
+                        shipId: ship.id,
+                        operationId: createOperationId(),
+                        targetIds,
+                      }),
+                    );
+                  },
+                  attackQueue: {
+                    skip: () => {
+                      const { ship, uiState } = live.current;
+                      const conn = connection.current;
+                      if (!conn?.isActive || !ship || !uiState.seated) return;
+                      showAttackQueueNotice("");
+                      void perform(() =>
+                        conn.reducers.skipShipAttackTarget({
+                          shipId: ship.id,
+                          operationId: createOperationId(),
+                        }),
+                      );
+                    },
+                    clear: () => {
+                      const { ship, uiState } = live.current;
+                      const conn = connection.current;
+                      showAttackQueueNotice("");
+                      if (!conn?.isActive || !ship || !uiState.seated) return;
+                      void perform(() =>
+                        conn.reducers.clearShipAttackQueue({
+                          shipId: ship.id,
+                          operationId: createOperationId(),
+                        }),
+                      );
+                    },
+                    select: (targetId) => {
+                      selectTarget(attackTargetSpaceKey(targetId));
+                    },
+                  },
                   readOverlay: () => {
                     const {
                       envelopeMounts,
@@ -7115,9 +7874,23 @@ export default function App({
                     if (dockedAtStation) return undefined;
                     if (envelopeMounts.length)
                       return view.current?.fireOverlay(
-                        envelopeMounts.map((m) =>
-                          m.group === "missiles" ? { ...m, variant } : m,
-                        ),
+                        envelopeMounts.map((m) => {
+                          if (m.group === "missiles") return { ...m, variant };
+                          const row: WeaponGroupTelemetry | undefined =
+                            live.current.weaponRows.find(
+                              (w) => w.mountId === m.mount,
+                            );
+                          return row?.chargeStartedMicros &&
+                            row.energyPerShotJ > 0
+                            ? {
+                                ...m,
+                                charge: Math.min(
+                                  1,
+                                  (row.chargeFundedJ ?? 0) / row.energyPerShotJ,
+                                ),
+                              }
+                            : m;
+                        }),
                         !!pinnedMount,
                         contacts,
                       );
@@ -7200,6 +7973,45 @@ export default function App({
                     ),
                   cancelShipRepair: () =>
                     void mend((c) => c.reducers.cancelHandRepair({})),
+                  ...{
+                    droneBox: (box: DroneBox) => {
+                      const { ship, prefabShip, ready, uiState } = live.current;
+                      const c = connection.current,
+                        scene = view.current;
+                      if (
+                        !ready ||
+                        !c?.isActive ||
+                        !ship ||
+                        !prefabShip ||
+                        !scene ||
+                        !uiState.seated
+                      )
+                        return;
+                      const { damageIds, targets } = droneSelection(
+                        box,
+                        element,
+                        scene,
+                        c.db,
+                        ship.id,
+                        prefabShip,
+                      );
+                      if (damageIds.length)
+                        void mend(() =>
+                          c.reducers.orderDroneRepairs({
+                            shipId: ship.id,
+                            operationId: createOperationId(),
+                            damageIds,
+                          }),
+                        );
+                      if (targets.length)
+                        void mend(() =>
+                          c.reducers.orderDerelictSalvage({
+                            shipId: ship.id,
+                            targets,
+                          }),
+                        );
+                    },
+                  },
                   repairDrones: (order) => {
                     const c = connection.current,
                       shipId = live.current.ship?.id;
@@ -7396,11 +8208,7 @@ export default function App({
                     const { uiState, ship } = live.current,
                       nav = uiState.tactical,
                       db = connection.current?.db;
-                    const rows = db && {
-                        stations: [...db.visibleStations.iter()],
-                        gates: [...db.visibleTransitGates.iter()],
-                        owned: [...db.visibleOwnStations.iter()],
-                      },
+                    const rows = db && placeRows(db),
                       place =
                         typeof to === "string" || !rows
                           ? to
@@ -7413,14 +8221,46 @@ export default function App({
                           ? courseTo(rows, place, ship)
                           : place);
                     if (!goal) return;
+                    starCourse.clear();
                     autopilot.set(nav.scope, goal);
                     if (nav.canPilot && (autopilot.active || !stopField()))
                       orderAutopilot(goal);
                     refresh((v) => v + 1);
                   },
+                  starCourse: (systemId) => {
+                    const {
+                        uiState: { tactical: nav },
+                        ship,
+                      } = live.current,
+                      db = connection.current?.db;
+                    if (!nav || !db || !ship) return;
+                    starCourse.clear();
+                    if (!systemId) {
+                      takeInHand();
+                      autopilot.set(nav.scope, undefined);
+                      return refresh((v) => v + 1);
+                    }
+                    starCourse.set(nav.characterId, systemId);
+                    starCourse.follow(
+                      starsOf(db, nav.systemId, ship.id, systemId),
+                      (gateId) => {
+                        const goal = courseTo(placeRows(db), gateId, ship);
+                        autopilot.set(nav.scope, goal);
+                        if (
+                          goal &&
+                          nav.canPilot &&
+                          (autopilot.active || !stopField())
+                        )
+                          orderAutopilot(goal);
+                        return true;
+                      },
+                    );
+                    refresh((v) => v + 1);
+                  },
                   waypoint: (point) => {
                     const nav = live.current.uiState.tactical;
                     if (!nav) return;
+                    starCourse.clear();
                     takeInHand();
                     autopilot.set(nav.scope, point);
                     refresh((v) => v + 1);
@@ -7547,7 +8387,6 @@ export default function App({
                   changeCharacter: () => location.reload(),
                   signOut: () => onSignOutRef.current(),
                   nearPage: pageScreens.near,
-                  eachFrame: pageScreens.tick,
                   trade: (intent) => {
                     const conn = connection.current;
                     if (conn)
@@ -7561,16 +8400,6 @@ export default function App({
                       () => view.current?.shipMap,
                     )(refresh, close),
                   objectDetails: {
-                    page: {
-                      shape(id) {
-                        const place = screenOf(id)?.place;
-                        return place && place.heightM / place.widthM;
-                      },
-                      draw(ui, id, r) {
-                        const { place, far } = screenOf(id) ?? {};
-                        if (place) pageScreens.inspect(ui, r, place, far);
-                      },
-                    },
                     preview: (id, invalidate) =>
                       view.current?.objectPreview(id, invalidate),
                     live: (id, at, seen) =>
@@ -7598,6 +8427,22 @@ export default function App({
                           operationId: createOperationId(),
                         }),
                       );
+                    },
+                    setGroupMode: (placement, group, mode) => {
+                      const { bindingsKey, uiState } = live.current;
+                      if (
+                        !bindingsKey ||
+                        uiState.objectDetails?.placementId !== placement ||
+                        uiState.objectDetails.fireGroup !== group
+                      )
+                        return;
+                      trigger.cancel();
+                      try {
+                        saveGroupMode(bindingsKey, group, mode);
+                        invalidateBindings((v) => v + 1);
+                      } catch {
+                        setError("Unable to save firing mode in this browser.");
+                      }
                     },
                     assignGroup: (placement, n) => {
                       const { bindingsKey, bindings, uiState } = live.current;
@@ -7662,6 +8507,17 @@ export default function App({
                         ...{ shipId, characterId, allowed },
                       }),
                     ),
+                  useLockReader: (target, action, input) => {
+                    const current = connection.current;
+                    if (current)
+                      void perform(() =>
+                        current.reducers.useLockReader({
+                          target,
+                          action,
+                          input,
+                        }),
+                      );
+                  },
                   operateLock: (target, action) => {
                     const current = connection.current;
                     if (action === "Open storage" && live.current.actor)
@@ -7737,6 +8593,10 @@ export default function App({
                   windowLooks(on) {
                     setWindowColours(on);
                     writeWindowColours(on);
+                  },
+                  floorDirections: (on) => {
+                    setFloorDirections(on);
+                    saveFloorDirections(on);
                   },
                   chatter: (on) => {
                     setChatter(on);
@@ -7820,6 +8680,27 @@ export default function App({
                   markerBasis: () => view.current?.markerBasis(),
                   hatchGuidance: () => view.current?.hatchGuidance() ?? [],
                   salvageGuidance: () => view.current?.salvageGuidance() ?? [],
+                  pickups: {
+                    enabled: () => !!pickupContext(),
+                    get selected() {
+                      return pickups.selected;
+                    },
+                    get running() {
+                      return pickups.running;
+                    },
+                    get message() {
+                      return pickups.message;
+                    },
+                    points: (box, selected) =>
+                      view.current?.pickupPoints(box, selected) ?? [],
+                    select: (keys) => {
+                      if (pickups.running) return;
+                      if (keys.length === 1) selectTarget(keys[0]!);
+                      pickups.select(keys);
+                    },
+                    order: orderPickups,
+                    cancel: () => pickups.cancel(pickupContext()),
+                  },
                   docking: {
                     ...dockingActions(),
                     keepGuns: (on) =>
@@ -7992,12 +8873,27 @@ export default function App({
                       await c.reducers.sendChat(args);
                     },
                   },
-                  speech: () => [
-                    ...(view.current?.speech() ?? []),
-                    ...scenePlayer.speechBubbles((x, y, deck) =>
-                      view.current?.projectStationPoint(x, y, deck),
-                    ),
-                  ],
+                  speech: () => {
+                    const speech = view.current?.speech() ?? [];
+                    const heard =
+                      speech.length &&
+                      connection.current?.db.ownHearing.iter().next().value;
+                    return [
+                      ...speech.map((line) =>
+                        heard &&
+                        line.id === heard.npcId &&
+                        line.text === heard.text
+                          ? {
+                              ...line,
+                              historyKey: `heard:${heard.talk}:${heard.line}`,
+                            }
+                          : line,
+                      ),
+                      ...scenePlayer.speechBubbles((x, y, deck) =>
+                        view.current?.projectStationPoint(x, y, deck),
+                      ),
+                    ];
+                  },
                   faces: () => view.current?.faces() ?? [],
                   warning: () =>
                     connection.current
@@ -8347,6 +9243,21 @@ export default function App({
                 objectCommand("pickup", id);
                 return;
               }
+              if (id) {
+                const thing = tipsOnce()?.object(id),
+                  primary = thing?.offers.find((o) => !o.clickOnly);
+                if (
+                  primary?.run.kind === "panel" &&
+                  readScreenPanel(primary.run.panel) &&
+                  !primary.blocked &&
+                  !primary.refusal &&
+                  primary.distanceM <= primary.reachM
+                ) {
+                  setSelectedObject(undefined);
+                  openServicePanel(primary.run.panel);
+                  return;
+                }
+              }
               setSelectedObject(id);
             },
             onLoadError: (text) => {
@@ -8444,9 +9355,24 @@ export default function App({
     };
   }, [sceneKey]);
   // After the vessel itself has changed: the one just left may be the one to keep.
-  const boardingKey = boarding?.ahead && boarding.key;
+  // Keep the player's own ship in its own owner-only slot so station hatches never evict it.
+  const ownShipId = ownShip?.own.ownerShipId;
+  const hatchAhead =
+    boarding?.ahead &&
+    (!ownShipId || boarding.ahead.input?.construction?.instanceId !== ownShipId)
+      ? boarding.ahead
+      : undefined;
+  const boardingKey = `${hatchAhead ? boarding?.key : ""}|${ownShip?.key ?? ""}`;
   useEffect(() => {
-    if (worldReady) view.current?.prepareVessel(boarding?.ahead);
+    if (!worldReady) return;
+    if (!hatchAhead && !ownShip) {
+      view.current?.prepareVessel(undefined);
+      return;
+    }
+    view.current?.prepareVessel({
+      ...(hatchAhead ?? {}),
+      own: ownShip?.own,
+    });
   }, [boardingKey, worldReady, loadedSceneKey]);
   // Aboard somebody else's ship another room has been seen (#493).
   useEffect(() => {
@@ -8496,6 +9422,30 @@ export default function App({
                 )?.entries.find(({ id }) => "line:" + id === mount)?.hatch,
             )
           : [];
+      const pilesHere = [
+        ...salvagePiles,
+        ...(ready && c && actor?.connected && !evaBody && actor.shipId
+          ? salvageOnDeck(c.db, actor.shipId, deckHere).map((p) => ({
+              id: p.id,
+              x: p.x,
+              y: p.y,
+              theme: p.theme || "federation",
+              debris: p.debris || "",
+              local: true,
+              ...(p.pullPath && minedFind(p)),
+            }))
+          : []),
+      ];
+      const tractor =
+        ready && c && actor?.connected
+          ? tractorForScene(
+              c.db,
+              pilesHere,
+              evaShipPose,
+              salvageBeams,
+              (id) => selectedObject === PREFAB_OBJECT_PREFIX + "mount:" + id,
+            )
+          : undefined;
       const salvageDrones =
         ready && c && actor?.connected
           ? salvageDronesForScene(c.db, evaShipPose, salvageBays)
@@ -8537,6 +9487,8 @@ export default function App({
           return r;
         },
         weaponAudio: worldSound.weaponEvent,
+        surfaceDamage: damageRows.current,
+        paneAudio: worldSound.paneMoment,
         stationAudio: (moment) => {
           keepStationTime(moment.now);
           worldSound.stationMoment(moment);
@@ -8692,7 +9644,8 @@ export default function App({
         shopPurchase: shopPurchase.current,
         rackSlots:
           c && deliverInterior ? [...c.db.visibleRackSlots.iter()] : undefined,
-        stationGuide: stationWayLit,
+        // Keep the destination and lift guidance even when the floor is clear.
+        stationGuide: floorDirections ? stationWayLit : undefined,
         stationBerths: deliverInterior ? berthsHere : undefined,
         stationSupplies:
           c && deliverInterior && stationHere
@@ -8764,6 +9717,8 @@ export default function App({
           ready && c ? [...c.db.visibleOrdnanceImpacts.iter()] : [],
         loadedTubes: ready && c ? [...c.db.visibleShipTubes.iter()] : [],
         shieldImpacts: ready && c ? [...c.db.visibleShieldImpacts.iter()] : [],
+        shieldHazards,
+        shieldUp: !!shieldRows?.some((r) => r.powered && r.chargeHp > 0),
         shipLightning:
           ready && c ? shipLightning(c.db.visibleShipLightning.iter()) : [],
         sensorPings: pingView.read(
@@ -8903,19 +9858,8 @@ export default function App({
                 shapes: [...(c.db.nearbyRockShapes?.iter() ?? [])],
               })
             : undefined,
-        salvagePiles: [
-          ...salvagePiles,
-          ...(ready && c && actor?.connected && !evaBody && actor.shipId
-            ? salvageOnDeck(c.db, actor.shipId, deckHere).map((p) => ({
-                id: p.id,
-                x: p.x,
-                y: p.y,
-                theme: p.theme || "federation",
-                debris: p.debris || "",
-                local: true,
-              }))
-            : []),
-        ],
+        salvagePiles: pilesHere,
+        tractor,
         salvageDrones,
         salvageReachM: evaBody
           ? TRACTOR_BEAM_LIMITS.maxRangeM
@@ -9183,13 +10127,18 @@ export default function App({
         !stationHere && !evaBody ? uiState.shipHud?.shields : undefined;
       const capacity = sectors?.reduce((sum, b) => sum + b.capacityHp, 0);
       const claim =
-        ready && c && ship && !stationHere && !evaBody
+        ready &&
+        c &&
+        actor?.connected &&
+        ship &&
+        actor.shipId === ship.id &&
+        !stationHere &&
+        !evaBody
           ? c.db.ownStationBerth.shipId.find(ship.id)
           : undefined;
-      const host =
-        claim && c?.db.visibleStations.stationId.find(claim.stationId);
-      const berth =
-        host && planOf(host)?.berths.find((b) => b.id === claim?.berthId);
+      const elapsed = claim
+        ? serverSeconds([claim.phaseMicros]) - Number(claim.phaseMicros) / 1e6
+        : 0;
       const rounds =
         combat && combat.shotCost > 0
           ? Math.floor(combat.energy / combat.shotCost)
@@ -9299,25 +10248,23 @@ export default function App({
             : undefined,
         crouched: !!stances.get(actor?.id ?? "")?.crouched,
         tractor: ready && c ? ownTractorLink(c.db)?.targetId : undefined,
-        berth:
-          claim && claim.shipId === actor?.shipId
-            ? {
-                shipId: claim.shipId,
-                stationId: claim.stationId,
-                berthId: claim.berthId,
-                phase: claim.phase,
-                collar: !!berth && !berthOpensToSpace(berth.kind),
-                pad:
-                  berth?.kind === "pad"
-                    ? {
-                        elapsed:
-                          serverSeconds([claim.phaseMicros]) -
-                          Number(claim.phaseMicros) / 1e6,
-                        approach: claim.moveSeconds,
-                      }
-                    : undefined,
-              }
-            : undefined,
+        berth: claim
+          ? {
+              shipId: claim.shipId,
+              stationId: claim.stationId,
+              berthId: claim.berthId,
+              phase: claim.phase,
+              kind: claim.kind,
+              phaseMicros: claim.phaseMicros,
+              collarOut: claim.collarOut,
+              elapsed,
+              hatch: berthWay?.exit,
+              pad:
+                claim.kind === "pad"
+                  ? { elapsed, approach: claim.moveSeconds }
+                  : undefined,
+            }
+          : undefined,
         weaponDefinitionId: combat?.weaponDefinitionId,
         cabin:
           !stationHere && constructionInstance && constructionVisit
@@ -9349,6 +10296,8 @@ export default function App({
         powered: shipPower?.corePowered,
       };
       worldSound(sceneState.current, soundOptions);
+      // A stationary helm may have no other visual change to trigger a paint.
+      uiState.dockingNotice = worldSound.dockingNotice();
       const guiStart = gap ? performance.now() : 0;
       gap?.({ gapSoundMs: guiStart - soundStart });
       gui.current?.update(uiState);
@@ -9437,6 +10386,7 @@ export default function App({
           medkitUsers,
           autopilot,
           routeOf,
+          etaOf,
           handsBusy,
           worldSound,
           worldSoundOptions: soundOptions,
@@ -9492,6 +10442,7 @@ export default function App({
     windowColours,
     placeLook,
     chatter,
+    floorDirections,
     status,
     error,
     modelStatus,
@@ -9577,6 +10528,7 @@ export default function App({
     // speed against the admitted pilot and seat when the new rows arrive.
     autopilot.refused();
     burner.reset();
+    spaceBrake.reset();
     trigger.reset();
     suitInput.reset();
     combatInputRef.current?.reset();
@@ -9619,6 +10571,9 @@ export default function App({
   ]);
   useEffect(() => {
     const keys = heldKeys.current;
+    // Leave a brief chord window for Shift + primary drag. The box releases
+    // Shift before the next burner offer, including while the mouse stays down.
+    let burnerAt = 0;
     const context = heldInput.current;
     const handover = createKeyHandover(keys, () =>
       playerControls.ignoreHeldMove(),
@@ -9641,7 +10596,7 @@ export default function App({
             acceptedAt = performance.now();
             errorNote.worked("move");
             view.current?.walkAnswered(
-              intent.dx !== 0 || intent.dy !== 0,
+              !seated && (intent.dx !== 0 || intent.dy !== 0),
               order === walkOrder.current,
             );
           });
@@ -9722,7 +10677,7 @@ export default function App({
         isEditableTarget(document.activeElement) ||
         (seated ? gui.current?.blocked() : gui.current?.movementBlocked()) ===
           true;
-      const { blocked, intent } = flightInput(
+      const { blocked, intent, strafe } = flightInput(
         keys,
         seated,
         interior,
@@ -9730,6 +10685,7 @@ export default function App({
         windowOpen,
         loadingRef.current || !gui.current,
         playerControls.move,
+        playerControls.strafing,
       );
       const evaPhase = live.current.evaPhase;
       if (evaPhase) {
@@ -9776,18 +10732,50 @@ export default function App({
         );
         return;
       }
-      // A hand on the controls takes over from the autopilot.
-      if (seated && autopilot.active && (intent.throttle || intent.turn))
-        orderAutopilot();
+      const brakingHeld = seated && !blocked && keys.has("brake");
+      // Shift can start a selection box, but a boosted brake must respond immediately.
+      const burnerHeld =
+        seated &&
+        !blocked &&
+        keys.has("afterburner") &&
+        (brakingHeld || performance.now() >= burnerAt);
+      // A hand on the controls takes over from the autopilot. Space brake ends
+      // autopilot atomically inside setSpaceBrake ("Manual control") so
+      // stopShipAutopilot ("Stopped", letGoOfStick) never races with brake.
+      if (seated && autopilot.active) {
+        if (brakingHeld) {
+          autopilot.asked(false);
+          spaceBrake.reset();
+        } else if (intent.throttle || intent.turn || strafe) {
+          orderAutopilot();
+        }
+      }
       const field = live.current.transit;
       if (seated && (field || fieldRequest.current === "enter")) {
         // Losing power, the seat or the lease is the server's decision. Only a
-        // deliberate control ends the run from here.
-        if (intent.throttle) stopField();
+        // deliberate control ends the run from here. Space brake ends the field
+        // atomically inside setSpaceBrake (LET_GO) without dropping brake.
+        if ((intent.throttle || strafe) && !brakingHeld) stopField();
+        if (brakingHeld) {
+          cruise.cancel();
+          if (field && !field.ending) spaceBrake.reset();
+        }
+        spaceBrake.offer(c, brakingHeld, relation, (enabled) =>
+          c.reducers.setSpaceBrake({
+            enabled,
+            sequence: control.nextSequence(c),
+          }),
+        );
+        burner.offer(c, burnerHeld, relation, (enabled) =>
+          c.reducers.setAfterburner({
+            enabled,
+            sequence: control.nextSequence(c),
+          }),
+        );
         const burn = fieldRequest.current !== "exit";
         // Let go: what the ship is to do as soon as the field is gone.
         const after =
-          field?.ending === LET_GO
+          !brakingHeld && field?.ending === LET_GO
             ? cruise.demand(intent.throttle, relation, suspended)
             : 0;
         transmitter.offer(
@@ -9805,19 +10793,28 @@ export default function App({
         );
         return;
       }
-      if (seated)
-        burner.offer(
-          c,
-          !blocked && keys.has("afterburner"),
-          relation,
-          (enabled) =>
-            c.reducers.setAfterburner({
-              enabled,
-              sequence: control.nextSequence(c),
-            }),
+      if (seated) {
+        spaceBrake.offer(c, brakingHeld, relation, (enabled) =>
+          c.reducers.setSpaceBrake({
+            enabled,
+            sequence: control.nextSequence(c),
+          }),
         );
+        burner.offer(c, burnerHeld, relation, (enabled) =>
+          c.reducers.setAfterburner({
+            enabled,
+            sequence: control.nextSequence(c),
+          }),
+        );
+      } else {
+        spaceBrake.reset();
+        burner.reset();
+      }
       const wasCruising = cruise.active;
-      const throttle = cruise.demand(intent.throttle, relation, suspended);
+      if (brakingHeld) cruise.cancel();
+      const throttle = brakingHeld
+        ? 0
+        : cruise.demand(intent.throttle, relation, suspended);
       if (wasCruising !== cruise.active) refresh((v) => v + 1);
       const walk = stepUp.steer(
         view.current?.screenToDeck(intent.horizontal, intent.vertical) ?? {
@@ -9835,14 +10832,14 @@ export default function App({
         {
           throttle,
           turn: intent.turn,
-          dx: walk.dx,
-          dy: walk.dy,
-          sprint: seated ? cruise.active : intent.sprint,
+          dx: seated ? (brakingHeld ? 0 : strafe) : walk.dx,
+          dy: seated ? 0 : walk.dy,
+          sprint: seated ? !brakingHeld && cruise.active : intent.sprint,
         },
         seated,
       );
     };
-    const fireHelm = () => {
+    const fireHelm = (release?: FireSource) => {
       if (!trigger.held) return;
       const { ship, weapons, ready, actor, uiState } = live.current;
       const conn = connection.current;
@@ -9877,74 +10874,65 @@ export default function App({
         );
         return;
       }
-      // The first shot from the dark only lights the ship up. Keep the trigger held
-      // until the weapons are warm.
-      const darkness = uiState.shipHud?.dark?.row;
-      if (
-        !darkness?.dark &&
-        weaponsCold(darkness, BigInt(Math.round(Date.now() * 1000)))
-      )
-        return;
-      const { variant, warhead, lock } = live.current;
-      const guided =
-        variant !== "standard" &&
-        group.enabled.some((m) => m.group === "missiles");
-      if (
-        guided &&
-        !lock?.ready &&
-        !group.enabled.some((m) => m.group === "guns")
-      ) {
-        if (!lock) {
-          trigger.cancel();
-          setError(
-            `Aim at a ship and press ${playerControls.word("lock")} to lock, or select Standard.`,
-            "fire",
-          );
-        }
+      if (release === "mouse" && gui.current.pointerBlocked()) {
+        trigger.cancel();
         return;
       }
-      trigger.offer(
-        ship.id,
+      if (release) view.current?.refreshHelmAim();
+      const { variant, warhead, lock } = live.current;
+      const guided = variant !== "standard";
+      if (
+        !release &&
+        guided &&
+        !lock &&
+        group.enabled.every((m) => m.group === "missiles")
+      ) {
+        trigger.cancel();
+        setError(
+          `Aim at a ship and press ${playerControls.word("lock")} to lock, or select Standard.`,
+          "fire",
+        );
+        return;
+      }
+      const targetShipId = guided && lock?.ready ? lock.targetShipId : "";
+      trigger.update(
+        JSON.stringify([
+          ship.id,
+          weapons.number,
+          group.mode,
+          variant,
+          warhead,
+          group.members.map((m) => m.mount),
+        ]),
         performance.now(),
-        group.enabled,
-        (id) => {
-          const row = live.current.weaponRows.find((w) => w.mountId === id);
-          if (
-            row &&
-            !darkness?.dark &&
-            (row.heatJ + row.heatPerShotJ > row.heatCapacityJ ||
-              // Rail wind-up may overlap the refill. The server checks the pulse on release.
-              (row.energyPerShotJ &&
-                !row.powered &&
-                !row.component.startsWith("railgun.")))
-          )
-            return;
-          return guided &&
-            group.enabled.some((m) => m.mount === id && m.group === "missiles")
-            ? lock?.ready
-              ? (view.current?.helmCursorBearing(id) ?? 0)
-              : undefined
-            : view.current?.helmBearing(ship.id, id);
+        async (action) => {
+          // The matching generated bindings arrive with the server on the release train.
+          const reducers: typeof conn.reducers & {
+            shipFireGroup?: (intent: GroupIntent) => Promise<unknown>;
+          } = conn.reducers;
+          if (!reducers.shipFireGroup)
+            throw new Error("Ship computer unavailable");
+          return reducers.shipFireGroup({
+            ...groupIntent(weapons.number, group.mode, group.members, (m) => ({
+              heading:
+                guided && m.group === "missiles"
+                  ? targetShipId
+                    ? (view.current?.helmCursorBearing(m.mount) ?? 0)
+                    : undefined
+                  : view.current?.helmBearing(ship.id, m.mount),
+              distance: view.current?.helmAimDistance(m.mount),
+            })),
+            shipId: ship.id,
+            variant,
+            payload: warhead,
+            targetShipId,
+            action,
+            operationId:
+              action === "hold" || action === "cancel"
+                ? ""
+                : createOperationId(),
+          });
         },
-        (m, localHeading) =>
-          m.group === "missiles"
-            ? conn.reducers.launchShipMissileAtPoint({
-                shipId: ship.id,
-                mountId: m.mount,
-                aimM: view.current?.helmAimDistance(m.mount) ?? 0,
-                localHeading,
-                targetShipId: guided && lock?.ready ? lock.targetShipId : "",
-                variant,
-                payload: warhead,
-                operationId: createOperationId(),
-              })
-            : conn.reducers.fireShipMountAtPoint({
-                shipId: ship.id,
-                mountId: m.mount,
-                aimM: view.current?.helmAimDistance(m.mount) ?? 0,
-                localHeading,
-                operationId: createOperationId(),
-              }),
         (err) => {
           if (
             !isStalePower(err) &&
@@ -9953,13 +10941,10 @@ export default function App({
           )
             setError(String(err), "fire");
         },
-        (mountId) =>
-          [...conn.db.visibleShipRailCharges.iter()].some(
-            (row) => row.shipId === ship.id && row.mountId === mountId,
-          ),
+        release,
       );
     };
-    const press = (source: "mouse" | "key" | "button") => {
+    const press = (source: FireSource) => {
       errorNote.again("fire");
       view.current?.refreshHelmAim();
       trigger.hold(source, true);
@@ -9976,7 +10961,7 @@ export default function App({
         gui.current?.pointerBlocked()
       )
         return;
-      const armed = live.current.weapons.active.count > 0,
+      const armed = live.current.weapons.active.enabled.length > 0,
         target = view.current?.targetAtPointer(event);
       if (!armed) {
         if (target) selectTarget(target);
@@ -9995,10 +10980,17 @@ export default function App({
       return !!db && !!from && enemyNear(db, from);
     };
     const pointerUp = (event: PointerEvent) => {
-      if (event.type === "pointercancel") helmTap.cancel();
-      else if (event.button === 0) helmTap.up();
-      if (event.button === 0 || event.type === "pointercancel")
+      if (!event.isPrimary) return;
+      if (event.type === "pointercancel") {
+        helmTap.cancel();
         trigger.hold("mouse", false);
+      } else if (event.button === 0) {
+        helmTap.up();
+        if (trigger.held) {
+          view.current?.setAimPointer(event.clientX, event.clientY);
+          fireHelm("mouse");
+        }
+      }
     };
     const stop = () => {
       helmTap.cancel();
@@ -10026,10 +11018,25 @@ export default function App({
     };
     /** Every key, button and finger arrives here as an action. Returns true
      * when it did something. */
-    const act = ({ id, down, repeat, source, stick }: ActionPress) => {
+    const act = ({
+      id,
+      down,
+      repeat,
+      source,
+      stick,
+      cancelled,
+    }: ActionPress) => {
       if (!down) {
-        if (id === "fire" || id === "fire-key")
-          trigger.hold(id === "fire" ? "button" : "key", false);
+        if (id === "fire-key" || (id === "fire" && source !== "keyboard")) {
+          const button =
+            id === "fire-key"
+              ? "key"
+              : source === "gamepad"
+                ? "gamepad"
+                : "button";
+          if (cancelled) trigger.cancel();
+          else fireHelm(button);
+        }
         if (!stick) keys.delete(id);
         send();
         return;
@@ -10039,7 +11046,11 @@ export default function App({
       if (!actor?.connected || !ready) return;
       const direction = DIRECTIONS.some((d) => d === id);
       const held =
-        direction || id === "sprint" || id === "afterburner" || id === "spin";
+        direction ||
+        id === "sprint" ||
+        id === "afterburner" ||
+        id === "brake" ||
+        id === "spin";
       // The view key remains owned by the game throughout the accepted entry
       // handoff. Visual preparation can block a view change without releasing
       // focus to browser chrome. Kit/service dialogs retain their own focus
@@ -10072,12 +11083,22 @@ export default function App({
       const afoot =
         !seated && interior && !live.current.couch && !live.current.evaPhase;
       if (held) {
-        if (!repeat && direction) {
+        if (id === "afterburner" && !repeat)
+          burnerAt =
+            performance.now() +
+            (source === "keyboard" &&
+            !interior &&
+            playerControls.bindings
+              .keys(id)
+              .some((code) => code.startsWith("Shift"))
+              ? 200
+              : 0);
+        if (!repeat && (direction || id === "brake")) {
           const active = cruise.active;
           // Walking off is getting up.
-          if (!gui.current?.movementBlocked()) standUp();
+          if (direction && !gui.current?.movementBlocked()) standUp();
           // Cruise goes on in a turn. Only braking ends it.
-          if (!seated || id === "back") cruise.cancel();
+          if (!seated || id === "back" || id === "brake") cruise.cancel();
           if (active) refresh((v) => v + 1);
         }
         if (!stick) handover.press(id, repeat);
@@ -10104,6 +11125,12 @@ export default function App({
             if (id?.startsWith("passage:") && !gui.current?.movementBlocked())
               gui.current?.pressNoticeAction(id);
           });
+        case "tractor-pickup":
+        case "drone-pickup":
+          if (!seated || interior) return;
+          return once(() =>
+            orderPickups(id === "tractor-pickup" ? "tractor" : "drone"),
+          );
         case "return-fire":
           return once(toggleDefense);
         case "sensor-ping":
@@ -10121,7 +11148,7 @@ export default function App({
           if (interior || !live.current.weapons.active.count) return;
           return once(() => {
             playerControls.holdAim();
-            press("button");
+            press(source === "gamepad" ? "gamepad" : "button");
           });
         case "fire-key":
           return once(() => {
@@ -10190,7 +11217,28 @@ export default function App({
           cruise.active)
       )
         send();
-      else movementControl.current?.activate(null);
+      else {
+        const c = connection.current,
+          control = movementControl.current;
+        if (seated && c && control?.canSend(c)) {
+          const relation = live.current.cruiseRelation;
+          spaceBrake.offer(c, false, relation, (enabled) =>
+            c.reducers.setSpaceBrake({
+              enabled,
+              sequence: control.nextSequence(c),
+            }),
+          );
+          burner.offer(c, false, relation, (enabled) =>
+            c.reducers.setAfterburner({
+              enabled,
+              sequence: control.nextSequence(c),
+            }),
+          );
+        }
+        spaceBrake.reset();
+        burner.reset();
+        movementControl.current?.activate(null);
+      }
     };
     const focus = () => {
       keys.clear();
@@ -10203,7 +11251,11 @@ export default function App({
     };
     const visibility = () => {
       keys.clear();
-      if (document.hidden) playerControls.blur();
+      if (document.hidden) {
+        playerControls.blur();
+        blur();
+        return;
+      }
       send();
     };
     // Stop the old walk as soon as the crossing arrives. Waiting for the next
@@ -10227,7 +11279,10 @@ export default function App({
       send();
     };
     characters?.onUpdate(crossed);
-    const unlisten = playerControls.subscribe({ press: act });
+    const unlisten = playerControls.subscribe({
+      press: act,
+      steeringChanged: send,
+    });
     window.addEventListener("focus", focus);
     window.addEventListener("blur", blur);
     document.addEventListener("visibilitychange", visibility);
@@ -10710,16 +11765,19 @@ export default function App({
         cruise.active ||
         gui.current?.blocked() === true ||
         gui.current?.movementBlocked() === true,
-      enter: (departing = false) => {
+      enter: (departing = false, holdWorld = departing) => {
         if (actor && !entryBusy) {
+          enteringRef.current = true;
           setEntryError("");
           if (!worldStarted) loadProgress.begin("space");
-          setEntering({ id: actor.id, departing });
+          setEntering({ id: actor.id, departing, holdWorld });
         }
       },
       departed: () =>
         setEntering((pending) =>
-          pending?.departing ? { ...pending, departing: false } : pending,
+          pending?.departing || pending?.holdWorld
+            ? { ...pending, departing: false, holdWorld: false }
+            : pending,
         ),
       arrive: () => view.current?.arriveFromRoster(),
       moving: () => heldKeys.current.size > 0,

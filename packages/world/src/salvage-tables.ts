@@ -129,6 +129,16 @@ export const shipSalvageDrone = table(
     departMicros: t.u64(),
     returnMicros: t.u64(),
     loadItems: t.u32(),
+    /** Non-empty JSON PullPath during empty drone exit_hold / exit / return_bay (#3031 R90). */
+    returnPath: t.string().default(""),
+    returnStartMicros: t.u64().default(0n),
+    returnEndMicros: t.u64().default(0n),
+    /** Outer cargo door id this drone entered through while still inside/exiting ("" once clear). */
+    returnDoorId: t.string().default(""),
+    /** Prefab revision when returnPath was planned. */
+    returnRevision: t.u64().default(0n),
+    /** Whether the drone may launch another trip to remaining items in salvageId after bay return. */
+    continueAfterReturn: t.bool().default(false),
   },
 );
 
@@ -148,6 +158,9 @@ export const visibleShipSalvageDroneProjection = t.row(
     arriveMicros: t.u64(),
     departMicros: t.u64(),
     returnMicros: t.u64(),
+    /** Timed ship-local drone-centre PullPath JSON during cargo-door approach/hold/inside/exit_hold/exit/return_bay. */
+    routePath: t.string(),
+    routeStartMicros: t.u64(),
   },
 );
 

@@ -80,7 +80,11 @@ import { onPlane, reachToRock } from "@sidereal/sim/rock-bands";
 import { rockHash } from "@sidereal/sim/rock-shape";
 import { payMined } from "./progression";
 import { questDeed } from "./rules/quests";
-import { canCharacterAccessShipCargo } from "./cargo-containers";
+import { isSalvageReceiptMessage } from "@sidereal/sim/salvage-receipt";
+import {
+  canAccessShipCargo,
+  canCharacterAccessShipCargo,
+} from "./cargo-containers";
 import { isDead, isShipDestroyed } from "./combat-damage";
 import { hullBetween } from "./eva";
 import { itemDefinitions } from "./item-definitions";
@@ -432,6 +436,12 @@ export function startMiningRock(
     const mountKey = mountKeyOf(shipId, laser.mountId),
       existing = beams.mountKey.find(mountKey);
     if (existing) {
+      const no = idleLaser(ctx, shipId, laser.mountId);
+      if (no) {
+        why = no;
+        endBeam(ctx, existing);
+        continue;
+      }
       why = "The mining laser is busy";
       if (existing.rockId !== rock.id) continue;
       if (!carved) {
@@ -601,6 +611,10 @@ export function goOnWith(
   pieces: readonly string[],
   now: bigint,
 ) {
+  if (idleLaser(ctx, beam.shipId, beam.mountId)) {
+    endBeam(ctx, beam);
+    return;
+  }
   const pose = shipMotionOf(ctx.db, beam.shipId),
     binding = shipPrefabBinding(ctx.db, beam.shipId),
     laser =
@@ -1149,10 +1163,14 @@ export function stepMiningContactCollect(ctx: Context): number {
     }
   }
   // Leave an ongoing warning alone even past its minimum display time.
+  // Never wipe an unexpired salvage transfer receipt on hull contact pickup.
   for (const row of [...(ctx.db.shipMiningNotice?.iter() ?? [])]) {
     const next = notices.get(row.shipId);
     if (next?.message === row.message) notices.delete(row.shipId);
-    else if (next === null || (!next && row.expiresMicros <= now))
+    else if (
+      (next === null && !isSalvageReceiptMessage(row.message)) ||
+      (!next && row.expiresMicros <= now)
+    )
       ctx.db.shipMiningNotice.shipId.delete(row.shipId);
   }
   for (const [shipId, next] of notices)
@@ -1223,6 +1241,11 @@ export function ownShipMiningNotice(ctx: ReadContext) {
   if (!actor?.shipId || !ctx.db.shipMiningNotice) return [];
   const row = ctx.db.shipMiningNotice.shipId.find(actor.shipId);
   if (!row) return [];
+  if (
+    isSalvageReceiptMessage(row.message) &&
+    !canAccessShipCargo(ctx, actor.shipId, actor)
+  )
+    return [];
   return [
     {
       shipId: row.shipId,

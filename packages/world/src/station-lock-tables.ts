@@ -1,6 +1,7 @@
 import { table, t } from "spacetimedb/server";
 
-// Never project a credential, challenge or container through a lock.
+// Only a learned hint is visible to the active character. Card records,
+// challenge schedules and containers never leave these private tables.
 export const accessCard = table(
   { name: "access_card" },
   {
@@ -30,6 +31,13 @@ export const propertyLock = table(
     grade: t.u8(),
   },
 );
+const lockAdvice = t.object("LockAdvice", {
+  action: t.string(),
+  enabled: t.bool(),
+  detail: t.string(),
+  warning: t.string(),
+  requirement: t.string(),
+});
 // A short-lived selection. The view never observes a walking character.
 export const lockFocus = table(
   { name: "lock_focus" },
@@ -41,6 +49,9 @@ export const lockFocus = table(
     grade: t.u8(),
     status: t.string(),
     actions: t.array(t.string()),
+    advice: t.array(lockAdvice).default([]),
+    // The reader holds a reference to a carried item. Never project its id.
+    readerItemId: t.string().default(""),
   },
 );
 export const lockPanel = t.row("LockPanel", {
@@ -49,6 +60,7 @@ export const lockPanel = t.row("LockPanel", {
   grade: t.u8(),
   status: t.string(),
   actions: t.array(t.string()),
+  advice: t.array(lockAdvice),
 });
 
 export const lockWork = table(

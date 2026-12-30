@@ -60,6 +60,7 @@ export function canAppear<T extends Pick<Node, "metadata">>(node: T): T {
 const ROLES = new Set(["remote", "crew"]);
 /** Whether it is, or hangs below, something that can fade: a stand-in for it needs the same shader. */
 export function appears(mesh: Node) {
+  if (mesh.metadata?.appears === false) return false;
   if (ROLES.has(mesh.metadata?.role)) return true;
   for (let node: Node | null = mesh; node; node = node.parent)
     if (node.metadata?.appears) return true;

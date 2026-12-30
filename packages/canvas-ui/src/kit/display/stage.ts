@@ -1,3 +1,4 @@
+import { framed } from "../../later-builds";
 import { uiTheme } from "@sidereal/ui/theme";
 import { drawGlassMedia, type GlassMediaSource } from "../../glass-media";
 import type { Rect } from "../../layout";
@@ -106,9 +107,11 @@ export function drawNamePlate(ui: CanvasUI, r: Rect, props: NamePlateProps) {
   chamfer(ui, r, 8, 0.5);
   c.fillStyle = alpha(uiTheme.surface.inset, 0.88);
   c.fill();
-  c.strokeStyle = alpha(palette.blue, 0.3 + emphasis * 0.5);
-  c.lineWidth = 1 + emphasis * 0.5;
-  c.stroke();
+  if (framed()) {
+    c.strokeStyle = alpha(palette.blue, 0.3 + emphasis * 0.5);
+    c.lineWidth = 1 + emphasis * 0.5;
+    c.stroke();
+  }
   const size = Math.max(11, Math.min(r.h * 0.42, 24));
   const sub = Math.max(10, size * 0.72);
   const top = r.y + (r.h - size - (detail ? sub + 3 : 0)) / 2;

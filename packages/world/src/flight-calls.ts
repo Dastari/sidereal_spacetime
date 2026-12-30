@@ -19,6 +19,7 @@ import { shipIdentifies } from "./space-witness";
 import { isDead } from "./combat-damage";
 import { isShipClamped } from "./station-berths";
 import { pilotHoldsHelm } from "./pilot-intent-guard";
+import { prefabPowerReady } from "./ship-power";
 import { recordInput } from "./input-control";
 import { changeMoney } from "./wallet";
 import { captured } from "./pirate-loot";
@@ -52,7 +53,8 @@ function aboard(ctx: Read) {
   return actor;
 }
 
-function signal({ db }: Read, actor: Actor, shipId: string) {
+function signal(ctx: Read, actor: Actor, shipId: string) {
+  const { db } = ctx;
   const call = (
     kind: string,
     since: bigint,
@@ -64,6 +66,7 @@ function signal({ db }: Read, actor: Actor, shipId: string) {
   if (pirate) {
     const { stage, stageMicros: since, targetShipId } = pirate;
     if (stage === "beaten") return call("wreck", since);
+    if (!prefabPowerReady({ db }, shipId)) return;
     if (stage === "warning" && targetShipId === actor.shipId)
       return call("toll", since, BigInt(rules.toll));
     if (stage === "attack" || stage === "warning") return call("pirate", since);
@@ -72,6 +75,7 @@ function signal({ db }: Read, actor: Actor, shipId: string) {
   const patrol = db.patrolShip.shipId.find(shipId);
   if (patrol) {
     if (patrol.stage === "beaten") return call("wreck", patrol.stageMicros);
+    if (!prefabPowerReady({ db }, shipId)) return;
     if (patrol.stage !== "home") return call("patrol", patrol.stageMicros);
     return;
   }
@@ -79,6 +83,7 @@ function signal({ db }: Read, actor: Actor, shipId: string) {
   if (!row) return;
   const { stage, stageMicros: since, deliveryId } = row;
   if (stage === "beaten") return call("wreck", since);
+  if (!prefabPowerReady({ db }, shipId)) return;
   const attacked = [...db.pirateShip.by_target.filter(shipId)].some(
     (p) => p.stage === "attack" || p.stage === "warning",
   );
@@ -115,12 +120,14 @@ export function ownFlightCalls(ctx: Read) {
     return [];
   const actor = aboard(ctx);
   if (!actor) return [];
+  const receiverOnline = prefabPowerReady({ db }, actor.shipId);
   const calls = [],
     local = new Set(visibleShipIds(ctx));
   for (const id of local) {
     const heard = signal(ctx, actor, id);
-    if (heard) calls.push(heard);
+    if (heard && (heard.kind === "wreck" || receiverOnline)) calls.push(heard);
   }
+  if (!receiverOnline) return calls;
   // A distant call decorates a current anonymous scanner echo only. Never
   // give that echo a hull identity, a precise location or a way to act on it.
   const broadcasting = [...db.freighter.iter(), ...db.patrolShip.iter()].filter(

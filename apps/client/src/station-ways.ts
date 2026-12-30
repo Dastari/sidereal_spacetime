@@ -179,14 +179,14 @@ export function stationWaysView(
     const state = liftOf(shaft, live);
     // With the doors open in front of us there is nothing to ask for.
     if (state.to === place.deck && /^open/.test(state.phase)) return undefined;
+    const here = state.to === place.deck && state.phase !== "moving";
     return {
       id: "lift",
       verb: "lift",
       // It stands behind these doors.
-      label:
-        state.to === place.deck && state.phase !== "moving"
-          ? "Open lift"
-          : "Call lift",
+      label: here ? "Open" : "Call",
+      object: "Lift",
+      spoken: here ? "Open lift" : "Call lift",
       distanceM: stationLiftGapM(shaft, place),
       reachM: LIFT_CALL_REACH_M,
       refusal:
@@ -279,13 +279,15 @@ export function stationWaysView(
         : "Crank open"
       : // One that opens by itself only has words when it does not.
         way.timing.mode === "button"
-        ? !state?.open && "Open door"
-        : state?.refused && refusal && "Open door";
+        ? !state?.open && "Open"
+        : state?.refused && refusal && "Open";
     if (!label) return undefined;
     return {
       id: "door",
       verb: "door",
       label,
+      object: "Door",
+      spoken: `${label} door`,
       distanceM:
         way.door.wing === place.wing && way.door.deck === place.deck
           ? off(way)

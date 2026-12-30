@@ -79,9 +79,29 @@ test.each([
   comeBack();
   const made = piece()!;
   expect(made.placedObjectId).toBe(first.placedObjectId);
-  expect(aboard().filter((b) => b.containerId !== made.containerId)).toEqual(
-    before,
+  // Fixed Cargo_crate_* bindings are promoted to real cargo crates on re-entry;
+  // every non-crate built-in storage binding is untouched and promoted crates keep their items.
+  const promotedIds = new Set(
+    [...db.shipCargoContainer.by_ship.filter(shipId)].map((c: any) => c.id),
   );
+  const byPlaced = (
+    a: { placedObjectId: string },
+    b: { placedObjectId: string },
+  ) => a.placedObjectId.localeCompare(b.placedObjectId);
+  expect(
+    aboard()
+      .filter((b) => b.containerId !== made.containerId)
+      .sort(byPlaced),
+  ).toEqual(
+    before.filter((b) => !promotedIds.has(b.containerId)).sort(byPlaced),
+  );
+  if (crate && promotedIds.has(crate.containerId)) {
+    expect(
+      [...db.inventoryItem.by_container.filter(crate.containerId)].map(
+        (i: any) => i.definitionId,
+      ),
+    ).toContain("food-ration-bar");
+  }
   expect(db.constructionInstance.id.find(shipId)).toEqual(instance);
 
   // What is put in stays there, and coming back again adds nothing.

@@ -10,7 +10,8 @@ import {
 } from "@sidereal/sim/shield-endurance";
 import { powerDevices } from "@sidereal/sim/ship-power";
 import { compileShipSystems } from "@sidereal/sim/ship-systems";
-import { partState, readShip, shipWindowOf } from "./ship-window";
+import { shipPart } from "@sidereal/content/ship-part-items";
+import { partFacts, partState, readShip, shipWindowOf } from "./ship-window";
 
 const doc = prefabById("fed.m.wayfarer-plan")!,
   catalog = defaultPrefabComponentCatalog().revision;
@@ -342,4 +343,14 @@ test("a ship without power has one trouble, and a part that is gone cannot be sw
       }),
     )!.parts.find((p) => p.id === `mount:${gun.id}`)!;
   expect(read).toMatchObject({ state: "Gone", switch: undefined });
+});
+
+test("fitting inspection distinguishes independent and grouped tractor capacity", () => {
+  const twin = partFacts(shipPart("part.tractor-projector.t3.sm")!);
+  expect(twin).toContainEqual(["Independent pulls", "2"]);
+  expect(twin.some(([label]) => label === "Grouped pulls")).toBe(false);
+  expect(partFacts(shipPart("part.tractor-projector.t5.lg")!)).toContainEqual([
+    "Grouped pulls",
+    "Up to 6 in 90°",
+  ]);
 });

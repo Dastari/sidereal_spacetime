@@ -307,7 +307,7 @@ export function containerContentsMassKg(
   return { ok: true, massKg: total };
 }
 
-function itemNestedContentsMassKg(
+export function itemNestedContentsMassKg(
   ctx: Pick<ReadContext, "db">,
   itemId: string,
 ): MassCalculationResult {

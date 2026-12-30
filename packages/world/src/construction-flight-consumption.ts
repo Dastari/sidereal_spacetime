@@ -37,7 +37,8 @@ function byDrive(
       key =
         "mount:" +
         mount +
-        (reverseBurn?.has(fitting.id) ? REVERSE_BURN : side ? SIDE : "");
+        (side ? SIDE : "") +
+        (reverseBurn?.has(fitting.id) ? REVERSE_BURN : "");
     sums.set(key, (sums.get(key) ?? 0) + impulse);
   }
   return sums;

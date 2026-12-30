@@ -463,11 +463,14 @@ export function createCombatBatch(scene: Scene) {
     },
     flush() {
       const enabled = count > 0;
-      const changed = enabled !== mesh.isEnabled();
-      if (changed) mesh.setEnabled(enabled);
+      const indexCount = count * 6;
+      const changed =
+        enabled !== mesh.isEnabled() ||
+        (enabled && mesh.subMeshes[0].indexCount !== indexCount);
+      if (enabled !== mesh.isEnabled()) mesh.setEnabled(enabled);
       if (enabled) {
         buffer.updateDirectly(vertices, 0, count * 4);
-        mesh.subMeshes[0].indexCount = count * 6;
+        mesh.subMeshes[0].indexCount = indexCount;
       }
       count = 0;
       return changed;

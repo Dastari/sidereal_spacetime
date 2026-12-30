@@ -26,11 +26,19 @@ export interface MiningSceneState {
 }
 /** A laser that follows its rock. The ship puts in where its lens is (scene X/Y/Z from the origin). */
 export interface AimedTool {
+  /** A replaced or missing projector must never fire from a different tool. */
+  projector?: boolean;
   shipId: string;
   mountId: string;
   target: { x: number; y: number };
   muzzle?: Vector3;
+  /** The middle of its foot, where it stands on the hull. */
+  foot?: Vector3;
   component?: string;
+  /** It has no target now and looks straight ahead. */
+  rests?: boolean;
+  /** How much of the way to its target it turns in this picture, 0 to 1. */
+  ease?: number;
 }
 /** Seconds until the ore glints in full. */
 const GLINT_S = 0.6;
@@ -242,8 +250,8 @@ export function createMining(
       for (const [id, { at }] of contacts)
         if (time - at > 6) contacts.delete(id);
       beams.keep(on, dt);
-      finds.update([...found], origin, time, plain, fx, (x, y) =>
-        rocks.freshCut(x, y, time),
+      finds.update([...found], origin, time, plain, fx, (x, y, oreRock) =>
+        rocks.freshCut(x, y, time, oreRock),
       );
       if (beams.busy) beams.draw(fx(), origin, time, dt, scale, plain);
       const drawn = batch?.flush(time),

@@ -73,6 +73,7 @@ import { placePopup, popupPanel, type PopupSide } from "./kit/overlays/place";
 import { ITEM_RARITY_PALETTES, itemRarity } from "./item-frame";
 import type { Rect } from "./layout";
 import { drawRarity } from "./slot-grid";
+import { tractorFacts } from "@sidereal/content/part-purposes";
 import { palette, type CanvasUI } from "./toolkit";
 
 export const ITEM_CATEGORIES = [
@@ -414,6 +415,7 @@ export function itemDetails(
             : tool
               ? ([
                   ["Range", tool.rangeM + " m"],
+                  ...(part ? tractorFacts(part) : []),
                   ...(tool.kind === "mining"
                     ? [
                         [

@@ -1,5 +1,12 @@
 import { rebindSurfaces } from "./surface-damage";
 import { fitFirstCrate } from "./first-cargo";
+import {
+  isFixedCrateSocket,
+  isMigratedCrateTombstonesOnly,
+  promotedCrateName,
+  SMALL_CRATE_CLASS,
+} from "./migrate-fixed-crates";
+import { crateOnGrid } from "./ship-stores-fit";
 import { ammoStore, ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
 import {
   planReplacementStorage,
@@ -417,13 +424,29 @@ function migrateFurnishingOverrides(
   if (!isWayfarerGameplay(target) && Object.keys(overrides).length) {
     // Another plan may have default cargo sockets at a different wall (Bastion r5).
     // Preserve player placements in ship metres, including both crates of a stack.
+    // When fixed crates are retired in the target plan, prune their overrides cleanly.
+    const beforeAll = prefabCargoSockets(source, 0, catalog);
     const before = prefabCargoSockets(source, 0, catalog, state.overrides);
     const after = prefabCargoSockets(target, 0, catalog);
     for (const [id, pose] of Object.entries(state.overrides)) {
+      const sourceCrate = beforeAll.find(
+        (s) => s.sourceId === id && s.designId === "cargo.standard.medium",
+      );
       const old = before.find(
         (s) => s.sourceId === id && s.designId === "cargo.standard.medium",
       );
-      const next = after.find((s) => s.sourceId === id && s.key === old?.key);
+      const next = after.find(
+        (s) => s.sourceId === id && s.key === (old ?? sourceCrate)?.key,
+      );
+      if (sourceCrate && !next) {
+        delete overrides[id];
+        rebasedKeys.push(id);
+        audit.push({
+          sourceObjectId: id,
+          reason: "retire-removed-fixed-crate-override",
+        });
+        continue;
+      }
       if (!old || !next) continue;
       const dx = round(old.centreM[1] - next.centreM[1]),
         dy = round(next.centreM[0] - old.centreM[0]);
@@ -1192,8 +1215,10 @@ export function planPrefabUpgrade(
     }
   }
 
+  const hasRemainingFurnishings =
+    !!furnishingRow && Object.keys(furnishings.overrides).length > 0;
   let furnishingApproaches: Map<string, Point> | undefined;
-  if (furnishingRow && !refusals.length) {
+  if (hasRemainingFurnishings && !refusals.length) {
     try {
       furnishingApproaches = qualifyFurnishingCarryOver(
         targetPrefab,
@@ -1255,15 +1280,18 @@ export function planPrefabUpgrade(
           !assigned.has(s.key) &&
           (suit
             ? s.designId === "cabin.locker.suit"
-            : s.designId === sourceSockets.get(key)?.designId ||
-              (key.includes("/cargo.standard.") &&
-                s.designId === "shipyard.equipment.wall-locker")),
+            : s.designId === sourceSockets.get(key)?.designId),
       );
       destination = candidates[0]?.key ?? key;
       assigned.add(destination);
     }
     const to = targetSockets.get(destination);
-    if (!to && replacing && sourceSockets.has(key)) {
+    const fromSocket = sourceSockets.get(key);
+    if (
+      !to &&
+      fromSocket &&
+      (replacing || isFixedCrateSocket(sourcePrefab, fromSocket))
+    ) {
       displaced.set(b.containerId, b.placedObjectId);
       continue;
     }
@@ -1277,11 +1305,11 @@ export function planPrefabUpgrade(
       (r) => r.rootContainerId === b.containerId,
     );
     const found =
-      furnishingRow && to.designId !== "extinguisher-holder"
+      hasRemainingFurnishings && to.designId !== "extinguisher-holder"
         ? furnishingApproaches?.get(destination)
         : to.approachesM.find((p) => standable(p));
     // Not looked for when something else is in the way already.
-    if (!found && !(furnishingRow && refusals.length))
+    if (!found && !(hasRemainingFurnishings && refusals.length))
       refuse(`storage socket ${key} has no standing approach`);
     const nestedIds = nested
       .map((r) => r.containerId as string)
@@ -1522,6 +1550,19 @@ export function planPrefabUpgrade(
     [round(spawn[0]), round(spawn[1])],
   );
 
+  const boundKeys = new Set(
+    bindings
+      .filter((b) => b.placedObjectId.startsWith(prefix))
+      .map((b) => b.placedObjectId.slice(prefix.length)),
+  );
+  const unboundRetiredCrateRooms = [...sourceSockets.values()]
+    .filter(
+      (s) =>
+        isFixedCrateSocket(sourcePrefab, s) &&
+        !targetSockets.has(s.key) &&
+        !boundKeys.has(s.key),
+    )
+    .map((s) => s.room);
   const rebuilt: Record<string, number> = {};
   for (const [table, column] of UPGRADE_REBUILT_SHIP_TABLES)
     rebuilt[table] = rowsWhere(ctx.db, table, (r) => r[column] === S).length;
@@ -1538,13 +1579,14 @@ export function planPrefabUpgrade(
     template,
     rounds,
     moves,
+    unboundRetiredCrateRooms,
     familyPin,
     edits,
     people,
     furnishings,
     furnishingBefore,
     furnishingAfter: archiveJson(
-      furnishingRow
+      hasRemainingFurnishings
         ? {
             ...furnishingRow,
             revision: furnishings.revision,
@@ -1593,7 +1635,7 @@ export function planPrefabUpgrade(
         rebasedKeys: furnishings.rebasedKeys,
         relocatedKeys: furnishings.relocatedKeys,
         audit: furnishings.audit,
-        qualified: !furnishingRow || !!furnishingApproaches,
+        qualified: !hasRemainingFurnishings || !!furnishingApproaches,
         preservedUnchanged: !furnishings.changed,
       },
       sockets,
@@ -1695,10 +1737,14 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
     return;
   }
   if (plan.refusals.length) fail(plan.refusals.join("; "));
-  if (
-    (!fleet && plan.summary.furnishingState.present) ||
-    args.fromDryRunOperationId
-  ) {
+  const hasUserFurnishings =
+    plan.furnishingAfter !== "null" &&
+    !isMigratedCrateTombstonesOnly(
+      plan.targetPrefab,
+      prefabComponentCatalogFor(plan.target.catalogRevision),
+      plan.furnishings.overrides,
+    );
+  if ((!fleet && hasUserFurnishings) || args.fromDryRunOperationId) {
     const prior =
       args.fromDryRunOperationId &&
       ctx.db.shipOperatorOperation.operationId.find(args.fromDryRunOperationId);
@@ -1789,19 +1835,31 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
   if (archiveJson(furnishingRow ?? null) !== plan.furnishingBefore)
     fail("Furnishing state changed during upgrade");
   if (furnishingRow && plan.furnishings.changed) {
-    archiveRow(
-      ctx.db,
-      op,
-      sequence,
-      "shipFurnishingState",
-      "updated",
-      furnishingRow,
-    );
-    ctx.db.shipFurnishingState.shipId.update({
-      ...furnishingRow,
-      revision: plan.furnishings.revision,
-      overridesJson: plan.furnishings.overridesJson,
-    });
+    if (!Object.keys(plan.furnishings.overrides).length) {
+      archiveRow(
+        ctx.db,
+        op,
+        sequence,
+        "shipFurnishingState",
+        "deleted",
+        furnishingRow,
+      );
+      ctx.db.shipFurnishingState.shipId.delete(S);
+    } else {
+      archiveRow(
+        ctx.db,
+        op,
+        sequence,
+        "shipFurnishingState",
+        "updated",
+        furnishingRow,
+      );
+      ctx.db.shipFurnishingState.shipId.update({
+        ...furnishingRow,
+        revision: plan.furnishings.revision,
+        overridesJson: plan.furnishings.overridesJson,
+      });
+    }
   }
 
   moveReplacementStorage(ctx, plan.moves, ship.owner, op, sequence);
@@ -2145,6 +2203,12 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
   followRevision(ctx, next);
   settlePeople(ctx, plan.people);
   const firstCrate = fleet && actor ? fitFirstCrate(ctx, S) : undefined;
+  for (const room of plan.unboundRetiredCrateRooms) {
+    const piece = [{ sizeClass: SMALL_CRATE_CLASS, label: "Small crate" }];
+    const rooms = room ? [room] : undefined;
+    crateOnGrid(ctx, S, piece, false, true, rooms, true) ??
+      crateOnGrid(ctx, S, piece, true, true, rooms, true);
+  }
   markShipFlightDirty(ctx, S);
 
   if (
@@ -2183,6 +2247,29 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
         plan.moves.some((m) => m.crate.id === row.id)
       )
         continue;
+      if (
+        kind === "containers" &&
+        "id" in row &&
+        plan.moves.some((m) => m.socket && m.crate.id === row.id)
+      ) {
+        const prev = row as unknown as (typeof after.containers)[number];
+        const nextBox = after.containers.find((c) => c.id === prev.id);
+        if (
+          nextBox &&
+          nextBox.kind === prev.kind &&
+          nextBox.parentItemId === prev.parentItemId &&
+          nextBox.characterId === prev.characterId &&
+          nextBox.capacityLitres === prev.capacityLitres &&
+          nextBox.amountLitres === prev.amountLitres &&
+          nextBox.liquidType === prev.liquidType &&
+          nextBox.width >= prev.width &&
+          nextBox.height >= prev.height &&
+          nextBox.maxMassKg >= prev.maxMassKg &&
+          (nextBox.name === prev.name ||
+            nextBox.name === promotedCrateName(prev.name))
+        )
+          continue;
+      }
       if (!now.has(seen(row)) && !wasFilledUp(row, plan.rounds!.inCrates))
         fail(
           `Ship inventory changed during the upgrade: ${kind} ${archiveJson(row)}`,

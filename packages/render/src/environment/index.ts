@@ -23,6 +23,7 @@ import { showBehindIce } from "./reviewed-native/planet-ice-copy";
 import type { StarSky } from "./stellar-parts";
 import { orientStellarLight } from "./stellar-runtime";
 import { createRadiationRing } from "./stellar-ring";
+import { createRadiationWind, starDose } from "./radiation-wind";
 import { starHeard, type StarHeard } from "./stellar-sound";
 import { createNativeIceLODRuntime } from "./native-ice-lod-runtime";
 import { createNativeVolcanicLODRuntime } from "./native-volcanic-lod-runtime";
@@ -101,7 +102,11 @@ import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { spaceVista, SPACE_VISTAS } from "@sidereal/content/environment";
-import { starKind, type StarTraits } from "@sidereal/content/stars";
+import {
+  starKind,
+  starRadiation,
+  type StarTraits,
+} from "@sidereal/content/stars";
 import {
   surfaceVertex,
   skyVertex,
@@ -375,7 +380,8 @@ export function createSpaceEnvironment(
   const rotationClock = createPlanetRotationClock();
   let rotationPaused = false,
     heard: StarHeard | undefined,
-    radiationRing: ReturnType<typeof createRadiationRing> | undefined;
+    radiationRing: ReturnType<typeof createRadiationRing> | undefined,
+    radiationWind: ReturnType<typeof createRadiationWind> | undefined;
   const visibilityRotation = () =>
     rotationClock.step(performance.now(), rotationPaused || document.hidden);
   if (typeof document !== "undefined")
@@ -876,17 +882,15 @@ export function createSpaceEnvironment(
       return ready;
     },
     bodyPosition(id: string) {
-      const root = entries.get(id)?.node;
-      return root?.isEnabled()
-        ? root.position
-        : reviewedSystem.bodyPosition(id);
+      const root = rockFades.presentedNode(id, entries.get(id)?.node);
+      return root?.position ?? reviewedSystem.bodyPosition(id);
     },
     /** Include rocks whose cut surface has taken over from the field. */
     *lampRocks(bodies: readonly SpaceBodyState[]) {
       for (const { id, kind } of bodies) {
         if (kind !== "asteroid") continue;
-        const node = entries.get(id)?.node ?? rockFades.cutNode(id);
-        if (!node?.isEnabled()) continue;
+        const node = rockFades.presentedNode(id, entries.get(id)?.node);
+        if (!node) continue;
         const blocker = rockShadow(node, rockFades.share(id, node));
         if (blocker) yield blocker;
       }
@@ -932,6 +936,10 @@ export function createSpaceEnvironment(
     },
     /** The star of the last picture, for its sound. */
     starHeard: () => heard,
+    /** The radiation of a star at the ship, for the picture on the screen. */
+    get radiation() {
+      return radiationWind?.now;
+    },
     planetBuildSnapshot() {
       return {
         ...planetWorker.snapshot(),
@@ -984,6 +992,8 @@ export function createSpaceEnvironment(
       /** The game is loaded: time to build what comes later. */
       quiet?: boolean;
       heading?: number;
+      /** The field of the own ship stands. */
+      shield?: boolean;
       dustParallax?: boolean;
       deckDust?: boolean;
       aspect?: number;
@@ -1013,6 +1023,7 @@ export function createSpaceEnvironment(
       );
       root.setEnabled(options.enabled);
       if (!options.enabled) {
+        radiationWind?.rest();
         syncCelestialGlow(false);
         heroShadows.update([]);
         return;
@@ -1167,6 +1178,32 @@ export function createSpaceEnvironment(
       heard = star && starHeard(star, options, age);
       if (star) radiationRing ??= createRadiationRing(scene);
       radiationRing?.update(star, options, age);
+      // Built in the calm time in a system with such a star, or at once for a ship that is in it already.
+      if (
+        star &&
+        !radiationWind &&
+        starRadiation(star.appearance, star.star) &&
+        (options.quiet || starDose(star, options) > 0)
+      )
+        radiationWind = createRadiationWind(scene);
+      radiationWind?.update(star, scene.activeCamera, {
+        ...{ x: options.x, y: options.y, dt: Math.min(options.dt, 0.1), age },
+        target:
+          scene.activeCamera instanceof TargetCamera
+            ? scene.activeCamera.getTarget()
+            : Vector3.Zero(),
+        viewHalfExtent: options.viewHalfExtent ?? 55,
+        aspect: options.aspect ?? 1,
+        heading: options.heading ?? 0,
+        aboard: !!options.deckDust,
+        get hull() {
+          return options.hulls?.().find(({ id }) => id === "own");
+        },
+        shield: options.shield ?? true,
+        reducedMotion: options.reducedMotion,
+        reducedFlash: !!(options.reducedFlash ?? options.reducedMotion),
+        hidden: jumpCovers,
+      });
       if (star && primaryLight) {
         tempStarPos.set(star.x - options.x, star.height, -(star.y - options.y));
         orientStellarLight(
@@ -1404,6 +1441,7 @@ export function createSpaceEnvironment(
       for (const entry of staged.values()) remove(entry);
       staged.clear();
       radiationRing?.dispose();
+      radiationWind?.dispose();
       reviewedSystem.dispose();
       planetWorker.dispose();
       if (typeof document !== "undefined")

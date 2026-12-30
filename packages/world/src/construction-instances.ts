@@ -570,14 +570,18 @@ export const instanceProjection = t.row("ConstructionInstanceStatus", {
 });
 /** The owner of a station and whoever has a pass for it get its plan before they are there, so that its
  * rooms can be drawn as soon as they step through the lock. A guest gets the shell only: what stands in
- * the rooms comes when they see them. Somebody ashore keeps the plan of their own ship at the berth for
+ * the rooms comes when they see them. Somebody ashore or in EVA keeps the plan of their own ship for
  * the same reason, also after the page was loaded anew. */
 function withOpenStations(ctx: ReadContext) {
   const readable = readableInstances(ctx),
     actor = ctx.db.ownStation && actorFor(ctx),
-    ashore = actor && ctx.db.stationVisit?.characterId.find(actor.id);
-  if (ashore && !readable.some(({ id }) => id === ashore.returnShipId)) {
-    const ship = ctx.db.constructionInstance.id.find(ashore.returnShipId);
+    ashore = actor && ctx.db.stationVisit?.characterId.find(actor.id),
+    eva = actor && ctx.db.evaBody?.characterId.find(actor.id),
+    ownReturnShipId =
+      ashore?.returnShipId ??
+      (eva ? actor.shipId || eva.exitShipId : undefined);
+  if (ownReturnShipId && !readable.some(({ id }) => id === ownReturnShipId)) {
+    const ship = ctx.db.constructionInstance.id.find(ownReturnShipId);
     if (ship?.owner.isEqual(ctx.sender)) readable.push(ship);
   }
   if (actor)
@@ -666,6 +670,7 @@ function clearControls(ctx: Context, characterId: string) {
       throttle: 0,
       turn: 0,
       sprint: false,
+      brake: false,
       updatedMicros: 0n,
     });
   clearAim(ctx, characterId);

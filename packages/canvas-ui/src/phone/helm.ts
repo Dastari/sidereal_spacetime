@@ -1,14 +1,16 @@
 import { uiTheme } from "@sidereal/ui/theme";
 import {
   capacitorMeter,
+  darkTimer,
   powerMeter,
   incomingAlarm,
   pingReading,
 } from "../ship-hud";
+import { formatReadyIn } from "../kit/display/ring-timer";
 import { shieldFaces } from "../ship-ring";
 import { cardActions, drawPhoneTarget, targetCard } from "../target-card";
 import { warnings } from "./access";
-import { shipSpeed } from "../helm-strip";
+import { shipSpeed, stopDistanceText } from "../helm-strip";
 import type { GameUIState } from "../index";
 import { drawButton } from "../kit/display/button";
 import { drawText, nameText, textWidth } from "../kit/display/text";
@@ -171,21 +173,37 @@ export function helm(p: Play) {
   const speed = speedRect(a, onTop);
   if (speedShown(a, speed)) {
     // The speed is what one looks for, the course beside it is quiet.
-    const words = shipSpeed(s.speed ?? 0),
-      course =
-        s.heading === undefined || speed.w < 118
-          ? ""
-          : Math.round(s.heading) + "°",
-      side = course ? textWidth(ui, course, 16) + 12 : 0,
-      x = speed.x + (speed.w - textWidth(ui, words, 20) - side) / 2;
+    const braking = ship.brake;
+    const words = braking
+      ? braking.mode === "emergency"
+        ? "EMERGENCY STOP"
+        : "BRAKE"
+      : shipSpeed(s.speed ?? 0);
+    const course = braking
+      ? braking.stopM !== undefined && Number.isFinite(braking.stopM)
+        ? stopDistanceText(braking.stopM)
+        : ""
+      : s.heading === undefined || speed.w < 118
+        ? ""
+        : Math.round(s.heading) + "°";
+    const size = braking && braking.mode === "emergency" ? 14 : 20,
+      side = course ? textWidth(ui, course, 15) + 10 : 0,
+      x = speed.x + (speed.w - textWidth(ui, words, size) - side) / 2;
     drawShade(ui, { ...speed, x, w: speed.w - 2 * (x - speed.x) }, 0.5);
     if (course)
       drawText(ui, course, x, speed.y + 13, {
-        ...{ size: 16, color: palette.muted },
+        ...{ size: 15, color: palette.muted },
       });
-    drawText(ui, words, x + side, speed.y + 10, {
-      size: 20,
-      color: ship.cruiseActive ? palette.green : palette.text,
+    drawText(ui, words, x + side, speed.y + (size < 20 ? 13 : 10), {
+      size,
+      color:
+        braking?.mode === "emergency"
+          ? palette.red
+          : braking
+            ? palette.gold
+            : ship.cruiseActive
+              ? palette.green
+              : palette.text,
     });
   }
   const leave =
@@ -215,7 +233,8 @@ export function helm(p: Play) {
       { selected: nav.open === "leave" },
     );
   const bank = ship.fire,
-    missile = bank?.missile;
+    missile = bank?.missile,
+    activeSlot = bank?.groups.find((g) => g.number === bank.number);
   const label = bank
     ? "Group " + bank.number
     : ship.weapons?.selected === "guns"
@@ -223,7 +242,7 @@ export function helm(p: Play) {
       : "Missiles";
   const status = ship.grid?.brownout
       ? "Too little power"
-      : (s.autopilot ?? bank?.active.blocked),
+      : (s.autopilot ?? bank?.active.blocked ?? activeSlot?.chargeStatus),
     alarm = !!incomingAlarm(ship) && !!p.alarm,
     news = tall
       ? onTop
@@ -295,13 +314,36 @@ export function helm(p: Play) {
     thumbButton(
       ui,
       "phone-boost",
-      "Boost",
+      ship.afterburner.locked ? "Hot" : "Boost",
       "thruster",
       corner(150, 70, 60, 56),
       () => press(controls, "afterburner"),
-      { pressed: ship.afterburner.active },
+      {
+        pressed: ship.afterburner.active,
+        disabled: ship.afterburner.locked,
+        badge:
+          ship.afterburner.locked || ship.afterburner.heat >= 0.75
+            ? {
+                text: Math.round(ship.afterburner.heat * 100) + "%",
+                tone: ship.afterburner.locked ? "empty" : "low",
+              }
+            : undefined,
+      },
     );
-  if (armed && !held && canShoot(s)) trigger(p, fire);
+  if (armed && !held && !s.interior)
+    thumbButton(
+      ui,
+      "phone-brake",
+      "Brake",
+      "stop",
+      corner(156, 134, 60, 56),
+      () => press(controls, "brake"),
+      {
+        pressed: controls.isHeld("brake") || !!ship.brake,
+        danger: ship.brake?.mode === "emergency",
+      },
+    );
+  if (armed && !held && canShoot(s)) trigger(p, fire, activeSlot?.timer);
   if (armed && !held && !s.interior && (bank || ship.weapons))
     thumbButton(
       ui,
@@ -310,7 +352,12 @@ export function helm(p: Play) {
       "guns",
       corner(88, 159, 88, 54),
       () => open(nav.open === "group" ? "" : "group"),
-      { selected: nav.open === "group" },
+      {
+        selected: nav.open === "group",
+        badge: activeSlot?.badge,
+        warning: activeSlot?.warning,
+        timer: activeSlot?.timer,
+      },
     );
   const orders: Command[] = [];
   const mine = tip?.rows.filter((r) => /^(mine-|carve)/.test(r.id)) ?? [];
@@ -340,12 +387,27 @@ export function helm(p: Play) {
     );
   } else if (nav.open === "group") {
     for (const g of bank?.groups ?? [])
-      if (g.guns + g.missiles)
+      if (g.guns + g.missiles) {
+        const readyS = g.timer ? (g.timer.readyAt - ui.now) / 1000 : 0;
+        const summary = [
+          g.chargeStatus,
+          g.warning
+            ? g.warning.tone === "low"
+              ? "Power for " + g.warning.text.replace("/", " of ")
+              : "Low energy"
+            : "",
+          g.badge?.text ?? String(g.guns + g.missiles),
+          readyS > 0 ? formatReadyIn(readyS) : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        if (readyS > 0) ui.wake(250);
         orders.push([
           "group-" + g.number,
-          "Group " + g.number + " · " + (g.guns + g.missiles),
+          "Group " + g.number + " · " + summary,
           () => m.selectGroup?.(g.number),
         ]);
+      }
     if (!bank)
       for (const k of ["guns", "missiles"] as const)
         if (ship.weapons?.[k].count)
@@ -378,10 +440,21 @@ export function helm(p: Play) {
         m.defense,
       ]);
     if (ship.ping && m.ping) {
-      const { disabled, note } = pingReading(ship.ping);
+      const { disabled, note, timer } = pingReading(ship.ping, ui.now);
+      if (timer && timer.readyAt > ui.now) ui.wake(250);
       orders.push(["ping", disabled ? note : "Sensor ping", m.ping, disabled]);
     }
-    if (ship.dark && m.dark) orders.push(["dark", "Run dark", m.dark]);
+    if (ship.dark && m.dark) {
+      const dt = darkTimer(ship.dark, ui.now);
+      const leftS = dt ? (dt.readyAt - ui.now) / 1000 : 0;
+      if (leftS > 0) ui.wake(250);
+      orders.push([
+        "dark",
+        leftS > 0 ? formatReadyIn(leftS) : "Run dark",
+        m.dark,
+        leftS > 0,
+      ]);
+    }
     for (const k of ["front", "spot"] as const)
       if (ship.lamps?.[k] !== undefined)
         orders.push([

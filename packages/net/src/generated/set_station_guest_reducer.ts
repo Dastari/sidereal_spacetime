@@ -11,6 +11,7 @@ import {
 } from "spacetimedb";
 
 export default {
+  shipId: __t.string(),
   name: __t.string(),
   allow: __t.bool(),
   uses: __t.bool(),

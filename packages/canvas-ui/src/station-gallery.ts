@@ -669,6 +669,7 @@ const lift: KitPage = {
                   { ...r, y },
                   {
                     ...{ kind: "hazard", title: "Plasma storm", stage },
+                    harm: stage === "calm" ? undefined : "plasma",
                     failsInS,
                     startsAtMs: now + inS * 1000,
                   },

@@ -28,6 +28,8 @@ import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { readShipArmament } from "./ship-mount-activation";
 import { saveShipMotion } from "./ship-place";
 import { tanksOf } from "./ship-running";
+import { stepSalvageDoors, deliverFreight } from "./salvage-intake";
+import { stepShipLogic } from "./ship-logic";
 import { stepShipSalvageBeams } from "./ship-salvage-beam";
 import { shelfRow, shopPurse, setUpShelves } from "./station-economy";
 import { stepStationHauls, visibleStationHauls } from "./station-hauls";
@@ -729,9 +731,21 @@ function gather(v: Pilot, salvage: boolean) {
       v.run(v.pilot.auth, (ctx) =>
         world.collectSalvage(ctx, { shipId, salvageId: pile.id }),
       );
-      v.advanceMicros(8_000_000n);
-      v.stepShipPowerTicks(1);
-      v.operator(stepShipSalvageBeams);
+      for (let j = 0; j < 60; j++) {
+        v.advanceMicros(1_000_000n);
+        v.stepShipPowerTicks(1);
+        v.operator((ctx) => {
+          stepSalvageDoors(ctx);
+          stepShipLogic(ctx);
+          stepShipSalvageBeams(ctx);
+          deliverFreight(ctx, 24);
+        });
+        if (
+          !db.shipSalvageBeam.salvageId.find(pile.id) &&
+          !db.salvageIntake.salvageId.find("floor:" + pile.id)
+        )
+          break;
+      }
       expect(db.shipSalvageBeam.salvageId.find(pile.id)).toBeFalsy();
     } else {
       v.run(v.pilot.auth, (ctx) =>

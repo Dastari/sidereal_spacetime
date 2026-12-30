@@ -12,6 +12,7 @@ import {
 
 export default __t.row({
   shipId: __t.string().primaryKey().name("ship_id"),
+  startMicros: __t.u64().name("start_micros"),
   readyMicros: __t.u64().name("ready_micros"),
   reason: __t.string(),
 });

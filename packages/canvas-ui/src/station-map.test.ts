@@ -206,12 +206,12 @@ for (const [name, w, h] of [
       f.paint();
       return { f, map, guide, close };
     };
-    it("lights and puts out the floor line to a tapped room", () => {
+    it("sets and clears the destination for a tapped room", () => {
       const { f, guide } = open();
       f.click("station-map-room-security");
-      f.click("Light the way on the floor");
+      f.click("Set destination");
       expect(guide).toHaveBeenLastCalledWith("security");
-      f.click("Put the floor line out");
+      f.click("Clear destination");
       expect(guide).toHaveBeenLastCalledWith(undefined);
     });
     it("cannot guide to where you stand, and changes deck", () => {
@@ -243,7 +243,7 @@ for (const [name, w, h] of [
       f.click("station-map-search");
       f.type("noodle");
       f.key("Enter");
-      f.click("Light the way on the floor");
+      f.click("Set destination");
       expect(guide).toHaveBeenLastCalledWith("food");
     });
     it("labels pinned quest rooms in capitals", () => {
@@ -374,7 +374,7 @@ describe("a map of what one knows", () => {
     const { f, map, guide, said } = open();
     map.select("medical");
     expect(said()).toContain("You only know the name");
-    f.click("Light the way on the floor");
+    f.click("Set destination");
     expect(guide).toHaveBeenLastCalledWith("medical");
     // Known, but no known way leads there.
     map.select("vault");

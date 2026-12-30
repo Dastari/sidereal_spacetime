@@ -69,12 +69,7 @@ function thumbnailFixture() {
       { get: (o, k) => Reflect.get(o, k) ?? (() => {}) },
     ),
   };
-  const paint = (
-    key = "#ffffff/////",
-    weights?: number[],
-    width = 360,
-    url = "base.png",
-  ) =>
+  const paint = (key = "#ffffff/////", width = 360, url = "base.png") =>
     drawServiceChoice(
       ui as unknown as CanvasUI,
       { x: 0, y: 0, w: width, h: 64 },
@@ -84,14 +79,14 @@ function thumbnailFixture() {
         badge: "Small",
         detail: "Detail",
         thumbnail: url,
-        thumbnailPaint: { key, mask: "mask.png", weights },
+        thumbnailPaint: { key, mask: "mask.png" },
         run: vi.fn(),
       },
     );
   return { images, drawImage, ui, paint };
 }
 
-it("shows the base while the mask loads, then reuses the tile until weights or colours change", () => {
+it("shows the base while the mask loads, then reuses the tile until its colours change", () => {
   const { images, drawImage, ui, paint } = thumbnailFixture();
   const ctx = {
     drawImage: vi.fn(),
@@ -101,7 +96,7 @@ it("shows the base while the mask loads, then reuses the tile until weights or c
   };
   const tile = { getContext: () => ctx };
   vi.stubGlobal("document", { createElement: () => tile });
-  paint(undefined, undefined, 180);
+  paint(undefined, 180);
   expect(images).toHaveLength(0);
   paint();
   expect(images.map((i) => i.src)).toEqual(["base.png"]);
@@ -117,14 +112,10 @@ it("shows the base while the mask loads, then reuses the tile until weights or c
   paint();
   expect(drawImage.mock.lastCall![0]).toBe(tile);
   expect(ctx.putImageData).toHaveBeenCalledOnce();
-  paint(undefined, [0.32]);
-  paint(undefined, [0.32]);
+  paint();
+  expect(ctx.putImageData).toHaveBeenCalledOnce();
+  paint("#ff0000/////");
   expect(ctx.putImageData).toHaveBeenCalledTimes(2);
-  expect([...ctx.putImageData.mock.lastCall![0].data]).toEqual([
-    82, 82, 255, 255,
-  ]);
-  paint("#ff0000/////", [0.32]);
-  expect(ctx.putImageData).toHaveBeenCalledTimes(3);
   paint("");
   expect(drawImage.mock.lastCall![0]).toBe(images[0]);
   expect(images).toHaveLength(2);
@@ -142,7 +133,7 @@ it("falls back to the factory image for broken and mismatched masks and bounds i
     expect(drawImage.mock.lastCall![0]).toBe(images[0]);
   }
   expect(images).toHaveLength(2);
-  for (let i = 0; i < 30; i++) paint("", undefined, 360, i + ".png");
+  for (let i = 0; i < 50; i++) paint("", 360, i + ".png");
   expect(images[0].onload).toBeNull();
   paint("");
   expect(images.at(-1)!.src).toBe("base.png");

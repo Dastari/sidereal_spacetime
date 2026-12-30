@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { DbConnection } from "@sidereal/net";
+import { BODY_SIZE } from "@sidereal/content/body-size";
 import { GATE_LOOKS } from "@sidereal/content/jump-gates";
 import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
@@ -244,7 +245,11 @@ it("tells the scene which planets stand at the other end, as the server will sho
     ACUBENS.bodies.map(({ id }) => id),
   );
   expect(beyond?.bodies).toContainEqual(
-    expect.objectContaining({ appearance: "ice-r026", radius: 38, seed: 117 }),
+    expect.objectContaining({
+      appearance: "ice-r026",
+      radius: 38 * BODY_SIZE.planet,
+      seed: 117,
+    }),
   );
 });
 

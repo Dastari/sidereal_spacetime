@@ -7,6 +7,9 @@
 import { createGameUI, type GameUIState } from "../../packages/canvas-ui/src";
 import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
 import { fixtureActions, states } from "./fixtures";
+import type { StarLook } from "../../packages/canvas-ui/src/star-chart";
+import { SOLAR_SYSTEM } from "../../packages/content/src/shared-system";
+import { chartOfMany, chartOfToday } from "./stars";
 import { createTalkReview } from "./talk";
 
 const query = new URLSearchParams(location.search);
@@ -128,6 +131,61 @@ const review = {
       },
     });
     game.showOnChart({ x: -2000, y: 1500, across: 13000 });
+  },
+  /** The chart of the star systems: today's two or 25 made-up ones. `scale`: metres for a pixel; left out,
+   * all of them. */
+  async stars(
+    data: "today" | "many",
+    /** none: the map as it was before (#3145). */
+    starLook: StarLook | "none",
+    { pick = "", goal = "", scale = 0, at = "" } = {},
+  ) {
+    const chart = data === "today" ? chartOfToday() : chartOfMany(),
+      { x, y } = chart.systems.find(({ id }) => id === chart.here)!,
+      known = (id: string) => (id === "other" ? chart.systems[1]!.id : id);
+    localStorage.clear();
+    apply({
+      ...(data === "today" ? { x: 700, y: -500 } : { x: x - 4e6, y: y - 1e6 }),
+      heading: 40,
+      ...(data === "today" ? { shipName: "Teal" } : { shipName: "Test ship" }),
+      objective: undefined,
+      destinations:
+        data === "today"
+          ? SOLAR_SYSTEM.bodies.map((b) => ({ ...b }))
+          : ([] as never),
+      tactical: {
+        ...state.tactical!,
+        systemId: chart.here,
+        waypoint: undefined,
+        stations:
+          data === "today"
+            ? ([
+                { id: "k", name: "Keystone", kind: "station", x: 0, y: 0 },
+              ] as never)
+            : [],
+        ...(starLook === "none"
+          ? {}
+          : {
+              stars: { ...chart, goal: goal ? known(goal) : undefined },
+              starLook,
+            }),
+      },
+    });
+    if (scale) {
+      const across = scale * Math.min(ui.width, ui.height) * 0.6;
+      const place = at
+        ? chart.systems.find(({ id }) => id === known(at))!
+        : { x, y };
+      game.showOnChart({ x: place.x, y: place.y, across });
+      await settle(500);
+    } else {
+      game.showOnChart({ x, y, across: 1.5e9 });
+      await settle(500);
+      find("Show all").action();
+      await settle(600);
+    }
+    if (pick) find("star-at-" + known(pick)).action();
+    await settle(300);
   },
   /** The chart with many things near each other, seen from far or near. */
   crowd(across = 9000) {

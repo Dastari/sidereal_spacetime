@@ -275,8 +275,10 @@ export const PDC_BURST = { rounds: 6, periodMs: 200 } as const;
 /** Bound on how early a PDC burst may arrive. The next deadline still runs
  * from the previous one, so jitter never raises the sustained rate. */
 export const PDC_GRACE_MS = 60;
-/** A charged rail bank holds this long before its energy dissipates. */
+/** Legacy rail hold constant kept for source compatibility; active holds use CHARGE_HEARTBEAT_TTL_MS + safe overheat cutout. */
 export const RAIL_HOLD_MS = 2000;
+/** Server heartbeat lease for an actively held railgun/laser charge. Client refreshes while held; expiry cancels safely without firing. */
+export const CHARGE_HEARTBEAT_TTL_MS = 1000;
 
 /** Autocannons with a row of heavy barrels: they fire one after the other, or all at once and
  * then wait as long as that took. This supersedes the paired-round estimate of the catalogue. */
@@ -317,6 +319,22 @@ export function weaponCycle(
     thermalW *
     (component.kind === "laser-cannon" && energyPerShotJ > 0 ? 0.65 : 1) *
     (0.2 + 0.8 * Math.max(0, Math.min(1, coolant)));
+  const chargeMs =
+    component.kind === "railgun"
+      ? component.sizeClass === "LG"
+        ? 2400
+        : 1500
+      : component.kind === "laser-cannon"
+        ? component.sizeClass === "LG"
+          ? 900
+          : component.sizeClass === "MD"
+            ? 600
+            : 400
+        : 0;
+  const holdHeatW =
+    chargeMs > 0
+      ? Math.max(heatPerShotJ / (chargeMs / 1000), heatCapacityJ / 8)
+      : 0;
   return {
     mode: heavy ? (salvo ? "salvo" : "rotating") : "single",
     barrelCount: heavy?.barrels ?? 1,
@@ -328,12 +346,8 @@ export function weaponCycle(
     nextBarrel: heavy ? (nextBarrel + count) % heavy.barrels : 0,
     cooldownMs,
     // Part of the cooldown, so charging does not change the sustained rate.
-    chargeMs:
-      component.kind === "railgun"
-        ? component.sizeClass === "LG"
-          ? 2400
-          : 1500
-        : 0,
+    chargeMs,
+    holdHeatW,
     graceMs: pd ? PDC_GRACE_MS : 0,
     // Damage per second is independent of how many rounds share a burst.
     damagePerShot: pd

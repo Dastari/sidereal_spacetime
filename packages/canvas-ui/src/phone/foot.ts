@@ -4,7 +4,12 @@ import {
   weaponDefinitionOf,
 } from "@sidereal/content/item-presentation";
 import { thumbButton, thumbWords } from "../kit/phone/thumb";
-import { actionText, nameText, textWidth } from "../kit/display/text";
+import {
+  actionLabel,
+  actionWidth,
+  nameText,
+  type ActionDisplay,
+} from "../kit/display/text";
 import type { CanvasUI } from "../toolkit";
 import {
   instruments,
@@ -20,6 +25,7 @@ import { outside, selectedRect, suitReadings } from "./outside";
 import { roundedHealth } from "../eva-reserves";
 import type { GameUIState } from "../index";
 import { isCarried } from "../inventory";
+import { isMedkit } from "../medkit-hud";
 const pickers = new WeakMap<CanvasUI, string>();
 export const pickerOpen = (ui: CanvasUI) => !!pickers.get(ui);
 export function playing(s: GameUIState) {
@@ -33,14 +39,10 @@ export function playing(s: GameUIState) {
     s.vitals?.state !== "downed"
   );
 }
-/** Only bare verbs still need an object. The offered action may already
- * include a name, a price, or the role of the selected seat. */
-export function useLabel(label: string, name: string) {
-  return /^(open|use|read|take|pick up|inspect|search|close|talk to|talk with|sit on)$/i.test(
-    label,
-  )
-    ? actionText(label, name)
-    : label;
+/** The compact prompt shown on the thumb button (no heading): uppercase verb
+ * plus the target name when the offer carries one. */
+export function useLabel(row: ActionDisplay) {
+  return actionLabel(row);
 }
 export function foot(p: Play) {
   const { state: s, actions, ui, controls, tip } = p;
@@ -179,7 +181,11 @@ export function foot(p: Play) {
     p.goal,
   );
   if (armed) {
-    trigger(p, fire);
+    const reloadTimer =
+      gun.reload && gun.reload.until > ui.now
+        ? { startedAt: gun.reload.startedAt, readyAt: gun.reload.until }
+        : undefined;
+    trigger(p, fire, reloadTimer);
     thumbButton(
       ui,
       "phone-reload",
@@ -188,6 +194,7 @@ export function foot(p: Play) {
       "refresh",
       corner(150, 69, 60, 56),
       () => press(controls, "reload"),
+      { timer: reloadTimer },
     );
   }
   const vault = !!s.vaultPrompt;
@@ -231,6 +238,15 @@ export function foot(p: Play) {
     );
   if (raw) {
     const kit = p.quick?.(0);
+    const m = s.inventory?.medkit;
+    const kitTimer =
+      kit && isMedkit(kit.definitionId)
+        ? m?.use && m.use.finishAt > m.use.startedAt
+          ? { startedAt: m.use.startedAt, readyAt: m.use.finishAt }
+          : m?.wait && m.wait.readyAt > m.wait.startedAt
+            ? { startedAt: m.wait.startedAt, readyAt: m.wait.readyAt }
+            : undefined
+        : undefined;
     thumbButton(
       ui,
       "phone-kit",
@@ -238,12 +254,11 @@ export function foot(p: Play) {
       "heart",
       reflect(rect(a.x + 72, b - 194, 66, 54)),
       () => press(controls, "quick-1"),
-      { hold: () => choose("quick") },
+      { hold: () => choose("quick"), timer: kitTimer },
     );
   }
   if (tip && row) {
-    const label = useLabel(row.label, tip.name);
-    const desired = Math.ceil(textWidth(ui, label, 16, "label")) + 30;
+    const desired = Math.ceil(actionWidth(ui, row, undefined, 16, 13)) + 30;
     const available = armed ? (tall ? a.w : a.w - 318) : a.w - 153;
     const width = Math.min(
       Math.max(armed ? 208 : 161, desired),
@@ -261,7 +276,7 @@ export function foot(p: Play) {
     thumbWords(
       ui,
       "phone-use",
-      label,
+      row,
       reflect(box),
       () => actions.objectAction?.(row.id),
       { lit: true },

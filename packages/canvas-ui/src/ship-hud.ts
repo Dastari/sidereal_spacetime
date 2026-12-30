@@ -5,6 +5,7 @@ import { uiTheme } from "@sidereal/ui/theme";
 import {
   darkHeat,
   darkRefusal,
+  RUNNING_DARK,
   weaponsCold,
   type DarkState,
 } from "@sidereal/sim/running-dark";
@@ -29,6 +30,7 @@ import {
   type StripCell,
 } from "./kit/display/strip";
 import { drawBar, drawBarTitle, REST, type BarPlace } from "./bar";
+import { formatReadyIn, type RingTimer } from "./kit/display/ring-timer";
 import { drawVital } from "./kit/display/composed";
 import {
   drawKeyPrompt,
@@ -85,9 +87,21 @@ export type ShipHudState = {
     lastDamage: number;
     shotsLeft: number;
   };
-  ping?: { reason: string; readyMicros: bigint };
+  ping?: {
+    reason: string;
+    readyMicros: bigint;
+    startMicros?: bigint;
+    /** Server-clock-corrected monotonic wait span for the ring timer. */
+    timer?: RingTimer;
+  };
   /** Present at the helm. The row comes with the first time that this ship runs dark. */
-  dark?: { row?: DarkState & { ended: string } };
+  dark?: {
+    row?: DarkState & { ended: string };
+    /** Server-clock-corrected monotonic wait span while resting/cooling after dark. */
+    timer?: RingTimer;
+    /** Server-corrected wall time (ms) for reading dark heat / weapons cold. */
+    nowMs?: number;
+  };
   /** Present at the helm, with the kinds of lamps that this ship has. */
   lamps?: { front?: boolean; spot?: boolean };
   /** Server-confirmed guided missiles currently targeting this ship. */
@@ -108,7 +122,18 @@ export type ShipHudState = {
   transitSpeed?: number;
   /** The supercruise field is running down. */
   transitEnding?: boolean;
-  afterburner?: { active: boolean; locked: boolean; heat: number };
+  afterburner?: {
+    active: boolean;
+    locked: boolean;
+    heat: number;
+    brakeMode?: string;
+  };
+  /** Active helm space brake or Shift+Space emergency stop with remaining stopping distance. */
+  brake?: {
+    mode: "brake" | "emergency";
+    stopM?: number;
+    flipping?: boolean;
+  };
 };
 export const shipHudContext = (
   interior: boolean,
@@ -720,7 +745,7 @@ const ENDED_S = 4;
 /** What the helm says about running dark now. `next` is when the words change again, in ms. */
 export function darkReading(
   dark: ShipHudState["dark"],
-  nowMs = Date.now(),
+  nowMs = dark?.nowMs ?? Date.now(),
 ):
   | {
       text: string;
@@ -767,14 +792,69 @@ function roundsLeft(rearm: ShipRearm | undefined, width: number) {
     : loaded + ", " + rearm.spares.toLocaleString() + " aboard";
 }
 
-export function pingReading(ping: NonNullable<ShipHudState["ping"]>) {
+/** Monotonic wait span while Run Dark is locked by rest or stored heat. */
+export function darkTimer(
+  dark: ShipHudState["dark"],
+  now = performance.now(),
+  wallMs = dark?.nowMs ?? Date.now(),
+): RingTimer | undefined {
+  if (dark?.timer) return dark.timer;
+  const row = dark?.row;
+  if (!row || row.dark) return undefined;
+  const coolS = Math.max(
+    0,
+    (row.heat - RUNNING_DARK.startHeat) * RUNNING_DARK.emptyS,
+  );
+  const totalS = Math.max(RUNNING_DARK.restS, coolS);
+  const elapsedS = Math.max(0, (wallMs * 1000 - Number(row.sinceMicros)) / 1e6);
+  if (elapsedS >= totalS) return undefined;
+  const startedAt = now - elapsedS * 1000;
+  return { startedAt, readyAt: startedAt + Math.round(totalS * 1000) };
+}
+
+export function pingReading(
+  ping: NonNullable<ShipHudState["ping"]>,
+  now = performance.now(),
+  wallMs = Date.now(),
+): {
+  label: string;
+  note: string;
+  disabled: boolean;
+  timer?: RingTimer;
+} {
   if (ping.reason) return { label: "Ping", note: ping.reason, disabled: true };
-  if (ping.readyMicros)
-    return { label: "Wait", note: "Ping recharging", disabled: true };
+  if (ping.timer) {
+    const remainingS = (ping.timer.readyAt - now) / 1000;
+    if (remainingS > 0)
+      return {
+        label: "Wait",
+        note: formatReadyIn(remainingS),
+        disabled: true,
+        timer: ping.timer,
+      };
+  } else if (ping.readyMicros) {
+    const readyMs = Number(ping.readyMicros) / 1000;
+    const remainingMs = readyMs - wallMs;
+    if (remainingMs > 0) {
+      const durationMs =
+        ping.startMicros && ping.readyMicros > ping.startMicros
+          ? Number(ping.readyMicros - ping.startMicros) / 1000
+          : remainingMs;
+      const readyAt = now + remainingMs;
+      return {
+        label: "Wait",
+        note: formatReadyIn(remainingMs / 1000),
+        disabled: true,
+        timer: { startedAt: readyAt - Math.max(1, durationMs), readyAt },
+      };
+    }
+    return { label: "Wait", note: "READY IN 1 S", disabled: true };
+  }
   return {
     label: "Ping",
     note: "Sweep for contacts. Uses battery charge and gives away your position",
     disabled: false,
+    timer: ping.timer,
   };
 }
 
@@ -800,9 +880,19 @@ export function drawShipActions(
   const { weapons, defense, fire, dark, rearm } = state;
   const reading = darkReading(dark);
   const bank = fire?.active ?? weapons?.[weapons.selected];
+  const active = fire?.groups.find((g) => g.number === fire.number);
+  const energy = active?.warning;
+  const energyText =
+    energy?.tone === "empty"
+      ? "Low energy"
+      : energy
+        ? "Power for " + energy.text.replace("/", " of ")
+        : undefined;
   const bankName = fire
     ? fire.number
-      ? "Group " + fire.number
+      ? "Group " +
+        fire.number +
+        (active?.mode && active.mode !== "Together" ? " · " + active.mode : "")
       : "No group selected"
     : weapons?.selected === "guns"
       ? "Guns"
@@ -832,8 +922,14 @@ export function drawShipActions(
       bankLabel = bankName + " · " + (bank.blocked || supply);
     }
   }
-  const aimColor =
-    aim && out
+  const supplyStatus = active?.chargeStatus ?? energyText;
+  if (supplyStatus && !bank?.blocked && !reading?.cold)
+    bankLabel = (r.w >= 350 ? bankName + " · " : "") + supplyStatus;
+  const aimColor = energy
+    ? energy.tone === "empty"
+      ? palette.red
+      : palette.gold
+    : aim && out
       ? out === "Empty"
         ? palette.red
         : palette.gold
@@ -876,36 +972,45 @@ export function drawShipActions(
       action: info?.count && select ? () => select(group) : undefined,
     };
   };
-  const refusal = darkRefusal(dark?.row, BigInt(Math.round(Date.now() * 1000)));
+  const darkNowMs = dark?.nowMs ?? Date.now();
+  const refusal = darkRefusal(dark?.row, BigInt(Math.round(darkNowMs * 1000)));
+  const darkWait = darkTimer(dark, ui.now, darkNowMs);
   const groups: StripCell[] = fire
-      ? fire.groups.map(({ number, guns, missiles }) => {
-          const { selectGroup } = actions;
-          return {
-            id: "fire-group-" + number,
-            hint: key(String(number)),
-            label: `Group ${number}`,
-            // A group without weapons is only its number.
-            icon: missiles && !guns ? "missile" : guns ? "guns" : undefined,
-            state:
-              number === fire.number
-                ? "on"
-                : guns + missiles
-                  ? "off"
-                  : "blocked",
-            note:
+      ? fire.groups.map(
+          ({ number, guns, missiles, badge, warning, timer, detail }) => {
+            const { selectGroup } = actions;
+            const fallbackNote =
               [
                 guns && `${guns} ${guns === 1 ? "gun" : "guns"}`,
                 missiles &&
                   `${missiles} ${missiles === 1 ? "launcher" : "launchers"}`,
               ]
                 .filter(Boolean)
-                .join(", ") || "Empty. Set it up in the ship systems.",
-            action:
-              guns + missiles && selectGroup
-                ? () => selectGroup(number)
-                : undefined,
-          };
-        })
+                .join(", ") || "Empty. Set it up in the ship systems.";
+            return {
+              id: "fire-group-" + number,
+              hint: key(String(number)),
+              label: `Group ${number}`,
+              // A group without weapons is only its number.
+              icon: missiles && !guns ? "missile" : guns ? "guns" : undefined,
+              state:
+                number === fire.number
+                  ? "on"
+                  : guns + missiles
+                    ? "off"
+                    : "blocked",
+              badge,
+              warning,
+              timer,
+              waitPrefix: true,
+              note: detail || fallbackNote,
+              action:
+                guns + missiles && selectGroup
+                  ? () => selectGroup(number)
+                  : undefined,
+            };
+          },
+        )
       : [weapon("guns"), weapon("missiles")],
     switches: StripCell[] = [
       {
@@ -922,19 +1027,35 @@ export function drawShipActions(
       {
         ...{ id: "ship-dark", label: "Run dark", icon: "moon", quiet: true },
         hint: key("G"),
-        state: dark?.row?.dark ? "on" : dark && !refusal ? "off" : "blocked",
+        state: dark?.row?.dark
+          ? "on"
+          : dark && (!refusal || !!darkWait)
+            ? "off"
+            : "blocked",
+        timer: darkWait,
+        lockWhileWaiting: !!darkWait,
+        waitPrefix: !!refusal,
         note: refusal || "Harder to find, weapons and shields off.",
-        action: dark && !refusal ? actions.dark : undefined,
+        action: dark && (!refusal || !!darkWait) ? actions.dark : undefined,
       },
-      ...(state.ping ? [pingCell(state.ping, actions.ping)] : []),
+      ...(state.ping ? [pingCell(state.ping, actions.ping, ui.now)] : []),
       ...lampCells(state.lamps, actions.lamps),
     ];
   if (rings) {
     const place = (cell: StripCell, small: boolean): BarPlace => ({
       ...{ id: cell.id, hint: cell.hint ?? "", icon: cell.icon },
       ...{ label: stripCellLabel(ui, cell), on: cell.state === "on", small },
-      ...{ disabled: !cell.action, apart: false },
-      tip: { title: cell.label, text: cell.note },
+      badge: cell.badge,
+      warning: cell.warning,
+      timer: cell.timer,
+      lockWhileWaiting: cell.lockWhileWaiting,
+      disabled: !cell.action,
+      apart: false,
+      tip: {
+        title: cell.label,
+        text: cell.note,
+        waitPrefix: cell.waitPrefix,
+      },
       action: cell.action && (() => helmAction(ui, cell.action!)),
     });
     const own = groups.filter((g) => g.state !== "blocked" && g.icon);
@@ -958,7 +1079,7 @@ export function drawShipActions(
     if (own.length || right)
       drawBarTitle(
         ui,
-        { ...r, h: 30 },
+        { ...r, y: r.y - 6, h: 28 },
         {
           count:
             aim && !out && rearm
@@ -971,7 +1092,7 @@ export function drawShipActions(
             ? undefined
             : reading?.cold
               ? "Cold"
-              : (says ?? (bank?.blocked || undefined)),
+              : bank?.blocked || supplyStatus || says,
           tone: aimColor,
           news: right,
         },
@@ -1023,12 +1144,20 @@ const key = (code: string) => actionHint(code, "helm");
 function pingCell(
   ping: NonNullable<ShipHudState["ping"]>,
   action: ShipActions["ping"],
+  now = performance.now(),
 ): StripCell {
-  const { note, disabled } = pingReading(ping);
+  const { note, disabled, timer } = pingReading(ping, now);
+  const canAutoUnlock = !ping.reason && !!timer;
   return {
     ...{ id: "ship-ping", label: "Sensor ping", icon: "scan", quiet: true },
-    ...{ hint: key("9"), note, state: disabled ? "blocked" : "off" },
-    action: disabled ? undefined : action,
+    hint: key("9"),
+    note: canAutoUnlock
+      ? "Sweep for contacts. Uses battery charge and gives away your position"
+      : note,
+    timer,
+    lockWhileWaiting: canAutoUnlock,
+    state: disabled && !canAutoUnlock ? "blocked" : "off",
+    action: canAutoUnlock ? action : disabled ? undefined : action,
   };
 }
 

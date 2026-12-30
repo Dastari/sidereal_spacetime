@@ -2388,6 +2388,7 @@ export function createWebGPUPipelinePrewarm(
           !mesh.isEnabled() ||
           !mesh.isVisible ||
           mesh.visibility <= 0 ||
+          (mesh.metadata?.markPiece && !mesh.metadata?.markProbe) ||
           mesh.isWorldMatrixFrozen ||
           !mesh.isVerticesDataPresent("normal")
         )
@@ -2443,6 +2444,7 @@ export function createWebGPUPipelinePrewarm(
           !mesh.isEnabled() ||
           !mesh.isVisible ||
           mesh.visibility <= 0 ||
+          (mesh.metadata?.markPiece && !mesh.metadata?.markProbe) ||
           !(mesh.layerMask & camMask)
         )
           continue;

@@ -84,11 +84,14 @@ export {
   createColorPicker,
   createGradientPicker,
   drawColorWheel,
-  drawSwatchPicker,
   type GradientPickerProps,
+} from "./color";
+export {
+  drawColorSwatch,
+  drawSwatchPicker,
   type Swatch,
   type SwatchPickerProps,
-} from "./color";
+} from "./swatch";
 export {
   type Gradient,
   type GradientStop,

@@ -1580,6 +1580,17 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
         "Is that from {person:keystone.noodle-bar}? Set it down here, slowly. I have been looking at this wall since noon, and it has started to look like soup.",
       ),
       {
+        key: "counter-code",
+        text: "You need the counter terminal? All right, here’s the code. Keep it off the public channel.",
+        when: {
+          all: [
+            { is: "standing", faction: "security", atLeast: 100 },
+            { is: "can-learn", fact: "keystone-terminals.counter" },
+          ],
+        },
+        learns: "keystone-terminals.counter",
+      },
+      {
         key: "pirates-ice",
         text: "You fly, {player}? Then one thing. The pirates in the ice sit in the middle of the field. Not at the edge. I have it from the patrol. The patrol has it from being shot at.",
         when: {

@@ -63,7 +63,8 @@ it("offers every machine of the deck, measured from its edge", () => {
   expect(near.name).toBe("Medium smelter");
   expect(near.offers).toMatchObject([
     {
-      label: "Open MEDIUM SMELTER",
+      label: "Open",
+      object: "Medium smelter",
       run: {
         kind: "fixture",
         action: { id: "s/keystone-iron#smelter", service: "machine" },
@@ -89,7 +90,9 @@ it("offers every machine of the deck, measured from its edge", () => {
   ).find(({ id }) => id.endsWith("#smelter"))!;
   expect(brokenTip.offers[0]).toMatchObject({
     id: "repair",
-    label: "Repair MEDIUM SMELTER (2 kits)",
+    label: "Repair",
+    object: "Medium smelter",
+    detail: "(2 kits)",
   });
 });
 

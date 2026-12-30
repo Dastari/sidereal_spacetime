@@ -4,6 +4,7 @@ import { dissolveMaterials } from "./character-stage-dissolve";
 import { createGlowMesh, GlowShape } from "./station-docking/glow";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { dressFreight, finishFreight, freightMaterial } from "./freight-paint";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
@@ -79,6 +80,7 @@ import { createNativeIceFinish } from "./environment/native-ice-material";
 import { createNativeBasaltMaterial } from "./environment/native-volcanic-material";
 import { voxelPlanetMaterial } from "./environment/voxel-material";
 import { createRadiationRing } from "./environment/stellar-ring";
+import { createRadiationWind } from "./environment/radiation-wind";
 import { createStarRuntime } from "./environment/stellar-runtime";
 import { STAR_KINDS } from "@sidereal/content/stars";
 import { createDistantStar } from "./environment/distant-star";
@@ -124,6 +126,7 @@ import { fullAreaAmbience } from "@sidereal/sim/ambience";
 import { PATTERN_ATTRIBUTE, PatternPaint } from "./surface-pattern";
 import { createSignalBars } from "./signal-lights";
 import { screenFace } from "./world-screens/screen-material";
+import { createSurfaceMarks, type SurfaceMark } from "./surface-marks";
 import { createSeePlayer, opensForShip, staysSolid } from "./see-player";
 import { definesThatMatter } from "./shader-defines";
 import { lightMaterials } from "./ship-lamps/light";
@@ -407,6 +410,73 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
     scene.dispose();
   }, 30_000);
 
+  it("compiles marks of hits in walls and glass, and the pieces of a pane", async () => {
+    const scene = sceneWithCamera();
+    createSeePlayer(scene);
+    const marks = createSurfaceMarks(scene, {
+        size: 128,
+        load: async () => ({ size: 128, layers: [] }),
+      }),
+      station = new TransformNode("station", scene),
+      wall = new PBRMaterial("wall", scene),
+      glass = new PBRMaterial("glass", scene);
+    glass.alpha = 0.3;
+    for (const paint of [wall, glass]) {
+      const mesh = setMeshRole(CreateBox(paint.name, {}, scene), "wall");
+      mesh.material = paint;
+      mesh.parent = station;
+    }
+    const defines = async () => {
+        const texts: string[] = [];
+        scene.incrementRenderId();
+        for (const mesh of scene.meshes.filter(
+          ({ material }) => material === wall || material === glass,
+        )) {
+          // Each part has its own program; `compileMaterial` asks for a new part.
+          const part = mesh.subMeshes[0]!;
+          for (let i = 0; i < 100; i++)
+            if (mesh.material!.isReadyForSubMesh(mesh, part)) break;
+            else await settle(20);
+          texts.push(part.effect!.defines);
+        }
+        return texts;
+      },
+      mark: SurfaceMark = {
+        ...{ id: "m", on: "s", material: "enamel", x: 0.5, y: 0, z: 0 },
+        ...{ nx: 1, ny: 0, nz: 0, hits: 1, atMs: 1, expiresMs: 0 },
+      };
+    // Without a mark nothing is drawn with them.
+    for (const text of await defines()) expect(text).not.toMatch(/SURFACE_/);
+    marks.show([mark], () => station, [
+      {
+        ...{ id: "w", on: "s", middle: [0, -2, 0], way: [1, 0], half: 1 },
+        ...{ low: 1, high: 3, kind: "tempered", stage: "broken" },
+        ...{ hit: [0, 2], from: 1, atMs: 0 },
+      },
+    ]);
+    marks.panes.update(1000);
+    expect(marks.panes.meshes).toHaveLength(1);
+    // The glass is gone at once, the marks wait for their pictures.
+    const early = await defines();
+    expect(early).toHaveLength(2);
+    expect(early[1]).toMatch(/#define SURFACE_PANES/);
+    await marks.load();
+    do {
+      marks.update(undefined, false);
+    } while (marks.pieces.pendingCuts > 0);
+    const before = harness.failures.length,
+      [plain, pane, ...cut] = await defines();
+    await compileScene(scene);
+    expectClean(harness.failures.slice(before), "marks of hits");
+    expect(plain).not.toMatch(/SURFACE_/);
+    expect(pane).toMatch(/#define SURFACE_PANES/);
+    expect(pane).not.toMatch(/SURFACE_MARKS/);
+    expect(cut).toHaveLength(2);
+    for (const text of cut) expect(text).toMatch(/#define SURFACE_MARKS_DEEP/);
+    expect(cut.filter((t) => /SURFACE_ON_GLASS/.test(t))).toHaveLength(1);
+    scene.dispose();
+  }, 30_000);
+
   it("compiles the dots around a hidden player in both kinds of paint", async () => {
     const scene = sceneWithCamera();
     createSeePlayer(scene);
@@ -645,6 +715,42 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
     expectClean(failures, "Orbital display batch");
     expect(native ? modules : glsl).toBeGreaterThanOrEqual(2);
     scene.dispose();
+  });
+  it("compiles the colours and prints of freight, for many cases in one draw", async () => {
+    // Nothing is drawn on the sheet here; only its shape counts.
+    const pen = new Proxy(
+      { measureText: () => ({ width: 1 }) },
+      { get: (own, key) => Reflect.get(own, key) ?? (() => {}) },
+    );
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        getContext = () => pen;
+      },
+    );
+    const scene = sceneWithCamera(),
+      crate = CreateBox("crate", {}, scene);
+    crate.material = new PBRMaterial(freightMaterial, scene);
+    crate.setVerticesData(
+      "color",
+      new Float32Array(crate.getTotalVertices() * 4).fill(1),
+    );
+    finishFreight(crate);
+    crate.thinInstanceSetBuffer(
+      "matrix",
+      new Float32Array([...Matrix.Identity().m, ...Matrix.Identity().m]),
+      16,
+      false,
+    );
+    dressFreight(crate, ["one", "two"]);
+    expect(
+      crate.material.pluginManager?.getPlugin("FreightPaint"),
+    ).toBeTruthy();
+    const { failures, modules } = await compileScene(scene);
+    expectClean(failures, "freight");
+    expect(modules).toBeGreaterThanOrEqual(2);
+    scene.dispose();
+    vi.unstubAllGlobals();
   });
   it("compiles the panels of a station, whose arrows run in the shader", async () => {
     const scene = sceneWithCamera(),
@@ -981,6 +1087,15 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
         return { mesh, material };
       };
     new ShipSkin(box("skin", "shipSkin", 2).material);
+    // The leaves of a door show a part of their picture while they move.
+    const leaf = box("leaf", "shipSkin", 2);
+    leaf.mesh.setVerticesData(
+      "skinWindow",
+      new Float32Array(leaf.mesh.getTotalVertices() * 4).fill(0.5),
+      false,
+      4,
+    );
+    new ShipSkin(leaf.material, undefined, undefined, undefined, true);
     new PanelCoating(
       box("panel", "panelRole", 1).material,
       { floor: 1, wear: 1 } as never,
@@ -1162,8 +1277,10 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     expect(lens.options.uniforms).toContain("areaShare");
     const ring = createRadiationRing(scene).mesh;
     await ring.material!.forceCompilationAsync(ring);
+    for (const mesh of createRadiationWind(scene).meshes)
+      await mesh.material!.forceCompilationAsync(mesh);
     expectClean(harness.failures.slice(failed), "stars");
-    expect(stagesCompiled() - stages).toBeGreaterThanOrEqual(14);
+    expect(stagesCompiled() - stages).toBeGreaterThanOrEqual(18);
     scene.dispose();
   });
 

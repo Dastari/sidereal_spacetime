@@ -18,6 +18,8 @@ import { LIGHTS, SMOOTHING } from "@sidereal/render/quality-presets";
 import { qualitySession } from "@sidereal/render/quality-session";
 import {
   lessMotion,
+  savedFloorDirections,
+  saveFloorDirections,
   savedLabels,
   savedScale,
   saveLabels,
@@ -166,6 +168,10 @@ export function openEntrySettings({
       sound: {
         ...{ mix: gameAudio.mix(), usual: defaults },
         set: then((patch) => gameAudio.set(patch)),
+      },
+      floorDirections: {
+        value: savedFloorDirections(),
+        set: then(saveFloorDirections),
       },
       comfort: {
         motion: { value: lessMotion(), set: then(saveLessMotion) },

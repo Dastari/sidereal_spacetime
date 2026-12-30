@@ -45,7 +45,7 @@ export function starLayers(
   }
   if (radiation?.inside) {
     const dose = unit(radiation.dose);
-    emit("radiation-ticks", 0.79 * Math.min(1, dose * 3), 0.14, 8);
+    emit("radiation-ticks", 0.79 * dose ** 0.55, 0.14, 8);
     emit(
       "radiation-shower",
       0.76 * (Math.max(0, dose - 0.245) / 0.755) ** 1.37,

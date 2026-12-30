@@ -95,7 +95,7 @@ export function enterDeveloper(ctx: Context) {
   if (input)
     ctx.db.input.characterId.update({
       ...input,
-      ...{ throttle: 0, turn: 0, dx: 0, dy: 0, sprint: false },
+      ...{ throttle: 0, turn: 0, dx: 0, dy: 0, sprint: false, brake: false },
     });
   ctx.db.developerSession.insert({
     characterId: actor.id,

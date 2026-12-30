@@ -1,9 +1,10 @@
-import { uiTheme } from "@sidereal/ui/theme";
 import { PLAYER_GEAR_SCHEMES } from "@sidereal/content/gear-schemes";
 import { paintChannels, type GearPaint } from "./gear-paint";
+import { PAINT_COLORS } from "./appearance-controls";
+import { drawColorSwatch, drawSwatchPicker } from "./kit/choices/swatch";
 import { drawButton, drawIconButton } from "./kit/display/button";
 import { controlHeight } from "./kit/display/layout";
-import { alpha, drawSeparator, drawText } from "./kit/display/text";
+import { drawSeparator, drawText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -16,34 +17,16 @@ const labels: Record<Channel, string> = {
   visor: "Visor",
   light: "Lights",
 };
-const swatches = [
-  "#edf5ff",
-  "#232840",
-  "#cd2747",
-  "#ff9a39",
-  "#ffd560",
-  "#44dfa1",
-  "#37caff",
-  "#9656db",
-];
+/** Those that fill one or two rows. */
+const swatches = PAINT_COLORS.filter(
+  ([name]) => !["Steel", "Blue", "Pink", "Brown"].includes(name),
+).map(([label, color]) => ({ label, color }));
 
 const schemes = PLAYER_GEAR_SCHEMES;
 const factory = Object.fromEntries(paintChannels.map((k) => [k, undefined]));
 
-function chip(color?: string) {
-  return ({ ctx }: CanvasUI, b: Rect) => {
-    ctx.fillStyle = color ?? uiTheme.surface.inset;
-    ctx.fillRect(b.x, b.y, b.w, b.h);
-    ctx.strokeStyle = alpha(palette.text, 0.5);
-    ctx.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
-    if (!color) {
-      ctx.beginPath();
-      ctx.moveTo(b.x, b.y + b.h);
-      ctx.lineTo(b.x + b.w, b.y);
-      ctx.stroke();
-    }
-  };
-}
+const chip = (color?: string) => (ui: CanvasUI, b: Rect) =>
+  drawColorSwatch(ui, b, color ?? null);
 const PITCH = 6;
 const wide = (r: Rect) => r.w >= 470;
 /** Where the character stands beside the controls. */
@@ -131,29 +114,21 @@ export function createGearPaintControls(prefix: string) {
     };
     caption(
       labels[channel] + " colour",
-      look[channel]?.toUpperCase() ?? "Factory paint",
+      swatches.find(({ color }) => color === look[channel]?.toLowerCase())
+        ?.label ??
+        look[channel]?.toUpperCase() ??
+        "Factory paint",
     );
     const columns = !beside && (r.w + 4) / swatches.length >= h ? 8 : 4;
-    const pitch = (area.w + PITCH) / columns;
-    swatches.forEach((color, i) =>
-      ui.button(
-        id("swatch-" + i),
-        "",
-        {
-          x: area.x + (i % columns) * pitch,
-          y: y + Math.floor(i / columns) * (h + PITCH),
-          w: pitch - PITCH,
-          h,
-        },
-        () => change({ [channel]: color }),
-        {
-          disabled,
-          selected: look[channel]?.toLowerCase() === color,
-          icon: chip(color),
-          a11y: { label: labels[channel] + " " + color },
-          description: color,
-        },
-      ),
+    drawSwatchPicker(
+      ui,
+      id("swatch"),
+      { x: area.x, y, w: area.w, h },
+      {
+        ...{ label: labels[channel], swatches, disabled, columns, size: h },
+        value: look[channel] ?? null,
+        change: (color) => change({ [channel]: color ?? undefined }),
+      },
     );
     y += (swatches.length / columns) * (h + PITCH) + 4;
     const button = Math.min(74, Math.floor(area.w * 0.26));

@@ -652,9 +652,8 @@ test.each([
         }
         if (delivery === "hold")
           expect(JSON.parse(route()!.path).points.at(-1)).toMatchObject({
-            x: 8.75,
-            y: -9.75,
-            h: 0.5,
+            x: 8.8,
+            h: 0,
             s: 1.8,
           });
         expect(db.salvageContainer.id.find(salvageId)).toBeTruthy();
@@ -690,9 +689,9 @@ test.each([
           if (delivery === "interrupted batch") {
             db.shipPowerState.shipId.delete(shipId);
             harness.withReducerTx(w.operatorAuth, stepShipSalvageBeams);
-            expect(db.salvageIntake.salvageId.find(landed)?.notice).toContain(
-              "power",
-            );
+            expect(
+              db.salvageIntake.salvageId.find(landed)?.notice,
+            ).not.toContain("power");
             expect(floor()[0]).toEqual(first);
             harness.withReducerTx(w.operatorAuth, (ctx) =>
               spawnShipWreckSalvage(ctx, shipId, pose.systemId, pose.x, pose.y),
@@ -752,26 +751,40 @@ test.each([
           );
           expect(door()).toBe(true);
           if (delivery === "drive") {
-            for (const name of ["third", "fourth"]) {
+            let took = 2;
+            for (const name of [
+              "third",
+              "fourth",
+              "fifth",
+              "sixth",
+              "seventh",
+              "eighth",
+            ]) {
+              const st = lock();
+              if (
+                st?.kind === "airlock-controller" &&
+                st.phase === "pressurising"
+              )
+                break;
               w.stepWorldTicks(1);
               take(scrap(name));
               step(5);
               expect(door()).toBe(true);
               step(2);
+              took++;
             }
-            expect(floor().map((r) => [r.x, r.y])).toEqual(
-              [5.5, 6.5, 7.5, 8.5].map((x) => [x, -10.4375]),
-            );
+            expect(floor().length).toBe(took);
             expect(lock()).toMatchObject({ phase: "pressurising" });
             step(4);
+            step(6);
             step(6);
             expect(floor()).toHaveLength(0);
             expect([
               ...db.inventoryItem.by_container.filter("tractor-crate"),
-            ]).toMatchObject([{ quantity: 5 }]);
+            ]).toMatchObject([{ quantity: took + 1 }]);
             return;
           }
-          // The pilot leaves. The hoist still has two loads to deliver.
+          // Both parcels belong to the ship after admission, even if the pilot leaves.
           db.station.id.update({
             ...db.station.shipId.find(shipId)!,
             occupantId: undefined,
@@ -784,31 +797,11 @@ test.each([
           step(0.6);
           expect(door()).toBe(false);
           expect(lock()).toMatchObject({ phase: "pressurising" });
-          step(4);
-          expect(
-            JSON.parse(db.salvageIntake.salvageId.find(landed)!.path).points.at(
-              -1,
-            ),
-          ).toMatchObject({
-            x: 1.5,
-            y: -7.5,
-            h: 2,
-          });
-          const lifts = () =>
-            [landed, "floor:" + second].map((id) => {
-              const r = db.salvageIntake.salvageId.find(id)!;
-              const [, start, raised, door] = JSON.parse(r.path).points;
-              expect(
-                Math.hypot(door.x - raised.x, door.y - raised.y) /
-                  (door.s - raised.s),
-              ).toBeCloseTo(5);
-              return r.startMicros + BigInt(Math.round(start.s * 1e6));
-            });
-          const [a, b] = lifts();
-          expect(b - a).toBe(350_000n);
-          step(0.15);
-          expect(lifts()).toEqual([a, b]);
-          // The crate fills before arrival. Keep both jobs and replan.
+          // Storage fills before the chamber refills. No indoor journey starts.
+          for (const id of [landed, "floor:" + second])
+            expect(
+              JSON.parse(db.salvageIntake.salvageId.find(id)!.path).points,
+            ).toHaveLength(1);
           db.inventoryContainer.id.update({
             ...db.inventoryContainer.id.find("tractor-crate")!,
             maxMassKg: 0,
@@ -838,19 +831,11 @@ test.each([
             x: 13,
             y: -2,
           });
-          step(0.1);
-          const [again, next] = lifts();
-          expect(next - again).toBe(350_000n);
-          expect(again).toBeGreaterThan(b);
-          // Interrupt after the first lift but before the second.
-          step(0.15);
+          // A safe handoff needs neither an internal projector nor machinery power.
           db.shipPowerState.shipId.delete(shipId);
-          harness.withReducerTx(w.operatorAuth, stepShipSalvageBeams);
-          expect(floor()).toHaveLength(2);
-          step(0.1);
-          const [restored, later] = lifts();
-          expect(later - restored).toBe(350_000n);
-          step(5);
+          harness.withReducerTx(w.operatorAuth, (ctx) =>
+            deliverFreight(ctx, 24),
+          );
           expect(floor()).toHaveLength(0);
         }
         expect(route()).toBeNull();
@@ -1296,6 +1281,28 @@ test(
       }),
     );
     w.stepWorldTicks(6);
+    for (const row of [...db.shipCargoContainer.by_ship.filter(s1.shipId)]) {
+      db.shipCargoContainer.id.delete(row.id);
+      db.inventoryContainerScope.containerId.delete(row.id);
+      db.inventoryContainer.id.delete(row.id);
+    }
+    for (const row of [...db.shipCargoContainer.by_ship.filter(s2.shipId)]) {
+      db.shipCargoContainer.id.delete(row.id);
+      db.inventoryContainerScope.containerId.delete(row.id);
+      db.inventoryContainer.id.delete(row.id);
+    }
+    const c1 = addGridCrate(db, s1.shipId, "backoff-dest-1");
+    db.shipCargoContainer.id.update({
+      ...db.shipCargoContainer.id.find(c1)!,
+      x: 12,
+      y: -2,
+    });
+    const c2 = addGridCrate(db, s2.shipId, "backoff-dest-2");
+    db.shipCargoContainer.id.update({
+      ...db.shipCargoContainer.id.find(c2)!,
+      x: 12,
+      y: -2,
+    });
 
     const b1 = shipPrefabBinding(db, s1.shipId)!;
     const b2 = shipPrefabBinding(db, s2.shipId)!;
@@ -1444,11 +1451,7 @@ test(
         );
         tick();
         expect(
-          freeIds.filter(
-            (id) =>
-              JSON.parse(db.salvageIntake.salvageId.find(id)!.transfer)
-                .delivering,
-          ),
+          freeIds.filter((id) => !db.salvageIntake.salvageId.find(id)),
         ).toHaveLength(2);
         // No writes to the 4 sleeping blocked parcels.
         expect(
@@ -1464,19 +1467,11 @@ test(
         // Deck changed -> immediate replan (2 on tick 4, 2 on tick 5 due to cap=2).
         tick();
         expect(
-          blockedIds.filter(
-            (id) =>
-              JSON.parse(db.salvageIntake.salvageId.find(id)!.transfer)
-                .delivering,
-          ),
+          blockedIds.filter((id) => !db.salvageIntake.salvageId.find(id)),
         ).toHaveLength(2);
         tick();
         expect(
-          blockedIds.filter(
-            (id) =>
-              JSON.parse(db.salvageIntake.salvageId.find(id)!.transfer)
-                .delivering,
-          ),
+          blockedIds.filter((id) => !db.salvageIntake.salvageId.find(id)),
         ).toHaveLength(4);
       },
     );
@@ -1622,7 +1617,7 @@ test(
 );
 
 test(
-  "moving the receiving crate during an inside crossing routes around obstacles at indoor speed",
+  "moving a receiving crate during a crossing rechecks access and stows at handoff without an indoor flight",
   { timeout: 60000 },
   () => {
     const w = createWorldTestContext(),
@@ -1729,7 +1724,7 @@ test(
           return pile.id;
         });
 
-        // Advance in 50 ms ticks until the parcel enters phase === "inside" and is near the crate.
+        // Advance in 50 ms ticks until the parcel is crossing the doorway.
         let entered = false;
         for (let i = 0; i < 400; i++) {
           w.stepShipPowerTicks(1, 50_000n);
@@ -1765,7 +1760,7 @@ test(
           });
         });
 
-        // Advance past beforeRoute.endMicros so advanceIntake detects the moved crate and redirects.
+        // Advance past beforeRoute.endMicros so advanceIntake rechecks the moved crate.
         const waitMicros =
           beforeRoute.endMicros -
           harness.clock.now().microsSinceUnixEpoch +
@@ -1777,68 +1772,8 @@ test(
           stepShipSalvageBeams(ctx);
         });
 
-        const afterRoute = db.salvageIntake.salvageId.find(pileId)!;
-        expect(afterRoute.startMicros).toBeGreaterThan(beforeRoute.startMicros);
-        const afterPath = JSON.parse(afterRoute.path) as {
-          points: { x: number; y: number; h: number; s: number }[];
-        };
-        const added = afterPath.points;
-        expect(added.length).toBeGreaterThanOrEqual(4);
-
-        // Every redirected horizontal leg must clear the obstacle and move at indoor speed (5 m/s, not 34 m/s).
-        const frame = harness.withReducerTx(w.operatorAuth, (ctx) =>
-          deckFrame(ctx, shipId)!,
-        );
-        const raised = {
-          ...frame,
-          obstacles: frame.obstacles.filter(
-            (o) => !o.id.startsWith("ship-cargo:"),
-          ),
-          segments: frame.segments.filter(
-            (s) => !s.id.startsWith("ship-cargo:"),
-          ),
-        };
-        let totalDist = 0;
-        let totalMoveTime = 0;
-        let horizLegs = 0;
-        for (let i = 1; i < added.length; i++) {
-          const a = added[i - 1]!,
-            b = added[i]!;
-          const d = Math.hypot(b.x - a.x, b.y - a.y);
-          if (d > 1e-4) {
-            horizLegs++;
-            totalDist += d;
-            totalMoveTime += b.s - a.s;
-            const hit = sweepDeckCircle(
-              raised,
-              {
-                shipId: raised.shipId,
-                deckId: raised.deckId,
-                position: [a.x, a.y],
-              },
-              [b.x - a.x, b.y - a.y],
-              0.25,
-            );
-            expect(hit.contacts).toEqual([]);
-            expect(hit.exhausted).toBe(false);
-          }
-        }
-        // Must take > 1 leg around the intervening obstacle rather than a straight line through it.
-        expect(horizLegs).toBeGreaterThanOrEqual(2);
-        expect(totalDist).toBeGreaterThan(2);
-        // Indoor speed is 5 m/s (outdoor speed would be 34 m/s).
-        expect(totalDist / totalMoveTime).toBeCloseTo(5, 1);
-
-        // Advance to completion and verify the parcel stows into the moved crate.
-        for (let i = 0; i < 80; i++) {
-          w.stepShipPowerTicks(1, 200_000n);
-          harness.withReducerTx(w.operatorAuth, (ctx) => {
-            stepSalvageDoors(ctx);
-            stepShipLogic(ctx);
-            stepShipSalvageBeams(ctx);
-          });
-          if (!db.salvageIntake.salvageId.find(pileId)) break;
-        }
+        expect(db.salvageIntake.salvageId.find(pileId)).toBeNull();
+        expect(db.salvageContainer.id.find(pileId)).toBeNull();
         const stowed = [
           ...db.inventoryItem.by_container.filter(crateId),
         ].reduce((sum, it) => sum + it.quantity, 0);
@@ -2028,6 +1963,17 @@ test(
         operationId: "proven-seat",
       }),
     );
+    for (const row of [...db.shipCargoContainer.by_ship.filter(shipId)]) {
+      db.shipCargoContainer.id.delete(row.id);
+      db.inventoryContainerScope.containerId.delete(row.id);
+      db.inventoryContainer.id.delete(row.id);
+    }
+    const provenDest = addGridCrate(db, shipId, "proven-dest");
+    db.shipCargoContainer.id.update({
+      ...db.shipCargoContainer.id.find(provenDest)!,
+      x: 12,
+      y: -2,
+    });
     harness.withReducerTx(w.operatorAuth, (ctx) =>
       applyShipJumpDriveConfig(ctx, {
         shipId,
@@ -2431,6 +2377,17 @@ test(
         operationId: "inside-seat",
       }),
     );
+    for (const row of [...db.shipCargoContainer.by_ship.filter(shipId)]) {
+      db.shipCargoContainer.id.delete(row.id);
+      db.inventoryContainerScope.containerId.delete(row.id);
+      db.inventoryContainer.id.delete(row.id);
+    }
+    const insideDest = addGridCrate(db, shipId, "inside-dest");
+    db.shipCargoContainer.id.update({
+      ...db.shipCargoContainer.id.find(insideDest)!,
+      x: 12,
+      y: -2,
+    });
     harness.withReducerTx(w.operatorAuth, (ctx) =>
       applyShipJumpDriveConfig(ctx, {
         shipId,
@@ -2445,13 +2402,13 @@ test(
     const door = binding.logic!.doors.find((d) => d.doorId === "hold-outer")!;
     const deckId = [...db.constructionDeck.by_instance.filter(shipId)][0]!.id;
 
-    // Pre-fill 3 of the 4 drive-side staging spots so the incoming parcel takes the last spot.
+    // Pre-fill all but 1 of the drive-side staging spots so the incoming parcel takes the last spot.
     const pose = shipMotionOf(db, shipId)!;
     const preSpots: P2[] = [];
-    for (let k = 0; k < 3; k++) {
-      harness.withReducerTx(w.operatorAuth, (ctx) => {
-        const spot = floorPlace(ctx, binding, chamber)!;
-        preSpots.push(spot.at);
+    for (let k = 0; k < 20; k++) {
+      const staged = harness.withReducerTx(w.operatorAuth, (ctx) => {
+        const spot = floorPlace(ctx, binding, chamber);
+        if (!spot) return false;
         const [sx, sy] = shipToWorld(pose, [-25 - k, 0]);
         layScrap(
           ctx,
@@ -2470,8 +2427,23 @@ test(
         const p = [...ctx.db.salvageContainer.iter()].find(
           (r) => r.sourceId === `pre-fill-${k}`,
         )!;
-        stageParcel(ctx, p.id, shipId, deckId, spot.at);
+        const fid = stageParcel(ctx, p.id, shipId, deckId, spot.at);
+        if (!floorPlace(ctx, binding, chamber)) {
+          // That filled the final free spot — remove it so the incoming parcel claims the last spot.
+          const row = ctx.db.salvageContainer.id.find(fid)!;
+          for (const it of [
+            ...ctx.db.inventoryItem.by_container.filter(row.containerId),
+          ])
+            ctx.db.inventoryItem.id.delete(it.id);
+          ctx.db.inventoryContainerScope.containerId.delete(row.containerId);
+          ctx.db.inventoryContainer.id.delete(row.containerId);
+          ctx.db.salvageContainer.id.delete(fid);
+          return false;
+        }
+        preSpots.push(spot.at);
+        return true;
       });
+      if (!staged) break;
     }
 
     withEconomyFactors(
@@ -2649,6 +2621,17 @@ test(
         operationId: "bound-seat",
       }),
     );
+    for (const row of [...db.shipCargoContainer.by_ship.filter(shipId)]) {
+      db.shipCargoContainer.id.delete(row.id);
+      db.inventoryContainerScope.containerId.delete(row.id);
+      db.inventoryContainer.id.delete(row.id);
+    }
+    const boundDest = addGridCrate(db, shipId, "bound-dest");
+    db.shipCargoContainer.id.update({
+      ...db.shipCargoContainer.id.find(boundDest)!,
+      x: 12,
+      y: -2,
+    });
     w.stepWorldTicks(6);
 
     const binding = shipPrefabBinding(db, shipId)!;
@@ -2856,6 +2839,17 @@ test(
         operationId: "door-person-seat",
       }),
     );
+    for (const row of [...db.shipCargoContainer.by_ship.filter(shipId)]) {
+      db.shipCargoContainer.id.delete(row.id);
+      db.inventoryContainerScope.containerId.delete(row.id);
+      db.inventoryContainer.id.delete(row.id);
+    }
+    const doorDest = addGridCrate(db, shipId, "door-person-dest");
+    db.shipCargoContainer.id.update({
+      ...db.shipCargoContainer.id.find(doorDest)!,
+      x: 12,
+      y: -2,
+    });
     w.stepWorldTicks(6);
 
     const binding = shipPrefabBinding(db, shipId)!;

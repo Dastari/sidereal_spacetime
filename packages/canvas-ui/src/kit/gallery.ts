@@ -1,3 +1,4 @@
+import { marqueePage } from "./overlays/marquee";
 import { lockPage } from "../lock-panel";
 import { tradePage } from "../player-trade";
 import { waitingLinePage } from "../waiting-line";
@@ -34,7 +35,13 @@ export const kitSections: readonly KitSection[] = [
   {
     id: "overlays",
     title: "Windows and navigation",
-    pages: [...overlays, windowLooksPage, phonePage, waitingLinePage],
+    pages: [
+      ...overlays,
+      marqueePage,
+      windowLooksPage,
+      phonePage,
+      waitingLinePage,
+    ],
   },
   { id: "controls", title: "Controls", pages: controls },
   { id: "shops", title: "Shops", pages: [...shops, tradePage] },

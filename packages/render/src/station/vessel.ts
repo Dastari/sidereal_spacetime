@@ -29,6 +29,7 @@ import {
 import { seatSteps } from "@sidereal/sim/station-seats";
 import { stairLoadOf } from "@sidereal/sim/station-ways";
 import type { HitSurfaceQuery, WallQuery } from "../hit-surface";
+import { stationPaneOf } from "../surface-marks/on-scene";
 import { doorsNearPeople } from "@sidereal/sim/station-walk";
 import {
   attachStationArmoury,
@@ -88,7 +89,7 @@ import { attachStationLockers } from "./lockers";
 import { createStationOverview } from "./overview";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationInside } from "./surround";
-import { createStationPieces } from "./pieces";
+import { createStationPieces, STATION_CUT_M } from "./pieces";
 import { stationFloorSteps } from "@sidereal/sim/station-floor-signs";
 import { scheduleFloorLayout } from "./floor-layout";
 import { stepUntil } from "../steps";
@@ -551,6 +552,93 @@ export function createStationVessel(
         view.rooms.visible.has(room.id) ||
         (live && ways.visibleFlight(x, y, z))
       );
+    },
+    /** A window of a deck by its id, for the glass that breaks in it. */
+    windowOf(deckId: string, id: string) {
+      const deck = deckOf({ constructionDeckId: deckId });
+      return deck === undefined
+        ? undefined
+        : stationPaneOf(view.station, deck, input.id, id);
+    },
+    floorOf(deckId: string) {
+      const deck = deckOf({ constructionDeckId: deckId });
+      return deck === undefined
+        ? undefined
+        : view.station.decks.get(deck)?.elevationM;
+    },
+    /** How a pane in a wall is seen now: at all, how high the wall still stands, and by how much light. */
+    pane(middle: readonly number[], way: readonly number[]) {
+      const [x, z, y] = [middle[0]!, middle[1]!, -middle[2]!],
+        normal: [number, number] = [way[1]!, way[0]!],
+        { decks } = view.station,
+        deck = [...decks].find(
+          ([, d]) => Math.abs(d.elevationM - z) < 0.5,
+        )?.[0],
+        beside = [-0.4, 0.4].flatMap((off) => {
+          const room =
+            deck === undefined
+              ? undefined
+              : view.station.roomAt(
+                  deck,
+                  x + normal[0] * off,
+                  y + normal[1] * off,
+                );
+          return room ? [room.id] : [];
+        });
+      return {
+        shown: beside.some((id) => view.rooms.visible.has(id)),
+        cutM: view.wallIsLow([x, y], normal) ? STATION_CUT_M : 99,
+        light: beside.length && beside.every((id) => dark.has(id)) ? 0.3 : 1,
+      };
+    },
+    /** Room batches and nearby station meshes around a hit point (renderer coords `[x, up, -y]`), avoiding full-scene scans. */
+    meshesNear(
+      at: readonly [number, number, number],
+      reachM: number,
+    ): AbstractMesh[] {
+      const x = at[0],
+        z = at[1],
+        y = -at[2],
+        pad = Math.max(0.5, reachM + 0.5),
+        { decks } = view.station;
+      let bestDeck: number | undefined,
+        bestOff = Infinity;
+      for (const [d, info] of decks) {
+        const off = Math.abs(info.elevationM - z);
+        if (off < bestOff) {
+          bestOff = off;
+          bestDeck = d;
+        }
+      }
+      const roomIds = new Set<string>();
+      if (bestDeck !== undefined) {
+        const probes: readonly [number, number][] = [
+          [0, 0],
+          [pad, 0],
+          [-pad, 0],
+          [0, pad],
+          [0, -pad],
+        ];
+        for (const [dx, dy] of probes) {
+          const room = view.station.roomAt(bestDeck, x + dx, y + dy);
+          if (room) roomIds.add(room.id);
+        }
+      }
+      const out: AbstractMesh[] = [];
+      for (const id of roomIds) {
+        const node = view.rooms.node(id);
+        if (!node || node.isDisposed() || !node.isEnabled()) continue;
+        for (const mesh of node.getChildMeshes(false)) out.push(mesh);
+      }
+      // Include direct non-room children of parent (e.g. station passage frames) that have geometry.
+      for (const child of parent.getChildren(undefined, true)) {
+        if (
+          "getTotalIndices" in child &&
+          (child as AbstractMesh).getTotalIndices() > 2
+        )
+          out.push(child as AbstractMesh);
+      }
+      return out;
     },
     carry: <T extends { localX: number; localY: number; elevationM?: number }>(
       items: readonly T[],

@@ -1,4 +1,3 @@
-import { actionText } from "@sidereal/canvas-ui/kit";
 import { stationServicesOf } from "@sidereal/content/station-services";
 import { worldToShip } from "@sidereal/sim/eva";
 import { ammoStoreMount, gunsOfStation } from "@sidereal/sim/ship-ammo-store";
@@ -54,7 +53,8 @@ export function stationGunTips({
           {
             id: "open-storage",
             verb: "crate",
-            label: actionText("Open", row.name),
+            label: "Open",
+            object: row.name,
             distanceM: 0,
             reachM: 1,
             run: { kind: "container", id: row.id },

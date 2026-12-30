@@ -75,6 +75,7 @@ import {
   type ShipMotionRow,
 } from "./ship-motion";
 import { saveShipMotion } from "./ship-place";
+import { prefabPowerReady } from "./ship-power";
 import { fireAtPart, gunsLoaded } from "./ship-mount-activation";
 import {
   archiveJson,
@@ -144,6 +145,14 @@ export function patrolsAtTheHelm(ctx: Context) {
   if (!flying.size) return undefined;
   return {
     ordered: (shipId: string) => flying.has(shipId),
+    powerLost(shipId: string) {
+      const row = flying.get(shipId);
+      if (row && !row.stuckMicros)
+        db.patrolShip.shipId.update({
+          ...row,
+          stuckMicros: ctx.timestamp.microsSinceUnixEpoch,
+        });
+    },
     steer(ship: ShipMotionRow, definition: Definition) {
       const row = flying.get(ship.shipId);
       if (!row) return;
@@ -257,6 +266,7 @@ export function stepPatrols(ctx: Context, previous: bigint | undefined) {
     if (
       pirate &&
       ship &&
+      prefabPowerReady(ctx, ship.shipId) &&
       apart(ship, pirate) <= CAPTAIN.seesM &&
       shipIdentifies(ctx, ship.shipId, pirate.shipId) &&
       !isShipDestroyed(ctx, pirate.shipId)
@@ -387,11 +397,12 @@ function think(
   if (near && now - aloneMicros >= BigInt(PATROL.lostSightS) * SECOND)
     return goHome(ctx, row);
 
+  const computerOnline = prefabPowerReady(ctx, shipId);
   const captain = db.pirateShip.shipId.find(row.pirateShipId),
     pirate = motionOf(db, row.pirateShipId),
     on = db.stationPatrol.stationId.find(row.stationId)?.on,
     fights =
-      on && captain && pirate && captain.stage !== "beaten"
+      computerOnline && on && captain && pirate && captain.stage !== "beaten"
         ? {
             farM: apart(ship, pirate),
             threatens:
@@ -408,19 +419,19 @@ function think(
           stuckS: row.stuckMicros ? seconds(row.stuckMicros) : 0,
           guns: shareLeft(own, "gun"),
           mains: shareLeft(own, "main"),
-          loaded: gunsLoaded(ctx, shipId),
+          loaded: computerOnline && gunsLoaded(ctx, shipId),
           pirate: fights,
         }),
     // It may have found another victim meanwhile.
     helpedShipId =
       (fights?.threatens && captain?.targetShipId) || row.helpedShipId,
     aimAt =
-      stage === "attack"
+      computerOnline && stage === "attack" && pirate
         ? (partToAimAt(
-            fightingParts(ctx, pirate!),
+            fightingParts(ctx, pirate),
             ship,
             row.aimAt,
-            helmsOf(ctx, pirate!),
+            helmsOf(ctx, pirate),
           )?.id ?? "")
         : "";
   if (
@@ -476,9 +487,15 @@ export function ownPatrolNotices(ctx: ReadContext) {
     ctx.db.stationVisit.characterId.find(actor.id)
   )
     return [];
+  const receiverOnline = prefabPowerReady({ db: ctx.db }, actor.shipId);
   const here = visibleShipIds(ctx);
   return [...ctx.db.patrolShip.by_helped.filter(actor.shipId)]
-    .filter((row) => here.includes(row.shipId))
+    .filter(
+      (row) =>
+        here.includes(row.shipId) &&
+        (row.stage === "beaten" ||
+          (receiverOnline && prefabPowerReady({ db: ctx.db }, row.shipId))),
+    )
     .map(({ shipId, stage, stageMicros }) => ({
       ...{ shipId, stage, stageMicros },
       name: ctx.db.ship.id.find(shipId)?.name ?? "",

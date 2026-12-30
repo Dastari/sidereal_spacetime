@@ -25,21 +25,30 @@ export * from "./load-bar";
 export * from "./loading";
 export * from "./media";
 export * from "./rich-text";
+export * from "./ring-timer";
 export * from "./status";
 export * from "./strip";
 export {
+  actionLabel,
+  actionParts,
+  actionSpoken,
+  actionText,
+  actionWidth,
   clampLines,
+  drawActionText,
   drawCaption,
   drawSectionHeading,
   drawSeparator,
   drawText,
   nameLines,
-  actionText,
   nameText,
+  sameActionTarget,
   drawTextTip,
   drawTruncatedText,
   fitText,
+  type ActionDisplay,
   type KitTone,
   type TextOptions,
 } from "./text";
 export * from "./stage";
+export * from "./stage-shade";

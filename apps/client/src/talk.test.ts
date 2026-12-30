@@ -118,6 +118,17 @@ it("shows the goods at once when there is nothing new, with the talk behind them
   expect(talk.read()).toMatchObject({ parts: ["Node 4"], history: [] });
   expect(talk.behind("orion-quartermaster")).toBeUndefined();
 });
+it("keeps the same spoken line across choice refreshes and shop visits", async () => {
+  const first = talk.read()!;
+  rows = [row(2n, { text: "Node 1" })];
+  expect(talk.read()!.historyKey).toBe(first.historyKey);
+  talk.choose(2);
+  rows = [row(3n, { text: "Node 1", shop: true })];
+  await settled();
+  expect(talk.read()).toBeUndefined();
+  talk.behind("orion-quartermaster")!();
+  expect(talk.read()!.historyKey).toBe(first.historyKey);
+});
 it("stays in front when only its answers change", () => {
   rows = [row(4n, { shop: true })];
   talk.read();
@@ -199,4 +210,25 @@ it("asks for the music of a page once, and lets it end with the talk", async () 
   talk.read();
   expect(host.music.mock.lastCall).toEqual([]);
   expect(host.music).toHaveBeenCalledTimes(4);
+});
+
+it("commits only the chosen, accepted response even when the talk closes immediately", async () => {
+  const commit = vi.fn(),
+    reply = vi.fn(() => commit);
+  const conversation = createTalk({ ...host, reply });
+  conversation.read();
+  conversation.choose(1);
+  conversation.choose(1);
+  rows = [];
+  await settled();
+  expect(reply).toHaveBeenCalledExactlyOnceWith("Why?");
+  expect(commit).toHaveBeenCalledOnce();
+  rows = [row(2n)];
+  conversation.read();
+  reducers.chooseDialogue.mockRejectedValueOnce(
+    new Error("No longer available"),
+  );
+  conversation.choose(2);
+  await settled();
+  expect(commit).toHaveBeenCalledOnce();
 });

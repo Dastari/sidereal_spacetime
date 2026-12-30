@@ -98,6 +98,7 @@ export const WIPED_SHIP_TABLES = [
   "salvageExpiryCursor",
   "salvageIntake",
   "salvageDoor",
+  "derelictOrders",
   "shipSalvageDrone",
   "shipRepairBay",
   "shipPowerDevice",

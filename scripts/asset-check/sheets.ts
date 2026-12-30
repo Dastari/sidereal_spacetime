@@ -56,7 +56,7 @@ function entry(r: Row): Entry | undefined {
       ...(inFile.get(file)! > 1 && { node: id }),
       ...(/^(prop|hull)\./.test(id) && { orbit: 210 }),
     };
-  if (r.source === "freight-r001" || r.source === "airlock-r001")
+  if (r.source === "freight-r003" || r.source === "airlock-r001")
     return { from: "freight", id, file };
   // Belts that people wear have the same first word.
   if (r.kind === "Machines and belts" && id.startsWith("belt."))

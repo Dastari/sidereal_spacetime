@@ -425,11 +425,11 @@ for (const o of json("assets/runtime/ship-objects/r001/manifest.json")
     where: where.length ? where : ["stand-in while the better model loads"],
   });
 }
-for (const file of files("ship-objects/freight-r001"))
+for (const file of files("ship-objects/freight-r003"))
   add({
     id: file.split("/").pop()!.replace(".glb", ""),
     kind: "Containers and goods",
-    source: "freight-r001",
+    source: "freight-r003",
     files: [file],
     near: glbTriangles(file),
     use: "used",

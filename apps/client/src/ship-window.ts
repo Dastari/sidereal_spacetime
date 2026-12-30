@@ -9,7 +9,11 @@ import type {
 } from "@sidereal/canvas-ui";
 import { G } from "@sidereal/content/construction-grammar";
 import { shipPartIcon } from "@sidereal/content/item-models";
-import { distance, partPurpose } from "@sidereal/content/part-purposes";
+import {
+  distance,
+  partPurpose,
+  tractorFacts,
+} from "@sidereal/content/part-purposes";
 import { economyFactors } from "@sidereal/content/economy-factors";
 import { capacitorPulseJ, PULSE_FALLBACK } from "@sidereal/content/pulse-power";
 import type { ShipComponentDefinition } from "@sidereal/content/ship-components";
@@ -56,6 +60,7 @@ export function partFacts(
       ["Reach", weapon && distance(mountTraceRange(weapon))],
       ["Each shot", !!pulse && `${kilojoules(pulse)} from the capacitor`],
       ["Reach", tool && tool.rangeM > 0 && distance(tool.rangeM)],
+      ...tractorFacts(def),
       [
         "Pulls",
         tool?.kind === "tractor" &&

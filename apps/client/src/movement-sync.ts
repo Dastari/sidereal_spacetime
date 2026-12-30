@@ -1,6 +1,8 @@
 import { isEditableTarget, type GameUIState } from "@sidereal/canvas-ui";
 import { shipTankNeedL } from "@sidereal/canvas-ui/ship-refuel";
 import { spareFuelL } from "@sidereal/content/ship-fuel";
+import { PREFAB_FLIGHT_PROFILE } from "@sidereal/sim/prefab-flight";
+import { brakeStopDistanceM } from "@sidereal/sim/space-brake";
 import type { CharacterRow, DbConnection, StationRow } from "@sidereal/net";
 import type { SceneState } from "@sidereal/render";
 import { HELM_REACH_M } from "@sidereal/sim/construction-pilot";
@@ -14,7 +16,9 @@ import {
   type ShipOrder,
   type createAutopilot,
   type createShipRoute,
+  type createWaypointEta,
 } from "./autopilot";
+import { jumpTravelStatus } from "./jump-gate";
 import { activeCharacter } from "./character-roster";
 import { crewmatesFromViews } from "./crewmates";
 import { airlockNotice, logicButtonAction } from "./eva";
@@ -45,6 +49,7 @@ import { stationRoomHere } from "./station-map-service";
 import { seatOnStation } from "./station-seat";
 import { brokenEquipment, stationWaysView } from "./station-ways";
 import { hazardWarning, shieldNow, shieldOfDocument } from "./star-radiation";
+import { shipShieldHazards } from "./shield-hazard-load";
 import type { createCrewWork } from "./crew-work";
 import { isShortWork, lockWorkOf } from "./crew-work";
 
@@ -192,6 +197,7 @@ export interface MovementSyncContext {
   medkitUsers: ReadonlyMap<string, unknown>;
   autopilot: ReturnType<typeof createAutopilot>;
   routeOf: ReturnType<typeof createShipRoute>;
+  etaOf?: ReturnType<typeof createWaypointEta>;
   handsBusy: ReturnType<typeof createCrewWork>;
   worldSound: ReturnType<typeof createWorldSound>;
   worldSoundOptions: WorldSoundArgs | undefined;
@@ -1112,6 +1118,32 @@ export function createMovementSync(
         const nextHeadingDeg =
           ((((owned.heading * 180) / Math.PI) % 360) + 360) % 360;
 
+        const nextBrake =
+          nextUi.shipHud?.brake && ctx.envelope
+            ? {
+                ...nextUi.shipHud.brake,
+                stopM: brakeStopDistanceM(
+                  owned,
+                  ctx.envelope,
+                  nextUi.shipHud.brake.mode,
+                  PREFAB_FLIGHT_PROFILE,
+                ),
+              }
+            : nextUi.shipHud?.brake;
+        const nextEta =
+          nextUi.tactical?.waypoint && ctx.etaOf
+            ? ctx.etaOf({
+                waypoint: nextUi.tactical.waypoint,
+                ship: nextPose,
+                shipRoute,
+                active: ap.active,
+                stage: ap.stage,
+                envelope: ctx.envelope,
+                transit: ctx.transit,
+                jumpStatus: jumpTravelStatus(db, owned.id),
+                onStation: Boolean(ctx.stationHere),
+              })
+            : nextUi.tactical?.eta;
         nextUi = {
           ...nextUi,
           speed: nextSpeed,
@@ -1120,11 +1152,16 @@ export function createMovementSync(
           y: owned.y,
           autopilot: autopilotText,
           objectDetails: nextObjectDetails,
+          tactical:
+            nextUi.tactical && nextEta !== nextUi.tactical.eta
+              ? { ...nextUi.tactical, eta: nextEta }
+              : nextUi.tactical,
           shipHud: nextUi.shipHud
             ? {
                 ...nextUi.shipHud,
                 autopilot: autopilotText,
                 route: shipRoute,
+                brake: nextBrake,
               }
             : undefined,
         };
@@ -1198,6 +1235,23 @@ export function createMovementSync(
         };
         soundDirty = true;
       }
+      if (radRow || nextScene.shieldHazards?.length) {
+        const nextHazards = radRow
+          ? shipShieldHazards({
+              row: radRow,
+              hazards: ctx.knownSpaceHazards,
+              bodies: ctx.systemPlaces.bodies,
+              zones: nextScene.spaceRegion?.zones,
+              ship: nextShip,
+              shields: nextShields,
+              piloted: ctx.seated,
+            })
+          : undefined;
+        if (nextHazards || nextScene.shieldHazards) {
+          nextScene = { ...nextScene, shieldHazards: nextHazards };
+          sceneDirty = true;
+        }
+      }
       if (shieldChanged) {
         nextUi = {
           ...nextUi,
@@ -1206,13 +1260,14 @@ export function createMovementSync(
             : undefined,
         };
         guiDirty = true;
-        if (nextScene.shipSystems) {
-          nextScene = {
-            ...nextScene,
-            shipSystems: { ...nextScene.shipSystems, shields: nextShields },
-          };
-          sceneDirty = true;
-        }
+        nextScene = {
+          ...nextScene,
+          shieldUp: nextShields.some((r) => r.powered && r.chargeHp > 0),
+          shipSystems: nextScene.shipSystems
+            ? { ...nextScene.shipSystems, shields: nextShields }
+            : undefined,
+        };
+        sceneDirty = true;
       }
     }
 
@@ -1275,7 +1330,8 @@ export function createMovementSync(
       if (
         Boolean(nextBurner) !== Boolean(prevBurner) ||
         nextBurner?.active !== prevBurner?.active ||
-        nextBurner?.locked !== prevBurner?.locked
+        nextBurner?.locked !== prevBurner?.locked ||
+        nextBurner?.brakeMode !== prevBurner?.brakeMode
       )
         return false;
       nextUi = {

@@ -36,6 +36,10 @@ import {
   voxelToMetresCenter,
   type VoxelCoord,
 } from "@sidereal/sim/ship-voxel-damage";
+import {
+  surfaceRepairId,
+  type SurfaceImpact,
+} from "@sidereal/sim/surface-damage";
 import { nearestRoom, partDistanceM, shipSideLabel } from "./ship-repair-fit";
 
 type Prefab = { doc: ShipPrefabDocumentV1; catalog: PrefabComponentCatalog };
@@ -53,6 +57,8 @@ export interface ShipReadings {
   routes: Iterable<{ routeId: string; networkKind: string; severed: boolean }>;
   /** What feeds the ship now: a station at the berth, or what is left in the batteries. */
   grid?: { generationW: number; energyJ: number };
+  /** Marks and panes in sight. */
+  damage?: Iterable<{ id: string; panes: readonly SurfaceImpact[] }>;
   /** Where the player is in the frame of the ship. */
   at?: { x: number; y: number };
 }
@@ -221,6 +227,24 @@ export function shipTroubles(ship: ShipReadings): ShipTrouble[] {
       },
     });
   }
+  // Cracked or broken glass between rooms (#3025); a star in it can wait for the drones.
+  for (const row of ship.damage ?? [])
+    for (const pane of row.panes) {
+      // What mends itself is a station's: its staff replace the glass.
+      if (pane.hits < 2 || pane.expiresMs) continue;
+      const { x, y } = pane,
+        distance = at ? Math.hypot(x - at.x, y - at.y) : Infinity,
+        id = surfaceRepairId(row.id, pane, true);
+      found.push({
+        ...{ rank: LAST, distance },
+        item: {
+          ...{ id, icon: "wrench", danger: false },
+          title: `Window: ${pane.hits > 2 ? "broken" : "cracked"}`,
+          detail: `Takes glass · ${placeOf(x, y, distance)}`,
+          ...(distance <= HAND_REPAIR_REACH_M ? { patch: id } : { far: true }),
+        },
+      });
+    }
   for (const route of ship.routes)
     if (route.severed)
       found.push({

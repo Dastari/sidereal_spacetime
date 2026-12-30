@@ -219,6 +219,9 @@ const PRIVATE_TABLES = [
   "space_contacts",
   "ship_vicinity",
   "view_mark",
+  "system_visit",
+  "world_system",
+  "transit_gate_structure",
   "station_outlook",
   "character_station_map",
   "station_sight",
@@ -543,6 +546,25 @@ export async function visibilityLeakSmoke(options: {
       [...spy.db.ownPlayerPlace.iter()].length,
       0,
       "an admitted observer sees no waiting places",
+    );
+    assert.deepEqual(
+      [...spy.db.ownStarSystems.iter()].map((row) => [
+        ...[row.id, row.visited],
+        Object.keys(row).sort().join(),
+      ]),
+      [
+        [
+          [...spy.db.ownWorldAdmission.iter()][0]?.systemId,
+          true,
+          "bodiesJson,id,law,name,radiusM,star,visited,x,y",
+        ],
+      ],
+      "the chart of the stars holds only the system where the observer is",
+    );
+    assert.equal(
+      spy.db.ownStarLanes.count(),
+      0n,
+      "no lane is told to somebody who knows no gate",
     );
     const db = spy.db as unknown as Db;
     await wait(

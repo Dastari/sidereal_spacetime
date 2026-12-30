@@ -528,3 +528,31 @@ test("reused sources stay bounded and an evicted ship compiles the same", () => 
   expect(flightSourceCount()).toBe(FLIGHT_SOURCE_LIMIT);
   expect(JSON.stringify(fixture().compile())).toBe(first);
 });
+
+test("the installed helm fitting survives loss of its primary only with a supplied backup core", () => {
+  const f = crewed();
+  const primary = WREN.mounts.find((m) => m.id === "core")!;
+  const refit = prefabConstructionDocument(
+    {
+      ...WREN,
+      mounts: [...WREN.mounts, { ...primary, id: "backup", at: [8, 1.5] }],
+    },
+    catalog,
+  );
+  f.tables.constructionInstance[0].documentJson = JSON.stringify(refit);
+  const fitting = f.tables.constructionFlightFitting.find(
+    (f) => f.kind === "computer",
+  );
+  fitting.availability = 0;
+  f.tables.shipPowerState[0].corePowered = true;
+  f.setSupply({ ["mount:" + primary.id]: 0, "mount:backup": 1 });
+  expect(f.compile().computers).toMatchObject([
+    { id: fitting.id, powered: true },
+  ]);
+  expect(fitting.availability).toBe(0);
+  f.tables.shipPowerState[0].corePowered = false;
+  f.setSupply({ ["mount:" + primary.id]: 0, "mount:backup": 0 });
+  expect(f.compile().computers).toMatchObject([
+    { id: fitting.id, powered: false },
+  ]);
+});

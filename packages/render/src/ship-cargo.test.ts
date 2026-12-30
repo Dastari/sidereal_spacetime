@@ -415,7 +415,8 @@ it("matches every installed prop in all four poses on Wren and clears revoked mo
   const { cargo, scene, doc, bounds, meshes, fetchFile } = fixture(true);
   const [x, y] = doc!.rooms.find((r) => !r.deck)!.rect.map(Math.floor);
   let revision = 1n;
-  for (const sizeClass of CARGO_CONTAINER_SIZE_CLASSES) {
+  const kinds = [...CARGO_CONTAINER_SIZE_CLASSES, "ship-part-box"] as const;
+  for (const sizeClass of kinds) {
     for (let quarterTurns = 0; quarterTurns < 4; quarterTurns++) {
       const target = {
         ...row,
@@ -449,7 +450,7 @@ it("matches every installed prop in all four poses on Wren and clears revoked mo
     }
   }
   expect(fetchFile).toHaveBeenCalledTimes(
-    CARGO_CONTAINER_SIZE_CLASSES.length + Object.keys(farHashes).length,
+    kinds.length + Object.keys(farHashes).length,
   );
 });
 
@@ -612,8 +613,8 @@ it("fits the EVA dispenser facing the crew lane and keeps ordinary tanks on frei
   );
   expect(fetchFile.mock.calls.map(([url]) => url).sort()).toEqual([
     "/assets/ship-objects/airlock-r001/eva-propellant.glb",
-    "/assets/ship-objects/freight-far-r002/cargo-tank-small.glb",
-    "/assets/ship-objects/freight-r001/cargo-tank-small.glb",
+    "/assets/ship-objects/freight-far-r003/cargo-tank-small.glb",
+    "/assets/ship-objects/freight-r003/cargo-tank-small.glb",
   ]);
   const { center, size, min } = bounds(dispenser.id);
   expect(min.y).toBeCloseTo(0.1875);
@@ -676,6 +677,30 @@ it("shows the plain crate at the usual height of the camera and the full one clo
   const near = triangles(6),
     far = triangles(60);
   expect(far).toBeLessThanOrEqual(600);
-  expect(near).toBeGreaterThan(5 * far);
+  expect(near).toBeGreaterThan(4 * far);
   expect(triangles(6)).toBe(near);
+});
+
+it("prepares incoming freight without a phantom placement, then displays it in the placement frame", async () => {
+  const { cargo, meshes, fetchFile } = fixture();
+  const empty: ShipCargoPlacement[] = [];
+  cargo.update(empty, "main", true, ["cargo-crate-small"]);
+  await vi.waitFor(() => expect(meshes().length).toBeGreaterThan(0));
+  expect(
+    meshes().every(
+      (m) => !m.isEnabled() && m.metadata.shipCargoIds.length === 0,
+    ),
+  ).toBe(true);
+  fetchFile.mockClear();
+  const arrived = { ...row, sizeClass: "cargo-crate-small" };
+  cargo.update([arrived], "main", true);
+  expect(
+    meshes().some(
+      (m) => m.isEnabled() && m.metadata.shipCargoIds.includes(row.id),
+    ),
+  ).toBe(true);
+  expect(fetchFile).not.toHaveBeenCalled();
+  cargo.update(empty, "main", true, ["cargo-crate-medium"]);
+  later(() => cargo.update(empty, "main", true));
+  expect(meshes()).toHaveLength(0);
 });

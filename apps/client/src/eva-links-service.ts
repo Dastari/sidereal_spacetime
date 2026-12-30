@@ -71,8 +71,9 @@ function contacts(db: DbConnection["db"]) {
       )
       .map((b) => [b.characterId, b]),
   );
-  const nameOf = (id: string) =>
-    owned.get(id) || descriptions.get(id)?.displayName || "Ship " + shortId(id);
+  const displayName = (id: string) =>
+    owned.get(id) || descriptions.get(id)?.displayName;
+  const nameOf = (id: string) => displayName(id) || "Ship " + shortId(id);
   const seen = new Set<string>(),
     shared = new Set<string>();
   for (const id of ships.keys()) {
@@ -133,6 +134,7 @@ function contacts(db: DbConnection["db"]) {
     ships,
     crew,
     shipName,
+    displayName,
     crewName,
     model,
     docks,
@@ -149,6 +151,7 @@ type Action = Pick<
   "id" | "text" | "danger" | "primary" | "icon" | "beside"
 > & {
   kind: "action";
+  dockingMessage?: string;
   send: (operationId: string) => Promise<unknown>;
 };
 type Row = Notice | Heading | Action;
@@ -652,6 +655,7 @@ function dockingRows(c: DbConnection, state: Contacts): Row[] {
             kind: "action",
             id: "accept:" + key,
             text: "Accept docking",
+            dockingMessage: `${state.displayName(shipAId) || "Ship"}, docking accepted.`,
             primary: true,
             beside: true,
             send: (operationId) =>
@@ -684,6 +688,11 @@ function dockingRows(c: DbConnection, state: Contacts): Row[] {
             ? "Decline docking"
             : "Cancel request"
           : "Undock",
+        dockingMessage: pending
+          ? canAccept
+            ? `${state.displayName(shipAId) || "Ship"}, docking declined.`
+            : `${state.displayName(shipBId) || "Ship"}, cancelling the docking request.`
+          : undefined,
         icon: pending ? undefined : "undock",
         danger: true,
         beside: true,
@@ -723,6 +732,7 @@ function dockingRows(c: DbConnection, state: Contacts): Row[] {
             kind: "action",
             id: `dock:${shipId}:${entryId}:${targetShipId}:${targetEntryId}`,
             text: `Request docking · ${name} · ${metres(check.distanceM)}`,
+            dockingMessage: `${state.displayName(targetShipId) || "Ship"}, requesting docking.`,
             icon: "dock",
             primary: true,
             send: (operationId) =>
@@ -915,6 +925,7 @@ export function openEvaLinksService(
   c: DbConnection,
   close: () => void,
   invalidate: () => void,
+  sent?: (body: string) => void,
 ) {
   let disposed = false;
   let pending = "";
@@ -943,6 +954,7 @@ export function openEvaLinksService(
     message = { text: "Waiting for confirmation…", tone: "neutral" };
     invalidate();
     try {
+      if (action.dockingMessage) sent?.(action.dockingMessage);
       await action.send(createOperationId());
       // Once accepted, the live link rows supply the current status. A saved
       // confirmation can contradict a subsequent reply from the other crew.

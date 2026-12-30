@@ -1,9 +1,10 @@
 /** A batch uses ordinary ship-local loot, one free metre of deck per parcel.
- * Only the trip to the crate is a job. Losing the job never loses the freight. */
+ * A parcel waiting for a safe handoff stays accessible on that tile. */
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import { prefabCargoGrids, prefabOrigin } from "@sidereal/content/ship-prefab";
 import {
   canOccupyDeck,
+  sweepDeckCircle,
   type DeckCollisionFrame,
 } from "@sidereal/sim/construction-collision";
 import {
@@ -14,6 +15,7 @@ import {
   inChamber,
   inDoorway,
   type LogicChamber,
+  type LogicDoor,
 } from "@sidereal/sim/ship-logic-model";
 import { deckRouteGroups } from "@sidereal/sim/ship-furnishings";
 import type { InnerDoor } from "@sidereal/sim/salvage-route";
@@ -111,6 +113,51 @@ function aboveCargo(frame: DeckCollisionFrame) {
 }
 
 const parcelRadius = 0.25;
+
+/** Stop just clear of the door. A drive opposite a wide door can require
+ * setting down slightly to one side. Test only straight, short crossings. */
+export function cargoHandoff(
+  frame: DeckCollisionFrame | undefined,
+  chamber: LogicChamber,
+  door: LogicDoor | undefined,
+  entry: ShipPrefabBinding["eva"]["entries"][number],
+  salvageId: string,
+) {
+  if (!frame || !door) return;
+  // The load is still raised at the hatch. Its final placement is
+  // checked against the full deck, including all the crates below it.
+  frame = aboveCargo(frame);
+  // Carried freight can fill a whole metre. Ordinary salvage uses the
+  // same radius on descent as during the crossing.
+  const radius = salvageId.startsWith("load:") ? 0.5 : parcelRadius;
+  const start = {
+    shipId: frame.shipId,
+    deckId: frame.deckId,
+    position: entry.inside,
+  };
+  if (!canOccupyDeck(frame, start, parcelRadius)) return;
+  for (let d = 0; d <= door.span / 2 - radius; d += parcelRadius) {
+    for (const offset of d ? [-d, d] : [0]) {
+      const at: P2 = [
+        entry.hatch[0] - entry.normal[0] * 1.2 + door.along[0] * offset,
+        entry.hatch[1] - entry.normal[1] * 1.2 + door.along[1] * offset,
+      ];
+      if (
+        !inChamber(chamber, at) ||
+        inDoorway(door, at, 0.5) ||
+        !canOccupyDeck(frame, { ...start, position: at }, radius)
+      )
+        continue;
+      const hit = sweepDeckCircle(
+        frame,
+        start,
+        [at[0] - entry.inside[0], at[1] - entry.inside[1]],
+        parcelRadius,
+      );
+      if (!hit.exhausted && !hit.contacts.length) return at;
+    }
+  }
+}
 
 export function freightPath(
   frame: DeckCollisionFrame,
@@ -333,6 +380,9 @@ export function nearestFloorPlace(
     candidates.push(place);
   };
   for (const place of staticChamberSpots(frame, b, chamber).clear) add(place);
+  // Use a reachable cargo spot before spilling into a passage. This also
+  // lets the lock refill when a cancelled pull occupies the final spot.
+  const cargoSpots = candidates.length;
   // Also consider clear 1 m floor tiles anywhere inside the chamber.
   const [bx0, by0, bx1, by1] = chamber.bounds;
   for (let u = Math.floor(bx0) + 0.5; u <= bx1 - 0.5; u += 1)
@@ -382,6 +432,7 @@ export function nearestFloorPlace(
   let best: FloorPlace | undefined;
   let bestDist = Infinity;
   for (let i = 0; i < candidates.length; i++) {
+    if (i === cargoSpots && best) break;
     const g = groups[anchors.length + i];
     if (g === undefined || !anchorGroups.has(g)) continue;
     const c = candidates[i]!;

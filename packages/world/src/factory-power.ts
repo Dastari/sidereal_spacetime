@@ -7,6 +7,7 @@ import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import type { PowerDevice } from "@sidereal/sim/ship-power";
 import { wakeAt } from "./factory-timer";
+import { solvedShipPower } from "./ship-power";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 /** Name of the lines among the devices of a ship. */
@@ -23,15 +24,23 @@ const linesHavePower = (supply: Readonly<Record<string, number>>) =>
 const supplyOf = (row: { supplyJson: string }) =>
   JSON.parse(row.supplyJson) as Record<string, number>;
 
-/** Do the lines of this ship have power? Undefined while nobody has worked it out. */
+/** Do the lines of this ship have power and an online main computer? Undefined while nobody has worked it out. */
 export function shipLinesPowered(ctx: Pick<Context, "db">, shipId: string) {
-  const row = ctx.db.shipPowerState.shipId.find(shipId);
-  const supply = row && supplyOf(row);
-  return supply && LINES in supply ? linesHavePower(supply) : undefined;
+  const row = solvedShipPower({ db: ctx.db }, shipId);
+  if (!row) {
+    return (ctx.db as Partial<Context["db"]>).shipSystemsDirty?.shipId.find(
+      shipId,
+    )
+      ? false
+      : undefined;
+  }
+  const supply = supplyOf(row);
+  if (!row.corePowered) return false;
+  return LINES in supply ? linesHavePower(supply) : undefined;
 }
 /** Does the ship carry the heat of its machines away? */
 export function shipLinesCooled(ctx: Pick<Context, "db">, shipId: string) {
-  const row = ctx.db.shipPowerState.shipId.find(shipId);
+  const row = solvedShipPower({ db: ctx.db }, shipId);
   const supply = row && supplyOf(row);
   return supply && COOLING in supply ? supply[COOLING] === 1 : undefined;
 }

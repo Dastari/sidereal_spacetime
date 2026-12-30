@@ -1,6 +1,10 @@
 import { publicRockId } from "./public-rock";
 import { SHARED_SYSTEM_SEED } from "@sidereal/content/shared-system";
-import { depotOf } from "@sidereal/content/star-systems";
+import {
+  depotOf,
+  firstLaw,
+  type SystemLaw,
+} from "@sidereal/content/star-systems";
 import type { StarTraits } from "@sidereal/content/stars";
 import { keepClear, rockInStation } from "./station-rocks";
 import { stationDistanceM } from "@sidereal/sim/station-structure";
@@ -172,6 +176,8 @@ function projection(ctx: Rows, id: string) {
   // The world has the gates, a map only shows them: gates change without their map as well.
   // Also when there are none, so that undo takes away the first one.
   if (ctx.db.transitGateStructure) doc.gates = liveGates(ctx, id);
+  const system = ctx.db.worldSystem?.id.find(id);
+  if (system) doc.law = lawOf(system);
   const depots = liveDepots(ctx, id);
   if (doc.depots === undefined) {
     if (depots.length) doc.depots = depots;
@@ -246,15 +252,23 @@ function putScapeCache(id: string, entry: ScapeEntry) {
   }
   scapeCache.set(id, entry);
 }
+/** Changes whenever the map of a system does, also without a saved one. For views. */
+export const systemMapMark = (db: object, systemId: string) =>
+  remembers(db) ? markNow(db, scapeTopic(systemId)) : undefined;
 export function noteSystemMapChanged(db: object, systemId: string) {
   noteChange(db, scapeTopic(systemId));
 }
 /** World step (once a second): initializes missing marks after an upgrade,
  * catches any manual SQL edit to `system_map_definition`, and drops deleted systems. */
 export function checkSystemScapes(
-  db: Pick<Context["db"], "systemMapDefinition"> & { viewMark?: unknown },
+  db: Pick<Context["db"], "systemMapDefinition"> &
+    Partial<Pick<Context["db"], "worldSystem">> & { viewMark?: unknown },
 ) {
   if (!db.viewMark || !db.systemMapDefinition) return;
+  // A system without a saved map needs its mark as well: the star chart keeps what it says about it.
+  for (const { id } of db.worldSystem?.iter() ?? [])
+    if (markNow(db, scapeTopic(id)) === undefined)
+      noteChange(db, scapeTopic(id));
   const seen = new Set<string>();
   for (const row of db.systemMapDefinition.iter()) {
     seen.add(row.id);
@@ -388,6 +402,9 @@ export function writeMapFields(
     });
   }
 }
+/** Who keeps order in this system now. */
+export const lawOf = ({ id, law }: { id: string; law?: string }): SystemLaw =>
+  law === "watch" || law === "wild" ? law : firstLaw(id);
 const MAP_EDITS_MOST = 1000;
 /** The map of a system as it is now, with the live places of its bodies. */
 export const liveSystemMap = (ctx: Rows, id: string) => projection(ctx, id);
@@ -526,7 +543,10 @@ export function putSystemMap(
       seedSha256: "map-authored",
       migrationRevision: 2n,
       lastSimulationTick: 0n,
+      law: doc.law ?? "",
     });
+  else if (doc.law && doc.law !== lawOf(system))
+    db.worldSystem.id.update({ ...system, law: doc.law });
   for (const { id } of bodies)
     if (!doc.bodies.some((b) => b.id === id)) {
       const oldBody = db.systemBody.id.find(id),

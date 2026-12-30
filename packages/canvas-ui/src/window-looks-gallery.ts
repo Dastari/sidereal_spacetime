@@ -28,7 +28,9 @@ const said = (): PlayerLine[] =>
       ["radio", "Milo", "Two ore haulers left the belt.", false],
       ["ship", "You", "Fuel is in, we can go.", true],
       ["whisper", "Aisha", "Wait for me at berth 2.", false],
-      ["system", "", "You are in the range of the station.", false],
+      ["system", "You", "Keystone, requesting docking.", true],
+      ["system", "Keystone", "Pad P1 assigned.", true],
+      ["system", "Docking control", "Docking complete", true],
     ] as const
   ).map(([channel, name, body, own], i) => ({
     ...{ id: `line-${i}`, channel, name, body, own, speaker: "" },

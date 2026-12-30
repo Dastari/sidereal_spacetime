@@ -137,6 +137,7 @@ export function fixture() {
       throttle: 1,
       turn: 0,
       sprint: true,
+      brake: false,
       updatedMicros: 50n,
     });
     db.connectionPresence.insert({ connectionId: `c${n}`, owner: identity });

@@ -47,6 +47,7 @@ import {
   shipSystemsAvailability,
   type PrefabShipSystemsCompile,
 } from "@sidereal/sim/prefab-ship-systems";
+import { remainingWeaponHeat, weaponCycle } from "@sidereal/sim/ship-defense";
 import {
   componentOf,
   powerDevices,
@@ -106,10 +107,12 @@ import {
 } from "./ship-power-level";
 import {
   savePowerMeter,
+  saveRailBanks,
   powerSignal,
   shownFuel,
   shownGrid,
   shownPower,
+  shownRailBanks,
   shownTanks,
   syncFuel,
 } from "./shown-figures";
@@ -485,7 +488,19 @@ function retire(
     row.mountId.startsWith("mount:") &&
     /\/(?:laser-cannon|railgun|plasma-turret)\./.test(row.definition)
   ) {
-    ctx.db.shipWeaponCharge.key.delete(row.shipId + "/" + row.mountId.slice(6));
+    const key = row.shipId + "/" + row.mountId.slice(6);
+    ctx.db.shipWeaponCharge.key.delete(key);
+    const rail = ctx.db.shipRailCharge?.key.find(key);
+    if (rail?.active && (!rail.deviceId || rail.deviceId === row.id))
+      ctx.db.shipRailCharge.key.update({
+        ...rail,
+        active: false,
+        pilotId: "",
+        dueMicros: 0xffffffffffffffffn,
+        deviceId: "",
+        requiredJ: 0,
+        fundedJ: 0,
+      });
   }
   if (row.definition.includes("/drone-bay."))
     ctx.db.shipRepairBay.deviceId.delete(row.id);
@@ -851,6 +866,7 @@ export function stepShipPower(
       const fastGuardsOk =
         checkedShip &&
         (!hasSystemsDirty || !ctx.db.shipSystemsDirty.shipId.find(shipId)) &&
+        (!hasDisruption || !hasActiveDisruption(ctx.db, shipId, now)) &&
         !stationOf(shipId)?.occupantId &&
         (!hasTransit ||
           ctx.db.shipTransit?.shipId.find(shipId)?.reason !== "") &&
@@ -1085,9 +1101,10 @@ export function stepShipPower(
           d.demandW = mode === "cruise" ? 0 : Math.min(d.demandW, d.idleW);
       }
     }
-    // The combat solver budgets steady active demand. Pulse weapons instead draw
-    // that allowance while charging, then drop to idle. Debit only the
-    // delivered load above idle, after network and physical route losses.
+    // The combat solver budgets steady active demand. Buffered pulse weapons (plasma)
+    // refill their one-shot store between shots. Hold-to-charge weapons (railguns and
+    // lasers) draw progressively only while actively charging, accumulate heat throughout
+    // charge and hold, and cut out safely at heat capacity without firing.
     const chargeWeapons: ((
       supply: Readonly<Record<string, number>>,
     ) => void)[] = [];
@@ -1095,33 +1112,194 @@ export function stepShipPower(
     const pending = pendingPulses(ctx.db, shipId);
     let weaponsSteady = true;
     const fast = overcharged(ctx.db, shipId) === "fast";
+    const coolant =
+      row.coolantDemandLps > 0
+        ? row.coolantSupplyLps / row.coolantDemandLps
+        : 1;
     const installedByMount = new Map(installed.map((r) => [r.mountId, r]));
     const installedById = new Map(installed.map((r) => [r.id, r]));
+    const writeCycleHeat = (
+      key: string,
+      mountId: string,
+      componentId: string,
+      shot: ReturnType<typeof weaponCycle>,
+      heatJ: number,
+    ) => {
+      const cycles = ctx.db.shipWeaponCycle;
+      if (!cycles) return;
+      const cycle = cycles.key.find(key);
+      const clamped = Math.max(0, Math.min(shot.heatCapacityJ, heatJ));
+      const nextCycle = cycle
+        ? { ...cycle, heatJ: clamped, updatedMicros: now }
+        : {
+            key,
+            shipId,
+            mountId,
+            sequence: 0n,
+            component: componentId,
+            barrelMask: shot.barrelMask,
+            mode: shot.mode,
+            nextBarrel: 0,
+            nextFireMicros: 0n,
+            heatJ: clamped,
+            updatedMicros: now,
+            recentRequests: [],
+          };
+      if (cycle) cycles.key.update(nextCycle);
+      else cycles.insert(nextCycle);
+    };
+    const dissipateActiveCharge = (
+      rail: NonNullable<ReturnType<Db["shipRailCharge"]["key"]["find"]>>,
+    ) => {
+      ctx.db.shipRailCharge.key.update({
+        ...rail,
+        active: false,
+        pilotId: "",
+        dueMicros: 0xffffffffffffffffn,
+        deviceId: "",
+        requiredJ: 0,
+        fundedJ: 0,
+      });
+    };
     for (const d of devices) {
       if (!d.pulseJ || !d.id.startsWith("mount:")) continue;
       const installedGun = installedByMount.get(d.id);
       if (!installedGun) continue;
-      // Only the ready shot needs a separate row for firing and for views.
-      // Keep intermediate rail/plasma joules with the bank that paid for them.
-      const slot = d.definition.startsWith("laser-cannon.")
-        ? undefined
-        : {
-            id: pulseSlot(installedGun.id),
-            energyJ: pending?.get(installedGun.id) ?? 0,
-          };
-      if (slot) pulses.push(slot);
+      const heldW = d.idleW + (d.mountW ?? 0);
+      const mountId = d.id.slice(6);
+      const key = shipId + "/" + mountId;
+      if (d.onDemandPulse) {
+        const rail = ctx.db.shipRailCharge?.key.find(key);
+        const component = meta.componentById.get(componentOf(d.definition));
+        const active =
+          !!component?.weapon &&
+          !!rail?.active &&
+          (!rail.deviceId || rail.deviceId === installedGun.id) &&
+          rail.requiredJ > 0 &&
+          now < rail.expiresMicros &&
+          d.alive &&
+          !isolated.has(d.id);
+        if (!active) {
+          d.demandW = heldW;
+          continue;
+        }
+        weaponsSteady = false;
+        const shot = weaponCycle(component, undefined, 0, coolant);
+        const gunHeat = rail.heatFactor > 0 ? rail.heatFactor : 1;
+        const initial = Math.min(
+          rail.requiredJ,
+          Math.max(rail.fundedJ, pending?.get(installedGun.id) ?? 0),
+        );
+        if (initial + 1e-3 >= rail.requiredJ) {
+          // Fully funded hold: zero energy draw, steady hold heat until release or safe cutout.
+          d.demandW = heldW;
+          chargeWeapons.push((supply) => {
+            if (!d.alive || (supply[d.id] ?? 0) < 1) return;
+            const cycle = ctx.db.shipWeaponCycle?.key.find(key);
+            const cooled = remainingWeaponHeat(cycle, now, shot.coolingW);
+            const nextHeat =
+              cooled + shot.holdHeatW * gunHeat * POWER_STEP_SECONDS;
+            if (nextHeat >= shot.heatCapacityJ) {
+              writeCycleHeat(
+                key,
+                mountId,
+                component.id,
+                shot,
+                shot.heatCapacityJ,
+              );
+              dissipateActiveCharge(rail);
+              return;
+            }
+            writeCycleHeat(key, mountId, component.id, shot, nextHeat);
+            if (rail.fundedJ < rail.requiredJ) {
+              ctx.db.shipRailCharge.key.update({
+                ...rail,
+                fundedJ: rail.requiredJ,
+              });
+            }
+          });
+          continue;
+        }
+        const slot = {
+          id: pulseSlot(installedGun.id),
+          energyJ: initial,
+        };
+        pulses.push(slot);
+        const chargeMs = Math.max(
+          50,
+          Number((rail.readyMicros - rail.startedMicros) / 1000n) ||
+            shot.chargeMs,
+        );
+        const chargeW = rail.requiredJ / (chargeMs / 1000);
+        const remainingJ = Math.max(0, rail.requiredJ - initial);
+        d.demandW = heldW + Math.min(chargeW, remainingJ / POWER_STEP_SECONDS);
+        d.peakW = chargeW;
+        if (component.kind === "railgun") d.bankOnly = true;
+        chargeWeapons.push((supply) => {
+          const delivered = d.alive
+            ? Math.max(0, d.demandW * (supply[d.id] ?? 0) - heldW) *
+              POWER_STEP_SECONDS
+            : 0;
+          const nextFunded = Math.min(rail.requiredJ, initial + delivered);
+          const addedHeat =
+            delivered > 0
+              ? (shot.heatPerShotJ * gunHeat * delivered) / rail.requiredJ
+              : 0;
+          const cycle = ctx.db.shipWeaponCycle?.key.find(key);
+          const cooled = remainingWeaponHeat(cycle, now, shot.coolingW);
+          const nextHeat = cooled + addedHeat;
+          if (nextHeat >= shot.heatCapacityJ) {
+            slot.energyJ = 0;
+            writeCycleHeat(
+              key,
+              mountId,
+              component.id,
+              shot,
+              shot.heatCapacityJ,
+            );
+            dissipateActiveCharge(rail);
+            return;
+          }
+          if (addedHeat > 0 || cycle?.heatJ) {
+            writeCycleHeat(key, mountId, component.id, shot, nextHeat);
+          }
+          if (nextFunded + 1e-3 >= rail.requiredJ) {
+            slot.energyJ = 0;
+            if (rail.fundedJ < rail.requiredJ) {
+              ctx.db.shipRailCharge.key.update({
+                ...rail,
+                fundedJ: rail.requiredJ,
+              });
+            }
+          } else {
+            slot.energyJ = nextFunded;
+            // Periodic 4 Hz fundedJ checkpoint for HUD progress bar without 20 Hz view churn.
+            if (tick % 5n === 0n && Math.abs(nextFunded - rail.fundedJ) >= 1) {
+              ctx.db.shipRailCharge.key.update({
+                ...rail,
+                fundedJ: nextFunded,
+              });
+            }
+          }
+        });
+        continue;
+      }
+      // Buffered non-hold pulse weapons (plasma turrets): unchanged one-shot refill.
+      const slot = {
+        id: pulseSlot(installedGun.id),
+        energyJ: pending?.get(installedGun.id) ?? 0,
+      };
+      pulses.push(slot);
       if (isolated.has(d.id)) continue;
       const capacity = d.pulseJ;
-      const key = shipId + "/" + d.id.slice(6);
       const prev = ctx.db.shipWeaponCharge.key.find(key);
       const initial =
         d.alive && prev?.deviceId === installedGun.id
-          ? Math.min(prev.energyJ || slot?.energyJ || 0, capacity)
+          ? Math.min(prev.energyJ || slot.energyJ || 0, capacity)
           : 0;
       if (d.alive && initial < capacity && d.demandW > d.idleW)
         weaponsSteady = false;
       // The mount follows the target all the time, also when the pulse is ready.
-      const heldW = d.idleW + (d.mountW ?? 0);
       const normalW = Math.max(0, d.demandW - heldW);
       const extraW = fast ? normalW * (ABILITY_RULES.overRate - 1) : 0;
       d.demandW = Math.min(
@@ -1140,10 +1318,8 @@ export function stepShipPower(
             POWER_STEP_SECONDS
           : 0;
         let energyJ = Math.min(capacity, initial + delivered);
-        if (slot) {
-          slot.energyJ = energyJ < capacity ? energyJ : 0;
-          if (slot.energyJ) energyJ = 0;
-        }
+        slot.energyJ = energyJ < capacity ? energyJ : 0;
+        if (slot.energyJ) energyJ = 0;
         if (prev?.deviceId === installedGun.id && energyJ === prev.energyJ)
           return;
         weaponsSteady = false;
@@ -1323,11 +1499,28 @@ export function stepShipPower(
         );
       }
     }
+    const coreIds = meta.coreIds;
+    // A damaged or patched computer still runs the ship (#422); a missing, destroyed,
+    // manually switched-off, EMP-disrupted, or unpowered core does not. Redundant cores
+    // keep the ship online as long as at least one intact, enabled, un-disrupted core has full supply.
+    const corePowered = coreIds.some((id) => {
+      const device = deviceById.get(id);
+      return (
+        !!device?.alive &&
+        !isolated.has(id) &&
+        !disrupted.has(id.replace(/^mount:/, "")) &&
+        (compiled.input.performance?.[id] ?? 1) > 0 &&
+        (supply[id] ?? 0) >= 1
+      );
+    });
     if (lines) {
-      supply[lines.id] = result.supply[lines.id] ?? 0;
+      supply[lines.id] = corePowered ? (result.supply[lines.id] ?? 0) : 0;
       noteLinesCooling(supply, devices);
     }
-    if (jumpDrive) supply[jumpDrive.id] = result.supply[jumpDrive.id] ?? 0;
+    if (jumpDrive)
+      supply[jumpDrive.id] = corePowered
+        ? (result.supply[jumpDrive.id] ?? 0)
+        : 0;
     for (const charge of chargeWeapons) charge(supply);
     const chargeChanged = saveCharge(
       ctx.db,
@@ -1336,12 +1529,6 @@ export function stepShipPower(
       pulses,
     );
     advanceBays?.(supply);
-    const coreIds = meta.coreIds;
-    // A damaged or patched computer still steers the ship (#422); a broken one gets nothing.
-    const corePowered = coreIds.some(
-      (id) =>
-        (compiled.input.performance?.[id] ?? 1) > 0 && (supply[id] ?? 0) >= 1,
-    );
     const pushed = pushedParts(ctx.db, shipId);
     const generators: ShieldGeneratorOutput[] = [];
     let delayS = 0,
@@ -1421,12 +1608,15 @@ export function stepShipPower(
       ctx.db,
       shipId,
       // Don't log a second copy of the moving bank total at every step.
-      pulses.length ? { ...next, energyJ: -1 } : next,
+      pulses.length || stored.some((s) => deviceById.get(s.id)?.reserve)
+        ? { ...next, energyJ: -1 }
+        : next,
       driveSupply.pendingFuel,
     );
     if (driveSupply.pendingFuel && figuresChanged)
       wakeShipPower(ctx.db, shipId);
     const solveChanged = !previous || !sameSolve(previous, next);
+    const hasChargeWeapons = devices.some((d) => d.onDemandPulse);
     savePowerMeter(
       ctx.db,
       shipId,
@@ -1460,6 +1650,36 @@ export function stepShipPower(
           pushed,
           ABILITY_RULES.pushSignal,
         ),
+      hasChargeWeapons
+        ? () => {
+            const updatedEnergy = new Map(
+              result.devices.map((s) => [
+                s.uuid,
+                { energyJ: s.energyJ, running: s.running },
+              ]),
+            );
+            const updatedInstalled = installed.map((r) => {
+              const st = updatedEnergy.get(r.id);
+              return st
+                ? { ...r, energyJ: st.energyJ, running: st.running }
+                : r;
+            });
+            const updatedPending = new Map<string, number>();
+            for (const p of pulses) {
+              if (p.energyJ > 0)
+                updatedPending.set(p.id.slice("pulse/".length), p.energyJ);
+            }
+            return chargeBankStatusFor(ctx, shipId, {
+              compiled,
+              devices,
+              installed: updatedInstalled,
+              isolated,
+              disrupted,
+              pending: updatedPending,
+              now,
+            }).railBanksJson;
+          }
+        : undefined,
     );
     if (solveChanged) {
       next.networksJson = JSON.stringify(result.networks);
@@ -1484,6 +1704,8 @@ export function stepShipPower(
       markShipFlightDirty(ctx, shipId);
     if (!corePowered || (previous && !previous.corePowered))
       clearShipControl(ctx.db, shipId);
+    if (!corePowered && previous?.corePowered)
+      for (const hook of CORE_LOSS_HOOKS) hook(ctx, shipId);
     const canRest =
       !solveChanged &&
       !figuresChanged &&
@@ -1600,21 +1822,77 @@ function dropSolve(ctx: Context, row: StateRow, fleetTick: bigint) {
   ctx.db.shipPowerState.shipId.delete(row.shipId);
   dropPowerLevel(ctx.db, row.shipId);
   wakeShipPower(ctx.db, row.shipId);
+  noteLampPower(ctx.db, row.shipId);
+  noteCameraPower(ctx.db, row.shipId);
   const marker = ctx.db.shipPowerInstallation.shipId.find(row.shipId);
   const lastSolvedTick = solvedTickOf(row, fleetTick);
   if (marker && marker.lastSolvedTick < lastSolvedTick)
     ctx.db.shipPowerInstallation.shipId.update({ ...marker, lastSolvedTick });
 }
+function hasActiveDisruption(db: Db, shipId: string, now: bigint): boolean {
+  if (!db.shipDisruption?.by_ship) return false;
+  for (const row of db.shipDisruption.by_ship.filter(shipId))
+    if (row.untilMicros > now) return true;
+  return false;
+}
+/** Called immediately when a computer core switch toggles or a mount receives EMP/lightning
+ * disruption. Always wakes ship power; if the last online core was lost, fails closed
+ * immediately without waiting for the next 50 ms power tick, while redundant online cores
+ * stay uninterrupted with zero flicker. */
+export function noteShipCoreChange(ctx: Context, shipId: string) {
+  wakeShipPower(ctx.db, shipId);
+  const previous = ctx.db.shipPowerState?.shipId.find(shipId);
+  if (!previous?.corePowered) return;
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  let supply: Record<string, number> = {};
+  try {
+    supply = JSON.parse(previous.supplyJson) as Record<string, number>;
+  } catch {
+    supply = {};
+  }
+  const hasOnlineCore = fittedDevices(ctx.db, shipId).some((device) => {
+    const component = device.definition.split("/").at(-1)?.split("@")[0] ?? "";
+    if (!component.startsWith("computer-core.")) return false;
+    if ((supply[device.mountId] ?? 0) < 1) return false;
+    if (
+      (ctx.db.shipComponentDamage?.id.find(`${shipId}|${device.mountId}`)
+        ?.performance ?? 1) <= 0
+    )
+      return false;
+    if (ctx.db.shipDeviceSwitch?.deviceId.find(device.id)?.enabled === false)
+      return false;
+    const bareMount = device.mountId.replace(/^mount:/, "");
+    const disruption = ctx.db.shipDisruption?.key.find(
+      `${shipId}|${bareMount}`,
+    );
+    if (disruption && disruption.untilMicros > now) return false;
+    return true;
+  });
+  if (!hasOnlineCore) {
+    invalidate(ctx, shipId, previous, fleetSolve(ctx.db)?.tick ?? 0n);
+  }
+}
 function clearShipControl(db: Db, shipId: string) {
   for (const actor of db.character.by_ship.filter(shipId)) {
     const input = db.input.characterId.find(actor.id);
-    if (input && (input.throttle || input.turn))
+    if (input && (input.throttle || input.turn || input.brake))
       db.input.characterId.update({
         ...input,
         throttle: 0,
         turn: 0,
+        brake: false,
       });
   }
+}
+type CoreLossHook = (ctx: Context, shipId: string) => void;
+const CORE_LOSS_HOOKS = new Set<CoreLossHook>();
+/** Register an integration hook invoked immediately when a ship loses its last working
+ * computer core (switch-off, EMP, destruction, or solve invalidation). */
+export function registerCoreLossHook(hook: CoreLossHook): () => void {
+  CORE_LOSS_HOOKS.add(hook);
+  return () => {
+    CORE_LOSS_HOOKS.delete(hook);
+  };
 }
 function invalidate(
   ctx: Context,
@@ -1628,6 +1906,7 @@ function invalidate(
     markShipFlightDirty(ctx, shipId);
   }
   clearShipControl(ctx.db, shipId);
+  for (const hook of CORE_LOSS_HOOKS) hook(ctx, shipId);
 }
 type PowerReadContext = {
   db: ReadContext["db"];
@@ -1718,6 +1997,19 @@ export function currentShipPower(
   const solve = matchedSolve(ctx, shipId, instance);
   return solve && solveAge(ctx, solve) === "fresh" ? solve.row : undefined;
 }
+/** Read validated current ship power when the full power tables exist, or fall back cleanly
+ * for minimal unit-test databases that omit `shipPowerClock` / `shipSystemsState`. */
+export function solvedShipPower(
+  ctx: PowerReadContext,
+  shipId: string,
+  instance?: InstanceRow,
+) {
+  const db = ctx.db as Partial<Db>;
+  if (db.shipPowerClock && db.shipSystemsState)
+    return currentShipPower(ctx, shipId, instance);
+  if (db.shipSystemsDirty?.shipId.find(shipId)) return undefined;
+  return db.shipPowerState?.shipId.find(shipId) ?? undefined;
+}
 /** A clean powered solve that only grew too old. Never true for missing, dirty,
  * mismatched, inadmissible or future state. */
 export function shipPowerExpired(ctx: PowerReadContext, shipId: string) {
@@ -1763,6 +2055,15 @@ export function prefabPowerReady(
     !!currentShipPower(ctx, shipId, row)?.corePowered
   );
 }
+/** Authoritative predicate for whether a ship's main computer is online and ready to execute
+ * computer-mediated commands. Preserves `prefabPowerReady` semantics across reducers and views. */
+export function shipComputerOnline(
+  ctx: { db: ReadContext["db"]; timestamp?: Context["timestamp"] },
+  shipId: string,
+  instance?: InstanceRow | null,
+) {
+  return prefabPowerReady(ctx, shipId, instance);
+}
 /** The ship renews its air: the computer runs, and so does its life support, if it has one. */
 export function airPowerReady(
   ctx: { db: ReadContext["db"]; timestamp?: Context["timestamp"] },
@@ -1772,8 +2073,6 @@ export function airPowerReady(
   if (!instance || !prefabBindingOf(instance)) return true;
   const row = currentShipPower(ctx, shipId, instance);
   if (!row?.corePowered) return false;
-  // Without a shortage every load has what it needs.
-  if (!row.brownout) return true;
   const plants = fittedDevices(ctx.db, shipId).filter((d) =>
     d.definition.split("/").at(-1)!.startsWith("life-support."),
   );
@@ -2063,13 +2362,20 @@ export function ownShipInstruments(ctx: ReadContext) {
 /** Whether this reactor could make power now, whatever its switch says: whole, and with its fuel
  * line. The same rule as in every solve. */
 export function reactorCanRun(
-  ctx: Pick<Context, "db">,
+  ctx: Pick<Context, "db"> & { timestamp?: Context["timestamp"] },
   shipId: string,
   mountId: string,
 ) {
   const instance = ctx.db.constructionInstance.id.find(shipId);
   const binding = instance && prefabBindingOf(instance);
   if (!instance || !binding) return false;
+  if (ctx.db.shipDisruption?.key) {
+    const now = ctx.timestamp?.microsSinceUnixEpoch ?? 0n;
+    const disrupted = ctx.db.shipDisruption.key.find(
+      `${shipId}|${mountId.replace(/^mount:/, "")}`,
+    );
+    if (disrupted && disrupted.untilMicros > now) return false;
+  }
   const { devices } = prepareShipPowerDevices(
     ctx.db,
     shipId,
@@ -2152,7 +2458,7 @@ export function shipPowerIsDead(ctx: Pick<Context, "db">, shipId: string) {
     );
   return {
     dead:
-      !ctx.db.shipPowerState.shipId.find(shipId)?.corePowered &&
+      !solvedShipPower({ db: ctx.db }, shipId)?.corePowered &&
       installed.every((d) => !d.running && d.energyJ < 1),
     canWake: devices.some(
       (d) => d.alive && (d.generationW > 0 || (d.capacityJ > 0 && !d.reserve)),
@@ -2363,7 +2669,8 @@ export function availableJumpDrivePowerKw(
 ): number {
   // Nothing here writes.
   const db = ctx.db as Db;
-  const powerState = ctx.db.shipPowerState.shipId.find(shipId);
+  if (db.shipSystemsDirty?.shipId.find(shipId)) return 0;
+  const powerState = solvedShipPower(ctx, shipId);
   if (powerState) {
     if (!powerState.corePowered) return 0;
     const supply = JSON.parse(powerState.supplyJson) as Record<string, number>;
@@ -2373,6 +2680,14 @@ export function availableJumpDrivePowerKw(
         JUMP_DRIVE_NOMINAL_POWER_KW
       );
     }
+  } else if (
+    (db as Partial<Db>).shipPowerClock &&
+    (db as Partial<Db>).shipSystemsState &&
+    !shipPowerExpired(ctx, shipId)
+  ) {
+    // Only an otherwise valid, powered solve that aged out can be
+    // recalculated below. Never use stale supply to authorize charging.
+    return 0;
   }
 
   const instance = ctx.db.constructionInstance.id.find(shipId);
@@ -2384,7 +2699,7 @@ export function availableJumpDrivePowerKw(
   const serviceRoutes = persistedServiceRoutesOf(db, shipId);
   const compiled = compile({ db }, { instance, binding }, serviceRoutes);
   const fieldActive = ctx.db.shipTransit.shipId.find(shipId)?.reason === "";
-  const { devices } = prepareShipPowerDevices(
+  const { devices, isolated } = prepareShipPowerDevices(
     db,
     shipId,
     compiled,
@@ -2421,6 +2736,18 @@ export function availableJumpDrivePowerKw(
       running: r.running,
     })),
   );
+  const deviceById = new Map(devices.map((d) => [d.id, d]));
+  const trialCoreOnline = compiledMetaOf(compiled).coreIds.some((id) => {
+    const device = deviceById.get(id);
+    return (
+      !!device?.alive &&
+      !isolated.has(id) &&
+      !disrupted.has(id.replace(/^mount:/, "")) &&
+      (compiled.input.performance?.[id] ?? 1) > 0 &&
+      (trial.supply[id] ?? 0) >= 1
+    );
+  });
+  if (!trialCoreOnline) return 0;
   return (
     Math.max(0, Math.min(1, trial.supply[JUMP_DRIVE_POWER_DEVICE_ID] ?? 0)) *
     JUMP_DRIVE_NOMINAL_POWER_KW
@@ -2431,7 +2758,7 @@ export function availableJumpDrivePowerKw(
  * device on the live networks with no help from stored charge. */
 export function roomForPad(ctx: Context, shipId: string) {
   const db = ctx.db,
-    level = db.shipPowerState.shipId.find(shipId);
+    level = solvedShipPower(ctx, shipId);
   if (!level?.corePowered || level.brownout) return false;
   const compiled = compile(ctx, pinnedShip(ctx, shipId)),
     installed = devicesOf(db, shipId);
@@ -2466,4 +2793,363 @@ export function roomForPad(ctx: Context, shipId: string) {
     (test.supply[pad.id] ?? 0) >= 0.999 &&
     !test.networks.some((n) => n.brownout)
   );
+}
+
+/** Exact joules already funded into an active railgun/laser charge row. */
+export function railChargeFundedJ(
+  db: Parameters<typeof pendingPulses>[0],
+  shipId: string,
+  row: {
+    active: boolean;
+    deviceId?: string;
+    requiredJ?: number;
+    fundedJ?: number;
+  },
+): number {
+  const required = row.requiredJ ?? 0;
+  if (!row.active || !(required > 0)) return 0;
+  const pending = row.deviceId
+    ? pendingPulses(db, shipId)?.get(row.deviceId)
+    : 0;
+  return Math.min(required, Math.max(row.fundedJ ?? 0, pending ?? 0));
+}
+
+export interface ChargeBankMountStatus {
+  budgetId: string;
+  connected: boolean;
+  bankEnergyJ: number;
+  committedJ: number;
+  availableJ: number;
+  exactAvailableJ: number;
+  minShotJ: number;
+}
+
+export interface ChargeBankStatus {
+  byMount: Map<string, ChargeBankMountStatus>;
+  banks: Record<string, number>;
+  minShotByBudget: Map<string, number>;
+  railBanksJson: string;
+}
+
+/**
+ * Authoritative per-mount uncommitted energy budgets for hold-to-charge weapons:
+ * - Railguns: strictly connected, online, undamaged capacitors on the same power island
+ *   ("cap:<sortedCapMountIds>", or "cap:none" if unbanked/offline).
+ * - Lasers: connected capacitors first, then running reactor headroom + connected batteries
+ *   on the same power island ("grid:<sortedStoreOrGenIds>", or "grid:none").
+ *
+ * When `useMeter` is true (views), reads remembered `ship_power_meter.railBanksJson` and
+ * `fittedDevices` so `ownShipWeapons` never subscribes to 20 Hz `ship_charge` writes.
+ */
+export function chargeBankStatusFor(
+  ctx: Pick<ReadContext, "db"> & { timestamp?: Context["timestamp"] },
+  shipId: string,
+  pre?: {
+    compiled?: PrefabShipSystemsCompile;
+    devices?: readonly PowerDevice[];
+    installed?: readonly {
+      id: string;
+      mountId: string;
+      energyJ: number;
+      running: boolean;
+    }[];
+    isolated?: ReadonlySet<string>;
+    disrupted?: ReadonlySet<string>;
+    pending?: ReadonlyMap<string, number>;
+    now?: bigint;
+    useMeter?: boolean;
+  },
+): ChargeBankStatus {
+  const byMount = new Map<string, ChargeBankMountStatus>();
+  const banks: Record<string, number> = {};
+  const minShotByBudget = new Map<string, number>();
+  const empty = (): ChargeBankStatus => ({
+    byMount,
+    banks,
+    minShotByBudget,
+    railBanksJson: "",
+  });
+
+  const db = ctx.db as Db;
+  const meterBanks = pre?.useMeter ? shownRailBanks(ctx.db, shipId) : undefined;
+  let compiled = pre?.compiled;
+  let devices = pre?.devices;
+  let installed = pre?.installed;
+  let isolated = pre?.isolated;
+  let disrupted = pre?.disrupted;
+  let pending = pre?.pending;
+  const now = pre?.now ?? ctx.timestamp?.microsSinceUnixEpoch;
+
+  if (!compiled || !devices || !installed || !isolated || !disrupted) {
+    const instance =
+      shipPlan(ctx.db, shipId) ?? ctx.db.constructionInstance?.id.find(shipId);
+    const binding = instance && prefabBindingOf(instance);
+    if (!instance || !binding) return empty();
+    installed = meterBanks
+      ? fittedDevices(ctx.db, shipId)
+      : devicesOf(ctx.db, shipId);
+    const serviceRoutes = ctx.db.shipServiceRoute
+      ? persistedServiceRoutesOf(db, shipId)
+      : [];
+    compiled = compile({ db }, { instance, binding }, serviceRoutes, {
+      hasDamage: !!ctx.db.shipComponentDamage,
+      hasMountSlots: !!ctx.db.shipMountSlot,
+      hasServiceRoutes: !!ctx.db.shipServiceRoute,
+      hasServiceFeedthroughs: !!ctx.db.shipServiceFeedthrough,
+    });
+    const fieldActive = ctx.db.shipTransit?.shipId.find(shipId)?.reason === "";
+    const prepared = prepareShipPowerDevices(
+      db,
+      shipId,
+      compiled,
+      installed,
+      fieldActive ? "cruise" : "combat",
+      fieldActive,
+      {
+        hasRunningDark: !!ctx.db.shipRunningDark,
+        hasDeviceSwitch: !!ctx.db.shipDeviceSwitch,
+      },
+    );
+    devices = prepared.devices;
+    isolated = prepared.isolated;
+    disrupted = ctx.db.shipDisruption
+      ? new Set(
+          [...ctx.db.shipDisruption.by_ship.filter(shipId)]
+            .filter((r) => now === undefined || r.untilMicros > now)
+            .map((r) => r.mountId.replace(/^mount:/, "")),
+        )
+      : EMPTY_STRINGS;
+    if (!meterBanks) pending = pendingPulses(ctx.db, shipId);
+  }
+
+  const deviceById = new Map(devices.map((d) => [d.id, d]));
+  const installedByMount = new Map(installed.map((r) => [r.mountId, r]));
+  const activeCharges = ctx.db.shipRailCharge
+    ? [...ctx.db.shipRailCharge.by_ship.filter(shipId)].filter(
+        (r) =>
+          r.active &&
+          (r.requiredJ ?? 0) > 0 &&
+          (now === undefined || now < r.expiresMicros),
+      )
+    : [];
+  const meta = compiledMetaOf(compiled);
+
+  for (const net of compiled.report.networks) {
+    if (net.channel !== "power") continue;
+    const members = net.members;
+    const railMounts: string[] = [];
+    const laserMounts: string[] = [];
+    const caps: string[] = [];
+    const bats: string[] = [];
+    const gens: string[] = [];
+    for (const id of members) {
+      const d = deviceById.get(id);
+      if (!d) continue;
+      const bare = id.replace(/^mount:/, "");
+      const ok = d.alive && !isolated.has(id) && !disrupted.has(bare);
+      if (d.onDemandPulse && id.startsWith("mount:")) {
+        if (d.definition.startsWith("railgun.")) railMounts.push(id);
+        else if (d.definition.startsWith("laser-cannon.")) laserMounts.push(id);
+      }
+      if (!ok) continue;
+      if (d.reserve && d.capacityJ > 0 && d.dischargeW > 0) caps.push(id);
+      else if (!d.reserve && d.capacityJ > 0 && d.dischargeW > 0) bats.push(id);
+      else if (d.generationW > 0 && d.generationW >= d.idleW) gens.push(id);
+    }
+    if (!railMounts.length && !laserMounts.length) continue;
+    caps.sort();
+    bats.sort();
+    gens.sort();
+
+    const memberSet = new Set(members);
+    let railCommittedJ = 0;
+    let laserCommittedJ = 0;
+    if (!meterBanks) {
+      for (const row of activeCharges) {
+        const mKey = "mount:" + row.mountId;
+        if (!memberSet.has(mKey)) continue;
+        const dev = installedByMount.get(mKey);
+        if (dev && row.deviceId && dev.id !== row.deviceId) continue;
+        const req = row.requiredJ ?? 0;
+        const funded = Math.min(
+          req,
+          Math.max(
+            row.fundedJ ?? 0,
+            (row.deviceId ? pending?.get(row.deviceId) : 0) ?? 0,
+          ),
+        );
+        const rem = Math.max(0, req - funded);
+        if (row.component.startsWith("railgun.")) railCommittedJ += rem;
+        else laserCommittedJ += rem;
+      }
+    }
+
+    const capEnergyJ = caps.reduce(
+      (sum, id) => sum + (installedByMount.get(id)?.energyJ ?? 0),
+      0,
+    );
+
+    if (railMounts.length || laserMounts.length) {
+      let maxChargeS = 0;
+      let minLaserShotJ = Infinity;
+      for (const id of laserMounts) {
+        const d = deviceById.get(id)!;
+        minLaserShotJ = Math.min(minLaserShotJ, d.pulseJ ?? Infinity);
+        const comp = meta.componentById.get(componentOf(d.definition));
+        const ms = comp?.weapon ? weaponCycle(comp).chargeMs : 600;
+        maxChargeS = Math.max(maxChargeS, ms / 1000);
+      }
+      if (!(maxChargeS > 0)) maxChargeS = 0.6;
+      const batDeliverableJ = bats.reduce((sum, id) => {
+        const d = deviceById.get(id)!;
+        const stored = installedByMount.get(id)?.energyJ ?? 0;
+        return sum + Math.min(stored, d.dischargeW * maxChargeS);
+      }, 0);
+      const runningGenW = gens.reduce((sum, id) => {
+        const d = deviceById.get(id)!;
+        return installedByMount.get(id)?.running
+          ? sum + Math.max(0, d.generationW - d.idleW)
+          : sum;
+      }, 0);
+      const baseLoadW = members.reduce((sum, id) => {
+        const d = deviceById.get(id);
+        if (!d?.alive || d.generationW > 0 || isolated.has(id)) return sum;
+        return sum + (d.onDemandPulse ? d.idleW + (d.mountW ?? 0) : d.demandW);
+      }, 0);
+      const genHeadroomJ = Math.max(0, runningGenW - baseLoadW) * maxChargeS;
+      const nonCapGridJ = batDeliverableJ + genHeadroomJ;
+      // When BOTH railguns and lasers share an island:
+      // - If non-capacitor grid/battery capacity exists, keep `cap:` and `grid:` strictly
+      //   disjoint so HUD & computer never double-count the same capacitor joules.
+      // - If only capacitors have energy (nonCapGridJ === 0), both share the SAME `cap:` budget ID.
+      const lasersShareCapBudget =
+        railMounts.length > 0 &&
+        laserMounts.length > 0 &&
+        caps.length > 0 &&
+        !(nonCapGridJ > 0);
+
+      if (railMounts.length) {
+        const minRailShotJ = railMounts.reduce(
+          (min, id) => Math.min(min, deviceById.get(id)?.pulseJ ?? Infinity),
+          Infinity,
+        );
+        const minSharedShotJ = lasersShareCapBudget
+          ? Math.min(minRailShotJ, minLaserShotJ)
+          : minRailShotJ;
+        if (!caps.length) {
+          for (const id of railMounts) {
+            byMount.set(id.slice(6), {
+              budgetId: "cap:none",
+              connected: false,
+              bankEnergyJ: 0,
+              committedJ: 0,
+              availableJ: 0,
+              exactAvailableJ: 0,
+              minShotJ: Number.isFinite(minRailShotJ) ? minRailShotJ : 0,
+            });
+          }
+        } else {
+          const budgetId = "cap:" + caps.join(",");
+          const committedOnCap = lasersShareCapBudget
+            ? railCommittedJ + laserCommittedJ
+            : railCommittedJ;
+          const exactAvailableJ = meterBanks
+            ? (meterBanks[budgetId] ?? 0)
+            : Math.max(0, capEnergyJ - committedOnCap);
+          const availableJ = Math.floor(exactAvailableJ);
+          banks[budgetId] = availableJ;
+          if (Number.isFinite(minSharedShotJ) && minSharedShotJ > 0)
+            minShotByBudget.set(budgetId, minSharedShotJ);
+          for (const id of railMounts) {
+            byMount.set(id.slice(6), {
+              budgetId,
+              connected: true,
+              bankEnergyJ: capEnergyJ,
+              committedJ: committedOnCap,
+              availableJ,
+              exactAvailableJ,
+              minShotJ: Number.isFinite(minSharedShotJ) ? minSharedShotJ : 0,
+            });
+          }
+          if (lasersShareCapBudget) {
+            for (const id of laserMounts) {
+              byMount.set(id.slice(6), {
+                budgetId,
+                connected: true,
+                bankEnergyJ: capEnergyJ,
+                committedJ: committedOnCap,
+                availableJ,
+                exactAvailableJ,
+                minShotJ: Number.isFinite(minSharedShotJ) ? minSharedShotJ : 0,
+              });
+            }
+          }
+        }
+      }
+
+      if (laserMounts.length && !lasersShareCapBudget) {
+        const disjointFromCap = railMounts.length > 0 && caps.length > 0;
+        const storeTag = (disjointFromCap ? bats : [...caps, ...bats])
+          .sort()
+          .join(",");
+        const genTag = gens.join(",");
+        const tag = storeTag || genTag;
+        if (!tag) {
+          for (const id of laserMounts) {
+            byMount.set(id.slice(6), {
+              budgetId: "grid:none",
+              connected: false,
+              bankEnergyJ: 0,
+              committedJ: 0,
+              availableJ: 0,
+              exactAvailableJ: 0,
+              minShotJ: Number.isFinite(minLaserShotJ) ? minLaserShotJ : 0,
+            });
+          }
+        } else {
+          const budgetId = "grid:" + tag;
+          const totalSourceJ = disjointFromCap
+            ? nonCapGridJ
+            : capEnergyJ + nonCapGridJ;
+          const committedOnGrid = disjointFromCap
+            ? laserCommittedJ
+            : railCommittedJ + laserCommittedJ;
+          const exactAvailableJ = meterBanks
+            ? (meterBanks[budgetId] ?? 0)
+            : Math.max(0, totalSourceJ - committedOnGrid);
+          const availableJ = Math.floor(exactAvailableJ);
+          banks[budgetId] = availableJ;
+          if (Number.isFinite(minLaserShotJ) && minLaserShotJ > 0)
+            minShotByBudget.set(budgetId, minLaserShotJ);
+          for (const id of laserMounts) {
+            byMount.set(id.slice(6), {
+              budgetId,
+              connected: true,
+              bankEnergyJ: totalSourceJ,
+              committedJ: committedOnGrid,
+              availableJ,
+              exactAvailableJ,
+              minShotJ: Number.isFinite(minLaserShotJ) ? minLaserShotJ : 0,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    byMount,
+    banks,
+    minShotByBudget,
+    railBanksJson: Object.keys(banks).length ? JSON.stringify(banks) : "",
+  };
+}
+
+/** Immediately sync the remembered weapon charge-bank snapshot after charge start/release/cancel. */
+export function syncRailBankMeter(
+  ctx: Pick<ReadContext, "db"> & { timestamp?: Context["timestamp"] },
+  shipId: string,
+) {
+  const status = chargeBankStatusFor(ctx, shipId);
+  saveRailBanks(ctx.db, shipId, status.railBanksJson);
 }

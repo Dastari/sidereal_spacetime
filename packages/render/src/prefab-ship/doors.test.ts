@@ -177,7 +177,7 @@ describe("airlock GLB leaf strip", () => {
 
 describe("door leaves", () => {
   it("fills the opening of a door one tile wide, and slides out of it completely (#893)", () => {
-    // Two leaves meet in the middle and close the clear width people walk through.
+    // Its one leaf closes the clear width people walk through.
     expect(2 * interiorLeafM(1)).toBeCloseTo(1 - 2 * SINGLE_DOOR_JAMB_M);
     expect(2 * interiorLeafM(2)).toBeCloseTo(1.25);
     const narrow = structuredClone(wren);
@@ -190,6 +190,7 @@ describe("door leaves", () => {
       (s) => s.id === door.id,
     )!;
     expect(spec.span).toBe(1);
+    expect(spec.slide).toBeDefined();
     const engine = new NullEngine();
     const scene = new Scene(engine);
     const doors = createPrefabDoors(

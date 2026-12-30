@@ -11,7 +11,11 @@ import { local } from "./kit/overlays/parts";
 import { drawTooltip } from "./kit/overlays/popover";
 import type { Rect } from "./layout";
 import { drawMessageLine, type Message } from "./message-line";
-import { stationWayNotice, type StationWayNotice } from "./station-lift";
+import {
+  hazardWords,
+  stationWayNotice,
+  type StationWayNotice,
+} from "./station-lift";
 import { palette, type CanvasUI } from "./toolkit";
 
 /** So long a line stands that says nothing new. */
@@ -38,40 +42,6 @@ export interface WayShown {
   readonly until?: number;
 }
 
-/** Few words for the one line. What to do comes first where there is something to do. */
-function shortHazard(
-  n: Extract<StationWayNotice, { kind: "hazard" }>,
-  now: number,
-) {
-  const wait = Math.ceil((n.startsAtMs - now) / 1000),
-    fails = n.failsInS ?? 0,
-    time =
-      fails < 100 ? `${Math.ceil(fails)} s` : `${Math.floor(fails / 60)} min`;
-  switch (n.stage) {
-    case "ahead":
-      return n.failsInS === undefined
-        ? "Lightning strikes there"
-        : fails === Infinity
-          ? "Your shield holds there"
-          : fails > 0
-            ? `Your shield holds ${time} there`
-            : "Your shield does not protect you. Turn away";
-    case "calm":
-      return "Lightning strikes here. Slow, lamps off";
-    case "holds":
-      return "Your shield holds";
-    case "fails":
-      return fails > 0
-        ? `Shield fails in ${time}. Fly out`
-        : "One side of the shield is down. Fly out";
-    default:
-      return wait > 0
-        ? `Your ship wears in ${wait} s. Fly out`
-        : n.stage === "bare"
-          ? "No shield. Fly out"
-          : "No shield, parts wear. Fly out";
-  }
-}
 const iconOf = (n: StationWayNotice): KitIcon => {
   switch (n.kind) {
     case "hazard":
@@ -182,7 +152,8 @@ export function createWayMemory() {
         ahead = hazard && notice.stage === "ahead",
         key = ahead ? base + " ahead" : base;
       grade = gradeOf(notice, now, grade && current === key ? SAFE_S : FAILS_S);
-      const { title, text } = stationWayNotice(notice, now),
+      const words = stationWayNotice(notice, now),
+        text = hazard ? hazardWords(notice, now, grade > 0) : words.text,
         keeps = hazard ? WAY_KNOWN_MS : DOOR_KNOWN_MS;
       let was = known.get(key);
       // Whoever never left knows it, however long ago that was painted.
@@ -214,8 +185,8 @@ export function createWayMemory() {
         icon: iconOf(notice),
         title: hazard
           ? nameText(notice.title) + (ahead ? " AHEAD" : "")
-          : title,
-        text: hazard ? shortHazard(notice, now) : text,
+          : words.title,
+        text,
         advice: text,
         danger: hazard
           ? grade > 0

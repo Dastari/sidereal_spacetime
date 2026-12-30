@@ -2,13 +2,14 @@
  * The station docks as this client may see them (issue #490): lane lights and collars for the scene, and
  * the pilot's docking panel. Everything comes from accepted rows and the station plan; nothing here decides.
  */
+import { playerWords } from "./error-note";
 import { shipPlan } from "./grid-storage";
 import { brokenEquipment } from "./station-ways";
 import { landsOnPads } from "@sidereal/content/landing-pads";
 import { gameAudio } from "./game-audio";
 import { middleOf } from "./places";
 import type { DbConnection } from "@sidereal/net";
-import type { ContextNotice } from "@sidereal/canvas-ui";
+import type { ChatNote, ContextNotice } from "@sidereal/canvas-ui";
 import type { DockingPanelState } from "@sidereal/canvas-ui/docking-panel";
 import type {
   StationCargoRow,
@@ -91,7 +92,7 @@ type Db = DbConnection["db"];
 type Host = NonNullable<ReturnType<Db["visibleStations"]["stationId"]["find"]>>;
 
 /** The outside of a ship: its own document when one is aboard, else its published exterior. */
-function modelsOf(db: Db, shipId: string): PrefabModels | null {
+export function shipModels(db: Db, shipId: string): PrefabModels | null {
   for (const { id, documentJson } of db.ownConstructionInstances?.iter() ??
     []) {
     const own = id === shipId ? modelsOfDocument(documentJson) : null;
@@ -109,7 +110,7 @@ function modelsOf(db: Db, shipId: string): PrefabModels | null {
 const profiles = new WeakMap<PrefabModels, ShipDockProfile>();
 /** Its hull and the airlocks that can open. Null: this page does not know the ship, only the server does. */
 function profileOf(db: Db, shipId: string): ShipDockProfile | null {
-  const models = modelsOf(db, shipId);
+  const models = shipModels(db, shipId);
   if (!models) return null;
   let profile = profiles.get(models);
   if (!profile) {
@@ -149,6 +150,28 @@ export function serverSeconds(times: Iterable<bigint>) {
   for (const micros of times)
     clock.offset = Math.max(clock.offset, Number(micros) / 1e6 - here);
   return here + clock.offset;
+}
+/** Known `serverTimeMs - performance.now()` offset, or undefined before any positive server timestamp arrives. */
+export function serverClockOffsetMs(): number | undefined {
+  return Number.isFinite(clock.offset) && clock.offset > 0
+    ? clock.offset * 1000
+    : undefined;
+}
+/** Server-corrected wall time in ms (`Date.now()` fallback only before the first server timestamp). */
+export function serverNowMs(now = performance.now(), wallMs = Date.now()) {
+  const offset = serverClockOffsetMs();
+  return offset !== undefined ? now + offset : wallMs;
+}
+/** Converts a server microsecond timestamp into local monotonic `performance.now()` ms. */
+export function serverMicrosToLocalMs(
+  micros: bigint,
+  now = performance.now(),
+  wallMs = Date.now(),
+) {
+  const offset = serverClockOffsetMs();
+  return offset !== undefined
+    ? Number(micros) / 1000 - offset
+    : now + (Number(micros) / 1000 - wallMs);
 }
 /** Crates that a station's beam holds: they are not in the hold, though their place is kept. */
 export function cratesInBeams(db: Db): ReadonlySet<string> {
@@ -509,7 +532,7 @@ function berthsForWalker(
       continue;
     const motion = db.visibleShipMotion.shipId.find(row.shipId),
       profile = profileOf(db, row.shipId),
-      models = modelsOf(db, row.shipId);
+      models = shipModels(db, row.shipId);
     if (!motion || !models?.logic || !profile) continue;
     const { doors } = logicDoorStates(
       [...db.visibleShipLogic.iter()].filter((r) => r.shipId === row.shipId),
@@ -967,10 +990,17 @@ export function landingNotice(
   };
 }
 
+/** Range hints stay on the controls. They aren't replies from the station. */
+export function dockingReply(error: unknown) {
+  const body = playerWords(String(error));
+  if (!/too far away|fly closer/i.test(body)) return body;
+}
+
 /** Sends the pilot's wishes, one at a time, and keeps the server's answer for the panel. */
 export function createDockingCommands(
   connection: () => DbConnection | null | undefined,
   changed: () => void,
+  record?: (note: ChatNote) => void,
 ) {
   const request = { pending: false, error: "" };
   let clear: ReturnType<typeof setTimeout> | undefined;
@@ -1000,11 +1030,29 @@ export function createDockingCommands(
         const near = around(c.db);
         if (near) {
           gameAudio.prepare("console");
-          await c.reducers.requestStationBerth({
-            stationId: near.host.stationId,
-            berthId,
-            operationId: createOperationId(),
+          const { stationId, name } = near.host;
+          const berth = near.plan.berths.find((b) => b.id === berthId);
+          const target = berth ? " at " + berthName(berth) : "";
+          record?.({
+            name: "You",
+            body: `${name}, requesting docking${target}.`,
           });
+          try {
+            await c.reducers.requestStationBerth({
+              stationId,
+              berthId,
+              operationId: createOperationId(),
+            });
+          } catch (error) {
+            const body = dockingReply(error);
+            if (
+              body &&
+              c === connection() &&
+              activeCharacter(c.db)?.id === near.actor.id
+            )
+              record?.({ name, body });
+            throw error;
+          }
         }
       }),
     cancelBerth: () =>

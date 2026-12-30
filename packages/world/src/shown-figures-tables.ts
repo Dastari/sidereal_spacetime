@@ -12,6 +12,7 @@ export const shipBurnerShown = table(
     active: t.bool(),
     locked: t.bool(),
     heat: t.f64(),
+    brakeMode: t.string().default(""),
   },
 );
 /** All fuel of a ship to a tenth of a litre. */
@@ -86,6 +87,8 @@ export const shipPowerMeter = table(
     /** Electrical signal before weapon heat and running dark. -1 until the first solve. */
     thermal: t.f64().default(-1),
     em: t.f64().default(-1),
+    /** Exact uncommitted shot-budget joules by budget id for ships with hold-to-charge weapons; empty otherwise. */
+    railBanksJson: t.string().default(""),
   },
 );
 /** Same run id and rounding as ship_power_meter. The ping button only needs the crossing.
@@ -99,7 +102,8 @@ export const shipPingCharge = table(
   },
 );
 /** Compact per-ship shown afterburner state, keyed by `ship_running_order.runId` (#558).
- * `flags`: bit 0 = requested, bit 1 = active (`mode === "burn"`), bit 2 = locked. */
+ * `flags`: bit 0 = requested, bit 1 = active (`mode === "burn"`), bit 2 = locked,
+ * bit 3 = plain Space brake, bit 4 = Shift+Space emergency stop. */
 export const shipBurnerMeter = table(
   { name: "ship_burner_meter" },
   {

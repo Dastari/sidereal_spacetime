@@ -214,12 +214,17 @@ export const overcharged = (
     : undefined;
 /** Called Shot: the part of another ship that the pilot of this one marked. */
 export function calledPart(
-  db: Partial<Pick<Db, "abilityCue" | "station">>,
+  db: Partial<
+    Pick<Db, "abilityCue" | "station" | "shipPowerState" | "shipPowerClock">
+  >,
   shipId: string,
   victimId: string,
   now: bigint,
 ) {
   if (!db.abilityCue?.count()) return undefined;
+  const power = db.shipPowerState?.shipId.find(shipId);
+  if (power ? !power.corePowered : !!db.shipPowerClock?.id.find(0))
+    return undefined;
   const characterId = db.station?.shipId.find(shipId)?.occupantId;
   const cue =
     characterId && db.abilityCue.key.find(abilityKey(characterId, CALLED));

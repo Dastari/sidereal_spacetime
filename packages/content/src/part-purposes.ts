@@ -2,6 +2,7 @@
  * What each part of a ship is for, in one plain sentence, and the group a player looks for it in.
  * The numbers are those of the part itself, so a better or larger one says so.
  */
+import { tractorCapacity } from "./technology";
 import { capacitorPulseJ } from "./pulse-power";
 import type { ShipComponentDefinition } from "./ship-components";
 
@@ -40,6 +41,15 @@ const spelled = (n: number) => NUMBERS[n] ?? String(n);
 const several = (n: number, one: string) =>
   `${spelled(n)} ${one}${n === 1 ? "" : "s"}`;
 const variantOf = (d: Def) => d.id.split(".")[1];
+
+/** Shared by the fitting inspection and the inventory card. */
+export function tractorFacts(def: Def): [string, string][] {
+  if (def.tool?.kind !== "tractor") return [];
+  const { independent, maximum, arcDeg } = tractorCapacity(def);
+  const rows: [string, string][] = [["Independent pulls", String(independent)]];
+  if (arcDeg) rows.push(["Grouped pulls", `Up to ${maximum} in ${arcDeg}°`]);
+  return rows;
+}
 
 type Entry = readonly [
   group: PartGroupId,
@@ -208,8 +218,11 @@ const PURPOSES: Readonly<Record<string, Entry>> = {
   ],
   "tractor-projector": [
     "cargo",
-    (d) =>
-      `Brings scrap and crates to the ship, from up to ${distance(d.tool!.rangeM)} away.`,
+    (d) => {
+      const { independent, maximum, arcDeg } = tractorCapacity(d);
+      const extra = arcDeg ? `, or up to ${maximum} in a ${arcDeg}° arc` : "";
+      return `Pulls ${several(independent, "load")} at a time${extra}, from up to ${distance(d.tool!.rangeM)} away.`;
+    },
     "tractor beam pull grab salvage scrap crate loot collect",
   ],
   "salvage-arm": [

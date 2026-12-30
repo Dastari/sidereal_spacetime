@@ -10,6 +10,8 @@ export interface CrateShape {
   positions: ArrayLike<number>;
   normals: ArrayLike<number>;
   colors: ArrayLike<number>;
+  /** Role and shade of each corner (`freight-paint.ts`), or its place on the prints. */
+  uvs?: ArrayLike<number>;
   indices: ArrayLike<number>;
 }
 /** `lid`: up, about its far edge. `front`: two leaves outwards, for one that something stands on, or
@@ -35,7 +37,7 @@ export interface OpenedCrate {
   hollow: Hollow;
 }
 
-/** The frame with the panels of the top begins so far under it (`cradle` in stackable_freight.py). */
+/** The frame with the panels of the top begins so far under it. */
 const LID = 0.135,
   /** The top edge of the lining: right under the lid. */
   RIM = 0.128,
@@ -112,7 +114,12 @@ export function partsOf(
 }
 
 export type Corner = number[];
-/** Corners are ten numbers: place, side and colour. */
+/** Corners are twelve numbers: place, side, colour, role and shade. */
+const SIZE = 12;
+/** A colour, and its role if the paint of the crate decides on it. */
+export type Tint = readonly number[] & { role?: number };
+const roleOf = ({ role = 0 }: Tint, light: number) =>
+  role ? [role, 1 - Math.min(1, light) ** (1 / 2.2)] : [0, 0];
 export class Solid {
   private readonly corners: number[] = [];
   triangle(...points: Corner[]) {
@@ -121,9 +128,10 @@ export class Solid {
   /** `shade`: the light that is left at this height. */
   box(
     [x0, y0, z0, x1, y1, z1]: Box,
-    [r, g, b]: readonly number[],
+    tint: Tint,
     shade: (y: number) => number = () => 1,
   ) {
+    const [r, g, b] = tint;
     const lo = [x0, y0, z0],
       hi = [x1, y1, z1];
     for (let axis = 0; axis < 3; axis++)
@@ -138,7 +146,10 @@ export class Solid {
           p[v] = c ? hi[v]! : lo[v]!;
           n[axis] = side;
           const light = shade(p[1]!);
-          return [...p, ...n, r! * light, g! * light, b! * light, 1];
+          return [
+            ...[...p, ...n, r! * light, g! * light, b! * light, 1],
+            ...roleOf(tint, light),
+          ];
         };
         const q = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
         if (side < 0) q.reverse();
@@ -150,9 +161,10 @@ export class Solid {
   sheet(
     points: readonly (readonly [number, number, number])[],
     normal: readonly [number, number, number],
-    [r, g, b]: readonly number[],
+    tint: Tint,
     shade: (y: number) => number = () => 1,
   ) {
+    const [r, g, b] = tint;
     const [p, q, s] = points as unknown as [Corner, Corner, Corner],
       u = [0, 1, 2].map((k) => q[k]! - p[k]!),
       v = [0, 1, 2].map((k) => s[k]! - q[k]!),
@@ -162,7 +174,10 @@ export class Solid {
       }, 0),
       corners = points.map((at): Corner => {
         const light = shade(at[1]);
-        return [...at, ...normal, r! * light, g! * light, b! * light, 1];
+        return [
+          ...[...at, ...normal, r! * light, g! * light, b! * light, 1],
+          ...roleOf(tint, light),
+        ];
       });
     if (way < 0) corners.reverse();
     for (let k = 2; k < corners.length; k++)
@@ -173,17 +188,18 @@ export class Solid {
   }
   data() {
     const out = new VertexData(),
-      count = this.corners.length / 10,
+      count = this.corners.length / SIZE,
       take = (from: number, size: number) => {
         const list = new Float32Array(count * size);
         for (let i = 0; i < count; i++)
           for (let k = 0; k < size; k++)
-            list[i * size + k] = this.corners[i * 10 + from + k]!;
+            list[i * size + k] = this.corners[i * SIZE + from + k]!;
         return list;
       };
     out.positions = take(0, 3);
     out.normals = take(3, 3);
     out.colors = take(6, 4);
+    out.uvs = take(10, 2);
     out.indices = Uint32Array.from({ length: count }, (_, i) => i);
     return out;
   }
@@ -206,17 +222,38 @@ function clip(points: Corner[], at: number, side: 1 | -1) {
 }
 
 /** The mean colour of a part, weighted by its corners. */
-function colourOf(
-  shape: CrateShape,
-  part: Part | undefined,
-): [number, number, number] {
+function colourOf(shape: CrateShape, part: Part | undefined): Tint {
   const sum = [0, 0, 0];
   for (const i of part?.triangles ?? [])
     for (let n = 0; n < 3; n++)
       for (let k = 0; k < 3; k++)
         sum[k]! += shape.colors[shape.indices[i + n]! * 4 + k]!;
   const count = Math.max(1, (part?.triangles.length ?? 0) * 3);
-  return sum.map((n) => n / count) as [number, number, number];
+  // The biggest part of a lid is of enamel.
+  return Object.assign(
+    sum.map((n) => n / count),
+    { role: 1 },
+  );
+}
+/** Lids beside each other, as they lie between the frames of a crate: from above. */
+function panelsOf(boxes: readonly Box[]) {
+  const panels: [x0: number, z0: number, x1: number, z1: number][] = [];
+  for (const [x0, , z0, x1, , z1] of boxes) {
+    let own: (typeof panels)[number] = [x0, z0, x1, z1];
+    for (let i = panels.length - 1; i >= 0; i--) {
+      const p = panels[i]!;
+      if (p[0] > own[2] || own[0] > p[2] || p[1] > own[3] || own[1] > p[3])
+        continue;
+      own = [
+        ...[Math.min(p[0], own[0]), Math.min(p[1], own[1])],
+        ...[Math.max(p[2], own[2]), Math.max(p[3], own[3])],
+      ] as typeof own;
+      panels.splice(i, 1);
+      i = panels.length;
+    }
+    panels.push(own);
+  }
+  return panels;
 }
 const volume = ([x0, y0, z0, x1, y1, z1]: ArrayLike<number> & Box) =>
   (x1 - x0) * (y1 - y0) * (z1 - z0);
@@ -260,11 +297,14 @@ export function openCrate(
     ...[0, 1, 2].map((k) => shape.positions[v * 3 + k]!),
     ...[0, 1, 2].map((k) => shape.normals[v * 3 + k]!),
     ...[0, 1, 2, 3].map((k) => shape.colors[v * 4 + k]!),
+    ...[0, 1].map((k) => shape.uvs?.[v * 2 + k] ?? 0),
   ];
+  const lids: Box[] = [];
   let paint: Part | undefined;
   for (const part of parts) {
     if (fills(part)) continue;
     const leaf = opens(part);
+    if (leaf) lids.push(part.box);
     if (leaf && (!paint || volume(part.box) > volume(paint.box))) paint = part;
     for (const i of part.triangles) {
       const points = [0, 1, 2].map((n) => corner(shape.indices[i + n]!));
@@ -351,20 +391,25 @@ export function openCrate(
     const [lid] = sides,
       px = ix - 0.03,
       pz = iz - 0.03;
-    lid.box([-x, h - 0.118, -z, x, h - 0.075, z], DARK, () => 1.6);
-    lid.box([-px, h - 0.142, -pz, px, h - 0.118, pz], colour, () => 0.7);
-    for (const s of [-1, 1])
-      lid.box(
+    for (const [x0, z0, x1, z1] of panelsOf(lids)) {
+      const within = (x: number, z: number, gap: number) =>
         [
-          s * px * 0.62 - 0.02,
-          h - 0.15,
-          -pz + 0.03,
-          s * px * 0.62 + 0.02,
-          h - 0.142,
-          pz - 0.03,
-        ],
-        EDGE,
-      );
+          ...[Math.max(-x, x0 + gap), Math.max(-z, z0 + gap)],
+          ...[Math.min(x, x1 - gap), Math.min(z, z1 - gap)],
+        ] as [number, number, number, number];
+      const [a, c, b, e] = within(x, z, 0.008);
+      lid.box([a, h - 0.118, c, b, h - 0.075, e], DARK, () => 1.6);
+      const [f, g, i, j] = within(px, pz, 0.03),
+        middle = (f + i) / 2;
+      lid.box([f, h - 0.142, g, i, h - 0.118, j], colour, () => 0.7);
+      for (const s of [-1, 1]) {
+        const at = middle + s * (i - middle) * 0.62;
+        lid.box(
+          [at - 0.02, h - 0.15, g + 0.03, at + 0.02, h - 0.142, j - 0.03],
+          EDGE,
+        );
+      }
+    }
     leaves.push({
       data: lid.data(),
       // On its upper edge: open it stands over the crate and not in the wall behind it.

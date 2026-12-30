@@ -14,13 +14,13 @@ import {
   STAGE_SUBJECTS,
   type StageLayout,
 } from "@sidereal/render/character-stage-layout";
-import { uiTheme } from "@sidereal/ui/theme";
+import { type UiSkin, uiTheme, withSkin } from "@sidereal/ui/theme";
 import { createKitGalleryWindow } from "./kit/gallery-window";
+import { drawBrandMark } from "./brand-shade";
 import {
   clampLines,
   drawButton,
   drawIconButton,
-  drawNamePlate,
   drawSeparator,
   drawText,
   type KitButtonOptions,
@@ -162,6 +162,7 @@ export type EntryCast = {
 export const NEW_CHARACTER = "new-character";
 
 const { colors } = uiTheme;
+let quiet: UiSkin | undefined;
 /** Sign-in, character selection, creation and loading, drawn over the 3D hangar. */
 let characterParts: typeof import("./entry-character") | undefined,
   loadingParts: Promise<void> | undefined;
@@ -229,7 +230,9 @@ export function createCanvasEntryUI(
     original: CrewAppearance = {};
   let zoom = 0;
   let sawRoster = false;
-  let shownSelection = "";
+  let shownSelection = "",
+    /** The message that the player has closed. */
+    closedProblem = "";
   const grid =
     typeof canvas.before === "function" ? entryGrid(canvas) : undefined;
   const brand = new Image();
@@ -316,6 +319,7 @@ export function createCanvasEntryUI(
     castChanged();
   };
   const submit = (choice: BackgroundChoice) => {
+    closedProblem = "";
     void actions.create(name.trim(), previewLook(), choice).then((accepted) => {
       if (accepted && mode === "create") show("select");
     });
@@ -460,8 +464,7 @@ export function createCanvasEntryUI(
   function drawBrand(l: EntryLayout, title: string) {
     const { x, y, size, w } = l.brand;
     const width = Math.min(size * 5.18, w);
-    if (brand.naturalWidth)
-      ui.ctx.drawImage(brand, x, y, width, (width * 112) / 580);
+    if (brand.naturalWidth) drawBrandMark(ui.ctx, brand, x, y, width);
     else
       drawText(ui, "SIDEREAL", x, y, {
         size: size * 0.57,
@@ -482,8 +485,27 @@ export function createCanvasEntryUI(
         width: l.right.x + l.right.w - x - size * 6.7 - 60,
       });
   }
+  function drawSteps(l: EntryLayout, busy: boolean) {
+    drawBrand(l, "");
+    characterParts?.drawSteps(ui, l, {
+      at: !choosing ? 0 : draft?.reviewing ? 2 : 1,
+      ready: !!draft?.ready,
+      busy,
+      go(to, at) {
+        if (to > at) {
+          if (!at) create();
+          if (to === 2 && choosing) draft?.forward();
+          return;
+        }
+        draft?.toStory();
+        if (!to) choosing = false;
+        ui.focus = "";
+        castChanged();
+      },
+    });
+  }
   function drawBar(l: EntryLayout) {
-    if (l.shape === "tall") return;
+    if (l.shape !== "short") return;
     const c = ui.ctx;
     const g = c.createLinearGradient(0, l.bar.y, 0, ui.height);
     g.addColorStop(0, rgba(colors.panel, 0.9));
@@ -491,13 +513,24 @@ export function createCanvasEntryUI(
     c.fillStyle = g;
     c.fillRect(0, l.bar.y, ui.width, ui.height - l.bar.y);
     drawSeparator(ui, { x: 0, y: l.bar.y, w: ui.width, h: 1 });
-    if (l.footer.h)
-      drawSeparator(ui, { x: 0, y: l.footer.y, w: ui.width, h: 1 });
+  }
+  function drawProblem(
+    target: CanvasUI,
+    over: Rect,
+    text: string,
+    title: string,
+  ) {
+    if (!text) closedProblem = "";
+    else if (text !== closedProblem)
+      characterParts?.drawProblem(target, over, text, title, () => {
+        closedProblem = text;
+        ui.invalidate();
+      });
   }
   type BarButton = {
     id: string;
     label: string;
-    icon: KitIcon;
+    icon?: KitIcon;
     run: () => void;
     primary?: boolean;
     disabled?: boolean;
@@ -526,15 +559,13 @@ export function createCanvasEntryUI(
         { x: l.margin, y: bar.y + note, w: width, h: mainHeight },
         main.run,
         {
-          icon: main.icon,
           variant: "primary",
           disabled: main.disabled,
           pending: main.pending,
-          uppercase: true,
         },
       );
       const w = (width - gap * (rest.length - 1)) / rest.length;
-      rest.forEach((button, i) =>
+      rest.reverse().forEach((button, i) =>
         drawButton(
           ui,
           button.id,
@@ -547,8 +578,11 @@ export function createCanvasEntryUI(
           },
           button.run,
           {
-            fontSize: 14,
-            uppercase: true,
+            fontSize: 15,
+            ...(button.id === "entry-back" && {
+              ...{ bare: true, variant: "ghost" as const },
+              icon: button.icon,
+            }),
             disabled: button.disabled,
             pending: button.pending,
           },
@@ -556,78 +590,40 @@ export function createCanvasEntryUI(
       );
       return;
     }
-    const wide = l.shape === "wide";
-    const gap = wide ? Math.min(27, bar.w * 0.016) : 8;
-    const height = wide ? 54 : ui.phone ? 48 : 44;
-    // The buttons start where the stage does, as in the reference layout.
-    const start = wide
-      ? Math.max(l.left.x + l.left.w + 24, bar.w * 0.24)
-      : l.margin;
-    const end = bar.w - l.margin - (wide ? 8 : 0);
-    const limit = wide ? 290 : 400;
-    const w = Math.min(
-      limit,
-      (end - start - gap * (buttons.length - 1)) / buttons.length,
-    );
-    let x = wide
-      ? end - w * buttons.length - gap * (buttons.length - 1)
-      : start;
-    if (wide && (bar.w > 2000 || buttons.length < 4))
-      x = (bar.w - w * buttons.length - gap * (buttons.length - 1)) / 2;
-    const y = bar.y + (bar.h - height) / 2;
-    if (wide && message)
-      ui.wrap(message, start - l.margin - 40, 16)
-        .slice(0, 3)
-        .forEach((line, i, all) =>
-          ui.text(
-            line.trimEnd(),
-            l.margin + 8,
-            bar.y + (bar.h - all.length * 21) / 2 + i * 21,
-            16,
-            tone,
-            Math.max(start, x) - l.margin - 30,
-          ),
-        );
-    else if (message)
-      ui.text(message, l.free.x + 6, bar.y - 20, 14, tone, l.free.w - 12, true);
-    for (const button of buttons) {
-      drawButton(
-        ui,
-        button.id,
-        button.label,
-        { x, y, w, h: height },
-        button.run,
-        {
-          icon: button.icon,
-          variant: button.primary ? "primary" : "secondary",
-          disabled: button.disabled,
-          pending: button.pending,
-          uppercase: true,
-          align: wide ? "spread" : "center",
-        },
-      );
-      x += w + gap;
+    const [main, ...rest] = buttons,
+      wide = l.shape === "wide",
+      h = wide ? bar.h : ui.phone ? 48 : 44,
+      y = bar.y + (bar.h - h) / 2,
+      end = wide ? bar.x + bar.w : bar.w - l.margin,
+      put = (button: BarButton, x: number, w: number) =>
+        drawButton(ui, button.id, button.label, { x, y, w, h }, button.run, {
+          icon: button.primary ? undefined : button.icon,
+          variant: button.primary ? "primary" : "ghost",
+          bare: !button.primary,
+          align: button.primary ? undefined : "start",
+          ...{ disabled: button.disabled, pending: button.pending },
+          fontSize: 17,
+        });
+    let left = wide ? bar.x : l.margin + 14;
+    // Back stands at the edge on every page.
+    for (const button of rest.reverse()) {
+      const back = button.id === "entry-back";
+      put(button, back ? left - 14 : left, back ? 112 : 200);
+      left += back ? 124 : 212;
     }
-  }
-  function drawFooter(l: EntryLayout, hint: string, account?: string) {
-    if (!l.footer.h) return;
-    const y = l.footer.y + 11;
-    if (account)
-      drawText(ui, "Signed in as " + account, l.margin + 8, y, {
-        size: 14,
-        color: palette.muted,
-        tracking: 0.6,
-        width: l.footer.w * 0.35,
+    put(main, end - 260, 260);
+    if (tone === palette.red)
+      drawProblem(
+        ui,
+        { x: end - 440, y, w: 440, h },
+        message,
+        "That did not work",
+      );
+    else if (wide)
+      drawText(ui, message, l.free.x + l.free.w / 2, bar.y + 18, {
+        ...{ size: 15, color: tone, align: "center", width: l.free.w - 40 },
       });
-    drawText(ui, hint, l.footer.w - l.margin - 8, y, {
-      size: 14,
-      color: palette.muted,
-      tracking: 0.6,
-      align: "right",
-      width: l.footer.w * 0.55,
-    });
   }
-
   /** Name plates and actions follow the same projection as the crew. */
   function drawStage(
     l: EntryLayout,
@@ -698,7 +694,7 @@ export function createCanvasEntryUI(
           : Math.max(0, 1 - 4 * Math.min(spot.focus, 1 - spot.focus));
         const action = active ? "enter-world" : "stage-" + target;
         const hot = !busy && (ui.hover === action || ui.focus === action);
-        drawNamePlate(ui, plate, {
+        characterParts?.drawNamePlate(ui, plate, {
           name:
             person.name.toUpperCase() +
             (person.level === undefined ? "" : "  ·  LV " + person.level),
@@ -742,7 +738,6 @@ export function createCanvasEntryUI(
           emptyRoster ? startCreate : enter,
           {
             variant: "primary",
-            uppercase: true,
             align: "balanced",
             hint:
               width < 144
@@ -795,41 +790,7 @@ export function createCanvasEntryUI(
       spin(dx * 0.012),
     );
     if (choosing) return;
-    const size = ui.phone ? 48 : l.shape === "wide" ? 42 : 44;
-    const y = l.free.y + l.free.h - size - (l.shape === "wide" ? 16 : 6);
-    const controls: [string, string, KitIcon, () => void, boolean?][] = [
-      [
-        "preview-left",
-        "Rotate character left",
-        "chevron-left",
-        () => spin(-Math.PI / 4),
-      ],
-      [
-        "preview-right",
-        "Rotate character right",
-        "chevron-right",
-        () => spin(Math.PI / 4),
-      ],
-    ];
-    controls.splice(
-      1,
-      0,
-      ["preview-out", "Zoom out", "remove", () => zoomBy(-0.25), zoom <= 0],
-      ["preview-in", "Zoom in", "add", () => zoomBy(0.25), zoom >= 1],
-    );
-    controls.forEach(([key, label, icon, run, disabled], i) => {
-      const desiredX =
-        middle +
-        (i - (controls.length - 1) / 2) * (size + (ui.phone ? 8 : 10)) -
-        size / 2;
-      const x = ui.phone
-        ? Math.max(l.free.x, Math.min(l.free.x + l.free.w - size, desiredX))
-        : desiredX;
-      drawIconButton(ui, key, icon, label, { x, y, w: size, h: size }, run, {
-        variant: "secondary",
-        disabled,
-      });
-    });
+    characterParts?.drawCameraSigns(ui, l, middle, zoom, spin, zoomBy);
   }
 
   const portrait = (id: string): GlassMediaSource | undefined => {
@@ -867,9 +828,9 @@ export function createCanvasEntryUI(
     const label = compact ? 0 : 28;
     if (!compact) {
       drawText(ui, "CHARACTER NAME", r.x, r.y, {
-        size: 15,
+        size: 16,
         color: palette.blue,
-        tracking: 1.8,
+        tracking: 0.8,
         width: r.w - 70,
       });
       drawText(
@@ -915,7 +876,7 @@ export function createCanvasEntryUI(
     const wide = l.shape === "wide";
     const busy = !!state.busy;
     if (l.shape === "tall") {
-      ui.panel(l.left, true);
+      characterParts?.drawStageShade(ui, l.left, "foot");
       const pad = 11;
       const inner = {
         x: l.left.x + pad,
@@ -932,45 +893,27 @@ export function createCanvasEntryUI(
       );
       return;
     }
-    ui.panel(l.left, true);
-    const pad = wide ? 18 : 10;
-    const head = wide ? 44 : 0;
-    if (wide)
-      drawText(ui, "APPEARANCE", l.left.x + 21, l.left.y + 16, {
-        size: 22,
-        color: palette.blue,
-        tracking: 1.2,
-      });
+    const pad = wide ? 0 : 10;
     editor()?.draw(
       {
         x: l.left.x + pad,
-        y: l.left.y + (head || pad) + (wide ? 6 : 0),
+        y: l.left.y + pad,
         w: l.left.w - pad * 2,
-        h: l.left.h - (head || pad) - pad - (wide ? 6 : 0),
+        h: l.left.h - pad * 2,
       },
       look,
       edit,
       { disabled: busy, compact: !wide },
     );
-    const side = wide ? 23 : 12;
+    const side = wide ? 0 : 12;
     const x = l.right.x + side,
       w = l.right.w - side * 2;
-    const tools = wide ? 2 * 54 : 2 * 46;
-    const r = {
-      ...l.right,
-      h: Math.min(
-        l.right.h,
-        (wide ? 260 : l.right.h) + (wide ? tools - 52 : 0),
-      ),
-    };
-    ui.panel(r, true);
-    drawText(ui, "New character", x, r.y + (wide ? 17 : 10), {
-      name: true,
-      size: wide ? 28 : 19,
-      color: palette.text,
-      width: w,
-    });
-    let y = r.y + (wide ? 62 : 38);
+    const r = l.right;
+    if (!wide)
+      drawText(ui, "New character", x, r.y + 10, {
+        ...{ name: true, size: 19, width: w },
+      });
+    let y = r.y + (wide ? 12 : 38);
     y += drawName({ x, y, w, h: 100 }, state, !!ui.phone) + (ui.phone ? 10 : 0);
     const button = (
       id: string,
@@ -982,7 +925,6 @@ export function createCanvasEntryUI(
       if (y + (ui.phone ? 48 : 44) > r.y + r.h) return;
       drawButton(ui, id, label, { x, y, w, h: ui.phone ? 48 : 44 }, run, {
         icon,
-        uppercase: true,
         disabled: disabled || busy,
       });
       y += wide ? 54 : ui.phone ? 56 : 50;
@@ -1306,6 +1248,15 @@ export function createCanvasEntryUI(
       return;
     }
     const state = read();
+    // After sign-in these pages wear what the windows of the player wear in the game.
+    quiet ??= characterParts?.quietLook();
+    if (state.kind === "character" || (state.kind === "loading" && state.error))
+      withSkin(quiet, () => drawPage(state));
+    else drawPage(state);
+    // The settings look as they do in the game.
+    if (state.kind !== "world") actions.readService?.()?.draw(ui);
+  };
+  function drawPage(state: EntryState) {
     if (state.kind === "world") {
       grid?.hide();
       return;
@@ -1368,10 +1319,7 @@ export function createCanvasEntryUI(
         tracking: 1,
       });
 
-    if (service) {
-      service.draw(ui);
-      return;
-    }
+    if (service) return;
     if (
       ui.phone &&
       (state.kind !== "character" || mode === "select") &&
@@ -1426,6 +1374,8 @@ export function createCanvasEntryUI(
     }
     const character = roster.find((c) => c.id === id);
     if (mode === "create" && choosing && draft) {
+      draft.shade(l);
+      if (l.shape === "wide") drawSteps(l, !!state.busy);
       if (draft.showStage()) drawStage(l, state, id);
       draft.draw(
         l,
@@ -1435,6 +1385,7 @@ export function createCanvasEntryUI(
         state.error,
         back,
         submit,
+        drawProblem,
       );
       canvas.setAttribute(
         "aria-description",
@@ -1446,7 +1397,15 @@ export function createCanvasEntryUI(
     const error = state.error;
     // On short screens the heading would extend into the rising beam.
     if (mode === "select" && state.busy === "enter") return drawBrand(l, "");
-    drawBrand(l, mode === "select" ? "Character select" : "01   Name & look");
+    const sides = mode !== "select" && l.shape !== "tall";
+    if (sides) {
+      const right = { ...l.right, h: Math.min(230, l.right.h) };
+      for (const side of [l.left, right])
+        characterParts?.drawStageShade(ui, side, "patch");
+    }
+    if (sides && l.shape === "wide" && characterParts) {
+      drawSteps(l, !!state.busy);
+    } else drawBrand(l, mode === "select" ? "Character select" : "Name & look");
     drawStage(l, state, id);
     if (mode === "select") {
       drawSignOut(l);
@@ -1466,7 +1425,6 @@ export function createCanvasEntryUI(
         {
           id: "create-character",
           label: "Choose your story",
-          icon: "chevron-right",
           run: create,
           primary: true,
           pending,
@@ -1511,13 +1469,13 @@ export function createCanvasEntryUI(
       drawActions(
         l,
         list,
-        error || (l.shape === "wide" ? "" : problem),
-        palette.red,
-      );
-      drawFooter(
-        l,
-        "Drag to rotate   ·   Scroll to zoom   ·   Escape to go back",
-        state.accountName,
+        error ||
+          (l.shape === "wide" && ui.pointerType !== "touch"
+            ? "Drag to turn. Scroll to zoom."
+            : l.shape === "wide"
+              ? ""
+              : problem),
+        l.shape === "wide" && !error ? palette.muted : palette.red,
       );
     }
     canvas.setAttribute(
@@ -1528,7 +1486,7 @@ export function createCanvasEntryUI(
           ? `${character.name}. ${character.location ?? ""}. ${roster.length} of ${state.limit} crew slots in use.`
           : "Select a character.",
     );
-  };
+  }
   /** The signs at the top right, counted from the edge. */
   function corner(l: EntryLayout, place = 0) {
     const w = ui.phone ? 48 : 44;
@@ -1544,6 +1502,7 @@ export function createCanvasEntryUI(
     drawIconButton(
       ...([ui, "settings", "settings", "Settings"] as const),
       ...([corner(l, place), actions.settings] as const),
+      { bare: true },
     );
   }
   function drawSignOut(l: EntryLayout) {
@@ -1555,6 +1514,7 @@ export function createCanvasEntryUI(
       "Sign out",
       box,
       actions.signOut,
+      { bare: true },
     );
   }
   ui.paint();

@@ -46,6 +46,10 @@ export interface PowerDevice {
   recovery?: boolean;
   /** One shot on the installed, undamaged part. */
   pulseJ?: number;
+  /** On-demand hold-to-charge pulse (railguns and lasers): never passively pre-fills at rest. */
+  onDemandPulse?: boolean;
+  /** Peak draw comes strictly from connected reserve stores (capacitors); no reactor/battery fallback or brownout. */
+  bankOnly?: boolean;
 }
 export interface PowerDeviceState {
   id: string;
@@ -108,7 +112,10 @@ export function powerDevices(
         idleW = d.power.idleKw * 1000;
       // Station batteries budget continuous draw, independent of ship pulse stores.
       const peak = grid === "ship" && (d.shield || capacitorPulseJ(original)),
-        pulseJ = weaponPulseJ(original);
+        pulseJ = weaponPulseJ(original),
+        onDemandPulse =
+          (original.kind === "railgun" || original.kind === "laser-cannon") &&
+          pulseJ > 0;
       const mountW =
         p.mountDraw && demandW > idleW
           ? (p.mountDraw.activeKw - p.mountDraw.restKw) * 1000
@@ -121,6 +128,7 @@ export function powerDevices(
         idleW,
         ...(mountW && { mountW }),
         ...(pulseJ && { pulseJ }),
+        ...(onDemandPulse && { onDemandPulse }),
         ...(peak && d.shield && { recovery: true }),
         ...(peak &&
           demandW > idleW + mountW && { peakW: demandW - idleW - mountW }),
@@ -162,7 +170,7 @@ export function restingDevices(
     const { mountW = 0, ...rest } = d;
     return {
       ...rest,
-      demandW: d.pulseJ ? d.demandW - mountW : d.idleW,
+      demandW: d.pulseJ && !d.onDemandPulse ? d.demandW - mountW : d.idleW,
     };
   });
 }
@@ -393,6 +401,11 @@ export function stepPower(
       if (banked)
         for (const j of stores)
           if (devices[j]!.reserve && peak > bank) bank += draw(j, peak - bank);
+      if (d.bankOnly) {
+        row.loadJ += bank;
+        if (bank < peak) (limitedW ??= {})[d.id] = held + bank / seconds;
+        return;
+      }
       const rate = banked ? fallback : unbanked;
       const goal = Math.min(peak, Math.max(bank, d.peakW! * seconds * rate));
       // Ordinary generation, then batteries, carry the shortfall. If even that
@@ -410,11 +423,16 @@ export function stepPower(
       }
     };
     let recovery: number[] | undefined;
+    let softPeaks: number[] | undefined;
     for (const i of group.byNeed) {
       const d = devices[i]!;
       if (recovery && d.priority > 4) {
         for (const j of recovery) payPeak(j);
         recovery = undefined;
+      }
+      if (softPeaks && d.priority > 5) {
+        for (const j of softPeaks) payPeak(j);
+        softPeaks = undefined;
       }
       if (!d.alive || d.generationW !== 0) continue;
       const held = d.idleW + (d.mountW ?? 0);
@@ -438,10 +456,12 @@ export function stepPower(
         if (peak) (limitedW ??= {})[d.id] = held;
       } else if (peak) {
         if (d.recovery) (recovery ??= []).push(i);
+        else if (!d.bankOnly && d.priority === 5) (softPeaks ??= []).push(i);
         else payPeak(i);
       }
     }
     if (recovery) for (const i of recovery) payPeak(i);
+    if (softPeaks) for (const i of softPeaks) payPeak(i);
     for (const i of members)
       if (
         devices[i]!.alive &&

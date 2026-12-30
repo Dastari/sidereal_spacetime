@@ -43,6 +43,8 @@ export const lockRules = tunedRow(
     mistakeNoise: 18,
     windowMs: 900,
     xp: 6,
+    // A terminal consumes the entire tool. Forty fully rewarded uses train rank 4.
+    terminalXp: 250,
     copySeconds: 600,
     controlSeconds: 60,
     release: 30,
@@ -78,6 +80,7 @@ export const lockRules = tunedRow(
     mistakeNoise: ["Mistake range", "m", 1, 50],
     windowMs: ["Pulse tolerance", "ms", 500, 3000],
     xp: ["Bypass experience", "XP", 1, 50],
+    terminalXp: ["Terminal experience", "XP", 1, 1000],
     copySeconds: ["Copied card life", "s", 30, 3600],
     controlSeconds: ["Computer controls", "s", 10, 300],
     release: ["Release time", "s", 5, 300],

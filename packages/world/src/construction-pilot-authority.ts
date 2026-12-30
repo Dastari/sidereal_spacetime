@@ -7,7 +7,7 @@ import {
 } from "./ship-parts-kept";
 import { saveCharacter } from "./character-place";
 import { activeCharacterFor } from "./active-character";
-import { fleetSolve, prefabPowerReady, prefabPowerStatus } from "./ship-power";
+import { prefabPowerReady, prefabPowerStatus } from "./ship-power";
 import { compileShipFlight } from "./construction-flight-compilation";
 import { readConstructionFlightInput } from "./construction-flight-input";
 import { commitFlightCharacter } from "./construction-flight-dirty";
@@ -27,6 +27,7 @@ import type { constructionFlightBinding } from "./construction-flight-tables";
 import type { ConstructionFlightContext } from "./construction-flight-authority";
 import { requireGame } from "./auth";
 import { consumeInputControl } from "./input-control";
+import { releaseAllControls } from "./input-release";
 import { clearAim } from "./combat";
 import { isHelmBroken } from "./helm-damage";
 import { makeRoomForReceipt } from "./receipt-limits";
@@ -495,19 +496,7 @@ export function constructionPilotRepository(
         );
     },
     clearInputAndAim: (id) => {
-      const input = ctx.db.input.characterId.find(id);
-      if (
-        input &&
-        (input.throttle || input.turn || input.dx || input.dy || input.sprint)
-      )
-        ctx.db.input.characterId.update({
-          ...input,
-          throttle: 0,
-          turn: 0,
-          dx: 0,
-          dy: 0,
-          sprint: false,
-        });
+      releaseAllControls(ctx.db, id);
       clearAim(ctx, id);
     },
   };
@@ -543,40 +532,6 @@ export function canRecordConstructionPilot(
   return constructionPilotCanControl(
     constructionPilotRepository(ctx, characterId, true),
     characterId,
-  );
-}
-/** A heartbeat can renew an unchanged, unexpired manual command for the same
- * occupied seat. The entire admitted fleet gets a power solve, but only a
- * subset gets a physics turn (#2075). Use the fleet stamp for the existing
- * 200 ms repeat window. A heartbeat must never start a manoeuvre, displace
- * an autopilot or grant control. Consumption still checks the full authority
- * and the 100 ms power window before moving the ship. */
-export function canRepeatSteering(
-  ctx: ConstructionPilotContext,
-  characterId: string,
-  shipId: string,
-  updatedMicros: bigint,
-) {
-  const { db } = ctx,
-    now = ctx.timestamp.microsSinceUnixEpoch,
-    age = now - updatedMicros;
-  if (age < 0n || age >= 300_000n) return false;
-  const solved = fleetSolve(db);
-  if (!solved || now < solved.micros || now - solved.micros > 200_000n)
-    return false;
-  const seat = db.constructionPilotSeat.characterId.find(characterId),
-    power = db.shipPowerState.shipId.find(shipId);
-  return !!(
-    seat?.shipId === shipId &&
-    !seat.recoveryRequested &&
-    seat.owner.isEqual(ctx.sender) &&
-    power?.corePowered &&
-    power.instanceRevision === seat.instanceRevision &&
-    power.tick <= solved.tick &&
-    db.shipPowerClock.id.find(0)?.admissionValid &&
-    !db.shipSystemsDirty.shipId.find(shipId) &&
-    !db.constructionFlightDirty.shipId.find(shipId) &&
-    !db.shipAutopilot.shipId.find(shipId)?.active
   );
 }
 export function canConsumeConstructionPilot(

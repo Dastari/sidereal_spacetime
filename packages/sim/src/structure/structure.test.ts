@@ -101,6 +101,25 @@ describe("ship structure layers", () => {
       for (const cut of [CUT, undefined])
         expect(layerErrors(ship(id, cut).built.layers), id).toEqual([]);
   });
+  it("keeps the scenery behind sloping glass clear of the side airlock", () => {
+    for (const id of [
+      "fed.s.wren-plan",
+      "fed.m.crest-plan",
+      "cry.m.shard-plan",
+      "cw.s.patrol-plan",
+      "cw.m.cutter-plan",
+    ]) {
+      const { input, built } = ship(id);
+      const hatch = input.mounts.find((m) => m.door)!;
+      const jamb = (hatch.at[0] + hatch.cells[0] / 2) * 16;
+      const cabin = built.layers.filter((l) =>
+        ["nose.back", "nose.deck", "nose.line"].includes(l.part),
+      );
+      expect(cabin.length, id).toBeGreaterThan(2);
+      for (const layer of cabin)
+        expect(layerBounds(layer).low[0], id).toBeGreaterThanOrEqual(jamb);
+    }
+  });
   it("stands every tool locker of a roof on its plate", () => {
     let stand = 0;
     for (const id of new Set([...ALL, ...SHIP_PLANS.map((plan) => plan.id)])) {
@@ -842,10 +861,11 @@ it("puts a single small engine between blocks of armour, and leaves its way out 
 // Every plan: frames of the front lights and the spot light (#1717).
 // Crest, Bastion and Cutter: glass and a lit room in its skylight (#2528).
 // The plates under the large number on the left fin of the Watch ships lie flat (#1652).
+// Cockpit scenery stops short of the side hatch on Wren, Crest, Shard, Patrol and Cutter (#3196).
 // Shield emitters on the roofs of Crest, Long Watch, Mule, Marauder and Albatross (#1881).
 it("keeps the layers of the approved ship plans as they are", () => {
   const expected: Record<string, string> = {
-    "fed.s.wren-plan": "0d792a2dc9765f01",
+    "fed.s.wren-plan": "4b2f7dca45c04ecd",
     "fed.m.crest": "0e533b8c5cd73234",
     "fed.l.bastion": "9bb4d1c9f4f90614",
     "rj.s.jackal": "3c3b943148c0aff5",
@@ -863,21 +883,21 @@ it("keeps the layers of the approved ship plans as they are", () => {
     "fed.l.albatross-fleet": "26b9a02ae5de9148",
     "fed.m.wayfarer-plan": "f1cbd5a16c291448",
     "fed.s.petrel-plan": "7f64c2ac3a10a17c",
-    "fed.m.crest-plan": "e41a5613ae00dc54",
+    "fed.m.crest-plan": "9c4e1ab670929047",
     "fed.l.kestrel-plan": "6a3508c068d51a2f",
     "fed.l.bastion-plan": "89809b52cc5947f5",
     "au.s.lumen-plan": "74b766edef289283",
     "au.m.crescent-plan": "6cdd73f128f50016",
     "au.l.cathedral-plan": "f028628eb6ef1e71",
     "ind.m.mule-plan": "bb5383d441efa5f1",
-    "cry.m.shard-plan": "514df4c195227fbc",
+    "cry.m.shard-plan": "b5bffe120c9b4502",
     "rj.m.marauder-plan": "622bf14654b6b122",
     "fed.m.heron-plan": "555d0d0a5892b06b",
     "fed.l.albatross-plan": "7542b76b0f28d889",
     "rj.l.maw-plan": "fe47d3f5d555217f",
     "rj.s.jackal-plan": "dc3ed3eb106bc60b",
-    "cw.s.patrol-plan": "2cfcd1d47ba4140c",
-    "cw.m.cutter-plan": "e3f45105a6f16da8",
+    "cw.s.patrol-plan": "192ca00d580cc394",
+    "cw.m.cutter-plan": "97cb7d9735033586",
     "fed.s.shuttle-plan": "e7f6983d1ead569b",
     "au.s.shuttle-plan": "d5f9a6030ab15998",
     "rj.s.shuttle-plan": "10a3c55f50aa2f7b",

@@ -401,6 +401,14 @@ export function keepForScene(
   return end;
 }
 
+let studioHdrUrlCache: string | undefined;
+
+/** Cached data URL for the constant studio reflection HDR so repeated world
+ * starts never regenerate or re-encode the 128x64 RGBE buffer on the main thread. */
+export function studioEnvironmentHdrUrl() {
+  return (studioHdrUrlCache ??= `data:application/octet-stream;base64,${base64(studioEnvironmentHdr())}`);
+}
+
 /** The scene's shared studio reflection texture (created once, prefiltered on load); undefined
  * where the engine cannot create cube textures (headless NullEngine tests). */
 export function moldedStudioEnvironment(scene: Scene) {
@@ -409,7 +417,7 @@ export function moldedStudioEnvironment(scene: Scene) {
     const settled = startStudioPrefilter(scene);
     try {
       r.studio = new HDRCubeTexture(
-        `data:application/octet-stream;base64,${base64(studioEnvironmentHdr())}`,
+        studioEnvironmentHdrUrl(),
         scene,
         64,
         false,

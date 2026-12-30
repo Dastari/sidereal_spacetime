@@ -9,6 +9,10 @@ import {
   type AlgebraicTypeType as __AlgebraicTypeType,
   type Infer as __Infer,
 } from "spacetimedb";
+import {
+  LockAdvice,
+} from "./types";
+
 
 export default __t.row({
   target: __t.string().primaryKey(),
@@ -16,4 +20,7 @@ export default __t.row({
   grade: __t.u8(),
   status: __t.string(),
   actions: __t.array(__t.string()),
+  get advice() {
+    return __t.array(LockAdvice);
+  },
 });

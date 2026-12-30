@@ -20,6 +20,7 @@ import {
   studyMaterials,
   STUDY_EMISSIVE_SCALE,
 } from "./crew-study-materials";
+import { setupCrewMaterials } from "./crew-material-setup";
 import { toneCrewEmissive } from "./voxel-crew-outfit";
 import "@babylonjs/loaders/glTF";
 
@@ -33,6 +34,29 @@ const bytes = (file: string) =>
     ),
   );
 describe("crew recolour", () => {
+  it("blocks only unprepared materials and restores dirty flags even if fitting fails", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    try {
+      const fresh = new PBRMaterial("crew.skin", scene);
+      const prepared = new PBRMaterial("crew.dark", scene);
+      const blocked = new PBRMaterial("crew.face", scene);
+      blocked.blockDirtyMechanism = true;
+      prepared.buildUniformLayout();
+      expect(() =>
+        setupCrewMaterials([fresh, prepared, blocked], () => {
+          expect(fresh.blockDirtyMechanism).toBe(true);
+          expect(prepared.blockDirtyMechanism).toBe(false);
+          expect(scene.blockMaterialDirtyMechanism).toBe(false);
+          throw Error("fit failed");
+        }),
+      ).toThrow("fit failed");
+      expect(fresh.blockDirtyMechanism).toBe(false);
+      expect(blocked.blockDirtyMechanism).toBe(true);
+    } finally {
+      engine.dispose();
+    }
+  });
   it("parses slot names", () => {
     expect(crewMaterialSlot("crew.suit_primary")).toBe("suit_primary");
     expect(crewMaterialSlot("crew.skin.001")).toBe("skin");

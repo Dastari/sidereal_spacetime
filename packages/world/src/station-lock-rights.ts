@@ -53,6 +53,56 @@ export function areaRight(
     !!ctx.db.characterQuest.id.find(room.questId + "|" + who)?.open
   );
 }
+type CodeDevice = {
+  target: string;
+  kind: string;
+  room: string;
+  codeGroup?: string;
+};
+const terminalKey = (station: string, lock: CodeDevice) =>
+  lockKey(
+    station,
+    "terminal-code",
+    JSON.stringify(
+      lock.codeGroup ? ["group", lock.codeGroup] : ["room", lock.room],
+    ),
+  );
+/** A learned terminal code is knowledge, never a standing access pass.
+ * Only the character who earned it can see the hint. */
+export function savedCode(
+  ctx: Context,
+  who: string,
+  station: string,
+  lock: CodeDevice,
+) {
+  const learned =
+    lock.kind === "computer" && validPass(ctx, who, terminalKey(station, lock));
+  return (
+    learned ||
+    (!lock.codeGroup
+      ? validPass(ctx, who, lockKey(station, "code", lock.room))
+      : undefined)
+  );
+}
+export function rememberTerminal(
+  ctx: Context,
+  who: string,
+  station: string,
+  lock: CodeDevice,
+) {
+  const key = terminalKey(station, lock);
+  if (validPass(ctx, who, key)) return false;
+  const bytes = lastingSecret(ctx.db, "terminal-code", key);
+  if (!bytes) return false;
+  issuePass(
+    ctx,
+    who,
+    key,
+    Array.from(bytes.slice(0, 6), (b) => String(b % 10)).join(""),
+    (1n << 64n) - 1n,
+  );
+  return true;
+}
 export function learnCode(
   ctx: Context,
   who: string,

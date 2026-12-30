@@ -2,6 +2,7 @@
  * Stations and jump gates of this star system for the map and the list of destinations. The server
  * names them at any distance; here they only get their place and the way there.
  */
+import type { DbConnection } from "@sidereal/net";
 import { planOf } from "./station-plan";
 import type { ChartStation } from "@sidereal/canvas-ui";
 import { gateLook, gateLookOfPlan } from "@sidereal/content/jump-gates";
@@ -45,6 +46,18 @@ export interface PlaceRows {
     Point & { shipId: string; systemId: string; name: string; mine: boolean }
   >;
 }
+
+/** All that this player knows of. A table can be read only once, a list again and again. */
+export const placeRows = (
+  db: Pick<
+    DbConnection["db"],
+    "visibleStations" | "visibleTransitGates" | "visibleOwnStations"
+  >,
+) => ({
+  stations: [...db.visibleStations.iter()],
+  gates: [...db.visibleTransitGates.iter()],
+  owned: [...db.visibleOwnStations.iter()],
+});
 
 /** Outside the lanes, and near enough to ask for a berth. */
 const STOP_M = (STATION_DOCKING.requestRangeM * 2) / 3;

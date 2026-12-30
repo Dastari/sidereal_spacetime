@@ -28,12 +28,7 @@ import {
   type PanelFinish,
 } from "./atlas-paint";
 export * from "./atlas-paint";
-import {
-  finishFreight,
-  freightMaterial,
-  freightFinishKey,
-} from "./freight-paint";
-export { materialAssignments } from "./freight-paint";
+import { finishFreight, freightMaterial } from "./freight-paint";
 
 export type AtlasView = "quarter" | "side" | "aft" | "top";
 export type AtlasMeasure = {
@@ -304,7 +299,7 @@ export function createAtlasStage(
             m.name = slot;
           }
           if (m.name === freightMaterial) {
-            finishFreight(mesh, freightFinishKey(finish));
+            finishFreight(mesh);
           } else {
             surface?.(mesh, m);
             if (interactive && kitId && panelRole(kitId, m.name)) {

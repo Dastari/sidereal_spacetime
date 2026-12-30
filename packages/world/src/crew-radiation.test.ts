@@ -97,9 +97,14 @@ test("EVA uses the person's position and only a worn pressure suit reduces the d
   };
   step(7000, false);
   expect(dose()).toBe(0);
-  step(0, false);
+  step(3000, false);
   const first = dose();
   expect(first).toBeGreaterThan(0);
-  step(0, true);
+  expect(first).toBeLessThan(50);
+  step(3000, true);
   expect(dose() - first).toBeCloseTo(first * 0.2);
+  // Closer to the star follows the same steep curve: suited EVA right over the star takes far more than at half reach.
+  const beforeNear = dose();
+  step(0, true);
+  expect(dose() - beforeNear).toBeGreaterThan(first * 5);
 }, 60000);
