@@ -432,6 +432,12 @@ export function startMiningRock(
     const mountKey = mountKeyOf(shipId, laser.mountId),
       existing = beams.mountKey.find(mountKey);
     if (existing) {
+      const no = idleLaser(ctx, shipId, laser.mountId);
+      if (no) {
+        why = no;
+        endBeam(ctx, existing);
+        continue;
+      }
       why = "The mining laser is busy";
       if (existing.rockId !== rock.id) continue;
       if (!carved) {
@@ -601,6 +607,10 @@ export function goOnWith(
   pieces: readonly string[],
   now: bigint,
 ) {
+  if (idleLaser(ctx, beam.shipId, beam.mountId)) {
+    endBeam(ctx, beam);
+    return;
+  }
   const pose = shipMotionOf(ctx.db, beam.shipId),
     binding = shipPrefabBinding(ctx.db, beam.shipId),
     laser =

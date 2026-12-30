@@ -31,6 +31,7 @@ import {
   settledVitals,
   shieldSectorOf,
 } from "@sidereal/sim/combat-damage";
+import { POWER_HELP, SHIP_WITHOUT_POWER } from "@sidereal/sim/power-help";
 import { shipToWorld, worldToShip } from "@sidereal/sim/eva";
 import type { FlightEnvelope } from "@sidereal/sim/ifcs";
 import { waitSeconds } from "@sidereal/sim/medkit-use";
@@ -96,7 +97,8 @@ import { openExteriorDoors, shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { linePile } from "./ship-salvage-beam";
 import { stepWakes } from "./ship-wake";
-import { endEmergencyPower, shipPowerIsDead } from "./ship-power";
+import { pilotHoldsHelm, pilotRefusal } from "./pilot-intent-guard";
+import { endEmergencyPower, prefabPowerReady, shipPowerIsDead } from "./ship-power";
 import { recordLifecycleEvent } from "./lifecycle";
 import { saveShipMotion } from "./ship-place";
 import { shipPart } from "./ship-parts-kept";
@@ -186,7 +188,13 @@ export function useAbility(
   if (wait) fail(`${definition.name} again in ${wait} s`);
   const helm =
     ctx.db.station.shipId.find(actor.shipId)?.occupantId === actor.id;
-  if (definition.seat === "helm" && !helm) fail("Occupy the helm first");
+  if (definition.seat === "helm") {
+    if (!helm) fail("Occupy the helm first");
+    if (!pilotHoldsHelm(ctx, actor.id, actor.shipId))
+      fail(
+        pilotRefusal(ctx, actor.id, `${SHIP_WITHOUT_POWER}. ${POWER_HELP}`),
+      );
+  }
   if (definition.seat === "foot" && helm) fail("Not at the helm");
   USE[definition.id]!(ctx, actor, definition, owned, args.aim);
 }
@@ -535,6 +543,7 @@ const USE: Readonly<
       pose = shipMotionOf<ShipMotionRow>(ctx.db, shipId);
     if (!pose || isShipLockedInTransit(ctx.db, shipId))
       fail("Not while you jump");
+    if (!prefabPowerReady(ctx, shipId)) fail(pilotRefusal(ctx, actor.id, "Break Lock requires a powered helm"));
     if (burner && burner.heat >= breakHeat)
       fail("The engines are too hot. Let them cool below half");
     // To the side you look at, with what the side jets of this ship can do.
@@ -981,12 +990,27 @@ export function stepAbilities(ctx: Context) {
         waited: true,
       }),
   );
+  const shipComputerOffline = (shipId: string) =>
+    !prefabPowerReady({ db }, shipId) &&
+    (!db.shipSystemsDirty?.shipId.find(shipId) ||
+      !db.shipPowerState?.shipId.find(shipId)?.corePowered);
   if (db.abilityCue.count())
     for (const cue of [...db.abilityCue.iter()])
       if (cue.untilMicros <= now) db.abilityCue.key.delete(cue.key);
+      else if (
+        cue.ability === "called-shot" ||
+        cue.ability === BREAK_LOCK ||
+        cue.ability === CONVOY ||
+        cue.ability === UMBRELLA
+      ) {
+        const shipId = flownShip(db, cue.characterId);
+        if (!shipId || shipComputerOffline(shipId))
+          db.abilityCue.key.delete(cue.key);
+      }
   if (db.shieldFocus.count())
     for (const row of [...db.shieldFocus.iter()])
-      if (row.untilMicros <= now) db.shieldFocus.shipId.delete(row.shipId);
+      if (row.untilMicros <= now || shipComputerOffline(row.shipId))
+        db.shieldFocus.shipId.delete(row.shipId);
   if (db.emergencyPower.count())
     for (const row of [...db.emergencyPower.iter()])
       if (row.untilMicros <= now) endEmergencyPower(ctx, row.shipId);

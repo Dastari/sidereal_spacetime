@@ -30,6 +30,7 @@ import { tryRequestTrade } from "./player-trade";
 import { visibleInteriorBodies } from "./construction-passenger-views";
 import { clearThrow, peopleNear } from "./people-near";
 import { shipMotionOf, shipMotionsIn, shipsBelow } from "./ship-motion";
+import { prefabPowerReady } from "./ship-power";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Actor = NonNullable<ReturnType<Context["db"]["character"]["id"]["find"]>>;
@@ -336,9 +337,15 @@ export function sendChat(
   if (channel === "radio") {
     if (shipsBelow(db).has(actor.shipId))
       return note("Leave the hangar to use the radio.");
+    if (!prefabPowerReady(ctx, actor.shipId))
+      return note("Ship radio offline without a powered computer.");
     const range = radioRange.read(economyFactors());
     for (const s of shipMotionsIn(db, origin.systemId)) {
-      if (Math.hypot(s.x - origin.x, s.y - origin.y) <= range)
+      if (
+        s.shipId !== actor.shipId &&
+        Math.hypot(s.x - origin.x, s.y - origin.y) <= range &&
+        prefabPowerReady(ctx, s.shipId)
+      )
         ships.add(s.shipId);
     }
   }

@@ -27,7 +27,7 @@ import { signalsChanged } from "./scanner-signals";
 import { pilot, workingScannerReach } from "./ship-mount-activation";
 import { leaveDark, isRunningDark } from "./ship-running-dark";
 import { shownLowPingCharge } from "./shown-figures";
-import { spendSensorCharge } from "./ship-power";
+import { prefabPowerReady, spendSensorCharge } from "./ship-power";
 import { holdsLoot } from "./salvage";
 import { sensorShareAt } from "./zones";
 import { rockInStation } from "./station-rocks";
@@ -243,10 +243,25 @@ export function stepSensorPings(ctx: Context) {
       signalsChanged(db, p.systemId);
     }
   }
+  for (const w of [...db.shipSensorWindow.iter()]) {
+    if (
+      !prefabPowerReady({ db }, w.shipId) &&
+      (!db.shipSystemsDirty?.shipId.find(w.shipId) ||
+        !db.shipPowerState?.shipId.find(w.shipId)?.corePowered)
+    ) {
+      db.shipSensorWindow.shipId.delete(w.shipId);
+      db.shipSensorReturns.shipId.delete(w.shipId);
+    }
+  }
   for (const w of [...db.shipSensorWindow.by_due.filter(due)]) {
     const { shipId } = w,
-      p = db.shipSensorPing.shipId.find(shipId)!,
-      hits = db.shipSensorReturns.shipId.find(shipId)!.hits;
+      p = db.shipSensorPing.shipId.find(shipId),
+      hits = db.shipSensorReturns.shipId.find(shipId)?.hits;
+    if (!p || !hits) {
+      db.shipSensorWindow.shipId.delete(shipId);
+      db.shipSensorReturns.shipId.delete(shipId);
+      continue;
+    }
     let { first, end } = w;
     const held = micros(p.holdSeconds);
     while (end < hits.length && arrival(p, hits[end]!) <= now) end++;

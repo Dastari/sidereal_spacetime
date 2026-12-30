@@ -29,6 +29,7 @@ import { takeAboard } from "./eva-tether";
 import { clearThrow, peopleNear } from "./people-near";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
+import { prefabPowerReady } from "./ship-power";
 import { wakeShipPower } from "./ship-rest";
 import { flashShields, shieldSectorsOf } from "./ship-shields";
 import { flownShip } from "./skill-pacts";
@@ -194,9 +195,19 @@ export function offerScoop(
   showCue(ctx, actor.id, id, lastsMs, near.person.id);
   setWait(ctx, actor.id, id, waitMs);
 }
+function shipComputerOffline(ctx: Context, shipId: string) {
+  return (
+    !prefabPowerReady({ db: ctx.db }, shipId) &&
+    (!ctx.db.shipSystemsDirty?.shipId.find(shipId) ||
+      !ctx.db.shipPowerState?.shipId.find(shipId)?.corePowered)
+  );
+}
+
 /** They said yes: the cable waits for the ship to come near. */
 export function takeScoop(ctx: Context, giver: Actor, taker: Actor) {
-  if (!flownShip(ctx.db, giver.id)) fail("Nobody flies that ship now");
+  const shipId = flownShip(ctx.db, giver.id);
+  if (!shipId || shipComputerOffline(ctx, shipId))
+    fail("Nobody flies that ship now");
   if (!ctx.db.evaBody.characterId.find(taker.id)) fail("You are not in space");
   showCue(ctx, giver.id, SCOOP_READY, ABILITY_RULES.scoopHoldsMs, taker.id);
 }
@@ -209,6 +220,7 @@ function stepScoop(ctx: Context, cue: Cue) {
     body = ctx.db.evaBody.characterId.find(cue.target);
   if (
     !shipId ||
+    shipComputerOffline(ctx, shipId) ||
     !person?.connected ||
     !body ||
     isDead(ctx, person.id) ||

@@ -85,6 +85,7 @@ import {
 } from "./ship-operator";
 
 import { saveShipMotion } from "./ship-place";
+import { prefabPowerReady } from "./ship-power";
 import { isShipLockedInTransit } from "./transit-gate";
 import { periodStarts } from "./world-clock";
 
@@ -442,7 +443,8 @@ export function flownEnvelope(
   shipId: string,
   definition: Definition,
 ) {
-  if (definition.status !== "ready") return;
+  if (definition.status !== "ready" || !prefabPowerReady({ db }, shipId))
+    return;
   const { computer, envelope, actuators } = definition,
     able = { ...envelope, cruiseSpeed: compiledCruiseSpeed(actuators) };
   return computer.installed &&
@@ -514,6 +516,7 @@ export function stepPirates(ctx: Context, previous: bigint | undefined) {
     if (
       target &&
       ship &&
+      prefabPowerReady(ctx, ship.shipId) &&
       apart(ship, target) <= CAPTAIN.seesM &&
       shipIdentifies(ctx, ship.shipId, target.shipId) &&
       !isShipDestroyed(ctx, target.shipId) &&
@@ -560,11 +563,13 @@ function think(
     const other = shipMotionOf<ShipMotionRow>(db, id);
     return other && onPirateApproach(db, other);
   });
+  const computerOnline = prefabPowerReady(ctx, shipId);
   const hits = db.shipDefense.shipId.find(shipId),
     shooter = hits && hits.untilMicros > now ? hits.attacker : "",
     fights = row.stage === "attack" || row.stage === "warning";
   const parts = new Map<string, ReturnType<typeof fightingParts>>();
-  const candidates = ships.flatMap((other) => {
+  const candidates = computerOnline
+    ? ships.flatMap((other) => {
     const id = other.shipId,
       far = apart(ship, other),
       current = fights && id === row.targetShipId,
@@ -605,7 +610,8 @@ function think(
     if (spared && !inSight) return [];
     const rank = (shotFirst ? 0 : spared ? 4 : 2) + (current ? 0 : 1);
     return [{ id, far, cargo, shotFirst, inSight, spared, rank }];
-  });
+  })
+    : [];
   candidates.sort((a, b) => a.rank - b.rank || a.far - b.far);
   const target = candidates[0],
     own = fightingParts(ctx, ship);
@@ -622,7 +628,7 @@ function think(
           stuckS: row.stuckMicros ? seconds(row.stuckMicros) : 0,
           guns: shareLeft(own, "gun"),
           mains: shareLeft(own, "main"),
-          loaded: gunsLoaded(ctx, shipId),
+          loaded: computerOnline && gunsLoaded(ctx, shipId),
           recalled:
             !db.pirateBase.id.find(row.baseId)?.on ||
             isDrivenOff(db, shipId) ||
@@ -639,7 +645,7 @@ function think(
           (row.stage !== "patrol" && row.targetShipId) || shooter
         : (target?.id ?? ""),
     aimAt =
-      stage === "attack"
+      computerOnline && stage === "attack"
         ? (partToAimAt(
             parts.get(targetShipId)!,
             ship,
@@ -856,19 +862,28 @@ export function ownPirateNotices(ctx: ReadContext) {
     ctx.db.stationVisit.characterId.find(actor.id)
   )
     return [];
+  const receiverOnline = prefabPowerReady({ db: ctx.db }, actor.shipId);
   const here = new Set(visibleShipIds(ctx));
   // A freighter can identify the robber to a nearby witness. A distant
   // scanner gets only the caller's anonymous echo in ownFlightCalls.
-  const calls = [...ctx.db.freighter.iter()].flatMap((row) =>
-    row.stage !== "beaten" && here.has(row.shipId)
-      ? [...ctx.db.pirateShip.by_target.filter(row.shipId)]
-          .filter((p) => p.stage === "attack" && here.has(p.shipId))
-          .map((p) => ({ ...p, stage: "hunting" }))
-      : [],
-  );
+  const calls = receiverOnline
+    ? [...ctx.db.freighter.iter()].flatMap((row) =>
+        row.stage !== "beaten" &&
+        here.has(row.shipId) &&
+        prefabPowerReady({ db: ctx.db }, row.shipId)
+          ? [...ctx.db.pirateShip.by_target.filter(row.shipId)]
+              .filter((p) => p.stage === "attack" && here.has(p.shipId))
+              .map((p) => ({ ...p, stage: "hunting" }))
+          : [],
+      )
+    : [];
   // One that only comes nearer has not said a word yet.
   const own = [...ctx.db.pirateShip.by_target.filter(actor.shipId)].filter(
-    ({ stage, shipId }) => stage !== "patrol" && here.has(shipId),
+    ({ stage, shipId }) =>
+      stage !== "patrol" &&
+      here.has(shipId) &&
+      (stage === "beaten" ||
+        (receiverOnline && prefabPowerReady({ db: ctx.db }, shipId))),
   );
   return [...own, ...calls].map(
     ({ shipId, baseId, stage, stageMicros, warningS }) => {
