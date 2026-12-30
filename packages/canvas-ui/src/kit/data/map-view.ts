@@ -179,7 +179,8 @@ export interface MapViewProps {
   /** An arrow to the north, in the corner at the top left. */
   readonly north?: boolean;
   /** The caller's tools and labels cover these places. */
-  readonly tools?: false | { readonly bottom?: number };
+  readonly tools?:
+    false | { readonly bottom?: number; readonly bare?: boolean };
 }
 
 type XY = { x: number; y: number };
@@ -895,6 +896,11 @@ export function createMapView(
     },
     zoom,
     fit,
+    /** Fit a new layer before its first paint, when the previous bounds are still installed. */
+    fitBounds(next: MapScene["bounds"]) {
+      bounds = next;
+      fit();
+    },
     /** Move to a place. Without a scale the zoom stays. */
     focus(at: MapPoint, scale = camera.scale, ms = 340) {
       fitted = tracking = false;
@@ -1049,7 +1055,11 @@ export function createMapView(
           label,
           { x, y: y - (tools.length - i) * (s + gap) + gap, w: s, h: s },
           run,
-          { variant: "secondary", disabled: off },
+          {
+            variant: p.tools && p.tools.bare ? "ghost" : "secondary",
+            bare: p.tools && p.tools.bare,
+            disabled: off,
+          },
         ),
       );
     }

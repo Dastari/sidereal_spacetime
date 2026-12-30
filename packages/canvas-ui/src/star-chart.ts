@@ -7,7 +7,7 @@ import {
 } from "@sidereal/content/celestial-assets";
 import { starRoute, type StarRoute } from "@sidereal/sim/star-route";
 import { buttonWidth, drawButton, drawIconButton } from "./kit/display/button";
-import { drawShade } from "./kit/display/hud";
+import { drawStageShade } from "./kit/display/stage-shade";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { alpha, drawText, nameText, textWidth } from "./kit/display/text";
 import { MAP_PAPER } from "./kit/data/map-view";
@@ -52,7 +52,7 @@ export interface StarChart {
   /** The system the player set a course to. */
   readonly goal?: string;
 }
-/** Three proposals for the owner. One stays. */
+/** The live map uses transit. Review fixtures can compare the earlier designs. */
 export type StarLook = "lanes" | "transit" | "realms";
 
 const law = {
@@ -221,7 +221,7 @@ const price = (fare: number | undefined) =>
 export const laneFacts = ({ seconds, fare, shut }: ChartedLane) =>
   shut ?? [minutes(seconds), price(fare)].filter(Boolean).join("  ·  ");
 export const lawWords = (kind: StarLaw) =>
-  kind === "watch" ? "Common Watch" : "Wild, no police";
+  kind === "watch" ? "Watch Space" : "Lawless Space";
 
 export interface StarChartView {
   readonly look: StarLook;
@@ -254,7 +254,7 @@ export function drawStarChart(
     { share = 1 } = view,
     // The star stays all the way; lanes and names come when the planets have gone.
     late = clamp01(share * 2 - 1),
-    meant = selected ?? chart.goal,
+    meant = selected || chart.goal,
     way: StarRoute<ChartedLane> | undefined =
       meant && meant !== chart.here ? wayTo(chart, meant) : undefined,
     onWay = new Set(way?.lanes.map(({ id }) => id)),
@@ -605,8 +605,9 @@ export function drawStarLegend(
     has = (test: (lane: ChartedLane) => boolean) => chart.lanes.some(test),
     rows = [
       has((l) => l.law === "watch") &&
-        ([law.watch(), "Common Watch", []] as const),
-      has((l) => l.law === "wild") && ([law.wild(), "Wild", [9, 6]] as const),
+        ([law.watch(), lawWords("watch"), []] as const),
+      has((l) => l.law === "wild") &&
+        ([law.wild(), lawWords("wild"), [9, 6]] as const),
       has((l) => !!l.shut) &&
         ([palette.muted, "Not for your ship", [2, 7]] as const),
     ];
@@ -722,15 +723,20 @@ export function drawStarPanel(
     top = Math.max(64, Math.min(ui.height * 0.26, ui.height - high - 190)),
     tone = law[system.law]();
   let y = top;
-  drawShade(ui, { x: x - 20, y: top - 20, w: w + 40, h: high + 40 });
+  drawStageShade(
+    ui,
+    { x: x - 16, y: top - 16, w: w + 40, h: high + 36 },
+    "patch",
+  );
   drawText(ui, system.name, x, y, { size: 24, name: true, width: w - size });
   drawIconButton(
     ui,
     "star-close",
     "close",
-    "Close",
+    "Close selection",
     { x: x + w - size + 8, y: y - 6, w: size, h: size },
     close,
+    { bare: true },
   );
   y += 33;
   drawIcon(
@@ -769,7 +775,11 @@ export function drawStarPanel(
       label,
       { x, y, w: wide, h: size },
       (set ? clear : course) ?? course,
-      { icon: set ? "close" : "route", variant: set ? "ghost" : "primary" },
+      {
+        icon: set ? "close" : "route",
+        bare: set,
+        variant: set ? "ghost" : "primary",
+      },
     );
     left += wide + 10;
   }
@@ -779,6 +789,6 @@ export function drawStarPanel(
     "ZOOM IN",
     { x: left, y, w: 112, h: size },
     enter,
-    { icon: "zoom-in", variant: "ghost" },
+    { icon: "zoom-in", bare: true, variant: "ghost" },
   );
 }

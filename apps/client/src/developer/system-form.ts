@@ -376,8 +376,8 @@ const SKIES = MAP_BACKGROUNDS.map(({ id, name }) => ({
 }));
 /** What the star chart says about the system (#3145). It changes no rule of the police yet. */
 const LAWS = [
-  { value: "watch", label: "Common Watch" },
-  { value: "wild", label: "Nobody, no police" },
+  { value: "watch", label: "Watch Space" },
+  { value: "wild", label: "Lawless Space" },
 ];
 /** Colours of its own for a star. They are strong ones, as the sky is dark. */
 const STAR_COLOURS = [
@@ -495,7 +495,7 @@ export function systemGroups(d: Doc, edit: Edit | undefined): PropertyGroup[] {
         },
         {
           ...{ id: "law", disabled },
-          ...{ kind: "choice", label: "Who keeps order", options: LAWS },
+          ...{ kind: "choice", label: "Space security", options: LAWS },
           value: d.law ?? "wild",
           onChange: (id: string) =>
             edit?.((m) => void (m.law = id as SystemLaw)),

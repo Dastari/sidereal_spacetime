@@ -1554,6 +1554,8 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       }
       c.restore();
       const asked = away(ps) === nearest;
+      const detail =
+        view.camera.scale <= 100 || menu?.id === "pubstation:" + ps.id || asked;
       names.push({
         ...{ id: "pubstation:" + ps.id, at: p, gap: 20, width: 150 },
         rank: asked ? NAME_RANK.task : NAME_RANK.station,
@@ -1561,25 +1563,27 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         lines: [
           { words: ps.name, name: true, size: 14, color: palette.gold },
           { words: range(ship, ps), size: 13 },
-          ...(ROUTE_SAFETY.enabled ? (ps.routes ?? []) : []).map((row) => {
-            const danger = routeDanger(row, BigInt(Date.now()) * 1000n);
-            const label =
-              row.route === "supply"
-                ? "Supply"
-                : row.route === "parts"
-                  ? "Parts"
-                  : "Metal";
-            return {
-              words: label + " · " + danger,
-              size: 13,
-              color:
-                danger === "Dangerous"
-                  ? palette.red
-                  : danger === "Watched"
-                    ? palette.gold
-                    : palette.green,
-            };
-          }),
+          ...(detail && ROUTE_SAFETY.enabled ? (ps.routes ?? []) : []).map(
+            (row) => {
+              const danger = routeDanger(row, BigInt(Date.now()) * 1000n);
+              const label =
+                row.route === "supply"
+                  ? "Supply"
+                  : row.route === "parts"
+                    ? "Parts"
+                    : "Metal";
+              return {
+                words: label + " · " + danger,
+                size: 13,
+                color:
+                  danger === "Dangerous"
+                    ? palette.red
+                    : danger === "Watched"
+                      ? palette.gold
+                      : palette.green,
+              };
+            },
+          ),
         ],
       });
     }
@@ -1719,13 +1723,18 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       h = ui.height,
       c = ui.ctx;
     const size = buttonSize();
-    drawIconButton(
+    drawButton(
       ui,
       "chart-exit",
-      "close",
-      "Close map (M)",
-      { x: w - size - 12, y: 12, w: size, h: size },
+      "Back",
+      { x: w - 110, y: 12, w: 98, h: size },
       close,
+      {
+        icon: "arrow-left",
+        variant: "ghost",
+        bare: true,
+        description: "Close map (M)",
+      },
     );
     const reach = Math.max(
       0,
@@ -1737,7 +1746,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       nav.onStation ? "You" : "My ship",
       { x: 12, y: 12, w: 112, h: size },
       () => view.track([ship.x, ship.y], CLOSE),
-      { icon: "locate", variant: "ghost" },
+      { icon: "locate", variant: "ghost", bare: true },
     );
     const stationId = nav.onStation?.stationId;
     if (stationId && actions.stationMap?.knows(stationId))
@@ -1747,7 +1756,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         "Station map",
         { x: 130, y: 12, w: 148, h: size },
         () => openStation(stationId),
-        { icon: "map-pin", variant: "ghost" },
+        { icon: "map-pin", variant: "ghost", bare: true },
       );
     else if (reach > 0 && starsShown(nav) < 0.5)
       drawButton(
@@ -1761,13 +1770,13 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             (2 * (reach + 32)) / Math.max(1, Math.min(w - 100, h - 132)),
           ),
         {
-          ...{ icon: "radar", variant: "ghost" },
+          ...{ icon: "radar", variant: "ghost", bare: true },
           description:
             "Fit maximum scanner range. Dashed ring shows visual range.",
         },
       );
     if (nav.stars && starsShown(nav) > 0.5)
-      drawStarLegend(ui, nav.stars, nav.starLook ?? "lanes", 240, h - 34);
+      drawStarLegend(ui, nav.stars, nav.starLook ?? "transit", 240, h - 34);
     // The scale bar, on a chip that stays readable over a planet.
     const bar = step / view.camera.scale;
     const pending = !survey?.ready && w > 510 ? "Survey pending" : "";
@@ -1812,6 +1821,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       "Clear waypoint",
       { x, y, w: size, h: size },
       () => actions.waypoint?.(),
+      { bare: true },
     );
     if (!nav.canPilot) return;
     x -= pilot + 6;
@@ -2163,7 +2173,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         share: number,
       ) => {
         const drawn = drawStarChart(ui, r, nav.stars!, project, {
-          look: nav.starLook ?? "lanes",
+          look: nav.starLook ?? "transit",
           selected: star,
           share,
           ship: { ...ship, heading: state.heading ?? 0 },
@@ -2286,7 +2296,9 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         {
           follow: [own.x, own.y],
           // The status line and the waypoint panel lie under the tools.
-          tools: ui.phone ? false : { bottom: ui.width >= 780 ? 0 : 52 },
+          tools: ui.phone
+            ? false
+            : { bare: true, bottom: ui.width >= 780 ? 0 : 52 },
           onPlace: ([px, py], x, y) => choose({ x: px, y: py }, x, y, false),
           onMenu: ([px, py], x, y) => choose({ x: px, y: py }, x, y, true),
           under: (frame) => {
@@ -2313,7 +2325,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
               share < 0.5 ? wells : [],
               {
                 left: ui.phone ? 216 + 126 : 130 + 148,
-                right: 6 + 78 + 8 + buttonSize() + 12,
+                right: 6 + 78 + 8 + 98 + 12,
                 stars: share > 0,
               },
             );
@@ -2399,6 +2411,14 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             ]) {
               drawContact(q, pixel, project(q));
               if (rock && rocks.length > NAMED_ROCKS) continue;
+              // At orbital scale nearby ships share a few pixels. Keep their marks selectable.
+              if (
+                frame.camera.scale > 100 &&
+                takesSides(q) &&
+                menu?.id !== id &&
+                !(chosenId() && spaceTargetId(id, nav) === chosenId())
+              )
+                continue;
               names.push({
                 ...{ id, at: pixel, gap: 21, width: 164 },
                 rank: takesSides(q) ? NAME_RANK.ship : NAME_RANK.find,
@@ -2441,7 +2461,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
               // The name of a field is its only sign. A planet may be larger than the chart.
               ...targets.flatMap(({ id, pixel: { x, y }, radius }) => {
                 const r = id.startsWith("body:")
-                  ? Math.min(radius, 17)
+                  ? Math.min(radius, 48)
                   : radius;
                 return id.startsWith("field:")
                   ? []
@@ -2455,6 +2475,14 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         },
       );
       if (ui.phone) {
+        // Orbits and moving bodies pass behind the fixed controls.
+        const c = ui.ctx,
+          edge = ui.phone.room(ui).y + 48,
+          shade = c.createLinearGradient(0, edge - 12, 0, edge + 18);
+        shade.addColorStop(0, alpha(MAP_PAPER, 0.9));
+        shade.addColorStop(1, alpha(MAP_PAPER, 0));
+        c.fillStyle = shade;
+        c.fillRect(0, 0, ui.width, edge + 18);
         const stationId = nav.onStation?.stationId,
           reach = Math.max(
             0,
@@ -2477,7 +2505,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
                     star = "";
                     if (all) {
                       view.start({ ...view.camera, scale: 7e5 });
-                      view.fit();
+                      view.fitBounds(allStars(nav.stars!));
                     } else view.track([ship.x, ship.y], 1.6e5);
                   },
                 }

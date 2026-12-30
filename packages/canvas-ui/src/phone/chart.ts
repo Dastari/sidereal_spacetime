@@ -1,5 +1,6 @@
 import { drawButton, drawIconButton } from "../kit/display/button";
-import { drawPlate, drawShade } from "../kit/display/hud";
+import { drawPlate } from "../kit/display/hud";
+import { drawStageShade } from "../kit/display/stage-shade";
 import { drawText } from "../kit/display/text";
 import { room } from "../kit/phone/frame";
 import { local, scrollState, scrollView } from "../kit/overlays/parts";
@@ -83,6 +84,7 @@ export function chartHeader(
     opts.close,
     {
       icon: small ? undefined : "arrow-left",
+      bare: true,
       variant: "ghost",
       fontSize: 17,
     },
@@ -93,7 +95,12 @@ export function chartHeader(
     opts.onFoot ? "You" : small ? "Ship" : "My ship",
     rect(a.x + (small ? unit + 8 : 102), a.y, small ? unit : 104, 48),
     opts.home,
-    { icon: small ? undefined : "locate", variant: "ghost", fontSize: 16 },
+    {
+      icon: small ? undefined : "locate",
+      bare: true,
+      variant: "ghost",
+      fontSize: 16,
+    },
   );
   if (opts.station || opts.scan)
     drawButton(
@@ -109,6 +116,7 @@ export function chartHeader(
       (opts.station ?? opts.scan)!,
       {
         icon: small ? undefined : opts.station ? "station" : "radar",
+        bare: true,
         variant: "ghost",
         fontSize: 16,
       },
@@ -124,6 +132,7 @@ export function chartHeader(
     "Zoom in",
     rect(right - 48, top, 48),
     () => opts.zoom(0.5),
+    { bare: true },
   );
   drawIconButton(
     ui,
@@ -132,6 +141,7 @@ export function chartHeader(
     "Zoom out",
     rect(right - (row ? 104 : 48), top + (row ? 0 : 56), 48),
     () => opts.zoom(2),
+    { bare: true },
   );
   drawIconButton(
     ui,
@@ -140,6 +150,7 @@ export function chartHeader(
     "Show all",
     rect(right - (row ? 160 : 48), top + (row ? 0 : 112), 48),
     opts.fit,
+    { bare: true },
   );
   if (opts.stars)
     drawIconButton(
@@ -149,6 +160,7 @@ export function chartHeader(
       opts.stars.shown ? "This star system" : "All star systems",
       rect(right - (row ? 216 : 48), top + (row ? 0 : 168), 48),
       opts.stars.toggle,
+      { bare: true },
     );
   if (opts.selected) return;
   if (!opts.goal) {
@@ -171,6 +183,7 @@ export function chartHeader(
     "Clear waypoint",
     rect(right - 48, y, 48),
     opts.clear,
+    { bare: true },
   );
   if (opts.pilot)
     drawButton(
@@ -206,7 +219,7 @@ export function placeStrip(
   }
   if (main === undefined)
     drawPlate(ui, rect(a.x, y, a.w, tall), { opacity: 0.96 });
-  else drawShade(ui, rect(a.x, y - 6, a.w, tall + 6));
+  else drawStageShade(ui, rect(a.x, y - 6, a.w, tall + 6), "foot");
   const wide = a.w >= 490;
   drawText(ui, title, a.x + 10, y + 6, {
     size: 17,
@@ -226,6 +239,7 @@ export function placeStrip(
     "Close selection",
     rect(a.x + a.w - 48, y, 48),
     close,
+    { bare: true },
   );
   scrollView(
     ui,
@@ -257,6 +271,7 @@ export function placeStrip(
             disabled: e.disabled || !!e.disabledReason,
             reason: e.disabledReason,
             fontSize: 15,
+            bare: main !== undefined && e.id !== main,
             variant:
               main === undefined
                 ? undefined

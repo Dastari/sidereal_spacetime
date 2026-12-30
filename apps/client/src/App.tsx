@@ -4264,7 +4264,6 @@ export default function App({
             finds: findsOnChart(airCaches, shipWakes, Date.now() * 1000),
             leads: knowledge.chart(),
             stars,
-            starLook: "lanes",
             onStation: stationHere
               ? (() => {
                   const ownShip = c

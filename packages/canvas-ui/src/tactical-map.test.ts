@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { kitFixture } from "./kit/test-fixture";
+import { kitFixture, touchScreen } from "./kit/test-fixture";
 import {
   createTacticalMap,
   routeLabel,
@@ -832,4 +832,88 @@ it("lets the name of an area give way to every other name, and leaves its sign a
   expect(words).not.toContain(note);
   menu(500, 120);
   expect(words).toContain("PIRATES IN THE ICE");
+});
+
+it("fits the known transit network on the first tap and keeps the selected fare visible", async () => {
+  touchScreen();
+  const phone = await import("./phone");
+  const stars = {
+    here: "sys",
+    systems: [
+      {
+        id: "sys",
+        name: "System 01",
+        x: 0,
+        y: 0,
+        radiusM: 76e6,
+        law: "watch" as const,
+      },
+      {
+        id: "far",
+        name: "System 02",
+        x: 670e6,
+        y: -380e6,
+        radiusM: 76e6,
+        law: "wild" as const,
+      },
+    ],
+    lanes: [
+      {
+        id: "one",
+        from: "sys",
+        to: "far",
+        law: "wild" as const,
+        seconds: 19,
+        fare: 42,
+      },
+    ],
+  };
+  const starCourse = vi.fn();
+  const f = open(
+    { starCourse },
+    { tactical: { ...tactical, stars } },
+    [390, 844],
+  );
+  f.ui.phone = phone;
+  f.show();
+  expect(f.find("chart-stars").rect.h).toBeGreaterThanOrEqual(44);
+  f.click("chart-stars");
+  f.show();
+  const r = f.find("star-at-far").rect;
+  expect(f.circles.map(([, , radius]) => radius)).toContain(17);
+  expect(r.x + r.w).toBeLessThan(390);
+  f.clickAt(r.x + r.w / 2, r.y + r.h / 2);
+  expect(f.show().join(" ")).toContain("Lawless Space");
+  expect(f.words.join(" ")).toContain("42 cr");
+  f.click("chart-order-course");
+  expect(starCourse).toHaveBeenCalledWith("far");
+  f.click("star-at-sys");
+  expect(f.show().join(" ")).toContain("Watch Space");
+  f.show({ tactical });
+  expect(f.has("chart-stars")).toBe(false);
+  expect(f.has("star-at-far")).toBe(false);
+});
+
+it("keeps the own name and hides neighbouring ship labels at orbital zoom", () => {
+  const f = open(
+    {
+      chartContacts: () => [
+        {
+          shipId: "peer",
+          name: "Crowded",
+          x: 480,
+          y: 150,
+          heading: 0,
+          faction: "",
+          atWar: false,
+          hostile: false,
+        },
+      ],
+    },
+    {},
+  );
+  expect(f.words).toContain("CROWDED");
+  f.chart.show(base, { x: 0, y: 0, across: 1e7 });
+  expect(f.show()).toContain("BASTION");
+  expect(f.words).not.toContain("CROWDED");
 });

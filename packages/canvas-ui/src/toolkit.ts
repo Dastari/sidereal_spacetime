@@ -3538,6 +3538,8 @@ export class CanvasUI {
               selected: boolean;
             },
           ) => void);
+      /** No box around it in any theme: a ground under the pointer, a ring for the keys. */
+      bare?: boolean;
       /** Paint the inside instead of the standard label, icon and pending mark. */
       content?: (paint: {
         readonly style: ReturnType<typeof canvasControlState>;
@@ -3569,7 +3571,8 @@ export class CanvasUI {
     const ring =
       style.focus !== "transparent" &&
       (options.focused || this.keyboard || this.inputModality !== "pointer");
-    if (style.build === "outline" || !builds.control)
+    if (options.bare) this.bareBox(r, !!active, !!down, ring);
+    else if (style.build === "outline" || !builds.control)
       this.outlineBox(r, style, options, lit, ring);
     else builds.control(c, r, style, { selected: options.selected, ring });
     const keycap = options.content
@@ -3732,6 +3735,20 @@ export class CanvasUI {
       ),
       disabled: !style.interactive,
     });
+  }
+  /** A sign or word that stands straight on the picture. */
+  private bareBox(r: Rect, active: boolean, down: boolean, ring: boolean) {
+    const c = this.ctx;
+    if (active || down) {
+      this.framePath(r, 0.5);
+      c.fillStyle = rgba(uiTheme.colors.primary, down ? 0.12 : 0.2);
+      c.fill();
+    }
+    if (!ring) return;
+    this.framePath(r, 1.5);
+    c.strokeStyle = uiTheme.colors.primary;
+    c.lineWidth = uiTheme.frame.focusWidth;
+    c.stroke();
   }
   /** The dark box with a lit edge that the game's own controls are made of. */
   private outlineBox(
