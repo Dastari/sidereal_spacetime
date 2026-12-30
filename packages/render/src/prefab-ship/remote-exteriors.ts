@@ -120,8 +120,7 @@ const DEFAULT_RADIUS_M = 8;
 
 export interface RemoteShipSnapshot {
   epoch: number;
-  /** Scenery is drawn like a ship, but cannot be picked. */
-  shipMotion: readonly { shipId: string; scenery?: boolean }[];
+  shipMotion: readonly { shipId: string }[];
   shipDescription: readonly {
     shipId: string;
     publishedExteriorAssetId: string;
@@ -1342,6 +1341,7 @@ export function createRemoteShipExteriors(
       if (!e?.root.isEnabled() || e.leaving || id === options.localShipId())
         return;
       return {
+        shipId: id,
         center: e.root.position,
         radius:
           e.tier === 2

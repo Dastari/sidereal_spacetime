@@ -2514,19 +2514,15 @@ async function buildWorld(
           0.8,
         );
     }
-    for (const { shipId, scenery } of sharedShips?.store.getSnapshot()
-      .shipMotion ?? []) {
-      if (scenery) continue;
-      const b = remoteShips?.pickBounds(shipId);
-      if (b)
-        pick.offer(
-          "space:ship:" + shipId,
-          b.center.x,
-          b.center.y + 1.5,
-          b.center.z,
-          b.radius,
-        );
-    }
+    // Pick from the presented hulls and distant markers, including station traffic.
+    for (const { shipId, center, radius } of remoteShips?.seen() ?? [])
+      pick.offer(
+        "space:ship:" + shipId,
+        center.x,
+        center.y + 1.5,
+        center.z,
+        radius,
+      );
     for (const item of salvagePiles.worldPositions())
       pick.offer("salvage:" + item.id, item.x, item.y, item.z, item.radius);
     for (const t of docks.outsideTargets())

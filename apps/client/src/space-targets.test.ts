@@ -1,4 +1,11 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import {
+  deliveryBerth,
+  DELIVERY_SHIP,
+} from "@sidereal/sim/station-delivery-ship";
+import { shuttleVisits } from "@sidereal/sim/station-shuttles";
+import { eligibleAttackCandidates } from "./attack-queue";
+import { createDeliveryShips } from "./delivery-ships";
 import type { DbConnection } from "@sidereal/net";
 import {
   KEYSTONE_PLAN,
@@ -232,6 +239,118 @@ it("loses what the server no longer shows", () => {
   expect(targetAt(hidden, "space:ship:other", from, places)).toBeUndefined();
   expect(targetAt(seen, "space:ship:elsewhere", from, places)).toBeUndefined();
   expect(targetAt(seen, "space:ship:mine", from, places)).toBeUndefined();
+});
+
+it("inspects moving players and NPCs without requiring a scan or making them attackable", () => {
+  const ships = [motion("player", 170), motion("trader", 900)];
+  const c = world({
+    visibleShipMotion: table("shipId", ships),
+    visibleShipTows: table("shipId"),
+    visibleShipDescriptions: table("shipId", [
+      {
+        shipId: "player",
+        displayName: "Horizon",
+        publishedExteriorAssetId: "prefab:fed.s.wren-plan",
+        appearanceRevision: 1n,
+      },
+    ]),
+  });
+  for (const ship of ships) {
+    const key = "space:ship:" + ship.shipId;
+    const card = targetDetails(c, key, from, places)!;
+    expect(card.name).toBe(ship.shipId === "player" ? "Horizon" : "Contact");
+    expect(card.vitals).toBeUndefined();
+    expect(card.stats.every((s) => s.unknown)).toBe(true);
+    ship.x += 10;
+    expect(targetAt(c.db, key, from, places)?.x).toBe(ship.x);
+  }
+  expect(eligibleAttackCandidates(c.db, from)).toEqual([]);
+  ships.shift();
+  expect(targetDetails(c, "space:ship:player", from, places)).toBeUndefined();
+});
+
+it("keeps a delivery and visitor shuttle selectable only during their visible visit", () => {
+  const day = Date.UTC(2026, 11, 25);
+  const visit = shuttleVisits({ plan: KEYSTONE_PLAN }, day, day + 3600000)[1]!;
+  vi.useFakeTimers({ now: visit.arrivesMs });
+  try {
+    const fit = deliveryBerth(KEYSTONE_PLAN, "supply", {
+      taken: new Set(),
+      closed: new Set(),
+    })!;
+    const row = {
+      id: "load",
+      stationId: "k",
+      route: "supply",
+      berthId: fit.berthId,
+      ...fit.pose,
+      arrivesMicros: BigInt(Date.now() + 30000) * 1000n,
+      sentMicros: BigInt(Date.now()) * 1000n,
+    };
+    const c = world({
+      ownStationVisit: table("characterId"),
+      ownStationBerth: table("shipId"),
+      visibleStationBerths: table("berthId"),
+      visibleDeliveryShips: table("id", [row]),
+    });
+    const { store } = createDeliveryShips(
+      {
+        getSnapshot: () => ({ epoch: 1, shipMotion: [], shipDescription: [] }),
+        subscribeTable: () => () => {},
+        sampleShip: () => undefined,
+      },
+      () => c,
+    );
+    for (const [id, name] of [
+      ["delivery:load", "Delivery ship"],
+      ["shuttle:" + visit.id, "Visitor shuttle"],
+    ] as const) {
+      const key = "space:ship:" + id;
+      expect(store.getSnapshot().shipMotion).toContainEqual({ shipId: id });
+      const pose = store.sampleShip(id)!;
+      expect(targetAt(c.db, key, from, places)).toMatchObject({
+        x: pose.x,
+        y: pose.y,
+      });
+      expect(
+        targetAt(c.db, key, { ...from, systemId: "elsewhere" }, places),
+      ).toBeUndefined();
+      expect(targetDetails(c, key, from, places)).toMatchObject({
+        name,
+        stats: [],
+        actions: [],
+      });
+      expect(targetReadings(c, key, from, places)[1]?.value).toBe("—");
+      expect(
+        targetView(c, key, {
+          from,
+          places,
+          canFly: true,
+          offers: [],
+          request: { pending: false, error: "" },
+        })?.rows,
+      ).toEqual([]);
+      expect(targetCourse(c.db, key, from, places)).toBeUndefined();
+      expect(listTargets(c.db, from, places)).not.toContain(key);
+    }
+    expect(eligibleAttackCandidates(c.db, from)).toEqual([]);
+    const key = "space:ship:delivery:load";
+    const before = targetAt(c.db, key, from, places);
+    vi.advanceTimersByTime(1000);
+    expect(targetAt(c.db, key, from, places)).not.toEqual(before);
+    row.berthId = "";
+    expect(targetAt(c.db, key, from, places)).toBeUndefined();
+    row.berthId = fit.berthId;
+    vi.advanceTimersByTime(
+      (30 + DELIVERY_SHIP.staySeconds + DELIVERY_SHIP.wayOutSeconds) * 1000,
+    );
+    expect(targetAt(c.db, key, from, places)).toBeUndefined();
+    expect(
+      targetAt(c.db, "space:ship:shuttle:" + visit.id, from, places),
+    ).toBeUndefined();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("reads no distance to the station that one is inside of", () => {
