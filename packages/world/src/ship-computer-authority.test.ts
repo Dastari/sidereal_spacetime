@@ -20,9 +20,13 @@ import { shipCameras, shipScreens } from "@sidereal/sim/ship-cameras";
 import { REACTOR_HAND_START_MS } from "@sidereal/sim/ship-power";
 import * as worldModule from "./index";
 import { airlockFieldPowered } from "./airlock-field";
+import { saveInstance } from "./construction-instance-head";
 import { saveCharacter } from "./character-place";
 import { shipLinesPowered } from "./factory-power";
-import { createWorldTestContext, type TestSession } from "./module-test-harness";
+import {
+  createWorldTestContext,
+  type TestSession,
+} from "./module-test-harness";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { shipPrefabBinding } from "./ship-logic";
 import {
@@ -38,7 +42,12 @@ import {
 import { updatePart } from "./ship-parts-kept";
 import { wakeShipPower } from "./ship-rest";
 import { resolveShipStrike } from "./ship-shields";
-import { ownShipSwitches, setShipDeviceEnabled, setShipEngineEnabled, startReactorByHand } from "./ship-switches";
+import {
+  ownShipSwitches,
+  setShipDeviceEnabled,
+  setShipEngineEnabled,
+  startReactorByHand,
+} from "./ship-switches";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { shipDeckGravityOn } from "./eva";
 import { answer } from "./view-scenario-test-support";
@@ -75,12 +84,14 @@ function createShipHarness(pin = FED_WREN_PLAN_PIN) {
   const operator = (act: (ctx: any) => void) =>
     expect(call(w.operatorAuth, act)).toBe("");
 
-  expect(
-    ownerAct((ctx) => worldModule.claimInputControl(ctx, {})),
-  ).toBe("");
+  expect(ownerAct((ctx) => worldModule.claimInputControl(ctx, {}))).toBe("");
   w.stepWorldTicks(4);
 
-  const stand = (localX: number, localY: number, characterId = me.characterId) =>
+  const stand = (
+    localX: number,
+    localY: number,
+    characterId = me.characterId,
+  ) =>
     operator((ctx) =>
       saveCharacter(ctx, {
         ...ctx.db.character.id.find(characterId),
@@ -103,23 +114,30 @@ function createShipHarness(pin = FED_WREN_PLAN_PIN) {
     ]);
     const cx = (min[0] + max[0]) / 2;
     const cy = (min[1] + max[1]) / 2;
-    // Try candidate offsets around the mount until ownShipSwitches reports reachable.
-    const offsets: [number, number][] = [
-      [0, 0.9],
-      [0, -0.9],
-      [0.9, 0],
-      [-0.9, 0],
-      [0.7, 0.7],
-      [-0.7, 0.7],
-      [0.7, -0.7],
-      [-0.7, -0.7],
-      [0, 1.3],
-      [0, -1.3],
-      [1.3, 0],
-      [-1.3, 0],
-    ];
-    for (const [dx, dy] of offsets) {
-      stand(cx + dx, cy + dy);
+    // Try candidate spots around the mount's bounding box until ownShipSwitches reports reachable.
+    const candidates: [number, number][] = [];
+    for (const pad of [0.45, 0.75, 1.05, 1.35]) {
+      candidates.push(
+        [max[0] + pad, cy],
+        [min[0] - pad, cy],
+        [cx, max[1] + pad],
+        [cx, min[1] - pad],
+        [max[0] + pad, max[1] + pad],
+        [max[0] + pad, min[1] - pad],
+        [min[0] - pad, max[1] + pad],
+        [min[0] - pad, min[1] - pad],
+        [max[0] + pad, min[1] + 0.3],
+        [max[0] + pad, max[1] - 0.3],
+        [min[0] - pad, min[1] + 0.3],
+        [min[0] - pad, max[1] - 0.3],
+        [min[0] + 0.3, max[1] + pad],
+        [max[0] - 0.3, max[1] + pad],
+        [min[0] + 0.3, min[1] - pad],
+        [max[0] - 0.3, min[1] - pad],
+      );
+    }
+    for (const [x, y] of candidates) {
+      stand(x, y);
       const sw = ownShipSwitches(w.harness.viewContext(owner.auth) as any).find(
         (s) => s.mountId === mountId,
       );
@@ -335,20 +353,16 @@ test("EMP disruption on computer core immediately invalidates, wakes resting shi
 
     h.w.stepWorldTicks(2);
     expect(
-      currentShipPower(
-        h.w.harness.viewContext(h.owner.auth) as any,
-        h.shipId,
-      )?.corePowered,
+      currentShipPower(h.w.harness.viewContext(h.owner.auth) as any, h.shipId)
+        ?.corePowered,
     ).toBe(false);
 
     // Once EMP expires (> 1.5 s), core recovers automatically.
     h.w.advanceMicros(2_000_000n);
     h.w.stepWorldTicks(4);
     expect(
-      currentShipPower(
-        h.w.harness.viewContext(h.owner.auth) as any,
-        h.shipId,
-      )?.corePowered,
+      currentShipPower(h.w.harness.viewContext(h.owner.auth) as any, h.shipId)
+        ?.corePowered,
     ).toBe(true);
   } finally {
     unregister();
@@ -382,13 +396,20 @@ test("redundant cores keep ship online with zero flicker when one core fails, an
         docWithTwoCores,
         defaultPrefabComponentCatalog(),
       );
-      ctx.db.constructionInstance.id.update({
+      saveInstance(ctx, {
         ...inst,
         revision: inst.revision + 1n,
         documentJson: JSON.stringify(built),
       });
+      const flight = ctx.db.constructionFlightBinding?.shipId.find(h.shipId);
+      if (flight?.lifecycle === "active")
+        updatePart(ctx.db, "constructionFlightBinding", {
+          ...flight,
+          lifecycle: "refitted",
+        });
       installPrefabPower(ctx, h.shipId, "refit");
       markShipSystemsDirty(ctx, h.shipId, "refit");
+      wakeShipPower(ctx.db, h.shipId);
     });
     h.w.stepWorldTicks(6);
     expect(
@@ -421,10 +442,8 @@ test("redundant cores keep ship online with zero flicker when one core fails, an
     ).toBe(true);
     h.w.stepWorldTicks(4);
     expect(
-      currentShipPower(
-        h.w.harness.viewContext(h.owner.auth) as any,
-        h.shipId,
-      )?.corePowered,
+      currentShipPower(h.w.harness.viewContext(h.owner.auth) as any, h.shipId)
+        ?.corePowered,
     ).toBe(true);
 
     // Now EMP-disrupt core-2 as well -> last online core is gone -> immediate invalidation!
@@ -464,13 +483,20 @@ test("missing computer core solves corePowered false even with running reactor",
       docWithoutCore,
       defaultPrefabComponentCatalog(),
     );
-    ctx.db.constructionInstance.id.update({
+    saveInstance(ctx, {
       ...inst,
       revision: inst.revision + 1n,
       documentJson: JSON.stringify(built),
     });
+    const flight = ctx.db.constructionFlightBinding?.shipId.find(h.shipId);
+    if (flight?.lifecycle === "active")
+      updatePart(ctx.db, "constructionFlightBinding", {
+        ...flight,
+        lifecycle: "refitted",
+      });
     installPrefabPower(ctx, h.shipId, "refit");
     markShipSystemsDirty(ctx, h.shipId, "refit");
+    wakeShipPower(ctx.db, h.shipId);
   });
   h.w.stepWorldTicks(6);
   const power = currentShipPower(
@@ -568,7 +594,8 @@ test("computer screens, exterior lamps, spot aim, airlock field, gravity, life s
   // Seat pilot directly (as if already seated when the core went offline) and verify helm lamp controls fail/ignore.
   h.operator((ctx) => {
     const seat = ctx.db.station.shipId.find(h.shipId);
-    if (seat) ctx.db.station.id.update({ ...seat, occupantId: h.me.characterId });
+    if (seat)
+      ctx.db.station.id.update({ ...seat, occupantId: h.me.characterId });
   });
   expect(
     h.ownerAct((ctx) =>
@@ -751,7 +778,11 @@ test("startReactorByHand reports destroyed reactor accurately and rejects disrup
         energyJ: kept.energyJ.map(() => 0),
       });
     for (const d of [...ctx.db.shipPowerDevice.by_ship.filter(h.shipId)]) {
-      updatePart(ctx.db, "shipPowerDevice", { ...d, energyJ: 0, running: false });
+      updatePart(ctx.db, "shipPowerDevice", {
+        ...d,
+        energyJ: 0,
+        running: false,
+      });
     }
     wakeShipPower(ctx.db, h.shipId);
   });
