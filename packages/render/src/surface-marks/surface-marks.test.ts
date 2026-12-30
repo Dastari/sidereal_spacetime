@@ -1141,10 +1141,7 @@ describe("performance, correctness, and lifecycle invariants", () => {
       constructor() {
         created++;
       }
-      postMessage(msg: {
-        id: number;
-        items: { index: number }[];
-      }) {
+      postMessage(msg: { id: number; items: { index: number }[] }) {
         queueMicrotask(() => {
           this.onmessage?.({
             data: {

@@ -5238,23 +5238,23 @@ async function buildWorld(
       sharedShips?.redline?.(),
     );
     if (surfaceMarks && remoteShips) {
-      const remHulls = remoteShips.hulls(true);
       let remKey = "";
-      for (let i = 0; i < remHulls.length; i++) {
-        const h = remHulls[i]!,
-          kids = h.root.getChildMeshes(false);
+      const remRoots: TransformNode[] = [];
+      for (const h of remoteShips.hulls(true)) {
+        const kids = h.root.getChildMeshes(false);
         let nonMark = 0;
         for (let k = 0; k < kids.length; k++) {
           const md = kids[k]!.metadata;
           if (!md?.markPiece && !md?.markProbe) nonMark++;
         }
         remKey += `${h.id}:${h.root.uniqueId}:${nonMark};`;
+        remRoots.push(h.root);
       }
       if (remKey !== lastRemoteMarkKey) {
         lastRemoteMarkKey = remKey;
         surfaceMarks.pieces.onViewChanged();
-        for (let i = 0; i < remHulls.length; i++)
-          surfaceMarks.pieces.refreshNode(remHulls[i]!.root);
+        for (let i = 0; i < remRoots.length; i++)
+          surfaceMarks.pieces.refreshNode(remRoots[i]!);
       }
     }
     step?.("updateRemoteShipsMs");
