@@ -666,6 +666,7 @@ export function createSurfaceMarks(
         });
       gridStore.flush(scene, data);
       if (placed.length) {
+        pieces.warmFallback();
         void ensureAtlas(activeLayers);
       }
       carry(atlasReady);

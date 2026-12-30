@@ -13,6 +13,7 @@ import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Light } from "@babylonjs/core/Lights/light";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
@@ -1032,6 +1033,90 @@ describe("performance, correctness, and lifecycle invariants", () => {
     expect(pieces.parts).toBe(1);
     const markMesh = scene.meshes.find((m) => m.metadata?.markPiece);
     expect(markMesh?.isEnabled()).toBe(true);
+    pieces.dispose();
+    engine.dispose();
+  });
+
+  it("matches pad light falloff to real lights (STANDARD vs GLTF), keeps zero pad specular, and sorts lights canonically", () => {
+    const engine = new NullEngine(),
+      scene = new Scene(engine),
+      root = new TransformNode("ship", scene),
+      mat = new PBRMaterial("wall", scene),
+      meshStd = CreateBox("std-room", { size: 2 }, scene),
+      meshGltf = CreateBox("gltf-room", { size: 2 }, scene),
+      meshZero = CreateBox("unlit-room", { size: 2 }, scene),
+      pStdA = new PointLight("std-a", new Vector3(0, 2, 0), scene),
+      pStdB = new PointLight("std-b", new Vector3(1, 2, 0), scene),
+      pGltf = new PointLight("gltf-a", new Vector3(2, 2, 0), scene);
+    pStdA.falloffType = Light.FALLOFF_STANDARD;
+    pStdB.falloffType = Light.FALLOFF_STANDARD;
+    pGltf.falloffType = Light.FALLOFF_GLTF;
+    mat.maxSimultaneousLights = 4;
+    meshStd.material = meshGltf.material = meshZero.material = mat;
+    meshStd.parent = meshGltf.parent = meshZero.parent = root;
+    meshGltf.position.set(10, 0, 0);
+    meshZero.position.set(20, 0, 0);
+    meshStd.lightSources.splice(0, meshStd.lightSources.length, pStdA);
+    meshGltf.lightSources.splice(0, meshGltf.lightSources.length, pGltf);
+    meshZero.lightSources.length = 0;
+
+    const pieces = createMarkedPieces(scene, new WeakMap<SubMesh, Asked>());
+    pieces.show(
+      [
+        {
+          id: "s1",
+          node: root,
+          at: [1, 0, 0],
+          normal: [1, 0, 0],
+          radiusM: 0.2,
+          reachM: 0.3,
+        },
+        {
+          id: "g1",
+          node: root,
+          at: [11, 0, 0],
+          normal: [1, 0, 0],
+          radiusM: 0.2,
+          reachM: 0.3,
+        },
+        {
+          id: "z1",
+          node: root,
+          at: [21, 0, 0],
+          normal: [1, 0, 0],
+          radiusM: 0.2,
+          reachM: 0.3,
+        },
+      ],
+      [],
+      true,
+    );
+    while (pieces.pendingCuts > 0) pieces.step(false);
+    const markStd = scene.meshes.find((m) => m.name.startsWith("std-room:"))!;
+    const markGltf = scene.meshes.find((m) => m.name.startsWith("gltf-room:"))!;
+    const markZero = scene.meshes.find((m) =>
+      m.name.startsWith("unlit-room:"),
+    )!;
+    // Pad lights match the real lights' falloffType (STANDARD for std-room, GLTF for gltf-room, dominant STANDARD for 0-light room).
+    expect(
+      markStd.lightSources.every(
+        (l) => l.falloffType === Light.FALLOFF_STANDARD,
+      ),
+    ).toBe(true);
+    expect(
+      markGltf.lightSources.every((l) => l.falloffType === Light.FALLOFF_GLTF),
+    ).toBe(true);
+    expect(
+      markZero.lightSources.every(
+        (l) => l.falloffType === Light.FALLOFF_STANDARD,
+      ),
+    ).toBe(true);
+    // Pad lights use specular=(0,0,0) matching ship/station room lights.
+    expect(
+      markStd.lightSources
+        .slice(1)
+        .every((l) => l.specular.equalsFloats(0, 0, 0)),
+    ).toBe(true);
     pieces.dispose();
     engine.dispose();
   });

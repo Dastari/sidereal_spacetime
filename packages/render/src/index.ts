@@ -1190,6 +1190,9 @@ async function buildWorld(
   let showDamage: ReturnType<typeof createDamageOnScene> | undefined;
   let lastMarkVisibleRooms: unknown;
   let lastMarkScopeRev: unknown;
+  let lastMarkInterior: boolean | undefined;
+  let lastMarkPrefabView: PrefabShipViewHandle | undefined;
+  let lastRemoteMarkKey = "";
   const markCandidates = (
     node: TransformNode,
     at: readonly [number, number, number],
@@ -4155,6 +4158,17 @@ async function buildWorld(
     // Switch authored view banks before cabinLighting so disabled deck-only
     // meshes keep their COVERED mask and non-clearcoat shaders warm.
     prefabView?.setInterior(state.interior);
+    if (
+      surfaceMarks &&
+      (!!state.interior !== lastMarkInterior ||
+        prefabView !== lastMarkPrefabView)
+    ) {
+      lastMarkInterior = !!state.interior;
+      lastMarkPrefabView = prefabView;
+      surfaceMarks.pieces.onViewChanged();
+      surfaceMarks.pieces.refreshNode(shipRoot);
+      fastSnapshot?.invalidate();
+    }
     cabinVisibility.update(preparedCabin, state.objectLights ?? []);
     deckLight.update(preparedCabin && !state.eva);
     shipCargo?.update(
@@ -5223,6 +5237,26 @@ async function buildWorld(
       state.reducedMotion,
       sharedShips?.redline?.(),
     );
+    if (surfaceMarks && remoteShips) {
+      const remHulls = remoteShips.hulls(true);
+      let remKey = "";
+      for (let i = 0; i < remHulls.length; i++) {
+        const h = remHulls[i]!,
+          kids = h.root.getChildMeshes(false);
+        let nonMark = 0;
+        for (let k = 0; k < kids.length; k++) {
+          const md = kids[k]!.metadata;
+          if (!md?.markPiece && !md?.markProbe) nonMark++;
+        }
+        remKey += `${h.id}:${h.root.uniqueId}:${nonMark};`;
+      }
+      if (remKey !== lastRemoteMarkKey) {
+        lastRemoteMarkKey = remKey;
+        surfaceMarks.pieces.onViewChanged();
+        for (let i = 0; i < remHulls.length; i++)
+          surfaceMarks.pieces.refreshNode(remHulls[i]!.root);
+      }
+    }
     step?.("updateRemoteShipsMs");
     stepDistantHull(
       scene,

@@ -4,11 +4,13 @@
  * cut down, faded and hidden like its wall, and everything without a mark is drawn exactly as if there were none.
  */
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { Light } from "@babylonjs/core/Lights/light";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import type { Effect } from "@babylonjs/core/Materials/effect";
-import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { Geometry } from "@babylonjs/core/Meshes/geometry";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
@@ -89,8 +91,10 @@ interface Piece {
   vKey: string;
   /** Last seen thin-instance count on `of`. */
   thinCount: number;
-  /** True while waiting on async shader/pipeline compilation (kept disabled until ready). */
+  /** True while waiting on async shader/pipeline compilation (kept disabled until ready or drawn with plain fallback). */
   waitingReady: boolean;
+  /** True while drawing immediately with the universal plain ready fallback material until source.material upgrades. */
+  usingFallback?: boolean;
 }
 const isInstance = (mesh: AbstractMesh): mesh is InstancedMesh =>
   mesh.isAnInstance;
@@ -223,8 +227,10 @@ export function createMarkedPieces(
       Mesh,
       { probe: Mesh; hKey: string; useInstances: boolean; frames: number }
     >(),
-    /** Real mark pieces waiting on async shader/pipeline readiness (kept disabled until ready). */
-    pendingPieceReady = new Set<Piece>();
+    /** Real mark pieces waiting on async shader/pipeline readiness or upgrading from plain fallback. */
+    pendingPieceReady = new Set<Piece>(),
+    /** Deduplicated detached upgrade probes keyed by vKey so multiple hits share one async pipeline compile. */
+    pendingUpgrades = new Map<string, { probe: Mesh; frames: number }>();
 
   let marks: readonly PlacedMark[] = [],
     marksById = new Map<string, PlacedMark>(),
@@ -246,14 +252,24 @@ export function createMarkedPieces(
     lastBaseCompiled = -1,
     inRehearsalPump = false,
     changed = false,
-    disposed = false;
+    disposed = false,
+    // Universal plain ready fallback material (1 shader pair, 2 pipelines for detNeg 0/1) so no mark piece ever stays invisible.
+    fallbackMat: PBRMaterial | undefined,
+    fallbackLight: HemisphericLight | undefined,
+    fallbackProbes: { mesh: Mesh; frames: number }[] = [],
+    fallbackReady = false,
+    fallbackTargetRev = -1;
 
-  // Lazy dark pad PointLights (intensity = 0, detached from scene.lights) so every mark piece
-  // uses ONE fixed light count (cap) instead of spawning separate shaders for LIGHTCOUNT 1..8.
-  const padLights: PointLight[] = [],
-    tmpLights: Light[] = [];
-  const ensurePadLights = (count: number) => {
-    while (padLights.length < count) {
+  // Lazy dark pad PointLights keyed by falloffType (intensity = 0, detached from scene.lights) so every mark piece
+  // uses ONE fixed light count (cap) with the same falloff as the lights it stands in for (FALLOFF_STANDARD on ships/stations).
+  const padLightsByFalloff = new Map<number, PointLight[]>(),
+    tmpLights: Light[] = [],
+    tmpGlobals: Light[] = [],
+    tmpPoints: Light[] = [];
+  const ensurePadLights = (falloff: number, count: number): PointLight[] => {
+    let pool = padLightsByFalloff.get(falloff);
+    if (!pool) padLightsByFalloff.set(falloff, (pool = []));
+    while (pool.length < count) {
       // Suppress scene.addLight so constructing a dark pad light never touches scene.lights,
       // never triggers _resyncLightSource on other meshes, and never dirties scene materials.
       const origAdd = scene.addLight;
@@ -261,7 +277,7 @@ export function createMarkedPieces(
       let pad: PointLight;
       try {
         pad = new PointLight(
-          `mark-pad-${padLights.length}`,
+          `mark-pad-f${falloff}-${pool.length}`,
           Vector3.Zero(),
           scene,
         );
@@ -270,15 +286,39 @@ export function createMarkedPieces(
       }
       pad.intensity = 0;
       pad.diffuse.set(0, 0, 0);
-      // Non-zero specular with intensity = 0 keeps SPECULARTERM uniform across all rooms while contributing 0 light.
-      pad.specular.set(0.0001, 0.0001, 0.0001);
-      // Match ship/station local point lights (FALLOFF_GLTF) so 0..cap real point lights share ONE shader pair.
-      pad.falloffType = Light.FALLOFF_GLTF;
+      // Match ship/station room lights (specular = Black) so 0..cap point lights share ONE SPECULARTERM state.
+      pad.specular.set(0, 0, 0);
+      pad.falloffType = falloff;
       pad.shadowEnabled = false;
       pad.doNotSerialize = true;
       pad.setEnabled(false);
-      padLights.push(pad);
+      pool.push(pad);
     }
+    return pool;
+  };
+  const hasActiveShadow = (l: Light, receiveShadows: boolean) => {
+    if (!receiveShadows || !scene.shadowsEnabled || !l.shadowEnabled) return 0;
+    const sg =
+        l.getShadowGenerator?.(scene.activeCamera) ?? l.getShadowGenerator?.(),
+      sm = sg?.getShadowMap?.();
+    return sm?.renderList && sm.renderList.length > 0 ? 1 : 0;
+  };
+  const defaultPointFalloff = (): number => {
+    let bestFalloff = Light.FALLOFF_STANDARD,
+      bestCount = 0;
+    const counts = new Map<number, number>();
+    for (let i = 0; i < scene.lights.length; i++) {
+      const l = scene.lights[i]!;
+      if (l.getTypeID() !== Light.LIGHTTYPEID_POINTLIGHT || !l.isEnabled())
+        continue;
+      const c = (counts.get(l.falloffType) ?? 0) + 1;
+      counts.set(l.falloffType, c);
+      if (c > bestCount) {
+        bestCount = c;
+        bestFalloff = l.falloffType;
+      }
+    }
+    return bestFalloff;
   };
   const lightCapOf = (source: Mesh): number => {
     const maxUbo = scene.getEngine().getCaps().maxUniformBuffersPerShaderStage,
@@ -289,21 +329,44 @@ export function createMarkedPieces(
   };
   const buildPaddedLights = (source: Mesh, out: Light[]): Light[] => {
     const cap = lightCapOf(source),
-      src = source.lightSources;
+      src = source.lightSources,
+      recvSh = source.receiveShadows;
+    tmpGlobals.length = 0;
+    tmpPoints.length = 0;
+    for (let i = 0; i < src.length; i++) {
+      const l = src[i]!;
+      if (!l.isEnabled()) continue;
+      if (l.getTypeID() === Light.LIGHTTYPEID_POINTLIGHT) tmpPoints.push(l);
+      else tmpGlobals.push(l);
+    }
+    // Canonical order so identical light multisets always produce the same shader defines.
+    if (tmpGlobals.length > 1) {
+      tmpGlobals.sort(
+        (a, b) =>
+          a.getTypeID() - b.getTypeID() ||
+          a.falloffType - b.falloffType ||
+          hasActiveShadow(a, recvSh) - hasActiveShadow(b, recvSh),
+      );
+    }
+    if (tmpPoints.length > 1) {
+      tmpPoints.sort(
+        (a, b) =>
+          a.falloffType - b.falloffType ||
+          hasActiveShadow(a, recvSh) - hasActiveShadow(b, recvSh),
+      );
+    }
     out.length = 0;
-    for (let i = 0; i < src.length && out.length < cap; i++) {
-      const l = src[i]!;
-      if (l.isEnabled() && l.getTypeID() !== Light.LIGHTTYPEID_POINTLIGHT)
-        out.push(l);
-    }
-    for (let i = 0; i < src.length && out.length < cap; i++) {
-      const l = src[i]!;
-      if (l.isEnabled() && l.getTypeID() === Light.LIGHTTYPEID_POINTLIGHT)
-        out.push(l);
-    }
+    for (let i = 0; i < tmpGlobals.length && out.length < cap; i++)
+      out.push(tmpGlobals[i]!);
+    for (let i = 0; i < tmpPoints.length && out.length < cap; i++)
+      out.push(tmpPoints[i]!);
     if (out.length < cap) {
-      ensurePadLights(cap - out.length);
-      for (let k = 0; out.length < cap; k++) out.push(padLights[k]!);
+      // Pad with the same falloff as the point lights we stand in for (or scene's dominant point falloff when 0 points).
+      const padFalloff = tmpPoints.length
+          ? tmpPoints[tmpPoints.length - 1]!.falloffType
+          : defaultPointFalloff(),
+        pool = ensurePadLights(padFalloff, cap - out.length);
+      for (let k = 0; out.length < cap; k++) out.push(pool[k]!);
     }
     return out;
   };
@@ -318,17 +381,161 @@ export function createMarkedPieces(
     for (let i = 0; i < lights.length; i++) {
       const l = lights[i]!;
       if (!spec && !l.specular.equalsFloats(0, 0, 0)) spec = 1;
-      let sh = 0;
-      if (receiveShadows && scene.shadowsEnabled && l.shadowEnabled) {
-        const sg =
-            l.getShadowGenerator?.(scene.activeCamera) ??
-            l.getShadowGenerator?.(),
-          sm = sg?.getShadowMap?.();
-        if (sm?.renderList && sm.renderList.length > 0) sh = 1;
-      }
+      const sh = hasActiveShadow(l, receiveShadows);
       sig += `${i ? "," : ""}${l.getTypeID()}:${l.falloffType}:${sh}`;
     }
     return `${sig}|s${spec}`;
+  };
+  const ensureFallbackAssets = () => {
+    if (!fallbackLight) {
+      const origAdd = scene.addLight;
+      scene.addLight = () => {};
+      try {
+        fallbackLight = new HemisphericLight(
+          "mark-fallback-hemi",
+          new Vector3(0.25, 1, -0.2),
+          scene,
+        );
+      } finally {
+        scene.addLight = origAdd;
+      }
+      fallbackLight.intensity = 0.95;
+      fallbackLight.diffuse.set(0.88, 0.9, 0.95);
+      fallbackLight.groundColor.set(0.35, 0.38, 0.44);
+      fallbackLight.specular.set(0.4, 0.4, 0.4);
+      fallbackLight.shadowEnabled = false;
+      fallbackLight.doNotSerialize = true;
+      fallbackLight.setEnabled(false);
+    }
+    if (!fallbackMat) {
+      fallbackMat = new PBRMaterial("surface-marks-fallback", scene);
+      fallbackMat.albedoColor = new Color3(0.48, 0.5, 0.54);
+      fallbackMat.metallic = 0.25;
+      fallbackMat.roughness = 0.65;
+      fallbackMat.alpha = 0.99;
+      fallbackMat.backFaceCulling = false;
+      fallbackMat.disableDepthWrite = true;
+      fallbackMat.maxSimultaneousLights = 1;
+      fallbackMat.doNotSerialize = true;
+    }
+    return { mat: fallbackMat, light: fallbackLight };
+  };
+  const applyFallbackMaterial = (mesh: Mesh) => {
+    const { mat, light } = ensureFallbackAssets();
+    mesh.material = mat;
+    mesh.useVertexColors = false;
+    mesh.hasVertexAlpha = false;
+    mesh.receiveShadows = false;
+    mesh.lightSources.length = 1;
+    mesh.lightSources[0] = light;
+    mesh._markSubMeshesAsLightDirty();
+    for (const part of mesh.subMeshes) {
+      asked.set(part, { marks: true, plain: true });
+      part._drawWrapper._wasPreviouslyReady = false;
+      part.materialDefines?.markAsUnprocessed();
+    }
+  };
+  const stepFallbackWarm = (tag: "scene" | "eva" | "first-view") => {
+    const prewarmer = getWebGPUPipelinePrewarm(scene);
+    if (!prewarmer?.supported || disposed) {
+      fallbackReady = true;
+      return;
+    }
+    const rev = targetRev();
+    if (fallbackReady && fallbackTargetRev === rev) return;
+    if (fallbackTargetRev !== rev && fallbackProbes.length) {
+      for (const p of fallbackProbes) p.mesh.dispose();
+      fallbackProbes.length = 0;
+      fallbackReady = false;
+    }
+    if (!fallbackProbes.length) {
+      if (tag === "scene" && !prewarmer.snapshot().firstFrameReady) return;
+      const { mat, light } = ensureFallbackAssets();
+      const probe = new Mesh("surface-marks-fallback-probe-pos", scene);
+      probe.metadata = { markPiece: true, markProbe: true };
+      probe.isPickable = false;
+      probe.doNotSerialize = true;
+      probe.setVerticesBuffer(
+        new VertexBuffer(
+          scene.getEngine(),
+          new Float32Array([0, 0, 0, 0.1, 0, 0, 0, 0.1, 0]),
+          VertexBuffer.PositionKind,
+          false,
+          false,
+          3,
+        ),
+      );
+      probe.setVerticesBuffer(
+        new VertexBuffer(
+          scene.getEngine(),
+          new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]),
+          VertexBuffer.NormalKind,
+          false,
+          false,
+          3,
+        ),
+      );
+      probe.setIndices([0, 1, 2]);
+      probe.material = mat;
+      probe.useVertexColors = false;
+      probe.hasVertexAlpha = false;
+      probe.receiveShadows = false;
+      probe._resyncLightSources = probe._resyncLightSource = () => {};
+      probe._removeLightSource = () => {};
+      probe.lightSources.length = 1;
+      probe.lightSources[0] = light;
+      probe.setEnabled(false);
+      for (const part of probe.subMeshes)
+        asked.set(part, { marks: true, plain: true });
+      excludeFromEffectLayers(probe);
+      fallbackProbes.push({ mesh: probe, frames: 0 });
+      fallbackTargetRev = rev;
+    }
+    const warmTag = tag === "scene" ? "first-view" : tag;
+    for (let i = fallbackProbes.length - 1; i >= 0; i--) {
+      const p = fallbackProbes[i]!;
+      if (
+        p.mesh.isDisposed() ||
+        pumpReady(p.mesh, false, warmTag) ||
+        ++p.frames >= 600
+      ) {
+        p.mesh.dispose();
+        fallbackProbes.splice(i, 1);
+      }
+    }
+    if (fallbackProbes.length === 0) {
+      fallbackReady = true;
+      fallbackTargetRev = rev;
+    }
+  };
+  const ensureUpgradeProbe = (of: AbstractMesh, vKey: string) => {
+    if (!vKey || rehearsedMarks.has(vKey) || pendingUpgrades.has(vKey)) return;
+    const source = shape(of),
+      indices = source.getIndices(false, false);
+    if (!indices || indices.length < 3) return;
+    const probe = make(
+      of,
+      [
+        {
+          triangle: 0,
+          corners: [
+            [1, 0, 0],
+            [0, 1, 0],
+            [0, 0, 1],
+          ],
+        },
+      ],
+      indices,
+      undefined,
+      "marks",
+    );
+    probe.setEnabled(false);
+    if (pumpReady(probe, false, "first-view")) {
+      rehearsedMarks.add(vKey);
+      probe.dispose();
+      return;
+    }
+    pendingUpgrades.set(vKey, { probe, frames: 0 });
   };
   const excludeFromEffectLayers = (mesh: Mesh) => {
     const layers = scene.effectLayers;
@@ -368,7 +575,9 @@ export function createMarkedPieces(
       mesh.skeleton ||
       metadata?.markPiece ||
       metadata?.markProbe ||
-      NEVER_ROLE.has(metadata?.role)
+      NEVER_ROLE.has(metadata?.role) ||
+      mesh.name.includes(":leaf:") ||
+      mesh.name.startsWith("prefab-doors:")
     )
       return false;
     // Architectural glass (station/ship windows) often carries role "effect" with alpha-blended PBRMaterial:
@@ -545,7 +754,16 @@ export function createMarkedPieces(
         );
       mesh.setIndices(order);
     }
-    mesh.parent = of;
+    if (probeKind && !of.isEnabled()) {
+      mesh.parent = null;
+      if (
+        typeof of._getWorldMatrixDeterminant === "function" &&
+        of._getWorldMatrixDeterminant() < 0
+      )
+        mesh.scaling.set(-1, -1, -1);
+    } else {
+      mesh.parent = of;
+    }
     place?.decomposeToTransformNode(mesh);
     mesh.sideOrientation = source.sideOrientation;
     mesh.useVertexColors = source.useVertexColors;
@@ -570,7 +788,7 @@ export function createMarkedPieces(
   function pumpReady(
     mesh: Mesh,
     useInstances: boolean,
-    tag: "scene" | "eva",
+    tag: "scene" | "eva" | "first-view",
   ): boolean {
     if (mesh.isDisposed() || !mesh.material || !mesh.subMeshes?.length)
       return false;
@@ -794,19 +1012,34 @@ export function createMarkedPieces(
               }
             }
           }
-          let waitingReady = false;
+          let waitingReady = false,
+            usingFallback = false;
           if (
             mesh &&
             prewarmer?.supported &&
             (!vKey || !rehearsedMarks.has(vKey))
           ) {
-            // Never trigger a synchronous WebGPU pipeline build: warm asynchronously first.
-            mesh.setEnabled(false);
-            waitingReady = true;
-            if (pumpReady(mesh, false, "eva")) {
+            // Never trigger a synchronous WebGPU pipeline build, and never leave a piece invisible:
+            // draw immediately with the plain ready fallback and swap once the full PBR variant resolves.
+            if (vKey) ensureUpgradeProbe(of, vKey);
+            if (vKey && rehearsedMarks.has(vKey)) {
+              // Upgrade probe resolved synchronously from cache.
+            } else if (fallbackReady && fallbackTargetRev === targetRev()) {
+              applyFallbackMaterial(mesh);
               mesh.setEnabled(true);
-              waitingReady = false;
-              if (vKey) rehearsedMarks.add(vKey);
+              usingFallback = true;
+              waitingReady = true;
+            } else {
+              stepFallbackWarm("first-view");
+              if (fallbackReady && fallbackTargetRev === targetRev()) {
+                applyFallbackMaterial(mesh);
+                mesh.setEnabled(true);
+                usingFallback = true;
+                waitingReady = true;
+              } else {
+                mesh.setEnabled(false);
+                waitingReady = true;
+              }
             }
           }
           const entry: Piece = {
@@ -821,6 +1054,7 @@ export function createMarkedPieces(
                 ? (of as Mesh).thinInstanceCount
                 : 0,
             waitingReady,
+            usingFallback,
           };
           linkPiece(id, entry);
           if (waitingReady) pendingPieceReady.add(entry);
@@ -983,32 +1217,30 @@ export function createMarkedPieces(
       spawned++;
       return true;
     };
-    for (let pass = 0; pass < 2 && !missing; pass++) {
+    for (let pass = 0; pass < 3 && !missing; pass++) {
       for (let i = 0; i < list.length; i++) {
         const mesh = list[i]!;
-        if (
-          !mesh ||
-          !mesh.isEnabled() ||
-          !mesh.isVisible ||
-          mesh.visibility <= 0
-        )
-          continue;
+        if (!mesh || !mesh.isVisible || mesh.visibility <= 0) continue;
+        const enabled = mesh.isEnabled();
+        if (pass < 2 ? !enabled : enabled) continue;
         if (!usable(mesh) || !takes(mesh)) continue;
-        const source = shape(mesh),
-          isPriority =
+        const source = shape(mesh);
+        if (pass < 2) {
+          const isPriority =
             !!source.geometry?.getVertexBuffer("surfaceKey") ||
             !!source.material?.needAlphaBlendingForMesh(source) ||
             source.metadata?.role === "equipment" ||
             source.metadata?.role === "hull" ||
             source.metadata?.role === "remote";
-        if ((pass === 0) !== isPriority) continue;
+          if ((pass === 0) !== isPriority) continue;
+        }
         const sub = mesh.subMeshes[0] ?? source.subMeshes[0]!,
           indices = source.getIndices(false, false);
         if (!indices || indices.length < 3) continue;
         if (!(sub?.effect?.isReady() || source.subMeshes[0]?.effect?.isReady()))
           continue;
         trySpawn(mesh, source, indices, "marks");
-        if (source.material?.needAlphaBlendingForMesh(source)) {
+        if (enabled && source.material?.needAlphaBlendingForMesh(source)) {
           trySpawn(mesh, source, indices, "holes");
         }
         if (missing) break;
@@ -1025,18 +1257,57 @@ export function createMarkedPieces(
 
   /** Advance any real mark pieces or glass holes waiting on async WebGPU pipeline creation. */
   function pumpPendingReady() {
+    if (pendingUpgrades.size) {
+      for (const [vKey, job] of [...pendingUpgrades]) {
+        if (
+          job.probe.isDisposed() ||
+          pumpReady(job.probe, false, "first-view") ||
+          ++job.frames >= 600
+        ) {
+          if (!job.probe.isDisposed() && job.frames < 600)
+            rehearsedMarks.add(vKey);
+          job.probe.dispose();
+          pendingUpgrades.delete(vKey);
+        }
+      }
+    }
     if (pendingPieceReady.size) {
+      if (!fallbackReady || fallbackTargetRev !== targetRev()) {
+        stepFallbackWarm("first-view");
+      }
+      const fbOk = fallbackReady && fallbackTargetRev === targetRev();
       for (const piece of [...pendingPieceReady]) {
-        const { mesh } = piece;
-        if (!mesh || mesh.isDisposed() || piece.of.isDisposed()) {
+        const { mesh, of } = piece;
+        if (!mesh || mesh.isDisposed() || of.isDisposed()) {
           pendingPieceReady.delete(piece);
           continue;
         }
-        if (pumpReady(mesh, false, "eva")) {
+        const liveKey = piece.vKey || variantKey(of, "marks") || "";
+        if (liveKey && liveKey !== piece.vKey) piece.vKey = liveKey;
+        if (liveKey && rehearsedMarks.has(liveKey)) {
+          const source = shape(of);
+          if (piece.usingFallback) {
+            mesh.useVertexColors = source.useVertexColors;
+            mesh.hasVertexAlpha = source.hasVertexAlpha;
+            for (const part of mesh.subMeshes) {
+              asked.set(part, { marks: true });
+              part._drawWrapper._wasPreviouslyReady = false;
+              part.materialDefines?.markAsUnprocessed();
+            }
+            piece.usingFallback = false;
+          }
+          follow(mesh, of, true);
           mesh.setEnabled(true);
           piece.waitingReady = false;
-          if (piece.vKey) rehearsedMarks.add(piece.vKey);
           pendingPieceReady.delete(piece);
+          changed = true;
+          continue;
+        }
+        if (liveKey) ensureUpgradeProbe(of, liveKey);
+        if (!piece.usingFallback && fbOk) {
+          applyFallbackMaterial(mesh);
+          mesh.setEnabled(true);
+          piece.usingFallback = true;
           changed = true;
         }
       }
@@ -1118,14 +1389,23 @@ export function createMarkedPieces(
     rehearsal.length = 0;
     rehearsingMarks.clear();
     rehearsingHoles.clear();
+    for (const job of pendingUpgrades.values()) job.probe.dispose();
+    pendingUpgrades.clear();
     for (const job of pendingHoleWarm.values()) job.probe.dispose();
     pendingHoleWarm.clear();
+    for (const p of fallbackProbes) p.mesh.dispose();
+    fallbackProbes.length = 0;
+    fallbackMat?.dispose();
+    fallbackMat = undefined;
+    fallbackLight?.dispose();
+    fallbackLight = undefined;
     for (const piece of pieces.values()) piece.mesh?.dispose();
     pieces.clear();
     byMarkId.clear();
     pendingPieceReady.clear();
-    for (const pad of padLights) pad.dispose();
-    padLights.length = 0;
+    for (const pool of padLightsByFalloff.values())
+      for (const pad of pool) pad.dispose();
+    padLightsByFalloff.clear();
     pendingCut.clear();
     pendingHoles.clear();
     open.clear();
@@ -1283,7 +1563,14 @@ export function createMarkedPieces(
           prewarmer?.supported &&
           (!piece.vKey || !rehearsedMarks.has(piece.vKey))
         ) {
-          mesh.setEnabled(false);
+          if (piece.vKey) ensureUpgradeProbe(piece.of, piece.vKey);
+          if (fallbackReady && fallbackTargetRev === targetRev()) {
+            applyFallbackMaterial(mesh);
+            mesh.setEnabled(true);
+            piece.usingFallback = true;
+          } else {
+            mesh.setEnabled(false);
+          }
           piece.waitingReady = true;
           pendingPieceReady.add(piece);
         }
@@ -1295,9 +1582,16 @@ export function createMarkedPieces(
       rehearseDirty = true;
       rehearseDone = false;
     },
+    /** Start warming the universal plain fallback immediately (e.g. in parallel with first-hit atlas decode). */
+    warmFallback() {
+      stepFallbackWarm("first-view");
+    },
     /** Each frame. True when something is drawn otherwise. `rehearseOn`: allow background shader rehearsal. */
     step(rehearseOn: boolean) {
-      if (rehearseOn) rehearse();
+      if (rehearseOn) {
+        stepFallbackWarm("scene");
+        rehearse();
+      }
       pumpPendingReady();
       // Drain coalesced cuts within per-frame budget (~1 ms).
       drainPending(CUT_BUDGET_MS);
@@ -1317,8 +1611,15 @@ export function createMarkedPieces(
             pendingCut.add(piece.of);
           }
         }
-        if (piece.mesh && !piece.mesh.isDisposed())
-          follow(piece.mesh, piece.of);
+        if (piece.mesh && !piece.mesh.isDisposed()) {
+          if (piece.usingFallback) {
+            piece.mesh.isVisible = piece.of.isVisible;
+            piece.mesh.visibility = shape(piece.of).visibility;
+            piece.mesh.layerMask = piece.of.layerMask;
+          } else {
+            follow(piece.mesh, piece.of);
+          }
+        }
       }
       const was = changed;
       changed = false;
@@ -1339,7 +1640,13 @@ export function createMarkedPieces(
       );
     },
     get rehearsed() {
-      return rehearseDone && rehearsal.length === 0;
+      const prewarmer = getWebGPUPipelinePrewarm(scene);
+      return (
+        rehearseDone &&
+        rehearsal.length === 0 &&
+        (!prewarmer?.supported ||
+          (fallbackReady && fallbackTargetRev === targetRev()))
+      );
     },
     get pendingCuts() {
       return pendingCut.size;

@@ -162,6 +162,12 @@ export async function openLayerPack(
       failed: (error: unknown) => void;
     }
   >();
+  const releaseIdleWorker = () => {
+    if (pending.size === 0 && worker) {
+      worker.terminate();
+      worker = undefined;
+    }
+  };
   const ensureWorker = () => {
     if (worker) return worker;
     worker = new Worker(new URL("./relief-worker.ts", import.meta.url), {
@@ -176,8 +182,12 @@ export async function openLayerPack(
       results?: { index: number; layer: Uint8Array<ArrayBuffer> }[];
     }>) => {
       const job = pending.get(data.id);
-      if (!job) return;
+      if (!job) {
+        releaseIdleWorker();
+        return;
+      }
       pending.delete(data.id);
+      releaseIdleWorker();
       if (data.error || !data.results) {
         job.failed(Error(data.error ?? "Layer decode failed"));
         return;
@@ -230,6 +240,7 @@ export async function openLayerPack(
       return new Promise((done, failed) => {
         const onAbort = () => {
           pending.delete(id);
+          releaseIdleWorker();
           failed(signal!.reason);
         };
         signal?.addEventListener("abort", onAbort, { once: true });

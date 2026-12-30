@@ -28,6 +28,8 @@ export const PLUGIN = "SurfaceMarks";
 export interface Asked {
   marks?: boolean;
   holes?: boolean;
+  /** Force plain (non-parallax) shader for the universal ready fallback overlay. */
+  plain?: boolean;
 }
 export interface MarkPictures {
   readonly data: BaseTexture;
@@ -128,7 +130,7 @@ export class SurfaceMarksPlugin extends MaterialPluginBase {
     const asked = this.pictures.asked.get(part),
       marks = !!asked?.marks,
       holes = !!asked?.holes,
-      deep = marks && this.pictures.deep,
+      deep = marks && !asked?.plain && this.pictures.deep,
       mesh = part.getMesh(),
       onGlass = marks && !!mesh.material?.needAlphaBlendingForMesh(mesh);
     if (
