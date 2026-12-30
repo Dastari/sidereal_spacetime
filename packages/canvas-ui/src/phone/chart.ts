@@ -1,6 +1,6 @@
 import { drawButton, drawIconButton } from "../kit/display/button";
 import { drawPlate } from "../kit/display/hud";
-import { drawText } from "../kit/display/text";
+import { drawText, textWidth } from "../kit/display/text";
 import { room } from "../kit/phone/frame";
 import { local, scrollState, scrollView } from "../kit/overlays/parts";
 import type { MenuEntry } from "../kit/overlays/menu";
@@ -54,6 +54,10 @@ export function chartHeader(
     scan?: () => void;
     station?: () => void;
     goal?: string;
+    goalDist?: string;
+    goalBearing?: string;
+    goalEta?: string;
+    goalStage?: string;
     pilot?: () => void;
     active?: boolean;
     clear: () => void;
@@ -137,12 +141,39 @@ export function chartHeader(
     });
     return;
   }
-  const y = b - 48;
+  const y = b - 48,
+    textW = a.w - (opts.pilot ? 190 : 72);
   drawPlate(ui, rect(a.x, y, a.w, 48), { passive: true });
-  drawText(ui, opts.goal, a.x + 8, y + 14, {
-    size: 16,
-    width: a.w - (opts.pilot ? 190 : 72),
-  });
+  const eta =
+    opts.goalEta && opts.goalEta !== opts.goalStage ? opts.goalEta : undefined;
+  if (eta && opts.goalDist) {
+    const single = [opts.goalDist, opts.goalBearing, eta]
+      .filter(Boolean)
+      .join(" · ");
+    if (textWidth(ui, single, 15) <= textW) {
+      drawText(ui, single, a.x + 8, y + 14, { size: 15, width: textW });
+    } else {
+      drawText(ui, `${opts.goalDist} · ${eta}`, a.x + 8, y + 6, {
+        size: 15,
+        color: palette.gold,
+        width: textW,
+      });
+      const sub = [opts.goalStage, opts.goalBearing]
+        .filter(Boolean)
+        .join(" · ");
+      if (sub)
+        drawText(ui, sub, a.x + 8, y + 26, {
+          size: 13,
+          color: palette.muted,
+          width: textW,
+        });
+    }
+  } else {
+    drawText(ui, opts.goal, a.x + 8, y + 14, {
+      size: 16,
+      width: textW,
+    });
+  }
   drawIconButton(
     ui,
     "chart-clear",

@@ -116,6 +116,12 @@ export type Navigation = {
   characterId: string;
   systemId: string;
   waypoint?: Point;
+  /** Intermediate points before `waypoint` when the route flies in several legs. */
+  legs?: readonly Point[];
+  /** Time left or helm travel stage for the waypoint (shared with the helm). */
+  eta?: string;
+  /** Optional time left for each individual leg when `legs` is present. */
+  legEtas?: readonly (string | undefined)[];
   canPilot: boolean;
   active: boolean;
   stage?: string;
@@ -193,6 +199,48 @@ function units(v: number) {
 function range(a: Point, b: Point) {
   return units(Math.hypot(a.x - b.x, a.y - b.y));
 }
+function routeDistance(ship: Point, goal: Point, legs?: readonly Point[]) {
+  if (!legs?.length) return Math.hypot(ship.x - goal.x, ship.y - goal.y);
+  let sum = 0,
+    prev = ship;
+  for (const pt of legs) {
+    sum += Math.hypot(pt.x - prev.x, pt.y - prev.y);
+    prev = pt;
+  }
+  return sum + Math.hypot(goal.x - prev.x, goal.y - prev.y);
+}
+/** Liang-Barsky clip of segment `[a, b]` to `box`. Returns the visible portion and parametric `[t0, t1]`. */
+function clipSegment(a: Point, b: Point, box: Rect) {
+  const dx = b.x - a.x,
+    dy = b.y - a.y;
+  let t0 = 0,
+    t1 = 1;
+  const clip = (p: number, q: number) => {
+    if (Math.abs(p) < 1e-9) return q >= 0;
+    const r = q / p;
+    if (p < 0) {
+      if (r > t1) return false;
+      if (r > t0) t0 = r;
+    } else {
+      if (r < t0) return false;
+      if (r < t1) t1 = r;
+    }
+    return true;
+  };
+  if (
+    !clip(-dx, a.x - box.x) ||
+    !clip(dx, box.x + box.w - a.x) ||
+    !clip(-dy, a.y - box.y) ||
+    !clip(dy, box.y + box.h - a.y)
+  )
+    return undefined;
+  return {
+    a: { x: a.x + dx * t0, y: a.y + dy * t0 },
+    b: { x: a.x + dx * t1, y: a.y + dy * t1 },
+    t0,
+    t1,
+  };
+}
 function bearing(a: Point, b: Point) {
   const simDeg = (Math.atan2(a.x - b.x, b.y - a.y) * 180) / Math.PI;
   return (
@@ -200,14 +248,16 @@ function bearing(a: Point, b: Point) {
   );
 }
 export function routeLabel(nav: Navigation, ship: Point) {
-  return nav.waypoint
-    ? [
-        nav.stage ?? "Waypoint",
-        bearing(ship, nav.waypoint),
-        range(ship, nav.waypoint),
-        ...(nav.canPilot ? [nav.active ? "P cancel" : "P pilot"] : []),
-      ].join("   ·   ")
-    : "";
+  if (!nav.waypoint) return "";
+  const label = nav.stage ?? "Waypoint",
+    eta = nav.eta && nav.eta !== label ? nav.eta : undefined;
+  return [
+    label,
+    bearing(ship, nav.waypoint),
+    units(routeDistance(ship, nav.waypoint, nav.legs)),
+    ...(eta ? [eta] : []),
+    ...(nav.canPilot ? [nav.active ? "P cancel" : "P pilot"] : []),
+  ].join("   ·   ");
 }
 function spacing(target: number) {
   const base = 10 ** Math.floor(Math.log10(target));
@@ -758,20 +808,27 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       const at = onPixel({ x: s.x ?? 0, y: s.y ?? 0 });
       return {
         ...flightHudPixels(s),
+        tactical: s.tactical && {
+          ...s.tactical,
+          eta: undefined,
+          legEtas: undefined,
+        },
         ...{ x: at.x, y: at.y, speed: undefined },
         ...{ shipHud: undefined, helmLine: undefined, shipTrouble: undefined },
       };
     },
-    /** The distances in words, which change without anything that moves. */
+    /** The distances and travel time in words, which change without anything that moves. */
     distances = ({ x = 0, y = 0, tactical, objective }: GameUIState) =>
       [
-        tactical?.waypoint,
-        objective,
-        menu?.point,
-        ...(tactical?.stations ?? []),
-      ]
-        .map((to) => to && range({ x, y }, to) + bearing({ x, y }, to))
-        .join();
+        tactical?.waypoint &&
+          units(routeDistance({ x, y }, tactical.waypoint, tactical.legs)) +
+            bearing({ x, y }, tactical.waypoint),
+        tactical?.eta,
+        ...(tactical?.legEtas ?? []),
+        ...[objective, menu?.point, ...(tactical?.stations ?? [])].map(
+          (to) => to && range({ x, y }, to) + bearing({ x, y }, to),
+        ),
+      ].join();
   /** Everything on the chart this frame, and where it stands on the screen. */
   function read(
     state: GameUIState,
@@ -1640,13 +1697,72 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     if (!goal) return;
     const size = buttonSize(),
       label = nav.stage ?? "Waypoint",
-      facts = range(ship, goal) + "  ·  " + bearing(ship, goal),
+      eta = nav.eta && nav.eta !== label ? nav.eta : undefined,
+      facts = [
+        units(routeDistance(ship, goal, nav.legs)),
+        bearing(ship, goal),
+        ...(eta ? [eta] : []),
+      ].join("  ·  "),
       words = Math.max(textWidth(ui, label, 15), textWidth(ui, facts, 13), 96),
       pilot = nav.canPilot ? (nav.active ? 148 : 118) : 0,
       w = Math.min(ui.width - 24, words + pilot + size + 40),
       y = ui.width < 780 ? 20 + size : ui.height - 68,
       box = { x: (ui.width - w) / 2, y, w, h: 56 };
     return { box, label, facts, words, pilot };
+  }
+  /** Places a short label on the visible portion of a dashed route segment via the map's name layout. */
+  function pushSegmentLabel(
+    id: string,
+    text: string,
+    a: Point,
+    b: Point,
+    safe: Rect,
+    opts: {
+      rank: number;
+      startPad: number;
+      endPad: number;
+      fractions: readonly number[];
+      size: number;
+      color: string;
+      minExtra?: number;
+    },
+  ) {
+    const vis = clipSegment(a, b, safe);
+    if (!vis) return false;
+    const vx = vis.b.x - vis.a.x,
+      vy = vis.b.y - vis.a.y,
+      visLen = Math.hypot(vx, vy);
+    if (visLen < 1) return false;
+    const ux = vx / visLen,
+      uy = vy / visLen,
+      nx = -uy,
+      ny = ux;
+    const pad0 = vis.t0 === 0 ? opts.startPad : 8,
+      pad1 = vis.t1 === 1 ? opts.endPad : 8,
+      clearLen = visLen - pad0 - pad1;
+    const labelW = textWidth(ui, text, opts.size),
+      labelH = opts.size + 4,
+      proj = Math.abs(ux) * labelW + Math.abs(uy) * labelH,
+      minSpan = Math.max(
+        48 + (opts.minExtra ?? 0),
+        Math.min(proj * 0.72, 92) + (opts.minExtra ?? 0),
+      );
+    if (clearLen < minSpan) return false;
+    const spots = opts.fractions.map((f) => {
+      const d = pad0 + clearLen * f;
+      return { x: vis.a.x + ux * d, y: vis.a.y + uy * d, nx, ny };
+    });
+    names.push({
+      id,
+      rank: opts.rank,
+      at: spots[0]!,
+      spots,
+      gap: 8,
+      width: Math.max(240, Math.ceil(labelW) + 4),
+      backdrop: alpha(MAP_PAPER, 0.84),
+      lines: [{ words: text, size: opts.size, color: opts.color }],
+    });
+    return true;
   }
 
   function drawCommands(
@@ -2172,15 +2288,151 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
                 ],
               });
             if (goal) {
-              const p = project(goal);
+              const legs = nav.legs ?? [],
+                worldPts = [ship, ...legs, goal],
+                screenPts = [pixel, ...legs.map(project), project(goal)];
               c.beginPath();
-              c.moveTo(pixel.x, pixel.y);
-              c.lineTo(p.x, p.y);
+              c.moveTo(screenPts[0]!.x, screenPts[0]!.y);
+              for (let i = 1; i < screenPts.length; i++)
+                c.lineTo(screenPts[i]!.x, screenPts[i]!.y);
               c.setLineDash([8, 6]);
               c.strokeStyle = palette.gold;
               c.lineWidth = 1.6;
               c.stroke();
               c.setLineDash([]);
+              if (screenPts.length > 2) {
+                c.fillStyle = palette.gold;
+                for (let i = 1; i < screenPts.length - 1; i++) {
+                  const pt = screenPts[i]!;
+                  c.beginPath();
+                  c.arc(pt.x, pt.y, 3.5, 0, Math.PI * 2);
+                  c.fill();
+                }
+              }
+              const wayBox = !ui.phone ? wayPanel(nav, ship)?.box : undefined;
+              const safe: Rect = ui.phone
+                ? (() => {
+                    const [top, right, bottom] = ui.phone.chartReserved(
+                      ui,
+                      !!menu,
+                    );
+                    const y = top.y + top.h + 4,
+                      maxX = right.x - 4,
+                      maxY = bottom.y - 4;
+                    return {
+                      x: 8,
+                      y,
+                      w: Math.max(0, maxX - 8),
+                      h: Math.max(0, maxY - y),
+                    };
+                  })()
+                : (() => {
+                    const topY =
+                        wayBox && wayBox.y < ui.height / 2
+                          ? wayBox.y + wayBox.h + 4
+                          : 58,
+                      botY =
+                        wayBox && wayBox.y >= ui.height / 2
+                          ? wayBox.y - 4
+                          : ui.height - 58;
+                    return {
+                      x: 12,
+                      y: topY,
+                      w: Math.max(0, ui.width - 24),
+                      h: Math.max(0, botY - topY),
+                    };
+                  })();
+              const totalDist = routeDistance(ship, goal, legs),
+                totalText = nav.eta
+                  ? `${units(totalDist)} · ${nav.eta}`
+                  : units(totalDist),
+                fontSize = ui.phone ? 14 : 13;
+              if (screenPts.length === 2) {
+                pushSegmentLabel(
+                  "route-total",
+                  totalText,
+                  screenPts[0]!,
+                  screenPts[1]!,
+                  safe,
+                  {
+                    rank: NAME_RANK.route,
+                    startPad: 26,
+                    endPad: 18,
+                    fractions: [
+                      0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18, 0.82, 0.1,
+                      0.9,
+                    ],
+                    size: fontSize,
+                    color: palette.gold,
+                  },
+                );
+              } else {
+                const lastA = screenPts[screenPts.length - 2]!,
+                  lastB = screenPts[screenPts.length - 1]!;
+                const placedTotal = pushSegmentLabel(
+                  "route-total",
+                  totalText,
+                  lastA,
+                  lastB,
+                  safe,
+                  {
+                    rank: NAME_RANK.route,
+                    startPad: 12,
+                    endPad: 18,
+                    fractions: [0.76, 0.64, 0.5, 0.36, 0.88, 0.22],
+                    size: fontSize,
+                    color: palette.gold,
+                  },
+                );
+                if (
+                  !placedTotal &&
+                  lastB.x >= safe.x &&
+                  lastB.x <= safe.x + safe.w &&
+                  lastB.y >= safe.y &&
+                  lastB.y <= safe.y + safe.h
+                ) {
+                  names.push({
+                    id: "route-total",
+                    rank: NAME_RANK.route,
+                    at: lastB,
+                    gap: 18,
+                    width: Math.max(
+                      240,
+                      Math.ceil(textWidth(ui, totalText, fontSize)) + 4,
+                    ),
+                    backdrop: alpha(MAP_PAPER, 0.84),
+                    lines: [
+                      { words: totalText, size: fontSize, color: palette.gold },
+                    ],
+                  });
+                }
+                for (let i = 0; i < screenPts.length - 1; i++) {
+                  const legDist = Math.hypot(
+                      worldPts[i + 1]!.x - worldPts[i]!.x,
+                      worldPts[i + 1]!.y - worldPts[i]!.y,
+                    ),
+                    legEta = nav.legEtas?.[i],
+                    legText = legEta
+                      ? `${units(legDist)} · ${legEta}`
+                      : units(legDist);
+                  pushSegmentLabel(
+                    "route-leg-" + i,
+                    legText,
+                    screenPts[i]!,
+                    screenPts[i + 1]!,
+                    safe,
+                    {
+                      rank: NAME_RANK.route + 0.5,
+                      startPad: i === 0 ? 26 : 12,
+                      endPad: i === screenPts.length - 2 ? 18 : 12,
+                      fractions: [0.5, 0.38, 0.62, 0.26, 0.74],
+                      size: ui.phone ? 13 : 12,
+                      color: alpha(palette.gold, 0.88),
+                      minExtra: 16,
+                    },
+                  );
+                }
+              }
             }
             const { station, faction } = chart;
             if (station && faction)
@@ -2280,8 +2532,16 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
                 )
             : undefined,
           goal: goal
-            ? range(ship, goal) + " · " + bearing(ship, goal)
+            ? units(routeDistance(ship, goal, nav.legs)) +
+              " · " +
+              bearing(ship, goal)
             : undefined,
+          goalDist: goal
+            ? units(routeDistance(ship, goal, nav.legs))
+            : undefined,
+          goalBearing: goal ? bearing(ship, goal) : undefined,
+          goalEta: goal ? nav.eta : undefined,
+          goalStage: goal ? nav.stage : undefined,
           pilot: nav.canPilot ? togglePilot : undefined,
           active: nav.active,
           clear: () => actions.waypoint?.(),
