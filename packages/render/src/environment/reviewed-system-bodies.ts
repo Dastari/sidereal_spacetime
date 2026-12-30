@@ -38,6 +38,8 @@ import {
 type Runtime = {
   root: TransformNode;
   update(projected: number, time: number, camera: Vector3): void;
+  /** Of a planet: its radius may change at any time. */
+  size?(radius: number): void;
   /** Where its star is, of a planet. */
   light?(camera: Vector3, star: Vector3 | undefined): void;
   ready(): boolean;
@@ -83,9 +85,6 @@ type AdmittedSlot = {
   projected: number;
 };
 const MAX_RETAINED = 3;
-function sizePlanet(root: TransformNode, { radius, kind }: SpaceBodyState) {
-  if (kind !== "star" && root.scaling.x !== radius) root.scaling.setAll(radius);
-}
 /** The ship is already in the next system, and the list of its bodies comes a moment later. */
 const AHEAD_KEPT_MS = 5000;
 /** Where the ship will be. `bodies`: those of that place, when it lies in another star system. */
@@ -312,6 +311,10 @@ export function createReviewedSystemBodies(
         created = {
           root: planet.root,
           update: (projected) => planet.update(projected),
+          size(radius) {
+            if (planet.root.scaling.x !== radius)
+              planet.root.scaling.setAll(radius);
+          },
           light(eye, star) {
             night.update(eye, star);
             atmosphere?.material.setVector3(
@@ -556,7 +559,7 @@ export function createReviewedSystemBodies(
           void start(entry, signature);
         if (entry.active?.runtime) {
           entry.active.runtime.root.position.copyFrom(position);
-          sizePlanet(entry.active.runtime.root, body);
+          entry.active.runtime.size?.(body.radius);
           if (body.kind === "planet")
             entry.active.runtime.root.rotation.y =
               body.heading + planetAxialAngle(body.seed, rotationAge);
@@ -564,7 +567,7 @@ export function createReviewedSystemBodies(
         }
         if (entry.pending?.runtime) {
           entry.pending.runtime.root.position.copyFrom(position);
-          sizePlanet(entry.pending.runtime.root, body);
+          entry.pending.runtime.size?.(body.radius);
           if (body.kind === "planet")
             entry.pending.runtime.root.rotation.y =
               body.heading + planetAxialAngle(body.seed, rotationAge);
