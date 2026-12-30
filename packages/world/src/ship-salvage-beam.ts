@@ -19,7 +19,10 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { ABILITY_RULES } from "@sidereal/content/progression";
-import { salvageProjectors } from "@sidereal/sim/salvage-projector";
+import {
+  projectorsForPickup,
+  salvageProjectors,
+} from "@sidereal/sim/salvage-projector";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { canAccessShipCargo } from "./cargo-containers";
@@ -138,10 +141,11 @@ export function collectSalvage(
   if (refusal) fail(refusal);
   const busy = new Set([...beams.by_ship.filter(shipId)].map((b) => b.mountId));
   let why = "Too far away";
-  for (const { mountId: id, at, rangeM } of all) {
-    const [x, y] = shipToWorld(pose, at),
-      apart = Math.hypot(pile.x - x, pile.y - y);
-    if (apart > rangeM) continue;
+  for (const { mountId: id, at, x, y, apart } of projectorsForPickup(
+    all,
+    pose,
+    pile,
+  )) {
     const no = idle(ctx, shipId, id);
     if (no) why = no;
     else if (busy.has(id)) why = "The beam still has something";
@@ -162,7 +166,12 @@ export function collectSalvage(
             at,
           )
         : now + BigInt(micros);
-      if (typeof endMicros === "string") return fail(endMicros);
+      // A roof intake can be obstructed on just one side of the hull.
+      // startIntake commits a route only on success.
+      if (typeof endMicros === "string") {
+        why = endMicros;
+        continue;
+      }
       beams.insert({
         salvageId,
         shipId,

@@ -39,6 +39,7 @@ import {
   salvageDronePosition,
   salvageDroneSchedule,
 } from "@sidereal/sim/salvage-drone";
+import { choosePickupDrone, SALVAGE_LIMITS } from "@sidereal/sim/salvage";
 import { withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
 import { canReadGame } from "./auth";
 import { canAccessShipCargo } from "./cargo-containers";
@@ -61,33 +62,47 @@ const fail = (message: string): never => {
   throw new SenderError(message);
 };
 
-/** Resolves the unified drone spec (quality + level) for one bay slot from `shipRepairBay`,
- * falling back to common Lv 1 when no rolled drone metadata is stored yet. */
+type BayDrone = {
+  slot?: number;
+  phase?: string;
+  quality?: string;
+  itemLevel?: number;
+};
+
+/** Read the rolled drone in each cradle once per order. An unrolled slot has
+ * the baseline salvage capability, never a copy of a neighbour's upgrades. */
+function bayDrones(ctx: Context, shipId: string, mountId: string) {
+  const slots = new Map<number, BayDrone>();
+  for (const row of ctx.db.shipRepairBay?.by_ship.filter(shipId) ?? []) {
+    if (row.mountId !== mountId && row.mountId !== `mount:${mountId}`) continue;
+    try {
+      const state = JSON.parse(row.stateJson) as {
+        bay?: { drones?: readonly BayDrone[] };
+      };
+      state.bay?.drones?.forEach((d, i) => slots.set(d.slot ?? i, d));
+    } catch {
+      // Legacy snapshots without rolled drone metadata use baseline capability.
+    }
+    break;
+  }
+  return slots;
+}
+
+function droneSpec(d?: BayDrone): DroneSpec {
+  const q: DroneQuality =
+    d?.quality && isDroneQuality(d.quality) && d.quality !== "station"
+      ? d.quality
+      : "common";
+  return droneSpecFor(q, d?.itemLevel ?? 1);
+}
+
 function salvageDroneSpecFor(
   ctx: Context,
   shipId: string,
   mountId: string,
   slot: number,
-): DroneSpec {
-  for (const row of ctx.db.shipRepairBay?.by_ship.filter(shipId) ?? []) {
-    if (row.mountId !== mountId && row.mountId !== `mount:${mountId}`) continue;
-    try {
-      const state = JSON.parse(row.stateJson) as {
-        bay?: { drones?: readonly { quality?: string; itemLevel?: number }[] };
-      };
-      const d = state.bay?.drones?.[slot] ?? state.bay?.drones?.[0];
-      if (d) {
-        const q: DroneQuality =
-          d.quality && isDroneQuality(d.quality) && d.quality !== "station"
-            ? d.quality
-            : "common";
-        return droneSpecFor(q, d.itemLevel ?? 1);
-      }
-    } catch {
-      /* Ignore malformed bay JSON and use baseline common Lv 1. */
-    }
-  }
-  return droneSpecFor("common", 1);
+) {
+  return droneSpec(bayDrones(ctx, shipId, mountId).get(slot));
 }
 
 /** Why this drone bay cannot operate right now, if it cannot. */
@@ -188,6 +203,13 @@ export function collectSalvageByDrone(
     used.add(job.slot);
   }
 
+  const available: (ReturnType<typeof salvageDroneSchedule> & {
+    mountId: string;
+    slot: number;
+    fromX: number;
+    fromY: number;
+    loadItems: number;
+  })[] = [];
   let why = "Too far away";
   for (const bay of bays) {
     const [fromX, fromY] = shipToWorld(pose, bay.at),
@@ -199,40 +221,52 @@ export function collectSalvageByDrone(
       continue;
     }
     const used = activeByMount.get(bay.mountId);
-    let freeSlot = -1;
-    for (let s = 0; s < bay.slots; s++) {
-      if (!used?.has(s)) {
-        freeSlot = s;
+    const rolled = bayDrones(ctx, shipId, bay.mountId);
+    let checkedPath = false;
+    why = "All drones are busy";
+    for (let slot = 0; slot < bay.slots; slot++) {
+      const d = rolled.get(slot);
+      if (used?.has(slot) || (d?.phase && d.phase !== "docked")) continue;
+      if (
+        !checkedPath &&
+        hullBetween(ctx, pose.systemId, { x: fromX, y: fromY }, pile, shipId)
+      ) {
+        why = "A hull is in the way";
         break;
       }
+      checkedPath = true;
+      const spec = droneSpec(d);
+      available.push({
+        mountId: bay.mountId,
+        slot,
+        fromX,
+        fromY,
+        ...salvageDroneSchedule(now, apart, spec),
+        loadItems: spec.carryItems,
+      });
     }
-    if (freeSlot < 0) {
-      why = "All drones are busy";
-      continue;
-    }
-    if (hullBetween(ctx, pose.systemId, { x: fromX, y: fromY }, pile, shipId)) {
-      why = "A hull is in the way";
-      continue;
-    }
-    const spec = salvageDroneSpecFor(ctx, shipId, bay.mountId, freeSlot);
-    const schedule = salvageDroneSchedule(now, apart, spec);
-    drones.insert({
-      salvageId,
-      shipId,
-      mountId: bay.mountId,
-      slot: freeSlot,
-      characterId: actor.id,
-      systemId: pose.systemId,
-      fromX,
-      fromY,
-      targetX: pile.x,
-      targetY: pile.y,
-      ...schedule,
-      loadItems: spec.carryItems,
-    });
-    return;
   }
-  fail(why);
+  if (!available.length) return fail(why);
+  // Loose freight is one load regardless of the contents of the crate.
+  let stacks = 0;
+  if (available.length > 1 && !salvageId.startsWith("load:")) {
+    for (const item of ctx.db.inventoryItem.by_container.filter(
+      pile.containerId,
+    )) {
+      if (!item.characterId && !item.equipmentSlot) stacks++;
+      if (stacks >= SALVAGE_LIMITS.maxItemsPerSalvage) break;
+    }
+  }
+  const chosen = choosePickupDrone(available, stacks)!;
+  drones.insert({
+    salvageId,
+    shipId,
+    characterId: actor.id,
+    systemId: pose.systemId,
+    targetX: pile.x,
+    targetY: pile.y,
+    ...chosen,
+  });
 }
 
 /**
