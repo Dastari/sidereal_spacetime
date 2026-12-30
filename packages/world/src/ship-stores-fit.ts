@@ -29,6 +29,7 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import {
+  cargoContainerCollision,
   cargoContainerSpec,
   cargoFootprintForRotation,
   hasClearCargoApproachToFootprint,
@@ -204,9 +205,17 @@ export function usableNow(
   ctx: Context,
   instance: InstanceRow,
   deckId: string,
+  preview?: CargoRow,
 ): Set<string> {
   const binding = shipPrefabBinding(ctx.db, instance.id);
-  const frame = constructionCollision(ctx, instance, deckId);
+  const current = constructionCollision(ctx, instance, deckId);
+  const frame = preview
+    ? cargoContainerCollision(
+        current,
+        [preview],
+        binding ? prefabOrigin(binding.doc) : undefined,
+      )
+    : current;
   const stands = (position: readonly number[]) =>
     canOccupyDeck(
       frame,
@@ -217,6 +226,7 @@ export function usableNow(
   const rows = [
     ...ctx.db.shipCargoContainer.by_ship.filter(instance.id),
   ].filter((r) => r.deckId === deckId);
+  if (preview) rows.push(preview);
   for (const row of rows) {
     const spec = cargoContainerSpec(row.sizeClass);
     const size = spec && cargoFootprintForRotation(spec, row.quarterTurns);
@@ -571,6 +581,7 @@ export function* crateCorners(
   pieces: readonly Piece[],
   onCrates: boolean,
   holds: readonly (string | null)[] = [],
+  rotations: readonly number[] = [0, 1],
 ) {
   // Keep the advertised size and every normal clearance check. Change
   // only the grid search order when issuing a ship's first crate.
@@ -581,7 +592,7 @@ export function* crateCorners(
     );
   for (const piece of pieces)
     for (const { rect } of grids)
-      for (const quarterTurns of [0, 1]) {
+      for (const quarterTurns of rotations) {
         const { width, height } = cargoFootprintForRotation(
           cargoContainerSpec(piece.sizeClass)!,
           quarterTurns,

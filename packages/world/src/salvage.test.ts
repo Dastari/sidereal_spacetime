@@ -29,6 +29,7 @@ import {
   collectPileDetailed,
   expireSalvageContainers,
   holdRefusal,
+  receivingCrate,
   layScrap,
   lootSalvageItem,
   spawnMiningPiece,
@@ -86,6 +87,7 @@ const PRIMARY: Record<string, string> = {
   inventoryItemMembership: "itemId",
   inventoryItemPin: "itemId",
   itemRoll: "itemId",
+  itemBinding: "itemId",
   itemOrigin: "eventKey",
   contentDefinition: "definitionRef",
   contentDefinitionHead: "definitionKey",
@@ -1409,6 +1411,173 @@ describe("salvage world authority", () => {
     );
   });
 
+  it("reserves no ghost capacity across competing wrapped stacks, partial merges and retries", () => {
+    const { db, ctxFor } = makeFixture(),
+      ctx = ctxFor(OWNER);
+    const shipId = "ship-1",
+      characterId = "char-owner",
+      deckId = "deck-1";
+    db.constructionInstance.insert({
+      id: shipId,
+      owner: OWNER,
+      revision: 96n,
+      documentJson: WREN_PLAN_JSON,
+    });
+    const corner = gridCorner(db as any, shipId);
+    const addHold = (id: string, x: number) => {
+      db.shipCargoContainer.insert({
+        id,
+        shipId,
+        deckId,
+        sizeClass: "cargo-crate-small",
+        ...corner,
+        x,
+        quarterTurns: 0,
+        baseZM: 0,
+        revision: 1n,
+      });
+      db.inventoryContainer.insert({
+        id,
+        shipId,
+        kind: "grid",
+        width: 1,
+        height: 1,
+        maxMassKg: 5000,
+      });
+      db.inventoryContainerScope.insert({
+        containerId: id,
+        rootContainerId: id,
+        instanceId: shipId,
+        deckId,
+        lifecycle: "active",
+        revision: 1n,
+      });
+    };
+    addHold("hold", corner.x);
+    const base = {
+      definitionId: "water-ice",
+      equipmentSlot: "",
+      grade: 1,
+      x: 0,
+      y: 0,
+      rotated: false,
+    };
+    const most = inventoryDefinition(base.definitionId).maxStack!;
+    db.inventoryItem.insert({
+      ...base,
+      id: "existing",
+      containerId: "hold",
+      characterId: "",
+      quantity: most - 2,
+    });
+    const wrap = (id: string) => {
+      const containerId = "wrap-" + id,
+        salvageId = "load:item:" + id;
+      db.inventoryContainer.insert({
+        id: containerId,
+        kind: "grid",
+        shipId: "",
+        characterId,
+        carried: false,
+      });
+      db.inventoryContainerScope.insert({
+        containerId,
+        rootContainerId: containerId,
+        rootCharacterId: characterId,
+        revision: 5n,
+      });
+      db.storageBinding.insert({
+        id: containerId,
+        containerId,
+        characterId,
+        placementId: "ground:" + id,
+      });
+      db.inventoryItem.insert({
+        ...base,
+        id,
+        containerId,
+        characterId,
+        quantity: 3,
+      });
+      db.inventoryItemMembership.insert({
+        itemId: id,
+        containerId,
+        rootContainerId: containerId,
+        rootCharacterId: characterId,
+        revision: 2n,
+      });
+      db.salvageContainer.insert({
+        id: salvageId,
+        kind: "loot_crate",
+        containerId,
+        revision: 1n,
+        shipId: "",
+      });
+      db.salvageExpirySchedule.insert({ salvageId, expiresMicros: 999999n });
+      return salvageId;
+    };
+    const a = wrap("a"),
+      b = wrap("b");
+    const commit = (id: string, dest?: string) =>
+      collectPileDetailed(ctx, id, shipId, { causationId: id }, 1, dest);
+    for (const id of [a, b])
+      expect(receivingCrate(ctx, shipId, id)?.id).toBe("hold");
+    expect(commit(a, "hold")).toMatchObject({
+      moved: 1,
+      remainingItems: 1,
+      transfers: [
+        { itemId: "existing", units: 2, stacked: true, containerId: "hold" },
+      ],
+    });
+    expect(db.inventoryItem.id.find("existing").quantity).toBe(most);
+    expect(db.inventoryItem.id.find("a")).toMatchObject({
+      quantity: 1,
+      characterId,
+      containerId: "wrap-a",
+    });
+    expect(db.inventoryItemMembership.itemId.find("a").revision).toBe(3n);
+    expect(db.inventoryContainerScope.containerId.find("wrap-a").revision).toBe(
+      6n,
+    );
+    expect(db.inventoryState.characterId.find(characterId).revision).toBe(2n);
+    expect(commit(b, "hold")).toMatchObject({
+      moved: 0,
+      remainingItems: 1,
+      transfers: [],
+    });
+    expect(commit(a).moved).toBe(0);
+    expect(db.storageBinding.containerId.find("wrap-a")).toBeTruthy();
+    expect(db.salvageExpirySchedule.salvageId.find(a)).toBeTruthy();
+    db.inventoryItem.id.delete("existing");
+    db.itemBinding.insert({ itemId: "a", characterId });
+    expect(commit(a).moved).toBe(0);
+    db.itemBinding.itemId.delete("a");
+    db.inventoryHotbar.insert({ id: "bar", characterId, itemId: "a" });
+    expect(commit(a)).toMatchObject({
+      moved: 1,
+      remainingItems: 0,
+      transfers: [
+        { itemId: "a", units: 1, stacked: false, containerId: "hold" },
+      ],
+    });
+    expect(db.inventoryHotbar.id.find("bar").itemId).toBe("");
+    expect(db.inventoryItem.id.find("a")).toMatchObject({
+      quantity: 1,
+      characterId: "",
+      containerId: "hold",
+    });
+    expect(db.inventoryContainer.id.find("wrap-a")).toBeFalsy();
+    expect(db.storageBinding.containerId.find("wrap-a")).toBeFalsy();
+    expect(db.salvageExpirySchedule.salvageId.find(a)).toBeFalsy();
+    expect(commit(a).moved).toBe(0);
+    expect(commit(b).transfers).toMatchObject([
+      { itemId: "a", units: 3, stacked: true },
+    ]);
+    expect(db.inventoryItem.id.find("a").quantity).toBe(4);
+    expect(db.inventoryItem.id.find("b")).toBeFalsy();
+    expect(commit(b).moved).toBe(0);
+  });
+
   it("re-roots nested child containers and descendant items when stowing from salvage", () => {
     const { db, ctxFor } = makeFixture();
     const ctx = ctxFor(OWNER);
@@ -1517,6 +1686,27 @@ describe("salvage world authority", () => {
       rootCharacterId: "",
     });
 
+    const tryDelivery = () =>
+      collectPileDetailed(
+        ctx,
+        wreck.id,
+        "ship-1",
+        { causationId: "drone:retry" },
+        10,
+      );
+    const dest = db.inventoryContainer.id.find("crate-dest");
+    db.inventoryContainer.id.update({
+      ...dest,
+      maxMassKg: inventoryDefinition("medkit").massKg,
+    });
+    expect(tryDelivery().moved).toBe(0);
+    db.inventoryContainer.id.update(dest);
+    db.itemBinding.insert({ itemId: "nested-item", characterId: "char-other" });
+    expect(tryDelivery().moved).toBe(0);
+    expect(db.inventoryItem.id.find("bag-item").containerId).toBe(
+      wreck.containerId,
+    );
+    db.itemBinding.itemId.delete("nested-item");
     const detail = collectPileDetailed(
       ctx,
       wreck.id,

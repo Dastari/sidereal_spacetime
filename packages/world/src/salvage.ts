@@ -33,6 +33,8 @@ import {
   rollLootTable,
 } from "@sidereal/sim/salvage";
 import {
+  checkDefinitionCompatibleWithSlot,
+  slotForPlacement,
   parseContainerSlotPolicy,
   planSlotPolicyStock,
 } from "@sidereal/sim/inventory-slot-policy";
@@ -89,9 +91,12 @@ import {
   holdsBoundItem,
   requireBoundMove,
 } from "./item-binding";
-import { landFreight } from "./crew-carry";
-import { hasCrateSpace } from "./ship-stores-fit";
-import { containerContentsMassKg } from "./tractor-beam";
+import { freightPlace, landFreight } from "./crew-carry";
+import { prefabCargoGrids } from "@sidereal/content/ship-prefab";
+import {
+  containerContentsMassKg,
+  itemNestedContentsMassKg,
+} from "./tractor-beam";
 import { mayAboard } from "./ship-crew-access";
 import { spaceObserver, visibleShipIds } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
@@ -312,7 +317,9 @@ function containerMassKg(
   let total = 0;
   for (const item of contents ?? itemsInContainer(ctx, containerId)) {
     const def = defs?.find(item);
-    total += (def?.massKg ?? 1) * (item.quantity ?? 1);
+    const nested = itemNestedContentsMassKg(ctx, item.id);
+    if (!nested.ok) return Infinity;
+    total += (def?.massKg ?? 1) * (item.quantity ?? 1) + nested.massKg;
   }
   return total;
 }
@@ -1269,7 +1276,9 @@ function roomFor(
   const def = defs?.find(item);
   const itemW = def?.width ?? 1;
   const itemH = def?.height ?? 1;
-  const itemMassKg = (def?.massKg ?? 1) * (item.quantity ?? 1);
+  const nested = itemNestedContentsMassKg(ctx, item.id);
+  if (!nested.ok) return { refusal: nested.reason };
+  const itemMassKg = (def?.massKg ?? 1) * (item.quantity ?? 1) + nested.massKg;
 
   const destMassBefore = containerMassKg(ctx, defs, dest.id, destItems);
   if (destMassBefore + itemMassKg > dest.maxMassKg + 1e-8)
@@ -1308,9 +1317,19 @@ function roomFor(
         refusal: `slot-capacity: Item stack (${item.quantity ?? 1}) exceeds slot limit (${policy.maxQuantityPerSlot})`,
       };
     if (!def) return { refusal: "slot-incompatible: Unknown item definition" };
+    const nestedItem = hasChildren(ctx, item);
     const planned = planSlotPolicyStock(
       { width: dest.width, height: dest.height },
-      policy,
+      nestedItem
+        ? {
+            ...policy,
+            slots: policy.slots.map((slot) =>
+              checkDefinitionCompatibleWithSlot(policy, slot, def, true).ok
+                ? slot
+                : { ...slot, takeOnly: true },
+            ),
+          }
+        : policy,
       destItems,
       [def],
       (existingItem) => defs?.find(existingItem),
@@ -1425,6 +1444,15 @@ function stow(
           localX: dest.localX,
           localY: dest.localY,
         });
+        const policy = ctx.db.inventoryContainerSlotPolicy?.containerId.find(
+          child.id,
+        );
+        if (policy && policy.instanceId !== dest.shipId)
+          ctx.db.inventoryContainerSlotPolicy.containerId.update({
+            ...policy,
+            instanceId: dest.shipId,
+            revision: policy.revision + 1n,
+          });
         if (destScope && ctx.db.inventoryContainerScope) {
           const prevScope = ctx.db.inventoryContainerScope.containerId.find(
             child.id,
@@ -1495,19 +1523,65 @@ function stow(
 }
 
 /** The crates on the cargo grid of a ship that take loose goods (#1241). */
-export function shipHolds(ctx: Pick<Context, "db">, shipId: string) {
-  return gridStorageOf(ctx.db, shipId).flatMap(({ crate, container }) =>
-    isPlayerCargoSizeClass(crate.sizeClass) &&
-    cargoContainerSpec(crate.sizeClass)?.freightKind === "dry"
-      ? [container]
-      : [],
-  );
+function holdGroups(ctx: Pick<Context, "db">, shipId: string) {
+  const binding =
+    ctx.db.constructionInstance && shipPrefabBinding(ctx.db, shipId);
+  const bays = binding
+    ? prefabCargoGrids(binding.doc, 0).filter((grid) =>
+        binding.eva.entries.some(
+          (entry) => !entry.airlock && entry.room === grid.room,
+        ),
+      )
+    : [];
+  const bay: ContainerRow[] = [],
+    remote: ContainerRow[] = [];
+  for (const { crate, container } of gridStorageOf(ctx.db, shipId)) {
+    const scope = ctx.db.inventoryContainerScope?.containerId.find(crate.id);
+    if (
+      !isPlayerCargoSizeClass(crate.sizeClass) ||
+      cargoContainerSpec(crate.sizeClass)?.freightKind !== "dry" ||
+      container.shipId !== shipId ||
+      container.parentItemId ||
+      (scope &&
+        (scope.lifecycle !== "active" ||
+          scope.rootContainerId !== crate.id ||
+          scope.instanceId !== shipId ||
+          scope.deckId !== crate.deckId))
+    )
+      continue;
+    if (
+      bays.some(
+        ({ rect: [x, y, right, bottom] }) =>
+          crate.x >= x && crate.x < right && crate.y >= y && crate.y < bottom,
+      )
+    )
+      bay.push(container);
+    else remote.push(container);
+  }
+  return { bay, remote };
 }
+
+export function shipHolds(ctx: Pick<Context, "db">, shipId: string) {
+  const { bay, remote } = holdGroups(ctx, shipId);
+  return [...bay, ...remote];
+}
+
+const hasChildren = (ctx: Pick<Context, "db">, item: ItemRow) =>
+  !!ctx.db.inventoryContainer?.by_parent_item
+    ?.filter(item.id)
+    [Symbol.iterator]()
+    .next().value;
 
 /** What tells two stacks of the same goods apart: the revisions they are pinned to, a roll or a
  * mark of its own. Goods like that keep their own cell. */
-function plainStack(ctx: Pick<Context, "db">, item: ItemRow) {
-  if (item.equipmentSlot || item.characterId) return undefined;
+function plainStack(ctx: Pick<Context, "db">, item: ItemRow, source = false) {
+  if (
+    item.equipmentSlot ||
+    (!source && item.characterId) ||
+    hasChildren(ctx, item) ||
+    ctx.db.itemBinding?.itemId.find(item.id)
+  )
+    return undefined;
   if (ctx.db.itemRoll?.itemId.find(item.id) || isTestCopy(ctx, item.id))
     return undefined;
   const pin = ctx.db.inventoryItemPin?.itemId.find(item.id);
@@ -1523,22 +1597,31 @@ function openStacks(
   if (!ctx.db.contentDefinition) return [];
   const defs = itemDefinitions(ctx),
     def = defs.find(item),
-    kind = def && (def.maxStack ?? 1) > 1 ? plainStack(ctx, item) : undefined;
+    kind =
+      def && (def.maxStack ?? 1) > 1 ? plainStack(ctx, item, true) : undefined;
   if (!def || !kind) return [];
   let most = def.maxStack ?? 1;
-  const policy = ctx.db.inventoryContainerSlotPolicy?.containerId.find(dest.id);
-  if (policy)
-    most = Math.min(
-      most,
-      parseContainerSlotPolicy(policy.policyJson, dest)?.maxQuantityPerSlot ??
-        0,
+  const row = ctx.db.inventoryContainerSlotPolicy?.containerId.find(dest.id);
+  const policy = row && parseContainerSlotPolicy(row.policyJson, dest);
+  if (row && !policy) return [];
+  if (policy) most = Math.min(most, policy.maxQuantityPerSlot);
+  const accepts = (stack: ItemRow) => {
+    if (!policy) return true;
+    const { width, height } = itemDims(defs, stack);
+    const slot = slotForPlacement(policy, stack.x, stack.y, width, height);
+    return (
+      slot &&
+      !slot.takeOnly &&
+      checkDefinitionCompatibleWithSlot(policy, slot, def).ok
     );
+  };
   const rows = contents ?? itemsInContainer(ctx, dest.id);
   const open = rows.filter(
     (stack) =>
       stack.definitionId === item.definitionId &&
       (stack.quantity ?? 1) < most &&
-      plainStack(ctx, stack) === kind,
+      plainStack(ctx, stack) === kind &&
+      accepts(stack),
   );
   if (!open.length) return [];
   let left = item.quantity ?? 1;
@@ -1620,6 +1703,12 @@ function fillStacks(
   const rest = left > 0 ? { ...item, quantity: left } : undefined;
   if (rest) {
     ctx.db.inventoryItem.id.update(rest);
+    const member = ctx.db.inventoryItemMembership?.itemId.find(rest.id);
+    if (member)
+      ctx.db.inventoryItemMembership.itemId.update({
+        ...member,
+        revision: member.revision + 1n,
+      });
     tell(item, "object.updated", { quantity: left });
   } else {
     ctx.db.inventoryItem.id.delete(item.id);
@@ -1649,7 +1738,9 @@ export function parcelCrates(ctx: Context, shipId: string, incoming?: string) {
     .map((r) => r.salvageId);
   if (incoming) queue.push(incoming);
   const planned = new Map<string, string>();
-  const holds = shipHolds(ctx, shipId).map((dest) => ({
+  const { bay, remote } = holdGroups(ctx, shipId);
+  const holds = [...bay, ...remote].map((dest) => ({
+    local: bay.includes(dest),
     dest,
     rows: itemsInContainer(ctx, dest.id),
   }));
@@ -1657,14 +1748,16 @@ export function parcelCrates(ctx: Context, shipId: string, incoming?: string) {
     const pile = ctx.db.salvageContainer.id.find(id);
     if (!pile) continue;
     const [item] = itemsInContainer(ctx, pile.containerId);
-    if (!item) continue;
+    if (!item || item.characterId || holdsBoundItem(ctx, item.id)) continue;
     if (id === incoming && planned.size < queue.length - 1) break;
     const options = holds.map((hold) => ({
       hold,
       joins: openStacks(ctx, item, hold.dest, hold.rows),
     }));
     for (const { hold, joins } of options.sort(
-      (a, b) => Number(!!b.joins.length) - Number(!!a.joins.length),
+      (a, b) =>
+        Number(b.hold.local) - Number(a.hold.local) ||
+        Number(!!b.joins.length) - Number(!!a.joins.length),
     )) {
       const { dest } = hold;
       const rows = hold.rows.slice();
@@ -1684,7 +1777,20 @@ export function parcelCrates(ctx: Context, shipId: string, incoming?: string) {
           { dest, ownerId: "", carried: false },
           rows,
         );
-        if (!placement) continue;
+        if (!placement) {
+          // A partial local handoff leaves the original marker outside.
+          // Never stage an incomplete parcel or spend reserved floor space.
+          if (
+            id === incoming &&
+            hold.local &&
+            joins.length &&
+            queue.length === 1
+          ) {
+            planned.set(id, dest.id);
+            break;
+          }
+          continue;
+        }
         rows.push({ ...rest, ...placement });
       }
       planned.set(id, dest.id);
@@ -1693,6 +1799,40 @@ export function parcelCrates(ctx: Context, shipId: string, incoming?: string) {
     }
   }
   return planned;
+}
+
+/** A dropped item still belongs to its former carrier until handoff.
+ * Only the one item of this floating ground wrapper may leave that inventory. */
+function collectible(ctx: Context, pile: SalvageRow, item: ItemRow) {
+  if (holdsBoundItem(ctx, item.id) || item.equipmentSlot) return false;
+  if (!pile.id.startsWith("load:item:")) return !item.characterId;
+  if (pile.shipId || isTestCopy(ctx, item.id)) return false;
+  const root = ctx.db.inventoryContainer.id.find(pile.containerId);
+  const binding = ctx.db.storageBinding.containerId.find(pile.containerId);
+  const member = ctx.db.inventoryItemMembership.itemId.find(item.id);
+  const scope = ctx.db.inventoryContainerScope.containerId.find(
+    pile.containerId,
+  );
+  return (
+    (!scope ||
+      (scope.rootContainerId === pile.containerId &&
+        scope.rootCharacterId === item.characterId &&
+        scope.rootKind !== "instance")) &&
+    !!root &&
+    !root.shipId &&
+    !root.carried &&
+    !root.parentItemId &&
+    root.characterId === item.characterId &&
+    binding?.characterId === item.characterId &&
+    binding.placementId.startsWith("ground:") &&
+    (!member ||
+      (member.rootContainerId === root.id &&
+        member.containerId === root.id &&
+        member.rootCharacterId === item.characterId)) &&
+    !crateInStationBeam(ctx.db, root.id) &&
+    !ctx.db.shipCargoContainer.id.find(root.id) &&
+    itemsInContainer(ctx, root.id).length === 1
+  );
 }
 
 /** Mirror collectPile's stack-first order to aim at the first receiving crate.
@@ -1704,17 +1844,21 @@ export function receivingCrate(
 ) {
   const pile = ctx.db.salvageContainer.id.find(salvageId);
   if (!pile) return;
-  const holds = shipHolds(ctx, shipId);
-  for (const item of itemsInContainer(ctx, pile.containerId)) {
-    if (item.characterId || holdsBoundItem(ctx, item.id)) continue;
-    const dest =
-      holds.find((d) => openStacks(ctx, item, d).length) ??
-      holds.find(
-        (d) =>
-          roomFor(ctx, item, { dest: d, ownerId: "", carried: false })
-            .placement,
-      );
-    if (dest) return ctx.db.shipCargoContainer.id.find(dest.id);
+  const { bay, remote } = holdGroups(ctx, shipId);
+  const items = itemsInContainer(ctx, pile.containerId).filter((item) =>
+    collectible(ctx, pile, item),
+  );
+  for (const holds of [bay, remote]) {
+    for (const item of items) {
+      const dest =
+        holds.find((d) => openStacks(ctx, item, d).length) ??
+        holds.find(
+          (d) =>
+            roomFor(ctx, item, { dest: d, ownerId: "", carried: false })
+              .placement,
+        );
+      if (dest) return ctx.db.shipCargoContainer.id.find(dest.id);
+    }
   }
 }
 
@@ -1723,14 +1867,11 @@ export function holdRefusal(ctx: Context, pile: SalvageRow, shipId: string) {
   if (pile.id.startsWith("load:crate:")) {
     if (crateBindings(ctx, pile.containerId).length)
       return "Only the owner can catch this crate by hand";
-    const crate = ctx.db.shipCargoContainer.id.find(pile.containerId),
-      spec = crate && cargoContainerSpec(crate.sizeClass);
-    return spec && hasCrateSpace(ctx, shipId, spec.sizeClass)
+    return freightPlace(ctx, shipId, pile.containerId)
       ? undefined
       : HOLD_REFUSAL.space;
   }
   const holds = shipHolds(ctx, shipId);
-  if (pile.id.startsWith("load:item:") && holds.length) return;
   if (!holds.length) return HOLD_REFUSAL.missing;
   const magazines = new Set(
     holds.filter(
@@ -1743,7 +1884,7 @@ export function holdRefusal(ctx: Context, pile: SalvageRow, shipId: string) {
     return HOLD_REFUSAL.ammo;
   let heavy = false;
   for (const item of itemsInContainer(ctx, pile.containerId)) {
-    if (item.characterId || holdsBoundItem(ctx, item.id)) continue;
+    if (!collectible(ctx, pile, item)) continue;
     for (const dest of holds) {
       if (pile.kind === "ore_chunk" && magazines.has(dest)) continue;
       const room = roomFor(ctx, item, { dest, ownerId: "", carried: false });
@@ -1805,51 +1946,51 @@ export function collectPileDetailed(
 ): CollectPileDetailedResult {
   const pile = ctx.db.salvageContainer.id.find(salvageId);
   if (!pile) return { moved: 0, done: true, transfers: [], remainingItems: 0 };
-  const holds = shipHolds(ctx, shipId).filter(
-    (d) => !crateId || d.id === crateId,
-  );
-  if (pile.id.startsWith("load:")) {
+  if (pile.id.startsWith("load:crate:")) {
     if (maxItems <= 0)
       return { moved: 0, done: false, transfers: [], remainingItems: 1 };
-    const scopedHold =
-      holds.find((h) =>
-        ctx.db.inventoryContainerScope?.containerId.find(h.id),
-      ) ?? holds[0];
-    const crate = ctx.db.shipCargoContainer?.id.find(pile.containerId);
-    const loadItems = itemsInContainer(ctx, pile.containerId);
+    const crate = ctx.db.shipCargoContainer.id.find(pile.containerId);
     if (
-      crateBindings(ctx, pile.containerId).length ||
-      !landFreight(ctx, shipId, pile.containerId, scopedHold?.id)
+      !crate ||
+      (crateId && crateId !== crate.id) ||
+      !landFreight(ctx, shipId, crate.id)
     )
       return { moved: 0, done: true, transfers: [], remainingItems: 1 };
     unregisterSalvageExpiry(ctx, salvageId);
     ctx.db.salvageContainer.id.delete(salvageId);
-    const landed: CollectPileLanded = crate
-      ? {
-          kind: "crate",
-          containerId: crate.id,
-          label: crate.label || pile.sourceName || "Crate",
-          itemCount: loadItems.length,
-        }
-      : {
-          kind: "item",
-          containerId: pile.containerId,
-          label: pile.sourceName || "Load",
-          itemCount: loadItems.length,
-          besideContainerId: scopedHold?.id,
-        };
     return {
       moved: 1,
       done: true,
       transfers: [],
-      landed,
       remainingItems: 0,
+      landed: {
+        kind: "crate",
+        containerId: crate.id,
+        label: crate.label || pile.sourceName || "Crate",
+        itemCount: itemsInContainer(ctx, crate.id).length,
+      },
     };
   }
+  const holds = shipHolds(ctx, shipId).filter(
+    (d) => !crateId || d.id === crateId,
+  );
+  const wrapper =
+    pile.id.startsWith("load:item:") &&
+    ctx.db.storageBinding.containerId.find(pile.containerId);
+  const shortcuts = wrapper
+    ? [
+        ...ctx.db.inventoryHotbar.by_character.filter(wrapper.characterId),
+      ].filter(
+        (slot) =>
+          slot.itemId &&
+          ctx.db.inventoryItemMembership.itemId.find(slot.itemId)
+            ?.rootContainerId === pile.containerId,
+      )
+    : [];
   let moved = 0;
   const transfers: CollectPileTransfer[] = [];
   for (const item of itemsInContainer(ctx, pile.containerId)) {
-    if (item.characterId || holdsBoundItem(ctx, item.id)) continue;
+    if (!collectible(ctx, pile, item)) continue;
     if (moved >= maxItems) {
       if (cause.actorId) tookSalvage(ctx, cause.actorId, pile, moved);
       return {
@@ -1882,7 +2023,37 @@ export function collectPileDetailed(
       }
     }
   }
-  if (moved && cause.actorId) tookSalvage(ctx, cause.actorId, pile, moved);
+  if (wrapper && moved) {
+    const from = wrapper.characterId;
+    const state = ctx.db.inventoryState.characterId.find(from);
+    if (state)
+      ctx.db.inventoryState.characterId.update({
+        ...state,
+        revision: state.revision + 1n,
+      });
+    const scope = ctx.db.inventoryContainerScope.containerId.find(
+      pile.containerId,
+    );
+    if (itemsInContainer(ctx, pile.containerId).length) {
+      if (scope)
+        ctx.db.inventoryContainerScope.containerId.update({
+          ...scope,
+          revision: scope.revision + 1n,
+        });
+    } else {
+      for (const slot of shortcuts)
+        ctx.db.inventoryHotbar.id.update({ ...slot, itemId: "" });
+      ctx.db.storageBinding.id.delete(wrapper.id);
+      if (scope)
+        ctx.db.inventoryContainerScope.containerId.delete(pile.containerId);
+      ctx.db.inventoryContainer.id.delete(pile.containerId);
+      unregisterSalvageExpiry(ctx, salvageId);
+      ctx.db.salvageContainer.id.delete(salvageId);
+    }
+    if (from) markCharacterFlightDirty(ctx, from);
+  }
+  if (moved && !wrapper && cause.actorId)
+    tookSalvage(ctx, cause.actorId, pile, moved);
   return {
     moved,
     done: true,
