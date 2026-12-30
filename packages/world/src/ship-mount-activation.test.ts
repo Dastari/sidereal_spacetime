@@ -2870,6 +2870,7 @@ test.each([-1, 1])(
       (a) => a.mount === cmd.mountId,
     )!;
     const [x, y] = shipToWorld(source, mountOrigin(document, arc));
+    ctx.db.salvageContainer = rows("id");
     const drones = (ctx.db.shipSalvageDrone = rows("salvageId"));
     for (const dir of [-1, 1])
       drones.insert({
