@@ -21,9 +21,18 @@ export interface EvaReturnClaim<T> {
   cancel(): void;
 }
 
+export interface EvaReturnLoadControl {
+  urgent(): boolean;
+  /** Runs immediately when the player boards so suspended slices wake without waiting for rAF. */
+  onUrgent(listener: () => void): () => void;
+}
+
 export interface EvaReturnOptions<T extends { dispose(): void }> {
   /** Builds the owner's ship in quiet slices out of view when it is not parked yet. */
-  load?: (source: ConstructionRenderInput, urgent: () => boolean) => Promise<T>;
+  load?: (
+    source: ConstructionRenderInput,
+    control: EvaReturnLoadControl,
+  ) => Promise<T>;
 }
 
 const sourceKey = (source: ConstructionRenderInput) =>
@@ -48,7 +57,7 @@ export function createEvaReturn<T extends { dispose(): void }>(
     key: string;
     ready: Promise<T>;
     value?: T;
-    urgent: boolean;
+    markUrgent(): void;
     cancelled: boolean;
   }
   let slot: Slot | undefined;
@@ -87,18 +96,33 @@ export function createEvaReturn<T extends { dispose(): void }>(
     if (!options?.load) return;
     const key = sourceKey(source);
     let urgent = false;
-    const ready = options.load(source, () => urgent);
+    const listeners = new Set<() => void>();
+    const markUrgent = () => {
+      if (urgent) return;
+      urgent = true;
+      for (const listener of [...listeners]) listener();
+      listeners.clear();
+    };
+    const control: EvaReturnLoadControl = {
+      urgent: () => urgent,
+      onUrgent(listener) {
+        if (urgent) {
+          listener();
+          return () => {};
+        }
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+    };
+    const ready = options.load(source, control);
     const own: Slot = {
       source,
       ownerShipId,
       key,
       ready,
-      get urgent() {
-        return urgent;
-      },
-      set urgent(value: boolean) {
-        urgent = value;
-      },
+      markUrgent,
       cancelled: false,
     };
     slot = own;
@@ -160,7 +184,7 @@ export function createEvaReturn<T extends { dispose(): void }>(
         key: sourceKey(source),
         ready: Promise.resolve(value),
         value,
-        urgent: false,
+        markUrgent() {},
         cancelled: false,
       };
     },
@@ -223,7 +247,7 @@ export function createEvaReturn<T extends { dispose(): void }>(
           },
         };
       }
-      own.urgent = true;
+      own.markUrgent();
       return {
         ready: own.ready,
         loaded: false,
@@ -294,6 +318,7 @@ export async function warmPreparedShip(
   let waiting = meshes;
   for (let turn = 0; turn < 200 && waiting.length; turn++) {
     await framePassed(scene);
+    if (!current() || scene.isDisposed || root.isDisposed()) return;
     const left: AbstractMesh[] = [];
     for (const mesh of waiting) {
       while (current() && !scene.isDisposed && budget.due("background")) {

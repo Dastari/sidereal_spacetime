@@ -58,15 +58,22 @@ it("releases the hidden ship when ownership is lost, the world closes or memory 
   }
 });
 
-it("prepares the own ship on demand, keeps it while begin is false, and marks in-flight work urgent on claim", async () => {
+it("prepares the own ship on demand, keeps it while begin is false, and wakes in-flight slices immediately on claim", async () => {
   let resolveLoad!: (value: { dispose: () => void }) => void;
   let urgentCheck: (() => boolean) | undefined;
-  const load = vi.fn((_src, urgent: () => boolean) => {
-    urgentCheck = urgent;
-    return new Promise<{ dispose: () => void }>((r) => {
-      resolveLoad = r;
-    });
-  });
+  const woke = vi.fn();
+  const load = vi.fn(
+    (
+      _src,
+      control: { urgent(): boolean; onUrgent(fn: () => void): () => void },
+    ) => {
+      urgentCheck = control.urgent;
+      control.onUrgent(woke);
+      return new Promise<{ dispose: () => void }>((r) => {
+        resolveLoad = r;
+      });
+    },
+  );
   const slot = createEvaReturn<{ dispose: () => void }>({ load });
 
   // begin=false does not start loading when empty
@@ -77,12 +84,14 @@ it("prepares the own ship on demand, keeps it while begin is false, and marks in
   slot.want({ source, ownerShipId: "owner", begin: true });
   expect(load).toHaveBeenCalledTimes(1);
   expect(urgentCheck?.()).toBe(false);
+  expect(woke).not.toHaveBeenCalled();
   expect(slot.readyFor("owner")).toBe(false);
 
-  // Claiming while in-flight hands over the promise and flips urgent=true
+  // Claiming while in-flight hands over the promise, flips urgent=true and wakes immediately
   const claimed = slot.claim(source, "owner");
   expect(claimed?.loaded).toBe(false);
   expect(urgentCheck?.()).toBe(true);
+  expect(woke).toHaveBeenCalledTimes(1);
 
   const built = { dispose: vi.fn() };
   resolveLoad(built);

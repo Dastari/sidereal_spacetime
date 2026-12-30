@@ -802,6 +802,11 @@ export async function loadPrefabShipPresentation(
         },
       );
     let systems = systemsOf();
+    if (pause) {
+      await pause();
+      if (scene.isDisposed || shipRoot.isDisposed())
+        throw Error("Prefab presentation load cancelled");
+    }
     if (!local && !visualVariant) {
       // Build the exterior turning batches before the first frame so the loading-cover
       // inactive-bank prewarmer sees and compiles their WebGPU pipelines ahead of Tab.

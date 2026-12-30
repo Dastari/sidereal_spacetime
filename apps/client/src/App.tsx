@@ -8479,9 +8479,10 @@ export default function App({
   }, [sceneKey]);
   // After the vessel itself has changed: the one just left may be the one to keep.
   // Keep the player's own ship in its own owner-only slot so station hatches never evict it.
+  const ownShipId = ownShip?.own.ownerShipId;
   const hatchAhead =
     boarding?.ahead &&
-    boarding.ahead.input?.construction?.instanceId !== ownShip?.own.ownerShipId
+    (!ownShipId || boarding.ahead.input?.construction?.instanceId !== ownShipId)
       ? boarding.ahead
       : undefined;
   const boardingKey = `${hatchAhead ? boarding?.key : ""}|${ownShip?.key ?? ""}`;

@@ -58,7 +58,11 @@ import { createFieldJolt } from "./field-jolt";
 import { createPracticeBuoys } from "./practice-buoys";
 import { createFlightMotion, type FlightStamp } from "./flight-motion";
 import { createDeckInUse } from "./deck-in-use";
-import { createEvaReturn, warmPreparedShip } from "./eva-return";
+import {
+  createEvaReturn,
+  warmPreparedShip,
+  type EvaReturnLoadControl,
+} from "./eva-return";
 import { sessionTemplate } from "./orbital-session";
 import { createVesselLifecycle } from "./vessel-lifecycle";
 import {
@@ -5848,7 +5852,7 @@ async function buildWorld(
     input: VesselInput,
     root: TransformNode,
     ahead = false,
-    pause?: () => Promise<void>,
+    pause?: import("./steps").Pause,
   ) {
     let loaded:
       | Awaited<ReturnType<typeof loadConstructionInstance>>
@@ -5893,8 +5897,11 @@ async function buildWorld(
           },
         ]);
         if (prefab) for (const mesh of loaded.meshes) mesh.setEnabled(false);
-        if (ahead && prefab && !root.isDisposed())
-          cabin = deckLight.prepareStructure(root.getChildMeshes());
+        if (ahead && prefab && !root.isDisposed()) {
+          if (pause) await pause();
+          if (!root.isDisposed() && !disposed)
+            cabin = deckLight.prepareStructure(root.getChildMeshes());
+        }
       }
       return {
         input,
@@ -5918,22 +5925,43 @@ async function buildWorld(
     value.loaded.dispose?.();
     value.root.dispose();
   }
-  const quietSlice = (urgent: () => boolean) => {
+  const QUIET_SLICE_MS = 4;
+  const quietSlice = (
+    control: EvaReturnLoadControl,
+  ): import("./steps").Pause => {
     let sliceStart = performance.now();
-    return async () => {
-      if (urgent() || disposed) return;
+    const waitFrameOrUrgent = () =>
+      new Promise<void>((done) => {
+        if (control.urgent() || disposed) {
+          done();
+          return;
+        }
+        let settled = false;
+        let rafId = 0;
+        let unsub = () => {};
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          cancelAnimationFrame(rafId);
+          unsub();
+          done();
+        };
+        unsub = control.onUrgent(finish);
+        rafId = requestAnimationFrame(finish);
+      });
+    const fn = async () => {
+      if (control.urgent() || disposed) return;
       const busy =
         firstFrame ||
         lastPicture.active ||
         receivingRooms ||
         !!state.combatActions?.length ||
         !!state.shieldImpacts?.length;
-      const budgetMs = Math.min(64, Math.max(16, engine.getDeltaTime() * 0.25));
-      if (!busy && performance.now() - sliceStart < budgetMs) return;
+      if (!busy && performance.now() - sliceStart < QUIET_SLICE_MS) return;
       do {
-        await new Promise<void>((done) => requestAnimationFrame(() => done()));
+        await waitFrameOrUrgent();
       } while (
-        !urgent() &&
+        !control.urgent() &&
         !disposed &&
         (firstFrame ||
           lastPicture.active ||
@@ -5943,13 +5971,18 @@ async function buildWorld(
       );
       sliceStart = performance.now();
     };
+    Object.defineProperty(fn, "stepMs", {
+      get: () => (control.urgent() ? Infinity : QUIET_SLICE_MS),
+      enumerable: true,
+    });
+    return fn;
   };
   const aheadFrame = new TransformNode("vessel-ahead", scene);
   let doorstep: StationDoorstep | undefined,
     stationAhead: ReturnType<typeof createStationAhead> | undefined;
   /** The player's own ship kept ready in a slot of its own, separate from station hatches. */
   const evaReturn = createEvaReturn<LoadedVessel & { dispose(): void }>({
-    async load(source, urgent) {
+    async load(source, control) {
       const root = new TransformNode("local-vessel", scene);
       root.parent = null;
       root.setEnabled(false);
@@ -5961,12 +5994,23 @@ async function buildWorld(
         },
         root,
         true,
-        quietSlice(urgent),
+        quietSlice(control),
       );
-      value.prefab?.setDormant(true);
-      parkedEvaRoot = root;
-      evaPrewarmDirty = true;
-      void warmPreparedShip(scene, root, () => !root.isDisposed() && !disposed);
+      if (!control.urgent()) {
+        value.prefab?.setDormant(true);
+        parkedEvaRoot = root;
+        evaPrewarmDirty = true;
+        // Stop warming the instant the player claims/boards or the slot changes.
+        void warmPreparedShip(
+          scene,
+          root,
+          () =>
+            !control.urgent() &&
+            evaReturn.value?.root === root &&
+            !root.isDisposed() &&
+            !disposed,
+        );
+      }
       return {
         ...value,
         dispose() {
@@ -5996,7 +6040,8 @@ async function buildWorld(
         void warmPreparedShip(
           scene,
           root,
-          () => !root.isDisposed() && !disposed,
+          () =>
+            vesselAhead.value?.root === root && !root.isDisposed() && !disposed,
         );
       return value;
     },
