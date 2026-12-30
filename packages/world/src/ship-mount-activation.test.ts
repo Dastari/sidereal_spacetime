@@ -28,6 +28,8 @@ import {
 } from "@sidereal/sim/prefab-ship-systems";
 import { powerDevices, stepPower } from "@sidereal/sim/ship-power";
 import {
+  gunsLoaded,
+  scannersSee,
   ownShipWeapons,
   ownScannerContacts,
   ownTargetIntel,
@@ -52,6 +54,7 @@ import {
 } from "./ship-mount-activation";
 import { applyShipStrike } from "./ship-strike";
 import {
+  shipToWorld,
   castEvaHullBeam,
   hullSurfaceAt,
   prefabEvaModel,
@@ -2806,4 +2809,144 @@ test("tearing away the plate beside a Sentinel mount takes its gun with it", () 
     hp: 0,
     state: "detached",
   });
+});
+
+test("computer loss makes the captain report unloaded guns until power returns", () => {
+  const { ctx, power } = fixture();
+  expect(gunsLoaded(ctx, shipId)).toBe(true);
+  power.corePowered = false;
+  expect(gunsLoaded(ctx, shipId)).toBe(false);
+  power.corePowered = true;
+  expect(gunsLoaded(ctx, shipId)).toBe(true);
+});
+
+test.each([false, true])(
+  "computer loss disarms automatic defence through restart (standby %s)",
+  (standby) => {
+    const { ctx, power, advance, events } = fixture();
+    setShipDefense(ctx, { shipId, enabled: true });
+    if (standby) ctx.db.input.characterId.find = () => undefined;
+    power.corePowered = false;
+    advance();
+    stepShipDefense(ctx);
+    expect(ownShipDefense(ctx)[0]).toMatchObject({
+      enabled: false,
+      status: "Power offline",
+    });
+    expect(ctx.db.shipDefense.shipId.find(shipId)).toMatchObject({
+      pilotId: "",
+      connection: "",
+      heading: 0,
+    });
+    power.corePowered = true;
+    advance();
+    stepShipDefense(ctx);
+    expect(ownShipDefense(ctx)[0].enabled).toBe(false);
+    expect(events.size).toBe(0);
+  },
+);
+
+test("computer loss hides a ready missile lock immediately and drops it on the next step", () => {
+  const { ctx, power, advance } = lockFixture();
+  setMissileLock(ctx, designation);
+  advance(800000n);
+  stepMissileLocks(ctx);
+  expect(ownMissileLock(ctx)[0].ready).toBe(true);
+  power.corePowered = false;
+  expect(ownMissileLock(ctx)).toEqual([]);
+  advance();
+  stepMissileLocks(ctx);
+  power.corePowered = true;
+  expect(ownMissileLock(ctx)).toEqual([]);
+});
+
+test.each([-1, 1])(
+  "a turret strikes along its world bearing and spares the mirrored drone (side %s)",
+  (side) => {
+    const { ctx } = fixture();
+    const source = ctx.db.contacts[0];
+    source.heading = Math.PI / 6;
+    const arc = readShipArmament(ctx, shipId)!.arcs.find(
+      (a) => a.mount === cmd.mountId,
+    )!;
+    const [x, y] = shipToWorld(source, mountOrigin(document, arc));
+    const drones = (ctx.db.shipSalvageDrone = rows("salvageId"));
+    for (const dir of [-1, 1])
+      drones.insert({
+        salvageId: String(dir),
+        shipId: "salvager",
+        systemId: source.systemId,
+        fromX: x,
+        fromY: y,
+        targetX: x + dir * 50,
+        targetY: y,
+        arriveMicros: 0n,
+        departMicros: 2000000n,
+      });
+    fireShipMountAt(ctx, {
+      ...cmd,
+      localHeading: (-side * Math.PI) / 2 - source.heading,
+    });
+    expect([...drones.values.keys()]).toEqual([String(-side)]);
+    expect(ownShipShots(ctx)[0].hit).toBe(true);
+  },
+);
+
+test("a captain with ammunition needs a powered, undisrupted weapon", () => {
+  const { ctx, power, advance } = fixture();
+  const supply = JSON.parse(power.supplyJson);
+  for (const id of ["turret", "guns-a", "guns-b"]) supply["mount:" + id] = 0;
+  power.supplyJson = JSON.stringify(supply);
+  expect(gunsLoaded(ctx, shipId)).toBe(false);
+  supply["mount:turret"] = 1;
+  power.supplyJson = JSON.stringify(supply);
+  ctx.db.shipDisruption.insert({
+    key: shipId + "|turret",
+    untilMicros: ctx.timestamp.microsSinceUnixEpoch + 200000n,
+  });
+  expect(gunsLoaded(ctx, shipId)).toBe(false);
+  advance();
+  expect(gunsLoaded(ctx, shipId)).toBe(true);
+});
+
+test.each(["power", "EMP"])(
+  "scanner loss (%s) stops identification and automatic defence",
+  (failure) => {
+    const { ctx, power, advance } = fixture();
+    const sees = () => scannersSee(ctx, ctx.db.contacts[0], { x: 0, y: 80 });
+    expect(sees()).toBe(true);
+    if (failure === "power")
+      power.supplyJson = JSON.stringify({
+        ...runtime.supply,
+        "mount:sensor": 0,
+      });
+    else
+      ctx.db.shipDisruption.insert({
+        key: shipId + "|sensor",
+        untilMicros: ctx.timestamp.microsSinceUnixEpoch + 200000n,
+      });
+    expect(sees()).toBe(false);
+    expect(() => setShipDefense(ctx, { shipId, enabled: true })).toThrow(
+      /scanner/,
+    );
+    expect(gunsLoaded(ctx, shipId)).toBe(false);
+    power.supplyJson = JSON.stringify(runtime.supply);
+    advance();
+    expect(sees()).toBe(true);
+    expect(gunsLoaded(ctx, shipId)).toBe(true);
+  },
+);
+test("a disrupted scanner drops a live seeker lock", () => {
+  const { ctx, advance } = lockFixture();
+  setMissileLock(ctx, designation);
+  advance(800000n);
+  stepMissileLocks(ctx);
+  expect(ownMissileLock(ctx)[0].ready).toBe(true);
+  ctx.db.shipDisruption.insert({
+    key: shipId + "|sensor",
+    untilMicros: ctx.timestamp.microsSinceUnixEpoch + 1000000n,
+  });
+  advance();
+  stepMissileLocks(ctx);
+  expect(ownMissileLock(ctx)).toEqual([]);
 });
