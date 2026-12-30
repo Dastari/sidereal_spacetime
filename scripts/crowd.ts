@@ -1,4 +1,5 @@
 /** One measured minute after admission. Aggregate results only. */
+import { trafficPlan } from "./crowd-traffic";
 import { crewSight } from "../packages/net/src/crew-sight";
 import { shipSight } from "../packages/net/src/ship-sight";
 import { spawn } from "node:child_process";
@@ -44,7 +45,16 @@ if (
   process.env.RUNNER_ENVIRONMENT !== "github-hosted" ||
   database !== "crowd-smoke" ||
   ![2, 12, 20, 40, 50, 60, 100, 200].includes(n) ||
-  !["atrium", "door", "mixed", "space", "hall", "battle"].includes(scene!)
+  ![
+    "atrium",
+    "door",
+    "mixed",
+    "space",
+    "hall",
+    "battle",
+    "port",
+    "routes",
+  ].includes(scene!)
 )
   throw Error("Invalid runner or scene");
 const operator = (name: string, ...args: string[]) =>
@@ -110,7 +120,7 @@ async function connect(index: number) {
     actor,
     bytes,
     resources,
-    async play(pilot: boolean) {
+    async play(pilot: boolean, nearby: number) {
       if (pilot) await acquireNativePilot(c);
       else await c.reducers.setWalkFloor({ floorId: actor().shipId });
       const world = bindSharedWorld({
@@ -127,7 +137,7 @@ async function connect(index: number) {
           (pilot
             ? shipSight(c).stats.ready &&
               !!c.db.visibleShipMotion.shipId.find(actor().shipId)
-            : c.db.currentInteriorCrew.count() >= BigInt(walkers)),
+            : c.db.currentInteriorCrew.count() >= BigInt(nearby)),
         "scene coverage",
       );
     },
@@ -138,7 +148,10 @@ type Player = Awaited<ReturnType<typeof connect>>;
  * have somebody arriving or leaving about once a second. */
 const throughDoor = scene === "door" ? [129, 131, 134, 135] : [];
 const battle = scene === "battle";
-const walkers = scene === "space" || battle ? 0 : scene === "mixed" ? n / 2 : n;
+const traffic = trafficPlan(scene!, n);
+const walkers =
+  traffic?.walkers ??
+  (scene === "space" || battle ? 0 : scene === "mixed" ? n / 2 : n);
 async function setup() {
   // The capacity scenes deliberately run above the public default.
   if (n > 40) operator("operator_set_player_limit", '"crowd-limit"', String(n));
@@ -158,7 +171,26 @@ async function setup() {
     );
   const ids = players.map((p) => p.actor().id);
   if (new Set(ids).size !== n) throw Error("Missing identities");
-  if (walkers) {
+  if (traffic) {
+    const system = first(players[0]!.c.db.ownWorldAdmission.iter()).systemId;
+    for (const site of traffic.sites) {
+      placeKeystone(
+        operator,
+        site,
+        system,
+        ids.slice(site.start, site.end),
+        undefined,
+        undefined,
+        undefined,
+        site.id,
+      );
+      for (const p of players.slice(site.start, site.end))
+        await putAboard(operator, p, wait, site.id, "atrium");
+    }
+    // Use the hall fixture's health for bystanders as well as shooters so
+    // stray rounds cannot remove walkers from the measured population.
+    operator("crowd_arm", JSON.stringify(ids.slice(0, walkers)), '"carbine"');
+  } else if (walkers) {
     const system = first(players[0]!.c.db.ownWorldAdmission.iter()).systemId;
     placeKeystone(
       operator,
@@ -195,13 +227,19 @@ async function setup() {
       "crowd_prepare",
       JSON.stringify(ids.slice(walkers)),
       ...STARTER_PILOT_POSE.approach.map(String),
+      JSON.stringify(traffic?.positions.flat() ?? []),
     );
   operator("operator_set_area_passes", '"crowd-areas"', "true");
   // Rooms are shared by themselves; without them only on request.
   operator("operator_set_crew_passes", '"crowd-rooms"', String(shared));
   for (let i = 0; i < n; i += 10) {
     await Promise.all(
-      players.slice(i, i + 10).map((p, j) => p.play(i + j >= walkers)),
+      players.slice(i, i + 10).map((p, j) => {
+        const site = traffic?.sites.find(
+          ({ start, end }) => i + j >= start && i + j < end,
+        );
+        return p.play(i + j >= walkers, site ? site.end - site.start : walkers);
+      }),
     );
     console.info("Ready", i + 10);
   }
@@ -338,6 +376,11 @@ async function run(players: Player[], waiting = 0) {
     everybody = () =>
       players.reduce((sum, p) => sum + p.bytes.incomingPayloadBytes, 0),
     allBytes = everybody();
+  const fights = traffic?.sites
+    .filter((site) => site.shooting)
+    .map(({ start, shooting }) =>
+      fightAshore(players.slice(start, start + shooting).map((p) => p.c)),
+    );
   told.clear();
   const motion = movementGaps(),
     responseMs: number[] = [];
@@ -413,6 +456,7 @@ async function run(players: Player[], waiting = 0) {
   const end = performance.now();
   done = true;
   const shots = fight?.stop();
+  const firefights = fights?.map((f) => ({ ...f.stop() }));
   const after = await metrics(),
     gaps = stopClock(),
     rx = probe.bytes.incomingPayloadBytes - bytes,
@@ -465,6 +509,11 @@ async function run(players: Player[], waiting = 0) {
   const result = {
     scene,
     waiting,
+    ...(traffic && {
+      ports: traffic.sites.length,
+      shooters: traffic.fighters,
+      shots: firefights!.reduce((sum, f) => sum + f.shots, 0),
+    }),
     lineCalls: delta("view_calls:own_player_place"),
     n,
     shared,
@@ -581,6 +630,7 @@ async function run(players: Player[], waiting = 0) {
     ),
   );
   if (shots) console.info("SHOTS", JSON.stringify(shots));
+  if (firefights) console.info("TRAFFIC", JSON.stringify(firefights));
   const table = (row: (number | string | null)[]) =>
     "| " +
     row
@@ -611,6 +661,11 @@ async function run(players: Player[], waiting = 0) {
   );
   if (
     failed ||
+    (traffic &&
+      (active !== n ||
+        !firefights?.length ||
+        firefights.reduce((sum, f) => sum + f.shooters, 0) !==
+          traffic.fighters)) ||
     !views.length ||
     !active ||
     !replies ||
@@ -623,7 +678,7 @@ const players = await setup();
 await run(players);
 const line: Awaited<ReturnType<typeof socket>>[] = [];
 // A pair compares the minute above. The line of waiting people has its own run.
-if (n === 40 && !process.env.CROWD_BASE) {
+if (!traffic && n === 40 && !process.env.CROWD_BASE) {
   // Same process, accounts, subscriptions and server, only the line changes.
   for (let i = 0; i < 20; i++) {
     const waiter = await socket();
@@ -652,5 +707,30 @@ if (n === 40 && !process.env.CROWD_BASE) {
 for (const p of [...players, ...line]) {
   p.resources.dispose();
   p.c.disconnect();
+}
+if (traffic) {
+  // Let disconnect reducers and outstanding calls settle before checking whether
+  // personal views still wake up after everyone has left.
+  await sleep(5000);
+  const before = await metrics();
+  await sleep(5000);
+  const after = await metrics();
+  const calls = [...after.views].flatMap((view) => {
+    const key = "view_calls:" + view;
+    const count = (after.counters[key] ?? 0) - (before.counters[key] ?? 0);
+    return count > 0 ? [{ view, count }] : [];
+  });
+  console.info(
+    "AFTER_DISCONNECT",
+    JSON.stringify({
+      elapsedMs: after.at - before.at,
+      steps:
+        histogramDeltas(before, after)[
+          "spacetime_reducer_plus_query_duration_sec:step_world"
+        ]?.count ?? 0,
+      queries: after.gauges.spacetime_active_queries ?? null,
+      calls,
+    }),
+  );
 }
 process.exit(0);
