@@ -68,11 +68,12 @@ export function lockRows(
   area: Rect,
   panel: LockPanel,
   choose?: (action: string) => void,
-  pending = false,
+  options: { phone?: boolean; pending?: boolean } = {},
 ): number {
+  const { phone, pending } = options;
   // On a short, wide phone the whole bypass decision fits beside access.
   // Keep each method together with its equipment, cost and risks.
-  if (ui.phone && area.w >= 680 && panel.actions.includes("Bypass")) {
+  if (phone && area.w >= 680 && panel.actions.includes("Bypass")) {
     const tools = (action: string) =>
       ["Bypass", "Automatic", "Cut"].includes(action);
     const left = panel.actions.filter((a) => !tools(a));
@@ -84,20 +85,19 @@ export function lockRows(
           { ...area, w },
           { ...panel, actions: left },
           choose,
-          pending,
+          options,
         ),
         lockRows(
           ui,
           { ...area, x: area.x + w + 24, w },
           { ...panel, actions: panel.actions.filter(tools) },
           choose,
-          pending,
+          options,
         ),
       );
     }
   }
   const { x, w } = area;
-  const phone = !!ui.phone;
   const size = phone ? 16 : 15,
     line = size + 3;
   const buttonH = phone ? 48 : 36;

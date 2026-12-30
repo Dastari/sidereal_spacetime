@@ -108,7 +108,7 @@ export function accessPage(
         { ...area, y },
         lock,
         (action) => m.operateLock?.(lock.target, action),
-        s.pending,
+        { phone: true, pending: s.pending },
       );
     } else if (s.stationLift) {
       const lift = s.stationLift;
