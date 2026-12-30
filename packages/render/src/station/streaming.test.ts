@@ -11,6 +11,7 @@ import { visibleStationRooms } from "@sidereal/sim/station-visibility";
 import { afterEach, expect, it, vi } from "vitest";
 import { QUALITY, setSceneQuality } from "../quality-presets";
 import { stationIdleInput } from "../render-quality";
+import { shaderFrameBusy } from "../shader-budget";
 import { createStationExteriors } from "./exterior";
 import { createFadeIn } from "./fade";
 import { stationRoomsAhead } from "./near-rooms";
@@ -593,16 +594,38 @@ it("gets the rooms at a berth ready out of view, a little in each frame", () => 
     camera = new ArcRotateCamera("c", 0, 0, 1, Vector3.Zero(), scene);
   const [x, y] = berthDoorstep(station, "N2")!,
     at = { deck: 2, x, y, heading: 0 };
-  let steps = 1;
-  // Each shader is asked for and is ready some time later.
-  const asked = new Set<unknown>();
+  let steps = 1,
+    now = 0;
+  // Slice construction deterministically, then spend a full shader budget
+  // on the first probe even on a fast machine.
+  vi.spyOn(performance, "now").mockImplementation(() => (now += 0.1));
+  const asked = new Set<Mesh>(),
+    ready = new Set<Mesh>();
   vi.spyOn(Mesh.prototype, "isReady").mockImplementation(function (this: Mesh) {
-    return asked.has(this) || !asked.add(this);
+    if (!asked.size) now += 2;
+    if (asked.has(this)) {
+      ready.add(this);
+      return true;
+    }
+    asked.add(this);
+    return false;
   });
-  while (!ahead.step(at, camera, 0.1) && steps < 800) steps++;
+  // The null scene has no render loop to renew the per-frame shader budget.
+  let frame = 0;
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
+  const step = () => {
+    frame++;
+    const firstProbe = !asked.size;
+    const done = ahead.step(at, camera, 0.1);
+    if (firstProbe && asked.size) expect(shaderFrameBusy(scene)).toBe(true);
+    return done;
+  };
+  while (!step() && steps < 800) steps++;
+  expect(view.settled()).toBe(true);
   expect(steps).toBeLessThan(800);
   // Per-room batching merges static solid parts, so far fewer meshes need warm-up.
   expect(asked.size).toBeGreaterThanOrEqual(view.rooms.visible.size * 2);
+  expect(ready.size).toBe(asked.size);
   expect(looks.length).toBeGreaterThan(1);
   expect(looks.every((dt) => dt === Infinity)).toBe(true);
   expect([...view.rooms.visible]).toContain("wharf");
@@ -610,7 +633,7 @@ it("gets the rooms at a berth ready out of view, a little in each frame", () => 
   // Then it goes on with the rooms next door, seldom.
   const before = roomsOf(scene).size;
   looks.length = 0;
-  for (let i = 0; i < 600; i++) ahead.step(at, camera, 0.1);
+  for (let i = 0; i < 600; i++) step();
   expect(looks.length).toBe(100);
   expect(looks[1]).toBeCloseTo(0.6);
   expect(roomsOf(scene).size).toBeGreaterThan(before);
