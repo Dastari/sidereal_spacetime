@@ -88,6 +88,9 @@ export interface Facade {
 const DECK = 5;
 /** How far the frame stands in front of the wall. */
 const FRAME = 1.9;
+/** A connector's cornice laps under the wing on either hand. Its cap still
+ * stands half of the kit's 0.16 m crown above the deck. */
+const JOINT_LAP_M = 0.08;
 /** Corner pieces fill this much of both walls. */
 export const FACADE_CORNER_M = 1;
 const PYLON = 2;
@@ -593,7 +596,7 @@ export function composeFacade(spec: FacadeSpec): Facade {
       name: string,
       special: readonly Panel[],
       [from, stop]: readonly [number, number],
-      more?: { decks?: 1; room?: string; over?: string },
+      more?: { decks?: 1; room?: string; over?: string; z?: number },
     ) => {
       const width = stop - from,
         whole = Math.max(1, Math.round(width)),
@@ -657,6 +660,7 @@ export function composeFacade(spec: FacadeSpec): Facade {
               ? [LAMP]
               : [],
         roof,
+        room?.startsWith("joint:") ? { z: -JOINT_LAP_M } : undefined,
       );
     for (const [a, b] of spec.keel ?? [])
       run(

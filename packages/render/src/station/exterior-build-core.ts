@@ -71,6 +71,33 @@ export interface StationRoofItem extends StationRoofField {
 /** Exterior-only subset of `StationFurnish` needed to build a station's outside. */
 export type StationExteriorFurnish = Pick<StationFurnish, "outside" | "roofs">;
 
+/** Only the exact joint polygon can sit flush with both wing decks. */
+export function drawJointRoofs(
+  station: CompiledStation,
+  shell: StationSink,
+  top: number,
+) {
+  for (const { id, deck, polygon } of station.rooms.values()) {
+    if (!id.startsWith("joint:")) continue;
+    const [x, y] = [0, 1].map(
+        (i) => polygon.reduce((sum, p) => sum + p[i]!, 0) / polygon.length,
+      ) as [number, number],
+      z = station.decks.get(deck)!.elevationM + top;
+    shell.plate("metal", polygon, z, 0.3);
+    // The wider flashing closes the little gaps under angled cornices. Keep
+    // it below even the recessed seams of the neighbouring roof sheets.
+    shell.plate(
+      "metal",
+      polygon.map(([px, py]) => {
+        const far = 1 + 0.3 / Math.max(0.3, Math.hypot(px - x, py - y));
+        return [x + (px - x) * far, y + (py - y) * far];
+      }),
+      z - 0.06,
+      0.3,
+    );
+  }
+}
+
 /** Everything that is open to the sky, in pieces that never overlap. */
 export function stationRoofs(station: CompiledStation): StationRoof[] {
   const rooms = [...station.rooms.values()].filter(
@@ -488,22 +515,7 @@ export function buildExteriorPackedCore(
         { component },
       );
   }
-  for (const { id, deck, polygon } of station.rooms.values()) {
-    if (!id.startsWith("joint:")) continue;
-    const [x, y] = [0, 1].map(
-        (i) => polygon.reduce((sum, p) => sum + p[i]!, 0) / polygon.length,
-      ) as [number, number],
-      z = station.decks.get(deck)!.elevationM + top;
-    shell.plate(
-      "metal",
-      polygon.map(([px, py]) => {
-        const far = 1 + 0.3 / Math.max(0.3, Math.hypot(px - x, py - y));
-        return [x + (px - x) * far, y + (py - y) * far];
-      }),
-      z,
-      0.3,
-    );
-  }
+  drawJointRoofs(station, shell, top);
   const sections = stationSections(station),
     isPublic = (room: CompiledStationRoom) =>
       room.access === "public" &&

@@ -25,6 +25,7 @@ export {
   buildExteriorQuickFar,
   cargoRooms,
   collectPackedTransfers,
+  drawJointRoofs,
   compileForWorkerCore as compileForWorker,
   isOnRoof,
   stationCenterAndRadius,

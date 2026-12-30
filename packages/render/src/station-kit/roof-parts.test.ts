@@ -93,3 +93,17 @@ it("keeps the code of a berth clear of a higher roof behind it", () => {
       expect(new Set(roofs).size, `${plan.id} ${berth.id} ${text}`).toBe(1);
     }
 });
+
+it("uses the existing deck under one-row vent groups and narrow roof remnants", () => {
+  for (const width of [36, 64]) {
+    const tiles = roofTiles(width, 8, 1);
+    const vents = tiles.filter(({ id }) => id === "roof.vent.2");
+    expect(vents.length).toBeGreaterThan(0);
+    expect(tiles.filter(({ id }) => id === "roof.hatch.2")).toHaveLength(
+      vents.length / 2,
+    );
+    expect(tiles.some(({ id }) => id.startsWith("roof.deck."))).toBe(false);
+  }
+  expect(roofTiles(3, 16, 1)).toEqual([]);
+  expect(roofTiles(16, 3, 1)).toEqual([]);
+});
