@@ -70,6 +70,7 @@ export type RunningDb = Pick<
     Pick<
       Db,
       | "shipWeaponCharge"
+      | "shipRailCharge"
       | "shipRun"
       | "shipEnginesShown"
       | "shipPlumes"
@@ -664,6 +665,23 @@ export function saveDrives(
 export const saveHeat = (db: RunningDb, shipId: string, heat: number) =>
   save(db, shipId, { heat });
 
+/** Zero out an unfinished pulse slot in `ship_charge` without rewriting store order. */
+export function clearPulseSlot(
+  db: RunningDb,
+  shipId: string,
+  deviceId: string,
+) {
+  if (!deviceId || !db.shipCharge) return;
+  const ids = orderOf(db, shipId)?.stores;
+  const row = db.shipCharge.shipId.find(shipId);
+  if (!ids || !row) return;
+  const index = ids.indexOf(pulseSlot(deviceId));
+  if (index < 0 || !row.energyJ[index]) return;
+  const energyJ = [...row.energyJ];
+  energyJ[index] = 0;
+  db.shipCharge.shipId.update({ shipId, energyJ });
+}
+
 /** Before a change of which devices a ship has: their rows say again what they store. */
 export function settleCharge(db: RunningDb, shipId: string) {
   if (!db.shipCharge?.shipId.find(shipId)) return;
@@ -672,12 +690,18 @@ export function settleCharge(db: RunningDb, shipId: string) {
     save(db, shipId, { energyJ: gridEnergy(db, shipId)! });
   for (const now of devicesOf(db, shipId)) {
     const energyJ = pulses?.get(now.id);
-    if (energyJ && db.shipWeaponCharge) {
-      const row = db.shipWeaponCharge.key.find(
-        shipId + "/" + now.mountId.slice(6),
-      );
-      if (row?.deviceId === now.id && !row.energyJ)
-        db.shipWeaponCharge.key.update({ ...row, energyJ });
+    if (energyJ) {
+      const key = shipId + "/" + now.mountId.slice(6);
+      const rail = db.shipRailCharge?.key.find(key);
+      if (rail?.active && rail.deviceId === now.id && rail.requiredJ > 0) {
+        const fundedJ = Math.min(rail.requiredJ, Math.max(rail.fundedJ, energyJ));
+        if (fundedJ !== rail.fundedJ)
+          db.shipRailCharge!.key.update({ ...rail, fundedJ });
+      } else if (db.shipWeaponCharge) {
+        const row = db.shipWeaponCharge.key.find(key);
+        if (row?.deviceId === now.id && !row.energyJ)
+          db.shipWeaponCharge.key.update({ ...row, energyJ });
+      }
     }
     if (db.shipPowerDevice.id.find(now.id)!.energyJ !== now.energyJ)
       updatePart(db, "shipPowerDevice", now);

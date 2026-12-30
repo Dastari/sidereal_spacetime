@@ -86,6 +86,8 @@ export const shipPowerMeter = table(
     /** Electrical signal before weapon heat and running dark. -1 until the first solve. */
     thermal: t.f64().default(-1),
     em: t.f64().default(-1),
+    /** Exact uncommitted shot-budget joules by budget id for ships with hold-to-charge weapons; empty otherwise. */
+    railBanksJson: t.string().default(""),
   },
 );
 /** Same run id and rounding as ship_power_meter. The ping button only needs the crossing.

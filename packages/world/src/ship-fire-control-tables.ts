@@ -46,6 +46,22 @@ export const shipWeaponProjection = t.row("ShipWeaponStatus", {
   energyPerShotJ: t.f64(),
   roundsPerShot: t.u32(),
   damagePerShot: t.f64(),
+  switchedOn: t.bool(),
+  mountOnline: t.bool(),
+  energyBudgetId: t.string(),
+  energyBudgetAvailableJ: t.f64(),
+  shotEnergyNeededJ: t.f64(),
+  chargeMs: t.u32(),
+  holdHeatW: t.f64(),
+  chargeStartedMicros: t.u64(),
+  chargeReadyMicros: t.u64(),
+  chargeExpiresMicros: t.u64(),
+  chargeFunded: t.bool(),
+  chargeFundedJ: t.f64(),
+  /** Bit (group - 1) for groups 1..6: 0 = Alternate even bank next, 1 = odd bank next. */
+  altBanksMask: t.u8(),
+  /** Bit (group - 1) for groups 1..6: 1 when this mount is the server's last Round robin cursor for that group. */
+  rrLastGroupsMask: t.u8(),
 });
 
 export const barrelFields = {
@@ -106,15 +122,41 @@ export const shipRailCharge = table(
     expiresMicros: t.u64(),
     dueMicros: t.u64(),
     recentRequests: t.array(t.string()),
+    deviceId: t.string().default(""),
+    requiredJ: t.f64().default(0),
+    fundedJ: t.f64().default(0),
+    heatFactor: t.f64().default(1),
   },
 );
 
-// One-shot buffer for lasers, railguns and plasma. Device identity prevents a refit inheriting charge.
+// One-shot buffer for plasma turrets. Device identity prevents a refit inheriting charge.
 export const shipWeaponCharge = table(
   { name: "ship_weapon_charge" },
   {
     key: t.string().primaryKey(),
     deviceId: t.string(),
     energyJ: t.f64(),
+  },
+);
+
+/** Onboard ship computer weapon-group rotation & replay state (private; never client-authored). */
+export const shipFireGroupState = table(
+  {
+    name: "ship_fire_group_state",
+    indexes: [{ accessor: "by_ship", algorithm: "btree", columns: ["shipId"] }],
+  },
+  {
+    /** `${shipId}/${group}` (group 1..6). */
+    key: t.string().primaryKey(),
+    shipId: t.string(),
+    group: t.u8(),
+    mode: t.string(),
+    /** Alternate mode bank cursor: 0 = even mounts, 1 = odd mounts in canonical rig order. */
+    altBank: t.u8(),
+    /** Round-robin last accepted mountId cursor. */
+    lastMountId: t.string(),
+    /** Timestamp of last accepted turn for held stagger pacing. */
+    lastTurnMicros: t.u64(),
+    recentRequests: t.array(t.string()),
   },
 );

@@ -6040,6 +6040,18 @@ export const ShipExterior = __t.object("ShipExterior", {
 });
 export type ShipExterior = __Infer<typeof ShipExterior>;
 
+export const ShipFireGroupState = __t.object("ShipFireGroupState", {
+  key: __t.string(),
+  shipId: __t.string(),
+  group: __t.u8(),
+  mode: __t.string(),
+  altBank: __t.u8(),
+  lastMountId: __t.string(),
+  lastTurnMicros: __t.u64(),
+  recentRequests: __t.array(__t.string()),
+});
+export type ShipFireGroupState = __Infer<typeof ShipFireGroupState>;
+
 export const ShipFuelMeter = __t.object("ShipFuelMeter", {
   id: __t.u32(),
   remainingTenths: __t.u32(),
@@ -6710,6 +6722,7 @@ export const ShipPowerMeter = __t.object("ShipPowerMeter", {
   demandW: __t.f64(),
   thermal: __t.f64(),
   em: __t.f64(),
+  railBanksJson: __t.string(),
 });
 export type ShipPowerMeter = __Infer<typeof ShipPowerMeter>;
 
@@ -6782,6 +6795,10 @@ export const ShipRailCharge = __t.object("ShipRailCharge", {
   expiresMicros: __t.u64(),
   dueMicros: __t.u64(),
   recentRequests: __t.array(__t.string()),
+  deviceId: __t.string(),
+  requiredJ: __t.f64(),
+  fundedJ: __t.f64(),
+  heatFactor: __t.f64(),
 });
 export type ShipRailCharge = __Infer<typeof ShipRailCharge>;
 
@@ -7338,6 +7355,20 @@ export const ShipWeaponStatus = __t.object("ShipWeaponStatus", {
   energyPerShotJ: __t.f64(),
   roundsPerShot: __t.u32(),
   damagePerShot: __t.f64(),
+  switchedOn: __t.bool(),
+  mountOnline: __t.bool(),
+  energyBudgetId: __t.string(),
+  energyBudgetAvailableJ: __t.f64(),
+  shotEnergyNeededJ: __t.f64(),
+  chargeMs: __t.u32(),
+  holdHeatW: __t.f64(),
+  chargeStartedMicros: __t.u64(),
+  chargeReadyMicros: __t.u64(),
+  chargeExpiresMicros: __t.u64(),
+  chargeFunded: __t.bool(),
+  chargeFundedJ: __t.f64(),
+  altBanksMask: __t.u8(),
+  rrLastGroupsMask: __t.u8(),
 });
 export type ShipWeaponStatus = __Infer<typeof ShipWeaponStatus>;
 
