@@ -722,6 +722,7 @@ export function hullSides(
       });
     const top: Range = glass ? [belt[0], sill - 1] : belt;
     let from = 0,
+      afterDoor = false,
       runs = 0;
     if (slanted) {
       noseSide(pen, volume, slanted, i, {
@@ -849,7 +850,11 @@ export function hullSides(
               if (["cargo", "sign", "slogan"].includes(kind))
                 seen.add(kind === "sign" ? plate : `${kind}:${half}`);
               const place: Range = [at, at + w],
-                look = { ...bay, seed: seed + at };
+                look = {
+                  ...bay,
+                  seed: seed + at,
+                  afterDoor: afterDoor && at === lo && input.words,
+                };
               at += w;
               if (
                 input.front &&
@@ -941,6 +946,7 @@ export function hullSides(
         hi = Math.min(length, Math.round(along + half));
       if (from < lo) plates(lo);
       from = hi;
+      afterDoor = !!m.door;
       if (m.door)
         hullDoor(
           new Pen(out, "outside", frame, `door:${m.id}`),
