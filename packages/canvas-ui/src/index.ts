@@ -3641,7 +3641,9 @@ export function createGameUI(
           ui,
           { ...baseRect, x: Math.round((ui.width - baseRect.w) / 2) },
           state.attackQueue,
-          atHelm() ? actions.attackQueue : { select: actions.attackQueue?.select },
+          atHelm()
+            ? actions.attackQueue
+            : { select: actions.attackQueue?.select },
         );
       }
       instruments = [
@@ -5336,7 +5338,9 @@ export function createGameUI(
             ui,
             attackQueueRect(w, underButtons + 10, state.attackQueue),
             state.attackQueue,
-            atHelm() ? actions.attackQueue : { select: actions.attackQueue?.select },
+            atHelm()
+              ? actions.attackQueue
+              : { select: actions.attackQueue?.select },
           );
           if (aqRect) instruments.push(aqRect);
         }

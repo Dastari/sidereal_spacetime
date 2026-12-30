@@ -98,7 +98,11 @@ import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { linePile } from "./ship-salvage-beam";
 import { stepWakes } from "./ship-wake";
 import { pilotHoldsHelm, pilotRefusal } from "./pilot-intent-guard";
-import { endEmergencyPower, prefabPowerReady, shipPowerIsDead } from "./ship-power";
+import {
+  endEmergencyPower,
+  prefabPowerReady,
+  shipPowerIsDead,
+} from "./ship-power";
 import { recordLifecycleEvent } from "./lifecycle";
 import { saveShipMotion } from "./ship-place";
 import { shipPart } from "./ship-parts-kept";
@@ -191,9 +195,7 @@ export function useAbility(
   if (definition.seat === "helm") {
     if (!helm) fail("Occupy the helm first");
     if (!pilotHoldsHelm(ctx, actor.id, actor.shipId))
-      fail(
-        pilotRefusal(ctx, actor.id, `${SHIP_WITHOUT_POWER}. ${POWER_HELP}`),
-      );
+      fail(pilotRefusal(ctx, actor.id, `${SHIP_WITHOUT_POWER}. ${POWER_HELP}`));
   }
   if (definition.seat === "foot" && helm) fail("Not at the helm");
   USE[definition.id]!(ctx, actor, definition, owned, args.aim);
@@ -543,7 +545,8 @@ const USE: Readonly<
       pose = shipMotionOf<ShipMotionRow>(ctx.db, shipId);
     if (!pose || isShipLockedInTransit(ctx.db, shipId))
       fail("Not while you jump");
-    if (!prefabPowerReady(ctx, shipId)) fail(pilotRefusal(ctx, actor.id, "Break Lock requires a powered helm"));
+    if (!prefabPowerReady(ctx, shipId))
+      fail(pilotRefusal(ctx, actor.id, "Break Lock requires a powered helm"));
     if (burner && burner.heat >= breakHeat)
       fail("The engines are too hot. Let them cool below half");
     // To the side you look at, with what the side jets of this ship can do.

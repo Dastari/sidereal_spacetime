@@ -1062,7 +1062,10 @@ export function stepSharedWorld(
       !inField &&
       (command as { brake?: boolean } | undefined)?.brake
     );
-    const strafe = !spaceBraking && piloted && !steered && !inField && command ? input!.dx : 0;
+    const strafe =
+      !spaceBraking && piloted && !steered && !inField && command
+        ? input!.dx
+        : 0;
     if (definition.status === "ready") {
       const dark = !inField && !!hooks.runningDark?.(ship.shipId);
       const ordinary: SystemFlightControl = {

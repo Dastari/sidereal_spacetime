@@ -26,15 +26,9 @@ import { goOnWith } from "./mining";
 import { reportStationAttack } from "./own-station-alerts";
 import type { ownPatrolNotices } from "./patrol-ships";
 import { pilotedShip } from "./pilot-test-support";
-import {
-  PIRATE_BASES,
-  type ownPirateNotices,
-} from "./pirate-ships";
+import { PIRATE_BASES, type ownPirateNotices } from "./pirate-ships";
 import { installPrefabShip } from "./prefab-ship-authority";
-import {
-  FED_BASTION_PIN,
-  FED_WREN_PLAN_PIN,
-} from "./prefab-ship-pins";
+import { FED_BASTION_PIN, FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { firstRockAhead } from "./rock-ahead";
 import { shipPrefabBinding } from "./ship-logic";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
@@ -160,11 +154,9 @@ test("rock-ahead telemetry clears on computer loss and firstRockAhead requires a
   const v = pilotedShip("ext-rock", FED_WREN_PLAN_PIN, 31852);
   const { x, y, systemId } = v.motion();
   const sees = () =>
-    (
-      world.ownRockAhead as unknown as (
-        ctx: object,
-      ) => { distanceM: number }[]
-    )(v.harness.viewContext(v.pilot.auth));
+    (world.ownRockAhead as unknown as (ctx: object) => { distanceM: number }[])(
+      v.harness.viewContext(v.pilot.auth),
+    );
 
   const seedRockAhead = () =>
     v.operator((ctx) => {
@@ -406,9 +398,9 @@ test("exterior radio enforces solved current power on sender and recipient acros
       replyTo: "",
     }),
   );
-  expect(
-    [...cold.harness.db.chatLine.by_reader.filter(toCold.characterId)],
-  ).toEqual([]);
+  expect([
+    ...cold.harness.db.chatLine.by_reader.filter(toCold.characterId),
+  ]).toEqual([]);
   expect(
     [...cold.harness.db.chatLine.by_reader.filter(fromCold.characterId)].map(
       (l) => l.body,
@@ -822,7 +814,9 @@ test("NPC ships (pirate, patrol) and shipIdentifies require online computer whil
     expect(shipIdentifies(ctx, pirateId, v.shipId)).toBe(false);
     expect(shipIdentifies(ctx, patrolId, pirateId)).toBe(false);
   });
-  expect(v.db.pirateShip.shipId.find(pirateId)?.stuckMicros).toBeGreaterThan(0n);
+  expect(v.db.pirateShip.shipId.find(pirateId)?.stuckMicros).toBeGreaterThan(
+    0n,
+  );
 
   // Active pirate/patrol radio notices disappear once their computers are offline.
   expect(pirateNotices()).toEqual([]);
