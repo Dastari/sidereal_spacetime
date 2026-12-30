@@ -14,12 +14,11 @@ import {
   createIsolatedPipelinesAsync,
 } from "./webgpu-pipeline-prewarm-mrt";
 
-/** Compile the ordinary static mask variants and the edge pass in spare
+/** Compile the shared static mask variant and the edge pass in spare
  * frames. Never attach a pass, allocate a view-sized mask or gate entry. */
 export function prepareOutline(
   scene: Scene,
-  selected: ShaderMaterial,
-  cover: ShaderMaterial,
+  mask: ShaderMaterial,
   edge: PostProcess,
 ) {
   const engine = scene.getEngine();
@@ -37,7 +36,7 @@ export function prepareOutline(
       return stop();
     const start = performance.now();
     try {
-      if (step === 4) {
+      if (step === 1) {
         if (!edge.isReady()) return;
         if (gpu)
           prepareJumpQuad(
@@ -49,19 +48,16 @@ export function prepareOutline(
           );
         return stop();
       }
-      // Babylon adds VERTEXCOLOR to the shader key even though the
-      // silhouette only reads position. Warm both forms of each material.
+      // Selected, cover, plain and coloured static meshes share one mask
+      // shader and pipeline, so a single position-only sample warms all four.
       if (!mesh) {
         mesh = new Mesh("outline-sample", scene);
         mesh.setEnabled(false);
         mesh.setVerticesData("position", [0, 0, 0, 1, 0, 0, 0, 1, 0]);
         mesh.setIndices([0, 1, 2]);
       }
-      if (step === 2 && !mesh.isVerticesDataPresent("color"))
-        mesh.setVerticesData("color", new Float32Array(12));
-      const material = step % 2 === 0 ? selected : cover;
       const sample = mesh.subMeshes[0]!;
-      if (!material.isReadyForSubMesh(mesh, sample, false) || !sample.effect)
+      if (!mask.isReadyForSubMesh(mesh, sample, false) || !sample.effect)
         return;
       if (gpu)
         void Promise.allSettled(
@@ -85,7 +81,6 @@ export function prepareOutline(
             true,
           ),
         );
-      // Equal defines would otherwise reuse the previous material on this submesh.
       sample.setEffect(null);
       step++;
     } catch {

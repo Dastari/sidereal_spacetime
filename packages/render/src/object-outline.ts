@@ -1,5 +1,6 @@
 import "@babylonjs/core/ShadersWGSL/ShadersInclude/bonesDeclaration";
 import "@babylonjs/core/ShadersWGSL/ShadersInclude/bonesVertex";
+import { Effect } from "@babylonjs/core/Materials/effect";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { useNativeShaders } from "./native-shaders";
 import { prepareOutline } from "./outline-preparation";
@@ -34,10 +35,12 @@ fn main(input: VertexInputs) -> FragmentInputs {
   if (uniforms.nearer.z > 0.0 && vertexOutputs.position.w > uniforms.nearer.z * 2.0) { vertexOutputs.position.z = (uniforms.nearer.x + uniforms.nearer.y / (vertexOutputs.position.w - uniforms.nearer.z)) * vertexOutputs.position.w; }
   if (uniforms.world[3][3] != 1.0) { vertexOutputs.position = vec4f(2.0, 2.0, 2.0, 1.0); }
 }`;
-const fragmentWGSL = (value: string) => /* wgsl */ `
+const OUTLINE_MASK_SHADER = "objectOutlineMask";
+const fragmentWGSL = /* wgsl */ `
+uniform maskValue: f32;
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
-  fragmentOutputs.color = vec4f(vec3f(${value}), 1.0);
+  fragmentOutputs.color = vec4f(vec3f(uniforms.maskValue), 1.0);
 }`;
 const vertexSource = `precision highp float;
 attribute vec3 position;
@@ -55,8 +58,9 @@ void main() {
   // Only a thing that is all there has a line round it (appear-fade.ts).
   if (world[3][3] != 1.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
-const fragmentOf = (value: string) => `precision highp float;
-void main() { gl_FragColor = vec4(${value}, ${value}, ${value}, 1.0); }`;
+const fragmentSource = `precision highp float;
+uniform float maskValue;
+void main() { gl_FragColor = vec4(maskValue, maskValue, maskValue, 1.0); }`;
 /** What stands less than this before a thing does not cover its outline. */
 export const OUTLINE_SLACK_M = 0.25;
 
@@ -141,27 +145,57 @@ export function createObjectOutline(scene: Scene) {
   mask.renderParticles = false;
   mask.renderSprites = false;
   mask.renderList = [];
-  const materialOf = (name: string, value: string) => {
-    const native = useNativeShaders(scene);
-    const made = new ShaderMaterial(
-      name,
-      scene,
-      native
-        ? { vertexSource: vertexWGSL, fragmentSource: fragmentWGSL(value) }
-        : { vertexSource, fragmentSource: fragmentOf(value) },
-      {
-        shaderLanguage: native ? ShaderLanguage.WGSL : ShaderLanguage.GLSL,
-        attributes: ["position"],
-        uniforms: ["world", "viewProjection", "nearer"],
-      },
-    );
+  const native = useNativeShaders(scene);
+  const shaderLanguage = native ? ShaderLanguage.WGSL : ShaderLanguage.GLSL;
+  Effect.RegisterShader(
+    OUTLINE_MASK_SHADER,
+    native ? fragmentWGSL : fragmentSource,
+    native ? vertexWGSL : vertexSource,
+    shaderLanguage,
+  );
+  // ShaderMaterial adds vertex/instance colour defines and attributes whenever
+  // the source mesh carries them, even though the mask shader only reads
+  // position (and skinning attributes when present). Strip them so selected,
+  // cover, plain and coloured meshes all share one compiled effect and
+  // WebGPU render pipeline.
+  const resolveMask: ShaderMaterial["customShaderNameResolve"] = (
+    _name,
+    _uniforms,
+    _buffers,
+    _samplers,
+    defines,
+    attributes,
+  ) => {
+    if (Array.isArray(defines) && attributes) {
+      for (const [flag, attr] of [
+        ["#define VERTEXCOLOR", "color"],
+        ["#define INSTANCESCOLOR", "instanceColor"],
+      ] as const) {
+        const flagIndex = defines.indexOf(flag);
+        const attrIndex = attributes.indexOf(attr);
+        if (flagIndex >= 0 && attrIndex >= 0) {
+          defines.splice(flagIndex, 1);
+          attributes.splice(attrIndex, 1);
+        }
+      }
+    }
+    return OUTLINE_MASK_SHADER;
+  };
+  const materialOf = (name: string, value: number) => {
+    const made = new ShaderMaterial(name, scene, OUTLINE_MASK_SHADER, {
+      shaderLanguage,
+      attributes: ["position"],
+      uniforms: ["world", "viewProjection", "nearer", "maskValue"],
+    });
+    made.customShaderNameResolve = resolveMask;
     made.backFaceCulling = false;
     made.setVector3("nearer", Vector3.Zero());
+    made.setFloat("maskValue", value);
     return made;
   };
-  const material = materialOf("object-outline-selected", "1.0"),
+  const material = materialOf("object-outline-selected", 1),
     /** What stands in front, so the line is drawn only where the thing shows. */
-    coverMaterial = materialOf("object-outline-cover", "0.0"),
+    coverMaterial = materialOf("object-outline-cover", 0),
     nearer = Vector3.Zero();
   let covers: readonly AbstractMesh[] = [],
     covering: readonly AbstractMesh[] = [];
@@ -174,11 +208,9 @@ export function createObjectOutline(scene: Scene) {
     samplers: ["outlineMask"],
     samplingMode: Texture.NEAREST_SAMPLINGMODE,
     engine,
-    shaderLanguage: useNativeShaders(scene)
-      ? ShaderLanguage.WGSL
-      : ShaderLanguage.GLSL,
+    shaderLanguage,
   });
-  const stopPreparation = prepareOutline(scene, material, coverMaterial, edge);
+  const stopPreparation = prepareOutline(scene, material, edge);
   edge.onApply = (effect) => {
     const color = preview && !valid ? red : cyan;
     effect.setFloat3("edgeColor", color[0], color[1], color[2]);
