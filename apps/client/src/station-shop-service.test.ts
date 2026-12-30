@@ -1,3 +1,4 @@
+import { shipSizeClass } from "./station-docking";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { shopOffers, stationShop } from "@sidereal/content/station-shops";
 import {
@@ -14,6 +15,12 @@ import {
   shopStock,
   shopsInReach,
 } from "./station-shop-service";
+
+vi.mock("./station-docking", () => ({
+  shipSizeClass: vi.fn((_db: unknown, id: string) =>
+    id === "wren" ? "S" : "L",
+  ),
+}));
 
 const windows = vi.hoisted(() => ({
   read: undefined as any,
@@ -1059,4 +1066,128 @@ it("uses only the hand action for carried freight and reports the reward separat
   );
   row.endsMicros = BigInt(NOW) * 1000n;
   expect(windows.read().hauls[0].refusal).toBe("Time expired");
+});
+
+const glassOffer = {
+  id: "glass",
+  definitionId: "glass",
+  quantity: 40,
+  credits: 40n,
+  deposit: 480n,
+  state: "open",
+  toName: "Tumbe",
+  toSystemId: "there",
+  sizeClass: "cargo-crate-half",
+};
+const lane = {
+  id: "a",
+  fromSystemId: "home",
+  toSystemId: "there",
+  fromGateId: "in",
+  toGateId: "out",
+  look: "ring",
+  open: true,
+  seconds: 10,
+};
+const freight = (more: Record<string, unknown[]> = {}) =>
+  world("freight", {
+    visibleStations: [
+      {
+        stationId: "s1",
+        systemId: "home",
+        name: "Keystone",
+        planId: "keystone",
+        planRevision: 3,
+      },
+    ],
+    ownStationVisit: [{ stationId: "s1" }],
+    visibleStationHauls: [glassOffer],
+    ownStarLanes: [lane],
+    visibleTransitGates: [{ gateId: "in", name: "Gate A", look: "ring" }],
+    ...more,
+  });
+const trip = () =>
+  windows.read().hauls.find((h: { id: string }) => h.id === "glass").haul.trip;
+
+it("prices the selected hull, updates with the ship picker and waits for a real quote", async () => {
+  freight();
+  expect(trip()).toBeUndefined();
+  await settled();
+  expect(trip()).toMatchObject({ fare: 0, shipClass: "S", gate: "Gate A" });
+  windows.read().delivery.choose("new");
+  await settled();
+  windows.read();
+  await settled();
+  expect(trip()).toMatchObject({ fare: 300, shipClass: "L" });
+});
+
+it("uses the quoted danger premium once and shares a crossing only with live, aboard jobs going that way", async () => {
+  const held = {
+    ...glassOffer,
+    id: "mine",
+    state: "away",
+    aboard: true,
+    credits: 110n,
+    endsMicros: BigInt(NOW + 60000) * 1000n,
+  };
+  freight({ visibleStationHauls: [{ ...glassOffer, credits: 50n }, held] });
+  windows.read();
+  await settled();
+  expect(trip().shared).toEqual({ reward: 160, crates: 2 });
+  held.toSystemId = "elsewhere";
+  expect(trip().shared).toBeUndefined();
+  held.toSystemId = "there";
+  held.aboard = false;
+  expect(trip().shared).toBeUndefined();
+  held.aboard = true;
+  held.endsMicros = 1n;
+  expect(trip().shared).toBeUndefined();
+});
+
+it("prices each outbound gate, including free wild gates, and never guesses a reverse fare", async () => {
+  vi.mocked(shipSizeClass).mockReturnValue("M");
+  const gates = [{ gateId: "in", name: "Gate A", look: "ring" }];
+  const lanes = [
+    { ...lane, toSystemId: "between" },
+    {
+      ...lane,
+      id: "b",
+      fromSystemId: "between",
+      fromGateId: "b",
+      toGateId: "far",
+      look: "wild",
+    },
+  ];
+  const offer = { ...glassOffer };
+  freight({
+    visibleStationHauls: [offer],
+    ownStarLanes: lanes,
+    visibleTransitGates: gates,
+  });
+  windows.read();
+  await settled();
+  expect(trip()).toMatchObject({ fare: 100, shipClass: "M", crossings: 2 });
+  lanes[1]!.look = "halves";
+  expect(trip().fare).toBe(200);
+  lanes[1]!.look = "missing";
+  expect(trip()).toBeUndefined();
+  lanes[1]!.look = "wild";
+  lanes[1]!.open = false;
+  expect(trip()).toBeUndefined();
+  offer.toSystemId = "home";
+  expect(trip()).toEqual({ fare: 0, crossings: 0 });
+  offer.toSystemId = "";
+  expect(trip()).toBeUndefined();
+  offer.toSystemId = "there";
+  lanes.splice(0, 2, {
+    ...lane,
+    fromSystemId: "there",
+    toSystemId: "home",
+    fromGateId: "far",
+    toGateId: "near",
+  });
+  expect(trip()).toBeUndefined();
+  gates.push({ gateId: "near", name: "Near", look: "wild" });
+  expect(trip().fare).toBe(0);
+  vi.mocked(shipSizeClass).mockReset();
 });

@@ -38,6 +38,7 @@ import {
 import { SHOP_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { activeCharacterFor } from "./active-character";
 import { knowsStation } from "./rules/work-visibility";
+import { knownStars } from "./star-chart";
 import { crateInStationBeam } from "./cargo-in-beam";
 import { clearCarriedLoad } from "./crew-carry";
 import { stationPlaceOf, upOnGantryM } from "./station-visit";
@@ -702,6 +703,14 @@ export function visibleStationHauls(ctx: ReadContext) {
   const { stationId } = seen.place,
     ships = ownShipsHere(ctx, actor, stationId);
   const checked = new Map<string, string>();
+  // Station names identify plans, not hosts. Never reveal an uncharted system through a job.
+  let chart: ReturnType<typeof knownStars> | undefined;
+  function destination(station: string) {
+    const system = ctx.db.stationPlanHost.stationId.find(station)?.systemId;
+    return system && (chart ??= knownStars(ctx)).systems.has(system)
+      ? system
+      : "";
+  }
   function refusal(size: ReturnType<typeof crateOf>["sizeClass"]) {
     if (!ships.length) return "Dock your ship here first";
     const prior = checked.get(size);
@@ -728,6 +737,7 @@ export function visibleStationHauls(ctx: ReadContext) {
         id: haul.id,
         fromName: placeName(ctx, haul.fromStation),
         toName: placeName(ctx, haul.toStation),
+        toSystemId: destination(haul.toStation),
         definitionId: haul.definitionId,
         quantity: haul.quantity,
         credits: haul.credits,

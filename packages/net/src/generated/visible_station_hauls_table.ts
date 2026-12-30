@@ -14,6 +14,7 @@ export default __t.row({
   id: __t.string().primaryKey(),
   fromName: __t.string().name("from_name"),
   toName: __t.string().name("to_name"),
+  toSystemId: __t.string().name("to_system_id"),
   definitionId: __t.string().name("definition_id"),
   quantity: __t.u32(),
   credits: __t.u64(),
