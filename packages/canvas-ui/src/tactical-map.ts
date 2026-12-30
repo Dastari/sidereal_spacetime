@@ -1726,7 +1726,6 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       "Close map (M)",
       { x: w - size - 12, y: 12, w: size, h: size },
       close,
-      { variant: "secondary" },
     );
     const reach = Math.max(
       0,
@@ -1738,7 +1737,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       nav.onStation ? "You" : "My ship",
       { x: 12, y: 12, w: 112, h: size },
       () => view.track([ship.x, ship.y], CLOSE),
-      { icon: "locate" },
+      { icon: "locate", variant: "ghost" },
     );
     const stationId = nav.onStation?.stationId;
     if (stationId && actions.stationMap?.knows(stationId))
@@ -1748,7 +1747,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         "Station map",
         { x: 130, y: 12, w: 148, h: size },
         () => openStation(stationId),
-        { icon: "map-pin" },
+        { icon: "map-pin", variant: "ghost" },
       );
     else if (reach > 0 && starsShown(nav) < 0.5)
       drawButton(
@@ -1762,7 +1761,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             (2 * (reach + 32)) / Math.max(1, Math.min(w - 100, h - 132)),
           ),
         {
-          icon: "radar",
+          ...{ icon: "radar", variant: "ghost" },
           description:
             "Fit maximum scanner range. Dashed ring shows visual range.",
         },
@@ -1895,6 +1894,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         { id: "enter", label: "ZOOM IN", action: enter },
       ],
       leave,
+      set ? "" : "course",
     );
   }
   function drawPlaceMenu(

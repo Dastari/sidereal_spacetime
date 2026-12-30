@@ -1,5 +1,5 @@
 import { drawButton, drawIconButton } from "../kit/display/button";
-import { drawPlate } from "../kit/display/hud";
+import { drawPlate, drawShade } from "../kit/display/hud";
 import { drawText } from "../kit/display/text";
 import { room } from "../kit/phone/frame";
 import { local, scrollState, scrollView } from "../kit/overlays/parts";
@@ -83,6 +83,7 @@ export function chartHeader(
     opts.close,
     {
       icon: small ? undefined : "arrow-left",
+      variant: "ghost",
       fontSize: 17,
     },
   );
@@ -92,7 +93,7 @@ export function chartHeader(
     opts.onFoot ? "You" : small ? "Ship" : "My ship",
     rect(a.x + (small ? unit + 8 : 102), a.y, small ? unit : 104, 48),
     opts.home,
-    { icon: small ? undefined : "locate", fontSize: 16 },
+    { icon: small ? undefined : "locate", variant: "ghost", fontSize: 16 },
   );
   if (opts.station || opts.scan)
     drawButton(
@@ -108,6 +109,7 @@ export function chartHeader(
       (opts.station ?? opts.scan)!,
       {
         icon: small ? undefined : opts.station ? "station" : "radar",
+        variant: "ghost",
         fontSize: 16,
       },
     );
@@ -185,6 +187,8 @@ export function placeStrip(
   title: string,
   entries: MenuEntry[],
   close: () => void,
+  /** The one order that is meant: it alone is filled, and no frame stands round them. */
+  main?: string,
 ) {
   const a = room(ui),
     few = entries.filter((e) => "action" in e).length <= 2,
@@ -200,7 +204,9 @@ export function placeStrip(
     s.title = title;
     s.scroll.offset = 0;
   }
-  drawPlate(ui, rect(a.x, y, a.w, tall), { opacity: 0.96 });
+  if (main === undefined)
+    drawPlate(ui, rect(a.x, y, a.w, tall), { opacity: 0.96 });
+  else drawShade(ui, rect(a.x, y - 6, a.w, tall + 6));
   const wide = a.w >= 490;
   drawText(ui, title, a.x + 10, y + 6, {
     size: 17,
@@ -251,6 +257,12 @@ export function placeStrip(
             disabled: e.disabled || !!e.disabledReason,
             reason: e.disabledReason,
             fontSize: 15,
+            variant:
+              main === undefined
+                ? undefined
+                : e.id === main
+                  ? "primary"
+                  : "ghost",
           },
         ),
       );

@@ -40,6 +40,8 @@ export interface ChartedLane {
   readonly seconds: number;
   /** For the ship at hand. Left out: no ship. */
   readonly fare?: number;
+  /** They know only the gate at `from`: nobody knows from here where to fly in at the other end. */
+  readonly oneWay?: boolean;
   /** Why this ship cannot use it now, in a few words. */
   readonly shut?: string;
 }
@@ -65,10 +67,15 @@ export function starShare(scale: number, radiusM = 76e6) {
     t = clamp01(Math.log(520 / across) / Math.log(520 / 250));
   return t * t * (3 - 2 * t);
 }
-export const openLanes = (chart: StarChart) =>
-  chart.lanes.filter(({ shut }) => !shut);
-export const wayTo = (chart: StarChart, to: string) =>
-  starRoute(openLanes(chart), chart.here, to);
+export const wayTo = <Lane extends ChartedLane>(
+  chart: { readonly lanes: readonly Lane[]; readonly here: string },
+  to: string,
+) =>
+  starRoute(
+    chart.lanes.filter(({ shut }) => !shut),
+    chart.here,
+    to,
+  );
 
 interface Placed {
   readonly system: ChartedSystem;
@@ -548,13 +555,9 @@ export function drawStarChart(
           ? []
           : [
               {
-                words: own
-                  ? "You are here"
-                  : cut
-                    ? "Only by jump drive"
-                    : lawWords(system.law),
+                words: own ? "You are here" : lawWords(system.law),
                 size: 13,
-                color: own || cut ? palette.muted : tone,
+                color: own ? palette.muted : tone,
               },
             ]),
       ],
@@ -678,7 +681,7 @@ export function starFacts(chart: StarChart, id: string) {
     ? "You are here."
     : way
       ? `The course leads to the gate to ${nameOf(way.systems[1]!)}.`
-      : (shut ?? "You know no gate that leads there. Only a jump drive does.");
+      : (shut ?? "You know no gate that leads there.");
   const n = way?.lanes.length ?? 0,
     brief = way
       ? [
@@ -687,7 +690,7 @@ export function starFacts(chart: StarChart, id: string) {
           lawWords(system.law),
         ].filter(Boolean)
       : [
-          here ? "You are here" : (shut ?? "Only by jump drive"),
+          here ? "You are here" : (shut ?? "No known gate leads there"),
           lawWords(system.law),
         ];
   return { system, here, way, rows, note, brief };

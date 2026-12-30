@@ -26,6 +26,7 @@ import {
 } from "@sidereal/content/item-rolls";
 import { GATE_LOOKS } from "@sidereal/content/jump-gates";
 import { gatePlaceProblems } from "@sidereal/sim/gate-place";
+import type { SystemLaw } from "@sidereal/content/star-systems";
 import {
   MAP_BACKGROUNDS,
   MAP_RESOURCES,
@@ -373,6 +374,11 @@ const SKIES = MAP_BACKGROUNDS.map(({ id, name }) => ({
   value: id,
   label: name,
 }));
+/** What the star chart says about the system (#3145). It changes no rule of the police yet. */
+const LAWS = [
+  { value: "watch", label: "Common Watch" },
+  { value: "wild", label: "Nobody, no police" },
+];
 /** Colours of its own for a star. They are strong ones, as the sky is dark. */
 const STAR_COLOURS = [
   ["#ff2a12", "Red"],
@@ -486,6 +492,13 @@ export function systemGroups(d: Doc, edit: Edit | undefined): PropertyGroup[] {
           ...{ kind: "choice", label: "Sky", options: SKIES },
           value: d.backgroundId,
           onChange: (id) => edit?.((m) => void (m.backgroundId = id)),
+        },
+        {
+          ...{ id: "law", disabled },
+          ...{ kind: "choice", label: "Who keeps order", options: LAWS },
+          value: d.law ?? "wild",
+          onChange: (id: string) =>
+            edit?.((m) => void (m.law = id as SystemLaw)),
         },
         {
           ...{ id: "color", disabled },

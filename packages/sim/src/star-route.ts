@@ -6,6 +6,8 @@ export interface RouteLane {
   readonly to: string;
   /** From the gate that takes the ship to the helm on the other side. */
   readonly seconds: number;
+  /** Only from `from` to `to`: the gate at the other end is not known. */
+  readonly oneWay?: boolean;
 }
 export interface StarRoute<Lane> {
   readonly lanes: readonly Lane[];
@@ -13,7 +15,8 @@ export interface StarRoute<Lane> {
   readonly systems: readonly string[];
   readonly seconds: number;
 }
-/** The quickest way, or nothing when no lane leads there. Every lane is flown in both directions. */
+/** The quickest way, or nothing when no lane leads there. A lane is flown in both directions,
+ * unless it says otherwise. */
 export function starRoute<Lane extends RouteLane>(
   lanes: readonly Lane[],
   from: string,
@@ -32,7 +35,11 @@ export function starRoute<Lane extends RouteLane>(
     open.delete(at);
     for (const lane of lanes) {
       const next =
-        lane.from === at ? lane.to : lane.to === at ? lane.from : undefined;
+        lane.from === at
+          ? lane.to
+          : lane.to === at && !lane.oneWay
+            ? lane.from
+            : undefined;
       if (next === undefined || next === at) continue;
       const seconds = best.get(at)!.seconds + Math.max(0, lane.seconds);
       if (seconds >= (best.get(next)?.seconds ?? Infinity)) continue;
