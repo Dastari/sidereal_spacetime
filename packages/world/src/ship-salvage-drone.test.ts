@@ -538,21 +538,21 @@ describe("ship salvage drones (#1034)", () => {
               harness.withReducerTx(worldCtx.operatorAuth, (ctx) =>
                 deliverFreight(ctx, 10),
               );
-            move();
-            const due = db.salvageIntake.salvageId.find(id)!.endMicros;
-            worldCtx.stepShipPowerTicks(
-              1,
-              due - harness.clock.now().microsSinceUnixEpoch + 50_000n,
-            );
+            // Rebinding the admitted parcel preserves a single automatic
+            // handoff. There is no indoor flight to advance after a refit.
             expect(move(), db.salvageIntake.salvageId.find(id)?.notice).toBe(1);
+            expect(db.salvageIntake.salvageId.find(id)).toBeNull();
+            expect(move()).toBe(0);
             expect(db.inventoryItem.id.find(before.id)?.containerId).toBe(
               "after-refit",
             );
             expect(db.salvageContainer.id.find(id)).toBeNull();
+            db.inventoryItemMembership.itemId.delete(before.id);
             db.inventoryItem.id.delete(before.id);
             db.shipCargoContainer.id.delete("after-refit");
             db.inventoryContainerScope.containerId.delete("after-refit");
             db.inventoryContainer.id.delete("after-refit");
+            worldCtx.stepWorldTicks(1);
           },
         );
       seat(harness, shipId, alice);
