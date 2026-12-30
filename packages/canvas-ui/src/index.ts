@@ -783,6 +783,8 @@ export type GameUIActions = FireActions &
     ): Survey | undefined;
     /** To a station, a jump gate or the point of a task: the way there, and the autopilot when the player may fly. */
     courseTo?(to: string | { x: number; y: number }): void;
+    /** A course to another star system; nothing: no course. */
+    starCourse?(systemId: string | undefined): void;
     /** Keeps how the chart was left beyond this page. */
     chartView?: {
       read(): ChartView | undefined;
@@ -1314,8 +1316,9 @@ export function createGameUI(
     actions.rearmShip?.(intent);
   };
   ui.closesWindow = (code) =>
-    flightInfo.open &&
-    (code === "F2" || controls.bindings.keys("systems").includes(code));
+    (tactical.open && controls.bindings.keys("map").includes(code)) ||
+    (flightInfo.open &&
+      (code === "F2" || controls.bindings.keys("systems").includes(code)));
   /** A key code, or "@map" for an action that came from a button or a finger. */
   ui.shortcut = (code) => {
     if (chat?.open()) return false;
@@ -1433,7 +1436,8 @@ export function createGameUI(
         state.tactical.waypoint
       )
         tactical.togglePilot();
-      else return code !== "Escape";
+      // Let the kit enter and traverse interface focus while the chart is modal.
+      else return !["Escape", "Tab", "F6"].includes(code);
       return true;
     }
     if (

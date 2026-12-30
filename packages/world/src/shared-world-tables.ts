@@ -8,6 +8,8 @@ export const worldSystem = table(
     seedSha256: t.string(),
     migrationRevision: t.u64(),
     lastSimulationTick: t.u64().default(0n),
+    /** Who keeps order there: "watch", "wild", or "" as the content says (#3145, `lawOf`). */
+    law: t.string().default(""),
   },
 );
 const motion = {

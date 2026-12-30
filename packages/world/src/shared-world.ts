@@ -228,6 +228,7 @@ export function ensureCanonicalSystem(db: SharedWorldDatabase): SystemRow {
     seedSha256: SHARED_SYSTEM_SEED_SHA256,
     migrationRevision: 2n,
     lastSimulationTick: 0n,
+    law: "",
   };
   const existing = db.worldSystem.id.find(expected.id);
   if (

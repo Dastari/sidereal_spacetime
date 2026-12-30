@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./surface-damage": "./src/surface-damage.ts",
+    "./star-route": "./src/star-route.ts",
     "./autopilot": "./src/autopilot.ts",
     "./steps": "./src/steps.ts",
     "./carry-load": "./src/carry-load.ts",

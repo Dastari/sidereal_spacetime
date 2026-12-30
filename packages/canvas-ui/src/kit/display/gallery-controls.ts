@@ -47,6 +47,7 @@ const buttons = page("buttons", "Buttons", (ui) => {
   };
   const states = [
     { label: "Rest", options: {} },
+    { label: "Borderless", options: { bare: true } },
     { label: "Selected", options: { selected: true } },
     { label: "Pending", options: { pending: true } },
     { label: "Disabled", options: { disabled: true } },

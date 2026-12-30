@@ -35,8 +35,12 @@ export type ChartName = {
   spots?: readonly (Point & { nx: number; ny: number })[];
   /** Optional borderless paper fill behind the label so grid or orbits stay clear. */
   backdrop?: string;
+  /** Only right at its sign (`tight`: not at a corner of it either): where many signs stand, a name further off would belong to nobody. */
+  near?: boolean | "tight";
   /** Written even where nothing is free, at the place that hides least. */
   always?: boolean;
+  /** The colour behind words that had to stand on something. */
+  plate?: string;
   /** 0 to 1: it goes out together with its sign. */
   light?: number;
 };
@@ -86,8 +90,8 @@ function places(name: ChartName, w: number, h: number): Place[] {
   return [
     ...(first === "on" ? [middle(at.y - h / 2)] : []),
     ...(first ? [under, over, ...beside] : [...beside, over, under]),
-    ...corners,
-    ...aslant,
+    ...(name.near === "tight" ? [] : corners),
+    ...(name.near ? [] : aslant),
     ...(around
       ? [
           box(around.at.x + around.radius + 8, around.at.y - h / 2, "left"),
@@ -156,6 +160,11 @@ export function writeNames(
     if (name.backdrop) {
       ui.ctx.fillStyle = name.backdrop;
       ui.ctx.fillRect(place.x - 5, place.y - 2, place.w + 10, place.h + 2);
+    } else if (!free && name.plate) {
+      ui.ctx.fillStyle = name.plate;
+      ui.ctx.beginPath();
+      ui.ctx.roundRect(x - 4, y - 2, w + 8, place.h + 1, 5);
+      ui.ctx.fill();
     }
     for (const { words, ...line } of free ? lines : name.lines) {
       drawText(ui, words, at, y, { ...line, align, width: w + 1 });

@@ -156,7 +156,13 @@ import {
   explorationCursor,
   explorationFocus,
   explorationProjection,
+  systemVisit,
 } from "./exploration-tables";
+import * as starChart from "./star-chart";
+import {
+  ownStarLaneProjection,
+  ownStarSystemProjection,
+} from "./star-chart-tables";
 import * as exploration from "./exploration";
 import {
   OCCUPY_CONTROL_STATION_ERROR,
@@ -1244,6 +1250,7 @@ const db = schema(
     explorationChunk,
     explorationCursor,
     explorationFocus,
+    systemVisit,
     worldAdmission,
     worldJoinReceipt,
     legacyBodyAlias,
@@ -3694,6 +3701,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       stationWays.checkStationSights(ctx.db);
       systemMap.checkSystemScapes(ctx.db);
       findPlaces(ctx);
+      starChart.noteVisits(ctx, connected);
       if (hasOwnStations) ownedStations.findOwnStations(ctx);
       knowledge.stepLeads(ctx, connected);
     }
@@ -5460,6 +5468,16 @@ export const ownExplorationChunks = db.view(
   { name: "own_exploration_chunks", public: true },
   t.array(explorationProjection),
   auth.gameView(exploration.ownExplorationChunks),
+);
+export const ownStarSystems = db.view(
+  { name: "own_star_systems", public: true },
+  t.array(ownStarSystemProjection),
+  auth.gameView(starChart.ownStarSystems),
+);
+export const ownStarLanes = db.view(
+  { name: "own_star_lanes", public: true },
+  t.array(ownStarLaneProjection),
+  auth.gameView(starChart.ownStarLanes),
 );
 export const setExplorationFocus = db.reducer(
   { systemId: t.string(), chunkX: t.i32(), chunkY: t.i32(), active: t.bool() },

@@ -10,6 +10,7 @@
     "./crew-looks.json": "./src/crew-looks.json",
     "./furniture-names": "./src/furniture-names.ts",
     "./stars": "./src/stars.ts",
+    "./star-chart": "./src/star-chart.ts",
     "./star-systems": "./src/star-systems.ts",
     "./mapped-fields": "./src/mapped-fields.ts",
     "./material-grades": "./src/material-grades.ts",

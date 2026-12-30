@@ -4496,6 +4496,37 @@ export type OwnSpareShipPartRow = __Infer<typeof OwnSpareShipPartRow>;
 export const OwnSpareShipParts = __t.object("OwnSpareShipParts", {});
 export type OwnSpareShipParts = __Infer<typeof OwnSpareShipParts>;
 
+export const OwnStarLane = __t.object("OwnStarLane", {
+  id: __t.string(),
+  fromSystemId: __t.string(),
+  toSystemId: __t.string(),
+  fromGateId: __t.string(),
+  toGateId: __t.string(),
+  look: __t.string(),
+  seconds: __t.f64(),
+  open: __t.bool(),
+});
+export type OwnStarLane = __Infer<typeof OwnStarLane>;
+
+export const OwnStarLanes = __t.object("OwnStarLanes", {});
+export type OwnStarLanes = __Infer<typeof OwnStarLanes>;
+
+export const OwnStarSystem = __t.object("OwnStarSystem", {
+  id: __t.string(),
+  name: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  radiusM: __t.f64(),
+  law: __t.string(),
+  star: __t.string(),
+  visited: __t.bool(),
+  bodiesJson: __t.string(),
+});
+export type OwnStarSystem = __Infer<typeof OwnStarSystem>;
+
+export const OwnStarSystems = __t.object("OwnStarSystems", {});
+export type OwnStarSystems = __Infer<typeof OwnStarSystems>;
+
 export const OwnStation = __t.object("OwnStation", {
   shipId: __t.string(),
   characterId: __t.string(),
@@ -8743,6 +8774,14 @@ export const SystemScapeProjection = __t.object("SystemScapeProjection", {
 });
 export type SystemScapeProjection = __Infer<typeof SystemScapeProjection>;
 
+export const SystemVisit = __t.object("SystemVisit", {
+  key: __t.string(),
+  characterId: __t.string(),
+  systemId: __t.string(),
+  firstMicros: __t.u64(),
+});
+export type SystemVisit = __Infer<typeof SystemVisit>;
+
 export const SystemZone = __t.object("SystemZone", {
   id: __t.string(),
   systemId: __t.string(),
@@ -9949,6 +9988,7 @@ export const WorldSystem = __t.object("WorldSystem", {
   seedSha256: __t.string(),
   migrationRevision: __t.u64(),
   lastSimulationTick: __t.u64(),
+  law: __t.string(),
 });
 export type WorldSystem = __Infer<typeof WorldSystem>;
 

@@ -101,6 +101,8 @@ export const GAME_VIEW_KEYS = [
   "ownStations",
   "ownSpaceBodies",
   "admittedSystemScapes",
+  "ownStarSystems",
+  "ownStarLanes",
   "ownShipZones",
   "nearbyFieldAsteroids",
   "nearbyFieldRockVeins",
