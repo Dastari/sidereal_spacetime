@@ -72,6 +72,7 @@ import { placePopup, popupPanel, type PopupSide } from "./kit/overlays/place";
 import { ITEM_RARITY_PALETTES, itemRarity } from "./item-frame";
 import type { Rect } from "./layout";
 import { drawRarity } from "./slot-grid";
+import { tractorFacts } from "@sidereal/content/part-purposes";
 import { palette, type CanvasUI } from "./toolkit";
 
 export const ITEM_CATEGORIES = [
@@ -361,7 +362,8 @@ export function itemDetails(
 ) {
   const category = itemCategory(d);
   /** Category line of the detail panel: the item's own data where it has a family. */
-  const plain = provision(d.id) ?? substance(d.id) ?? shipPart(d.id);
+  const part = shipPart(d.id);
+  const plain = provision(d.id) ?? substance(d.id) ?? part;
   // The card says "Standard issue" of an item without a roll, so it is no name for a model here.
   const role = d.role === "Standard issue" ? undefined : d.role;
   const label = d.category
@@ -369,7 +371,7 @@ export function itemDetails(
     : plain
       ? d.role!
       : category;
-  const { tool, heat } = shipPart(d.id) ?? {};
+  const { tool, heat } = part ?? {};
   const effect = supplyEffect(d.id);
   const usable = (!d.category && !plain) || !!weapon || !!effect;
   const description = itemDescription(d);
@@ -412,6 +414,7 @@ export function itemDetails(
             : tool
               ? ([
                   ["Range", tool.rangeM + " m"],
+                  ...(part ? tractorFacts(part) : []),
                   ...(tool.kind === "mining"
                     ? [
                         [
@@ -422,7 +425,7 @@ export function itemDetails(
                     : []),
                   ...(heat ? [["Heat", heat.activeKw + " kW"]] : []),
                 ] as [string, string][])
-              : shipPart(d.id)
+              : part
                 ? [["Use", "Built into a ship"]]
                 : plain
                   ? [["Use", "Not yet usable"]]
