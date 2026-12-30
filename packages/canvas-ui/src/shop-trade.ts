@@ -1,5 +1,5 @@
 /** What a shop says about its stock (#998): the next ship, what is short, what it can pay. */
-import { drawIcon } from "./kit/display/icon";
+import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawButton, labelSize } from "./kit/display/button";
 import { clampLines, drawText, nameText, textWidth } from "./kit/display/text";
 import type { Rect } from "./layout";
@@ -33,39 +33,50 @@ const some = (names: readonly string[], most = 3) =>
     ? `${names.slice(0, most).join(", ")} and ${names.length - most} more`
     : names.join(", ");
 
-export function tradeLines(trade: ShopTrade, mode: "buy" | "sell"): string[] {
+function tradeReport(trade: ShopTrade, mode: "buy" | "sell") {
   const { ship, short, wanted, purse, lacks } = trade;
-  if (mode === "sell")
-    return [
-      ...(purse === undefined
-        ? []
-        : [`The shops can pay ${number(purse)} credits now, more later`]),
-      ...(lacks?.goods.length
-        ? [
-            `Pays well for ${some(lacks.goods.map((g) => g.toLowerCase()))}${lacks.at && ` from ${nameText(lacks.at)}`}`,
-          ]
-        : []),
-      ...(wanted.length ? [`Pays most for: ${some(wanted)}`] : []),
-    ];
-  const cargo =
-    ship?.brings === undefined
-      ? ""
-      : ship.brings
-        ? `, with ${ship.brings} of the goods here`
-        : ", with nothing for this shop";
-  return [
-    ...(!ship
-      ? []
-      : ship.news === "lost"
-        ? [
-            `The ${ship.name.toLowerCase()} was lost. The next one comes ${ship.when}`,
-          ]
-        : [
-            `${ship.name} ${ship.news === "late" ? "held up, now " : ""}${ship.when}${cargo}`,
-          ]),
-    ...(trade.captainNews ? [trade.captainNews] : []),
-    ...(short.length ? [`Sold out: ${some(short.map(nameText))}`] : []),
-  ];
+  const report: { text: string; icon: KitIcon }[] = [];
+  if (mode === "sell") {
+    if (purse !== undefined)
+      report.push({
+        icon: "wallet",
+        text: `The shops can pay ${number(purse)} credits now, more later`,
+      });
+    if (lacks?.goods.length)
+      report.push({
+        icon: "trend-up",
+        text: `Pays well for ${some(lacks.goods.map((g) => g.toLowerCase()))}${lacks.at && ` from ${nameText(lacks.at)}`}`,
+      });
+    if (wanted.length)
+      report.push({ icon: "trend-up", text: `Pays most for: ${some(wanted)}` });
+    return report;
+  }
+  if (ship) {
+    const cargo =
+      ship.brings === undefined
+        ? ""
+        : ship.brings
+          ? `, with ${ship.brings} of the goods here`
+          : ", with nothing for this shop";
+    report.push({
+      icon: ship.news ? "warning" : "freighter",
+      text:
+        ship.news === "lost"
+          ? `The ${ship.name.toLowerCase()} was lost. The next one comes ${ship.when}`
+          : `${ship.name} ${ship.news === "late" ? "held up, now " : ""}${ship.when}${cargo}`,
+    });
+  }
+  if (trade.captainNews) report.push({ icon: "info", text: trade.captainNews });
+  if (short.length)
+    report.push({
+      icon: "warning",
+      text: `Sold out: ${some(short.map(nameText))}`,
+    });
+  return report;
+}
+
+export function tradeLines(trade: ShopTrade, mode: "buy" | "sell"): string[] {
+  return tradeReport(trade, mode).map(({ text }) => text);
 }
 
 const LINE = 19;
@@ -77,7 +88,7 @@ export function drawShopTrade(
   mode: "buy" | "sell",
   options: { low: boolean; call?: () => void; callBlocked?: boolean },
 ): number {
-  const lines = tradeLines(trade, mode).slice(0, options.low ? 1 : 2);
+  const lines = tradeReport(trade, mode).slice(0, options.low ? 1 : 2);
   let { w } = r,
     least = 0;
   if (options.call && mode === "buy" && !options.low) {
@@ -100,30 +111,20 @@ export function drawShopTrade(
   }
   // One supply report across a wide shelf. Keep the warning below the
   // arrival time when space is tight, with room to wrap the goods.
+  const mark = w >= 280 ? 23 : 0;
+  const gap = 22;
   const inline =
     lines.length === 2 &&
-    lines.reduce((sum, text) => sum + textWidth(ui, text, 14), 68) <= w;
+    lines.reduce(
+      (sum, { text }) => sum + mark + textWidth(ui, text, 14),
+      gap,
+    ) <= w;
   let x = r.x,
     y = r.y;
-  const mark = w >= 280 ? 23 : 0;
-  const soldOut = Number(!!trade.ship) + Number(!!trade.captainNews);
-  lines.forEach((text, i) => {
-    const caution =
-      mode === "buy" && (i === soldOut || (!i && !!trade.ship?.news));
-    const color = caution ? palette.gold : i ? palette.muted : palette.text;
-    if (mark)
-      drawIcon(
-        ui,
-        { x, y: y + 1, w: 16, h: 16 },
-        caution
-          ? "warning"
-          : i
-            ? "info"
-            : mode === "sell"
-              ? "wallet"
-              : "freighter",
-        { color },
-      );
+  lines.forEach(({ text, icon }, i) => {
+    const color =
+      icon === "warning" ? palette.gold : i ? palette.muted : palette.text;
+    if (mark) drawIcon(ui, { x, y: y + 1, w: 16, h: 16 }, icon, { color });
     const room = w - (x - r.x) - mark;
     const rows = clampLines(
       ui,
@@ -135,7 +136,7 @@ export function drawShopTrade(
     ).lines;
     for (const line of rows) {
       drawText(ui, line, x + mark, y + 2, { size: 14, color, width: room });
-      if (inline && !i) x += mark + textWidth(ui, line, 14) + 22;
+      if (inline && !i) x += mark + textWidth(ui, line, 14) + gap;
       else y += LINE;
     }
   });

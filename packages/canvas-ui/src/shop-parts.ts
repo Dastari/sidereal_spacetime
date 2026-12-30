@@ -591,7 +591,10 @@ export function drawShopSteps(
   const next = steps.find((at) => at > earned);
   const before = steps.filter((at) => at <= earned).at(-1) ?? 0;
   const part = next ? (earned - before) / (next - before) : 1;
-  const narrow = r.w < 560;
+  const goal = next
+    ? `More goods at ${count(next)}. Spending does not lower this.`
+    : "Everything here is open to you.";
+  const narrow = r.w < 560 || (!low && textWidth(ui, goal, 14) > r.w * 0.45);
   const label = drawText(
     ui,
     `${count(earned)} Chits earned here in all`,
@@ -599,9 +602,6 @@ export function drawShopSteps(
     r.y + 2,
     { size: 15, width: r.w * (narrow ? 1 : 0.4) },
   );
-  const goal = next
-    ? `More goods at ${count(next)}. Spending does not lower this.`
-    : "Everything here is open to you.";
   if (!narrow) {
     const goalW = drawText(ui, goal, r.x + r.w, r.y + 3, {
       size: 14,
@@ -619,11 +619,15 @@ export function drawShopSteps(
     return 20;
   }
   if (low) return 20;
-  drawText(ui, goal, r.x, r.y + 22, {
-    size: 14,
-    color: next ? palette.muted : palette.green,
-    width: r.w,
-  });
-  drawMeterBar(ui, { x: r.x, y: r.y + 43, w: r.w, h: 6 }, part, palette.gold);
-  return 50;
+  const lines = ui.wrap(goal, r.w, 14, "label");
+  lines.forEach((line, n) =>
+    drawText(ui, line, r.x, r.y + 22 + n * 18, {
+      size: 14,
+      color: next ? palette.muted : palette.green,
+      width: r.w,
+    }),
+  );
+  const barY = 25 + lines.length * 18;
+  drawMeterBar(ui, { x: r.x, y: r.y + barY, w: r.w, h: 6 }, part, palette.gold);
+  return barY + 7;
 }
