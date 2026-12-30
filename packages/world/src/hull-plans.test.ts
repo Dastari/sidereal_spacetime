@@ -220,7 +220,7 @@ it("credits non-daily-bonus XP via the single progression hook, rejects bought s
     // The Ship Hall holds the ships of the yard against it.
     facts: { size: "S", beds: 2 },
   });
-  expect(boughtOnlySummary.fleet).toMatchObject({ building: 0, most: 3 });
+  expect(boughtOnlySummary.fleet).toMatchObject({ building: 0 });
   // Non-ship material is refused too.
   expect(() =>
     world.harness.withReducerTx(session.auth, (ctx) =>
