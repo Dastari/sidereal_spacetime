@@ -4003,6 +4003,7 @@ async function buildWorld(
       state.shipCargoContainers,
       state.constructionDeckId,
       preparedCabin,
+      state.tractor?.incoming,
     );
     shipRacks?.update(state.rackSlots, state.constructionDeckId, preparedCabin);
     if (

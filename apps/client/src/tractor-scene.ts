@@ -1,6 +1,11 @@
 /** The way of a load into the hold (#3030): the server plans it once (`salvage-intake.ts`) and sends it
  * with the row. Direct pulls still use the installed projector lens. */
 import type { ContextNotice } from "@sidereal/canvas-ui";
+import {
+  CARGO_CONTAINER_SIZE_CLASSES,
+  CARGO_CONTAINER_SPECS,
+  type CargoContainerSizeClass,
+} from "@sidereal/content/cargo-containers";
 import type { DbConnection } from "@sidereal/net";
 import type {
   SalvageDroneSceneState,
@@ -123,9 +128,22 @@ export function tractorForScene(
   const here = new Set(drawn.map(({ id }) => id)),
     busy = new Set<string>(),
     loads: Load[] = [];
+  let incoming: CargoContainerSizeClass[] | undefined;
   for (const row of db.visibleSalvageContainers.iter()) {
     if (row.pulledBy) busy.add(`${row.pulledBy}/${row.pulledMount}`);
     const path = here.has(row.id) && pullPathOf(row);
+    // A model hint only. The grid must wait for the placed cargo projection.
+    if (
+      own &&
+      here.has(row.id) &&
+      row.id.startsWith("load:crate:") &&
+      (path ? path.shipId : row.pulledBy) === own.id
+    ) {
+      const kind = CARGO_CONTAINER_SIZE_CLASSES.find(
+        (k) => CARGO_CONTAINER_SPECS[k].displayName === row.sourceName,
+      );
+      if (kind && !incoming?.includes(kind)) (incoming ??= []).push(kind);
+    }
     if (!path) {
       if (
         here.has(row.id) &&
@@ -181,7 +199,7 @@ export function tractorForScene(
       });
     }
   }
-  return loads.length || heads.length ? { loads, heads } : undefined;
+  return loads.length || heads.length ? { loads, heads, incoming } : undefined;
 }
 
 /** What the player can do about a load that waits, the most useful first. The rest passes by itself. */

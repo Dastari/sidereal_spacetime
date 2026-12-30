@@ -233,3 +233,52 @@ it("keeps both Albatross SM projectors on their own glass through a turn", () =>
     engine.dispose();
   }
 });
+
+it("lands a whole crate intact on its support and stows only the item at the lid", () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine);
+    const root = new TransformNode("ship", scene);
+    const tractor = createTractor(scene, () => {});
+    const crate = "load:crate:first";
+    const item = "load:item:ore";
+    for (const drone of [false, true]) {
+      for (const h of [0, 1]) {
+        const load = (id: string, target: number) => ({
+          id,
+          shipId: "s",
+          mountId: drone ? "bay" : "tractor",
+          drone,
+          startedMs: 0,
+          stored: true,
+          phase: "inside" as const,
+          points: [
+            { x: 12.6, y: -9, h: 1.2, s: 0 },
+            { x: 10, y: -9, h: 1.2, s: 0.63 },
+            { x: 9.55, y: -9, h: 1.2, s: 0.81 },
+            { x: 8.5, y: -9.5, h: 1.2, s: 1.53 },
+            { x: 8.5, y: -9.5, h: target, s: 1.8 },
+          ],
+        });
+        tractor.begin(
+          { loads: [load(crate, h), load(item, h + 1)], heads: [] },
+          () => root,
+          { x: 0, y: 0 },
+          1800,
+          0.1,
+        );
+        expect(tractor.lifted(crate)).toMatchObject({
+          x: 8.5,
+          y: -9.5,
+          h,
+          size: 1,
+        });
+        expect(tractor.lifted(item)!.size).toBeLessThan(0.2);
+        expect(tractor.lifted(item)!.h).toBeCloseTo(h + 1);
+      }
+    }
+    tractor.dispose();
+  } finally {
+    engine.dispose();
+  }
+});

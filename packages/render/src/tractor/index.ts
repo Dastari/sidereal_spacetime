@@ -1,6 +1,7 @@
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import type { CargoContainerSizeClass } from "@sidereal/content/cargo-containers";
 import type { AimedTool } from "../mining";
 import { createFeelBatch, Shape, type FeelBatch } from "../weapon-feel/batch";
 import { createTractorBeam, type BeamMoment, type Tint } from "./beam";
@@ -67,6 +68,8 @@ export interface TractorSceneState {
   loads: readonly TractorLoadState[];
   heads: readonly TractorHeadState[];
   tint?: Tint;
+  /** Models to prepare for the local grid while the wrapped freight approaches. */
+  incoming?: readonly CargoContainerSizeClass[];
 }
 /** Seconds: to reach out, to close round the load, to let go, and how quickly the beams at the door take over. */
 const REACH_S = 0.3,
@@ -256,12 +259,17 @@ export function createTractor(scene: Scene, changed: () => void) {
           one.foot *= up;
         }
         const deck = onDeck(load);
+        // A wrapped storage crate becomes a physical grid placement, including
+        // on top of another crate. Only its contents can disappear into a lid.
+        const whole = id.startsWith("load:crate:");
         one.size =
-          1 -
-          (deck ? (1 - DECK_SIZE) * smooth((since - deck.down + 1) / 0.8) : 0);
+          deck && !whole
+            ? 1 - (1 - DECK_SIZE) * smooth((since - deck.down + 1) / 0.8)
+            : 1;
         if (
           load.phase === "inside" &&
           load.stored &&
+          !whole &&
           !deck?.last &&
           setsDown(load.points)
         )
@@ -396,8 +404,10 @@ export function createTractor(scene: Scene, changed: () => void) {
         if (!hull || (one.off >= 0 && !load.drone)) continue;
         seat(hull);
         const deck = onDeck(load);
-        // A drone needs no beam. From the deck the hoist of the ship takes the load on, whoever brought it.
-        if (load.drone && !deck) continue;
+        // At a pressure lock the drone can hand cargo directly to the
+        // indoor hoist without first putting it on the deck.
+        const go = load.phase === "inside" ? setsOff(load.points) : undefined;
+        if (load.drone && go === undefined) continue;
         const gone = one.off < 0 ? 1 : 1 - one.off / GONE_S,
           reach = clamp(one.on / REACH_S),
           grip = smooth((one.on - REACH_S) / GRIP_S),
@@ -407,7 +417,6 @@ export function createTractor(scene: Scene, changed: () => void) {
               : 1;
         const { door } = load,
           last = load.points.at(-1)?.s ?? 0,
-          go = setsOff(load.points),
           // Without a free place on the deck it hangs in the hold until there is air.
           rests =
             deck?.down ??
@@ -468,8 +477,15 @@ export function createTractor(scene: Scene, changed: () => void) {
           seen = open ? 1 : 1 - smooth((depth - 0.4) / 0.8),
           lit = hands * gone,
           power = lit * seen,
-          // From the deck to its crate the field alone carries it.
-          taken = deck ? (deck.last ? Infinity : deck.up) : rests,
+          // A whole crate can land on the floor at the END of a hoist leg.
+          // Start the hoist when the drone releases it in the lock.
+          taken = load.drone
+            ? (go ?? Infinity)
+            : deck
+              ? deck.last
+                ? Infinity
+                : deck.up
+              : rests,
           carried =
             load.phase === "inside" && one.inside > taken
               ? smooth((one.inside - taken) / GRIP_S) *

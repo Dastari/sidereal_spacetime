@@ -238,3 +238,19 @@ test("the fitted bay follows its assigned opening as the ship turns", () => {
   }
   expect(bay.at).toEqual([0, -8]);
 });
+
+test("only local incoming freight prepares a cargo model, with no remote or item placements", () => {
+  const rows = db([
+    pile("load:crate:own", { sourceName: "Small Cargo Crate" }),
+    pile("load:crate:other", {
+      sourceName: "Large Cargo Crate",
+      pulledBy: "other",
+    }),
+    pile("load:item:loose", { sourceName: "Medium Cargo Crate" }),
+  ]);
+  const piles = pilesForScene(rows, own, projectors);
+  expect(tractorForScene(rows, piles, own, projectors)?.incoming).toEqual([
+    "cargo-crate-small",
+  ]);
+  expect(tractorForScene(rows, piles, undefined, [])?.incoming).toBeUndefined();
+});
