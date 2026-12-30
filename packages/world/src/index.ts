@@ -2800,6 +2800,7 @@ function holdsWalk(
   actor: Infer<typeof character.rowType>,
   command: WalkCommand | null | undefined,
   leaseChecked = false,
+  dead?: boolean,
 ): command is WalkCommand {
   return (
     !!command &&
@@ -2807,7 +2808,7 @@ function holdsWalk(
     (leaseChecked || inputControl.consumeInputControl(ctx, actor.id)) &&
     ctx.db.station.shipId.find(actor.shipId)?.occupantId !== actor.id &&
     !ctx.db.couchSeat.characterId.find(actor.id) &&
-    !combatDamage.isDead(ctx, actor.id) &&
+    !(dead ?? combatDamage.isDead(ctx, actor.id)) &&
     // EVA bodies move in eva.stepEva.
     !eva.isInEva(ctx.db, actor.id)
   );
@@ -2823,9 +2824,18 @@ function walkFor(
   stationSweeps?: Map<string, Map<string, readonly [number, number]>>,
   passages?: stationPlan.WalkPassages,
   sightDoors?: stationWays.SightDoors,
+  known?: {
+    before?: Infer<typeof character.rowType>;
+    visit?: ReturnType<typeof ctx.db.stationVisit.characterId.find>;
+    live?: stationPlan.WalkBatch["live"];
+    hasBerthed?: stationPlan.WalkBatch["hasBerthed"];
+  },
 ) {
-  const before = ctx.db.character.id.find(characterId);
-  const beforeVisit = ctx.db.stationVisit.characterId.find(characterId);
+  const before = known?.before ?? ctx.db.character.id.find(characterId);
+  const beforeVisit =
+    known && "visit" in known
+      ? known.visit
+      : ctx.db.stationVisit.characterId.find(characterId);
   const paid = crewStanceRules.walkInStance(
     ctx.db,
     characterId,
@@ -2833,10 +2843,12 @@ function walkFor(
     micros,
     ctx.timestamp.microsSinceUnixEpoch,
   );
-  const batch = beforeVisit
+  const batch: stationPlan.WalkBatch | undefined = beforeVisit
     ? {
         passages: passages ?? new Map(),
         save: (row: Infer<typeof character.rowType>) => saveWalkStep(ctx, row),
+        live: known?.live,
+        hasBerthed: known?.hasBerthed,
       }
     : undefined;
   const remaining =
@@ -3584,6 +3596,9 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stepStationGuns(ctx);
     const connected: Infer<typeof character.rowType>[] = [];
     const passages: stationPlan.WalkPassages = new Map();
+    const walkLive: NonNullable<stationPlan.WalkBatch["live"]> = new Map();
+    const walkBerthed: NonNullable<stationPlan.WalkBatch["hasBerthed"]> =
+      new Map();
     // Doors settle only after the walk sweeps. Never reuse this map for the next step.
     const sightDoors: stationWays.SightDoors = new Map();
     const stationSweeps = new Map<
@@ -3620,20 +3635,27 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       checkSight(ctx.db, actor);
       connected.push(actor);
       const command = ctx.db.input.characterId.find(actor.id);
+      const visit = ctx.db.stationVisit.characterId.find(actor.id);
       const admitted = auth.canConsume(ctx, actor.owner);
+      const dead = admitted ? combatDamage.isDead(ctx, actor.id) : false;
       if (
         admitted &&
-        !combatDamage.isDead(ctx, actor.id) &&
+        !dead &&
         !(lockedTransitShips
           ? lockedTransitShips.has(actor.shipId)
           : transitGate.isShipLockedInTransit(ctx.db, actor.shipId))
       ) {
-        exploration.stepExploration(ctx, actor);
+        // Station visitors are not aboard their admitted ship, so exploration has nothing to survey.
+        if (visit?.stationId !== actor.shipId)
+          exploration.stepExploration(ctx, actor);
         // Once a second is enough to notice a stop at a station.
         if (secondChanged) progression.payStationVisit(ctx, actor);
       }
       const now = ctx.timestamp.microsSinceUnixEpoch;
-      const held = admitted && holdsWalk(ctx, actor, command) ? command : null;
+      const held =
+        admitted && holdsWalk(ctx, actor, command, false, dead)
+          ? command
+          : null;
       const fresh = !!held && now - held.updatedMicros < WALK_FRESH_MICROS;
       const pay = held
         ? stepWalk(
@@ -3646,13 +3668,13 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         : { walk: 0n, owed: 0n };
       // What the repeats since the last step have earned (`walkUpToNow`), however old the last one is.
       const due = held?.walkDueMicros ?? 0n;
-      // Read again only when `holdsWalk` may have touched input or something is paid.
+      // When `holdsWalk` returned true, it did not mutate `input`; otherwise re-read if `command` may have been cleared.
       if (
         held ||
         (command &&
           (command.walkOwedMicros !== pay.owed || command.walkDueMicros))
       ) {
-        const stored = held ? ctx.db.input.characterId.find(actor.id) : command;
+        const stored = held ? command : ctx.db.input.characterId.find(actor.id);
         if (
           stored &&
           (stored.walkOwedMicros !== pay.owed || stored.walkDueMicros)
@@ -3676,6 +3698,12 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         stationSweeps,
         passages,
         sightDoors,
+        {
+          before: actor,
+          visit,
+          live: walkLive,
+          hasBerthed: walkBerthed,
+        },
       );
     }
     for (const [stationId, sweptFrom] of stationSweeps)
@@ -3712,15 +3740,15 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     const placesResult = syncShipPlacesWithMotions(
       ctx.db,
       connected,
-      syncOutlooks(ctx.db, connected) ||
+      syncOutlooks(ctx.db, connected, secondChanged) ||
         physics.changedMotions > 0 ||
         secondChanged,
       secondChanged,
     );
     if (placesResult.changed)
       shipMountActivations.syncScannerSight(ctx, placesResult.motionsById);
+    stationWays.checkStationSights(ctx.db, checkTurn);
     if (secondChanged) {
-      stationWays.checkStationSights(ctx.db);
       systemMap.checkSystemScapes(ctx.db);
       findPlaces(ctx);
       starChart.noteVisits(ctx, connected);

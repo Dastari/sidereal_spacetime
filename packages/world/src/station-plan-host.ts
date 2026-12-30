@@ -82,7 +82,11 @@ import {
   stationPlace,
   stationStairLoad,
 } from "./station-visit";
-import { stairLoadOf, type StairLoad } from "@sidereal/sim/station-ways";
+import {
+  stairLoadOf,
+  type StairLoad,
+  type StationLive,
+} from "@sidereal/sim/station-ways";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionsIn } from "./ship-motion";
 import {
@@ -103,7 +107,7 @@ import { startOutlook } from "./station-outlook";
 import { endAreaReady } from "./ship-area";
 import { distanceToStation, stationKnownTo } from "./station-near";
 import { renewStationSights } from "./station-sight-changes";
-import { syncStationSight } from "./station-ways";
+import { settleOnWays, stationLive, syncStationSight } from "./station-ways";
 
 export { distanceToStation, stationKnownTo };
 
@@ -812,6 +816,12 @@ type StationStep = {
  * Each body still asks for collision at its exact position. Hangars use
  * their own ship and stairs and never use these shared passages. */
 export type WalkPassages = Map<string, ReturnType<typeof stationPassages>>;
+export interface WalkBatch {
+  passages: WalkPassages;
+  save: (row: Actor) => void;
+  live?: Map<string, StationLive>;
+  hasBerthed?: Map<string, boolean>;
+}
 
 /** One step of at most 50 ms. False: this character is not on a station. */
 export function stepStationActor(
@@ -821,20 +831,37 @@ export function stepStationActor(
   seconds: number,
   /** Asked instead of walking: a way over an obstacle. */
   over?: StepOver,
-  batch?: { passages: WalkPassages; save: (row: Actor) => void },
+  batch?: WalkBatch,
 ): boolean {
   if (!ctx.db.stationVisit?.characterId.find(actor.id)) return false;
   const place = stationPlace(ctx, actor);
   if (!place || (over && place.visit.linkId)) return true;
   let ways;
+  let live: StationLive | undefined;
   if (batch && !place.hangarId) {
     ways = batch.passages.get(place.stationId);
     if (!ways) {
       ways = stationPassages(ctx, place.stationId);
       batch.passages.set(place.stationId, ways);
     }
+    if (batch.live) {
+      live = batch.live.get(place.stationId);
+      if (!live) {
+        live = stationLive(ctx, place.stationId);
+        batch.live.set(place.stationId, live);
+      }
+    }
   }
-  const result = sweepStation(ctx, actor, place, ways, command, seconds, over);
+  const result = sweepStation(
+    ctx,
+    actor,
+    place,
+    ways,
+    command,
+    seconds,
+    over,
+    live,
+  );
   if (result) {
     if (result.row !== actor) {
       if (batch) batch.save(result.row);
@@ -872,7 +899,7 @@ export function walkStationFloor(
   actor: Actor,
   command: StationStep,
   micros: bigint,
-  batch: NonNullable<Parameters<typeof stepStationActor>[5]>,
+  batch: WalkBatch,
 ) {
   const place = stationPlace(ctx, actor);
   if (
@@ -880,15 +907,26 @@ export function walkStationFloor(
     place.hangarId ||
     place.station.plan.id === "home-pad" ||
     place.visit.linkId ||
-    ctx.db.constructionLocation.characterId.find(actor.id) ||
-    (place.deck === stationDockDeck(place.station.plan) &&
-      berthedShips(ctx.db, place.stationId).length > 0)
+    ctx.db.constructionLocation.characterId.find(actor.id)
   )
     return micros;
+  if (place.deck === stationDockDeck(place.station.plan)) {
+    let hasShips = batch.hasBerthed?.get(place.stationId);
+    if (hasShips === undefined) {
+      hasShips = berthedShips(ctx.db, place.stationId).length > 0;
+      batch.hasBerthed?.set(place.stationId, hasShips);
+    }
+    if (hasShips) return micros;
+  }
   let ways = batch.passages.get(place.stationId);
   if (!ways) {
     ways = stationPassages(ctx, place.stationId);
     batch.passages.set(place.stationId, ways);
+  }
+  let live = batch.live?.get(place.stationId);
+  if (!live) {
+    live = stationLive(ctx, place.stationId);
+    batch.live?.set(place.stationId, live);
   }
   let current = actor;
   while (micros > 0n) {
@@ -900,6 +938,8 @@ export function walkStationFloor(
       ways,
       command,
       Number(step) / 1e6,
+      undefined,
+      live,
     );
     if (result?.next) break;
     const prev = current;
@@ -995,6 +1035,7 @@ function sweepStation(
   command: StationStep,
   seconds: number,
   over?: StepOver,
+  live?: StationLive,
 ) {
   const position: [number, number] = [actor.localX, actor.localY],
     start = { shipId: place.stationId, deckId: place.deckId, position };
@@ -1098,7 +1139,9 @@ function sweepStation(
       ? { ...actor, localX, localY, sprinting }
       : actor;
   const next = {
-      ...settleOnStation(ctx, place, { x: localX, y: localY }),
+      ...(live && !place.hangarId
+        ? settleOnWays(ctx, place, { x: localX, y: localY }, live)
+        : settleOnStation(ctx, place, { x: localX, y: localY })),
       hangarId,
     },
     { visit } = place;

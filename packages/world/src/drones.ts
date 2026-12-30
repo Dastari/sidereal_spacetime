@@ -140,6 +140,8 @@ export interface Arena {
   station: CompiledStation;
   /** The rooms its drones go through. */
   rooms: readonly string[];
+  /** Decks containing the arena or its control consoles. */
+  decks?: ReadonlySet<number>;
 }
 const arenas = new WeakMap<CompiledStation, Arena | null>();
 /** The arena of a station: its room with drone pads. */
@@ -148,15 +150,21 @@ export function arenaOf(station: CompiledStation): Arena | null {
   if (arena === undefined) {
     const pad = station.plan.fixtures.find((f) => f.kind === "drone-pad"),
       wing = pad && station.plan.wings.find((w) => w.id === pad.wing);
-    arena =
-      pad && wing
-        ? {
-            model: compileArena(station.plan, pad.room),
-            wing,
-            station,
-            rooms: [pad.room],
-          }
-        : null;
+    const model = pad && wing ? compileArena(station.plan, pad.room) : null;
+    if (pad && wing && model) {
+      const decks = new Set<number>([model.deck]);
+      for (const roomId of CONSOLE_ROOMS) {
+        const room = station.rooms.get(roomId);
+        if (room) decks.add(room.deck);
+      }
+      arena = {
+        model,
+        wing,
+        station,
+        rooms: [pad.room],
+        decks,
+      };
+    } else arena = null;
     arenas.set(station, arena);
   }
   return arena;
@@ -470,8 +478,11 @@ export function setArenaAmmo(ctx: Context, args: { endless: boolean }) {
     endlessAmmo: args.endless,
   });
 }
-function setFighter(ctx: Context, row: FighterRow) {
-  const old = ctx.db.arenaFighter.characterId.find(row.characterId);
+function setFighter(
+  ctx: Context,
+  row: FighterRow,
+  old = ctx.db.arenaFighter.characterId.find(row.characterId),
+) {
   if (!old) ctx.db.arenaFighter.insert(row);
   else if (
     old.arenaId !== row.arenaId ||
@@ -491,7 +502,17 @@ function lookAround(
   fighting: boolean,
 ) {
   let near = false;
-  for (const p of stationPeople(ctx, stationId)) {
+  const hasFighters =
+    typeof ctx.db.arenaFighter.count === "function"
+      ? ctx.db.arenaFighter.count() > 0n
+      : true;
+  const decks = !fighting && !hasFighters ? arena.decks : undefined;
+  for (const p of stationPeople(
+    ctx,
+    stationId,
+    "",
+    decks ? (visit) => decks.has(visit.deck) : undefined,
+  )) {
     const room = station.roomAt(p.deck, p.x, p.y)?.id ?? "",
       here = p.body.connected && room === arena.model.roomId,
       atConsole = p.body.connected && CONSOLE_ROOMS.includes(room);
@@ -500,17 +521,24 @@ function lookAround(
       fighting && p.body.connected && !here
         ? stationPlaceOf(ctx, p.body.id)
         : undefined;
+    const sees =
+      here ||
+      (!!place && stationSight(ctx, place).seesRoom(arena.model.roomId));
+    if (!hasFighters && !atConsole && !sees) continue;
     const old = ctx.db.arenaFighter.characterId.find(p.body.id);
-    setFighter(ctx, {
-      characterId: p.body.id,
-      owner: p.body.owner,
-      arenaId: arenaKey(stationId, arena),
-      atConsole,
-      sees:
-        here ||
-        (!!place && stationSight(ctx, place).seesRoom(arena.model.roomId)),
-      endlessAmmo: old?.endlessAmmo ?? false,
-    });
+    if (!old && !atConsole && !sees) continue;
+    setFighter(
+      ctx,
+      {
+        characterId: p.body.id,
+        owner: p.body.owner,
+        arenaId: arenaKey(stationId, arena),
+        atConsole,
+        sees,
+        endlessAmmo: old?.endlessAmmo ?? false,
+      },
+      old,
+    );
   }
   return near;
 }

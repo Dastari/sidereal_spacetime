@@ -17,6 +17,7 @@ import { GAME_AUTH_POLICY } from "../../content/src/auth-policy";
 import { classifyVerifiedClaims } from "../../sim/src/auth-policy";
 import * as combat from "./combat";
 import * as interactions from "./interactions";
+import { authSessionEpoch, isWatchedDb } from "./access-marks";
 import { activeCharacterFor } from "./active-character";
 import { endDeveloper } from "./developer-safety";
 import { syncComponentSnapshots } from "./component-catalog-sync";
@@ -219,11 +220,41 @@ export function clearOwner(
       });
   }
 }
+const MAX_U64 = 0xffff_ffff_ffff_ffffn;
+const SESSION_SWEEP_MICROS = 1_000_000n;
+const sessionScans = new WeakMap<
+  object,
+  {
+    epoch: number;
+    count: bigint;
+    nextExpiry: bigint;
+    checkedAtMicros: bigint;
+  }
+>();
 export function expireSessions(ctx: Context) {
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const canSkip =
+    isWatchedDb(ctx.db) &&
+    typeof ctx.db.authSession.count === "function" &&
+    typeof ctx.db.retiredIdentity.count === "function";
+  if (canSkip) {
+    const prev = sessionScans.get(ctx.db);
+    if (
+      prev &&
+      prev.epoch === authSessionEpoch() &&
+      prev.count === ctx.db.authSession.count() &&
+      ctx.db.retiredIdentity.count() === 0n &&
+      now < prev.nextExpiry &&
+      now >= prev.checkedAtMicros &&
+      now - prev.checkedAtMicros < SESSION_SWEEP_MICROS
+    )
+      return;
+  }
   const affected: Identity[] = [];
+  let nextExpiry = MAX_U64;
   for (const session of ctx.db.authSession.iter())
     if (
-      session.expiresMicros <= ctx.timestamp.microsSinceUnixEpoch ||
+      session.expiresMicros <= now ||
       ctx.db.retiredIdentity.source.find(session.owner)
     ) {
       ctx.db.authSession.connectionId.delete(session.connectionId);
@@ -231,11 +262,20 @@ export function expireSessions(ctx: Context) {
       ctx.db.areaReady?.connectionId.delete(session.connectionId);
       ctx.db.crewReady?.connectionId.delete(session.connectionId);
       affected.push(session.owner);
+    } else if (session.expiresMicros < nextExpiry) {
+      nextExpiry = session.expiresMicros;
     }
   for (const owner of affected) {
     syncGameReadAccess(ctx.db, owner);
     if (!canConsume(ctx, owner)) clearOwner(ctx, owner);
   }
+  if (canSkip)
+    sessionScans.set(ctx.db, {
+      epoch: authSessionEpoch(),
+      count: ctx.db.authSession.count(),
+      nextExpiry,
+      checkedAtMicros: now,
+    });
 }
 const opValid = (id: string) => /^[a-zA-Z0-9:_-]{1,80}$/.test(id);
 export const identityLinkProjection = t.row("VisibleIdentityLink", {
