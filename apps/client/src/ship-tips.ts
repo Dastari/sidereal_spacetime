@@ -630,17 +630,18 @@ export function shipTips(input: ShipTipsInput): {
       if (!details || !box) return base;
       const known = new Set(base?.offers.map((offer) => offer.id)),
         sideDesk =
-          ship &&
-          (input.owner || input.cameras) &&
-          id.startsWith(PREFAB_OBJECT_PREFIX + "fixture:")
+          ship && (input.owner || input.cameras)
             ? (() => {
-                const fixtureId = id.slice(
-                    (PREFAB_OBJECT_PREFIX + "fixture:").length,
-                  ),
+                const obj = prefabShipObjects(
+                  ship.doc,
+                  ship.catalog,
+                  ship.furnishings,
+                ).find((o) => PREFAB_OBJECT_PREFIX + o.id === id);
+                if (obj?.designId !== "cabin.command.side") return [];
+                const cx = (box[0] + box[3]) / 2,
+                  cy = (box[1] + box[4]) / 2,
                   glasses = shipPageScreens(ship.doc).filter(
-                    (p) =>
-                      p.id === `page:${fixtureId}/side` ||
-                      p.id === `${fixtureId}/watch`,
+                    (p) => Math.hypot(p.at[0] - cx, p.at[1] - cy) < 0.8,
                   ),
                   main = input.owner
                     ? (glasses.find((p) => p.page === "power") ?? glasses[0])
