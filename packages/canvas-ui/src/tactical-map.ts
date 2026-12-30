@@ -33,6 +33,7 @@ import {
 import { SELECTED_COLOR } from "./edge-markers";
 import { clamp, keyboardOnly, pushControl } from "./kit/data/interaction";
 import { drawButton, drawIconButton } from "./kit/display/button";
+import { drawGlassFocusRing } from "./glass-focus";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon, iconPainter } from "./kit/display/icon";
 import { alpha, drawText, textWidth, nameText } from "./kit/display/text";
@@ -2182,19 +2183,26 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         stars = drawn.placed;
         // The mouse finds the star nearest to it. Keys and a controller go from star to star.
         if (share > 0.5)
-          for (const { system, at, r: size } of stars)
+          for (const { system, at, r: size } of stars) {
+            const id = "star-at-" + system.id,
+              spot = {
+                x: at.x - size,
+                y: at.y - size,
+                w: size * 2,
+                h: size * 2,
+              };
+            if (ui.keyboard && ui.focus === id)
+              drawGlassFocusRing(ui, spot, { inset: -10 });
             pushControl(ui, {
-              id: "star-at-" + system.id,
+              id,
               label: nameText(system.name),
-              rect: keyboardOnly({
-                ...{ x: at.x - size, y: at.y - size },
-                ...{ w: size * 2, h: size * 2 },
-              }),
+              rect: keyboardOnly(spot),
               action: () => {
                 star = system.id;
                 ui.invalidate();
               },
             });
+          }
         labels = writeNames(
           ui,
           drawn.names,

@@ -1314,8 +1314,9 @@ export function createGameUI(
     actions.rearmShip?.(intent);
   };
   ui.closesWindow = (code) =>
-    flightInfo.open &&
-    (code === "F2" || controls.bindings.keys("systems").includes(code));
+    (tactical.open && controls.bindings.keys("map").includes(code)) ||
+    (flightInfo.open &&
+      (code === "F2" || controls.bindings.keys("systems").includes(code)));
   /** A key code, or "@map" for an action that came from a button or a finger. */
   ui.shortcut = (code) => {
     if (chat?.open()) return false;
@@ -1433,7 +1434,8 @@ export function createGameUI(
         state.tactical.waypoint
       )
         tactical.togglePilot();
-      else return code !== "Escape";
+      // Let the kit enter and traverse interface focus while the chart is modal.
+      else return !["Escape", "Tab", "F6"].includes(code);
       return true;
     }
     if (
