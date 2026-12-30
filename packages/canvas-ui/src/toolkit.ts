@@ -369,6 +369,7 @@ interface Widget {
   readonly id: string;
   readonly order: number;
   readonly draw: () => void;
+  readonly skin?: UiSkin;
   readonly begin: NonNullable<
     ReturnType<ReturnType<typeof measureInk>["setting"]>
   >;
@@ -1377,7 +1378,7 @@ export class CanvasUI {
     const { hits, panels } = this,
       regions = (this.passiveRegions ??= []),
       widget: Widget = {
-        ...{ id, order: this.widgetOrder++, draw, begin },
+        ...{ id, order: this.widgetOrder++, draw, skin: wornSkin(), begin },
         ...{ from: this.ink!.at(), hit: hits.length, panel: panels.length },
         ...{ region: regions.length, to: 0, hits: 0, panels: 0, regions: 0 },
         paintedAt: performance.now(),
@@ -1445,14 +1446,14 @@ export class CanvasUI {
       this.passiveRegions = [];
       this.overlayQueue = [];
       if (!area || typeof document === "undefined" || !document.createElement)
-        return widget.draw();
+        return withSkin(widget.skin, widget.draw);
       // A copy from the full GPU canvas, even for just a few rows, can
       // synchronise the entire frame. Paint the opaque inset at upload
       // size in CPU memory, bottom up as the texture expects it.
       const scratch = (this.inset ??= document
         .createElement("canvas")
         .getContext("2d", { willReadFrequently: true, alpha: false }));
-      if (!scratch) return widget.draw();
+      if (!scratch) return withSkin(widget.skin, widget.draw);
       const { x, y, w, h } = area;
       if (scratch.canvas.width !== w) scratch.canvas.width = w;
       if (scratch.canvas.height !== h) scratch.canvas.height = h;
@@ -1462,7 +1463,7 @@ export class CanvasUI {
       scratch.save();
       try {
         scratch.setTransform(sx, 0, 0, -sy, tx - x, y + h - ty);
-        widget.draw();
+        withSkin(widget.skin, widget.draw);
         pixels = scratch.getImageData(0, 0, w, h).data;
       } finally {
         scratch.restore();
@@ -2807,7 +2808,8 @@ export class CanvasUI {
   }
   private drawMarks(marks: CanvasMarks) {
     if (!this.surface?.lines) marks.lines?.draw(canvasPen(this.ctx));
-    marks.draw();
+    if (this.looks) withSkin(this.looks.own ?? this.skin, marks.draw);
+    else marks.draw();
   }
   private paintMarks(marks: CanvasMarks, { texture, layer }: SurfaceLayer) {
     const revision = this.marksNow(marks);
