@@ -1,4 +1,6 @@
+import { outsideRange } from "./environment/body-visibility";
 import { homePadId } from "@sidereal/content/home-pad";
+import { BATTLE_MARKS } from "@sidereal/content/battle-marks";
 import { allOrDispose } from "./asset-digest";
 import { visiblePipelines } from "./visible-pipelines";
 import { createRosterArrivals, type ArrivalCue } from "./roster-arrivals";
@@ -53,12 +55,20 @@ import {
   type LoadedTubes,
   type OrdnanceImpactEvent,
   type ShieldImpactEvent,
+  type ShieldHazardKind,
+  type ShieldHazardLoad,
+  type ShieldHazardSector,
 } from "./ship-activation";
+export type { ShieldHazardKind, ShieldHazardLoad, ShieldHazardSector };
 import { createFieldJolt } from "./field-jolt";
 import { createPracticeBuoys } from "./practice-buoys";
 import { createFlightMotion, type FlightStamp } from "./flight-motion";
 import { createDeckInUse } from "./deck-in-use";
-import { createEvaReturn } from "./eva-return";
+import {
+  createEvaReturn,
+  warmPreparedShip,
+  type EvaReturnLoadControl,
+} from "./eva-return";
 import { sessionTemplate } from "./orbital-session";
 import { createVesselLifecycle } from "./vessel-lifecycle";
 import {
@@ -75,6 +85,8 @@ export {
   fetchShipFiles,
   fetchStationFiles,
   fetchWorldFiles,
+  prewarmShipStructure,
+  prewarmStationInside,
 } from "./entry-files";
 import { loadProgress } from "./load-progress";
 import { publishedShipAccessBytes as publishedAccessBytes } from "./prefab-ship/wayfarer-access-assets";
@@ -128,7 +140,11 @@ import { createCabinLife } from "./cabin-life";
 import { createRoomFire } from "./room-fire";
 import { createShipCupboards } from "./ship-cupboards";
 import { createShipRacks } from "./ship-racks";
-import { createShipCargo, type ShipCargoPlacement } from "./ship-cargo";
+import {
+  createShipCargo,
+  freightShaderSamples,
+  type ShipCargoPlacement,
+} from "./ship-cargo";
 export type { ShipCargoPlacement } from "./ship-cargo";
 import {
   loadConstructionInstance,
@@ -207,6 +223,7 @@ import { createVaultRun, type AcceptedVault } from "./crew/vault-run";
 import { loadedWalk } from "@sidereal/sim/carry-load";
 import { crouchedWalk } from "@sidereal/sim/body";
 import { findVault } from "@sidereal/sim/cover";
+import { withWindowSills } from "@sidereal/sim/surface-damage";
 import type { Vault } from "@sidereal/sim/vault";
 import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
 import { posePlacementHeading } from "./crew/pose-integration-motion";
@@ -235,6 +252,8 @@ import {
   type SalvageDroneSceneState,
 } from "./salvage-drones";
 export type { SalvagePileSceneState } from "./salvage-piles";
+import { createTractor, type TractorSceneState } from "./tractor";
+export type { TractorSceneState } from "./tractor";
 export type { SensorPing } from "./sensor-ping";
 import { createMining, type MiningSceneState } from "./mining";
 export type { MiningBeamSceneState, MiningSceneState } from "./mining";
@@ -248,6 +267,22 @@ import { PILOT_LAYOUT } from "@sidereal/content/pilot-layout";
 import type { InstalledPlacement } from "./installed-equipment";
 import { createObjectPresentation } from "./object-presentation";
 import { applyCutawayVisibility, prepareCutawayMeshes } from "./cutaway";
+import {
+  createSurfaceMarks,
+  burstWindows,
+  createDamageOnScene,
+  PANE_PIECES,
+  SHIP_PANE,
+  shipPaneOf,
+  type DamageRow,
+  type PaneMoment,
+  type PaneNow,
+  type SurfaceMark,
+  type SurfaceMarks,
+  type SurfaceMarksQuality,
+} from "./surface-marks";
+export type { PaneMoment } from "./surface-marks";
+import { surfaceTier } from "./surface/open-surfaces";
 import { bodyInPicture, createSeePlayer } from "./see-player";
 import { createAppearFades } from "./appear-fade";
 import {
@@ -649,6 +684,10 @@ export type SceneState = {
   /** Launchers that are not full. */
   loadedTubes?: readonly LoadedTubes[];
   shieldImpacts?: readonly ShieldImpactEvent[];
+  /** Steady environmental loads on shields (separate from `shieldImpacts`). */
+  shieldHazards?: readonly ShieldHazardLoad[];
+  /** The field of the own ship stands: what streams past goes round it. */
+  shieldUp?: boolean;
   /** Lightning that goes for ships in view (`visible_ship_lightning`). */
   shipLightning?: readonly ShipStrike[];
   /** Sensor pings that run now (`visible_sensor_pings`), and the ships that are marked as enemies. */
@@ -684,6 +723,8 @@ export type SceneState = {
   starAudio?: (star: StarHeard | undefined) => void;
   /** Machines and belts as they run in each frame, for sound. */
   factoryAudio?: (lines: ReadonlyMap<string, LiveLine>) => void;
+  /** A pane that cracks or bursts in sight, for its sound (#3025). */
+  paneAudio?: (moment: PaneMoment) => void;
   /** Accepted combat actions of bodies on this deck, own included (visible_combat_actions). */
   combatActions?: readonly CombatActionState[];
   /** Fires, knock-outs and shields on bodies and drones in view (visible_active_effects). */
@@ -693,6 +734,13 @@ export type SceneState = {
   medkitUses?: readonly MedkitUseState[];
   /** Skills at work on bodies in view (#471). */
   abilityCues?: readonly AbilityCueState[];
+  /** Hits that stay and broken glass as the server keeps them (visible_surface_damage); another list only when a
+   * row changed. */
+  surfaceDamage?: readonly DamageRow[];
+  /** The same for a review page: hits on the ship or station that is shown. */
+  surfaceMarks?: readonly SurfaceMark[];
+  /** The same for panes of glass that are starred, cracked or broken. */
+  breakingPanes?: readonly PaneNow[];
   /** What players set down with a skill, on this deck (#1465). */
   placedGear?: readonly PlacedGearState[];
   /** Tanks of air that players left in space, and trails of ships that jumped (#1465). */
@@ -787,6 +835,8 @@ export type SceneState = {
   salvagePiles?: readonly SalvagePileSceneState[];
   /** Mining lasers that are on, and the rocks that have lost ore. */
   mining?: MiningSceneState;
+  /** Tractor projectors, and what they lead into a hold (#3030). Without it all is drawn as before. */
+  tractor?: TractorSceneState;
   salvageDrones?: readonly SalvageDroneSceneState[];
   /** How far the beam of the suit or of the flown ship reaches a pile. None: no beam. */
   salvageReachM?: number;
@@ -1139,12 +1189,92 @@ async function buildWorld(
     engine.maxFPS = renderQuality.frameLimit || undefined;
   };
   installQuality();
+  const markQualityOf = (q: RenderQuality): SurfaceMarksQuality => {
+    const tier = surfaceTier(q.preset);
+    return {
+      deep: tier === "high" && q.plastic,
+      size: tier === "low" ? 128 : 256,
+      most: tier === "low" ? PANE_PIECES.low : PANE_PIECES.high,
+    };
+  };
   const appearances = createAppearFades(scene),
     seePlayer = createSeePlayer(scene),
     shipLamps = createShipLamps(scene),
+    marksOn = () =>
+      !!BATTLE_MARKS.enabled ||
+      !!state.surfaceDamage?.length ||
+      !!state.surfaceMarks?.length ||
+      !!state.breakingPanes?.length,
     lampSources = createShipLampSources(),
     shipArea = createShipArea(),
     buildArea = createShipArea();
+  // Hits that stay (#3024). When the server setting is OFF nothing is allocated: no texture, no Scene UBO fields, no plugin.
+  let surfaceMarks: SurfaceMarks | undefined;
+  let showDamage: ReturnType<typeof createDamageOnScene> | undefined;
+  let lastMarkVisibleRooms: unknown;
+  let lastMarkScopeRev: unknown;
+  let lastMarkInterior: boolean | undefined;
+  let lastMarkPrefabView: PrefabShipViewHandle | undefined;
+  let lastRemoteMarkKey = "";
+  const markCandidates = (
+    node: TransformNode,
+    at: readonly [number, number, number],
+    reachM: number,
+  ): readonly AbstractMesh[] => {
+    if (node === shipRoot && stationVessel) {
+      const near = stationVessel.meshesNear(at, reachM);
+      for (const child of shipRoot.getChildren(undefined, true)) {
+        if (
+          child !== vesselRoot &&
+          "getTotalIndices" in child &&
+          (child as AbstractMesh).getTotalIndices() > 2
+        )
+          near.push(child as AbstractMesh);
+      }
+      return near;
+    }
+    if (node === shipRoot && prefabView) {
+      const list = prefabView.meshesOf(state.interior ? "deck" : "flight"),
+        wm = shipRoot.computeWorldMatrix().m,
+        wx = at[0] * wm[0]! + at[1] * wm[4]! + at[2] * wm[8]! + wm[12]!,
+        wy = at[0] * wm[1]! + at[1] * wm[5]! + at[2] * wm[9]! + wm[13]!,
+        wz = at[0] * wm[2]! + at[1] * wm[6]! + at[2] * wm[10]! + wm[14]!,
+        pad = reachM + 0.5,
+        out: AbstractMesh[] = [],
+        seen = new Set<AbstractMesh>();
+      const pushIfNear = (m: AbstractMesh) => {
+        if (!m.isEnabled() || seen.has(m)) return;
+        seen.add(m);
+        if (!m.hasThinInstances) {
+          const bb = m.getBoundingInfo()?.boundingBox;
+          if (
+            bb &&
+            (wx < bb.minimumWorld.x - pad ||
+              wx > bb.maximumWorld.x + pad ||
+              wy < bb.minimumWorld.y - pad ||
+              wy > bb.maximumWorld.y + pad ||
+              wz < bb.minimumWorld.z - pad ||
+              wz > bb.maximumWorld.z + pad)
+          )
+            return;
+        }
+        out.push(m);
+      };
+      for (let i = 0; i < list.length; i++) pushIfNear(list[i]!);
+      for (const child of vesselRoot.getChildMeshes(false)) pushIfNear(child);
+      return out;
+    }
+    return node.getChildMeshes(false);
+  };
+  const ensureSurfaceMarks = (): SurfaceMarks => {
+    if (surfaceMarks) return surfaceMarks;
+    surfaceMarks = createSurfaceMarks(scene, {
+      ...markQualityOf(renderQuality),
+      candidatesOf: markCandidates,
+    });
+    return surfaceMarks;
+  };
+  if (BATTLE_MARKS.enabled) ensureSurfaceMarks();
   /** The room in which the player plans a production line. */
   let buildRoom: LinePlan["room"];
   pipelinePrewarm = createWebGPUPipelinePrewarm(scene, {
@@ -1353,8 +1483,12 @@ async function buildWorld(
       { area } = environment as {
         area?: { ambience: { effects: readonly ScreenEffect[] } };
       },
-      place = area?.ambience.effects ?? [];
-    return place.length ? [...own, ...place] : own;
+      place = area?.ambience.effects ?? [],
+      dose = environment.radiation?.dose;
+    if (!dose) return place.length ? [...own, ...place] : own;
+    // The sensors of the ship take it as it is; walls keep most of it out, a visor hardly anything.
+    const strength = dose * (state.eva ? 1.3 : state.interior ? 0.36 : 1);
+    return [...own, ...place, { name: "radiation" as const, strength }];
   };
   /** Set with the first picture. */
   const quietBuild = createQuietBuild(scene),
@@ -1420,7 +1554,8 @@ async function buildWorld(
         state.mountEvents?.length ||
         state.missiles?.length ||
         state.ordnanceImpacts?.length ||
-        state.shieldImpacts?.length
+        state.shieldImpacts?.length ||
+        state.shieldHazards?.length
       ),
       receivingRooms,
       docksNow?.viewer?.phase,
@@ -1520,6 +1655,14 @@ async function buildWorld(
       localShipId: () =>
         vesselPresented ? sharedShips!.localShipId() : undefined,
       warmShipId: sharedShips!.warmShipId,
+      entryDeck: (id) => {
+        const ahead = vesselAhead.value;
+        return entryDoor &&
+          stationVessel &&
+          ahead?.input.construction?.instanceId === id
+          ? { root: ahead.root, door: entryDoor }
+          : undefined;
+      },
       exteriorLogic: sharedShips!.exteriorLogic,
       accessResolver: publishedAccessBytes,
       covers: sharedShips!.covers,
@@ -1650,13 +1793,6 @@ async function buildWorld(
   type LoadedDeck =
     Awaited<ReturnType<typeof loadConstructionInstance>> | StationVessel;
   const deckInUse = createDeckInUse<LoadedDeck>();
-  const evaReturn = createEvaReturn<{
-    root: TransformNode;
-    loaded: LoadedDeck;
-    prefab: PrefabShipViewHandle;
-    cabin: ParkedCabinLighting;
-    dispose(): void;
-  }>();
   type InitialVessel =
     | {
         kind: "construction";
@@ -2106,6 +2242,11 @@ async function buildWorld(
     onLost: () => options.onObjectSelected?.(undefined),
     isCameraTurning: () => !!drag?.turns,
   };
+  let stationHover = () => false;
+  const prefabAsks = {
+    ...objectAsks,
+    yieldsHover: () => stationHover(),
+  };
   let prefabPicker: PrefabObjectPicker | undefined = prefabBinding
     ? createPrefabObjectPicker(
         scene,
@@ -2114,7 +2255,7 @@ async function buildWorld(
         prefabBinding,
         () => state.interior,
         roomShown,
-        objectAsks,
+        prefabAsks,
       )
     : undefined;
   const outlinePreview: PrefabObjectPicker["outlinePreview"] = (parts, valid) =>
@@ -2610,6 +2751,7 @@ async function buildWorld(
     ...objectAsks,
     onChange: () => fastSnapshot?.invalidate(),
   });
+  stationHover = () => !!stationInspector.state().hover;
   const graphics = createGraphicsSettings(scene);
   let resizeFrame: number | undefined,
     aaFrame: number | undefined,
@@ -2646,6 +2788,7 @@ async function buildWorld(
     const previous = renderQuality;
     renderQuality = normalizeRenderQuality(next);
     installQuality();
+    surfaceMarks?.setQuality(markQualityOf(renderQuality));
     // Display cadence and budget changes do not change the shader target.
     if (
       previous.ssao === next.ssao &&
@@ -2805,6 +2948,7 @@ async function buildWorld(
         timeScale: presentationScale,
         onEvent: (event) => state.weaponAudio?.(event),
         wall: wallAhead,
+        marksStay: marksOn,
       })
     : undefined;
   const tornMachines =
@@ -3075,11 +3219,24 @@ async function buildWorld(
         lines: shipLines(state.factoryLines),
         jumpDrive: jumpDriveTank,
       });
+      const frame = collision.exact ? collision.frames[0] : undefined;
       walkFrame = {
         state,
         source: debugCollision,
         jumpDrive: jumpDriveTank,
-        frame: collision.exact ? collision.frames[0] : undefined,
+        // A burst window is climbed over.
+        frame:
+          frame && prefabBinding && state.surfaceDamage?.length
+            ? withWindowSills(
+                frame,
+                burstWindows(
+                  prefabBinding,
+                  state.surfaceDamage,
+                  state.mountShipId,
+                  state.constructionDeckId,
+                ),
+              )
+            : frame,
       };
     }
     return walkFrame.frame;
@@ -3391,6 +3548,49 @@ async function buildWorld(
     seatContact: state.seatContact,
     crouched: state.crouched,
   });
+  /** The hits that the server keeps, on the place the player is in and on the hulls in sight. */
+  const REMOTE_MARK_SHIP_DIST_M = 160,
+    REMOTE_MARK_CAM_DIST_M = 260;
+  const ensureShowDamage = () => {
+    if (showDamage) return showDamage;
+    const marks = ensureSurfaceMarks();
+    showDamage = createDamageOnScene(marks, {
+      onPane: (moment) => state.paneAudio?.(moment),
+      floorOf: (deckId) =>
+        stationVessel ? stationVessel.floorOf(deckId) : walkingElevation,
+      paneOf: (deckId, on, id) =>
+        stationVessel
+          ? stationVessel.windowOf(deckId, id)
+          : prefabBinding &&
+            shipPaneOf(prefabBinding, on, id, shipRoot, deckId),
+      surface: (deckId, ...hit) =>
+        stationVessel
+          ? stationVessel.surface(deckId, ...hit)
+          : prefabBeamClip?.surface(...hit),
+      nodeOf: (id, inside) => {
+        if (inside || id === state.mountShipId) return shipRoot;
+        const root = remoteShips?.rootOf(id);
+        if (!root) return undefined;
+        const pos = root.getAbsolutePosition();
+        return Vector3.Distance(pos, shipRoot.getAbsolutePosition()) <=
+          REMOTE_MARK_SHIP_DIST_M ||
+          Vector3.Distance(pos, camera.globalPosition) <= REMOTE_MARK_CAM_DIST_M
+          ? root
+          : undefined;
+      },
+      paneNodeOf: (id, inside) =>
+        inside
+          ? stationVessel
+            ? shipRoot
+            : vesselRoot
+          : id === state.mountShipId
+            ? shipRoot
+            : remoteShips?.activationTarget(id)?.root,
+    });
+    return showDamage;
+  };
+  let marksShown: SceneState["surfaceMarks"],
+    panesShown: SceneState["breakingPanes"];
   let firstFrame = true;
   const pipelineHistory = visiblePipelines(scene, () =>
     firstFrame || options.isPresentationSuspended?.() || scene.isDisposed
@@ -3993,12 +4193,24 @@ async function buildWorld(
     // Switch authored view banks before cabinLighting so disabled deck-only
     // meshes keep their COVERED mask and non-clearcoat shaders warm.
     prefabView?.setInterior(state.interior);
+    if (
+      surfaceMarks &&
+      (!!state.interior !== lastMarkInterior ||
+        prefabView !== lastMarkPrefabView)
+    ) {
+      lastMarkInterior = !!state.interior;
+      lastMarkPrefabView = prefabView;
+      surfaceMarks.pieces.onViewChanged();
+      surfaceMarks.pieces.refreshNode(shipRoot);
+      fastSnapshot?.invalidate();
+    }
     cabinVisibility.update(preparedCabin, state.objectLights ?? []);
     deckLight.update(preparedCabin && !state.eva);
     shipCargo?.update(
       state.shipCargoContainers,
       state.constructionDeckId,
       preparedCabin,
+      state.tractor?.incoming,
     );
     shipRacks?.update(state.rackSlots, state.constructionDeckId, preparedCabin);
     if (
@@ -4295,7 +4507,7 @@ async function buildWorld(
     camera.minZ = Math.max(0.1, camera.radius * 0.02, clearM);
     camera.maxZ = freePose
       ? Math.max(20_000, camera.radius * 6)
-      : Math.max(1600, camera.radius + 1600);
+      : camera.radius + outsideRange();
     camera.getViewMatrix();
     updateConstructionView?.(camera.position, state.interior);
     step?.("updateCameraMs");
@@ -4746,6 +4958,7 @@ async function buildWorld(
           : beyondNow(),
       quiet: performance.now() >= quietAt,
       heading: displayed.heading,
+      shield: state.shieldUp,
       x: displayed.x,
       y: displayed.y,
       vx: (state.vx ?? 0) + (stretched?.dust.x ?? 0),
@@ -5017,6 +5230,7 @@ async function buildWorld(
         storm: renderQuality.effects
           ? stormInterference(area, displayed)
           : undefined,
+        rays: environment.radiation,
         amount: state.screenEffectAmount,
         atOnce: state.screenEffectsAtOnce,
         calm: state.reducedFlash || state.reducedMotion,
@@ -5061,6 +5275,26 @@ async function buildWorld(
       state.reducedMotion,
       sharedShips?.redline?.(),
     );
+    if (surfaceMarks && remoteShips) {
+      let remKey = "";
+      const remRoots: TransformNode[] = [];
+      for (const h of remoteShips.hulls(true)) {
+        const kids = h.root.getChildMeshes(false);
+        let nonMark = 0;
+        for (let k = 0; k < kids.length; k++) {
+          const md = kids[k]!.metadata;
+          if (!md?.markPiece && !md?.markProbe) nonMark++;
+        }
+        remKey += `${h.id}:${h.root.uniqueId}:${nonMark};`;
+        remRoots.push(h.root);
+      }
+      if (remKey !== lastRemoteMarkKey) {
+        lastRemoteMarkKey = remKey;
+        surfaceMarks.pieces.onViewChanged();
+        for (let i = 0; i < remRoots.length; i++)
+          surfaceMarks.pieces.refreshNode(remRoots[i]!);
+      }
+    }
     step?.("updateRemoteShipsMs");
     stepDistantHull(
       scene,
@@ -5184,18 +5418,11 @@ async function buildWorld(
       frameStarted,
       state,
     );
-    salvagePiles.update(
-      state.salvagePiles ?? [],
-      displayed,
-      dt,
-      {
-        // Force only a change within this render ID (turn or jump). Forcing
-        // a stationary root invalidates every fitted part on every frame.
-        matrix: shipRoot.computeWorldMatrix(!shipRoot.isSynchronized()),
-        floorY: avatar.position.y,
-      },
-      new Set(state.salvageDrones?.map(({ salvageId }) => salvageId)),
-    );
+    if (state.tractor || tractor)
+      (tractor ??= createTractor(scene, () => {
+        fastSnapshot?.invalidate();
+        flightActiveSet.invalidate();
+      })).begin(state.tractor, shipNode, displayed, Date.now(), dt);
     // In the tunnel the place the ship left is not around it any more (#3043).
     const left = jumpNow()?.phase === "travel";
     spaceFinds.update(
@@ -5209,7 +5436,49 @@ async function buildWorld(
       state.shipPacts ?? [],
       pixelsPerM(),
     );
-    salvageDrones.update(state.salvageDrones, displayed, dt, Date.now());
+    if (marksOn() || surfaceMarks) {
+      const marks = ensureSurfaceMarks();
+      const visRooms = stationVessel?.station.rooms.visible,
+        scopeRev = interiorScope?.revision;
+      if (visRooms !== lastMarkVisibleRooms || scopeRev !== lastMarkScopeRev) {
+        lastMarkVisibleRooms = visRooms;
+        lastMarkScopeRev = scopeRev;
+        marks.pieces.refreshNode(shipRoot);
+      }
+      if (state.surfaceDamage) ensureShowDamage()(state.surfaceDamage);
+      const nowMs = Date.now(),
+        paneSeen = (pane: PaneNow) => {
+          if (stationVessel) return stationVessel.pane(pane.middle, pane.way);
+          const x = pane.middle[0],
+            y = -pane.middle[2],
+            nx = pane.way[1],
+            ny = pane.way[0],
+            roomVisible =
+              roomShown(x + nx * 0.4, y + ny * 0.4, true) ||
+              roomShown(x - nx * 0.4, y - ny * 0.4, true),
+            shown =
+              !!state.interior &&
+              cabinShown &&
+              vesselPresented &&
+              !state.eva &&
+              vesselRoot.isEnabled() &&
+              roomVisible,
+            dark = prefabView?.darkRooms?.() ?? 0,
+            unlit = prefabView?.unlitRooms?.() ?? 0;
+          return {
+            shown,
+            cutM: SHIP_PANE.high,
+            light: Math.max(0.08, 1 - 0.7 * dark - 0.22 * unlit),
+          };
+        };
+      const panesChanged = marks.panes.update(
+        nowMs,
+        paneSeen,
+        !firstFrame ? (stationVessel ? shipRoot : vesselRoot) : undefined,
+      );
+      if (marks.update(nowMs, !firstFrame) || panesChanged)
+        fastSnapshot?.invalidate();
+    }
     if (showSensorPings()) {
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
@@ -5245,9 +5514,13 @@ async function buildWorld(
           ordnanceImpacts: state.ordnanceImpacts ?? [],
           tubes: state.loadedTubes,
           shieldImpacts: state.shieldImpacts ?? [],
+          shieldHazards: state.shieldHazards,
+          calm: !!(state.reducedFlash ?? state.reducedMotion),
           stationField: docks.field,
           stationMounts: docks.mounts,
-          tools: mining.tools,
+          tools: tractor?.tools.length
+            ? [...mining.tools, ...tractor.tools]
+            : mining.tools,
           pixelsPerM: pixelsPerM(),
           struck,
           detail: fightDetail(renderQuality),
@@ -5259,6 +5532,28 @@ async function buildWorld(
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
     }
+    tractor?.afterAim(displayed);
+    salvagePiles.update(
+      state.salvagePiles ?? [],
+      displayed,
+      dt,
+      {
+        // Force only a change within this render ID (turn or jump). Forcing
+        // a stationary root invalidates every fitted part on every frame.
+        matrix: shipRoot.computeWorldMatrix(!shipRoot.isSynchronized()),
+        floorY: avatar.position.y,
+      },
+      new Map(state.salvageDrones?.map((d) => [d.salvageId, d])),
+      tractor?.lifted,
+    );
+    salvageDrones.update(
+      state.salvageDrones,
+      displayed,
+      dt,
+      Date.now(),
+      shipNode,
+      !!state.reducedMotion,
+    );
     mining.update(
       salvagePiles.finds(),
       displayed,
@@ -5266,6 +5561,11 @@ async function buildWorld(
       pixelsPerM(),
       plainMining,
     );
+    tractor?.draw(shipNode, pixelsPerM(), {
+      plain: !!state.reducedMotion,
+      detail: renderQuality.preset === "low" ? 0 : 1,
+      open: state.interior && vesselPresented ? state.mountShipId : undefined,
+    });
     step?.("updateCombatMs");
     if (lightLamps(bodies, dt, frameStarted / 1000)) {
       flightActiveSet.invalidate();
@@ -5413,6 +5713,16 @@ async function buildWorld(
         () => !scene.isDisposed,
         "ship-bank",
       );
+      void freightShaderSamples(scene).then((samples) => {
+        if (scene.isDisposed || !samples.length) return;
+        moldedLightRig(scene).include(samples.slice(0, 2));
+        return prepareDrawsAhead(
+          scene,
+          samples,
+          () => !scene.isDisposed,
+          "ship-bank",
+        );
+      });
       evaPrewarmDirty = true;
       lateFiles.play();
       onReady("Vessel ready");
@@ -5466,6 +5776,7 @@ async function buildWorld(
         const targetReady = resolveScenePassTarget(scene).ready;
         if (sceneAssembled && targetReady) {
           worldPipelinePrewarm.enqueueFirstView("first-view");
+          surfaceMarks?.pieces.warmFallback();
           entryGate.markEnqueued();
           const targetRev = worldPipelinePrewarm.targetRevision();
           if (targetRev !== lastPipelineTargetRevision || evaPrewarmDirty) {
@@ -5664,6 +5975,12 @@ async function buildWorld(
     },
     environment.rockFades,
   );
+  let tractor: ReturnType<typeof createTractor> | undefined;
+  /** The ship as it stands in this picture, from outside or from inside. */
+  const shipNode = (id: string) =>
+    id === state.mountShipId && vesselPresented && prefabBinding
+      ? shipRoot
+      : remoteShips?.activationTarget(id)?.root;
   const pixelsPerM = () =>
     engine.getRenderHeight() /
     (2 * Math.max(0.1, camera.radius) * Math.tan(camera.fov / 2));
@@ -5820,7 +6137,7 @@ async function buildWorld(
         prefabBinding,
         () => state.interior,
         roomShown,
-        objectAsks,
+        prefabAsks,
       );
       prefabPicker.select(state.selectedObject);
       prefabBeamClip = createPrefabBeamClip(shipRoot, prefabBinding, aboard);
@@ -5855,12 +6172,14 @@ async function buildWorld(
     input: VesselInput,
     root: TransformNode,
     ahead = false,
+    pause?: import("./steps").Pause,
   ) {
     let loaded:
       | Awaited<ReturnType<typeof loadConstructionInstance>>
       | StationVessel
       | undefined;
     let prefab: PrefabShipViewHandle | undefined;
+    let cabin: ParkedCabinLighting | undefined;
     try {
       if (!ahead) loadProgress.begin("place");
       if (input.station) {
@@ -5875,6 +6194,11 @@ async function buildWorld(
           ...(await stationInside(redrawVessel)),
         });
       } else {
+        if (pause) {
+          await pause();
+          if (root.isDisposed() || disposed)
+            throw Error("Vessel load cancelled");
+        }
         [loaded, prefab] = await allOrDispose([
           {
             promise: loadConstructionInstance(scene, root, input.construction!),
@@ -5883,29 +6207,43 @@ async function buildWorld(
             },
           },
           {
-            promise: loadPrefabShipPresentation(
-              scene,
-              root,
-              input.construction!.documentJson,
-              options.prefabVisualVariant,
-              input.construction!.furnishingsJson,
-              publishedAccessBytes,
-              ahead || state.interior || !!state.awaitingInterior,
-              missingFromShip,
-            ),
+            promise: (async () => {
+              if (pause) {
+                await pause();
+                if (root.isDisposed() || disposed)
+                  throw Error("Vessel load cancelled");
+              }
+              return loadPrefabShipPresentation(
+                scene,
+                root,
+                input.construction!.documentJson,
+                options.prefabVisualVariant,
+                input.construction!.furnishingsJson,
+                publishedAccessBytes,
+                ahead || state.interior || !!state.awaitingInterior,
+                missingFromShip,
+                pause,
+              );
+            })(),
             dispose: (value) => value?.dispose(),
           },
         ]);
         if (prefab) for (const mesh of loaded.meshes) mesh.setEnabled(false);
+        if (ahead && prefab && !root.isDisposed()) {
+          if (pause) await pause();
+          if (!root.isDisposed() && !disposed)
+            cabin = deckLight.prepareStructure(root.getChildMeshes());
+        }
       }
       return {
         input,
         root,
         loaded,
         prefab,
-        cabin: undefined as ParkedCabinLighting | undefined,
+        cabin,
       };
     } catch (error) {
+      cabin?.dispose();
       prefab?.dispose();
       loaded?.dispose();
       root.dispose();
@@ -5919,9 +6257,109 @@ async function buildWorld(
     value.loaded.dispose?.();
     value.root.dispose();
   }
+  const QUIET_SLICE_MS = 4;
+  const quietSlice = (
+    control: EvaReturnLoadControl,
+  ): import("./steps").Pause => {
+    let sliceStart = performance.now();
+    const waitFrameOrUrgent = () =>
+      new Promise<void>((done) => {
+        if (control.urgent() || disposed) {
+          done();
+          return;
+        }
+        let settled = false;
+        let rafId = 0;
+        let timerId: ReturnType<typeof setTimeout> | undefined;
+        let unsub = () => {};
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          cancelAnimationFrame(rafId);
+          if (timerId !== undefined) clearTimeout(timerId);
+          unsub();
+          done();
+        };
+        unsub = control.onUrgent(finish);
+        // Yield past the frame's render callback so background slices run in
+        // the inter-frame idle task rather than extending the render rAF.
+        rafId = requestAnimationFrame(() => {
+          if (settled) return;
+          timerId = setTimeout(finish, 0);
+        });
+      });
+    const fn = async () => {
+      if (control.urgent() || disposed) return;
+      const busy =
+        firstFrame ||
+        lastPicture.active ||
+        receivingRooms ||
+        !!state.combatActions?.length ||
+        !!state.shieldImpacts?.length;
+      if (!busy && performance.now() - sliceStart < QUIET_SLICE_MS) return;
+      do {
+        await waitFrameOrUrgent();
+      } while (
+        !control.urgent() &&
+        !disposed &&
+        (firstFrame ||
+          lastPicture.active ||
+          receivingRooms ||
+          !!state.combatActions?.length ||
+          !!state.shieldImpacts?.length)
+      );
+      sliceStart = performance.now();
+    };
+    Object.defineProperty(fn, "stepMs", {
+      get: () => (control.urgent() ? Infinity : QUIET_SLICE_MS),
+      enumerable: true,
+    });
+    return fn;
+  };
   const aheadFrame = new TransformNode("vessel-ahead", scene);
+  let entryDoor: string | undefined;
   let doorstep: StationDoorstep | undefined,
     stationAhead: ReturnType<typeof createStationAhead> | undefined;
+  /** The player's own ship kept ready in a slot of its own, separate from station hatches. */
+  const evaReturn = createEvaReturn<LoadedVessel & { dispose(): void }>({
+    async load(source, control) {
+      const root = new TransformNode("local-vessel", scene);
+      root.parent = null;
+      root.setEnabled(false);
+      const value = await loadVessel(
+        {
+          construction: source,
+          authoredFlightEffects: true,
+          ownedVesselId: source.instanceId,
+        },
+        root,
+        true,
+        control.quiet ? quietSlice(control) : undefined,
+      );
+      if (!control.urgent()) {
+        value.prefab?.setDormant(true);
+        parkedEvaRoot = root;
+        evaPrewarmDirty = true;
+        // Stop warming the instant the player claims/boards or the slot changes.
+        void warmPreparedShip(
+          scene,
+          root,
+          () =>
+            !control.urgent() &&
+            evaReturn.value?.root === root &&
+            !root.isDisposed() &&
+            !disposed,
+        );
+      }
+      return {
+        ...value,
+        dispose() {
+          if (parkedEvaRoot === root) parkedEvaRoot = undefined;
+          discardVessel(value);
+        },
+      };
+    },
+  });
   /** The other side of the hatch of a docked ship. */
   const vesselAhead = createVesselAhead<VesselInput, LoadedVessel>({
     key: (input) =>
@@ -5938,6 +6376,13 @@ async function buildWorld(
       const value = await loadVessel(input, root, true);
       value.prefab?.setDormant(true);
       evaPrewarmDirty = true;
+      if (!input.station && !root.isDisposed())
+        void warmPreparedShip(
+          scene,
+          root,
+          () =>
+            vesselAhead.value?.root === root && !root.isDisposed() && !disposed,
+        );
       return value;
     },
     discard: discardVessel,
@@ -5945,6 +6390,7 @@ async function buildWorld(
   let roomsAsked = 0;
   /** What `vesselAhead` had for the vessel that is now being installed. */
   let fromAhead: ReturnType<typeof vesselAhead.take>;
+  let claimingEvaReturn = false;
   let preparedDeck: string | undefined;
   /** A part of each frame for a station behind the hatch. */
   function tendAhead() {
@@ -5985,7 +6431,7 @@ async function buildWorld(
         prefabBinding,
         () => state.interior,
         roomShown,
-        objectAsks,
+        prefabAsks,
       );
       prefabBeamClip = createPrefabBeamClip(shipRoot, prefabBinding, aboard);
       furnishingPreview = createFurnishingPreview(
@@ -6088,7 +6534,7 @@ async function buildWorld(
     // Crossing the airlock parks the same model and its cabin materials.
     // Preserve compiled state on both legs. A cache miss still performs
     // the full invalidation in install() before drawing a new vessel.
-    if (!parkedEvaRoot && !fromAhead) {
+    if (!parkedEvaRoot && !fromAhead && !claimingEvaReturn) {
       invalidateStaticMaterials(scene);
       engine.wipeCaches(true);
     }
@@ -6101,18 +6547,18 @@ async function buildWorld(
     initialKey: vesselKey(options),
     clear: clearVessel,
     prepare(input: VesselInput) {
-      const cached = evaReturn.take(input.construction, input.ownedVesselId);
-      if (cached) {
-        parkedEvaRoot = undefined;
-        evaPrewarmDirty = true;
-        const { root, loaded, prefab, cabin } = cached;
-        // The existing lifecycle checks the generation again before installation.
+      const claimed =
+        input.construction && input.ownedVesselId
+          ? evaReturn.claim(input.construction, input.ownedVesselId)
+          : undefined;
+      if (claimed) {
         return {
-          ready: Promise.resolve({ input, root, loaded, prefab, cabin }),
-          cancel: () => {
-            root.setEnabled(false);
-            cabin.dispose();
-          },
+          ready: claimed.ready.then((value) => {
+            if (parkedEvaRoot === value.root) parkedEvaRoot = undefined;
+            evaPrewarmDirty = true;
+            return { ...value, input };
+          }),
+          cancel: claimed.cancel,
         };
       }
       const ahead = fromAhead;
@@ -6343,6 +6789,7 @@ async function buildWorld(
     deckPrepared(id: string) {
       return (
         preparedDeck === id ||
+        evaReturn.readyFor(id) ||
         (vesselPresented &&
           (options.station?.id ?? options.construction?.instanceId) === id)
       );
@@ -6350,14 +6797,15 @@ async function buildWorld(
     setVessel(input: VesselInput) {
       const source = options.construction;
       const owner = input.ownedVesselId;
-      evaReturn.retainOnly(owner);
+      const keepOwner = input.evaReturnShipId ?? owner;
+      const prevKey = vesselKey(options);
+      const nextKey = vesselKey(input);
+      evaReturn.retainOnly(keepOwner);
       if (
-        owner &&
-        input.evaReturnShipId === owner &&
-        options.ownedVesselId === owner &&
-        source?.instanceId === owner &&
-        !input.construction &&
-        !input.station &&
+        options.ownedVesselId &&
+        keepOwner === options.ownedVesselId &&
+        source?.instanceId === options.ownedVesselId &&
+        nextKey !== prevKey &&
         deckInUse.untouched &&
         prefabView &&
         vesselPresented
@@ -6371,19 +6819,28 @@ async function buildWorld(
         root.setEnabled(false);
         root.parent = null;
         prefab.setDormant(true);
-        evaReturn.park(source, {
-          root,
-          loaded,
-          prefab,
-          cabin,
-          dispose() {
-            if (parkedEvaRoot === root) parkedEvaRoot = undefined;
-            cabin.dispose();
-            prefab.dispose();
-            loaded.dispose?.();
-            root.dispose();
+        evaReturn.park(
+          source,
+          {
+            input: {
+              construction: source,
+              authoredFlightEffects: options.authoredFlightEffects,
+              ownedVesselId: options.ownedVesselId,
+            },
+            root,
+            loaded,
+            prefab,
+            cabin,
+            dispose() {
+              if (parkedEvaRoot === root) parkedEvaRoot = undefined;
+              cabin.dispose();
+              prefab.dispose();
+              loaded.dispose?.();
+              root.dispose();
+            },
           },
-        });
+          options.ownedVesselId,
+        );
         parkedEvaRoot = root;
         evaPrewarmDirty = true;
         vesselRoot = new TransformNode("empty-vessel", scene);
@@ -6393,14 +6850,18 @@ async function buildWorld(
       }
       // Through the hatch of a docked ship: the two places change over.
       fromAhead =
-        vesselKey(options) !== vesselKey(input) && vesselAhead.holds(input)
+        prevKey !== nextKey && vesselAhead.holds(input)
           ? vesselAhead.take(input)
           : undefined;
+      const cachedEvaReturn = evaReturn.has(input.construction, owner);
+      claimingEvaReturn = cachedEvaReturn;
       preparedDeck = fromAhead?.loaded
         ? (input.station?.id ?? input.construction?.instanceId)
-        : undefined;
+        : cachedEvaReturn
+          ? input.construction?.instanceId
+          : undefined;
       if (
-        fromAhead &&
+        (fromAhead || cachedEvaReturn) &&
         deckInUse.untouched &&
         vesselPresented &&
         (stationVessel || prefabView)
@@ -6424,9 +6885,6 @@ async function buildWorld(
         prefabView = undefined;
         disposeConstruction = undefined;
       }
-      const prevKey = vesselKey(options);
-      const nextKey = vesselKey(input);
-      const cachedEvaReturn = evaReturn.has(input.construction, owner);
       const sameShipRebuild =
         !!source?.instanceId &&
         source.instanceId === input.construction?.instanceId &&
@@ -6472,17 +6930,28 @@ async function buildWorld(
         sameShipRebuild || sameStationRebuild,
       );
       fromAhead = undefined;
+      claimingEvaReturn = false;
       return installed;
     },
     /** The place behind the hatch while the clamps hold the ship, and where on a
      * station the player will come in. `begin` false: keep it if it is there. */
     prepareVessel(next?: {
-      input: VesselInput;
+      input?: VesselInput;
       at?: StationDoorstep;
       begin?: boolean;
+      own?: {
+        source: ConstructionRenderInput;
+        ownerShipId: string;
+        begin: boolean;
+        quiet?: boolean;
+      };
+      /** Current private return-ship plan at a docked berth only. */
+      entryDoor?: string;
     }) {
+      entryDoor = next?.entryDoor;
       doorstep = next?.at;
       vesselAhead.want(next?.input, next?.begin);
+      evaReturn.want(next?.own);
     },
     /** Presentation-only crew handle for review harnesses (never simulation state). */
     getCrewVisual() {
@@ -6707,6 +7176,44 @@ async function buildWorld(
         ),
       };
     },
+    /** Project an own-ship wound through the displayed helm camera, in CSS pixels. */
+    dronePoint(
+      [x, y, z]: readonly [number, number, number],
+      box: { x: number; y: number; w: number; h: number },
+    ) {
+      if (
+        !state.seated ||
+        state.interior ||
+        state.eva ||
+        state.dead ||
+        focusedBodyId ||
+        environment.jumpCovers ||
+        !vesselPresented
+      )
+        return;
+      const at = Vector3.TransformCoordinates(
+        new Vector3(x, z, -y),
+        shipRoot.getWorldMatrix(),
+      );
+      const point = pointOnScreen(at);
+      // Avoid a mesh sight query for every damaged cell outside the drag.
+      if (
+        !point ||
+        point.x < box.x ||
+        point.x > box.x + box.w ||
+        point.y < box.y ||
+        point.y > box.y + box.h
+      )
+        return;
+      const direction = at.subtract(camera.globalPosition),
+        distance = direction.length();
+      if (
+        spaceSight(camera.globalPosition, direction.normalize(), distance).at <
+        distance - 0.25
+      )
+        return;
+      return point;
+    },
     /** Screen frames of tracked contacts, from the pose drawn this frame. */
     targetFrames(tracks: readonly SpaceTrack[]) {
       if (focusedBodyId) return;
@@ -6730,6 +7237,62 @@ async function buildWorld(
     targetView,
     /** The ship one is aboard, from above, for the ship window. */
     shipMap,
+    /** CSS pixels in the main camera, from the same presented objects as a
+     * click. Only test sight on release, and only inside the requested box. */
+    pickupPoints(box?: ScreenRect, selected?: ReadonlySet<string>) {
+      const points: { id: string; x: number; y: number }[] = [];
+      if (
+        !state.seated ||
+        state.interior ||
+        focusedBodyId ||
+        !vesselPresented ||
+        environment.jumpCovers
+      )
+        return points;
+      const w = canvas.clientWidth,
+        h = canvas.clientHeight,
+        viewport = camera.viewport.toGlobal(w, h),
+        transform = scene.getTransformMatrix(),
+        eye = camera.globalPosition;
+      const offer = (id: string, at: Vector3, radius: number) => {
+        if (selected && !selected.has(id)) return;
+        const { x, y, z } = Vector3.Project(
+          at,
+          Matrix.IdentityReadOnly,
+          transform,
+          viewport,
+        );
+        if (!(z >= 0 && z <= 1 && x >= 0 && x < w && y >= 0 && y < h)) return;
+        if (box) {
+          if (
+            x < box.x ||
+            y < box.y ||
+            x >= box.x + box.w ||
+            y >= box.y + box.h
+          )
+            return;
+          const ray = at.subtract(eye),
+            near = ray.length() - radius;
+          if (near > 0 && spaceSight(eye, ray.normalize(), near).at + 4 < near)
+            return;
+        }
+        points.push({ id, x, y });
+      };
+      for (const item of salvagePiles.worldPositions())
+        offer(
+          "salvage:" + item.id,
+          pileAt.set(item.x, item.y, item.z),
+          item.radius,
+        );
+      for (const body of visibleBodies(performance.now())) {
+        if (body.kind !== "asteroid") continue;
+        const at = isMassiveRock(body)
+          ? pileAt.set(body.x - displayed.x, body.height, displayed.y - body.y)
+          : environment.bodyPosition(body.id);
+        if (at) offer("asteroid:" + body.id, at, body.radius);
+      }
+      return points;
+    },
     /** What a click here selects in space, for whoever fires with the same button. */
     targetAtPointer(point: { clientX: number; clientY: number }) {
       if (state.interior || focusedBodyId || !vesselPresented) return;
@@ -6928,6 +7491,18 @@ async function buildWorld(
         focusedBodyId
       )
         return;
+      // Use the normal cheap hover bounds first. Only resolve depth for
+      // overlapping targets when the pointer actually reaches a silhouette.
+      const hover = (fallback: string) => {
+        if (!state.seated || state.interior) return fallback;
+        if (!vesselPresented || environment.jumpCovers || !pointerClient)
+          return;
+        const key = pickTarget({
+          clientX: pointerClient.x,
+          clientY: pointerClient.y,
+        });
+        return key && /^(salvage|asteroid):/.test(key) ? key : undefined;
+      };
       const rect = canvas.getBoundingClientRect(),
         px = pointerClient.x - rect.left,
         py = pointerClient.y - rect.top;
@@ -6940,7 +7515,7 @@ async function buildWorld(
           Math.abs(px - seen.x - seen.w / 2) <= Math.max(18, seen.w / 2) &&
           Math.abs(py - seen.y - seen.h / 2) <= Math.max(18, seen.h / 2)
         )
-          return `salvage:${id}`;
+          return hover(`salvage:${id}`);
       }
       for (const body of visibleBodies(performance.now())) {
         if (body.kind !== "asteroid") continue;
@@ -6949,7 +7524,7 @@ async function buildWorld(
           // its own cut lies inside the circle, and everything aboard would mean the rock.
           const at = state.interior ? undefined : spaceAtPointer();
           if (at && massiveRockAt([body], at.x, at.y))
-            return `asteroid:${body.id}`;
+            return hover(`asteroid:${body.id}`);
           continue;
         }
         const bounds = asteroidBounds(body.id),
@@ -6959,7 +7534,7 @@ async function buildWorld(
           Math.abs(px - seen.x - seen.w / 2) <= Math.max(18, seen.w / 2) &&
           Math.abs(py - seen.y - seen.h / 2) <= Math.max(18, seen.h / 2)
         )
-          return `asteroid:${body.id}`;
+          return hover(`asteroid:${body.id}`);
       }
       return;
     },
@@ -7228,11 +7803,20 @@ async function buildWorld(
           state.interior &&
           !next.awaitingInterior &&
           (!!next.eva || !next.interior),
+        // Hold the EVA picture across boarding only when the destination deck is
+        // not already ready; an instant parked own-ship return needs no snapshot
+        // copy or crossfade pass (zero extra shaders/frames).
         outOfSpace =
           !!state.eva &&
           !next.eva &&
           !!next.awaitingInterior &&
-          (!!options.station || !!doorstep);
+          (!!options.station ||
+            !!doorstep ||
+            !(
+              next.mountShipId &&
+              (evaReturn.readyFor(next.mountShipId) ||
+                preparedDeck === next.mountShipId)
+            ));
       if (!firstFrame && (intoSpace || outOfSpace)) {
         throughBay = intoSpace && atCurtain(state);
         throughLock = lastPicture.take();
@@ -7337,6 +7921,7 @@ async function buildWorld(
           antialiasing.resetHistory();
         }
         prefabView?.setInterior(state.interior);
+        surfaceMarks?.pieces.onViewChanged();
       }
       prefabPicker?.select(selection);
       stationInspector.select(selection);
@@ -7356,6 +7941,21 @@ async function buildWorld(
       abilityFx.sync(next.abilityCues ?? []);
       placedGear.sync(next.interior ? (next.placedGear ?? []) : []);
       partMark.sync(next.abilityCues ?? []);
+      if (
+        next.surfaceMarks !== marksShown ||
+        next.breakingPanes !== panesShown
+      ) {
+        marksShown = next.surfaceMarks;
+        panesShown = next.breakingPanes;
+        if (marksShown?.length || panesShown?.length || surfaceMarks) {
+          ensureSurfaceMarks().show(
+            marksShown ?? [],
+            () => shipRoot,
+            panesShown,
+            () => (stationVessel ? shipRoot : vesselRoot),
+          );
+        }
+      }
       faultGlow.sync(next.interior ? (next.faults ?? []) : []);
       const impact = combatFx ? undefined : next.combat?.impact;
       if (impact && lastImpactSequence === undefined)
@@ -7568,6 +8168,7 @@ async function buildWorld(
       evaCollars.dispose();
       evaTethers.dispose();
       salvagePiles.dispose();
+      tractor?.dispose();
       mining.dispose();
       salvageDrones.dispose();
       evaCrew?.dispose();

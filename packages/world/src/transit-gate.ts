@@ -1,4 +1,5 @@
 import { mayAboard } from "./ship-crew-access";
+import { releasePilotControls } from "./input-release";
 /**
  * Server-authoritative modular jump gates and linear accelerators (#248 Phase 2).
  *
@@ -73,6 +74,7 @@ import {
 import { requireGame } from "./auth";
 import { isDead, isShipDestroyed, requireAlive } from "./combat-damage";
 import { clearAim } from "./combat";
+import { flightComputerOnline } from "./flight-computer";
 import { pilotHoldsHelm } from "./pilot-intent-guard";
 import { shipsActivelyDocked } from "./eva-docking";
 import { isShipLockedInTransit } from "./gate-hold";
@@ -760,7 +762,7 @@ function isDestinationReady(
   return true;
 }
 
-function clearPilotAndShipInputs(
+export function clearPilotAndShipInputs(
   ctx: Context,
   pilotCharacterId: string,
   shipId: string,
@@ -771,22 +773,9 @@ function clearPilotAndShipInputs(
   if (occupantId) actorIds.add(occupantId);
 
   for (const characterId of actorIds) {
-    const command = ctx.db.input?.characterId?.find(characterId);
     // Whoever stood up and walks about in the ship on the way keeps walking.
     const seated = characterId === occupantId;
-    if (
-      command &&
-      (command.throttle !== 0 ||
-        command.turn !== 0 ||
-        (seated && (command.dx !== 0 || command.dy !== 0 || command.sprint)))
-    ) {
-      ctx.db.input.characterId.update({
-        ...command,
-        throttle: 0,
-        turn: 0,
-        ...(seated && { dx: 0, dy: 0, sprint: false }),
-      });
-    }
+    releasePilotControls(ctx.db, characterId, seated);
     if (!seated) continue;
     if (ctx.db.combatAim) {
       clearAim(ctx, characterId);
@@ -868,6 +857,7 @@ function pilotStillAtHelm(
   pilotCharacterId: string,
   shipId: string,
 ): boolean {
+  if (!flightComputerOnline(ctx, shipId)) return false;
   if (!pilotCharacterId) return true;
   const actor = ctx.db.character?.id?.find(pilotCharacterId);
   if (!actor?.connected || actor.shipId !== shipId) return false;
@@ -1794,7 +1784,7 @@ export function requestShipTransit(
   if (receipt.replay) return;
 
   // Ship ownership grants NO piloting; an occupied operational control station is mandatory.
-  if (!pilotHoldsHelm(ctx, actor.id, args.shipId)) {
+  if (!pilotHoldsHelm(ctx, actor.id, args.shipId, true)) {
     fail("Active occupied control station required to initiate ship transit");
   }
   requireMovable(ctx.db, args.shipId);

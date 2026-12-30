@@ -4,15 +4,23 @@
  * (level/quality set carry and speed; ship tractor beam stays clearly faster),
  * deterministic position in flight, and ray-hit check for shots in space.
  */
-import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
+import {
+  placeMount,
+  volumeGeometry,
+  type PrefabComponentCatalog,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   droneSpecFor,
   unifiedSalvageSchedule,
   type DroneSpec,
 } from "./drone-rules";
 import type { P2 } from "./eva";
-import { prefabComponentDefinition } from "./prefab-deck-objects";
-import { mountOrigin } from "./ship-defense";
+import {
+  planToShipMetres,
+  prefabComponentDefinition,
+} from "./prefab-deck-objects";
 
 const DEFAULT_SALVAGE_DRONE = droneSpecFor("common", 1);
 
@@ -31,33 +39,113 @@ export const SALVAGE_DRONE_HIT_RADIUS_M = 1.2;
 /** Altitude above deck plane while cruising vs hovering over a pile. */
 const CRUISE_Z_M = 1.8;
 const GATHER_Z_M = 1.2;
+/** Vertical launch lift time (seconds) before horizontal outbound flight begins, clearing open bay doors. */
+export const SALVAGE_DRONE_LAUNCH_LIFT_S = 0.4;
+export const salvageDroneLaunchLiftS = (outboundS: number) =>
+  Math.min(SALVAGE_DRONE_LAUNCH_LIFT_S, Math.max(0, outboundS) / 6);
 
 export interface SalvageDroneBay {
   mountId: string;
+  /** Fitted mount centre in ship-local XY metres (aligned with `placeMount`). */
   at: P2;
+  /** Fitted roof/host base elevation in metres (`placed.anchorZ / 16`). */
+  anchorZM?: number;
+  /** Drone bay lift seat elevation in metres above deck (`anchorZM + 1.55` LG / `+ 1.10` MD). */
+  bayH?: number;
+  /**
+   * Ship-local XY offsets from `at` to each physical lift opening in `bays.py`,
+   * transformed by `placed.quarterTurns` (LG: ±0.8 m local X; MD: centred `[0, 0]`).
+   */
+  liftOffsets?: readonly P2[];
   rangeM: number;
   slots: number;
   /** Baseline carry per trip when no higher quality/level drone is loaded in the bay. */
   loadItems: number;
 }
 
+/** Local transverse opening X offsets matching `scripts/art_library/ship_look/bays.py` `LIFTS`. */
+const LG_LIFT_LOCAL_X = [-0.8, 0.8] as const;
+
+/** Transform a component-local XY offset `(lx, ly)` into ship-local XY metres for `quarterTurns`. */
+function componentOffsetToShipXY(
+  lx: number,
+  ly: number,
+  quarterTurns: number,
+): P2 {
+  const q = ((quarterTurns % 4) + 4) % 4;
+  // Component -> prefab: (lx, ly) -> (ly, -lx), then CCW by 90*q in prefab, then ship = (-dPlanY, +dPlanX).
+  if (q === 0) return [lx, ly];
+  if (q === 1) return [-ly, lx];
+  if (q === 2) return [-lx, -ly];
+  return [ly, -lx];
+}
+
+/**
+ * Ship-local XY coordinates of the physical lift opening assigned to `slot`
+ * (LG alternates its two ±0.8 m openings rotated by mount orientation; MD stays centred).
+ */
+export function salvageDroneBaySlotAt(
+  bay: Pick<SalvageDroneBay, "at" | "liftOffsets">,
+  slot: number,
+): P2 {
+  const lifts = bay.liftOffsets;
+  if (!lifts?.length) return bay.at;
+  const idx = ((Math.trunc(slot) % lifts.length) + lifts.length) % lifts.length;
+  const off = lifts[idx]!;
+  return [bay.at[0] + off[0], bay.at[1] + off[1]];
+}
+
+const bayCache = new WeakMap<
+  ShipPrefabDocumentV1,
+  Map<PrefabComponentCatalog, SalvageDroneBay[]>
+>();
+
 export const salvageDroneBays = (
   doc: ShipPrefabDocumentV1,
-): SalvageDroneBay[] =>
-  doc.mounts.flatMap(({ id, component, at }) => {
-    const tool = prefabComponentDefinition(component)?.tool;
+  catalog?: PrefabComponentCatalog,
+): SalvageDroneBay[] => {
+  const cat = catalog ?? defaultPrefabComponentCatalog();
+  let byCat = bayCache.get(doc);
+  const cached = byCat?.get(cat);
+  if (cached) return cached;
+  const geoms = doc.volumes.map(volumeGeometry);
+  const local = planToShipMetres(doc);
+  const bays = doc.mounts.flatMap((mount) => {
+    const tool = prefabComponentDefinition(mount.component)?.tool;
     if (tool?.kind !== "drone-bay" || tool.drones <= 0 || tool.rangeM <= 0)
       return [];
+    const spec = cat.get(mount.component);
+    const placed = placeMount(mount, spec, geoms, doc);
+    const anchorZM = placed.anchorZ / 16;
+    const isLg =
+      spec?.sizeClass === "LG" ||
+      spec?.sizeClass === "XL" ||
+      spec?.sizeClass === "XXL" ||
+      mount.component.endsWith(".lg") ||
+      mount.component.endsWith(".xl");
+    const bayH = anchorZM + (isLg ? 1.55 : 1.1);
+    const liftOffsets: readonly P2[] = isLg
+      ? LG_LIFT_LOCAL_X.map((lx) =>
+          componentOffsetToShipXY(lx, 0, placed.quarterTurns),
+        )
+      : [[0, 0]];
     return [
       {
-        mountId: id,
-        at: mountOrigin(doc, { at } as Parameters<typeof mountOrigin>[1]),
+        mountId: mount.id,
+        at: [...local(placed.anchor)] as P2,
+        anchorZM,
+        bayH,
+        liftOffsets,
         rangeM: tool.rangeM,
         slots: tool.drones,
         loadItems: SALVAGE_DRONE_ITEMS_PER_SLOT,
       },
     ];
   });
+  if (!byCat) bayCache.set(doc, (byCat = new Map()));
+  byCat.set(cat, bays);
+  return bays;
+};
 
 export interface SalvageDroneTimings {
   startMicros: bigint;
@@ -126,8 +214,15 @@ export function salvageDronePosition(
 ): SalvageDronePose {
   if (nowMicros < flight.arriveMicros) {
     const span = Number(flight.arriveMicros - flight.startMicros);
+    const elapsed = Math.max(0, Number(nowMicros - flight.startMicros));
+    const liftMicros = salvageDroneLaunchLiftS(span / 1e6) * 1e6;
+    const travelSpan = span - liftMicros;
     const t =
-      span > 0 ? clamp01(Number(nowMicros - flight.startMicros) / span) : 1;
+      elapsed <= liftMicros
+        ? 0
+        : travelSpan > 0
+          ? clamp01((elapsed - liftMicros) / travelSpan)
+          : 1;
     const dx = flight.targetX - flight.fromX;
     const dy = flight.targetY - flight.fromY;
     return {

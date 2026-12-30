@@ -106,6 +106,8 @@ interface Worked {
   lit: number;
   cutTime: number;
   born: number;
+  /** It replaces a visible parent even when reduced motion disables drift. */
+  broke: boolean;
   /** The rock that it broke off from is still in the picture. */
   waitsFor?: string;
   /** 0 to 1: how far it is to the break, as it is drawn, and the part of each cell. */
@@ -119,6 +121,8 @@ interface Worked {
   previous?: { picture: CarvedPicture; step: number };
   /** It is gone from the world: since when, and what is still shown. */
   gone?: number;
+  /** Direct children reported by the body view. Their cut surfaces can arrive later. */
+  split?: string[];
   crumbs?: {
     at: number;
     pieces: { node: TransformNode; x: number; y: number; spin: number }[];
@@ -232,6 +236,9 @@ export function createWorkedRocks(
   changed: () => void,
   fades?: ReturnType<typeof createRockFades>,
 ) {
+  // A split may dispose its parent before the corresponding salvage rows arrive.
+  // Keep only recent cut locations, never the pictures or their cell grids.
+  const breaks: { at: number; body: RockBody; cut: Spot }[] = [];
   const retiring = new Map<string, Worked>();
   const worked = new Map<string, Worked>(),
     look = () => rockLookOf(scene);
@@ -341,6 +348,7 @@ export function createWorkedRocks(
         cutAt: new Float32Array(cells.length).fill(NEVER),
         ...{ hotUntil: NEVER, lit: NEVER, cutTime: NEVER },
         born: broke && !still ? time : NEVER,
+        broke,
         waitsFor,
         root: new TransformNode("worked-rock", scene),
         ...{ step: 0, picture: undefined as never },
@@ -626,9 +634,12 @@ export function createWorkedRocks(
             (body) =>
               body.kind === "asteroid" &&
               (known.get(body.id)?.form ||
-                beams.has(body.id) ||
-                (isMassive(body.radius) &&
-                  apart(body) < body.radius + PREPARE_M)) &&
+                // A retargeted beam can also arrive before the shape. A piece
+                // cannot be built on a fresh grid of its own radius.
+                ((beams.has(body.id) ||
+                  (isMassive(body.radius) &&
+                    apart(body) < body.radius + PREPARE_M)) &&
+                  !isPiece(body.id))) &&
               apart(body) < NEAR_M + body.radius,
           )
           .sort(
@@ -640,6 +651,20 @@ export function createWorkedRocks(
       if (!near.length && !worked.size) return bodies;
       look().setClock(time);
       const formOf = (id: string) => known.get(id)?.form;
+      // Shared bodies are read directly at render time. Shapes, beams and piles
+      // are delivered together by the scene update, sometimes a frame behind.
+      function childrenOf(id: string) {
+        const ids: string[] = [];
+        for (const body of bodies)
+          if (
+            body.kind === "asteroid" &&
+            body.id !== id &&
+            body.id.startsWith(id) &&
+            parentOf(body.id) === id
+          )
+            ids.push(body.id);
+        return ids;
+      }
       for (const body of near) {
         const form = formOf(body.id) ?? wholeForm(body);
         let rock = worked.get(body.id);
@@ -659,11 +684,20 @@ export function createWorkedRocks(
         }
         if (!rock) {
           const from = parentOf(body.id),
-            broke = isPiece(body.id) && worked.has(from);
+            parent = from !== body.id ? worked.get(from) : undefined,
+            waits = parent && !bodies.some(({ id }) => id === from);
+          // The whole body can leave a frame before even the first child arrives.
+          // Real pieces take over any pending or already drifting dust.
+          if (waits && parent.gone !== undefined && !parent.split) {
+            parent.stop?.();
+            parent.stop = undefined;
+            parent.split = childrenOf(from);
+            parent.gone = time;
+          }
           rock = add(
-            ...([body, form, known.get(body.id), broke] as const),
+            ...([body, form, known.get(body.id), !!parent] as const),
             // A large rock that lost a part is still there.
-            broke && !bodies.some(({ id }) => id === from) ? from : undefined,
+            waits ? from : undefined,
             still,
           );
         } else if (
@@ -695,20 +729,32 @@ export function createWorkedRocks(
       const here = new Set(near.map(({ id }) => id));
       for (const [id, rock] of worked) {
         if (here.has(id)) continue;
-        if (rock.crumbs) {
+        if (rock.crumbs && !rock.split) {
           const age = time - rock.crumbs.at;
           if (age >= DUST_S || age < -1) drop(rock);
           else drift(rock, age, still);
           continue;
         }
-        const pieces = [...worked.values()].filter(
-          ({ waitsFor }) => waitsFor === id,
-        );
         if (rock.gone === undefined) {
           const lost = !bodies.some((body) => body.id === id);
-          if (lost && (pieces.length || time - rock.lit < 2.5) && !still) {
+          const pieces = lost ? childrenOf(id) : [];
+          if (pieces.length || (lost && time - rock.lit < 2.5 && !still)) {
             rock.gone = time;
-            if (!pieces.length) {
+            if (!isCarved(rock.body, rock.form)) {
+              while (
+                breaks.length &&
+                (time - breaks[0]!.at > HOLD_S || breaks.length >= MOST)
+              )
+                breaks.shift();
+              const { body, last } = rock;
+              breaks.push({
+                at: time,
+                body,
+                cut: last ? outOf(body, last.x, last.y) : body,
+              });
+            }
+            if (pieces.length) rock.split = pieces;
+            else {
               const cut = rock.last ?? { x: 0, y: 1 },
                 d = Math.hypot(cut.x, cut.y) || 1;
               shatter(rock, { x: -cut.x / d, y: -cut.y / d }, () =>
@@ -719,9 +765,7 @@ export function createWorkedRocks(
             }
           } else {
             // Gone out of view is not cut to the end: it was under a beam a moment ago.
-            if (lost && pieces.length) told("break", rock);
-            if (!fades || pieces.length || !rock.picture.ready || rock.waitsFor)
-              drop(rock);
+            if (!fades || !rock.picture.ready || rock.waitsFor) drop(rock);
             else {
               worked.delete(id);
               retiring.set(id, rock);
@@ -734,12 +778,16 @@ export function createWorkedRocks(
         }
         if (
           time - rock.gone < HOLD_S &&
-          (pieces.length
-            ? pieces.some(({ picture }) => !picture.ready)
+          (rock.split
+            ? rock.split.some(
+                (child) =>
+                  !worked.get(child)?.picture.ready &&
+                  bodies.some((body) => body.id === child),
+              )
             : rock.stop)
         )
           continue;
-        if (pieces.length) told("break", rock);
+        if (rock.split && !rock.crumbs) told("break", rock);
         drop(rock);
       }
       let opens = false;
@@ -760,7 +808,7 @@ export function createWorkedRocks(
               y: body.y,
               radius: body.radius,
             },
-            rock.born > NEVER,
+            rock.broke,
           );
         opens ||=
           rock.layered &&
@@ -795,7 +843,11 @@ export function createWorkedRocks(
       return bodies.filter(({ id }) => {
         const rock = worked.get(id);
         // The environment knows only whole rocks, and would draw a piece as one.
-        return !(isPiece(id) && formOf(id)) && !rock?.picture.ready;
+        const parent = parentOf(id);
+        return (
+          !rock?.picture.ready &&
+          !(parent !== id && (formOf(id) || worked.get(parent)?.split))
+        );
       });
     },
     /** How large a metre is in the picture. */
@@ -832,13 +884,12 @@ export function createWorkedRocks(
       return rock?.gone === undefined ? rock : undefined;
     },
     /** Where a beam has cut in the last seconds. */
-    freshCut(x: number, y: number, now: number) {
-      for (const { body, last, cutTime, crumbs, form } of worked.values()) {
-        if (
-          !last ||
-          (now - cutTime > 1.5 && !(crumbs && now - crumbs.at < 1.5))
-        )
-          continue;
+    freshCut(x: number, y: number, now: number, oreRock?: string) {
+      // The view may withhold provenance. Use proximity only when it does.
+      const matches = (id: string) =>
+        !oreRock || id === oreRock || id.startsWith(oreRock + "~");
+      for (const { body, last, cutTime, form } of worked.values()) {
+        if (!last || now - cutTime > HOLD_S || !matches(body.id)) continue;
         const at = outOf(body, last.x, last.y);
         if (
           isCarved(body, form)
@@ -846,6 +897,16 @@ export function createWorkedRocks(
             : Math.hypot(body.x - x, body.y - y) <= body.radius * 2 + 30
         )
           return { ...at, height: body.height };
+      }
+      for (let i = breaks.length - 1; i >= 0; i--) {
+        const { at, body, cut } = breaks[i]!;
+        if (now - at > HOLD_S) break;
+        // The server scatters a cut up to 8.3 m beyond the rim.
+        if (
+          matches(body.id) &&
+          Math.hypot(body.x - x, body.y - y) <= body.radius + 9
+        )
+          return { x: cut.x, y: cut.y, height: body.height };
       }
       return undefined;
     },

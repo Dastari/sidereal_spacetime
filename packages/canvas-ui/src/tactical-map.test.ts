@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { kitFixture } from "./kit/test-fixture";
+import { kitFixture, touchScreen } from "./kit/test-fixture";
 import {
   createTacticalMap,
   routeLabel,
@@ -832,4 +832,189 @@ it("lets the name of an area give way to every other name, and leaves its sign a
   expect(words).not.toContain(note);
   menu(500, 120);
   expect(words).toContain("PIRATES IN THE ICE");
+});
+
+it("shows distance and ETA on the visible waypoint line and lower panel without covering names", () => {
+  const waypoint = { x: 24_800_000, y: 0 },
+    stations = [
+      { id: "mid", kind: "station" as const, name: "Midway", x: 1000, y: 0 },
+    ];
+  // Zoomed in on the ship while the waypoint is 24,800 km off-screen: label stays on the visible part.
+  const desktop = open(
+    {},
+    {
+      tactical: {
+        ...tactical,
+        waypoint,
+        eta: "2 min",
+        active: true,
+        stage: "Cruising",
+        stations,
+      },
+    },
+  );
+  const shown = desktop.show();
+  expect(shown).toContain("24,800 km · 2 min");
+  expect(shown).toContain("24,800 km  ·  090°  ·  2 min");
+  const lineBox = desktop.boxes.find((b) => b.text === "24,800 km · 2 min")!;
+  expect(lineBox.x).toBeGreaterThan(0);
+  expect(lineBox.x + lineBox.w).toBeLessThan(1000);
+  // Never overlaps ship name or midway station name.
+  for (const name of ["BASTION", "MIDWAY"]) {
+    const other = desktop.boxes.find((b) => b.text === name)!;
+    expect(
+      lineBox.x + lineBox.w <= other.x ||
+        other.x + other.w <= lineBox.x ||
+        lineBox.y + 14 <= other.y ||
+        other.y + 14 <= lineBox.y,
+      JSON.stringify([lineBox, other]),
+    ).toBe(true);
+  }
+  // Changing ETA alone only triggers a "words" update, not a full chart repaint.
+  const s1 = {
+      ...base,
+      tactical: { ...tactical, waypoint, eta: "2 min" },
+    } as GameUIState,
+    s2 = {
+      ...base,
+      tactical: { ...tactical, waypoint, eta: "1 min" },
+    } as GameUIState;
+  expect(desktop.chart.differs(s1, s2)).toBe("words");
+
+  // Short line on screen: line label hides, lower panel still shows distance and ETA.
+  const short = desktop.show({
+    tactical: {
+      ...tactical,
+      waypoint: { x: 120, y: 0 },
+      eta: "5 s",
+      active: true,
+      stage: "Approach",
+    },
+  });
+  expect(short).not.toContain("120 m · 5 s");
+  expect(short).toContain("120 m  ·  090°  ·  5 s");
+
+  // Multi-leg route: total at the end, each leg its own when there is room.
+  const multi = desktop.show({
+    tactical: {
+      ...tactical,
+      legs: [{ x: 0, y: 800 }],
+      waypoint: { x: 1200, y: 800 },
+      eta: "30 s",
+      legEtas: ["10 s", "20 s"],
+      active: true,
+      stage: "Cruising",
+    },
+  });
+  expect(multi).toContain("2 km · 30 s");
+  expect(multi).toContain("800 m · 10 s");
+
+  // Phone layout: readable waypoint bar with ETA and non-overlapping line label.
+  const phone = open(
+    {},
+    {
+      tactical: {
+        ...tactical,
+        waypoint: { x: 6_400_000, y: 0 },
+        eta: "4 min",
+        active: true,
+        stage: "Cruising",
+      },
+    },
+    [390, 844],
+  );
+  const phoneWords = phone.show();
+  expect(phoneWords).toContain("6,400 km · 4 min");
+  const phoneLine = phone.boxes.find((b) => b.text === "6,400 km · 4 min")!;
+  const phoneShip = phone.boxes.find((b) => b.text === "BASTION")!;
+  expect(
+    phoneLine.x + phoneLine.w <= phoneShip.x ||
+      phoneShip.x + phoneShip.w <= phoneLine.x ||
+      phoneLine.y + 14 <= phoneShip.y ||
+      phoneShip.y + 14 <= phoneLine.y,
+  ).toBe(true);
+});
+
+it("fits the known transit network on the first tap and keeps the selected fare visible", async () => {
+  touchScreen();
+  const phone = await import("./phone");
+  const stars = {
+    here: "sys",
+    systems: [
+      {
+        id: "sys",
+        name: "System 01",
+        x: 0,
+        y: 0,
+        radiusM: 76e6,
+        law: "watch" as const,
+      },
+      {
+        id: "far",
+        name: "System 02",
+        x: 670e6,
+        y: -380e6,
+        radiusM: 76e6,
+        law: "wild" as const,
+      },
+    ],
+    lanes: [
+      {
+        id: "one",
+        from: "sys",
+        to: "far",
+        law: "wild" as const,
+        seconds: 19,
+        fare: 42,
+      },
+    ],
+  };
+  const starCourse = vi.fn();
+  const f = open(
+    { starCourse },
+    { tactical: { ...tactical, stars } },
+    [390, 844],
+  );
+  f.ui.phone = phone;
+  f.show();
+  expect(f.find("chart-stars").rect.h).toBeGreaterThanOrEqual(44);
+  f.click("chart-stars");
+  f.show();
+  const r = f.find("star-at-far").rect;
+  expect(f.circles.map(([, , radius]) => radius)).toContain(17);
+  expect(r.x + r.w).toBeLessThan(390);
+  f.clickAt(r.x + r.w / 2, r.y + r.h / 2);
+  expect(f.show().join(" ")).toContain("Lawless Space");
+  expect(f.words.join(" ")).toContain("42 cr");
+  f.click("chart-order-course");
+  expect(starCourse).toHaveBeenCalledWith("far");
+  f.click("star-at-sys");
+  expect(f.show().join(" ")).toContain("Watch Space");
+  f.show({ tactical });
+  expect(f.has("chart-stars")).toBe(false);
+  expect(f.has("star-at-far")).toBe(false);
+});
+
+it("keeps the own name and hides neighbouring ship labels at orbital zoom", () => {
+  const f = open(
+    {
+      chartContacts: () => [
+        {
+          shipId: "peer",
+          name: "Crowded",
+          x: 480,
+          y: 150,
+          heading: 0,
+          faction: "",
+          atWar: false,
+          hostile: false,
+        },
+      ],
+    },
+    {},
+  );
+  expect(f.words).toContain("CROWDED");
+  f.chart.show(base, { x: 0, y: 0, across: 1e7 });
+  expect(f.show()).toContain("BASTION");
+  expect(f.words).not.toContain("CROWDED");
 });

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kitFixture, touchScreen } from "../kit/test-fixture";
 import { createSystemMenu, type SystemMenuProps } from "../system-menu";
 import * as phone from "./index";
+import { SETTINGS_PAGES, type SettingsPage } from "../settings/pages";
 
 beforeEach(touchScreen);
 afterEach(() => {
@@ -15,6 +16,7 @@ function open(w: number, h: number) {
     chosen = vi.fn(),
     p = {
       close: vi.fn(),
+      floorDirections: { value: false, set: vi.fn() },
       commands: [
         { id: "open-quests", label: "Quests", icon: "task-list", run: chosen },
       ],
@@ -46,14 +48,28 @@ it("reaches every page of the settings with a thumb, and goes back one step at a
     f.click("open-quests");
     expect(chosen).toHaveBeenCalledOnce();
     f.click("phone-settings");
-    for (const page of ["Display", "Comfort", "Account"]) {
-      const { rect } = f.find("tab-" + page);
+    const row = f.find("system-menu-tabs-Display").rect;
+    const choose = (page: SettingsPage) => {
+      const tab = "system-menu-tabs-" + page;
+      if (!f.has(tab)) {
+        f.click("system-menu-tabs-more");
+        f.click(page);
+      } else f.click(tab);
+      expect(menu.page).toBe(page);
+      const { rect } = f.find(tab);
+      expect(rect.y).toBe(row.y);
       expect(rect.h, `${page} at ${w}`).toBeGreaterThanOrEqual(44);
       expect(rect.x + rect.w).toBeLessThanOrEqual(w);
-      f.click("tab-" + page);
-      expect(menu.page).toBe(page);
-    }
-    f.click("tab-Comfort");
+    };
+    expect(f.has("system-menu-tabs-Gameplay")).toBe(true);
+    for (const page of SETTINGS_PAGES) choose(page);
+    choose("Gameplay");
+    expect(f.find("floor-directions").rect.y).toBeGreaterThanOrEqual(
+      row.y + row.h,
+    );
+    f.click("floor-directions");
+    expect(p.floorDirections.set).toHaveBeenCalledWith(true);
+    choose("Comfort");
     f.click("flash");
     expect(p.comfort.flash.set).toHaveBeenCalledWith(true);
     expect(menu.back()).toBe(true);
@@ -64,7 +80,7 @@ it("reaches every page of the settings with a thumb, and goes back one step at a
 it("makes the pages larger, and never the buttons of the game", () => {
   const { f } = open(390, 844);
   f.click("phone-settings");
-  f.click("tab-Display");
+  f.click("system-menu-tabs-Display");
   f.click("scale-1.25");
   expect(f.ui.scale).toBe(1.25);
   f.ui.phonePage = false;

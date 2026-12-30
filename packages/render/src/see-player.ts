@@ -106,6 +106,7 @@ export function opensForShip(root: Node) {
   root.metadata = { ...root.metadata, seeShip: true };
 }
 export function hidesShip(mesh: Node) {
+  if (mesh.metadata?.seeShip === false) return false;
   for (let node: Node | null = mesh; node; node = node.parent)
     if (node.metadata?.seeShip) return true;
   return false;
@@ -489,6 +490,29 @@ if (${circle}.w > 0.0) {
 `,
     };
   }
+}
+
+/** Current player-opening circle uniforms (in floating-origin render space) for custom ShaderMaterials such as breaking panes. */
+export function seePlayerUniforms(
+  scene: Scene,
+  outCircle: Vector4,
+  outDots: Vector4,
+): number {
+  const circle = circles.get(scene);
+  if (!circle || circle.strength <= 0) {
+    outCircle.set(0, 0, 0, 0);
+    outDots.set(4, 0, 0, 0);
+    return 0;
+  }
+  const eye = scene.floatingOriginOffset;
+  outCircle.set(
+    circle.middle.x - eye.x,
+    circle.middle.y - eye.y,
+    circle.middle.z - eye.z,
+    circle.strength,
+  );
+  outDots.set(circle.cell, circle.above ? 1 : 0, 0, 0);
+  return circle.strength;
 }
 
 /** Draws another view of the scene, from somewhere else: nothing opens in it. */

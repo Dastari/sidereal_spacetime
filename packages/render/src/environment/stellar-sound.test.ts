@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { starLayers } from "../star-sound";
 import { starHeard } from "./stellar-sound";
 
 const star = (appearance: string) => ({
@@ -28,4 +29,36 @@ it("the beam of a pulsar passes slowly: once in nine seconds over it, twice far 
   };
   expect(passes(1000)).toBe(1);
   expect(passes(9000)).toBe(2);
+});
+it("radiation sounds keep growing with dose all the way to the star", () => {
+  const levelAt = (dose: number) => {
+    const levels: Record<string, number> = {};
+    starLayers(
+      {
+        radiation: {
+          shipId: "s",
+          starId: "sun",
+          harmMicros: 1n,
+          inside: true,
+          dose,
+        },
+      },
+      (key, level) => {
+        levels[key] = level;
+      },
+    );
+    return levels;
+  };
+  const a = levelAt(0.1),
+    b = levelAt(0.4),
+    c = levelAt(0.75),
+    d = levelAt(1);
+  expect(a["radiation-ticks"]).toBeGreaterThan(0);
+  expect(b["radiation-ticks"]).toBeGreaterThan(a["radiation-ticks"]!);
+  expect(c["radiation-ticks"]).toBeGreaterThan(b["radiation-ticks"]!);
+  expect(d["radiation-ticks"]).toBeGreaterThan(c["radiation-ticks"]!);
+  expect(a["radiation-shower"]).toBe(0);
+  expect(b["radiation-shower"]).toBeGreaterThan(0);
+  expect(c["radiation-shower"]).toBeGreaterThan(b["radiation-shower"]!);
+  expect(d["radiation-shower"]).toBeGreaterThan(c["radiation-shower"]!);
 });

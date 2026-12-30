@@ -12,7 +12,7 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { DT, type Intent, type Motion } from "./index";
-import { holdsCruise } from "./ifcs";
+import { deriveEnvelope, holdsCruise } from "./ifcs";
 import {
   compileFlightDefinition,
   compiledCruiseSpeed,
@@ -26,6 +26,13 @@ import {
   pilotDrive,
   type OverdriveMode,
 } from "./afterburner";
+import {
+  applySpaceBrake,
+  EMERGENCY_BRAKE_LOAD_CAP,
+  IDLE_FLIP_MEMORY,
+  type BrakeMode,
+  type FlipMemory,
+} from "./space-brake";
 import { catalogAfterBuild } from "./prefab-catalog";
 import {
   prefabFlightInput,
@@ -56,6 +63,7 @@ export interface DraftControls extends Intent {
   aimY: number;
   boost: boolean;
   cruise: boolean;
+  brake?: boolean;
 }
 export const rangeTargets = [
   { id: "practice-1", x: 0, y: 100, radius: 6 },
@@ -95,6 +103,8 @@ export interface DraftFrame {
   capacityL: number;
   boosting: boolean;
   locked: boolean;
+  brakeMode?: BrakeMode;
+  flipping?: boolean;
   jets: number[];
   result: FlightResult;
   shots: {
@@ -220,6 +230,8 @@ export function atDraftHelm(model: DraftModel, seconds: number) {
     capacityL: model.fuel.capacityL,
     boosting: false,
     locked: false,
+    brakeMode: "",
+    flipping: false,
     jets: [],
     result: { speed: 0, turn: 0, heat: 0, spareKw: 0, fired: 0, hits: 0 },
   };
@@ -233,6 +245,8 @@ export function atDraftHelm(model: DraftModel, seconds: number) {
     loads: model.drives.map(() => 0),
     driveMode: "" as OverdriveMode,
     boosted: {} as Record<string, number>,
+    flipping: false,
+    flipMemory: IDLE_FLIP_MEMORY as FlipMemory,
     engine: { heat: 0, locked: false },
     guns: model.guns.map(({ arc, rounds, cycle }) => ({
       pulse: cycle.energyPerShotJ,
@@ -349,10 +363,13 @@ export function stepDraftFlight(
     }
     f.elapsed += dt;
     state.impactWait -= dt;
-    const cruising = holdsCruise({
-      sprint: controls.cruise,
-      throttle: controls.throttle,
-    });
+    const braking = !!controls.brake;
+    const cruising =
+      !braking &&
+      holdsCruise({
+        sprint: controls.cruise,
+        throttle: controls.throttle,
+      });
     const brakes = cruising
       ? []
       : cruiseBrakes(f.motion, SHIP_FLIGHT_SPEED.forward);
@@ -368,6 +385,9 @@ export function stepDraftFlight(
         state.driveMode ?? "",
         boosted !== undefined,
         boosted === undefined ? 0 : state.loads[j]!,
+        state.frame.brakeMode === "emergency"
+          ? EMERGENCY_BRAKE_LOAD_CAP
+          : undefined,
       );
       const at = devices.findIndex((d) => d.id === drive.id),
         device = devices[at]!;
@@ -427,41 +447,78 @@ export function stepDraftFlight(
     const enabled = m.computers.some(
       (c) => p.supply[deviceOf(c.placedObjectId)] === 1,
     );
-    const actuators = m.actuators.map((a) => ({
-      ...a,
-      availability:
+    let availabilityChanged = false;
+    const actuators = m.actuators.map((a) => {
+      const nextAvailability =
         a.availability *
         (p.supply[deviceOf(a.placedObjectId)] ?? 0) *
         (f.fuel <= 0 &&
         m.drives.some((d) => d.burnLps && d.id === deviceOf(a.placedObjectId))
           ? 0
-          : 1),
-    }));
-    const {
-      control,
-      mode: driveMode,
-      engines,
-    } = pilotDrive(
-      {
-        bodyId: "draft",
-        intent: { throttle: controls.throttle, turn: controls.turn },
-        enabled,
-        actuators,
-        mass: m.mass,
-        envelope: m.envelope,
-        profile,
-        maxForwardSpeed: cruising
-          ? compiledCruiseSpeed(actuators)
-          : SHIP_FLIGHT_SPEED.forward,
-        maxReverseSpeed: SHIP_FLIGHT_SPEED.reverse,
-      },
-      brakes,
+          : 1);
+      if (nextAvailability !== a.availability) availabilityChanged = true;
+      return { ...a, availability: nextAvailability };
+    });
+    const liveEnvelope = availabilityChanged
+      ? deriveEnvelope(actuators, m.mass)
+      : m.envelope;
+    const burnerAllowed =
       controls.boost &&
-        !state.engine.locked &&
-        !p.networks.some((n) => n.brownout),
-      SHIP_FLIGHT_SPEED.forward,
-    );
+      !state.engine.locked &&
+      !p.networks.some((n) => n.brownout);
+    const baseFlightControl = {
+      bodyId: "draft",
+      intent: { throttle: controls.throttle, turn: controls.turn },
+      enabled,
+      actuators,
+      mass: m.mass,
+      envelope: liveEnvelope,
+      profile,
+      maxForwardSpeed: cruising
+        ? compiledCruiseSpeed(actuators)
+        : SHIP_FLIGHT_SPEED.forward,
+      maxReverseSpeed: SHIP_FLIGHT_SPEED.reverse,
+    };
+    let control, driveMode: OverdriveMode, engines: ReadonlySet<string>;
+    let brakeMode: BrakeMode = "";
+    let flipping = false;
+    let flipMemory: FlipMemory = IDLE_FLIP_MEMORY;
+    let allBoosted = false;
+    if (braking) {
+      const stopped = applySpaceBrake(
+        baseFlightControl,
+        f.motion,
+        SHIP_FLIGHT_SPEED.forward,
+        {
+          brake: true,
+          emergency: burnerAllowed,
+          emergencyRequested: controls.boost,
+          prevFlip: state.flipMemory ?? IDLE_FLIP_MEMORY,
+        },
+      );
+      control = stopped.control;
+      driveMode = stopped.mode;
+      engines = stopped.engines;
+      brakeMode = stopped.brakeMode;
+      flipping = stopped.flipping;
+      flipMemory = stopped.flipMemory;
+      allBoosted = stopped.allBoosted;
+    } else {
+      const driven = pilotDrive(
+        baseFlightControl,
+        brakes,
+        burnerAllowed,
+        SHIP_FLIGHT_SPEED.forward,
+      );
+      control = driven.control;
+      driveMode = driven.mode;
+      engines = driven.engines;
+    }
     f.boosting = driveMode === "burn";
+    f.brakeMode = brakeMode;
+    f.flipping = flipping;
+    state.flipping = flipping;
+    state.flipMemory = flipMemory;
     state.driveMode = driveMode;
     const result = stepSystemSpace(
       [
@@ -513,7 +570,7 @@ export function stepDraftFlight(
       let ordinary = 0;
       for (const n of d.nozzles) {
         const load = (impulses.get(n.id) ?? 0) / (n.scale * dt * d.thrustN);
-        if (f.boosting && engines.has(n.id))
+        if (f.boosting && engines.has(n.id) && (!allBoosted || load > 0))
           state.boosted[d.id] = (state.boosted[d.id] ?? 0) + load;
         else ordinary += load;
       }
@@ -539,7 +596,8 @@ export function stepDraftFlight(
       r.stop = undefined;
     }
     // Only count an uninterrupted hands-off stop from the highest speed.
-    if (controls.throttle || result.impacts) state.braking = undefined;
+    if ((controls.throttle && !braking) || result.impacts)
+      state.braking = undefined;
     else if (
       !r.stop &&
       !state.braking &&

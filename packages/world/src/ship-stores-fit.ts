@@ -29,6 +29,7 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import {
+  cargoContainerCollision,
   cargoContainerSpec,
   cargoFootprintForRotation,
   hasClearCargoApproachToFootprint,
@@ -52,6 +53,7 @@ import {
   resolveShipLocalCargoPlacement,
 } from "./cargo-containers";
 import { constructionCollision } from "./construction-doors";
+import { waysAround } from "./crate-ways";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
 import { itemDefinitions } from "./item-definitions";
@@ -203,9 +205,17 @@ export function usableNow(
   ctx: Context,
   instance: InstanceRow,
   deckId: string,
+  preview?: CargoRow,
 ): Set<string> {
   const binding = shipPrefabBinding(ctx.db, instance.id);
-  const frame = constructionCollision(ctx, instance, deckId);
+  const current = constructionCollision(ctx, instance, deckId);
+  const frame = preview
+    ? cargoContainerCollision(
+        current,
+        [preview],
+        binding ? prefabOrigin(binding.doc) : undefined,
+      )
+    : current;
   const stands = (position: readonly number[]) =>
     canOccupyDeck(
       frame,
@@ -216,6 +226,7 @@ export function usableNow(
   const rows = [
     ...ctx.db.shipCargoContainer.by_ship.filter(instance.id),
   ].filter((r) => r.deckId === deckId);
+  if (preview) rows.push(preview);
   for (const row of rows) {
     const spec = cargoContainerSpec(row.sizeClass);
     const size = spec && cargoFootprintForRotation(spec, row.quarterTurns);
@@ -270,6 +281,7 @@ function tryStack(
   deckId: string,
   stack: Stack,
   corner: P2,
+  open?: ReturnType<typeof waysAround>,
 ): CargoRow[] | string {
   const rows: CargoRow[] = [];
   const undo = (reason: string) => {
@@ -321,6 +333,18 @@ function tryStack(
     } catch (error) {
       if (!(error instanceof SenderError)) throw error;
       return undo(error.message);
+    }
+    if (open && check.baseZM === 0) {
+      const binding = shipPrefabBinding(ctx.db, instance.id);
+      const { polygonM } = projectCargoFootprintToShipLocal({
+        x,
+        y,
+        width,
+        height,
+        quarterTurns: stack.quarterTurns,
+        prefabOriginM: binding ? prefabOrigin(binding.doc) : undefined,
+      });
+      if (!open(polygonM)) return undo("Would block a door or passage");
     }
     before ??= usableNow(ctx, instance, deckId);
     const id = ctx.newUuidV4().toString();
@@ -478,6 +502,8 @@ export function crateOnGrid(
   pieces: readonly Piece[],
   onCrates = false,
   preferHold = false,
+  preferredRooms?: readonly string[],
+  checkWays = false,
 ): string | undefined {
   const instance = ctx.db.constructionInstance.id.find(shipId),
     binding = instance && shipPrefabBinding(ctx.db, shipId),
@@ -499,6 +525,13 @@ export function crateOnGrid(
         return fit?.tank && !fit.hasNativeDrive ? [fit.drive, fit.tank] : [];
       })
     : [];
+  const holds = preferredRooms?.length
+    ? preferredRooms
+    : preferHold
+      ? binding.eva.entries.filter((e) => !e.airlock).map((e) => e.room)
+      : [];
+  const open = checkWays ? waysAround(ctx, instance, deck.id, "") : undefined;
+  const fallback: { stack: Stack; corner: P2 }[] = [];
   for (const { stack, corner } of crateCorners(
     ctx,
     shipId,
@@ -506,9 +539,7 @@ export function crateOnGrid(
     binding.doc,
     pieces,
     onCrates,
-    preferHold
-      ? binding.eva.entries.filter((e) => !e.airlock).map((e) => e.room)
-      : [],
+    holds,
   )) {
     if (reserved.length) {
       const [x, y] = corner;
@@ -520,10 +551,19 @@ export function crateOnGrid(
         reserved.some((area) =>
           planRectsOverlap(area, [x, y, x + width, y + height]),
         )
-      )
+      ) {
+        fallback.push({ stack, corner });
         continue;
+      }
     }
-    const rows = tryStack(ctx, instance, deck.id, stack, corner);
+    const rows = tryStack(ctx, instance, deck.id, stack, corner, open);
+    if (typeof rows === "string") continue;
+    commitPiece(ctx, instance, rows[0]!, itemDefinitions(ctx));
+    markShipFlightDirty(ctx, shipId);
+    return rows[0]!.id;
+  }
+  for (const { stack, corner } of fallback) {
+    const rows = tryStack(ctx, instance, deck.id, stack, corner, open);
     if (typeof rows === "string") continue;
     commitPiece(ctx, instance, rows[0]!, itemDefinitions(ctx));
     markShipFlightDirty(ctx, shipId);
@@ -541,6 +581,7 @@ export function* crateCorners(
   pieces: readonly Piece[],
   onCrates: boolean,
   holds: readonly (string | null)[] = [],
+  rotations: readonly number[] = [0, 1],
 ) {
   // Keep the advertised size and every normal clearance check. Change
   // only the grid search order when issuing a ship's first crate.
@@ -551,7 +592,7 @@ export function* crateCorners(
     );
   for (const piece of pieces)
     for (const { rect } of grids)
-      for (const quarterTurns of [0, 1]) {
+      for (const quarterTurns of rotations) {
         const { width, height } = cargoFootprintForRotation(
           cargoContainerSpec(piece.sizeClass)!,
           quarterTurns,

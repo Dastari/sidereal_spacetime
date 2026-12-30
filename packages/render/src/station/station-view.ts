@@ -637,7 +637,8 @@ export function createStationView(
       return () => cut.delete(listener);
     },
   };
-  let passages: StationPassages = { doors: new Set() };
+  let passages: StationPassages = { doors: new Set() },
+    lowFrom: Pick<StationViewFrame, "player" | "toCamera"> | undefined;
   let beams: { key: string; model: ReturnType<typeof stationBeamModel> } = {
     key: "",
     model: undefined,
@@ -1070,6 +1071,10 @@ export function createStationView(
         elevationM: station.decks.get(deck)!.elevationM,
       };
     },
+    /** Whether a wall on this line is cut down for the camera at this moment. */
+    wallIsLow: (at: StationPoint, normal: StationPoint) =>
+      !!lowFrom &&
+      stationWallIsLow({ at, normal }, lowFrom.player, lowFrom.toCamera),
     /** A few milliseconds of the first look at new rooms; true when done. */
     thingsReady: (budgetMs: number) => things.prepare(visible, budgetMs),
     thingStats: things.stats,
@@ -1126,6 +1131,7 @@ export function createStationView(
               frame.player[1] - frame.toCamera[1] * FAR_BEHIND_M,
             ]
           : frame.player;
+      lowFrom = { player: cutFrom, toCamera: frame.toCamera };
       const eyes = doorstepOf(frame);
       inView = frame.rooms?.size
         ? frame.rooms

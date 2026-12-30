@@ -51,6 +51,7 @@ import {
   type StationLight,
   type StationWallCullPlane,
 } from "./geometry";
+import { stationLightGridSteps } from "./geometry-core";
 import { beyondFrame } from "@sidereal/sim/station-walls";
 import { lampShadow, type LampWall } from "../lamp-walls";
 import { stationFloorShade, type StationFloorShade } from "./floor-shade";
@@ -521,7 +522,7 @@ export function* stationRoomSteps(
   ): Generator<void, Mesh[]> {
     // From space the sun lights a room as well.
     yield* geometry.lightSteps(
-      lights,
+      lightGrid,
       fromSpace
         ? behindGlass
           ? BEHIND_GLASS.ambient
@@ -1165,6 +1166,9 @@ export function* stationRoomSteps(
     drawCorner(corner, initialFar, initialSlotNode, true),
   );
   yield* pausing(node, lampsOfSteps(base));
+  // All lamps are known now. Only this room and its later detail passes
+  // use this grid. A replacement room collects its own lights and walls.
+  const lightGrid = yield* pausing(node, stationLightGridSteps(lights, "room"));
   const initialFloorMeshes = yield* pausing(
     node,
     finish(base, "floor", "floor", materials.solid, initialSlotNode),

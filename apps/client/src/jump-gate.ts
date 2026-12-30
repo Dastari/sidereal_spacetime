@@ -180,6 +180,23 @@ const onTheWay = (
     ? `In hyperspace to ${to}. Arrival in ${left} s.`
     : `Arriving at ${to}.`;
 };
+/** Short travel word for the map while a jump runs, from the same phase and clock as the helm. */
+export function jumpTravelStatus(db: Db, shipId: string): string | undefined {
+  const drive = db.visibleShipJumpDrives?.shipId?.find(shipId);
+  const row =
+    drive && using(drive.phase)
+      ? drive
+      : [...(db.visibleTransitGates?.iter() ?? [])].find(
+          (gate) => gate.activeShipId === shipId && using(gate.phase),
+        );
+  if (!row) return;
+  if (row.phase === "alignment" || row.phase === "charging") return "Charging";
+  if (row.phase === "opening") return "Opening";
+  const ship = db.visibleShipMotion?.shipId?.find(shipId);
+  const now = clockOf(ship, [row]);
+  const left = Math.ceil(lengthOf(row) - secondsIn(row, now));
+  return row.phase === "transit" && left > 0 ? `${left} s` : "Arriving";
+}
 /** How long the ship was on the way before it comes out, so that the walls run on without a cut. */
 let travelled = { key: "", seconds: 0 };
 function runOn(

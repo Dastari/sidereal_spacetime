@@ -6,7 +6,6 @@ import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import { crateCentre, cargoGridHint } from "@sidereal/sim/station-cargo";
 import { stationDockDeck } from "@sidereal/sim/station-structure";
 import type { StationPlan } from "@sidereal/content/station-plan";
-import { actionText } from "@sidereal/canvas-ui/kit";
 import type { DbConnection } from "@sidereal/net";
 import type { CrewLoadState } from "@sidereal/render/crew/crew-load";
 import {
@@ -26,6 +25,7 @@ export interface CrewCarryRow {
   kind: string;
   look: string;
   quantity: number;
+  subjectId?: string;
   arms: number;
   startedMicros: bigint;
   massKg: number;
@@ -39,13 +39,12 @@ export type CarryAction =
   | { action: "in"; containerId: string };
 
 const known = new WeakMap<CrewCarryRow, CrewLoadState & { pace: number }>();
-/** Who has what in the arms, by character, in the form the renderer takes. A crate keeps the colours
- * that `paint` gives those of the ship around it. */
-export function loadsOf(rows: Iterable<CrewCarryRow>, paint = "") {
+/** Who has what in the arms, by character, in the form the renderer takes. */
+export function loadsOf(rows: Iterable<CrewCarryRow>) {
   const out = new Map<string, CrewLoadState & { pace: number }>();
   for (const row of rows) {
     let load = known.get(row);
-    if (!load || (load.paint ?? "") !== paint) {
+    if (!load) {
       const { look, pace } = row;
       known.set(
         row,
@@ -53,9 +52,10 @@ export function loadsOf(rows: Iterable<CrewCarryRow>, paint = "") {
           kind: row.kind === "crate" ? "crate" : "item",
           look,
           pace,
-          paint,
           arms: row.arms === 1 ? 1 : 2,
           key: `${row.characterId}/${row.startedMicros}`,
+          // Told only of the own load; that of others comes from where they took it up.
+          ...(row.subjectId && { id: row.subjectId }),
         }),
       );
     }
@@ -79,18 +79,38 @@ const lift = (
 ): TipOffer => ({
   id: "lift",
   verb: "pick-up",
-  label: actionText("Lift", name),
+  label: "Lift",
+  object: name,
   ...{ distanceM, reachM: CARRY_REACH_M },
   run: { kind: "carry", action: "lift", what, id },
 });
-/** A crate that two arms can hold. What is in it decides on the weight, and the server knows that. */
-export const liftCrateOffers = (
+/** A crate that two arms can hold. Shows weight or stack refusals before lifting when known. */
+export function liftCrateOffers(
   crate: { id: string; label: string; sizeClass: string } | null | undefined,
   distanceM: number,
-): TipOffer[] =>
-  crate && crateFitsArms(crate.sizeClass)
-    ? [lift(crate.label || "Crate", "crate", crate.id, distanceM)]
-    : [];
+  options?: { contentsMassKg?: number; stackedAbove?: boolean },
+): TipOffer[] {
+  if (!crate || !crateFitsArms(crate.sizeClass)) return [];
+  const spec = cargoContainerSpec(crate.sizeClass);
+  let refusal: string | undefined;
+  if (options?.stackedAbove) {
+    refusal = "Take cargo on top first";
+  } else if (options?.contentsMassKg !== undefined && spec) {
+    const load = loadOf(spec.tareMassKg + options.contentsMassKg, true);
+    if (typeof load === "string") refusal = load;
+  }
+  return [
+    {
+      ...lift(
+        crate.label || spec?.displayName || "Crate",
+        "crate",
+        crate.id,
+        distanceM,
+      ),
+      ...(refusal && { refusal }),
+    },
+  ];
+}
 /** Large goods on the floor go into the arms. What is too heavy says so. */
 export function liftGoodsOffers(
   row: {
@@ -206,7 +226,9 @@ export function carriedTip(input: {
           distanceM: 0,
           reachM: 1,
         },
-        label: actionText(input.space ? "Let go of" : "Put down", name),
+        label: input.space ? "Let go" : "Put down",
+        object: name,
+        spoken: `${input.space ? "Let go of" : "Put down"} ${name.toLowerCase()}`,
         ...(landing?.refusal && { refusal: landing.refusal }),
         run: { kind: "carry", action: "down" },
       },
@@ -217,7 +239,9 @@ export function carriedTip(input: {
     if (!input.station && spec && spec.footprintCellsX !== spec.footprintCellsY)
       offers.push({
         ...{ id: "turn-load", verb: "pick-up", distanceM: 0, reachM: 1 },
-        label: "Turn it",
+        label: "Turn",
+        object: name,
+        spoken: `Turn ${name.toLowerCase()}`,
         run: { kind: "carry", action: "turn" },
       });
   } else if (!input.space)
@@ -235,7 +259,9 @@ export function carriedTip(input: {
         .map(({ id, name: into }): TipOffer => ({
           ...{ id: `put-in:${id}`, verb: "pick-up" },
           ...{ distanceM: 0, reachM: 1 },
-          label: actionText("Put it into", into),
+          label: "Put into",
+          object: into,
+          spoken: `Put it into ${into.toLowerCase()}`,
           run: { kind: "carry", action: "in", containerId: id },
         })),
     );

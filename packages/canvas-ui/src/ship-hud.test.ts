@@ -742,6 +742,24 @@ test("the helm offers one ping and explains a missing scanner or recharge", () =
   expect(show("Needs a powered scanner").label).toContain(
     "Needs a powered scanner",
   );
+  // Active ping recharge shows "READY IN 12 S" instead of "Ping recharging".
+  const now = performance.now();
+  const recharging = paint(
+    {
+      ...ship,
+      fire,
+      ping: {
+        reason: "",
+        startMicros: 1_000_000n,
+        readyMicros: 13_000_000n,
+        timer: { startedAt: now, readyAt: now + 11_400 },
+      },
+    },
+    { ping },
+  ).hit("ping");
+  expect(recharging.disabled).toBe(true);
+  expect(recharging.label).toContain("READY IN 12 S");
+  expect(recharging.label).not.toContain("Ping recharging");
 });
 test("a wide helm shows only what can be used, as rings on the same keys", () => {
   const selectGroup = vi.fn(),
@@ -872,3 +890,63 @@ test("the helm never draws a flow arrow on an empty or full bank", () => {
     expect(capacitorMeter({ percent: 100, direction })?.summary).toBe("100%");
   }
 });
+
+test("energy warnings preserve shot count, ring countdown, hotkeys and clickable groups", () => {
+  const kit = kitFixture(1280, 720),
+    { ui } = kit,
+    text = vi.spyOn(ui, "text"),
+    selectGroup = vi.fn();
+  const groups = [
+    {
+      number: 1,
+      guns: 2,
+      missiles: 0,
+      warning: { text: "PWR", tone: "empty" as const },
+      badge: { text: "18" },
+      timer: { startedAt: 0, readyAt: 1800 },
+    },
+    {
+      number: 2,
+      guns: 3,
+      missiles: 0,
+      warning: { text: "1/3", tone: "low" as const },
+      badge: { text: "120" },
+    },
+  ];
+  ui.draw = () =>
+    drawShipActions(
+      ui,
+      shipActionRects(1280, 720, false, true).weapons,
+      { ...ship, fire: { ...fire, groups } },
+      { selectGroup, aim: "In arc" },
+      { strength: 1, skills: [] },
+    );
+  kit.paint();
+  expect(text.mock.calls.map(([word]) => word)).toEqual(
+    expect.arrayContaining(["PWR", "18", "1/3", "120", "Low energy"]),
+  );
+  expect(kit.find("fire-group-1").label).toContain("READY IN");
+  kit.click("fire-group-1");
+  kit.click("fire-group-2");
+  expect(selectGroup.mock.calls).toEqual([[1], [2]]);
+});
+
+test.each(["Charging", "Release to fire"] as const)(
+  "the active weapon ring shows %s with a valid aim",
+  (chargeStatus) => {
+    const kit = kitFixture(1280, 720);
+    const { ui } = kit;
+    const text = vi.spyOn(ui, "text");
+    const groups = [{ number: 1, guns: 2, missiles: 0, chargeStatus }];
+    ui.draw = () =>
+      drawShipActions(
+        ui,
+        shipActionRects(1280, 720, false, true).weapons,
+        { ...ship, fire: { ...fire, groups } },
+        { selectGroup: vi.fn(), aim: "In arc" },
+        { strength: 1, skills: [] },
+      );
+    kit.paint();
+    expect(text.mock.calls.map(([word]) => word)).toContain(chargeStatus);
+  },
+);

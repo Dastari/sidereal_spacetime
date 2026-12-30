@@ -10,6 +10,7 @@ import { uiTheme } from "@sidereal/ui/theme";
 import type { TouchLayout } from "../input/touch-controls";
 import { drawShade, type AlarmPlace } from "../kit/display/hud";
 import { drawRingGauge, type RingGaugeState } from "../kit/display/ring-gauge";
+import type { RingTimer } from "../kit/display/ring-timer";
 import { healthColor } from "../eva-reserves";
 import { drawIcon, type KitIcon } from "../kit/display/icon";
 import { alpha, drawText, textWidth } from "../kit/display/text";
@@ -101,19 +102,24 @@ export function layout(
       r: 41,
       rect: fire,
     });
-  if (
-    !docked &&
-    state.seated &&
-    !state.interior &&
-    state.shipHud?.afterburner
-  ) {
-    const boost = corner(150, 70, 60, 56);
+  if (!docked && state.seated && !state.interior) {
+    if (state.shipHud?.afterburner) {
+      const boost = corner(150, 70, 60, 56);
+      buttons.push({
+        id: "afterburner",
+        x: boost.x + 30,
+        y: boost.y + 28,
+        r: 28,
+        rect: boost,
+      });
+    }
+    const brake = corner(156, 134, 60, 56);
     buttons.push({
-      id: "afterburner",
-      x: boost.x + 30,
-      y: boost.y + 28,
+      id: "brake",
+      x: brake.x + 30,
+      y: brake.y + 28,
       r: 28,
-      rect: boost,
+      rect: brake,
     });
   }
   return { stick, stickZone, buttons };
@@ -241,7 +247,7 @@ export function press(controls: PlayerControls, id: ActionId) {
   controls.touchDown(id);
   controls.touchUp(id);
 }
-export function trigger(p: Play, r: Rect) {
+export function trigger(p: Play, r: Rect, timer?: RingTimer) {
   thumbButton(
     p.ui,
     "phone-fire",
@@ -249,7 +255,7 @@ export function trigger(p: Play, r: Rect) {
     "crosshair",
     r,
     () => press(p.controls, "fire"),
-    { danger: true, pressed: p.controls.isHeld("fire") },
+    { danger: true, pressed: p.controls.isHeld("fire"), timer },
   );
 }
 

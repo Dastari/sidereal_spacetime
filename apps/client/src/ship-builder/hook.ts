@@ -27,7 +27,7 @@ type Door = Pick<
 const callsOf = (c: DbConnection): ShipBuilderCalls => ({
   connected: () => c.isActive,
   tryDraft: (args) => c.reducers.startDraftFlight(args),
-  fly: (args) => c.procedures.flyDraft(args),
+  fly: (args) => c.procedures.flyDraft({ ...args, brake: !!args.brake }),
   leaveTrial: (args) => c.reducers.leaveDraftFlight(args),
   ships: () => c.procedures.shipsAtCounter({}),
   choose: (args) => c.reducers.chooseStationShip(args),

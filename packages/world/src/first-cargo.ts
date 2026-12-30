@@ -2,7 +2,7 @@ import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import { isPlayerCargoSizeClass } from "@sidereal/content/cargo-containers";
 import { prefabCargoGrids } from "@sidereal/content/ship-prefab";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
-import { FIRST_CRATES } from "@sidereal/sim/first-crate";
+import { FIRST_CRATES, starterSmallCrates } from "@sidereal/sim/first-crate";
 import { gridStorageOf } from "./grid-storage";
 import type world from "./index";
 import { shipPrefabBinding } from "./ship-logic";
@@ -56,4 +56,34 @@ export function fitFirstCrate(ctx: Context, shipId: string) {
     createdMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
   return { status: existing ? "existing" : "placed", containerId };
+}
+
+const SMALL_CRATE_PIECE = [
+  { sizeClass: "cargo-crate-small" as const, label: "Small crate" },
+] as const;
+
+/**
+ * Place the real small cargo crates that a newly issued ship plan comes with,
+ * on its cargo grid, never blocking doors, passages, jump-drive bays or storage approaches.
+ */
+export function issueStarterSmallCrates(
+  ctx: Context,
+  shipId: string,
+): string[] {
+  const binding = shipPrefabBinding(ctx.db, shipId);
+  if (!binding) return [];
+  const slots = starterSmallCrates(binding.doc);
+  if (!slots.length) return [];
+  const placed: string[] = [];
+  for (const { room, count } of slots) {
+    const rooms = room ? [room] : undefined;
+    for (let i = 0; i < count; i++) {
+      const id =
+        crateOnGrid(ctx, shipId, SMALL_CRATE_PIECE, false, true, rooms, true) ??
+        crateOnGrid(ctx, shipId, SMALL_CRATE_PIECE, true, true, rooms, true);
+      if (!id) break;
+      placed.push(id);
+    }
+  }
+  return placed;
 }

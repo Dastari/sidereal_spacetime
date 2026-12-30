@@ -633,7 +633,7 @@ describe("every grammar construct is reachable from the tools", () => {
     ).doc;
     const single = tools(room, {
       tool: "storage",
-      fixtureDesign: "cargo.standard.medium",
+      fixtureDesign: "shipyard.equipment.wall-locker",
       fixtureLayout: "Single",
     });
     for (const layout of ["L", "H"] as const) {
@@ -671,8 +671,12 @@ describe("every grammar construct is reachable from the tools", () => {
       ),
     ).doc;
     // The pilot chair and the command post only go beside a helm console (ship-prefab-fixtures.test.ts).
+    // Crates are cargo containers, not built-in furniture fixtures.
     for (const design of PREFAB_FIXTURE_DESIGNS.filter(
-      (d) => d !== PILOT_CHAIR && d !== COMMAND_POST,
+      (d) =>
+        d !== PILOT_CHAIR &&
+        d !== COMMAND_POST &&
+        d !== "cargo.standard.medium",
     ))
       for (const facing of FACE_NORMALS) {
         const placed = act(

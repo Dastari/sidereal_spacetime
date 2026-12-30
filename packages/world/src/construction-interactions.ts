@@ -215,7 +215,12 @@ const clearInput = (
   const input = ctx.db.input.characterId.find(characterId);
   if (
     input &&
-    (input.dx || input.dy || input.throttle || input.turn || input.sprint)
+    (input.dx ||
+      input.dy ||
+      input.throttle ||
+      input.turn ||
+      input.sprint ||
+      input.brake)
   )
     ctx.db.input.characterId.update({
       ...input,
@@ -224,6 +229,7 @@ const clearInput = (
       throttle: 0,
       turn: 0,
       sprint: false,
+      brake: false,
     });
   clearAim(ctx, characterId);
 };

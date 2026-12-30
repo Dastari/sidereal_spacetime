@@ -32,11 +32,18 @@ import { skilledWorld } from "./skilled-world-test-support";
 const deck = (x: number, y: number) => [6 - y, x - 18] as const;
 
 function hold() {
-  const p = skilledWorld(),
-    crate = addGridCrate(p.db, p.shipId, "crate");
+  const p = skilledWorld();
+  p.operator((ctx) => {
+    for (const row of [...ctx.db.shipCargoContainer.by_ship.filter(p.shipId)]) {
+      ctx.db.shipCargoContainer.id.delete(row.id);
+      ctx.db.inventoryContainerScope.containerId.delete(row.id);
+      ctx.db.inventoryContainer.id.delete(row.id);
+    }
+  });
+  const crate = addGridCrate(p.db, p.shipId, "crate");
   p.stand(...deck(8.5, -2));
   const at = () => {
-    const rows = [...p.db.shipCargoContainer.iter()];
+    const rows = [...p.db.shipCargoContainer.by_ship.filter(p.shipId)];
     expect(rows.map((r) => r.id)).toEqual([crate]);
     return [rows[0].x, rows[0].y];
   };
@@ -287,6 +294,7 @@ test("a failed forced drop searches once until the deck changes", () => {
   const p = hold(),
     { me } = p,
     blocker = p.friend("Crewmate", 2);
+  p.seconds(0.1);
   expect(p.lift()).toBe("");
   p.operator((ctx) =>
     saveCharacter(ctx, { ...ctx.db.character.id.find(me), connected: false }),

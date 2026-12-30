@@ -177,6 +177,24 @@ test("only what two arms can hold is offered, and what is too heavy says so", ()
     liftCrateOffers({ id: "a", label: "", sizeClass }, 1).length;
   expect(offers("cargo-crate-small")).toBe(1);
   expect(offers("cargo-crate-large")).toBe(0);
+  const lightCrate = liftCrateOffers(
+    { id: "a", label: "Small crate", sizeClass: "cargo-crate-small" },
+    1,
+    { contentsMassKg: 40 },
+  )[0];
+  expect(lightCrate?.refusal).toBeUndefined();
+  const heavyCrate = liftCrateOffers(
+    { id: "a", label: "Small crate", sizeClass: "cargo-crate-small" },
+    1,
+    { contentsMassKg: 140 },
+  )[0];
+  expect(heavyCrate?.refusal).toMatch(/Too heavy to carry/);
+  const stackedCrate = liftCrateOffers(
+    { id: "a", label: "Small crate", sizeClass: "cargo-crate-small" },
+    1,
+    { contentsMassKg: 0, stackedAbove: true },
+  )[0];
+  expect(stackedCrate?.refusal).toMatch(/Take cargo on top first/);
   const goods = (quantity: number) =>
     liftGoodsOffers(
       { id: "g", definitionId: "part.rcs.sm", quantity, reachable: true },
@@ -189,8 +207,12 @@ test("only what two arms can hold is offered, and what is too heavy says so", ()
 test("the same load offers release outside and directions on a station", () => {
   const input = { load, body: { x: 110, y: 47, facing: 0 }, near: [] };
   const space = carriedTip({ ...input, space: true });
-  expect(space.offers.map((o) => o.label)).toEqual([
-    expect.stringMatching(/Let go of/),
+  expect(space.offers).toMatchObject([
+    {
+      label: "Let go",
+      object: "Small crate",
+      spoken: "Let go of small crate",
+    },
   ]);
   const [floating] = salvageTips({
     ship: { x: 0, y: 0, heading: 0, vx: 0, vy: 0, omega: 0 },

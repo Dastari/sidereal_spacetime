@@ -268,7 +268,11 @@ export function createGameAudio() {
       );
       window.addEventListener("pointerup", wake, options);
       document.addEventListener("visibilitychange", visibility, options);
+      // The theme belongs to the very first page. A browser that knows the player lets it start
+      // by itself; any other keeps it silent until the first click or key, which wakes it.
+      const first = setTimeout(wake, 300);
       return () => {
+        clearTimeout(first);
         events.abort();
         graph?.sound.dispose();
         void graph?.ctx.close().catch(() => {});

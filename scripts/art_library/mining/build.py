@@ -1,12 +1,10 @@
-"""What asteroid mining leaves floating in space: pieces of ore, and the crate that some rocks hide.
+"""What asteroid mining leaves floating in space: pieces of ore. The chests that some rocks hide are in `chests.py`.
 
 blender -b --python-exit-code 1 -P scripts/art_library/mining/build.py [-- OUT_DIR]
 
 ore-chunks.glb  Three broken lumps on the voxel grid of the asteroids (`lump-a` to `-c`) and one crust for every
                 ore (`crust-iron`, ...), so that a piece can be told by its shape as well as by its colour. The materials
                 are only `rock` and `vein`: the game paints them (`packages/render/src/mining/looks.ts`).
-loot-crate.glb  A sealed crate that has been out there for long. `crate-lid` turns about its hinge, `crate-lamp` blinks,
-                `crate-inside` is only seen with the lid open. The materials are slots of the ship paints.
 """
 
 from math import cos, pi, radians, sin
@@ -243,106 +241,3 @@ lump("lump-c", 14, (10, 6, 6))
 for each in (iron, copper, ice, crystal, titanium, silica, carbon):
     crust(each.__name__, each)
 save("ore-chunks.glb")
-
-# ---------------------------------------------------------------------------------------------- the crate
-fresh()
-W, D, H = 1.05, 0.7, 0.78  # Half width, half depth, height of the body.
-R = Random(1180)
-body = Part()
-body.block((-W, -D, 0.1), (W, D, H), "secondary", bevel=0.07)
-# Plates of the walls, set proud of the body: paint on most, one lost, one from another crate.
-for side in (-1, 1):
-    turn = Matrix.Identity(4) if side < 0 else Matrix.Rotation(pi, 4, "Z")
-    for i, x in enumerate((-0.86, -0.3, 0.3)):
-        if side > 0 and i == 1:
-            body.block((x + 0.06, -D - 0.012, 0.28), (x + 0.5, -D + 0.02, 0.66), "dark", turn)
-            for k in range(3):
-                body.block((x + 0.1 + 0.14 * k, -D - 0.03, 0.3), (x + 0.15 + 0.14 * k, -D, 0.64), "metal", turn)
-            continue
-        paint = "accent" if side < 0 and i == 2 else "primary"
-        body.block((x, -D - 0.045, 0.24), (x + 0.56, -D + 0.02, 0.7), paint, turn, 0.022)
-        # Paint gone along the lower edge, in steps.
-        for k in range(5):
-            up = R.choice((0.03, 0.05, 0.09))
-            body.block((x + 0.03 + 0.1 * k, -D - 0.05, 0.255), (x + 0.12 + 0.1 * k, -D - 0.02, 0.27 + up), "metal", turn)
-    # End walls with a grab bar.
-    end = Matrix.Rotation(side * pi / 2, 4, "Z")
-    body.block((-0.5, -W - 0.04, 0.24), (0.5, -W + 0.02, 0.7), "primary", end, 0.022)
-    body.block((-0.3, -W - 0.13, 0.5), (0.3, -W - 0.08, 0.56), "metal", end, 0.015)
-    for x in (-0.3, 0.24):
-        body.block((x, -W - 0.12, 0.47), (x + 0.06, -W, 0.59), "metal", end)
-    for k in range(5):
-        slant = end @ Matrix.Translation((-0.36 + 0.18 * k, -W - 0.045, 0.33)) @ Matrix.Rotation(radians(28), 4, "Y")
-        body.block((-0.035, -0.006, -0.06), (0.035, 0.012, 0.06), "dark" if k % 2 else "accent", slant)
-# Armoured corners and runners.
-for x in (-1, 1):
-    for y in (-1, 1):
-        at = Matrix.Translation((x * (W - 0.06), y * (D - 0.06), 0))
-        body.block((-0.13, -0.13, 0.06), (0.13, 0.13, H - 0.03), "trim", at, 0.045)
-        body.block((-0.145, -0.145, 0.05), (0.145, 0.145, 0.22), "metal", at, 0.04)
-        for z in (0.34, 0.62):
-            body.block((x * 0.13 - 0.02, -0.045, z - 0.03), (x * 0.13 + 0.02, 0.045, z + 0.03), "metal", at, 0.01)
-for x in (-0.55, 0.55):
-    body.block((x - 0.11, -D - 0.02, 0), (x + 0.11, D + 0.02, 0.12), "dark", bevel=0.03)
-# Rim, hinges.
-body.block((-W + 0.03, -D + 0.03, H - 0.02), (W - 0.03, D - 0.03, H + 0.015), "metal")
-for x in (-0.6, 0, 0.6):
-    body.block((x - 0.12, D - 0.02, H - 0.1), (x + 0.12, D + 0.09, H + 0.07), "metal", bevel=0.025)
-body.object("crate-body")
-
-inside = Part()
-z = H + 0.02
-inside.block((-W + 0.12, -D + 0.12, z - 0.01), (W - 0.12, D - 0.12, z + 0.004), "dark")
-for lo, hi in (((-W + 0.08, -D + 0.08), (W - 0.08, -D + 0.14)), ((-W + 0.08, D - 0.14), (W - 0.08, D - 0.08)), ((-W + 0.08, -D + 0.14), (-W + 0.14, D - 0.14)), ((W - 0.14, -D + 0.14), (W - 0.08, D - 0.14))):
-    inside.block((*lo, z), (*hi, z + 0.05), "emit_a")
-# Three cases in padding; what is really in there only the server knows.
-inside.block((-0.78, -0.42, z), (-0.2, 0.42, z + 0.07), "primary", bevel=0.03)
-inside.block((-0.62, -0.1, z + 0.07), (-0.36, 0.1, z + 0.1), "metal", bevel=0.01)
-inside.block((-0.08, -0.42, z), (0.78, -0.05, z + 0.09), "trim", bevel=0.03)
-for x in (0.08, 0.3, 0.52):
-    inside.block((x, -0.36, z + 0.09), (x + 0.12, -0.11, z + 0.12), "accent", bevel=0.01)
-inside.block((-0.08, 0.06, z), (0.32, 0.42, z + 0.06), "metal", bevel=0.03)
-inside.block((0.42, 0.06, z), (0.78, 0.42, z + 0.12), "accent", bevel=0.04)
-inside.object("crate-inside")
-
-lid = Part()
-low = H + 0.02
-lid.block((-W - 0.03, -D - 0.03, low), (W + 0.03, D + 0.03, low + 0.2), "secondary", bevel=0.07)
-top = low + 0.2
-# Four plates on top with a broad mark, one plate dented and bare.
-for i, x in enumerate((-0.9, -0.44, 0.02, 0.48)):
-    lid.block((x, -0.56, top - 0.03), (x + 0.42, 0.56, top + 0.035), ["primary", "primary", "metal", "primary"][i], bevel=0.025)
-lid.block((-0.86, -0.12, top + 0.03), (-0.06, 0.12, top + 0.045), "accent")
-for k in range(4):
-    lid.block((-0.84 + 0.2 * k, -0.1, top + 0.04), (-0.74 + 0.2 * k, 0.1, top + 0.05), "dark")
-for k in range(9):
-    x, y = R.uniform(-0.86, 0.84), R.uniform(-0.52, 0.46)
-    lid.block((x, y, top + 0.03), (x + R.choice((0.06, 0.12)), y + R.choice((0.03, 0.06)), top + 0.041), "metal" if k % 3 else "dark")
-# A gouge across the bare plate.
-for k in range(5):
-    lid.block((0.08 + 0.06 * k, -0.4 + 0.15 * k, top + 0.03), (0.16 + 0.06 * k, -0.24 + 0.15 * k, top + 0.042), "dark")
-# Two straps with their clamps, and the seal over the front edge.
-for x in (-0.62, 0.62):
-    lid.block((x - 0.07, -D - 0.07, low - 0.02), (x + 0.07, D + 0.05, top + 0.06), "trim", bevel=0.03)
-    lid.block((x - 0.11, -D - 0.12, low - 0.16), (x + 0.11, -D - 0.03, low + 0.13), "metal", bevel=0.03)
-    lid.block((x - 0.05, -D - 0.15, low - 0.1), (x + 0.05, -D - 0.1, low + 0.07), "accent", bevel=0.012)
-lid.block((-0.2, -D - 0.1, low - 0.14), (0.2, -D - 0.02, low + 0.16), "trim", bevel=0.03)
-lid.block((-0.13, -D - 0.115, low - 0.08), (0.13, -D - 0.09, low + 0.09), "dark")
-lid.block((-0.09, -D - 0.125, low - 0.03), (0.09, -D - 0.11, low + 0.03), "accent")
-# The cage of the light.
-cage = Matrix.Translation((0.86, 0.5, top))
-lid.block((-0.13, -0.13, -0.02), (0.13, 0.13, 0.06), "metal", cage, 0.03)
-for x in (-1, 1):
-    for y in (-1, 1):
-        lid.block((x * 0.09 - 0.018, y * 0.09 - 0.018, 0.05), (x * 0.09 + 0.018, y * 0.09 + 0.018, 0.2), "dark", cage)
-lid.block((-0.12, -0.12, 0.19), (0.12, 0.12, 0.215), "metal", cage, 0.01)
-HINGE = (0, D + 0.05, low)
-lid_obj = lid.object("crate-lid", HINGE)
-
-lamp = Part()
-ring = lambda r, h: [(0.86 + r * cos(k * pi / 4), 0.5 + r * sin(k * pi / 4), top + h) for k in range(8)]  # noqa: E731
-lamp.loft([ring(0.075, 0.06), ring(0.08, 0.14), ring(0.05, 0.19)], ["emit_b"] * 4)
-lamp_obj = lamp.object("crate-lamp", HINGE)
-lamp_obj.parent = lid_obj
-lamp_obj.location = (0, 0, 0)
-save("loot-crate.glb")

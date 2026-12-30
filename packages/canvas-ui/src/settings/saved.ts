@@ -2,6 +2,7 @@
 import { logicalUiScale } from "@sidereal/ui/theme";
 
 const SCALE = "sidereal.interface-size",
+  FLOOR_DIRECTIONS = "sidereal.floor-directions",
   LABELS = "sidereal.loot-labels",
   MOTION = "sidereal.reduced-motion";
 function read(key: string) {
@@ -28,6 +29,9 @@ export function saveScale(value: number) {
   write(SCALE, String(scale));
   return scale;
 }
+export const savedFloorDirections = () => read(FLOOR_DIRECTIONS) === "on";
+export const saveFloorDirections = (on: boolean) =>
+  write(FLOOR_DIRECTIONS, on ? "on" : "off");
 export const savedLabels = () => read(LABELS) !== "off";
 export const saveLabels = (on: boolean) => write(LABELS, on ? "on" : "off");
 /** Whether the interface stands still: what the player chose, or what the device asks for. */

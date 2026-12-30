@@ -1,5 +1,6 @@
-import { createEntryBeam, ENTRY_BEAM_MS } from "./entry-beam";
+import { createEntryBeam, ENTRY_BEAM_MS, prepareEntryBeam } from "./entry-beam";
 import { deviceQuality, limitedScale } from "./render-quality";
+import type { RenderQuality } from "./quality-presets";
 import { measureHangar } from "./quality-measurement";
 import { installBabylonDownloads } from "./babylon-downloads";
 import { ROOM_LIGHT_URL } from "./environment/room-light";
@@ -42,7 +43,7 @@ import {
   type StageLayout,
 } from "./character-stage-layout";
 import { dissolveMaterials } from "./character-stage-dissolve";
-import { lightStageHair } from "./character-stage-hair";
+import { isHair, lightStageHair } from "./character-stage-hair";
 import { createStageSet, type StagePlatform } from "./character-stage-set";
 
 export type StageCharacter = {
@@ -62,6 +63,27 @@ export type StageOptions = {
   /** Upper limit for drawn pixels. */
   maxPixels?: number;
   measure?: Storage;
+  /** Optional target canvas (e.g. OffscreenCanvas inside a worker). */
+  canvas?: HTMLCanvasElement | OffscreenCanvas;
+  /** Override pointer-coarseness detection when running inside a worker. */
+  coarse?: boolean;
+  /** Override CSS size and pixel ratio when canvas has no DOM layout box. */
+  clientSize?: () => { w: number; h: number; dpr: number };
+  /** Override document visibility check when running inside a worker. */
+  hidden?: () => boolean;
+  /** Override saved render quality when running inside a worker without localStorage. */
+  quality?: Readonly<RenderQuality>;
+  /** Receive raw portrait RGBA pixels instead of painting a DOM canvas. */
+  onPortraitPixels?: (
+    id: string,
+    width: number,
+    height: number,
+    pixels: Uint8Array,
+  ) => void;
+  /** Called after engine and scene disposal finishes. */
+  onReleased?: () => void;
+  /** Called after a frame completes with the cumulative drawn frame count. */
+  onFrame?: (frames: number) => void;
 };
 
 const PORTRAIT = 176;
@@ -82,10 +104,20 @@ function build({
   adaptive = true,
   maxPixels,
   measure,
+  canvas: givenCanvas,
+  coarse: givenCoarse,
+  clientSize,
+  hidden,
+  quality: givenQuality,
+  onPortraitPixels,
+  onReleased,
+  onFrame,
 }: StageOptions) {
-  const canvas = document.createElement("canvas");
+  const canvas = givenCanvas ?? document.createElement("canvas");
   const coarse =
-    typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+    givenCoarse ??
+    (typeof matchMedia === "function" &&
+      matchMedia("(pointer: coarse)").matches);
   const pixelLimit = maxPixels ?? (coarse ? TOUCH_PIXELS : DESKTOP_PIXELS);
   let disposed = false,
     released = false,
@@ -98,6 +130,8 @@ function build({
     lastReflectionsEnabled = true,
     lost = false;
   let departure: ReturnType<typeof createEntryBeam> | undefined;
+  let departingId: string | undefined;
+  let departStartedAt = 0;
   let error: string | undefined;
   const invalidate = () => {
     if (disposed) return;
@@ -194,7 +228,8 @@ function build({
   // Blue rim and cool fill pick out the silhouette against the grid.
   const ambient = new HemisphericLight("stage-ambient", Vector3.Up(), scene);
   ambient.diffuse = new Color3(0.78, 0.7, 1);
-  ambient.groundColor = new Color3(0.06, 0.3, 0.6);
+  // Not a deep blue: white hair and chins would look open to the background from below.
+  ambient.groundColor = new Color3(0.2, 0.27, 0.42);
   ambient.intensity = 0.5;
   const key = new DirectionalLight(
     "stage-key",
@@ -218,8 +253,9 @@ function build({
     new Vector3(0.9, -0.06, -0.1).normalize(),
     scene,
   );
-  amber.diffuse = new Color3(1, 0.5, 0.17);
-  amber.intensity = 3.4;
+  // Warm, but no orange: it casts no shadow and painted single plates of a dark suit brown.
+  amber.diffuse = new Color3(1, 0.82, 0.66);
+  amber.intensity = 1.7;
   const shadows = new ShadowGenerator(1024, key);
   shadows.usePercentageCloserFiltering = true;
   shadows.bias = 0.004;
@@ -241,6 +277,7 @@ function build({
   mirror.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYTWOFRAMES;
   scene.customRenderTargets.push(mirror);
   const set = createStageSet(scene, mirror);
+  void prepareEntryBeam(scene);
   const glow = new GlowLayer("stage-glow", scene, {
     mainTextureRatio: 0.5,
     blurKernelSize: 30,
@@ -267,6 +304,10 @@ function build({
 
   function createActor(id: string) {
     const root = new TransformNode("stage-character-" + id, scene);
+    // Keep non-uniform scaling permanently above Babylon's 1e-6 threshold so
+    // character PBR, shadow, and mirror shaders compile once on load rather
+    // than recompiling mid-beam when entryPose stretches the body.
+    root.scaling.set(1, 1, 1.00002);
     let crew: Awaited<ReturnType<typeof createVoxelCrewVisual>> | undefined;
     let outfit: ReturnType<typeof createVoxelCrewOutfit> | undefined;
     let gear: Awaited<ReturnType<typeof equipVoxelCrewItem>> | undefined;
@@ -443,16 +484,22 @@ function build({
         void Promise.resolve(portraits.readPixels())
           .then((data) => {
             if (!data || gone || disposed) return;
-            const target = document.createElement("canvas");
-            target.width = target.height = PORTRAIT;
-            const c = target.getContext("2d");
-            if (!c) return;
-            const image = c.createImageData(PORTRAIT, PORTRAIT);
             const source = new Uint8Array(
               data.buffer,
               data.byteOffset,
               data.byteLength,
             );
+            if (onPortraitPixels) {
+              const copy = new Uint8Array(source.byteLength);
+              copy.set(source);
+              onPortraitPixels(id, PORTRAIT, PORTRAIT, copy);
+              return;
+            }
+            const target = document.createElement("canvas");
+            target.width = target.height = PORTRAIT;
+            const c = target.getContext("2d");
+            if (!c) return;
+            const image = c.createImageData(PORTRAIT, PORTRAIT);
             const row = PORTRAIT * 4;
             for (let y = 0; y < PORTRAIT; y++)
               image.data.set(
@@ -491,7 +538,10 @@ function build({
       releaseStage(
         engine._gl,
         () => withSceneCoordinateContext(scene, () => scene.dispose()),
-        () => withSceneCoordinateContext(undefined, () => engine.dispose()),
+        () => {
+          withSceneCoordinateContext(undefined, () => engine.dispose());
+          onReleased?.();
+        },
         movingInWorld,
       ),
     );
@@ -506,7 +556,8 @@ function build({
     const metal = platforms.flatMap((p) => [...p.parts, p.light]);
     const map = shadows.getShadowMap();
     if (map) {
-      map.renderList = bodies;
+      // The fringe stands right before the forehead: its shadow is a hard blotch there.
+      map.renderList = bodies.filter((mesh) => !isHair(mesh.material));
       map.resetRefreshCounter();
     }
     for (const mesh of bodies) {
@@ -518,7 +569,7 @@ function build({
   }
 
   const probe = measureHangar(engine, measure, coarse);
-  const defaults = deviceQuality();
+  const defaults = givenQuality ?? deviceQuality();
   const measuring = () =>
     probe?.active && !busy && !lost && !departure && !pending && !layout.moving;
   let quality = 1,
@@ -526,16 +577,28 @@ function build({
     lastFrame = 0,
     frames = 0,
     appliedRevision = -1,
-    projectionRevision = -1;
+    projectionRevision = -1,
+    wasMoving = false;
   const staged = new Set<string>();
   let raf = 0,
     lastTurn = 0,
     busy = false,
     running = false;
   function fit() {
-    const w = Math.max(1, canvas.clientWidth || layout.viewport.w),
-      h = Math.max(1, canvas.clientHeight || layout.viewport.h);
-    const native = globalThis.devicePixelRatio || 1;
+    const measured = clientSize?.();
+    const w = Math.max(
+        1,
+        measured?.w ||
+          ("clientWidth" in canvas ? canvas.clientWidth : 0) ||
+          layout.viewport.w,
+      ),
+      h = Math.max(
+        1,
+        measured?.h ||
+          ("clientHeight" in canvas ? canvas.clientHeight : 0) ||
+          layout.viewport.h,
+      );
+    const native = measured?.dpr || globalThis.devicePixelRatio || 1;
     const ratio = measuring()
       ? Math.min(
           native *
@@ -547,11 +610,7 @@ function build({
             ),
           Math.sqrt(12e6 / (w * h)),
         )
-      : Math.min(
-          globalThis.devicePixelRatio || 1,
-          2,
-          Math.sqrt(pixelLimit / (w * h)),
-        ) * quality;
+      : Math.min(native, 2, Math.sqrt(pixelLimit / (w * h))) * quality;
     const pw = Math.round(w * ratio),
       ph = Math.round(h * ratio);
     if (canvas.width === pw && canvas.height === ph) return;
@@ -564,14 +623,18 @@ function build({
     const reduced = reducedMotion();
     const moving = layout.step(now, reduced);
     fit();
-    const layoutChanged = appliedRevision !== layout.revision;
+    // The first picture after a move is still a step of it: everybody has arrived.
+    const layoutChanged =
+      appliedRevision !== layout.revision || moving || wasMoving;
+    wasMoving = moving;
     if (layoutChanged) {
       dirty = true;
       mirrorDirty = true;
     }
-    // Leave the final pad image on the canvas while the world takes over the
-    // GPU. Layout, a resize or cancelling the trip can still repaint at once.
-    const hold = busy && departure?.departed;
+    // Leave the final pad image on the canvas once the departure beam finishes
+    // so the worker frees CPU/GPU immediately while the world finishes loading.
+    // Layout, a resize or cancelling the trip can still repaint at once.
+    const hold = !!departure?.departed;
     if (!measuring() && (reduced || hold) && !dirty && !moving) return false;
     appliedRevision = layout.revision;
     const { viewport, view, spots } = layout;
@@ -656,12 +719,14 @@ function build({
       mirror.resetRefreshCounter();
       mirrorDirty = false;
     }
-    for (const actor of actors.values()) actor.animate(reduced);
+    for (const [id, actor] of actors)
+      if (!departure || id === departingId) actor.animate(reduced);
     withSceneCoordinateContext(scene, () => {
       engine.beginFrame();
       if (departure) {
-        if (!departure.draw(now, () => scene.render())) {
+        if (!departure.draw(now, () => scene.render(), departStartedAt)) {
           departure = undefined;
+          departingId = undefined;
           invalidateReadiness();
         }
       } else scene.render();
@@ -689,12 +754,15 @@ function build({
       engine.endFrame();
     });
     frames++;
+    onFrame?.(frames);
     return true;
   }
   function loop(now: number) {
     if (!running) return;
     raf = requestAnimationFrame(loop);
-    if (document.hidden) {
+    if (
+      hidden ? hidden() : typeof document !== "undefined" && document.hidden
+    ) {
       probe?.stop();
       lastFrame = 0;
       return;
@@ -710,15 +778,22 @@ function build({
       return;
     }
     probe?.stop();
-    // Phones draw idle characters at half rate.
-    if (coarse && !layout.moving && !dirty && now - lastFrame < 31) return;
+    // Phones draw idle characters at half rate, but never throttle an active beam.
+    if (
+      coarse &&
+      !layout.moving &&
+      !dirty &&
+      !departure &&
+      now - lastFrame < 31
+    )
+      return;
     const since = now - lastFrame,
       turn = now - lastTurn;
     lastTurn = now;
-    if (busy && since < stagePauseMs(turn)) return;
+    if (busy && !departure && since < stagePauseMs(turn)) return;
     if (!frame(performance.now())) return;
-    // Frames are slow for another reason while the game loads.
-    if (adaptive && lastFrame && since < 500 && !dirty && !busy) {
+    // Frames are slow for another reason while the game loads; never resize mid-beam.
+    if (adaptive && lastFrame && since < 500 && !dirty && !busy && !departure) {
       slowFrames =
         since > (coarse ? 45 : 26)
           ? slowFrames + 1
@@ -732,7 +807,8 @@ function build({
   }
 
   return {
-    canvas,
+    canvas: canvas as HTMLCanvasElement,
+    offscreen: false as boolean,
     get qualityStatus() {
       return probe?.status;
     },
@@ -790,7 +866,7 @@ function build({
     },
     /** The game loads behind it: no portraits, and most of the time of a slow
      * computer goes to the loading. */
-    depart(id: string) {
+    depart(id: string, startedAt?: number) {
       const actor = actors.get(id);
       if (
         !actor ||
@@ -801,8 +877,9 @@ function build({
       )
         return 0;
       departure?.dispose();
+      departingId = id;
+      departStartedAt = startedAt ?? performance.now();
       departure = createEntryBeam(actor.root, false);
-      invalidateReadiness();
       dirty = true;
       return ENTRY_BEAM_MS;
     },
@@ -811,6 +888,7 @@ function build({
       else {
         departure?.dispose();
         departure = undefined;
+        departingId = undefined;
         invalidateReadiness();
       }
       dirty = true;
@@ -847,7 +925,7 @@ function build({
         actors.clear();
         for (const platform of platforms) platform.dispose();
       });
-      canvas.remove();
+      if ("remove" in canvas) canvas.remove();
       release();
     },
   };

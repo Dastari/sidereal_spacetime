@@ -10,7 +10,7 @@ import {
   type ActionId,
 } from "./input/actions";
 import type { ControlSettings, InputDevice } from "./input/bindings";
-import type { PlayerControls } from "./input/controls";
+import { helmSteeringHelp, type PlayerControls } from "./input/controls";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -29,14 +29,14 @@ const NOTES: Readonly<Record<InputDevice, readonly string[]>> = {
     "In windows the arrow keys move to the next control, Enter presses it and Escape goes back. F6 moves the keyboard to the interface and back.",
   ],
   gamepad: [
-    "The left stick walks and flies. Pull it back to end cruise; any push ends the autopilot. The right stick aims a raised weapon, or turns the view and zooms.",
+    "The left stick walks and flies. Pull it back to end cruise; any push ends the autopilot. Hold X at the helm to brake, or LT+X for an emergency stop. The right stick aims a raised weapon, or turns the view and zooms.",
     "LB is a second set: hold it and press another button. With LB held the right stick zooms.",
     "Press the left stick once to sprint until you let it go.",
     "In windows the left stick or the D-pad moves, A presses, B goes back, X opens more choices, LB and RB step through everything and the right stick scrolls.",
   ],
   touch: [
     "Put a thumb on the left half to walk or fly. Push past the ring to sprint.",
-    "Hold the large button to fire and drag it to aim.",
+    "Hold the large button to fire and drag it to aim. At the helm, hold Brake to stop, or long-hold it (or hold it with Boost) for an emergency stop.",
     "Drag anywhere else to turn the view. Pinch to zoom. Tap a thing to use it.",
   ],
 };
@@ -219,7 +219,10 @@ export function createControlsMenu(ui: CanvasUI) {
     );
     y += ui.phone ? 60 : 54;
     const key = (id: ActionId) => hintLabel(bindings.current("keys", id));
-    const flying = `In EVA, hold ${key("forward")} to fly toward the pointer, ${key("back")} to back away or ${key("left")}/${key("right")} to strafe. Move the mouse to steer. Release to brake with the stabiliser on or drift with it off. At the helm, ${key("back")} ends cruise. ${key("forward")}, ${key("left")}, ${key("back")} or ${key("right")} ends the autopilot.`;
+    const steering = helmSteeringHelp((id) =>
+      bindings.hints(id, "keyboard", "helm"),
+    );
+    const flying = `In EVA, hold ${key("forward")} to fly toward the pointer, ${key("back")} to back away or ${key("left")}/${key("right")} to strafe. Move the mouse to steer. Release to brake with the stabiliser on or drift with it off. At the helm, hold ${key("brake")} to brake to a halt, or ${key("afterburner")}+${key("brake")} for an emergency stop. ${key("back")} or ${key("brake")} ends cruise. ${steering} ${key("forward")}, ${key("left")}, ${key("back")}, ${key("right")} or ${key("brake")} ends the autopilot.`;
     const notes = NOTES[device];
     for (const note of device === "keyboard" ? [flying, ...notes] : notes) {
       for (const line of ui.wrap(note, r.w, NOTE, "body")) {

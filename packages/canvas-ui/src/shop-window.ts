@@ -872,7 +872,7 @@ export function createShopWindow(
             },
           ]
         : []),
-      ...(view.yard?.length || view.ownStation
+      ...(view.yard?.length || view.ownStations?.length
         ? [{ id: "ships", label: "Ships", icon: iconPainter("thruster") }]
         : []),
       ...(view.hullPlans
@@ -988,9 +988,9 @@ export function createShopWindow(
         },
       );
     if (mode === "plans" && view.hullPlans) return displayPlans(body);
-    if (mode === "ships" && (view.yard?.length || view.ownStation)) {
+    if (mode === "ships" && (view.yard?.length || view.ownStations?.length)) {
       figure?.release();
-      const { yard = [], ownStation } = view,
+      const { yard = [], ownStations = [] } = view,
         shared = {
           block: !view.connected ? "Offline" : view.closed,
           ...{ balance: view.balance, pending: view.pending },
@@ -998,10 +998,12 @@ export function createShopWindow(
       station.use(actions.ownStation ?? {});
       board.draw(body, (page) => ({
         h: drawShopYard(ui, { ...page, h: 0 }, yard, {
-          station: ownStation && {
-            first: true,
-            draw: (r) => station.drawCard(r, ownStation, shared),
-          },
+          station: ownStations.length
+            ? {
+                first: true,
+                draw: (r) => station.drawCards(r, ownStations, shared),
+              }
+            : undefined,
           own: view.ownShips,
           fleet: view.hullPlans?.fleet,
           earn: view.earn,

@@ -127,10 +127,15 @@ test("the tree data is consistent", () => {
     for (const need of node.needs) expect(ids).toContain(need);
   }
   // Every branch starts with a node for one point.
-  for (const id of SKILL_IDS)
+  for (const { id, rankOnly } of SKILLS) {
+    if (rankOnly) {
+      expect(TALENTS.some((n) => n.branch === id)).toBe(false);
+      continue;
+    }
     expect(
       TALENTS.filter((n) => n.branch === id && !n.needs.length && !n.joins),
     ).toMatchObject([{ cost: 1 }]);
+  }
   // A skill that says what a rank gives must also be trainable, and the other way round.
   for (const s of SKILLS) expect(!!s.trainedBy).toBe(!!s.perRank);
 });

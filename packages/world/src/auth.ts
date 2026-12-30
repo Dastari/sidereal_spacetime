@@ -215,6 +215,7 @@ export function clearOwner(
         dx: 0,
         dy: 0,
         sprint: false,
+        brake: false,
       });
   }
 }

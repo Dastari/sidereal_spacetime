@@ -316,7 +316,8 @@ export function harmfulAreas(
   return compiledZonesFor(systemId, [
     ...db.systemZone.by_system.filter(systemId),
   ]).flatMap((z) => {
-    if (!hazards.get(z.id)?.harm || z.band) return [];
+    if (!hazards.get(z.id)?.harm || z.band || Math.abs(z.height) >= z.depth / 2)
+      return [];
     const radius = z.vertices.length
       ? Math.max(...z.vertices.map((v) => Math.hypot(v.x, v.y)))
       : z.shape === "box"

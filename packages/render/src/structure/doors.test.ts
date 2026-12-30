@@ -5,9 +5,15 @@ import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import {
   deriveInterior,
+  SINGLE_DOOR_JAMB_M,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
+import {
+  PREFAB_SHIPS,
+  prefabById,
+  SHIP_PLANS,
+  STATION_PLANS,
+} from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   DOOR_TRAVEL_S,
@@ -17,7 +23,7 @@ import {
 import { createStructureDoors, exteriorDoorPlan } from "./doors";
 import { playback } from "../orbital-motion";
 import { createShipStructure, type ShipHood } from "./ship";
-import { shipHasStructure } from "./switch";
+import { shipHasStructure, STRUCTURE_CUT } from "./switch";
 
 const catalog = defaultPrefabComponentCatalog(),
   wren = prefabById("fed.s.wren")!,
@@ -88,7 +94,11 @@ it("slides the same leaves in place and moves their bounds with the ship", () =>
     closed = matrices();
   doors.update({ ...still, actors: [{ x, y }], dt: DOOR_TRAVEL_S / 100 });
   expect(replace).not.toHaveBeenCalled();
-  expect(send).toHaveBeenCalledOnce();
+  // Their places, and how much of its picture each one shows.
+  expect(send.mock.calls.map(([kind]) => kind)).toEqual([
+    "matrix",
+    "skinWindow",
+  ]);
   const open = matrices();
   expect(open).not.toEqual(closed);
   const before = slab.getBoundingInfo().boundingBox.minimumWorld.x;
@@ -127,6 +137,88 @@ it("keeps the leaves of a half open door inside its frame", () => {
           (-m[14]! - spec.center[1]) * spec.along[1],
       );
     expect(away + half).toBeLessThanOrEqual(spec.span / 2 + 0.2);
+  }
+});
+it("closes a door one tile wide with one leaf that never leaves its opening, on every ship", () => {
+  let some = 0;
+  for (const doc of [...PREFAB_SHIPS, ...SHIP_PLANS, ...STATION_PLANS].filter(
+    shipHasStructure,
+  )) {
+    const doors = make(doc),
+      single = prefabDoorSpecs(doc, catalog).filter(
+        ({ slide }) => slide !== undefined,
+      );
+    for (const step of [0, 0.3, 0.7, 1]) {
+      doors.update({
+        ...still,
+        logic: new Map(single.map(({ id }) => [id, true])),
+        dt: step ? (step === 0.7 ? 0.4 : 0.3) * DOOR_TRAVEL_S : 0,
+      });
+      for (const spec of single) {
+        const name = `${doc.id} ${spec.id} ${step}`,
+          half = spec.span / 2 - SINGLE_DOOR_JAMB_M,
+          slabs = new Set<string>();
+        let [low, high, foot] = [Infinity, -Infinity, Infinity];
+        for (const mesh of doors.meshes())
+          for (const { instance: pose } of doorInstancePoses(mesh, spec.id) ??
+            []) {
+            if (Math.abs(pose.determinant()) < 1e-12) continue;
+            const m = pose.m,
+              r = Math.hypot(m[0]!, m[2]!) / 2,
+              [x, y] = [m[12]! - spec.center[0], -m[14]! - spec.center[1]],
+              u = x * spec.along[0] + y * spec.along[1],
+              deep = Math.abs(x * spec.normal[0] + y * spec.normal[1]);
+            // Neither in the wall beside it nor out of the frame into a room.
+            expect(Math.abs(u) + r, name).toBeLessThanOrEqual(half + 1e-5);
+            expect(deep + Math.hypot(m[8]!, m[10]!) / 2, name).toBeLessThan(
+              0.125,
+            );
+            expect(m[13]! + m[5]! / 2, name).toBeLessThan(STRUCTURE_CUT / 16);
+            if (!mesh.name.endsWith(":slab")) continue;
+            slabs.add(u.toFixed(4));
+            low = Math.min(low, u - r);
+            high = Math.max(high, u + r);
+            foot = Math.min(foot, m[13]! - m[5]! / 2);
+          }
+        if (step === 1) {
+          expect(slabs.size, name).toBe(0);
+          continue;
+        }
+        some++;
+        // One board, seen from both sides, over the whole way or what is left of it.
+        expect(slabs.size, name).toBe(1);
+        const wide = high - low;
+        // Beside a slanted wall the posts are wider.
+        if (!step) expect(wide, name).toBeGreaterThan(0.4);
+        else if (!spec.slide) expect(foot, name).toBeGreaterThan(0.5);
+        else {
+          expect(wide, name).toBeLessThanOrEqual(2 * half * (1 - step) + 1e-5);
+          expect(Math.sign(low + high), name).toBe(spec.slide);
+        }
+      }
+    }
+    doors.dispose();
+  }
+  expect(some).toBeGreaterThan(300);
+}, 60_000);
+it("moves the picture of a leaf with it, and does not squeeze it", () => {
+  const doc = prefabById("fed.m.crest-plan")!,
+    doors = make(doc),
+    slab = doors.meshes().find(({ name }) => name.endsWith(":slab"))!,
+    set = vi.spyOn(slab, "thinInstanceSetAttributeAt");
+  doors.update({
+    ...still,
+    logic: new Map([["d-cells", true]]),
+    dt: DOOR_TRAVEL_S / 20,
+  });
+  // Both sides show what is left of their picture, at its full height.
+  expect(set.mock.calls.map(([kind]) => kind)).toEqual([
+    "skinWindow",
+    "skinWindow",
+  ]);
+  for (const [, , [across, up]] of set.mock.calls) {
+    expect(across).toBeCloseTo(0.95);
+    expect(up).toBeCloseTo(1);
   }
 });
 it("lights a room door like the wall beside it, and red while the room has no air", () => {

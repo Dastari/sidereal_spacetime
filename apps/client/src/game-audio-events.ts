@@ -16,10 +16,12 @@ import { inOwnHangar } from "@sidereal/sim/station-pad";
 import type {
   AreaMoment,
   CombatActionState,
+  PaneMoment,
   SceneState,
   StationMoment,
 } from "@sidereal/render";
 import type { WeaponEvent } from "@sidereal/render/weapon-events";
+import { onShards } from "@sidereal/render/glass-shards";
 import { hasHood } from "@sidereal/sim/structure/from-ship";
 import type { AmbienceMusic } from "@sidereal/content/ambience";
 import { findCrewItem } from "@sidereal/content/crew-items";
@@ -42,7 +44,11 @@ import { createWorkSounds, type workReadings } from "./train-audio";
 import { gameAudio } from "./game-audio";
 import { createStormSounds } from "./storm-sounds";
 import { createFieldSounds, type FieldBeds } from "./field-sounds";
-import { createPadSounds, preparePad, type PadVisit } from "./pad-sound";
+import {
+  createDockingFeedback,
+  prepareDocking,
+  type DockingVisit,
+} from "./docking-feedback";
 import { createFactorySounds } from "./factory-sounds";
 import { createGateSounds, type GateListener } from "./gate-sounds";
 import type { jumpGateScene } from "./jump-gate";
@@ -147,7 +153,7 @@ type Feedback = Battle & {
   shield?: number;
   tractor?: string;
   crouched?: boolean;
-  berth?: PadVisit & { collar: boolean };
+  berth?: DockingVisit;
   cruise: boolean;
   weaponDefinitionId?: string;
   locked?: boolean;
@@ -171,6 +177,8 @@ const SUIT_M = 1;
 /** Steps of others: how far they carry, and how many at once. */
 const STEPS_HEARD_M = 14;
 const STEPS_AT_ONCE = 3;
+/** Breaking glass against the hit that breaks it, and boots on the pieces against the step itself (#3025). */
+const GLASS = { crack: 0.6, burst: 0.75, step: 0.6 } as const;
 /** A crouched step is this much quieter. */
 const CROUCHED_STEP = 0.35;
 const strideOf = (sprinting?: boolean) => (sprinting ? 0.91 : 0.67);
@@ -245,7 +253,7 @@ function musicZoneOf(
 export function createWorldSound(audio: Audio = gameAudio) {
   const { play } = audio;
   const work = createWorkSounds(play);
-  const pad = createPadSounds(audio);
+  const docking = createDockingFeedback(audio);
   const lamps = createLampSound(play);
   const equipment = createEquipmentSounds((cue, level = 1) =>
     play(cue, level * (last?.dialogue ? 0.3 : 1)),
@@ -405,6 +413,8 @@ export function createWorldSound(audio: Audio = gameAudio) {
       speedMps: landing ? 3 : running ? 2.3 : 1.4,
     };
   }
+  const glassLies = (s: SceneState, x: number, y: number) =>
+    !!s.surfaceDamage?.length && onShards(s.surfaceDamage, x, y);
   /** Everybody the server shows walks audibly; whom it hides stays silent. */
   function stepsOfOthers(s: SceneState) {
     const steps: {
@@ -412,6 +422,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       contact: ReturnType<typeof foot>;
       place: WeaponPlace;
       loud: number;
+      glass: boolean;
     }[] = [];
     const here = new Set<string>();
     for (const c of s.crewmates ?? []) {
@@ -442,13 +453,26 @@ export function createWorldSound(audio: Audio = gameAudio) {
             ),
             place,
             loud: c.sprinting ? 0.75 : 0.5 * (c.crouched ? CROUCHED_STEP : 1),
+            glass: glassLies(s, c.localX, c.localY),
           });
       }
       walkers.set(c.id, { x: c.localX, y: c.localY, gone });
     }
     for (const id of walkers.keys()) if (!here.has(id)) walkers.delete(id);
     steps.sort((a, b) => a.place.distance - b.place.distance);
-    for (const { id, contact, place, loud } of steps.slice(0, STEPS_AT_ONCE)) {
+    for (const { id, contact, place, loud, glass } of steps.slice(
+      0,
+      STEPS_AT_ONCE,
+    )) {
+      if (glass)
+        play(
+          "shards-step",
+          (GLASS.step * loud) / 0.63 / (1 + place.distance / 4),
+          place.pan,
+          0,
+          1,
+          { muffle: place.muffle, who: id },
+        );
       const carpet = contact.surface === "carpet";
       play(
         carpet ? "soft-carpet" : "step",
@@ -631,6 +655,13 @@ export function createWorldSound(audio: Audio = gameAudio) {
     else if (!s.seated) {
       soon.push("step", "vault", "crouch", "stand", "hurt", "pickup", "equip");
       if (cabin?.hasCarpets) soon.push("soft-carpet");
+      // From the first star on: nobody waits for a file when the pane gives way.
+      if (s.surfaceDamage?.some((row) => row.panes.length))
+        soon.push(
+          "pane-crack",
+          s.stationWays ? "pane-burst-tempered" : "pane-burst-laminated",
+          "shards-step",
+        );
       if (cabin)
         soon.push("door-open", "door-close", "seat", "airlock", "repressurize");
     }
@@ -690,23 +721,15 @@ export function createWorldSound(audio: Audio = gameAudio) {
       !s.eva &&
       !s.stationWays
     ) {
-      if (bay.phase === "hold") soon.push("console");
-      if (bay.pad) {
-        preparePad(bay.phase, soon);
-        if (inOwnHangar("pad", bay.phase))
-          loops.push({
-            kind: "own-hangar",
-            level: 0.14,
-            distance: 0,
-            pan: 0,
-            muffle: 0.28,
-          });
-      } else {
-        if (bay.phase === "assigned") soon.push("dock-clamp");
-        if (bay.phase === "clamping") soon.push("confirm");
-        if (bay.phase === "docked") soon.push("dock-release");
-        if (bay.collar && bay.phase === "releasing") soon.push("berth-push");
-      }
+      prepareDocking(bay, soon);
+      if (bay.pad && inOwnHangar("pad", bay.phase))
+        loops.push({
+          kind: "own-hangar",
+          level: 0.14,
+          distance: 0,
+          pan: 0,
+          muffle: 0.28,
+        });
     }
     if (last?.tractor) {
       soon.push("tractor-catch", "tractor-stop");
@@ -744,9 +767,8 @@ export function createWorldSound(audio: Audio = gameAudio) {
     if (recent.size > 512) recent.delete(recent.keys().next().value!);
     return !baseline;
   }
-  // The star is heard through the occupied hull. Never keep a reading across
-  // a change of ship or system, an uncoupled listener, or a travel cut.
-  const hearsStar = (s: SceneState, meta: Feedback) =>
+  // Only the occupied hull carries ship sounds to the listener.
+  const aboardShip = (s: SceneState, meta: Feedback) =>
     !!s.mountShipId && !meta.station && !s.stationWays && !s.dead && !s.eva;
   let opponent: string | undefined;
   let bayOpen: boolean | undefined;
@@ -779,7 +801,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
     // The world is built behind the character screen. Its hum, steps and music
     // wait for Play, so they neither sound there nor slow the first picture.
     if (!s.selfCharacterId || meta.entered === false) {
-      pad();
+      docking.reset();
       equipment.moment(undefined, false);
       lamps.moment([], undefined, 0);
       local = work(s);
@@ -800,19 +822,31 @@ export function createWorldSound(audio: Audio = gameAudio) {
       walkers.clear();
     }
     if (s.selfCharacterId !== prev?.selfCharacterId) {
-      pad();
+      docking.reset();
       equipment.moment(undefined, false);
       lamps.moment([], undefined, 0);
     }
-    pad(
-      !s.dead &&
-        !s.eva &&
-        !s.stationWays &&
-        !meta.station &&
-        s.mountShipId === meta.berth?.shipId &&
-        meta.berth?.pad
+    const visit =
+      aboardShip(s, meta) && s.mountShipId === meta.berth?.shipId
         ? meta.berth
-        : undefined,
+        : undefined;
+    if (
+      visit?.phase === "assigned" &&
+      prev &&
+      before &&
+      aboardShip(prev, before) &&
+      s.selfCharacterId === prev.selfCharacterId &&
+      s.mountShipId === prev.mountShipId &&
+      (before.berth?.phase === "hold" ||
+        before.berth?.stationId !== visit.stationId ||
+        before.berth?.berthId !== visit.berthId)
+    )
+      play("console", 0.55);
+    const hatch = visit?.hatch;
+    docking.update(
+      visit,
+      hatch ? 0.55 * panOf(s, hatch.x, hatch.y) : undefined,
+      s.interior,
     );
     listen(s, meta.cabin);
     local = work(s, meta.work, cabin?.roomAt(0, s.localX, s.localY));
@@ -851,7 +885,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
         reactorRate: plant.reactorRate,
         dialogue: meta.dialogue,
         star:
-          hearsStar(s, meta) &&
+          aboardShip(s, meta) &&
           prev &&
           prev.mountShipId === s.mountShipId &&
           prev.selfCharacterId === s.selfCharacterId &&
@@ -859,7 +893,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
             ? mix?.star
             : undefined,
         radiation:
-          hearsStar(s, meta) &&
+          aboardShip(s, meta) &&
           meta.radiation?.star &&
           meta.radiation.shipId === s.mountShipId
             ? meta.radiation
@@ -1211,44 +1245,6 @@ export function createWorldSound(audio: Audio = gameAudio) {
         meta.tractor ? "tractor-start" : "tractor-stop",
         meta.tractor ? 0.72 : 0.69,
       );
-    const bay = meta.berth,
-      lastBerth = before.berth;
-    if (
-      bay &&
-      bay.shipId === s.mountShipId &&
-      !meta.station &&
-      !before.station &&
-      !s.stationWays &&
-      !prev.stationWays &&
-      !s.dead &&
-      !prev.dead &&
-      !eva &&
-      !prev.eva
-    ) {
-      const same =
-        lastBerth &&
-        lastBerth.shipId === bay.shipId &&
-        lastBerth.stationId === bay.stationId &&
-        lastBerth.berthId === bay.berthId;
-      // A reservation can be replaced while a ship is still flying. Only
-      // the station's accepted motion through this berth can move the clamps.
-      if (bay.phase === "assigned" && (!same || lastBerth.phase === "hold"))
-        play("console", 0.55);
-      else if (same && !bay.pad) {
-        if (lastBerth.phase === "assigned" && bay.phase === "clamping")
-          play("dock-clamp", 0.58);
-        if (lastBerth.phase === "clamping" && bay.phase === "docked")
-          play("confirm", 0.64);
-        if (lastBerth.phase === "docked" && bay.phase === "releasing")
-          play("dock-release", 0.55);
-        if (
-          bay.collar &&
-          lastBerth.phase === "releasing" &&
-          bay.phase === "departing"
-        )
-          play("berth-push", 0.64);
-      }
-    }
     if (s.interior && !s.eva && !s.dead && !s.seated) {
       // A new ground row alone could just be an item entering sight.
       const dropped = (before.mass ?? 0) - (meta.mass ?? Infinity);
@@ -1511,6 +1507,11 @@ export function createWorldSound(audio: Audio = gameAudio) {
           carpet = surface === "carpet";
         if (!eva && onStation.loosePlates() && ++plateStep % 4 === 0)
           play("port-plate", 0.42, 0, 0.035);
+        if (!eva && glassLies(s, s.localX, s.localY))
+          play(
+            "shards-step",
+            GLASS.step * (s.sprinting ? 1.3 : s.crouched ? CROUCHED_STEP : 1),
+          );
         play(
           eva
             ? "magboot"
@@ -1628,8 +1629,27 @@ export function createWorldSound(audio: Audio = gameAudio) {
     }
   }
   return Object.assign(update, {
+    dockingNotice: docking.notice,
     weaponEvent,
     mountAudio,
+    /** Glass gives way before the eyes of the player. The hit itself is heard from its weapon. */
+    paneMoment({ sound, x, y, elevationM }: PaneMoment) {
+      const s = previous;
+      if (!s || s.dead || !s.interior) return;
+      const p = placeOf(s, x, y, {
+        deck: s.stationWays ? onStation.deckAt(elevationM) : undefined,
+        ...ON_WALL,
+      });
+      play(
+        sound,
+        (sound === "pane-crack" ? GLASS.crack : GLASS.burst) *
+          falloff(p.distance),
+        p.pan,
+        0,
+        1,
+        { muffle: p.muffle },
+      );
+    },
     screen(
       sound: ScreenSound,
       glass: PageScreenPlace | undefined,
@@ -1653,7 +1673,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       );
     },
     starMoment(star: SoundState["star"]) {
-      if (!previous || !last || !mix || !hearsStar(previous, last)) return;
+      if (!previous || !last || !mix || !aboardShip(previous, last)) return;
       const old = mix.star;
       // The renderer runs every frame. A sub-perceptual change need not
       // resubmit the entire soundscape, including its preload list.

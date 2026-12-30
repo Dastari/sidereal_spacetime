@@ -3,6 +3,7 @@ import {
   SHARED_SYSTEM_SEED,
   scenicBody,
 } from "@sidereal/content/shared-system";
+import { bodySizeRevision } from "@sidereal/content/body-size";
 import { NAMED_BODIES } from "@sidereal/content/star-systems";
 import { starRadiation, type StarTraits } from "@sidereal/content/stars";
 const displayNames = new Map(NAMED_BODIES.map((body) => [body.id, body.name]));
@@ -13,7 +14,7 @@ type Presented = ReturnType<typeof presentBody>;
 /** The last answer for the picture, while what it was made of stays. */
 const last = new WeakMap<
   SharedWorldStore,
-  { from: object[]; bodies: Presented[] }
+  { from: object[]; bodies: Presented[]; sizes: object }
 >();
 // Navigation consumes immutable table snapshots. Never reuse its poses for
 // the renderer, which samples between server updates even for unchanged rows.
@@ -21,6 +22,7 @@ const navigation = new WeakMap<
   SharedWorldStore,
   Pick<Snapshot, "bodyDescription" | "bodyMotion" | "admission"> & {
     bodies: Presented[];
+    sizes: object;
   }
 >();
 /** The seed supplies display keys only. Scenic skins and depth are display-only. Motion comes from the
@@ -33,14 +35,16 @@ export function sharedBodyPresentation(
   const snapshot = store.getSnapshot(),
     admission = snapshot.admission[0];
   if (!admission) return [];
-  const descriptions = snapshot.bodyDescription;
+  const descriptions = snapshot.bodyDescription,
+    sizes = bodySizeRevision();
   if (!interpolate) {
     const saved = navigation.get(store);
     if (
       saved &&
       saved.bodyDescription === descriptions &&
       saved.bodyMotion === snapshot.bodyMotion &&
-      saved.admission === snapshot.admission
+      saved.admission === snapshot.admission &&
+      saved.sizes === sizes
     )
       return saved.bodies;
   }
@@ -52,7 +56,8 @@ export function sharedBodyPresentation(
       motionById.set(row.bodyId, row);
     }
   }
-  const kept = interpolate ? last.get(store) : undefined,
+  const drawn = interpolate ? last.get(store) : undefined,
+    kept = drawn?.sizes === sizes ? drawn : undefined,
     from: object[] = [],
     bodies: Presented[] = [];
   let same = true;
@@ -71,13 +76,14 @@ export function sharedBodyPresentation(
     from.push(description, motion);
   }
   if (kept && same && kept.from.length === from.length) return kept.bodies;
-  if (interpolate) last.set(store, { from, bodies });
+  if (interpolate) last.set(store, { from, bodies, sizes });
   else
     navigation.set(store, {
       bodyDescription: descriptions,
       bodyMotion: snapshot.bodyMotion,
       admission: snapshot.admission,
       bodies,
+      sizes,
     });
   return bodies;
 }
@@ -95,7 +101,6 @@ function presentBody(
     ...(name ? { name } : {}),
     kind: description.kind,
     ...scenicBody({ id: description.bodyId, ...description }),
-    radius: description.radius,
     seed: description.seed,
     ...(description.starJson
       ? { star: JSON.parse(description.starJson) as StarTraits }

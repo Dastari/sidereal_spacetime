@@ -1,10 +1,6 @@
 import type { DbConnection } from "@sidereal/net";
 import type { ContextNotice, CommsContact } from "@sidereal/canvas-ui";
-import {
-  actionText,
-  nameText,
-  type ActionTipRow,
-} from "@sidereal/canvas-ui/kit";
+import { nameText, type ActionTipRow } from "@sidereal/canvas-ui/kit";
 type Db = DbConnection["db"];
 type Call = NonNullable<ReturnType<Db["ownFlightCalls"]["shipId"]["find"]>>;
 
@@ -57,10 +53,14 @@ export function radioContacts(
 
 export function radioAction(row: Call, rows: ActionTipRow[], distance: number) {
   const { kind, credits, reachM, seconds } = row;
-  const add = (label: string) =>
+  const add = (
+    label: string,
+    extra: Pick<ActionTipRow, "object" | "detail" | "spoken"> = {},
+  ) =>
     rows.unshift({
       id: replyId(row),
       label,
+      ...extra,
       allowed: distance <= reachM || !reachM,
       why:
         reachM && distance > reachM
@@ -72,7 +72,11 @@ export function radioAction(row: Call, rows: ActionTipRow[], distance: number) {
       add("Pay " + credits + " cr");
       return "Pay for passage, flee or fight.";
     case "repair":
-      add(actionText("Send 1", "patch kit") + " · earn " + credits + " cr");
+      add("Send 1", {
+        object: "Patch kit",
+        detail: "· earn " + credits + " cr",
+        spoken: "Send 1 patch kit · earn " + credits + " cr",
+      });
       return (
         "An engine needs repair. Send a kit from your cargo grid within " +
         reachM +
@@ -111,6 +115,24 @@ export function radioReply(db: Db, key: string, id: string) {
   if (row && replyId(row) === id) {
     const { kind, since, credits } = row;
     return { shipId, kind, since, credits };
+  }
+}
+
+/** What the pilot actually answered, without the action key or a private ship id. */
+export function radioResponse(
+  db: Db,
+  reply: NonNullable<ReturnType<typeof radioReply>>,
+) {
+  const row = db.ownFlightCalls.shipId.find(reply.shipId);
+  if (!row || row.shipId.startsWith("echo:")) return;
+  const name = shipName(db, row);
+  switch (reply.kind) {
+    case "toll":
+      return `${name}, paying ${reply.credits} cr for passage.`;
+    case "repair":
+      return `${name}, sending a patch kit.`;
+    case "escort":
+      return `${name}, flying cover.`;
   }
 }
 

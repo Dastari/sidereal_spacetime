@@ -26,7 +26,7 @@ import { stationWayTo } from "./station-map-service";
 export interface LinkHost {
   /** Undefined away from a station. */
   spot(): StationSpot | undefined;
-  /** Lights the way to a room on the floor. */
+  /** Sets a room as the destination. */
   guide(room: string): void;
 }
 export const isFaction = (id: string): id is keyof typeof FACTION_EMBLEMS =>
@@ -142,9 +142,17 @@ function linkPart(
                 rows: way
                   ? [{ label: "Way", value: `${Math.round(way.distance)} m` }]
                   : [],
-                note: way ? "Press to light the way on the floor." : undefined,
+                note: way ? "Set as destination." : undefined,
               },
-              ...(way && { pin: () => host.guide(room) }),
+              ...(way && {
+                pin: () => {
+                  // A place link may now outlive the visit in chat.
+                  if (
+                    host.spot()?.station.stationId === spot?.station.stationId
+                  )
+                    host.guide(room);
+                },
+              }),
             },
           }
         : (label ?? room);

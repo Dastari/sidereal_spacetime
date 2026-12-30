@@ -504,8 +504,11 @@ export function createCollar(
       /** People use it as an airlock: its outer door moves by itself. */
       used: boolean,
       detail: BerthDetail,
+      visible = true,
     ): boolean {
-      let changed = false;
+      let changed = node.isEnabled(false) !== visible;
+      if (changed) node.setEnabled(visible);
+      if (!visible) return changed;
       if (shape(ship, used, detail) !== key) {
         finishSteps(prepare(ship, used, detail));
         changed = true;

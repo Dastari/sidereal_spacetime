@@ -1,4 +1,3 @@
-import { actionText } from "@sidereal/canvas-ui/kit";
 import { LAB_STORAGE_FIXTURES } from "@sidereal/content/storage-fixtures";
 import { storageName } from "@sidereal/content/furniture-names";
 import {
@@ -34,7 +33,8 @@ export function storageObjectDetails(
     actions: [
       {
         id: "open-storage",
-        label: actionText("Open", name),
+        label: "Open",
+        object: name,
         enabled: available,
       },
       ...details.actions.filter((action) => action.id !== "open-storage"),

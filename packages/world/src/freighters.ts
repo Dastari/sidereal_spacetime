@@ -89,6 +89,7 @@ import {
   requireShipOperator,
 } from "./ship-operator";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
+import { prefabPowerReady } from "./ship-power";
 import { noteShipWounds } from "./ship-wounds";
 import { isShipClamped } from "./station-berths";
 import { takePrize } from "./pirate-loot";
@@ -289,6 +290,14 @@ export function freightersAtTheHelm(ctx: Context) {
   if (!flying.size) return undefined;
   return {
     ordered: (shipId: string) => flying.has(shipId),
+    powerLost(shipId: string) {
+      const row = flying.get(shipId);
+      if (row && !row.stuckMicros)
+        db.freighter.shipId.update({
+          ...row,
+          stuckMicros: ctx.timestamp.microsSinceUnixEpoch,
+        });
+    },
     steer(ship: ShipMotionRow, definition: Definition) {
       const row = flying.get(ship.shipId);
       if (!row) return;
@@ -485,6 +494,7 @@ function think(
   )
     return lost(ctx, row, ship);
 
+  const computerOnline = prefabPowerReady(ctx, shipId);
   const seen = nearAudience(ctx, players(ship.systemId), ship);
   const master = captainOf(db, row.deliveryId);
   // The captain can shut down to patch a damaged main. Losing the last
@@ -503,6 +513,7 @@ function think(
       return put(row, { stage: "hauling", stageMicros: now, threatShipId: "" });
     }
     if (
+      computerOnline &&
       !master.called &&
       problem &&
       master.credits >= master.fee + BigInt(ENCOUNTERS.repair)
@@ -522,7 +533,7 @@ function think(
         threatShipId: db.shipDefense.shipId.find(shipId)?.attacker ?? "",
       });
     }
-    cover(ctx, master, ship, players(ship.systemId).ships);
+    if (computerOnline) cover(ctx, master, ship, players(ship.systemId).ships);
   }
   const hits = db.shipDefense.shipId.find(shipId),
     shooter = hits && hits.untilMicros > now ? hits.attacker : "",
@@ -534,7 +545,7 @@ function think(
     aloneMicros = busy ? 0n : row.aloneMicros || now;
   // A stray round changes nothing. Whoever goes on after the first word means it.
   const threat = shooter && meansIt(db, row.stationId, shooter) ? shooter : "";
-  if (seen && threat && row.stage === "hauling") {
+  if (seen && computerOnline && threat && row.stage === "hauling") {
     return put(delayed(ctx, row, now + micros(FREIGHTER.lateS)), {
       ...{ stage: "fleeing", stageMicros: now, threatShipId: threat },
       aloneMicros,

@@ -5,7 +5,7 @@ import type { InteractionRow } from "@sidereal/net";
 import type { PartAsset, PartPlacement } from "@sidereal/content/assembly";
 import type { ObjectDetailsState } from "@sidereal/canvas-ui";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
-import { seatLabel } from "./station-seat";
+import { seatOffer } from "./station-seat";
 
 export type EquipmentCatalog = {
   entries: { asset: PartAsset; placements: PartPlacement[] }[];
@@ -132,12 +132,22 @@ export function interactionAction(row: InteractionRow) {
       ? "set-light-off"
       : "set-light-on";
 }
+export function interactionOffer(row: InteractionRow): {
+  label: string;
+  object?: string;
+  spoken?: string;
+} {
+  if (row.kind === "seat")
+    return row.seatedByYou
+      ? { label: "Stand up" }
+      : seatOffer(shipSeatPose(row), row.name);
+  return {
+    label: row.enabled ? "Switch off" : "Switch on",
+    object: row.name,
+    spoken: row.enabled ? "Turn grow light off" : "Turn grow light on",
+  };
+}
 export function interactionLabel(row: InteractionRow) {
-  return row.kind === "seat"
-    ? row.seatedByYou
-      ? "Stand up"
-      : seatLabel(shipSeatPose(row), row.name)
-    : row.enabled
-      ? "Turn grow light off"
-      : "Turn grow light on";
+  const offer = interactionOffer(row);
+  return offer.spoken ?? offer.label;
 }

@@ -69,6 +69,8 @@ body#keycloak-bg {
   width: min(340px, 100%);
   aspect-ratio: 580 / 112;
   background: url('../img/sidereal.svg') center / contain no-repeat;
+  /* The shadow of the logo in the game, see `brand-shade.ts`. */
+  filter: drop-shadow(0 4px 2px rgb(0 5 26 / .85)) drop-shadow(0 8px 13px rgb(0 5 26 / .8));
   overflow: hidden;
   white-space: nowrap;
   text-indent: -200vw;

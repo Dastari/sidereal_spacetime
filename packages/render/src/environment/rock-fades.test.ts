@@ -295,3 +295,25 @@ it("keeps a field silhouette in dots through observer corrections and return fro
   expect(fades.share(rock.node)).toBeCloseTo(0.06);
   scene.dispose();
 });
+
+it("picks each fragment at its displayed position during drift and skips disabled parts", () => {
+  const scene = new Scene(new NullEngine());
+  createAppearFades(scene);
+  const fades = createRockFades(scene);
+  const ids = ["rock~1.2", "rock~1.3"];
+  fades.begin(
+    ids.map((id) => ({ id })),
+    { x: 0, y: 0 },
+  );
+  for (const [i, id] of ids.entries()) {
+    const node = new TransformNode(id, scene);
+    fades.cut(id, { node, x: i, y: 0, radius: 3 }, true);
+    node.position.x = i + 5;
+  }
+  expect(fades.presentedNode("rock")).toBeUndefined();
+  expect(fades.presentedNode("rock~1.2")?.position.x).toBe(5);
+  expect(fades.presentedNode("rock~1.3")?.position.x).toBe(6);
+  fades.cutNode("rock~1.2")!.setEnabled(false);
+  expect(fades.presentedNode("rock~1.2")).toBeUndefined();
+  scene.dispose();
+});

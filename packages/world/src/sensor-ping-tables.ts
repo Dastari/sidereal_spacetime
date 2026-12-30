@@ -64,6 +64,7 @@ export const visiblePing = t.row("VisibleSensorPing", {
 });
 export const ownPing = t.row("OwnSensorPingStatus", {
   shipId: t.string().primaryKey(),
+  startMicros: t.u64(),
   readyMicros: t.u64(),
   reason: t.string(),
 });

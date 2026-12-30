@@ -36,7 +36,11 @@ import { isShipCrew } from "./ship-crew-access";
 import { bodyPose } from "./seat-reach";
 import { placeOf } from "./standing";
 import { REACTOR_HAND_START_MS } from "@sidereal/sim/ship-power";
-import { reactorCanRun } from "./ship-power";
+import {
+  noteShipCoreChange,
+  prefabPowerReady,
+  reactorCanRun,
+} from "./ship-power";
 import { fittedDevices, tanksOf } from "./ship-running";
 import { lampKind, lampsAreOn, lampSwitched } from "./ship-lamps";
 import { wakeShipPower } from "./ship-rest";
@@ -171,7 +175,8 @@ function installedSwitches(ctx: Reader, now?: bigint): Switch[] {
   if (near === NOWHERE) return [];
   const [console, ...hands] = near.split("\n"),
     inHand = new Set(hands),
-    atConsole = pose === "helm" || console === AT_CONSOLE;
+    consoleReach = pose === "helm" || console === AT_CONSOLE,
+    atConsole = consoleReach && prefabPowerReady(ctx, shipId, instance);
   const installed = new Map(
     fittedDevices(ctx.db, shipId).map((d) => [d.mountId, d]),
   );
@@ -282,7 +287,9 @@ export function setShipDeviceEnabled(
   );
   if (!target?.reachable && !target?.atConsole)
     throw new SenderError(
-      "Stand within reach of an installed switch or at a console",
+      target && !prefabPowerReady(ctx, args.shipId)
+        ? "Ship computer is offline; use the machine's local switch"
+        : "Stand within reach of an installed switch or at a console",
     );
   if (target.revision !== args.expectedRevision)
     throw new SenderError("Switch state changed");
@@ -319,12 +326,19 @@ export function startReactorByHand(
     throw new SenderError("This reactor is running");
   if (!reactorCanRun(ctx, shipId, device.mountId))
     throw new SenderError(
-      ctx.db.shipComponentDamage.id.find(`${shipId}|mount:${device.mountId}`)
+      ctx.db.shipComponentDamage.id.find(`${shipId}|${device.mountId}`)
         ?.state === "destroyed"
         ? "This reactor is destroyed. Repair or replace it"
-        : tanksOf(ctx.db, shipId).every((t) => t.remainingL <= 0)
-          ? NO_FUEL_ERROR
-          : "No fuel reaches this reactor. Look at its pipes in the systems window",
+        : ctx.db.shipDisruption?.key.find(
+              `${shipId}|${device.mountId.replace(/^mount:/, "")}`,
+            )?.untilMicros &&
+            ctx.db.shipDisruption.key.find(
+              `${shipId}|${device.mountId.replace(/^mount:/, "")}`,
+            )!.untilMicros > now
+          ? "This reactor is disrupted and cannot start yet"
+          : tanksOf(ctx.db, shipId).every((t) => t.remainingL <= 0)
+            ? NO_FUEL_ERROR
+            : "No fuel reaches this reactor. Look at its pipes in the systems window",
     );
   if (step === "begin") {
     const row = { deviceId, shipId, characterId: actor.id, startedMicros: now };
@@ -353,7 +367,10 @@ function throwSwitch(
   enabled: boolean,
 ) {
   const old = ctx.db.shipDeviceSwitch.deviceId.find(deviceId),
-    lamp = lampKind(ctx.db.shipPowerDevice.id.find(deviceId)?.definition);
+    device = ctx.db.shipPowerDevice.id.find(deviceId),
+    definition = device?.definition,
+    lamp = lampKind(definition),
+    isCore = !!definition?.split("/").at(-1)?.startsWith("computer-core.");
   if ((old?.enabled ?? true) === enabled) {
     // The switch of a lamp stands on, but the pilot turned all of them off.
     if (lamp && enabled) {
@@ -371,7 +388,8 @@ function throwSwitch(
   if (old) ctx.db.shipDeviceSwitch.deviceId.update(row);
   else ctx.db.shipDeviceSwitch.insert(row);
   if (lamp) lampSwitched(ctx.db, shipId, lamp, enabled);
-  wakeShipPower(ctx.db, shipId);
+  if (isCore) noteShipCoreChange(ctx, shipId);
+  else wakeShipPower(ctx.db, shipId);
 }
 
 /** Ship systems: turn one engine or thruster, with all its nozzles, on or off from
@@ -416,5 +434,9 @@ export function setShipEngineEnabled(
       (d) => d.mountId === "mount:" + mountId,
     );
   if (!device) throw new SenderError("That engine is not on this ship");
+  if (!prefabPowerReady(ctx, shipId))
+    throw new SenderError(
+      "Ship computer is offline; use the drive's local switch",
+    );
   throwSwitch(ctx, shipId, device.id, enabled);
 }

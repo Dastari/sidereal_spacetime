@@ -1,7 +1,10 @@
+import { createPickupControls, type PickupControls } from "./pickup-controls";
 import { aimRevision } from "./target-card";
-import { drawLockPanel, lockPanelHeight, type LockPanel } from "./lock-panel";
+import { terminalRows, type LockPanel } from "./lock-panel";
 import { skillReaders } from "./skill-link";
 import { createPlayerChat, type ChatActions } from "./player-chat";
+import type { ChatNote } from "./chat-history";
+export type { ChatNote } from "./chat-history";
 export type { PlayerLine } from "./player-chat";
 import { berthHoldsShip } from "@sidereal/sim/station-docking";
 import { askBeforeBinding } from "./item-binding";
@@ -184,6 +187,17 @@ export type {
   TargetReading,
   TargetView,
 } from "./target-window";
+import {
+  attackQueueRect,
+  drawAttackQueuePanel,
+  type AttackQueueActions,
+  type AttackQueueHudState,
+} from "./attack-queue";
+export type {
+  AttackQueueActions,
+  AttackQueueHudState,
+  AttackQueueTargetView,
+} from "./attack-queue";
 import { drawStepper, drawBearing } from "./glass-controls";
 import type { CanvasServiceView } from "./ship-systems";
 import {
@@ -352,7 +366,7 @@ import { drawNextStep } from "./talk/next-step";
 import { talkMarker } from "./talk/quest-marker";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawInputHint, hintWidth, hintWords } from "./kit/display/input-hint";
-import { actionText, drawText, textWidth, nameText } from "./kit/display/text";
+import { drawText, textWidth, nameText } from "./kit/display/text";
 import { bannerHeight, drawBanner } from "./kit/overlays/toast";
 import { freePlace } from "./free-place";
 import { applyQuality } from "./settings/options";
@@ -435,7 +449,10 @@ import {
   presses,
   type AlertCell,
 } from "./alert-strip";
-import { createRest, drawBarTitle } from "./bar";
+import { createRest, drawBarTitle, type BarBadge } from "./bar";
+import type { RingTimer } from "./kit/display/ring-timer";
+export type { BarBadge };
+export { groupModes, type GroupMode, type BatterySlot } from "./fire-control";
 import { drawYou, showsBeside, showsYou, youRect } from "./you";
 import type { RenderDiagnostics } from "@sidereal/render/diagnostics";
 import { contains, destinationBearing, overlaps, type Rect } from "./layout";
@@ -540,6 +557,8 @@ const READINGS = "readings",
   ALARM = "alarm";
 /** Nobody reads a number faster than ten times a second. */
 const READABLE_MS = 100;
+/** Map distances and ETA update about once a second when nothing on the chart moved a pixel. */
+const CHART_WORDS_MS = 1000;
 export type GameUIState = {
   tactical?: Navigation;
   markerTarget?: { x: number; y: number; key?: string; vitals?: TargetVitals };
@@ -562,6 +581,7 @@ export type GameUIState = {
   /** The ship flies itself: goal and time left, for everybody aboard. */
   autopilot?: string;
   contextNotice?: ContextNotice;
+  dockingNotice?: string;
   /** Damage of the ship around the player, worst first, and the repair going on. */
   shipTrouble?: ShipTroubleState;
   accountKind?: "oidc" | "development";
@@ -668,6 +688,8 @@ export type GameUIState = {
     /** The stabiliser is off: the body keeps its drift. */
     free?: boolean;
   };
+  /** Compact targeting-computer attack queue at the helm (#3182). */
+  attackQueue?: AttackQueueHudState;
   status: string;
   error: string;
   modelStatus: string;
@@ -702,6 +724,7 @@ export type GameUIState = {
   lamp?: boolean;
   /** People on stations make short remarks. */
   chatter?: boolean;
+  floorDirections?: boolean;
   /** What the windows wear. Without it all have the framed look of the game. */
   windowLooks?: WindowLooks;
   /** One line in space about what could be done next. */
@@ -781,6 +804,8 @@ export type GameUIActions = FireActions &
     ): Survey | undefined;
     /** To a station, a jump gate or the point of a task: the way there, and the autopilot when the player may fly. */
     courseTo?(to: string | { x: number; y: number }): void;
+    /** A course to another star system; nothing: no course. */
+    starCourse?(systemId: string | undefined): void;
     /** Keeps how the chart was left beyond this page. */
     chartView?: {
       read(): ChartView | undefined;
@@ -793,6 +818,10 @@ export type GameUIActions = FireActions &
     /** Project tracked contacts and points with the displayed camera. */
     targetFrames?: ReadTargetFrames;
     hatchGuidance?: () => readonly HatchCue[];
+    pickups?: PickupControls;
+    /** Normalized canvas-relative CSS pixels, once per drag release. */
+    attackBox?: (box: Rect) => void;
+    droneBox?: (box: Rect) => void;
     /** Salvage that the beam of the suit reaches. */
     salvageGuidance?: () => readonly HatchCue[];
     bodyCompass?: BodyCompass;
@@ -804,6 +833,8 @@ export type GameUIActions = FireActions &
     };
     /** What is selected in space: its state, its numbers and its actions. */
     target?: TargetActions;
+    /** Skip, clear or focus targets in the onboard ship computer attack queue (#3182). */
+    attackQueue?: AttackQueueActions;
     /** Whose attention is on the player on a station, read each frame. */
     noticed?: () => NoticeMeterState | undefined;
     /** What somebody shouts at the player, with the time they give; read each frame. */
@@ -814,6 +845,7 @@ export type GameUIActions = FireActions &
     faces?: () => readonly FaceOnScreen[];
     /** Their short remarks, on or off. */
     chatter?: (on: boolean) => void;
+    floorDirections?: (on: boolean) => void;
     windowLooks?: (on: boolean) => void;
     /** The line in space about what could be done next, on or off. */
     ideas?: (on: boolean) => void;
@@ -906,6 +938,11 @@ export type GameUIActions = FireActions &
     chooseLiftDeck?: (liftId: string, deck: number) => void;
     /** Staff lock a door or close a gate, or give it free. */
     operateLock?: (target: string, action: string) => void;
+    useLockReader?: (
+      target: string,
+      action: "Use code" | "Use card",
+      input: string,
+    ) => void;
     setStationLock?: (control: StationStaffControl, shut: boolean) => void;
     chooseHangar?: (shipId: string) => void;
     letIntoHangar?: (
@@ -1040,6 +1077,7 @@ export function createGameUI(
     if (knownKeys.use(id)) change();
   };
   ui.reducedMotion = () => state.reducedMotion;
+  ui.reducedFlash = () => state.reducedFlash || state.reducedMotion;
   ui.beforePadButton = () => currentActions.beforePadButton?.();
   const liveInventoryActions = askBeforeBinding(
     ui,
@@ -1312,8 +1350,9 @@ export function createGameUI(
     actions.rearmShip?.(intent);
   };
   ui.closesWindow = (code) =>
-    flightInfo.open &&
-    (code === "F2" || controls.bindings.keys("systems").includes(code));
+    (tactical.open && controls.bindings.keys("map").includes(code)) ||
+    (flightInfo.open &&
+      (code === "F2" || controls.bindings.keys("systems").includes(code)));
   /** A key code, or "@map" for an action that came from a button or a finger. */
   ui.shortcut = (code) => {
     if (chat?.open()) return false;
@@ -1327,6 +1366,22 @@ export function createGameUI(
     }
     const on = (id: ActionId) =>
       code === "@" + id || controls.bindings.keys(id).includes(code);
+    const terminal = state.lockPanel;
+    if (
+      on("interact") &&
+      terminal?.label === "Terminal" &&
+      terminal.actions.includes("Sign in") &&
+      state.connected &&
+      !menu &&
+      !talking() &&
+      !inventory?.isOpen() &&
+      !ui.modal
+    ) {
+      const use = terminalRows(terminal).find((r) => r.id === "Sign in");
+      if (!state.pending && use?.allowed)
+        currentActions.operateLock?.(terminal.target, use.id);
+      return true;
+    }
     const numbered = (
       name: "slot" | "group" | "skill" | "helm-skill",
       last: number,
@@ -1431,7 +1486,8 @@ export function createGameUI(
         state.tactical.waypoint
       )
         tactical.togglePilot();
-      else return code !== "Escape";
+      // Let the kit enter and traverse interface focus while the chart is modal.
+      else return !["Escape", "Tab", "F6"].includes(code);
       return true;
     }
     if (
@@ -1755,6 +1811,17 @@ export function createGameUI(
       ),
     };
   };
+  const pickupControls = createPickupControls(
+    ui,
+    controls,
+    () => currentActions,
+    () =>
+      atHelm() &&
+      !state.interior &&
+      !windowOpen() &&
+      !talking() &&
+      !currentActions.scene?.(),
+  );
   const touch = createTouchControls(ui, controls, touchHud);
   ui.scroll = (delta, x, y, horizontalDelta) => {
     if (factions.open) return factions.scroll(delta);
@@ -1825,6 +1892,7 @@ export function createGameUI(
     else if (ui.phone?.backAccess(ui)) return;
     else if (state.lockPanel?.grade)
       return currentActions.operateLock?.(state.lockPanel.target, "Dismiss");
+    else if (pickupControls.back()) return change();
     else if (objectDetails?.isOpen()) objectDetails.close();
     else if (navVisible) navVisible = false;
     else if (state.inventory?.medkit?.use && actions.cancelMedkit)
@@ -2156,7 +2224,7 @@ export function createGameUI(
     ].join(";");
   };
   ui.marks = {
-    revision: marksRevision,
+    revision: () => marksRevision() + pickupControls.revision(),
     lines: {
       revision: () =>
         tracked && overlay
@@ -2179,6 +2247,7 @@ export function createGameUI(
       },
     },
     draw() {
+      pickupControls.paint();
       if (!tracked) return;
       const { framed, edge, guide } = tracked;
       if (overlay)
@@ -2462,6 +2531,7 @@ export function createGameUI(
       leave: () => currentActions.talk?.leave(),
     },
     {
+      presented: (view) => chat?.history()?.talk(view),
       portrait: (...args) =>
         currentActions.talk?.portrait(...args) ?? { status: "empty" },
       life: () => state.vitals && state.vitals.health / state.vitals.maxHealth,
@@ -2779,6 +2849,7 @@ export function createGameUI(
         chatter: choice(state.chatter, actions.chatter),
         ideas: choice(state.ideas, actions.ideas),
       },
+      floorDirections: choice(state.floorDirections, actions.floorDirections),
       graphics: {
         quality: () => currentActions.readQuality?.(),
         lights: state.localLightLimit,
@@ -3037,6 +3108,7 @@ export function createGameUI(
             : undefined,
       },
       quest: currentActions.questNotice?.(),
+      docking: connected ? state.dockingNotice : undefined,
       gain,
       skill: state.skillNote,
       // A phone has its own button for it, and beside the berth panel it says nothing new.
@@ -3102,6 +3174,21 @@ export function createGameUI(
             ],
           },
     );
+  // Use the same batch as the HUD, before a short screen folds it down to one line.
+  const reports = (
+    gain: ReturnType<typeof gainMessage.read>,
+    way?: ReturnType<typeof wayShown>,
+    extra: readonly Message[] = [],
+  ) => {
+    const batch = messagesNow(gain);
+    batch.push(...extra);
+    if (way?.form === "line") batch.push(wayMessage(way));
+    if (!menu && state.hasActor && state.connected && state.status === "ready")
+      chat
+        ?.history()
+        ?.status(batch, warned(), state.shipTrouble, incoming()?.text);
+    return batch;
+  };
   const drawMessageColumn = (
     bar: Rect | undefined,
     taken: readonly Rect[],
@@ -3116,10 +3203,7 @@ export function createGameUI(
       watched = noticeMeterShows(noticed),
       { lines, signs } = messagesShown(
         ui,
-        [
-          ...messagesNow(gain),
-          ...(way?.form === "line" ? [wayMessage(way)] : []),
-        ],
+        reports(gain, way),
         false,
         Math.max(
           1,
@@ -3214,11 +3298,7 @@ export function createGameUI(
     const way = wayShown(ui, notice),
       { line, signs } = messagesShown(
         ui,
-        [
-          ...messagesNow(gain),
-          ...extra,
-          ...(way?.form === "line" ? [wayMessage(way)] : []),
-        ],
+        reports(gain, way, extra),
         // Whoever shouts has the place. News wait until it is said.
         !!shout,
       ),
@@ -3477,6 +3557,7 @@ export function createGameUI(
     }
     if (ui.phone && menu) return drawSystemMenu();
     if (ui.phone && chat?.open()) {
+      reports(gain);
       ui.modal = true;
       own(() => chat.draw(ui.height));
       return;
@@ -3553,6 +3634,18 @@ export function createGameUI(
           alarm: showAlarm,
         };
       onPicture(ui, undefined, () => page(play));
+      if (state.seated && state.attackQueue) {
+        const phoneTop = ui.height > ui.width ? 196 : 64;
+        const baseRect = attackQueueRect(ui.width, phoneTop, state.attackQueue);
+        drawAttackQueuePanel(
+          ui,
+          { ...baseRect, x: Math.round((ui.width - baseRect.w) / 2) },
+          state.attackQueue,
+          atHelm()
+            ? actions.attackQueue
+            : { select: actions.attackQueue?.select },
+        );
+      }
       instruments = [
         ...ui.hits.map((h) => h.rect),
         ...ui.phone.zones(ui, controls, state),
@@ -3769,7 +3862,7 @@ export function createGameUI(
         onPlate: !open,
         leave: !!currentActions.practice,
       });
-    let held: { part: number; low: boolean } | undefined;
+    let held: { part: number; low: boolean; timer?: RingTimer } | undefined;
     // A medkit in use takes the weapon panel's place: the hands are busy.
     const medkit = showStatus && !!medkitPanel(state.inventory?.medkit);
     const showCombat =
@@ -3856,6 +3949,7 @@ export function createGameUI(
       const beside = room.x < w / 2 ? room.x + room.w + 4 : room.x - width - 4;
       const free = [
         [beside, topHud.bottom + 4],
+        [beside, underButtons + 4],
         [beside, room.y],
         [(w - width) / 2, room.y + room.h + 2],
         [
@@ -4071,19 +4165,6 @@ export function createGameUI(
           letIn: (shipId, characterId, allowed) =>
             currentActions.letIntoHangar?.(shipId, characterId, allowed),
         });
-      } else if (
-        state.lockPanel &&
-        !securitySays() &&
-        state.connected &&
-        !talking()
-      ) {
-        const panel = state.lockPanel;
-        drawLockPanel(
-          ui,
-          beside(Math.min(260, w - 24), lockPanelHeight(panel)),
-          panel,
-          (action) => currentActions.operateLock?.(panel.target, action),
-        );
       } else if (stationStaff && state.connected) {
         const width = Math.min(170, w - 24);
         drawStationStaffButton(
@@ -4337,7 +4418,15 @@ export function createGameUI(
               ...placedBubbles,
             ],
           });
-          if (box) placedBubbles.push(box);
+          if (box) {
+            placedBubbles.push(box);
+            if (bubble.historyKey)
+              chat?.history()?.record({
+                key: bubble.historyKey,
+                name: bubble.name ?? "",
+                body: bubble.text,
+              });
+          }
         }
         const star = tracked?.guide;
         for (const mark of frameTipValid ? frameMarks : marksNow())
@@ -4388,6 +4477,13 @@ export function createGameUI(
           ? {
               part: reading.ratio,
               low: waiting || reading.ratio <= 0.25,
+              timer:
+                reading.reloading && state.combat.reload
+                  ? {
+                      startedAt: state.combat.reload.startedAt,
+                      readyAt: state.combat.reload.until,
+                    }
+                  : undefined,
             }
           : undefined;
       } else {
@@ -5188,7 +5284,12 @@ export function createGameUI(
                   !!aimed ||
                     !!state.markerTarget?.vitals ||
                     !!ship.incomingMissiles ||
-                    !!ship.dark?.row?.dark,
+                    !!ship.dark?.row?.dark ||
+                    !!(ship.ping?.timer && ship.ping.timer.readyAt > ui.now) ||
+                    !!(ship.dark?.timer && ship.dark.timer.readyAt > ui.now) ||
+                    !!ship.fire?.groups.some(
+                      (g) => g.timer && g.timer.readyAt > ui.now,
+                    ),
                 ),
                 skills: helmAbilityPlaces(ui, abilities(), use),
               }
@@ -5232,6 +5333,17 @@ export function createGameUI(
             use,
           );
         if (row) instruments.push(row);
+        if (state.attackQueue) {
+          const aqRect = drawAttackQueuePanel(
+            ui,
+            attackQueueRect(w, underButtons + 10, state.attackQueue),
+            state.attackQueue,
+            atHelm()
+              ? actions.attackQueue
+              : { select: actions.attackQueue?.select },
+          );
+          if (aqRect) instruments.push(aqRect);
+        }
         // The heat runs on without a new row from the server.
         const { next } = darkReading(state.shipHud.dark) ?? {};
         if (next) ui.wake(next);
@@ -5308,8 +5420,37 @@ export function createGameUI(
       state.hasActor &&
       state.status === "ready"
     ) {
-      const shown =
-          context || (state.objectDetails?.target && !targetShown())
+      const lock =
+        state.connected &&
+        !ui.phone &&
+        state.lockPanel?.grade &&
+        !securitySays() &&
+        !talking()
+          ? state.lockPanel
+          : undefined;
+      const shown: ObjectDetailsState | undefined = lock
+          ? {
+              name: lock.label,
+              placementId: lock.target,
+              category: "Access",
+              stats: [],
+              actions: [],
+              access: {
+                panel: lock,
+                choose: (action) =>
+                  currentActions.operateLock?.(lock.target, action),
+                options: {
+                  pending: state.pending,
+                  inventory: state.inventory,
+                  interactKey: controls.bindings
+                    .keys("interact")[0]
+                    ?.replace(/^Key/, ""),
+                  submit: (action, input) =>
+                    currentActions.useLockReader?.(lock.target, action, input),
+                },
+              },
+            }
+          : context || (state.objectDetails?.target && !targetShown())
             ? undefined
             : state.objectDetails,
         tip = shown && tipNow();
@@ -5442,6 +5583,7 @@ export function createGameUI(
   ui.draw = () => {
     pictured = false;
     paint();
+    pickupControls.draw();
     if (tradeAsks() && state.trade && state.inventory)
       tradeWindow.draw(state.trade, state.inventory, state.pending, ownError());
     if (currentActions.practice) {
@@ -5500,6 +5642,7 @@ export function createGameUI(
       contains(window, focused.rect.x + 1, focused.rect.y + 1);
   };
   return {
+    chatNote: (note: ChatNote) => chat?.history()?.record(note),
     invalidate: () => ui.invalidate(),
     /** The game goes on while another tool has the screen. */
     setVisible(visible: boolean) {
@@ -5651,7 +5794,7 @@ export function createGameUI(
         !graphicsExternalChanged
       ) {
         ui.because?.("distances on the map");
-        return ui.wake(READABLE_MS);
+        return ui.wake(CHART_WORDS_MS);
       }
       if (
         behindWindow &&
@@ -5765,6 +5908,7 @@ export function createGameUI(
       globalThis.visualViewport?.removeEventListener("scroll", viewportChanged);
       releaseCharacterPreview?.();
       tactical.close();
+      pickupControls.dispose();
       touch.dispose();
       forgetPage();
       disconnectControls();

@@ -334,19 +334,29 @@ it("asks once more before it buys a ship, and says what the next one waits for",
   expect(sellShip).toHaveBeenCalledWith("x", 12_630);
 });
 
-it("blocks the centre of an exclusion and a nameless core, and only offers scrap at the yard", () => {
+it("blocks the centre of an exclusion and a nameless core, and lists all owned stations for scrap at the yard", () => {
   const sell = vi.fn(),
-    f = open("ship-hall", [1280, 800], {
+    f = open("ship-hall", [1280, 900], {
       yard: [],
-      ownStation: { name: "Home", pays: 68000 },
+      ownStations: [
+        { id: "st-1", name: "Home One", pays: 68_000 },
+        {
+          id: "st-2",
+          name: "Home Two",
+          pays: 72_000,
+          refusal: "A ship is still docked to it",
+        },
+      ],
     });
   Object.assign(f.actions, { ownStation: { sell } });
   f.click("shop-mode-ships");
   f.paint();
-  f.click("own-station-ask");
+  expect(f.has("own-station-ask-st-1")).toBe(true);
+  expect(f.has("own-station-ask-st-2")).toBe(false);
+  f.click("own-station-ask-st-1");
   f.paint();
-  f.click("own-station-sell");
-  expect(sell).toHaveBeenCalledWith(68_000);
+  f.click("own-station-sell-st-1");
+  expect(sell).toHaveBeenCalledWith("st-1", 68_000);
   expect(f.has("own-station-place")).toBe(false);
   const page = createOwnStationPage(f.ui);
   f.ui.draw = () =>

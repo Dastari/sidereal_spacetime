@@ -9,7 +9,6 @@ import { itemKey } from "@sidereal/content/material-stock";
  * character, its window, and the request that brings the crates up to now. The
  * server works out every change; this shows it.
  */
-import { actionText } from "@sidereal/canvas-ui/kit";
 import { lineDesign, machineGapM } from "@sidereal/sim/factory-line-designs";
 import {
   machineCells,
@@ -187,7 +186,10 @@ export function machineTips(
                 {
                   id: "repair",
                   verb: "screen" as const,
-                  label: `${actionText("Repair", name)} (${kits} ${kits === 1 ? "kit" : "kits"})`,
+                  label: "Repair",
+                  object: name,
+                  detail: `(${kits} ${kits === 1 ? "kit" : "kits"})`,
+                  spoken: `Repair ${name.toLowerCase()} (${kits} ${kits === 1 ? "kit" : "kits"})`,
                   distanceM,
                   reachM: FIXTURE_REACH_M,
                   run: {
@@ -201,7 +203,8 @@ export function machineTips(
           {
             id: "open",
             verb: "screen",
-            label: actionText("Open", name),
+            label: "Open",
+            object: name,
             distanceM,
             reachM: FIXTURE_REACH_M,
             run: {

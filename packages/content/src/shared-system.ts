@@ -1,3 +1,4 @@
+import { drawnSize } from "./body-size";
 import { LEGACY_SYSTEM_SEED } from "./legacy-system-seed";
 import { SOLAR_SYSTEM } from "./solar-system";
 import { FIRST_STAR } from "./stars";
@@ -78,6 +79,8 @@ const skins = new Map<string, { original: string; skin: string }>([
         ] as const,
     ),
 ]);
+export { isBackdrop } from "./body-size";
+/** How a body is drawn: its look, its size and how far it lies under the ships. */
 export function scenicBody(body: {
   id: string;
   kind: string;
@@ -85,14 +88,7 @@ export function scenicBody(body: {
   height: number;
   radius: number;
 }) {
-  const own = skins.get(body.id);
-  return {
-    appearance: own?.original === body.appearance ? own.skin : body.appearance,
-    height: isBackdrop(body.kind)
-      ? Math.min(body.height, -180 - 2 * body.radius)
-      : body.height,
-  };
-}
-export function isBackdrop(kind: string) {
-  return kind === "planet" || kind === "moon" || kind === "star";
+  const own = skins.get(body.id),
+    appearance = own?.original === body.appearance ? own.skin : body.appearance;
+  return { appearance, ...drawnSize({ ...body, appearance }) };
 }

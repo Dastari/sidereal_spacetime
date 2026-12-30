@@ -187,3 +187,6 @@ export function createAfterburnerControl() {
     },
   };
 }
+/** Sends only the edges of the held Space brake key. Server authority rechecks
+ * seat, lease, power and flight rights on every physics tick. */
+export const createSpaceBrakeControl = createAfterburnerControl;

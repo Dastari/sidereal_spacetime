@@ -1,6 +1,7 @@
 import type { MedkitHudState } from "@sidereal/canvas-ui/medkit-hud";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
+import { serverNowMs } from "./station-docking";
 
 /** While a medkit (`using`, its definition) is in use the body holds it, whatever is really in hand. Looks only. */
 export function medkitInHand<
@@ -48,7 +49,7 @@ export interface OwnMedkitRow {
  */
 export function createMedkitClock(
   now = () => performance.now(),
-  wallMicros = () => BigInt(Date.now()) * 1000n,
+  wallMicros = () => BigInt(Math.round(serverNowMs(now()) * 1000)),
 ) {
   let character = "";
   let seenStart = 0n;

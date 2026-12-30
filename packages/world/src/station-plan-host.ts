@@ -453,6 +453,7 @@ export function clearControls(ctx: Context, characterId: string) {
       throttle: 0,
       turn: 0,
       sprint: false,
+      brake: false,
       walkOwedMicros: 0n,
       walkDueMicros: 0n,
       updatedMicros: 0n,

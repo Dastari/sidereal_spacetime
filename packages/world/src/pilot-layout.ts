@@ -60,6 +60,7 @@ export function alignPilotLayout(ctx: Context, shipId: string) {
         dx: 0,
         dy: 0,
         sprint: false,
+        brake: false,
       });
   }
   const nextReceipt = {

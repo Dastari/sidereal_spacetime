@@ -31,7 +31,7 @@ import type { CompiledStation } from "@sidereal/sim/station-structure";
 import { stationRoomsInEarshot } from "@sidereal/sim/station-visibility";
 import { activeCharacterFor, activeCharacterIdFor } from "../active-character";
 import { isDead } from "../combat-damage";
-import { learnCode } from "../station-lock-rights";
+import { learnCode, rememberTerminal } from "../station-lock-rights";
 import { lastingSecret } from "../lasting-secret";
 import { pirateNews } from "../pirate-ships";
 import { shipMotionOf, type ShipMotionRow } from "../ship-motion";
@@ -103,6 +103,22 @@ export function learnFact(
 ) {
   const found = factOf(ref);
   if (!found || !isTrue(ctx, found.topicId)) return;
+  // The accepted reading, dialogue or complete conversation is the source.
+  // Keep the digits out of the public story and the general knowledge log.
+  if (ref === "keystone-terminals.counter" && ctx.db.accessPass) {
+    const place = stationPlaceOf(ctx, characterId);
+    if (place?.station.plan.id === "keystone") {
+      const room = place.station.rooms.get("counter");
+      if (room)
+        rememberTerminal(ctx, characterId, place.stationId, {
+          kind: "computer",
+          room: room.id,
+          target: "counter",
+          codeGroup:
+            room.terminalCodeGroup ?? place.station.plan.terminalCodeGroup,
+        });
+    }
+  }
   const { fact, topicId } = found,
     now = ctx.timestamp.microsSinceUnixEpoch,
     id = keyOf(characterId, ref),

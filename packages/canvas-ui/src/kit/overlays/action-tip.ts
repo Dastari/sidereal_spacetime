@@ -3,7 +3,15 @@ import type { CanvasUI } from "../../toolkit";
 import { actionHint } from "../../input/actions";
 import { onPicture } from "../display/hud";
 import { drawInputHint, hintWidth } from "../display/input-hint";
-import { drawText, textWidth, nameText } from "../display/text";
+import {
+  actionLabel,
+  actionSpoken,
+  actionWidth,
+  drawActionText,
+  drawText,
+  nameText,
+  textWidth,
+} from "../display/text";
 import {
   alpha,
   clamp,
@@ -22,7 +30,15 @@ import { popupPanel, type PlacedPopup, type PopupSide } from "./place";
 /** One thing the player can do with the object, possible or not. */
 export interface ActionTipRow {
   readonly id: string;
+  /** The action verb (or self-contained action phrase when `object` is omitted). */
   readonly label: string;
+  /** Optional named target: hidden when the heading names the same thing, shown quietly
+   * beside the verb in compact prompts without a heading, and always kept when it differs. */
+  readonly object?: string;
+  /** Optional trailing detail (e.g. kit count or price) kept beside the verb. */
+  readonly detail?: string;
+  /** Full spoken description for screen readers (e.g. "Open gun locker"). */
+  readonly spoken?: string;
   /** The key that does it, such as "E". */
   readonly key?: string;
   readonly allowed: boolean;
@@ -228,6 +244,7 @@ export function actionTipSize(
   props: Pick<ActionTipProps, "name" | "note" | "rows" | "brief" | "passive">,
 ) {
   const rows = shown(props),
+    heading = props.brief ? undefined : props.name,
     row = rowHeight(ui, 28),
     keys = keyColumn(ui, rows),
     more = props.brief && !props.passive ? props.rows.length - rows.length : 0;
@@ -235,10 +252,12 @@ export function actionTipSize(
     props.brief ? 0 : textWidth(ui, nameText(props.name), SMALL),
     props.brief || !props.note ? 0 : textWidth(ui, props.note, SMALL),
     ...rows.map(
-      ({ label, allowed, why }) =>
+      (entry) =>
         keys +
-        textWidth(ui, label, 15) +
-        (!allowed && why ? textWidth(ui, why, SMALL) + 18 : 0),
+        actionWidth(ui, entry, heading, 15, SMALL) +
+        (!entry.allowed && entry.why
+          ? textWidth(ui, entry.why, SMALL) + 18
+          : 0),
     ),
   );
   return {
@@ -281,6 +300,8 @@ export function drawActionRows(
     readonly row: number;
     readonly gap?: number;
     readonly keys?: number;
+    /** Heading already naming the object above these rows (e.g. tooltip or inspect title). */
+    readonly heading?: string;
     /** An edge around each row, where they stand among other things. */
     readonly outline?: boolean;
     readonly passive?: boolean;
@@ -292,7 +313,8 @@ export function drawActionRows(
   const { row, gap = 0, keys = keyColumn(ui, rows), outline } = options,
     inner = PAD - 4 + (outline ? 4 : 0);
   let y = at.y;
-  for (const { id: action, label, key, allowed: may, why } of rows) {
+  for (const entry of rows) {
+    const { id: action, key, allowed: may, why } = entry;
     const name = `${id}-${action}`,
       box = { x: at.x, y, w: at.w, h: row },
       allowed = may && !options.pending,
@@ -308,26 +330,33 @@ export function drawActionRows(
         disabled: !allowed,
         color: allowed ? colors.text : undefined,
       });
+    const available = end - left - keys;
+    const actionW = actionWidth(ui, entry, options.heading, 15, SMALL);
     const reason =
       !may && why
         ? drawText(ui, why, end, y + (row - SMALL) / 2 - 1, {
             size: SMALL,
             color: colors.warning,
             align: "right",
-            width: (end - left - keys) * 0.6,
+            width: Math.max(available * 0.6, available - actionW - 18),
           }) + 18
         : 0;
-    drawText(ui, label, left + keys, y + (row - 15) / 2 - 1, {
+    drawActionText(ui, entry, left + keys, y + (row - 15) / 2 - 1, {
+      heading: options.heading,
       size: 15,
+      quietSize: SMALL,
       color: allowed ? colors.text : alpha(colors.textSecondary, 0.72),
-      width: end - left - keys - reason,
+      quietColor: allowed
+        ? colors.textSecondary
+        : alpha(colors.textMuted, 0.65),
+      width: available - reason,
     });
     if (!options.passive)
       press(
         ui,
         name,
         box,
-        { label, description: why, disabled: !allowed },
+        { label: actionSpoken(entry), description: why, disabled: !allowed },
         () => options.choose(action),
       );
     y += row + gap;
@@ -393,6 +422,7 @@ export function drawActionTip(
     drawActionRows(ui, id, { x: rect.x + 4, y, w: width }, rows, {
       row,
       keys,
+      heading: props.brief ? undefined : props.name,
       passive: props.passive,
       choose: props.choose,
     });
@@ -403,12 +433,13 @@ export function drawActionTip(
         `${id}-more-${props.id ?? props.name}`,
         `+${more}`,
         { x: rect.x + width + 8, y, w: MORE_WIDTH - 4, h: row },
-        others.map(({ id, label, allowed, why }) => ({
-          id,
-          label,
-          disabled: !allowed,
-          disabledReason: !allowed ? why : undefined,
-          action: () => props.choose(id),
+        others.map((entry) => ({
+          id: entry.id,
+          label: actionLabel(entry, props.name),
+          spoken: actionSpoken(entry),
+          disabled: !entry.allowed,
+          disabledReason: !entry.allowed ? entry.why : undefined,
+          action: () => props.choose(entry.id),
         })),
         { title: props.name },
       );

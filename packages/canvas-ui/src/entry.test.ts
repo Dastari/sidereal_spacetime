@@ -97,6 +97,7 @@ function create(
     hidden: false,
     fonts: { ready: Promise.resolve() },
     removeEventListener: noop,
+    createElement: () => ({ getContext: () => ctx }),
   });
   vi.stubGlobal("location", { search: "", pathname: "/" });
   vi.stubGlobal("Image", class {});
@@ -289,14 +290,14 @@ describe("choosing a character", () => {
         expect(!!f.control("enter-world")).toBe(n > 0);
         const action = f.control("roster-action")!;
         expect(
-          f.shown(n ? "ENTER" : "NEW CHARACTER"),
+          f.shown(n ? "Enter" : "New character"),
           [w, h, n].join("x"),
         ).toBe(true);
         if (n) {
           const hit = f.control("enter-world")!.rect;
           expect(action.rect.y).toBeGreaterThanOrEqual(hit.y + hit.h);
           const plate = f.ui.layout.plateRect(f.ui.layout.centre);
-          const label = f.text.find((t) => t.value === "ENTER")!;
+          const label = f.text.find((t) => t.value === "Enter")!;
           if (action.rect.w >= 152)
             expect(label.x + ("ENTER".length * 7) / 2).toBeCloseTo(
               action.rect.x + action.rect.w / 2,
@@ -523,7 +524,7 @@ describe("creating a character", () => {
     expect(f.ui.layout.spots.length).toBeGreaterThan(0);
     const top = f.ui.layout.characterRect(f.ui.layout.centre).y;
     const heading = f.text.find(
-      (t) => t.value === "2 / 3" || t.value === "NEW CHARACTER",
+      (t) => t.value === "2 / 3" || t.value === "2   Your story",
     );
     expect(heading).toBeDefined();
     expect(top).toBeGreaterThan(heading!.y + 24);
@@ -547,6 +548,31 @@ describe("creating a character", () => {
     const lines = f.text.filter((t) => /^W+X?$/.test(t.value.trim()));
     expect(lines.map((t) => t.value.trim()).join("")).toBe(name);
     expect(lines).toHaveLength(w === 960 ? 1 : 2);
+    f.ui.dispose();
+  });
+  it("goes back by the steps with all choices, and shows a problem until it is closed", () => {
+    const f = create(1280, 720, chosen([]));
+    f.press("character-name");
+    f.type("Ana");
+    f.press("create-character");
+    f.press("story-miner");
+    f.press("background-next");
+    const step = (label: string) =>
+      f.press(
+        f.ui.snapshot().controls.find((c) => c.label.includes(label))!.id,
+      );
+    expect(f.control("confirm-character")).toBeDefined();
+    expect(f.control("entry-problem-dismiss")).toBeUndefined();
+    step("Name & look");
+    expect(f.control("character-name")).toBeDefined();
+    step("Review");
+    expect(f.shown("MINER")).toBe(true);
+    expect(f.shown("ANA")).toBe(true);
+    f.set(chosen([], { error: "Account already owns a ship" }));
+    expect(f.shown("Account already owns a ship")).toBe(true);
+    f.press("entry-problem-dismiss");
+    expect(f.shown("Account already owns a ship")).toBe(false);
+    expect(f.control("confirm-character")).toBeDefined();
     f.ui.dispose();
   });
   it("opens for an account without characters and submits the typed name", async () => {

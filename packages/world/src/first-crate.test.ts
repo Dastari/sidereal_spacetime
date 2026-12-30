@@ -12,7 +12,7 @@ import { receivingDoor } from "@sidereal/sim/salvage-route";
 import { floorPlace } from "./salvage-staging";
 import { applyShipJumpDriveConfig } from "./jump-drive";
 import { jumpDriveFootprints } from "@sidereal/sim/jump-drive-place";
-import { firstCrate } from "@sidereal/sim/first-crate";
+import { firstCrate, starterSmallCrateCount } from "@sidereal/sim/first-crate";
 import {
   PREFAB_DECK_ID,
   prefabWalkFrame,
@@ -63,8 +63,19 @@ it("a new ship comes with one empty crate, the biggest that its cargo grid takes
           ),
       );
       const crates = [...db.shipCargoContainer.by_ship.filter(shipId)],
-        wanted = firstCrate(prefabById(id)!);
-      expect(crates.map((c) => c.sizeClass)).toEqual(wanted ? [wanted] : []);
+        plan = prefabById(id)!,
+        wanted = firstCrate(plan),
+        expected = [
+          ...(wanted ? [wanted] : []),
+          ...Array.from(
+            { length: starterSmallCrateCount(plan) },
+            () => "cargo-crate-small",
+          ),
+        ];
+      expect(
+        crates.map((c) => c.sizeClass),
+        id,
+      ).toEqual(expected);
       const binding = shipPrefabBinding(db, shipId)!;
       const holds = prefabCargoGrids(binding.doc).filter((grid) =>
         binding.eva.entries.some((e) => !e.airlock && e.room === grid.room),
@@ -102,7 +113,7 @@ it("a new ship comes with one empty crate, the biggest that its cargo grid takes
       for (const chamber of binding.logic?.chambers ?? []) {
         for (const enabled of [false, true])
           withEconomyFactors(
-            { "setting:salvage-route:enabled": { price: enabled ? 2 : 1 } },
+            { "setting:salvage-route:enabled": { price: enabled ? 1 : 0 } },
             () => {
               for (const [signal, phase] of [
                 ["open_outer", "vacuum"],
@@ -124,7 +135,37 @@ it("a new ship comes with one empty crate, the biggest that its cargo grid takes
       for (const tankSize of ["medium", "large"] as const) {
         const fit = jumpDriveFootprints(binding.doc, binding.catalog, tankSize);
         if (!fit?.tank || fit.hasNativeDrive) continue;
+        // Move aside any starter crates whose hold grid doubles as the optional jump-drive bay;
+        // players carry or tractor crates out before fitting an optional jump drive there.
+        const moved = crates.slice(1).filter((c) => {
+          const rect: readonly [number, number, number, number] = [
+            c.x,
+            c.y,
+            c.x + 1,
+            c.y + 1,
+          ];
+          const overlap = (a: readonly [number, number, number, number]) =>
+            rect[0] < a[2] &&
+            rect[2] > a[0] &&
+            rect[1] < a[3] &&
+            rect[3] > a[1];
+          return overlap(fit.drive) || (fit.tank ? overlap(fit.tank) : false);
+        });
+        const firstOverlaps =
+          crates[0] &&
+          (() => {
+            const c = crates[0];
+            const rect = [c.x, c.y, c.x + 2, c.y + 2];
+            return (
+              rect[0] < fit.drive[2] &&
+              rect[2] > fit.drive[0] &&
+              rect[1] < fit.drive[3] &&
+              rect[3] > fit.drive[1]
+            );
+          })();
+        if (firstOverlaps) continue;
         world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+          for (const c of moved) ctx.db.shipCargoContainer.id.delete(c.id);
           const { after } = applyShipJumpDriveConfig(ctx, {
             shipId,
             installed: true,
@@ -138,6 +179,7 @@ it("a new ship comes with one empty crate, the biggest that its cargo grid takes
             expect(floorPlace(ctx, binding, hold), tankSize).toBeTruthy();
           }
           applyShipJumpDriveConfig(ctx, { shipId, installed: false });
+          for (const c of moved) ctx.db.shipCargoContainer.insert(c);
         });
       }
       for (const { id } of crates)

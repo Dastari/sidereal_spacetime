@@ -9,6 +9,7 @@ import { skillPartsOf } from "@sidereal/content/skill-parts";
 import type { ProgressState } from "@sidereal/canvas-ui";
 import { actionText, nameText } from "@sidereal/canvas-ui/kit";
 import { abilityOf } from "@sidereal/sim/abilities";
+import { serverMicrosToLocalMs } from "./station-docking";
 
 interface ProgressRow {
   characterId: string;
@@ -79,10 +80,13 @@ interface AbilityRow {
  */
 export function createAbilityClock(
   now = () => performance.now(),
-  wallMicros = () => BigInt(Date.now()) * 1000n,
+  wallMicros?: () => bigint,
 ) {
   let character: string | undefined;
-  const seen = new Map<string, { micros: bigint; readyAt: number }>();
+  const seen = new Map<
+    string,
+    { micros: bigint; startedAt: number; readyAt: number }
+  >();
   return {
     read(characterId: string, rows: Iterable<AbilityRow>) {
       const first = character !== characterId;
@@ -91,21 +95,33 @@ export function createAbilityClock(
       return [...rows].map(({ ability, slot, readyMicros, armed }) => {
         let known = seen.get(ability);
         if (known?.micros !== readyMicros) {
-          const most = abilityOf(ability)?.waitMs ?? 0,
-            left = Number(readyMicros - wallMicros()) / 1000;
+          const at = now(),
+            most = abilityOf(ability)?.waitMs ?? 0;
+          let readyAt = 0;
+          if (readyMicros) {
+            if (known) readyAt = at + most;
+            else if (wallMicros) {
+              const left = Number(readyMicros - wallMicros()) / 1000;
+              readyAt = at + Math.max(0, Math.min(most, left));
+            } else {
+              const est = serverMicrosToLocalMs(readyMicros, at);
+              readyAt = at + Math.max(0, Math.min(most, est - at));
+            }
+          }
           known = {
             micros: readyMicros,
-            readyAt:
-              now() +
-              (!readyMicros
-                ? 0
-                : known
-                  ? most
-                  : Math.max(0, Math.min(most, left))),
+            startedAt: readyAt > 0 && most > 0 ? readyAt - most : 0,
+            readyAt,
           };
           seen.set(ability, known);
         }
-        return { id: ability, slot, armed, readyAt: known.readyAt };
+        return {
+          id: ability,
+          slot,
+          armed,
+          startedAt: known.startedAt,
+          readyAt: known.readyAt,
+        };
       });
     },
   };

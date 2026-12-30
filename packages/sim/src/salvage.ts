@@ -8,6 +8,36 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 
+/** A drone stays assigned across trips. Minimise the estimated time to clear
+ * the selected pile, then break ties independently of equipment iteration order. */
+export function choosePickupDrone<
+  T extends {
+    mountId: string;
+    slot: number;
+    loadItems: number;
+    startMicros: bigint;
+    returnMicros: bigint;
+  },
+>(available: readonly T[], stacks: number): T | undefined {
+  let best: T | undefined;
+  let fastest = 0n;
+  for (const drone of available) {
+    const trips = Math.ceil(Math.max(stacks, 1) / drone.loadItems);
+    const duration = (drone.returnMicros - drone.startMicros) * BigInt(trips);
+    if (
+      !best ||
+      duration < fastest ||
+      (duration === fastest &&
+        (drone.mountId < best.mountId ||
+          (drone.mountId === best.mountId && drone.slot < best.slot)))
+    ) {
+      best = drone;
+      fastest = duration;
+    }
+  }
+  return best;
+}
+
 /** The same refusals on a pilot's offers, at contact and when a collector starts. */
 export const HOLD_REFUSAL = {
   missing: "No crate on grid. Use Cargo manager.",

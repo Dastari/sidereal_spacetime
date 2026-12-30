@@ -1125,7 +1125,7 @@ export function noseInside(
     turned = ([x, y]: Pt2): Pt2 => [x * c + y * s, y * c - x * s],
     back = ([d, w]: Pt2): Pt2 => [d * c - w * s, d * s + w * c],
     run = [...panes, ...cheeks].flatMap((i) => side(i).map(turned)),
-    [d0, d1, w0, w1] = [
+    [backEdge, d1, w0, w1] = [
       // A bridge behind upright glass is one room, up to its door.
       Math.min(...run.map((p) => p[0])) -
         (upright && !bay ? 0.1 : small ? 1 : 1.5),
@@ -1135,6 +1135,18 @@ export function noseInside(
     ],
     flat = new Pen(out, "outside", { x: 0, y: 0, turn: 0 }),
     { floor } = input;
+  // The decorative cabin behind sloping glass extends aft of the panes.
+  // Stop its floor, wall and lights at the forward jamb of a side hatch.
+  let d0 = backEdge;
+  if (!bay && !upright && !small)
+    for (const {
+      door,
+      at: [x, y],
+      cells: [span],
+    } of input.mounts) {
+      if (!door || y < w0 || y > w1 || x - span / 2 > backEdge) continue;
+      d0 = Math.max(d0, Math.min(x + span / 2, backEdge + 1.5));
+    }
   for (const part of partsIn(
     octagon([d0 * 16, d1 * 16], [w0 * 16, w1 * 16], 0).map(back),
     insetOutline(outline, 2),

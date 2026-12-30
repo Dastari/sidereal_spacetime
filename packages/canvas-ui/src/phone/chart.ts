@@ -1,6 +1,7 @@
 import { drawButton, drawIconButton } from "../kit/display/button";
 import { drawPlate } from "../kit/display/hud";
-import { drawText } from "../kit/display/text";
+import { drawText, textWidth } from "../kit/display/text";
+import { drawStageShade } from "../kit/display/stage-shade";
 import { room } from "../kit/phone/frame";
 import { local, scrollState, scrollView } from "../kit/overlays/parts";
 import type { MenuEntry } from "../kit/overlays/menu";
@@ -43,6 +44,12 @@ export function chartReserved(ui: CanvasUI, selected: boolean) {
     ),
   ];
 }
+/** Where the stars stand when all of them are shown. */
+export function starsRoom(ui: CanvasUI, selected: boolean) {
+  const a = room(ui),
+    foot = selected ? stripHeight(a) + 46 : 62;
+  return rect(a.x + 40, a.y + 84, a.w - 40 - 96, a.h - 84 - foot);
+}
 export function chartHeader(
   ui: CanvasUI,
   opts: {
@@ -51,9 +58,15 @@ export function chartHeader(
     close: () => void;
     home: () => void;
     onFoot: boolean;
+    /** From the system to the chart of the stars, and back. */
+    stars?: { shown: boolean; toggle: () => void };
     scan?: () => void;
     station?: () => void;
     goal?: string;
+    goalDist?: string;
+    goalBearing?: string;
+    goalEta?: string;
+    goalStage?: string;
     pilot?: () => void;
     active?: boolean;
     clear: () => void;
@@ -75,6 +88,8 @@ export function chartHeader(
     opts.close,
     {
       icon: small ? undefined : "arrow-left",
+      bare: true,
+      variant: "ghost",
       fontSize: 17,
     },
   );
@@ -84,7 +99,12 @@ export function chartHeader(
     opts.onFoot ? "You" : small ? "Ship" : "My ship",
     rect(a.x + (small ? unit + 8 : 102), a.y, small ? unit : 104, 48),
     opts.home,
-    { icon: small ? undefined : "locate", fontSize: 16 },
+    {
+      icon: small ? undefined : "locate",
+      bare: true,
+      variant: "ghost",
+      fontSize: 16,
+    },
   );
   if (opts.station || opts.scan)
     drawButton(
@@ -100,11 +120,15 @@ export function chartHeader(
       (opts.station ?? opts.scan)!,
       {
         icon: small ? undefined : opts.station ? "station" : "radar",
+        bare: true,
+        variant: "ghost",
         fontSize: 16,
       },
     );
   const top = a.y + 58;
-  const row = (a.h < 330 && opts.selected) || (a.h < 270 && !!opts.goal);
+  const row =
+    (a.h < (opts.stars ? 410 : 330) && opts.selected) ||
+    (a.h < 270 && !!opts.goal);
   drawIconButton(
     ui,
     "chart-in",
@@ -112,6 +136,7 @@ export function chartHeader(
     "Zoom in",
     rect(right - 48, top, 48),
     () => opts.zoom(0.5),
+    { bare: true },
   );
   drawIconButton(
     ui,
@@ -120,6 +145,7 @@ export function chartHeader(
     "Zoom out",
     rect(right - (row ? 104 : 48), top + (row ? 0 : 56), 48),
     () => opts.zoom(2),
+    { bare: true },
   );
   drawIconButton(
     ui,
@@ -128,7 +154,18 @@ export function chartHeader(
     "Show all",
     rect(right - (row ? 160 : 48), top + (row ? 0 : 112), 48),
     opts.fit,
+    { bare: true },
   );
+  if (opts.stars)
+    drawIconButton(
+      ui,
+      "chart-stars",
+      opts.stars.shown ? "orbit" : "star-map",
+      opts.stars.shown ? "This star system" : "All star systems",
+      rect(right - (row ? 216 : 48), top + (row ? 0 : 168), 48),
+      opts.stars.toggle,
+      { bare: true },
+    );
   if (opts.selected) return;
   if (!opts.goal) {
     drawText(ui, opts.scale, a.x + 6, b - 28, {
@@ -137,12 +174,39 @@ export function chartHeader(
     });
     return;
   }
-  const y = b - 48;
+  const y = b - 48,
+    textW = a.w - (opts.pilot ? 190 : 72);
   drawPlate(ui, rect(a.x, y, a.w, 48), { passive: true });
-  drawText(ui, opts.goal, a.x + 8, y + 14, {
-    size: 16,
-    width: a.w - (opts.pilot ? 190 : 72),
-  });
+  const eta =
+    opts.goalEta && opts.goalEta !== opts.goalStage ? opts.goalEta : undefined;
+  if (eta && opts.goalDist) {
+    const single = [opts.goalDist, opts.goalBearing, eta]
+      .filter(Boolean)
+      .join(" · ");
+    if (textWidth(ui, single, 15) <= textW) {
+      drawText(ui, single, a.x + 8, y + 14, { size: 15, width: textW });
+    } else {
+      drawText(ui, `${opts.goalDist} · ${eta}`, a.x + 8, y + 6, {
+        size: 15,
+        color: palette.gold,
+        width: textW,
+      });
+      const sub = [opts.goalStage, opts.goalBearing]
+        .filter(Boolean)
+        .join(" · ");
+      if (sub)
+        drawText(ui, sub, a.x + 8, y + 26, {
+          size: 13,
+          color: palette.muted,
+          width: textW,
+        });
+    }
+  } else {
+    drawText(ui, opts.goal, a.x + 8, y + 14, {
+      size: 16,
+      width: textW,
+    });
+  }
   drawIconButton(
     ui,
     "chart-clear",
@@ -150,6 +214,7 @@ export function chartHeader(
     "Clear waypoint",
     rect(right - 48, y, 48),
     opts.clear,
+    { bare: true },
   );
   if (opts.pilot)
     drawButton(
@@ -166,9 +231,14 @@ export function placeStrip(
   title: string,
   entries: MenuEntry[],
   close: () => void,
+  /** The one order that is meant: it alone is filled, and no frame stands round them. */
+  main?: string,
 ) {
   const a = room(ui),
-    y = a.y + a.h - stripHeight(a);
+    few = entries.filter((e) => "action" in e).length <= 2,
+    // One row of orders leaves no empty second one below it.
+    tall = few ? 106 : stripHeight(a),
+    y = a.y + a.h - tall;
   const captions = entries.flatMap((e) =>
     e.kind === "label" ? [e.label] : [],
   );
@@ -178,7 +248,9 @@ export function placeStrip(
     s.title = title;
     s.scroll.offset = 0;
   }
-  drawPlate(ui, rect(a.x, y, a.w, stripHeight(a)), { opacity: 0.96 });
+  if (main === undefined)
+    drawPlate(ui, rect(a.x, y, a.w, tall), { opacity: 0.96 });
+  else drawStageShade(ui, rect(a.x, y - 6, a.w, tall + 6), "foot");
   const wide = a.w >= 490;
   drawText(ui, title, a.x + 10, y + 6, {
     size: 17,
@@ -198,11 +270,12 @@ export function placeStrip(
     "Close selection",
     rect(a.x + a.w - 48, y, 48),
     close,
+    { bare: true },
   );
   scrollView(
     ui,
     "chart-orders",
-    rect(a.x + 4, y + 54, a.w - 8, a.h > a.w ? 106 : 50),
+    rect(a.x + 4, y + 54, a.w - 8, tall - 56),
     s.scroll,
     (r) => {
       const cols = Math.min(
@@ -229,6 +302,13 @@ export function placeStrip(
             disabled: e.disabled || !!e.disabledReason,
             reason: e.disabledReason,
             fontSize: 15,
+            bare: main !== undefined && e.id !== main,
+            variant:
+              main === undefined
+                ? undefined
+                : e.id === main
+                  ? "primary"
+                  : "ghost",
           },
         ),
       );

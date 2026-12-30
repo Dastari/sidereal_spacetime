@@ -422,7 +422,7 @@ it.each([
         { quests: () => [quest] },
         false,
       ),
-      words = "Lightning strikes here. Slow, lamps off",
+      words = "Lightning strikes ships in this area",
       of = (label: string) => text.mock.calls.find(([word]) => word === label);
     expect(of("DARK FIELD")).toBeDefined();
     expect(of(words)).toBeDefined();
@@ -879,3 +879,23 @@ it.each([[960, 540] as const, [1280, 720] as const])(
     }
   },
 );
+
+it("lets the kit handle focus keys on the open map and keeps the map shortcut available", () => {
+  const { ui, settle, hit } = helm(
+    1280,
+    720,
+    "helm",
+    { chartHull: undefined },
+    false,
+  );
+  expect(ui.shortcut("KeyM")).toBe(true);
+  settle();
+  expect(hit("chart-plot")).toBeDefined();
+  expect(ui.shortcut("F6")).toBe(false);
+  expect(ui.shortcut("Tab")).toBe(false);
+  ui.keyboard = true;
+  expect(ui.closesWindow("KeyM")).toBe(true);
+  expect(ui.shortcut("KeyM")).toBe(true);
+  settle();
+  expect(hit("chart-plot")).toBeUndefined();
+});

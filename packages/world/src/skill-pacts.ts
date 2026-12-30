@@ -13,6 +13,7 @@ import type world from "./index";
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import { abilityOf } from "@sidereal/sim/abilities";
 import { isJumpDriveActivePhase } from "@sidereal/sim/jump-drive";
+import { POWER_HELP, SHIP_WITHOUT_POWER } from "@sidereal/sim/power-help";
 import {
   CONVOY,
   DRONE_FOREMAN,
@@ -36,6 +37,7 @@ import {
 } from "./jump-drive";
 import { visibleShipIds } from "./shared-world-views";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
+import { prefabPowerReady } from "./ship-power";
 import { stepStarts } from "./world-clock";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -84,6 +86,14 @@ export const pactsOf = (
     ? [...db.skillPact.by_ship.filter(shipId)].filter((p) => p.kind === kind)
     : [];
 
+function shipComputerOffline(ctx: Context, shipId: string) {
+  return (
+    !prefabPowerReady({ db: ctx.db }, shipId) &&
+    (!ctx.db.shipSystemsDirty?.shipId.find(shipId) ||
+      !ctx.db.shipPowerState?.shipId.find(shipId)?.corePowered)
+  );
+}
+
 /** Somebody took the offer of a pilot beside them. */
 export function join(
   ctx: Context,
@@ -94,10 +104,11 @@ export function join(
   const shipId = flownShip(ctx.db, giver.id),
     otherShipId = flownShip(ctx.db, actor.id);
   if (!otherShipId) throw new SenderError("Occupy the helm first");
-  if (
-    !shipId ||
-    shipsApartM(ctx.db, shipId, otherShipId) > PACT_REACH_M[kind]!.offer
-  )
+  if (shipComputerOffline(ctx, otherShipId))
+    throw new SenderError(`${SHIP_WITHOUT_POWER}. ${POWER_HELP}`);
+  if (!shipId || shipComputerOffline(ctx, shipId))
+    throw new SenderError("Their ship computer is offline");
+  if (shipsApartM(ctx.db, shipId, otherShipId) > PACT_REACH_M[kind]!.offer)
     throw new SenderError("They are too far away");
   // One umbrella covers one ship.
   if (kind === UMBRELLA) leaveAll(ctx, kind, shipId);
@@ -212,6 +223,7 @@ function offerUmbrellas(ctx: Context) {
       !pilotId ||
       !hasTalent(db, pilotId, UMBRELLA) ||
       flownShip(db, pilotId) !== shipId ||
+      shipComputerOffline(ctx, shipId) ||
       pactsOf(db, UMBRELLA, shipId).length ||
       (db.abilityWait.key.find(abilityKey(pilotId, UMBRELLA))?.readyMicros ??
         0n) > now
@@ -220,7 +232,12 @@ function offerUmbrellas(ctx: Context) {
     let nearest: number = umbrellaReachM,
       friend = "";
     for (const seat of db.station.iter()) {
-      if (!seat.occupantId || seat.shipId === shipId) continue;
+      if (
+        !seat.occupantId ||
+        seat.shipId === shipId ||
+        shipComputerOffline(ctx, seat.shipId)
+      )
+        continue;
       const far =
         seat.shipId === attacker
           ? Infinity
@@ -241,6 +258,22 @@ export function stepOvercharge(ctx: Context) {
     now = ctx.timestamp.microsSinceUnixEpoch;
   if (!gunOvercharge.count()) return;
   for (const row of [...gunOvercharge.iter()]) {
+    if (row.phase !== "locked" && shipComputerOffline(ctx, row.shipId)) {
+      if (row.phase === "glow") {
+        gunOvercharge.shipId.delete(row.shipId);
+      } else {
+        const { overLockMs } = ABILITY_RULES;
+        gunOvercharge.shipId.update({
+          ...row,
+          phase: "locked",
+          startedMicros: now,
+          untilMicros: now + BigInt(overLockMs) * 1000n,
+        });
+        const pilot = ctx.db.station.shipId.find(row.shipId)?.occupantId;
+        if (pilot) showCue(ctx, pilot, "guns-locked", overLockMs);
+      }
+      continue;
+    }
     if (row.untilMicros > now) continue;
     if (row.phase === "locked") {
       gunOvercharge.shipId.delete(row.shipId);
@@ -284,6 +317,8 @@ export function stepPacts(ctx: Context) {
       pact.used ||
       flownShip(ctx.db, pact.characterId) !== shipId ||
       flownShip(ctx.db, pact.otherId) !== otherShipId ||
+      shipComputerOffline(ctx, shipId) ||
+      shipComputerOffline(ctx, otherShipId) ||
       isDead(ctx, pact.characterId) ||
       isDead(ctx, pact.otherId) ||
       !hasTalent(ctx.db, pact.characterId, kind) ||

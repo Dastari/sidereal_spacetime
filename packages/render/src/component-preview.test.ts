@@ -175,7 +175,8 @@ test("a warm portrait worker discards the last selection and ignores a late repl
     first.dispose();
     expect(postMessage).toHaveBeenNthCalledWith(2, null);
     const next = make();
-    next.read(vi.fn());
+    const refresh = vi.fn();
+    expect(next.read(refresh)).toBeUndefined();
     expect(start).toHaveBeenCalledTimes(1);
     const reply = (i: number) =>
       (postMessage.mock.contexts[i] as WorkerStub).onmessage!({
@@ -186,7 +187,10 @@ test("a warm portrait worker discards the last selection and ignores a late repl
       });
     reply(0);
     expect(putImageData).not.toHaveBeenCalled();
+    expect(next.read(refresh)).toBeUndefined();
     reply(2);
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(next.read(refresh)).toBeDefined();
     expect(putImageData).toHaveBeenCalledOnce();
     next.dispose();
     finish();

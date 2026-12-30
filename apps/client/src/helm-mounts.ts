@@ -12,8 +12,9 @@ import {
 } from "@sidereal/sim/ship-defense";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
+import { isDamageUpdate, isStalePower } from "./pilot-power";
+import type { GroupMode } from "@sidereal/canvas-ui";
 import type { prefabShipOf } from "./prefab-objects";
-import { isDamageUpdate, isStalePower, SEAT_RETRY_MS } from "./pilot-power";
 
 export type Battery = "guns" | "missiles";
 type Socket = {
@@ -131,11 +132,13 @@ export function batteries(
   selected: Battery,
   disabled: readonly { objectId: string; hp: number }[],
   blocked?: string,
+  switchedOff: ReadonlySet<string> = new Set(),
 ) {
   const bank = (key: Battery) => {
     const fitted = mounts.filter((m) => m.group === key);
     const enabled = fitted.filter(
       (m) =>
+        !switchedOff.has(m.mount) &&
         !disabled.some((o) => o.hp <= 0 && o.objectId === "mount:" + m.mount),
     );
     return {
@@ -143,7 +146,9 @@ export function batteries(
       blocked: !fitted.length
         ? "Not fitted"
         : !enabled.length
-          ? "Destroyed"
+          ? fitted.some((m) => switchedOff.has(m.mount))
+            ? "Switched off"
+            : "Destroyed"
           : blocked,
       enabled,
     };
@@ -156,115 +161,109 @@ export function batteries(
   return { guns, missiles, selected };
 }
 
-// Rotary commands may overlap a slow acknowledgement and arrive slightly early.
-const ROTARY_IN_FLIGHT = 3;
-const ROTARY_EARLY_MS = 25;
-const RETRY_MS = 50;
+export type FireSource = "mouse" | "key" | "button" | "gamepad";
+type Edge = "begin" | "hold" | "release" | "cancel";
+type Send = (action: Edge) => Promise<unknown>;
+export type GroupIntent = {
+  shipId: string;
+  group: number;
+  mode: string;
+  membersJson: string;
+  variant: string;
+  payload: string;
+  targetShipId: string;
+  action: Edge;
+  operationId: string;
+};
 
-// Momentary command. All timers are local rate limits. Damage, ammo, arcs,
-// power, seat access and actual fire rate are checked again by the server.
-export function helmTrigger() {
-  const due = new Map<string, number>();
-  const busy = new Map<string, number>();
-  const held = new Set<string>();
-  let scope = "",
-    generation = 0;
+/** All assigned mounts travel together, even when switched off or still slewing.
+ * The server chooses the firing bank and revalidates aim, power and authority. */
+export function groupIntent(
+  group: number,
+  mode: GroupMode,
+  members: readonly HelmMount[],
+  aim: (m: HelmMount) => {
+    heading: number | "turning" | undefined;
+    distance?: number;
+  },
+) {
   return {
-    hold(source: "mouse" | "key" | "button", down: boolean) {
-      if (down) held.add(source);
-      else held.delete(source);
-    },
-    cancel() {
-      held.clear();
-    },
-    reset() {
-      generation++;
-      held.clear();
-      due.clear();
-      busy.clear();
-      scope = "";
-    },
+    group,
+    mode: mode === "Round robin" ? "round_robin" : mode.toLowerCase(),
+    membersJson: JSON.stringify(
+      members.map((m) => {
+        const { heading, distance } = aim(m);
+        const aimValid =
+          typeof heading === "number" && Number.isFinite(heading);
+        return {
+          mountId: m.mount,
+          localHeading: aimValid ? heading : 0,
+          aimM: distance,
+          aimValid,
+        };
+      }),
+    ),
+  };
+}
+
+/** A held trigger is a short lease on one ship and group. Only its final
+ * deliberate up edge can discharge. Heartbeats update aim, never rotation. */
+export function helmTrigger() {
+  const held = new Set<FireSource>();
+  let active:
+    { scope: string; send: Send; due: number; retry: boolean } | undefined;
+  function cancel() {
+    const old = active;
+    active = undefined;
+    held.clear();
+    if (old) void old.send("cancel").catch(() => {}); // Lease expires on transport loss.
+  }
+  return {
     get held() {
       return held.size > 0;
     },
-    offer(
-      id: string,
+    hold(source: FireSource, down: boolean) {
+      if (down) held.add(source);
+      else if (held.delete(source) && !held.size) cancel();
+    },
+    cancel,
+    reset: cancel,
+    update(
+      scope: string,
       now: number,
-      mounts: readonly HelmMount[],
-      aim: (mountId: string) => number | "turning" | undefined,
-      fire: (m: HelmMount, heading: number) => Promise<unknown>,
-      fail: (reason: unknown) => void,
-      /** Whether the server reports a live charge on this mount. */
-      charging: (mountId: string) => boolean = () => false,
+      send: Send,
+      fail: (err: unknown) => void,
+      release?: FireSource,
     ) {
       if (!held.size) return;
-      if (scope !== id) {
-        due.clear();
-        scope = id;
+      if (!scope || (active && active.scope !== scope)) return cancel();
+      if (release) {
+        if (!held.delete(release) || held.size || !active) return;
+        active = undefined;
+        void send("release").catch(fail);
+        return;
       }
-      let inside = false;
-      for (const m of mounts) {
-        const heading = aim(m.mount);
-        if (heading === undefined) continue;
-        inside = true;
-        const token = id + ":" + m.mount;
+      if (active && now < active.due) return;
+      const action = active && !active.retry ? "hold" : "begin";
+      const lease = (active ??= { scope, send, due: now, retry: false });
+      lease.retry = false;
+      lease.due = now + 50;
+      void send(action).catch((err) => {
+        if (active !== lease) return;
         if (
-          heading === "turning" ||
-          (busy.get(token) ?? 0) >= (m.rotary ? ROTARY_IN_FLIGHT : 1) ||
-          now < (due.get(token) ?? 0) - (m.rotary ? ROTARY_EARLY_MS : 0)
-        )
-          continue;
-        // Run rotary bursts from the last deadline. Timer drift cannot open
-        // a gap, and a real pause starts a new schedule.
-        const from = m.rotary
-          ? Math.max(now - ROTARY_EARLY_MS, due.get(token) ?? now)
-          : now;
-        due.set(token, from + m.cadenceMs);
-        busy.set(token, (busy.get(token) ?? 0) + 1);
-        const gen = generation;
-        void fire(m, heading)
-          .then(() => {
-            // A rail mount alternates a charge and a discharge command.
-            if (gen !== generation || scope !== id || !m.chargeMs) return;
-            due.set(
-              token,
-              now +
-                (charging(m.mount) ? m.chargeMs : m.cadenceMs - m.chargeMs) +
-                RETRY_MS,
-            );
-          })
-          .catch((err) => {
-            if (gen !== generation || scope !== id) return;
-            // Power and damage can be recomputed between shots. Let the
-            // next held input check the pilot and aim again, never replay a shot.
-            if (isStalePower(err) || isDamageUpdate(err)) {
-              due.set(token, now + SEAT_RETRY_MS);
-              return;
-            }
-            if (
-              /rail charging/i.test(String(err)) ||
-              ((m.chargeMs || m.rotary) && /cooling down/i.test(String(err)))
-            ) {
-              due.set(token, now + (m.rotary ? RETRY_MS : RETRY_MS * 3));
-              return;
-            }
-            if (
-              /cooling down|travers|laser charging|plasma charging|weapon overheated/i.test(
-                String(err),
-              )
-            ) {
-              due.set(token, now + Math.min(400, m.cadenceMs));
-              return;
-            }
-            held.clear();
-            fail(err);
-          })
-          .finally(() => {
-            if (gen === generation)
-              busy.set(token, Math.max(0, (busy.get(token) ?? 1) - 1));
-          });
-      }
-      return inside;
+          isStalePower(err) ||
+          isDamageUpdate(err) ||
+          /outside firing arc|cooling down|travers|overheated|mount unavailable|not enough|empty|rounds left|reloading|no eligible|no ready|lock required/i.test(
+            String(err),
+          )
+        ) {
+          // A refused begin committed no turn. Holds alone cannot start a charge.
+          if (action === "begin") lease.retry = true;
+          return;
+        }
+        cancel();
+        fail(err);
+      });
     },
   };
 }

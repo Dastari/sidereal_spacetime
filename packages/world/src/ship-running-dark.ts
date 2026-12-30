@@ -26,7 +26,7 @@ import { signalsChanged } from "./scanner-signals";
 import { shipMotionOf } from "./ship-motion";
 import { ownWorldAdmission, visibleShipIds } from "./shared-world-views";
 import { isShipLockedInTransit } from "./transit-gate";
-import { currentShipPower } from "./ship-power";
+import { currentShipPower, prefabPowerReady } from "./ship-power";
 import { pilot } from "./ship-mount-activation";
 import { wakeShipFlight, wakeShipPower } from "./ship-rest";
 
@@ -96,8 +96,14 @@ function obstacle(ctx: Context, shipId: string, docked: Docked) {
     return "jump";
   if (docked(ctx, shipId)) return "docked";
   if (db.shipAfterburner?.shipId.find(shipId)?.requested) return "burner";
-  // Only a solve without power ends it. A missing one lasts a tick or two after a refit or damage.
-  if (currentShipPower(ctx, shipId)?.corePowered === false) return "power";
+  // Only a solve without power ends it. A missing one lasts a tick or two after a refit or damage,
+  // and a late server step ("stale-power") is refreshed later in the same world tick.
+  if (
+    !prefabPowerReady({ db }, shipId) &&
+    (!db.shipSystemsDirty?.shipId.find(shipId) ||
+      !db.shipPowerState?.shipId.find(shipId)?.corePowered)
+  )
+    return "power";
   return "";
 }
 const REFUSALS: Readonly<Record<string, string>> = {
@@ -125,7 +131,8 @@ export function setRunningDark(
   const refusal =
     REFUSALS[obstacle(ctx, shipId, docked)] ?? darkRefusal(row, now);
   if (refusal) throw new SenderError(refusal);
-  if (!currentShipPower(ctx, shipId)) throw new SenderError(REFUSALS.power!);
+  if (!currentShipPower(ctx, shipId)?.corePowered)
+    throw new SenderError(REFUSALS.power!);
   const next = {
     shipId,
     characterId: actor.id,

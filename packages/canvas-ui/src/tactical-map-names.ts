@@ -13,10 +13,11 @@ export const NAME_RANK = {
   ship: 3,
   station: 4,
   waypoint: 5,
-  body: 6,
-  field: 7,
-  find: 8,
-  lead: 9,
+  route: 6,
+  body: 7,
+  field: 8,
+  find: 9,
+  lead: 10,
 };
 export type ChartName = {
   id: string;
@@ -30,8 +31,16 @@ export type ChartName = {
   first?: "under" | "on";
   /** The edge of an area, where the name may stand as well. */
   around?: { at: Point; radius: number };
+  /** Candidate points along a line, with unit normal `(nx, ny)` pointing off the line. */
+  spots?: readonly (Point & { nx: number; ny: number })[];
+  /** Optional borderless paper fill behind the label so grid or orbits stay clear. */
+  backdrop?: string;
+  /** Only right at its sign (`tight`: not at a corner of it either): where many signs stand, a name further off would belong to nobody. */
+  near?: boolean | "tight";
   /** Written even where nothing is free, at the place that hides least. */
   always?: boolean;
+  /** The colour behind words that had to stand on something. */
+  plate?: string;
   /** 0 to 1: it goes out together with its sign. */
   light?: number;
 };
@@ -45,6 +54,21 @@ const shared = (a: Rect, b: Rect) =>
 
 type Place = Rect & { align: Align };
 function places(name: ChartName, w: number, h: number): Place[] {
+  if (name.spots?.length) {
+    const out: Place[] = [];
+    for (const clear of [6, 20])
+      for (const { x, y, nx, ny } of name.spots) {
+        const halfN = (Math.abs(nx) * w + Math.abs(ny) * h) / 2 + clear;
+        const order =
+          ny < -1e-6 || (Math.abs(ny) <= 1e-6 && nx >= 0) ? [1, -1] : [-1, 1];
+        for (const s of order) {
+          const cx = x + nx * s * halfN,
+            cy = y + ny * s * halfN;
+          out.push({ x: cx - w / 2, y: cy - h / 2, w, h, align: "center" });
+        }
+      }
+    return out;
+  }
   const { at, gap, first, around } = name,
     box = (x: number, y: number, align: Align) => ({ x, y, w, h, align }),
     right = (down: number) => box(at.x + gap, at.y - h / 2 + down, "left"),
@@ -66,8 +90,8 @@ function places(name: ChartName, w: number, h: number): Place[] {
   return [
     ...(first === "on" ? [middle(at.y - h / 2)] : []),
     ...(first ? [under, over, ...beside] : [...beside, over, under]),
-    ...corners,
-    ...aslant,
+    ...(name.near === "tight" ? [] : corners),
+    ...(name.near ? [] : aslant),
     ...(around
       ? [
           box(around.at.x + around.radius + 8, around.at.y - h / 2, "left"),
@@ -133,6 +157,15 @@ export function writeNames(
     let y = place.y;
     ui.ctx.save();
     ui.ctx.globalAlpha *= name.light ?? 1;
+    if (name.backdrop) {
+      ui.ctx.fillStyle = name.backdrop;
+      ui.ctx.fillRect(place.x - 5, place.y - 2, place.w + 10, place.h + 2);
+    } else if (!free && name.plate) {
+      ui.ctx.fillStyle = name.plate;
+      ui.ctx.beginPath();
+      ui.ctx.roundRect(x - 4, y - 2, w + 8, place.h + 1, 5);
+      ui.ctx.fill();
+    }
     for (const { words, ...line } of free ? lines : name.lines) {
       drawText(ui, words, at, y, { ...line, align, width: w + 1 });
       y += line.size + 4;

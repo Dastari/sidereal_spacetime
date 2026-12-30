@@ -31,6 +31,8 @@ export interface TalkHost extends LinkHost {
   failed(error: unknown): void;
   /** Something new is asked: what the last refusal said is no longer true. */
   asked(): void;
+  /** Capture the reader and time now, commit only if the reducer succeeds. */
+  reply?(text: string): () => void;
   still(): boolean;
   changed(): void;
   /**
@@ -55,6 +57,7 @@ export function createTalk(host: TalkHost) {
   let last: Row | undefined,
     view: TalkView | undefined,
     startedMicros = 0n,
+    historyKey = "",
     history: { own: boolean; text: string }[] = [],
     /** Number of the answer that is on its way, for this node. */
     pending: bigint | undefined,
@@ -108,6 +111,13 @@ export function createTalk(host: TalkHost) {
     if (row === last && view?.pending === waits && view.connected === connected)
       return view;
     if (row !== last) {
+      if (
+        !last ||
+        talkKey(last) !== talkKey(row) ||
+        row.text !== last.text ||
+        (answered === last.serial && !row.shop)
+      )
+        historyKey = talkKey(row) + row.serial;
       if (row.startedMicros !== startedMicros) {
         startedMicros = row.startedMicros;
         history = [];
@@ -122,6 +132,7 @@ export function createTalk(host: TalkHost) {
         : undefined;
     return (view = {
       key: talkKey(row) + row.serial,
+      historyKey,
       name: npc.name,
       role: npc.role,
       ...(emblem && {
@@ -191,7 +202,9 @@ export function createTalk(host: TalkHost) {
     choose(n: number) {
       const row = last,
         choice = row?.choices.find((c) => c.n === n);
-      if (!row || !view || !choice || pending === row.serial) return;
+      if (!row || !view || !choice || choice.locked || pending === row.serial)
+        return;
+      const reply = host.reply?.(choice.text);
       const before = history;
       pending = answered = row.serial;
       history = [
@@ -208,7 +221,10 @@ export function createTalk(host: TalkHost) {
           answered = undefined;
         }
         // The talk stays where it was, so nothing was said.
-        else if (showGoods()) history = before;
+        else {
+          reply?.();
+          if (showGoods()) history = before;
+        }
         view = undefined;
         host.changed();
       });

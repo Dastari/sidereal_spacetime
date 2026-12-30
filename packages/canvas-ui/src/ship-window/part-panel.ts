@@ -18,6 +18,7 @@ import {
   type ShipPageInput,
 } from "./pieces";
 import type { KitButtonOptions } from "../kit/display/button";
+import { nameText } from "../kit/display/text";
 
 /** The one of several equal parts that is meant: the chosen one, else the one that needs help. */
 export const partMeant = (all: readonly ShipWindowPart[], id: string) =>
@@ -102,7 +103,7 @@ export function drawActions(
     button(
       ui,
       `ship-do-${a.id}`,
-      a.label,
+      nameText(a.label),
       {
         x: r.x + (i % 2) * (w + gap),
         y: y + Math.floor(i / 2) * (high + gap),
@@ -110,7 +111,11 @@ export function drawActions(
         h: high,
       },
       a.run,
-      { ...a.options, disabled: pending },
+      {
+        ...a.options,
+        a11y: { label: a.label, ...a.options?.a11y },
+        disabled: pending,
+      },
     );
   });
   if (!notes.length) return r.y + r.h - y;

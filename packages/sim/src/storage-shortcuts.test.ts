@@ -49,9 +49,11 @@ it("a rack stores the weapon in the hands and hands out the one that is meant", 
   const of = (n: number, gear: (typeof inHand)[] = [], slotId?: string) =>
     storageShortcuts({ storage, items: hang(n), gear, definitionOf, slotId });
   expect(of(0)).toEqual([]);
-  expect(labels(of(0, [inHand]))).toEqual(["Store held weapon"]);
+  expect(of(0, [inHand])).toMatchObject([
+    { id: "store-weapon", label: "Store", object: gun.name },
+  ]);
   expect(of(1)).toMatchObject([
-    { label: "Equip this weapon", itemId: "gun-0" },
+    { id: "equip-weapon", label: "Take", object: gun.name, itemId: "gun-0" },
   ]);
   // Of several, only the one that is pointed at.
   expect(of(2)).toEqual([]);
@@ -148,30 +150,31 @@ it("a tank fills from a canister and fills one, as far as there is fuel and room
       tank: { roomL, spareL, refusal, keeps },
       definitionOf,
     }).map(
-      ({ label, itemId, refusal: why }) =>
-        `${label}: ${itemId}${why ? ` (${why})` : ""}`,
+      ({ label, object, itemId, refusal: why }) =>
+        `${label}${object ? ` ${object}` : ""}: ${itemId}${why ? ` (${why})` : ""}`,
     );
+  const canName = definitionOf({ definitionId: "resource-canister" })!.name;
   expect(of({})).toEqual([]);
-  expect(of({ a: 5 })).toEqual(["Fill from canister: a"]);
-  expect(of({ a: 0 })).toEqual(["Fill canister: a"]);
+  expect(of({ a: 5 })).toEqual([`Fill from ${canName}: a`]);
+  expect(of({ a: 0 })).toEqual([`Fill ${canName}: a`]);
   // The one at the tank is meant, not those in the bags.
   expect(of({ a: 5, b: 2 }, { inside: "b" })).toEqual([
-    "Fill from canister: b",
-    "Fill canister: b",
+    `Fill from ${canName}: b`,
+    `Fill ${canName}: b`,
   ]);
   expect(of({ a: 5, b: 0 })).toEqual([
-    "Fill from canister: a",
-    "Fill canister: b",
+    `Fill from ${canName}: a`,
+    `Fill ${canName}: b`,
   ]);
   // On somebody else's ship the full one is offered with the reason, and nothing is taken out.
   expect(of({ a: 5 }, { refusal: "Not your ship" })).toEqual([
-    "Fill from canister: a (Not your ship)",
+    `Fill from ${canName}: a (Not your ship)`,
   ]);
   expect(of({ a: 0 }, { refusal: "Not your ship" })).toEqual([]);
   // A friend with the right to the cargo fills it, and takes nothing out.
   expect(of({ a: 5, b: 0 }, { keeps: "Only the owner" })).toEqual([
-    "Fill from canister: a",
-    "Fill canister: b (Only the owner)",
+    `Fill from ${canName}: a`,
+    `Fill ${canName}: b (Only the owner)`,
   ]);
   // A full tank takes nothing, one with only its last tenth gives nothing.
   expect(of({ a: 2 }, { roomL: 0, spareL: 0 })).toEqual([]);
@@ -191,8 +194,9 @@ it("a canister of quantum fuel is sealed: it only goes in", () => {
     tank: { roomL: 0, spareL: 0 },
     definitionOf,
   });
+  const qName = definitionOf({ definitionId: "quantum-canister" })!.name;
   expect(offers).toEqual([
-    { id: "fill-tank", label: "Fill from canister", itemId: "q" },
+    { id: "fill-tank", label: "Fill from", object: qName, itemId: "q" },
   ]);
 });
 

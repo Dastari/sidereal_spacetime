@@ -16,6 +16,8 @@ export default __t.row({
   berthId: __t.string().name("berth_id"),
   entryId: __t.string().name("entry_id"),
   phase: __t.string(),
+  kind: __t.string(),
+  collarOut: __t.bool().name("collar_out"),
   queue: __t.u32(),
   collarM: __t.f64().name("collar_m"),
   shiftM: __t.f64().name("shift_m"),

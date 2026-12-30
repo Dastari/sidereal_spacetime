@@ -35,8 +35,8 @@ export const numberSetting = (
   });
   return () => setting.read(economyFactors());
 };
-const active = numberSetting("enabled", "Use cargo doors", "on", 0, 0, 1, 0);
-export const useIntake = () => active() === 1;
+const active = numberSetting("enabled", "Use cargo doors", "on", 1, 0, 1, 0);
+export const useIntake = () => active() >= 0.5;
 
 export function loadInDoorway(
   ctx: ReducerCtx<InferSchema<typeof world>>,
@@ -45,6 +45,7 @@ export function loadInDoorway(
 ) {
   if (!useIntake()) return false;
   const { db } = ctx;
+  const now = ctx.timestamp.microsSinceUnixEpoch;
   // A carried load has a position even between writes. Use the same
   // server time as the picture and hold the leaves until it clears.
   for (const route of db.salvageIntake?.by_ship.filter(binding.shipId) ?? []) {
@@ -53,10 +54,21 @@ export function loadInDoorway(
       path.phase === "inside" &&
       inDoorway(
         door,
-        pullPosition(
-          path.points,
-          Number(ctx.timestamp.microsSinceUnixEpoch - route.startMicros) / 1e6,
-        ),
+        pullPosition(path.points, Number(now - route.startMicros) / 1e6),
+      )
+    )
+      return true;
+  }
+  // An empty salvage drone exiting through the open cargo door also holds the leaves apart.
+  for (const drone of db.shipSalvageDrone?.by_ship.filter(binding.shipId) ??
+    []) {
+    if (!drone.returnPath || drone.returnDoorId !== door.doorId) continue;
+    const path = JSON.parse(drone.returnPath) as PullPath;
+    if (
+      path.phase === "exit" &&
+      inDoorway(
+        door,
+        pullPosition(path.points, Number(now - drone.returnStartMicros) / 1e6),
       )
     )
       return true;

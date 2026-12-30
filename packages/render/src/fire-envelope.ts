@@ -13,7 +13,7 @@ export type RadarContact = Point & { shipId: string; name: string };
 // Transform the actual barrel plane into normalized screen coordinates.
 // Homogeneous clipping avoids drawing through the horizon on oblique cameras.
 export function fireEnvelope(
-  m: PilotMount,
+  m: EnvelopeMount,
   variant: MissileVariant,
   matrix: Matrix,
   cursor: Point | undefined,
@@ -55,7 +55,18 @@ export function fireEnvelope(
       polar(m.boresightRad + half * ((2 * i) / n - 1), radius),
     );
   };
+  const angle = cursor
+    ? Math.atan2(m.x - cursor.x, cursor.y - m.y) - m.boresightRad
+    : 0;
+  const offset = Math.atan2(Math.sin(angle), Math.cos(angle));
   return {
+    component: m.component,
+    charge: m.charge,
+    // Position in the sampled barrel arc, independent of the camera angle.
+    aimFraction:
+      cursor && half
+        ? Math.max(0, Math.min(1, 0.5 + offset / (2 * half)))
+        : undefined,
     origin,
     pointer,
     inside,
@@ -73,7 +84,10 @@ export function fireEnvelope(
   };
 }
 
-export type EnvelopeMount = PilotMount & { variant?: MissileVariant };
+export type EnvelopeMount = PilotMount & {
+  variant?: MissileVariant;
+  charge?: number;
+};
 /** One cone per selected mount. The first mount that bears owns the cursor
  * readout, unless the caller pins the leading mount. `bearing` counts the
  * mounts that can fire at the cursor, so the readout never says the group

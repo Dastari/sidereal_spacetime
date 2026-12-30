@@ -3,7 +3,7 @@
  * grid of a cargo room. The rules are those of the server, which checks the whole
  * plan again and takes the price. Nothing changes until it has answered.
  */
-import { actionText, nameText } from "@sidereal/canvas-ui/kit";
+import { nameText } from "@sidereal/canvas-ui/kit";
 import {
   cranesOf,
   isOverhead,
@@ -999,7 +999,7 @@ export function openBuildLineService(
       (row?.note === "Destination full"
         ? destination + " is full"
         : row?.note === "Waiting for goods above the amount to keep"
-          ? actionText("Waiting for goods at", pickup)
+          ? `Waiting for goods at ${nameText(pickup)}`
           : row?.note === "Input full or waiting for a matching order"
             ? destination + " needs space or an order"
             : row?.note ||
@@ -1010,9 +1010,9 @@ export function openBuildLineService(
                     ? "Choose a destination"
                     : "Ready to start"
                 : row.run.stage === "carry"
-                  ? actionText("Carrying goods to", destination)
+                  ? `Carrying goods to ${nameText(destination)}`
                   : row.run.stage === "fetch"
-                    ? actionText("Picking up from", pickup)
+                    ? `Picking up from ${nameText(pickup)}`
                     : row.run.stage === "back"
                       ? "Raising the hook"
                       : "Ready"));

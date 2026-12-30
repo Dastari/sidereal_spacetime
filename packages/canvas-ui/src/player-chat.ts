@@ -7,6 +7,7 @@ import {
   closeLinkCard,
   linkTextHeight,
 } from "./talk/link-text";
+import { createChatHistory, HISTORY_LIMIT } from "./chat-history";
 import type { TalkPart } from "./talk/view";
 import type { CanvasUI } from "./toolkit";
 import { overlaps, type Rect } from "./layout";
@@ -32,6 +33,10 @@ export interface PlayerLine {
   speaker: string;
   sentMicros: bigint;
   links?: readonly ChatLink[];
+  /** Delivered dialogue keeps its own link types and cards. */
+  parts?: readonly TalkPart[];
+  /** Already presented by another window or the message column. */
+  historyOnly?: boolean;
 }
 export interface ChatActions {
   invite?: (line: string) => void;
@@ -59,6 +64,12 @@ const label = (l: PlayerLine) =>
     : "");
 const field = "chat-message";
 const sentAt = (l: PlayerLine) => Number(l.sentMicros) / 1000;
+const clock = (l: PlayerLine) => {
+  const at = new Date(sentAt(l));
+  return [at.getHours(), at.getMinutes(), at.getSeconds()]
+    .map((n) => String(n).padStart(2, "0"))
+    .join(":");
+};
 const matches = (filter: string, l: PlayerLine) =>
   filter === "all" || l.channel === filter || l.channel === "system";
 /** Cut the server's plain text only at server-provided offsets. Player prose is never reparsed. */
@@ -97,8 +108,8 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
   const tokens = new Map<string, string>();
   let drawCards: (() => void)[] = [];
   function content(line: PlayerLine): ChatEntry["content"] {
-    if (!line.links?.length) return;
-    const parts = linkedParts(line);
+    if (!line.links?.length && !line.parts) return;
+    const parts = line.parts ?? linkedParts(line);
     let layout: ReturnType<typeof layoutLinkText>;
     return (width) => {
       if (layout?.width !== width)
@@ -113,6 +124,7 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
     };
   }
   let serial = 0;
+  let preview: PlayerLine[] = [];
   let window: Rect | undefined, place: Rect | undefined;
   const unread = new Set<string>();
   const close = () => {
@@ -135,6 +147,10 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
     const previous = new Set(lines.map((l) => l.id));
     source = rows;
     lines = [...rows, ...notes].sort((a, b) => sentAt(a) - sentAt(b));
+    preview = lines
+      .filter((line) => !line.historyOnly)
+      .slice(-3)
+      .reverse();
     for (const line of lines)
       if (!line.own && !previous.has(line.id)) unread.add(line.id);
     const live = new Set(lines.map((l) => l.id));
@@ -143,11 +159,14 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
       .filter((l) => matches(filter, l))
       .map((l) => ({
         id: l.id,
-        label: label(l),
+        label: clock(l) + "   " + label(l),
         text: l.body,
         content: content(l),
         color: color(l.channel),
-        selectable: !!l.name && (!l.own || l.channel === "whisper"),
+        selectable:
+          l.channel !== "system" &&
+          !!l.name &&
+          (!l.own || l.channel === "whisper"),
       }));
   };
   const pick = (value: string) => {
@@ -157,22 +176,25 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
     log.latest();
     focus();
   };
-  const note = (body: string) => {
-    notes = [
-      ...notes.slice(-9),
-      {
-        id: "help-" + ++serial,
-        own: true,
-        channel: "system",
-        body,
-        name: "",
-        speaker: "",
-        sentMicros: BigInt(Date.now()) * 1000n,
-      },
-    ];
+  const history = createChatHistory(({ body, name, parts, sentMicros }) => {
+    notes.push({
+      id: "local-" + ++serial,
+      own: true,
+      channel: "system",
+      body,
+      name,
+      speaker: "",
+      parts,
+      historyOnly: !!name,
+      sentMicros: sentMicros ?? BigInt(Date.now()) * 1000n,
+    });
+    if (notes.length > HISTORY_LIMIT) notes.shift();
     source = undefined;
-    log.latest();
     ui.invalidate();
+  });
+  const note = (body: string) => {
+    history.record({ body, name: "" });
+    log.latest();
   };
   const sending = () =>
     filter === "all" || filter === "system" ? "say" : filter;
@@ -219,7 +241,7 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
       return note("Write a whisper after the name.");
     post(next);
   };
-  const update = () => {
+  const reader = () => {
     const now = actions.actor();
     if (actor !== now) {
       if (open) close();
@@ -228,15 +250,18 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
       draft = "";
       filter = "all";
       source = peer = selected = undefined;
+      history.reset();
+      log.latest();
       notes = [];
-      lines = [];
+      lines = preview = [];
       unread.clear();
     }
-    if (!actor) return "";
+    return actor;
+  };
+  const update = () => {
+    if (!reader()) return "";
     reload();
-    const age = lines.length
-      ? Date.now() - sentAt(lines[lines.length - 1])
-      : Infinity;
+    const age = preview.length ? Date.now() - sentAt(preview[0]!) : Infinity;
     return (
       serial +
       ":" +
@@ -336,7 +361,7 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
         );
       if (!area) {
         let y = rect.y;
-        for (const l of lines.slice(-3).reverse()) {
+        for (const l of preview) {
           const age = Date.now() - sentAt(l);
           if (age >= 12000) break;
           ui.ctx.save();
@@ -513,6 +538,7 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
     for (const paint of drawCards) paint();
   };
   return {
+    history: () => (reader() ? history : undefined),
     insert(kind: "skill" | "item", id: string, name: string) {
       update();
       selected = undefined;

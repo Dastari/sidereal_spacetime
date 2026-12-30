@@ -26,6 +26,7 @@ import {
 import { saveShipMotion } from "./ship-place";
 import { currentShipPower } from "./ship-power";
 import { forgetShips } from "./ship-ammo-stores";
+import { forgetFixedCrateMigration } from "./migrate-fixed-crates";
 import { forgetStationGuns } from "./station-gun-stores";
 import * as figures from "./ship-running";
 import { shipDockingProfile } from "./station-berths";
@@ -87,6 +88,7 @@ const cellOf = (x: number, y: number) => {
 
 function flight(pin: PinnedPrefabShip, settled: boolean, seed: number) {
   forgetShips();
+  forgetFixedCrateMigration();
   forgetStationGuns();
   // Its own ids: the module remembers compiled ships by id, across test worlds.
   const w = createWorldTestContext({ rngSeed: seed }),

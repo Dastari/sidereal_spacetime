@@ -168,11 +168,19 @@ export function createAutopilot(now = () => performance.now()) {
 /** A goal this close to a station or gate is called by its name. A course to a station stops 1 km
  * before its hull; the points of a patrol lie at 1.5 km and are not the station. */
 const NEAR_PLACE_M = 1300;
+/** Short duration shared by the helm and the map. */
+export function formatEta(seconds: number) {
+  if (!Number.isFinite(seconds) || seconds < 0) return "";
+  if (seconds < 90) return `${Math.max(5, Math.ceil(seconds / 5) * 5)} s`;
+  const mins = Math.round(seconds / 60);
+  if (mins < 60) return `${mins} min`;
+  const h = Math.floor(mins / 60),
+    m = mins % 60;
+  return m && h < 10 ? `${h} h ${m} min` : `${h} h`;
+}
 export function timeLeft(seconds: number) {
-  if (!Number.isFinite(seconds)) return "";
-  return seconds < 90
-    ? `${Math.max(5, Math.ceil(seconds / 5) * 5)} s left`
-    : `${Math.round(seconds / 60)} min left`;
+  const text = formatEta(seconds);
+  return text ? `${text} left` : "";
 }
 export interface ShipRoute {
   /** The place by its name. */
@@ -226,6 +234,147 @@ export function createShipRoute() {
 /** The same in one row of words. A narrow screen cuts its end: that is the name, never the time. */
 export const routeLine = ({ goal, left }: ShipRoute) =>
   [left, goal].filter(Boolean).join(" · ");
+
+/** The helm's time left or travel stage for the map, without the trailing "left". */
+export function shortRouteEta(
+  route: ShipRoute,
+  stage?: string,
+): string | undefined {
+  if (route.left) return route.left.replace(/ left$/, "");
+  if (
+    stage === "Stopping" ||
+    stage === "Queueing" ||
+    stage === "Docking" ||
+    stage === "Undocking" ||
+    stage === "Waiting"
+  )
+    return route.goal;
+  return undefined;
+}
+
+export type ShipMotionSample = Fix & {
+  vx: number;
+  vy: number;
+  heading: number;
+};
+
+/** Real speed closing toward `goal`. In supercruise the ship's motion lies in the field speed along heading. */
+export function closingSpeed(
+  ship: ShipMotionSample,
+  goal: Fix,
+  transit?: { speed: number },
+) {
+  const dx = goal.x - ship.x,
+    dy = goal.y - ship.y,
+    distance = Math.hypot(dx, dy);
+  if (!Number.isFinite(distance) || distance < 1)
+    return { distance: 0, closing: 0, speed: 0 };
+  const vx =
+      transit && transit.speed > 0
+        ? -Math.sin(ship.heading) * transit.speed
+        : ship.vx,
+    vy =
+      transit && transit.speed > 0
+        ? Math.cos(ship.heading) * transit.speed
+        : ship.vy,
+    speed = Math.hypot(vx, vy),
+    closing = (vx * dx + vy * dy) / distance;
+  return { distance, closing, speed };
+}
+
+/** Steady travel ETA for the tactical map: shares the helm's route for autopilot and jumps,
+ * and computes manual ETA from real closing speed (hidden when standing or turning away). */
+export function createWaypointEta(now = () => performance.now()) {
+  let held:
+    | {
+        key: string;
+        at: number;
+        seconds: number;
+        text: string;
+        pending?: { text: string; since: number };
+      }
+    | undefined;
+  return (opts: {
+    waypoint?: Fix;
+    ship?: ShipMotionSample;
+    shipRoute?: ShipRoute;
+    active?: boolean;
+    stage?: string;
+    envelope?: FlightEnvelope;
+    transit?: { speed: number; ending?: string };
+    jumpStatus?: string;
+    onStation?: boolean;
+  }): string | undefined => {
+    const {
+      waypoint,
+      ship,
+      shipRoute,
+      active,
+      stage,
+      envelope,
+      transit,
+      jumpStatus,
+      onStation,
+    } = opts;
+    if (!waypoint || !ship || onStation) {
+      held = undefined;
+      return undefined;
+    }
+    if (jumpStatus) {
+      held = undefined;
+      return jumpStatus;
+    }
+    if (shipRoute) {
+      held = undefined;
+      return shortRouteEta(shipRoute, stage);
+    }
+    if (active) {
+      held = undefined;
+      if (!envelope) return undefined;
+      const far = Math.hypot(waypoint.x - ship.x, waypoint.y - ship.y);
+      return formatEta(routeSeconds(far, envelope, !!transit)) || undefined;
+    }
+    const { distance, closing, speed } = closingSpeed(ship, waypoint, transit);
+    const key = `${waypoint.x},${waypoint.y}|${transit ? "sc" : "man"}`;
+    const wasClosing = held?.key === key;
+    const minClosing = wasClosing ? 1 : 1.5,
+      minCos = wasClosing ? 0.22 : 0.28;
+    if (
+      distance < 1 ||
+      !(speed > 0) ||
+      closing < minClosing ||
+      closing / speed < minCos
+    ) {
+      held = undefined;
+      return undefined;
+    }
+    const seconds = distance / closing,
+      next = formatEta(seconds);
+    if (!next) {
+      held = undefined;
+      return undefined;
+    }
+    const t = now();
+    if (!held || held.key !== key) {
+      held = { key, at: t, seconds, text: next };
+      return next;
+    }
+    if (t - held.at < 1000) return held.text;
+    if (next === held.text) {
+      held = { key, at: t, seconds, text: next };
+      return held.text;
+    }
+    const band = Math.min(seconds, held.seconds) < 90 ? 1.5 : 10;
+    const pending =
+      held.pending?.text === next ? held.pending : { text: next, since: t };
+    if (Math.abs(seconds - held.seconds) >= band || t - pending.since >= 2000) {
+      held = { key, at: t, seconds, text: next };
+      return next;
+    }
+    held = { ...held, at: t, pending };
+    return held.text;
+  };
+}
 /** A station near enough to ask for a berth, and none asked for yet. */
 type Port = Pick<
   DockingPanelState,
@@ -312,12 +461,16 @@ export function flightInput(
   windowOpen: boolean,
   sceneLoading = false,
   stick?: { readonly x: number; readonly y: number },
+  strafing = false,
 ) {
   // Suppress input during visual restoration, but remember a held walk key.
   const blocked = suspended || windowOpen || sceneLoading;
   if (suspended || windowOpen || (sceneLoading && seated)) keys.clear();
-  return {
-    blocked,
-    intent: gameplayIntent(keys, seated, interior, blocked, stick),
-  };
+  const intent = gameplayIntent(keys, seated, interior, blocked, stick);
+  const side =
+    seated && strafing && !blocked
+      ? Number(keys.has("right")) - Number(keys.has("left"))
+      : 0;
+  if (side) intent.turn = 0;
+  return { blocked, intent, strafe: side };
 }

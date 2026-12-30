@@ -15,10 +15,14 @@ export interface ActionPress {
   /** The keyboard repeats a held key. */
   readonly repeat: boolean;
   readonly source: InputDevice;
+  /** Lost focus, controller or touch capture. Never a deliberate release. */
+  readonly cancelled?: boolean;
   /** A stick left its rest position in this direction. `move` has the amount. */
   readonly stick?: true;
 }
 export interface ControlListener {
+  /** Alt changed while a helm direction key was held. */
+  readonly steeringChanged?: () => void;
   /** Return true when the press did something. */
   readonly press?: (press: ActionPress) => boolean | void;
   /** Where the weapon should point: a screen direction, y down, length 0 to 1. */
@@ -55,11 +59,22 @@ const LAYER = 4;
 const TURN_RATE = 620,
   ZOOM_RATE = 900;
 
+/** The keyboard help in Settings and the helm uses the same live bindings. */
+export function helmSteeringHelp(hints: CanvasUI["actionHints"]) {
+  const left = hints?.("left")[0];
+  const right = hints?.("right")[0];
+  if (typeof left !== "string" || typeof right !== "string") return "";
+  const a = hintLabel(left),
+    d = hintLabel(right);
+  return `Use ${a} or ${d} to turn. Alt+${a} and Alt+${d} strafe without turning.`;
+}
+
 export function createPlayerControls(
   bindings: Bindings = createBindings(),
   now: () => number = () => performance.now(),
 ) {
   const listeners = new Set<ControlListener>();
+  const alt = new Set<string>();
   const held = new Map<string, readonly ActionId[]>();
   // Until the first press: what the device says of itself.
   let device: InputDevice = globalThis.matchMedia?.("(pointer: coarse)").matches
@@ -122,11 +137,12 @@ export function createPlayerControls(
       used = emit({ id, down: true, repeat: false, source }) || used;
     return used;
   };
-  const end = (source: InputDevice, code: string) => {
+  const end = (source: InputDevice, code: string, cancelled = false) => {
     const ids = held.get(code);
     if (!ids) return;
     held.delete(code);
-    for (const id of ids) emit({ id, down: false, repeat: false, source });
+    for (const id of ids)
+      emit({ id, down: false, repeat: false, source, cancelled });
   };
   const setMove = (source: "gamepad" | "touch", vector: Vector) => {
     const next = steadyVector(vector);
@@ -170,7 +186,7 @@ export function createPlayerControls(
   const releaseAll = (source: "gamepad" | "touch") => {
     if (source === "gamepad") endSprint();
     for (const code of [...held.keys()])
-      if (code.startsWith(source)) end(source, code);
+      if (code.startsWith(source)) end(source, code, true);
     setMove(source, REST);
   };
 
@@ -211,6 +227,22 @@ export function createPlayerControls(
         if (moves[source].x || moves[source].y) ignoreMove[source] = true;
       moves = { gamepad: REST, touch: REST };
     },
+    // An Alt press swallowed by a text field or lost on blur must not make
+    // the next direction turn the ship instead of strafing.
+    get altHeld() {
+      return alt.size > 0;
+    },
+    get strafing() {
+      return (
+        alt.size > 0 &&
+        api.situation() === "helm" &&
+        [...held].some(
+          ([code, ids]) =>
+            code.startsWith("key:") &&
+            (ids.includes("left") || ids.includes("right")),
+        )
+      );
+    },
     isHeld: (id: ActionId) =>
       [...held.values()].some((ids) => ids.includes(id)),
     /** `own` is false for a key that a controller stands in for. */
@@ -218,6 +250,12 @@ export function createPlayerControls(
       if (own) use("keyboard");
       if (repeat && releasedUntilPress.has(code)) return false;
       releasedUntilPress.delete(code);
+      if (!repeat && (code === "AltLeft" || code === "AltRight")) {
+        const before = api.strafing;
+        alt.add(code);
+        if (!before && api.strafing)
+          for (const listener of listeners) listener.steeringChanged?.();
+      }
       if (repeat) {
         // A key held through a window that has closed counts from here on.
         const ids =
@@ -235,7 +273,15 @@ export function createPlayerControls(
       return ids.length > 0 && begin("keyboard", "key:" + code, ids);
     },
     keyUp(code: string) {
+      const before = api.strafing;
+      if (alt.delete(code) && before && !api.strafing)
+        for (const listener of listeners) listener.steeringChanged?.();
       releasedUntilPress.delete(code);
+      end("keyboard", "key:" + code);
+    },
+    /** A captured pointer gesture took this key. Ignore repeats until a fresh press. */
+    releaseForGesture(code: string) {
+      releasedUntilPress.add(code);
       end("keyboard", "key:" + code);
     },
     /** A held walk key must not resume on auto-repeat after closing the field. */
@@ -245,6 +291,7 @@ export function createPlayerControls(
     },
     /** Lost window focus: nothing is held any more. */
     blur() {
+      alt.clear();
       // A hidden page may not poll again until focus returns. The first
       // snapshot then belongs to the old window, just like leavePad.
       if (polledAt !== undefined) resumePad = true;
@@ -259,6 +306,7 @@ export function createPlayerControls(
               ? "touch"
               : "gamepad",
           code,
+          true,
         );
       sprinting = false;
       moves = { gamepad: REST, touch: REST };
@@ -358,10 +406,10 @@ export function createPlayerControls(
       use("touch");
       return begin("touch", "touch:" + id, [id]);
     },
-    touchUp(id: ActionId) {
+    touchUp(id: ActionId, cancelled = false) {
       // Without a thumb that aims, the weapon follows the way one walks.
       if (id === "fire") aimAt = undefined;
-      end("touch", "touch:" + id);
+      end("touch", "touch:" + id, cancelled);
     },
     touchMove(vector: Vector) {
       use("touch");
@@ -397,9 +445,22 @@ export function listenToKeyboard(
 ) {
   const down = (e: KeyboardEvent) => {
     if (ignore(e)) return;
-    // The browser's own chords stay with the browser.
-    if ((e.ctrlKey || e.metaKey || e.altKey) && !/^(Control|Alt)/.test(e.code))
-      return;
+    // Only the helm takes Alt with a bound steering key. Unbound
+    // navigation shortcuts and pointer gestures remain available.
+    if (!/^(Control|Alt)/.test(e.code)) {
+      if (e.ctrlKey || e.metaKey) return;
+      if (
+        e.altKey &&
+        !(
+          controls.altHeld &&
+          controls.situation() === "helm" &&
+          controls.bindings
+            .forKey(e.code, "helm")
+            .some((id) => id === "left" || id === "right")
+        )
+      )
+        return;
+    }
     if (controls.keyDown(e.code, e.repeat, e.isTrusted)) e.preventDefault();
   };
   const up = (e: KeyboardEvent) => controls.keyUp(e.code);

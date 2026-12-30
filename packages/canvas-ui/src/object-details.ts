@@ -1,8 +1,13 @@
+import {
+  drawLockPanel,
+  lockPanelHeight,
+  type AccessInspection,
+} from "./lock-panel";
 import { helmStripRect } from "./helm-strip";
 import { downloads } from "@sidereal/render/asset-downloads";
 import type { TargetVitals } from "./target-reticle";
 import { drawItemActions } from "./item-actions";
-import { drawGroupPicker } from "./fire-control";
+import { drawGroupPicker, drawGroupMode, type GroupMode } from "./fire-control";
 import { drawMeter } from "./kit/charts/meters";
 import { drawFactList, type Fact } from "./kit/data/facts";
 import { drawButton, type KitButtonOptions } from "./kit/display/button";
@@ -31,6 +36,7 @@ import {
   clampLines,
   drawSeparator,
   drawText,
+  nameText,
   textWidth,
 } from "./kit/display/text";
 import { drawActionRows, type ActionTipRow } from "./kit/overlays/action-tip";
@@ -129,7 +135,9 @@ export function placementActionRows(
   return rows;
 }
 export interface ObjectDetailsState {
+  access?: AccessInspection;
   fireGroup?: number;
+  groupMode?: GroupMode;
   barrelMode?: "rotating" | "salvo";
   /** Barrels of the gun, and the time between two rounds. */
   barrels?: { count: number; periodS: number };
@@ -170,6 +178,9 @@ export interface ObjectDetailsState {
   actions: readonly {
     id: string;
     label: string;
+    object?: string;
+    detail?: string;
+    spoken?: string;
     enabled: boolean;
     /** Done over the ship's network, from a console or the helm. */
     remote?: boolean;
@@ -185,15 +196,10 @@ export interface ObjectDetailsActions {
   /** Shows the thing itself behind this part of the window, in CSS pixels, of which `seen` is
    * not scrolled away. False: it cannot be shown now. */
   live?(placementId: string, at: Rect, seen: Rect): boolean;
-  /** The page of a device with a screen, live and usable, where the picture would be. */
-  page?: {
-    /** Height by width. Undefined: it has none. */
-    shape(placementId: string): number | undefined;
-    draw(ui: CanvasUI, placementId: string, r: Rect): void;
-  };
   /** Whether it could be shown now. */
   sees?(placementId: string): boolean;
   fireMode?: (placement: string, mode: "rotating" | "salvo") => void;
+  setGroupMode?: (placement: string, group: number, mode: GroupMode) => void;
   assignGroup?: (placement: string, group: number) => void;
   inspect?(): void;
   /** A row of the tooltip, pressed in the window. */
@@ -221,6 +227,7 @@ export function drawObjectActions(
 ) {
   drawItemActions(ui, {
     id: "object-context-surface",
+    title: state.name,
     anchor: { x: anchor.x / ui.scale, y: anchor.y / ui.scale, w: 0, h: 0 },
     close: actions.close,
     pending,
@@ -228,6 +235,9 @@ export function drawObjectActions(
       ...state.actions.map((entry) => ({
         id: "object-context-" + entry.id,
         label: entry.label,
+        object: entry.object,
+        detail: entry.detail,
+        spoken: entry.spoken,
         disabled: !objectActionEnabled(state, entry.id),
         danger: entry.id === "furnishing-delete",
         action: () => actions.action(entry.id),
@@ -235,6 +245,7 @@ export function drawObjectActions(
       {
         id: "object-context-inspect",
         label: "Inspect",
+        object: state.name,
         action: () => actions.inspect?.(),
       },
     ],
@@ -254,9 +265,7 @@ const metres = ({
 /** The card in flight: a part of its own. */
 const CARD = "target-card";
 const TOP = 52,
-  PAD = 14,
-  /** With the page of a screen: letters of 16 are then drawn at about their size. */
-  PAGE_W = 460;
+  PAD = 14;
 
 /** One nonmodal canvas window. All displayed state and actions come from the caller. */
 export function createObjectDetailsUI(
@@ -312,7 +321,8 @@ export function createObjectDetailsUI(
     dismissedId = selectedId;
     stack.close("object-details");
     card = undefined;
-    actions.close();
+    if (current?.access) current.access.choose("Dismiss");
+    else actions.close();
     invalidate();
   }
   function bitmap(url: string) {
@@ -354,17 +364,6 @@ export function createObjectDetailsUI(
     c.stroke();
     c.restore();
     return true;
-  }
-  /** The page is as wide as the window: its letters have to be read. */
-  function drawPage(r: Rect, state: ObjectDetailsState, shape: number) {
-    const h = Math.min(r.w * shape, ui.height * 0.5),
-      w = h / shape;
-    if (!measuring)
-      actions.page!.draw(ui, state.placementId, {
-        ...{ x: r.x + (r.w - w) / 2, y: r.y },
-        ...{ w, h },
-      });
-    return h;
   }
   function drawPicture(r: Rect, state: ObjectDetailsState) {
     if (measuring || drawLive(r, state)) return;
@@ -461,17 +460,13 @@ export function createObjectDetailsUI(
       if (status) words(status, palette.muted, 2);
       return at - box.y;
     };
-    const page = actions.page?.shape(state.placementId);
     if (
       picture === "none" ||
       (state.summary && !state.target) ||
       state.noPicture
     )
       y += identity({ ...r, y }) + 6;
-    else if (page) {
-      y += drawPage(r, state, page) + 12;
-      y += identity({ ...r, y }) + 6;
-    } else if (picture === "small") {
+    else if (picture === "small") {
       // A low window keeps the picture small, beside the words.
       const w = 104,
         h = 72;
@@ -561,10 +556,15 @@ export function createObjectDetailsUI(
         drawButton(
           ui,
           "object-action-" + control.id,
-          control.label,
+          nameText(control.label),
           { x: x + i * (each + 8), y, w: each, h },
           () => run(control.id),
-          { fontSize: 15, ...control.options, disabled: !control.enabled },
+          {
+            fontSize: 15,
+            ...control.options,
+            a11y: { label: control.label, ...control.options?.a11y },
+            disabled: !control.enabled,
+          },
         ),
       );
       y += h + 8;
@@ -631,16 +631,37 @@ export function createObjectDetailsUI(
         actions.assignGroup?.(state.placementId, n);
     });
     y += h;
+    const group = state.fireGroup;
+    if (group && state.groupMode && actions.setGroupMode) {
+      y += 12;
+      heading("Group " + group + " firing mode");
+      drawGroupMode(
+        ui,
+        { x: r.x, y, w: r.w, h },
+        group,
+        state.groupMode,
+        (mode) => {
+          if (
+            current?.placementId === state.placementId &&
+            current.fireGroup === group &&
+            current.groupMode !== mode
+          )
+            actions.setGroupMode?.(state.placementId, group, mode);
+        },
+      );
+      y += h;
+    }
     if (!state.barrelMode) return y - r.y;
     y += 12;
     heading("Barrels");
     const { count, periodS } = state.barrels ?? { count: 3, periodS: 0.75 };
     const w = (r.w - 8) / 2;
-    (["rotating", "salvo"] as const).forEach((mode, i) =>
+    (["rotating", "salvo"] as const).forEach((mode, i) => {
+      const modeLabel = i ? `Salvo ×${count}` : "Rotating";
       drawButton(
         ui,
         "fire-mode-" + mode,
-        i ? `Salvo ×${count}` : "Rotating",
+        nameText(modeLabel),
         { x: r.x + (w + 8) * i, y, w, h },
         () => {
           if (
@@ -658,13 +679,14 @@ export function createObjectDetailsUI(
             ? undefined
             : "Take the helm to change this",
           a11y: {
+            label: modeLabel,
             description: i
               ? `${count} rounds every ${+(count * periodS).toFixed(2)} s`
               : `One round every ${periodS} s`,
           },
         },
-      ),
-    );
+      );
+    });
     return y + h - r.y;
   }
   function drawFooter(
@@ -697,6 +719,7 @@ export function createObjectDetailsUI(
         {
           row: touch ? touchRow : 34,
           gap: 6,
+          heading: state.name,
           outline: true,
           pending: busy,
           choose: (id) => {
@@ -860,7 +883,12 @@ export function createObjectDetailsUI(
       const model = targetCard(
           state,
           view,
-          cardActions(view, (id) => target()?.choose(id), orders.docking),
+          cardActions(
+            view,
+            (id) => target()?.choose(id),
+            orders.docking,
+            state.name,
+          ),
           aim,
         ),
         fit = fitTargetCard(ui, model, y, floor);
@@ -930,14 +958,31 @@ export function createObjectDetailsUI(
       const window = stack.windows[0];
       if (!window) return;
       sideX = Infinity;
+      if (state.access) {
+        const { panel, choose, options } = state.access;
+        const w = Math.min(504, (room?.w ?? ui.width) - 16);
+        const h = Math.min(
+          ui.height - 16,
+          room?.h ?? 740,
+          TOP + lockPanelHeight(ui, panel, w - 2 * PAD),
+        );
+        const r = frame(state, { w, h }, room);
+        drawLockPanel(
+          ui,
+          { x: r.x + PAD, y: r.y + TOP, w: r.w - PAD * 2, h: r.h - TOP - PAD },
+          panel,
+          choose,
+          { ...options, embedded: true },
+        );
+        return;
+      }
       if (room && room.w >= WIDE_ROOM) {
         const h = Math.min(room.h, Math.max(120, floor - room.y - 3));
         return drawWide({ ...room, h }, state, busy);
       }
       // Everything that sets the height is known before painting, so the
       // window opens at its size and does not grow while it is read.
-      const wide = actions.page?.shape(state.placementId) ? PAGE_W : 340,
-        width = (room?.w ?? Math.min(wide, ui.width - 16)) - PAD * 2;
+      const width = (room?.w ?? Math.min(340, ui.width - 16)) - PAD * 2;
       const short = ui.height < 560;
       // Keep two touch actions whole even when a large interface leaves
       // only a short strip. The rest of the facts scroll below them.
@@ -978,7 +1023,7 @@ export function createObjectDetailsUI(
       const r = frame(
         state,
         {
-          w: room?.w ?? wide,
+          w: room?.w ?? 340,
           h: Math.min(
             room?.h ??
               (state.target && !short

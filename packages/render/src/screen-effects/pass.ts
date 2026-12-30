@@ -5,8 +5,9 @@ import { useNativeShaders } from "../native-shaders";
  * is to be painted, so open space without any reason for an effect costs nothing. The interface lies on its
  * own canvas above the picture and is never touched.
  */
-import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Vector2, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { stormInterference } from "./interference";
+import type { RadiationNow } from "../environment/radiation-wind";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
@@ -20,13 +21,16 @@ export interface ScreenEffectOptions extends EffectMixOptions {
   /** Fewer flashes and shaking: no tears, no sway, only soft and slow changes. */
   readonly calm?: boolean;
   readonly storm?: ReturnType<typeof stormInterference>;
+  /** The star whose rays hit the sensor: its colour, and where it is in the scene. */
+  readonly rays?: Pick<RadiationNow, "colour" | "at">;
 }
 /** Torn lines change this often: no more than three times a second. */
 const TICKS_PER_S = 3;
 
 export function createScreenEffects(scene: Scene) {
   const engine = scene.getEngine(),
-    mix = createEffectMix();
+    mix = createEffectMix(),
+    side = new Vector2();
   let pass: PostProcess | undefined,
     optional: ReturnType<typeof optionalPass> | undefined,
     camera: Camera | null = null,
@@ -34,6 +38,7 @@ export function createScreenEffects(scene: Scene) {
     wanted = false,
     calm = false,
     storm: ScreenEffectOptions["storm"],
+    rays: ScreenEffectOptions["rays"],
     amount = 1,
     seconds = 0,
     picture = 0;
@@ -100,7 +105,8 @@ export function createScreenEffects(scene: Scene) {
         now.interference * 0.78,
         now.heat,
         now.cold,
-        now.poison,
+        // The green of a sick body steps back while the light of the star itself fills the picture.
+        now.poison * (1 - 0.65 * Math.min(1, now.radiation)),
       );
       effect.setFloat4(
         "look",
@@ -116,6 +122,28 @@ export function createScreenEffects(scene: Scene) {
         calm ? 0 : 1,
         width / height,
       );
+      // Which side of the picture the star is on; nothing when it lies behind the middle.
+      if (rays && camera) {
+        const eye = camera.globalPosition,
+          m = camera.getViewMatrix().m,
+          dx = rays.at.x - eye.x,
+          dy = rays.at.y - eye.y,
+          dz = rays.at.z - eye.z,
+          far = Math.max(1, Math.hypot(dx, dy, dz));
+        side.set(
+          (dx * m[0]! + dy * m[4]! + dz * m[8]!) / far,
+          (dx * m[1]! + dy * m[5]! + dz * m[9]!) / far,
+        );
+      } else side.set(0, 0);
+      effect.setFloat4(
+        "rays",
+        now.radiation,
+        side.x,
+        side.y,
+        calm ? 0 : picture,
+      );
+      const [r, g, b] = rays?.colour ?? [1, 0.8, 0.55];
+      effect.setFloat4("rayHue", r, g, b, 0);
       effect.setFloat4("pixel", 1 / width, 1 / height, picture, 0);
     };
   }
@@ -142,6 +170,8 @@ export function createScreenEffects(scene: Scene) {
       dt: number,
       options: ScreenEffectOptions = {},
     ) {
+      // The way out keeps the last colour and side.
+      rays = options.rays ?? rays;
       calm = !!options.calm;
       storm = options.areas === false ? undefined : options.storm;
       amount = options.amount ?? 1;

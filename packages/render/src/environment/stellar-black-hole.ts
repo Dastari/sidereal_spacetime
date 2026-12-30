@@ -169,6 +169,7 @@ export function createBlackHole(
       attributes: ["position"],
       uniforms: [
         ...["world", "viewProjection", "radius", "eye", "time", "axis"],
+        "planeDepth",
         ...(options.sky ? ["areaShare", ...AREA_SKY_UNIFORMS] : []),
         ...["deep", "body", "core", "tint", "tint2", "gasStrength"],
       ],
@@ -195,6 +196,11 @@ export function createBlackHole(
     materials: [material],
     update(time, eye) {
       plane.scaling.setAll(planeFor(LENS_REACH, eye));
+      // It paints the sky anew. A station or a ship beside the hole stays in front of that.
+      material.setFloat(
+        "planeDepth",
+        1 + LENS_REACH / Math.max(1, eye.length()),
+      );
       options.sky?.bind(material);
       material.setFloat("time", time);
       material.setVector3("eye", eye);

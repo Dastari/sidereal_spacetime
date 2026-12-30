@@ -8,7 +8,6 @@
 import { DOOR_BUTTON_REACH_M } from "@sidereal/sim/station-ways";
 import { HELM_REACH_M } from "@sidereal/sim/construction-pilot";
 import { liftGoodsOffers } from "./crew-carry";
-import { actionText } from "@sidereal/canvas-ui/kit";
 import type { ObjectDetailsState } from "@sidereal/canvas-ui";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
@@ -37,6 +36,7 @@ import {
 } from "@sidereal/sim/prefab-deck-objects";
 import { ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
+import { shipPageScreens } from "@sidereal/sim/page-screens";
 import {
   inChamber,
   LOGIC_PANEL_HEIGHT_M,
@@ -57,12 +57,13 @@ import {
   type TipObject,
   type TipOffer,
 } from "./object-tip";
-import { interactionAction, interactionLabel } from "./objects";
+import { interactionAction, interactionOffer } from "./objects";
 import {
   HAND_START,
   PREFAB_OBJECT_PREFIX,
   prefabObjectName,
 } from "./prefab-objects";
+import { screenPanelFor } from "./page-screens";
 import type { LineStore } from "./station-factory";
 import { REFILL_SUIT_PROPELLANT } from "./suit-propellant";
 
@@ -89,10 +90,11 @@ export function helmObject(ship: PrefabShipBinding | undefined) {
 }
 /** Everything on a deck that has no reach of its own (m). */
 const REACH_M = 1.8;
-function manageLock(id: string): TipOffer {
+function manageLock(id: string, name?: string): TipOffer {
   return {
     id: "manage-lock",
     label: "Lock",
+    ...(name && { object: name }),
     verb: "button",
     distanceM: 0,
     reachM: REACH_M,
@@ -133,7 +135,8 @@ export const lineStoreTips = (
         {
           id: "open-storage",
           verb: "crate",
-          label: actionText("Open", name),
+          label: "Open",
+          object: name,
           ...granted(open, boxGapM(box, at.x, at.y)),
           run: open
             ? { kind: "container", id: containerId }
@@ -284,38 +287,52 @@ function detailOffers(
   { actions, distance = 0 }: ObjectDetailsState,
   shut?: typeof NOT_YOURS,
 ) {
-  return actions.flatMap(({ id, label, enabled, remote, why }): TipOffer[] => {
-    const offer = (
-      verb: ActionVerb,
-      rest: Partial<TipOffer> = {},
-      reachM = REACH_M,
-    ): TipOffer[] => [
-      {
-        id,
-        verb,
-        label,
-        ...granted(enabled, distance, reachM),
-        run: { kind: "object", action: id },
-        ...rest,
-      },
-    ];
-    if (id === "open-storage") return offer("crate", enabled ? {} : shut);
-    if (id.startsWith("furnishing-"))
-      return offer("crate", { clickOnly: true }, ARRANGE_REACH_M);
-    if (id === "repair-stock") return offer("crate");
-    // Sent over the ship's network, from anywhere aboard.
-    if (id === "component-control") return offer("screen");
-    if (id.startsWith("repair-bay:"))
-      return offer("switch", { distanceM: 0, clickOnly: true });
-    // Over the ship's network only for whoever means it: the key stays with what is close by.
-    if (remote) return offer("switch", { clickOnly: true });
-    if (id.startsWith("switch:") || id.startsWith(HAND_START))
-      return offer(
-        "switch",
-        why ? { distanceM: 0, blocked: false, refusal: why } : {},
-      );
-    return [];
-  });
+  return actions.flatMap(
+    ({
+      id,
+      label,
+      object,
+      detail,
+      spoken,
+      enabled,
+      remote,
+      why,
+    }): TipOffer[] => {
+      const offer = (
+        verb: ActionVerb,
+        rest: Partial<TipOffer> = {},
+        reachM = REACH_M,
+      ): TipOffer[] => [
+        {
+          id,
+          verb,
+          label,
+          ...(object !== undefined && { object }),
+          ...(detail !== undefined && { detail }),
+          ...(spoken !== undefined && { spoken }),
+          ...granted(enabled, distance, reachM),
+          run: { kind: "object", action: id },
+          ...rest,
+        },
+      ];
+      if (id === "open-storage") return offer("crate", enabled ? {} : shut);
+      if (id.startsWith("furnishing-"))
+        return offer("crate", { clickOnly: true }, ARRANGE_REACH_M);
+      if (id === "repair-stock") return offer("crate");
+      // Sent over the ship's network, from anywhere aboard.
+      if (id === "component-control") return offer("screen");
+      if (id.startsWith("repair-bay:"))
+        return offer("switch", { distanceM: 0, clickOnly: true });
+      // Over the ship's network only for whoever means it: the key stays with what is close by.
+      if (remote) return offer("switch", { clickOnly: true });
+      if (id.startsWith("switch:") || id.startsWith(HAND_START))
+        return offer(
+          "switch",
+          why ? { distanceM: 0, blocked: false, refusal: why } : {},
+        );
+      return [];
+    },
+  );
 }
 
 export function shipTips(input: ShipTipsInput): {
@@ -351,7 +368,7 @@ export function shipTips(input: ShipTipsInput): {
           {
             id: `light:${row.id}`,
             verb: "switch",
-            label: interactionLabel(row),
+            ...interactionOffer(row),
             ...granted(row.reachable, away(row.localX, row.localY)),
             run: {
               kind: "place",
@@ -384,7 +401,7 @@ export function shipTips(input: ShipTipsInput): {
             {
               id: pose,
               verb: pose,
-              label: interactionLabel(row),
+              ...interactionOffer(row),
               ...granted(
                 row.reachable || !free.length,
                 away(row.localX, row.localY),
@@ -458,7 +475,10 @@ export function shipTips(input: ShipTipsInput): {
       const nearest = logic?.doors
         .filter((d) => away(...d.center) <= DOOR_BUTTON_REACH_M)
         .sort((a, b) => away(...a.center) - away(...b.center))[0];
-      if (nearest) offers.push(manageLock(nearest.deviceId));
+      if (nearest)
+        offers.push(
+          manageLock(nearest.deviceId, door ? "Airlock door" : undefined),
+        );
     }
     add(
       id,
@@ -517,12 +537,13 @@ export function shipTips(input: ShipTipsInput): {
           {
             id: "open-storage",
             verb: "crate",
-            label: actionText("Open", name),
+            label: "Open",
+            object: name,
             distanceM: 0,
             reachM: REACH_M,
             run: { kind: "container", id: row.id },
           },
-          ...(input.owner ? [manageLock(row.id)] : []),
+          ...(input.owner ? [manageLock(row.id, name)] : []),
         ],
         (input.shortcuts?.(row.id) ?? []).map((shortcut) => ({
           direct: shortcut.direct,
@@ -530,6 +551,8 @@ export function shipTips(input: ShipTipsInput): {
             id: shortcut.id,
             verb: "crate",
             label: shortcut.label,
+            ...(shortcut.object !== undefined && { object: shortcut.object }),
+            ...(shortcut.spoken !== undefined && { spoken: shortcut.spoken }),
             distanceM: 0,
             reachM: REACH_M,
             refusal: shortcut.refusal,
@@ -627,8 +650,44 @@ export function shipTips(input: ShipTipsInput): {
         box = boxOf(id) ?? base?.box;
       if (!details || !box) return base;
       const known = new Set(base?.offers.map((offer) => offer.id)),
+        sideDesk =
+          ship && (input.owner || input.cameras)
+            ? (() => {
+                const obj = prefabShipObjects(
+                  ship.doc,
+                  ship.catalog,
+                  ship.furnishings,
+                ).find((o) => PREFAB_OBJECT_PREFIX + o.id === id);
+                if (obj?.designId !== "cabin.command.side") return [];
+                const cx = (box[0] + box[3]) / 2,
+                  cy = (box[1] + box[4]) / 2,
+                  glasses = shipPageScreens(ship.doc).filter(
+                    (p) => Math.hypot(p.at[0] - cx, p.at[1] - cy) < 0.8,
+                  ),
+                  main = input.owner
+                    ? (glasses.find((p) => p.page === "power") ?? glasses[0])
+                    : glasses.find((p) => p.page === "cameras");
+                return main
+                  ? [
+                      {
+                        id: "use-screen",
+                        verb: "screen" as const,
+                        label: "Use the screen",
+                        distanceM: boxGapM(box, at.x, at.y),
+                        reachM: main.reachM,
+                        blocked: !!input.sits,
+                        run: {
+                          kind: "panel" as const,
+                          panel: screenPanelFor(main),
+                        },
+                      },
+                    ]
+                  : [];
+              })()
+            : [],
         offers = [
           ...(base?.offers ?? []),
+          ...sideDesk,
           // The console in front of the chair is the helm too: E on it takes or
           // leaves the helm before it switches the console off.
           ...((!base && id === HELM_OBJECT && found.get(atHelm)?.offers) || []),
@@ -664,7 +723,7 @@ export function shipTips(input: ShipTipsInput): {
           (d) => d.doorId === id.slice(door.length),
         );
         if (lock && away(...lock.center) <= DOOR_BUTTON_REACH_M)
-          offers.push(manageLock(lock.deviceId));
+          offers.push(manageLock(lock.deviceId, details.name));
       }
       return { id, name: details.name, box, offers };
     },
@@ -697,7 +756,8 @@ function cargoOffers(
       {
         id: "open-storage",
         verb: "crate",
-        label: actionText("Open", name),
+        label: "Open",
+        object: name,
         ...granted(!!sealed, distanceM),
         ...(sealed && { refusal: "It is sealed" }),
         ...(foreign && NOT_YOURS),
@@ -759,7 +819,8 @@ export const groundTips = (
         {
           id: "pickup",
           verb: "pick-up",
-          label: actionText("Pick up", name),
+          label: "Pick up",
+          object: name,
           ...granted(
             row.reachable,
             Math.hypot(row.localX - at.x, row.localY - at.y),
@@ -824,7 +885,8 @@ export function weaponStorageTips({
           {
             id: "open-storage",
             verb: "crate",
-            label: actionText("Open", row.name),
+            label: "Open",
+            object: row.name,
             distanceM: 0,
             reachM: REACH_M,
             run: { kind: "container", id: row.id },
@@ -846,6 +908,8 @@ export function spaceTips(input: {
     stationId: string;
     name: string;
     label: string;
+    object?: string;
+    spoken?: string;
     refusal?: string;
     /** In the world. */
     x: number;
@@ -889,6 +953,8 @@ export function spaceTips(input: {
           id: "airlock",
           verb: "board",
           label: hatch.label,
+          ...(hatch.object !== undefined && { object: hatch.object }),
+          ...(hatch.spoken !== undefined && { spoken: hatch.spoken }),
           distanceM: 0,
           reachM: 1,
           refusal: hatch.refusal,

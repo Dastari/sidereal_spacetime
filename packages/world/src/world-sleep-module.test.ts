@@ -1,3 +1,4 @@
+import { withTestModuleEnv } from "./module-test-harness";
 import { writeFileSync } from "node:fs";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { shipBerths, motionInStation } from "@sidereal/sim/station-docking";
@@ -81,10 +82,12 @@ function busyWorld() {
     .map((body) => body.id)
     .sort();
   w.harness.withReducerTx(w.operatorAuth, (ctx) => {
-    worldModule.operatorSupplyRepairBay(ctx, {
-      deviceId: refit.repairBayDeviceId,
-      operationId: "sleep-supply-1",
-    });
+    withTestModuleEnv({ SIDEREAL_TEST_REPAIR_STOCK: "1" }, () =>
+      worldModule.operatorSupplyRepairBay(ctx, {
+        deviceId: refit.repairBayDeviceId,
+        operationId: "sleep-supply-1",
+      }),
+    );
     const cell = (n: number) => BigInt(Math.floor(n / 512));
     const ship = shipMotionOf<ShipMotionRow>(ctx.db, far)!;
     ctx.db.shipWorldMotion.shipId.update({

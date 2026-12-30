@@ -55,6 +55,7 @@ function settle(
       throttle: 0,
       turn: 0,
       sprint: false,
+      brake: false,
     });
   clearAim(ctx, actor.id);
 }

@@ -52,6 +52,15 @@ test.each([
     p.stand(...(door.inside as [number, number]));
     openDoor(p, door.id);
     const hold = "line-hold";
+    p.operator((ctx) => {
+      for (const row of [
+        ...ctx.db.shipCargoContainer.by_ship.filter(p.shipId),
+      ]) {
+        ctx.db.shipCargoContainer.id.delete(row.id);
+        ctx.db.inventoryContainerScope.containerId.delete(row.id);
+        ctx.db.inventoryContainer.id.delete(row.id);
+      }
+    });
     addCargoCrate(p.db, p.shipId, hold);
     let pile = "";
     p.operator((ctx) => {
@@ -90,8 +99,9 @@ test.each([
       ),
     ).toBe(fits);
     expect(p.db.shipSalvageBeam.count()).toBe(0n);
-    // The emptied pile, which nobody sees any more, does not catch the next line.
-    expect(p.db.salvageContainer.id.find(pile)).toBeTruthy();
+    // The shared handoff removes the empty pile and its expiry entry together.
+    expect(p.db.salvageContainer.id.find(pile)).toBeNull();
+    expect(p.db.salvageExpirySchedule.salvageId.find(pile)).toBeNull();
     p.seconds(11);
     expect(p.use("throw-line", aim)).toMatch("Nobody is outside");
   },

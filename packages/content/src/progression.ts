@@ -21,6 +21,7 @@ export const SKILL_IDS = [
   "gunnery",
   "engineering",
   "industry",
+  "hacking",
 ] as const;
 export type SkillId = (typeof SKILL_IDS)[number];
 
@@ -29,6 +30,8 @@ export interface SkillDefinition {
   readonly name: string;
   /** What trains it today, or undefined while nothing in the game does. */
   readonly trainedBy?: string;
+  /** A trained rank with no purchasable talent branch. */
+  readonly rankOnly?: boolean;
   /** What one rank gives, in the words the player reads. */
   readonly perRank?: string;
 }
@@ -64,6 +67,13 @@ export const SKILLS: readonly SkillDefinition[] = Object.freeze([
     name: "Industry",
     trainedBy: "Mining, batches of your machines, and what you sell to a shop",
     perRank: "Batches you load the parts for finish 1% faster",
+  },
+  {
+    id: "hacking",
+    name: "Hacking",
+    rankOnly: true,
+    trainedBy: "Bypassing security on station terminals",
+    perRank: "Rank 4 unlocks Hack Terminal without a tool",
   },
 ]);
 

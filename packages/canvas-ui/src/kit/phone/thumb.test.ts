@@ -37,22 +37,28 @@ it("cancels the hold on a short tap", () => {
   expect(hold).not.toHaveBeenCalled();
 });
 
-it("is a round sign on the picture, with its word clear under it and the same room for a thumb", () => {
+it("keeps a clipped square above its label without shrinking the thumb target", () => {
   const f = kitFixture(),
     text = vi.spyOn(f.ui, "text"),
-    arcs = vi.fn(),
+    lines = vi.fn<CanvasRenderingContext2D["lineTo"]>(),
     r = { x: 10, y: 10, w: 60, h: 56 },
     tap = vi.fn(),
     draw = () => thumbButton(f.ui, "crouch", "Crouch", "arrow-down", r, tap);
-  f.ui.ctx.roundRect = arcs;
+  f.ui.ctx.lineTo = lines;
   f.ui.draw = () => onPicture(f.ui, undefined, draw);
   f.paint();
   expect(f.ui.hits.find((h) => h.id === "crouch")?.rect).toEqual(r);
-  const [, , side = 0, high = 0] = arcs.mock.calls[0]!,
-    word = text.mock.calls.find(([said]) => said === "Crouch")!;
-  expect(side).toBe(high);
-  // The letters begin a little below their line, and the disc ends before it.
-  expect(word[2]).toBeGreaterThan(r.y + high);
+  // The first outline starts at the top centre, then clips each corner.
+  const outline = lines.mock.calls.slice(0, 9);
+  const xs = outline.map(([x]) => x),
+    ys = outline.map(([, y]) => y);
+  const width = Math.max(...xs) - Math.min(...xs);
+  expect(width).toBeGreaterThan(0);
+  expect(width).toBe(Math.max(...ys) - Math.min(...ys));
+  expect(xs[0]).toBeLessThan(xs[1]!);
+  expect(ys[0]).toBeLessThan(ys[1]!);
+  const word = text.mock.calls.find(([said]) => said === "Crouch")!;
+  expect(word[2]).toBeGreaterThan(Math.max(...ys));
   f.click("Crouch");
   expect(tap).toHaveBeenCalledOnce();
 });

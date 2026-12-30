@@ -1,4 +1,7 @@
 import type { ControlVariant } from "@sidereal/ui/theme";
+import { drawAimGlow } from "../../aim-glow";
+import { canvasPen } from "../../line-pen";
+import { drawBar } from "../../bar";
 import { grid } from "../../layout";
 import { drawSlot } from "../../slot-grid";
 import { palette } from "../../toolkit";
@@ -47,6 +50,7 @@ const buttons = page("buttons", "Buttons", (ui) => {
   };
   const states = [
     { label: "Rest", options: {} },
+    { label: "Borderless", options: { bare: true } },
     { label: "Selected", options: { selected: true } },
     { label: "Pending", options: { pending: true } },
     { label: "Disabled", options: { disabled: true } },
@@ -567,6 +571,114 @@ const abilities = page("abilities", "Abilities and tiles", (ui) => {
               );
               drawCooldownSweep(ui, box, remaining, 20);
             }),
+        },
+        {
+          label: "Fire control · rail charge and projected range",
+          height: 152,
+          draw: (r) => {
+            const point = (x: number, y: number) => ({
+              x: r.x + r.w / 2 + x,
+              y: r.y + 148 - y,
+            });
+            const ring = (radius: number) =>
+              Array.from({ length: 21 }, (_, i) => {
+                const a = ((i - 10) * Math.PI) / 48;
+                return point(radius * Math.sin(a), radius * Math.cos(a));
+              });
+            const outer = ring(138);
+            drawAimGlow(
+              canvasPen(ui.ctx),
+              {
+                component: "railgun.md",
+                charge: 0.7,
+                origin: point(0, 0),
+                inner: ring(100),
+                outer,
+                edges: [outer[0], outer[20]],
+                arc: 75,
+                range: 138,
+                effective: 100,
+                distance: 80,
+                damage: 1,
+                inside: true,
+                pointer: point(0, 80),
+                aimFraction: 0.5,
+                contacts: [],
+              },
+              1,
+              1,
+              palette.blue,
+            );
+          },
+        },
+        {
+          label: "Hotbar · clipped corners, cooldown and weapon readouts",
+          height: 102,
+          wide: true,
+          draw: (r) => {
+            const now = ui.now;
+            drawBar(ui, r, [
+              {
+                id: "gal-guns",
+                label: "Group 1",
+                hint: "1",
+                icon: "guns",
+                on: true,
+                badge: { text: "120", tone: "normal" },
+                warning: { text: "2/3", tone: "low" },
+                tip: {
+                  title: "Group 1",
+                  text: "Energy for 2 of 3 shots · 120 / 300 loaded · 600 aboard",
+                },
+              },
+              {
+                id: "gal-missiles",
+                label: "Group 2",
+                hint: "2",
+                icon: "missile",
+                badge: { text: "2/4", tone: "low" },
+                timer: { startedAt: now - 7200, readyAt: now + 2800 },
+                tip: {
+                  title: "Group 2",
+                  text: "2 / 4 tubes · 8 aboard",
+                  waitPrefix: true,
+                },
+              },
+              {
+                id: "gal-energy",
+                label: "Group 4",
+                hint: "4",
+                icon: "guns",
+                warning: { text: "PWR", tone: "empty" },
+                badge: { text: "18", tone: "normal" },
+                timer: { startedAt: now - 500, readyAt: now + 1300 },
+                tip: {
+                  title: "Group 4",
+                  text: "Not enough energy for a shot",
+                  waitPrefix: true,
+                },
+              },
+              {
+                id: "gal-empty",
+                label: "Group 3",
+                hint: "3",
+                icon: "guns",
+                badge: { text: "0", tone: "empty" },
+                tip: { title: "Group 3", text: "EMPTY · 0 aboard" },
+              },
+              {
+                id: "gal-ping",
+                label: "Sensor ping",
+                hint: "9",
+                icon: "scan",
+                small: true,
+                apart: true,
+                timer: { startedAt: now - 4000, readyAt: now + 8000 },
+                lockWhileWaiting: true,
+                tip: { title: "Sensor ping", text: "Sweep for contacts" },
+              },
+            ]);
+          },
         },
         {
           label: "Equipment tiles",

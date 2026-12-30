@@ -51,12 +51,14 @@ export function miningForScene({
 export const minedFind = ({
   kind,
   revision,
+  oreRock,
 }: {
   kind: string;
+  oreRock?: string;
   revision?: number | bigint;
-}): Pick<SalvagePileSceneState, "find" | "open"> =>
+}): Pick<SalvagePileSceneState, "find" | "open" | "oreRock"> =>
   kind === "ore_chunk"
-    ? { find: "ore" }
+    ? { find: "ore", ...(oreRock && { oreRock }) }
     : kind === "loot_crate"
       ? { find: "crate", open: Number(revision ?? 1) > 1 }
       : {};

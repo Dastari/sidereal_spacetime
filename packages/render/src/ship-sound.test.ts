@@ -9,6 +9,7 @@ import {
   environmentSounds,
   handlingSounds,
   soundscapeSounds,
+  glassSounds,
   equipmentSounds,
   stellarSounds,
   stormShipSounds,
@@ -44,6 +45,7 @@ const rows: Record<string, Row> = Object.assign(
     "r012",
     "r013",
     "r014",
+    "r016",
   ].map((rev) => JSON.parse(file(`/audio/ship/${rev}/bank.json`).toString())),
 );
 
@@ -121,6 +123,7 @@ it("pins both formats by content and stays inside the download budget", () => {
   const storm = { opus: 0, mp3: 0 };
   const actions = { opus: 0, mp3: 0 };
   const notices = { opus: 0, mp3: 0 };
+  const glass = { opus: 0, mp3: 0 };
   const mining = { opus: 0, mp3: 0 };
   const total = { opus: 0, mp3: 0 };
   for (const [key, row] of Object.entries(rows))
@@ -131,33 +134,38 @@ it("pins both formats by content and stays inside the download budget", () => {
           "." + ext,
         ),
       );
-      const budget = soundscapeSounds.has(key)
-        ? extra
-        : handlingSounds.has(key)
-          ? handling
-          : environmentSounds.has(key)
-            ? environment
-            : fieldSounds.has(key)
-              ? field
-              : equipmentSounds.has(key)
-                ? equipment
-                : stellarSounds.has(key)
-                  ? stars
-                  : stormShipSounds.has(key)
-                    ? storm
-                    : actionShipSounds.has(key)
-                      ? actions
-                      : key === "air-loss" || key === "departure"
-                        ? notices
-                        : key === "cutter-bite" || key === "ore-split"
-                          ? mining
-                          : total;
+      const budget = glassSounds.has(key)
+        ? glass
+        : soundscapeSounds.has(key)
+          ? extra
+          : handlingSounds.has(key)
+            ? handling
+            : environmentSounds.has(key)
+              ? environment
+              : fieldSounds.has(key)
+                ? field
+                : equipmentSounds.has(key)
+                  ? equipment
+                  : stellarSounds.has(key)
+                    ? stars
+                    : stormShipSounds.has(key)
+                      ? storm
+                      : actionShipSounds.has(key)
+                        ? actions
+                        : key === "air-loss" || key === "departure"
+                          ? notices
+                          : key === "cutter-bite" || key === "ore-split"
+                            ? mining
+                            : total;
       budget[ext] += data.length;
       expect(data.length, key).toBe(row[ext].bytes);
       expect(createHash("sha256").update(data).digest("hex"), key).toBe(
         row[ext].sha256,
       );
     }
+  // Fetched when a pane is hit for the first time.
+  expect(glass.opus).toBeLessThanOrEqual(80_381);
+  expect(glass.mp3).toBeLessThanOrEqual(86_720);
   for (const key of soundscapeSounds)
     expect(rows[key].count, key).toBe(key in takes ? 4 : 1);
   expect(extra.opus).toBeLessThanOrEqual(800_000);

@@ -152,6 +152,7 @@ export function createVoxelFxPlayer(
     onEvent?: WeaponEventListener;
     /** Where loose pieces stop. */
     wall?: WallQuery;
+    marksStay?: () => boolean;
   } = {},
 ) {
   const base = options.baseUrl ?? CREW_ITEM_CATALOG.assetBase;
@@ -161,6 +162,7 @@ export function createVoxelFxPlayer(
     timeScale: options.timeScale,
     onEvent: options.onEvent,
     wall: options.wall,
+    marksStay: options.marksStay,
   });
   const containers = new Map<string, Promise<AssetContainer>>();
   const live: Live[] = [];

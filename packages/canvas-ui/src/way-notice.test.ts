@@ -35,8 +35,7 @@ it("says once that the ship is in a field, then folds, also when it hops over th
   });
   const chip = way.read(calm, 1000 + WAY_LINE_MS);
   expect(chip).toMatchObject({ form: "chip", title: "DARK FIELD" });
-  // The advice is not lost.
-  expect(chip!.advice).toContain("lamps off");
+  expect(chip!.advice).toBe("Lightning strikes ships in this area");
   // Out, near its edge, and in again.
   way.read(undefined, 20_000);
   expect(way.read(hazard("ahead"), 30_000)?.form).toBe("chip");
@@ -61,13 +60,17 @@ it("tells of a place ahead once, and of the place itself when the ship is in it"
 it("speaks again in red only while a shield is about to fail or is gone", () => {
   const way = createWayMemory(),
     at = (t: number, stage: Hazard["stage"], failsInS?: number) =>
-      way.read(hazard(stage, { failsInS }), t);
+      way.read(hazard(stage, { failsInS, harm: "radiation" }), t);
   at(0, "holds");
-  expect(at(6000, "holds")?.form).toBe("chip");
+  // What happens, never how the shield works.
+  expect(at(6000, "holds")).toMatchObject({
+    form: "chip",
+    advice: "You are taking radiation damage while in this area",
+  });
   expect(at(7000, "fails", 90)?.form).toBe("chip");
   expect(at(8000, "fails", 12)).toMatchObject({
     ...{ form: "line", danger: true, until: undefined },
-    text: "Shield fails in 12 s. Fly out",
+    text: "You are taking radiation damage. Leave this area",
   });
   // It does not flicker at the limit.
   expect(at(9000, "fails", 22)?.danger).toBe(true);
@@ -138,7 +141,7 @@ it("whoever sends the field ahead away is not told again inside", () => {
 it("a press folds a danger, and only a worse one speaks again", () => {
   const way = createWayMemory(),
     at = (t: number, stage: Hazard["stage"], failsInS?: number) =>
-      way.read(hazard(stage, { failsInS }), t);
+      way.read(hazard(stage, { failsInS, harm: "radiation" }), t);
   at(0, "holds");
   way.dismiss(hazard("holds"), 100);
   // Sent away, but this is danger.
@@ -193,9 +196,9 @@ it("a press on the line and on the chip hides them, and a folded clock paints no
   expect(wayRevision(kit.ui, notice)).toBe(before);
   kit.click(WAY_CHIP);
   expect(kit.has(WAY_CHIP) || kit.has(WAY_LINE)).toBe(false);
-  notice = hazard("fails", { failsInS: 12 });
+  notice = hazard("fails", { failsInS: 12, harm: "plasma" });
   kit.paint();
-  expect(wayRevision(kit.ui, notice)).toContain("Shield fails in 12 s");
+  expect(wayRevision(kit.ui, notice)).toContain("Leave this area");
   kit.click(WAY_LINE);
   expect(kit.has(WAY_LINE)).toBe(false);
   expect(kit.has(WAY_CHIP)).toBe(true);

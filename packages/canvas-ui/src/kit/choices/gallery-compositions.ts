@@ -1,8 +1,10 @@
+import { drawGroupMode, type GroupMode } from "../../fire-control";
 import type { Rect } from "../../layout";
 import { palette } from "../../toolkit";
 import type { CanvasUI } from "../../toolkit";
 import { drawSpecimens, type KitPage } from "../gallery-page";
-import { createColorPicker, drawSwatchPicker } from "./color";
+import { createColorPicker } from "./color";
+import { drawSwatchPicker } from "./swatch";
 import { rememberColor } from "./color-math";
 import { commodities, hullPaint } from "./gallery-data";
 import {
@@ -51,8 +53,9 @@ function createWeaponGroups(ui: CanvasUI) {
     e1: [],
   };
   let active = "1";
+  const modes: Record<string, GroupMode> = {};
   return {
-    height: (w: number) => 118 + weapons.length * (w < 520 ? 82 : 48),
+    height: (w: number) => 170 + weapons.length * (w < 520 ? 82 : 48),
     draw(r: Rect) {
       ui.panel(r);
       const body = inset(r, 16);
@@ -81,7 +84,16 @@ function createWeaponGroups(ui: CanvasUI) {
         },
       );
       const stacked = body.w < 490;
-      let y = body.y + 82;
+      drawGroupMode(
+        ui,
+        { x: body.x, y: body.y + 78, w: body.w, h: 42 },
+        Number(active),
+        modes[active] ?? "Together",
+        (mode) => {
+          modes[active] = mode;
+        },
+      );
+      let y = body.y + 134;
       for (const weapon of weapons) {
         const off = "off" in weapon;
         const row = { x: body.x, y, w: body.w, h: stacked ? 78 : 44 };

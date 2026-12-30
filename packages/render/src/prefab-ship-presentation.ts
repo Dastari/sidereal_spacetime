@@ -360,6 +360,7 @@ export async function loadPrefabShipPresentation(
   ) => Promise<Uint8Array>,
   initialInteriorVisibility = false,
   onMissing?: (url: string) => void,
+  pause?: import("./steps").Pause,
 ): Promise<PrefabShipViewHandle | undefined> {
   const binding = readBinding(documentJson);
   if (!binding || typeof binding.catalog !== "string") return undefined;
@@ -440,8 +441,14 @@ export async function loadPrefabShipPresentation(
       // Engines glow only while the server fires them (exhaust.ts), not as a baked idle plume.
       staticPlumes: false,
       accessResolver,
+      pause,
     });
     cleanups.push(() => view.dispose());
+    if (pause) {
+      await pause();
+      if (scene.isDisposed || shipRoot.isDisposed())
+        throw Error("Prefab presentation load cancelled");
+    }
     const hold = holdModule
       ? await (await holdModule).attachHall(scene, view.root, doc)
       : undefined;
@@ -508,6 +515,11 @@ export async function loadPrefabShipPresentation(
       });
     let panels = createPanels();
     cleanups.push(() => panels.dispose());
+    if (pause) {
+      await pause();
+      if (scene.isDisposed || shipRoot.isDisposed())
+        throw Error("Prefab presentation load cancelled");
+    }
     doors.setView(interior ? "deck" : "flight");
     panels.setView(interior ? "deck" : "flight");
     // The native construction loader also builds boundary guide meshes for the same layout; the
@@ -578,6 +590,11 @@ export async function loadPrefabShipPresentation(
       detail,
     );
     cleanups.push(() => glowBatches.dispose());
+    if (pause) {
+      await pause();
+      if (scene.isDisposed || shipRoot.isDisposed())
+        throw Error("Prefab presentation load cancelled");
+    }
     // The flames exist before the first achieved output. Register them before
     // adapt() can mistake a hidden one for a black-mask occluder.
     const glowing = new Set<AbstractMesh>();
@@ -785,6 +802,11 @@ export async function loadPrefabShipPresentation(
         },
       );
     let systems = systemsOf();
+    if (pause) {
+      await pause();
+      if (scene.isDisposed || shipRoot.isDisposed())
+        throw Error("Prefab presentation load cancelled");
+    }
     if (!local && !visualVariant) {
       // Build the exterior turning batches before the first frame so the loading-cover
       // inactive-bank prewarmer sees and compiles their WebGPU pipelines ahead of Tab.
@@ -793,7 +815,7 @@ export async function loadPrefabShipPresentation(
       let warmedFlight = false;
       // After the guns were turned and their lamps set.
       const turned = scene.onBeforeRenderObservable.add(() => {
-        if (!warmedFlight) {
+        if (!warmedFlight && shipRoot.isEnabled()) {
           warmedFlight = true;
           if (outside && interior)
             warmFlightDraws(

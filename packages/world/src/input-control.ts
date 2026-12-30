@@ -1,6 +1,7 @@
 import { SenderError } from "spacetimedb/server";
 import type { Identity } from "spacetimedb";
 import { saveCharacter } from "./character-place";
+import { releaseAllControls } from "./input-release";
 import {
   activeCharacterFor,
   type ActiveCharacterReadDb,
@@ -17,6 +18,7 @@ interface Actor {
   owner: Identity;
   connected: boolean;
   sprinting: boolean;
+  shipId?: string;
 }
 interface Motion {
   characterId: string;
@@ -26,6 +28,7 @@ interface Motion {
   dx: number;
   dy: number;
   sprint: boolean;
+  brake?: boolean;
   updatedMicros: bigint;
   walkFloorId?: string;
 }
@@ -99,25 +102,17 @@ function clearMotion(
   sequence?: bigint,
 ) {
   const motion = ctx.db.input.characterId.find(characterId);
-  if (
-    motion &&
-    (sequence !== undefined ||
-      motion.throttle ||
-      motion.turn ||
-      motion.dx ||
-      motion.dy ||
-      motion.sprint)
-  )
-    ctx.db.input.characterId.update({
-      ...motion,
-      sequence: sequence ?? motion.sequence,
-      throttle: 0,
-      turn: 0,
-      dx: 0,
-      dy: 0,
-      sprint: false,
-      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
-    });
+  releaseAllControls(
+    ctx.db,
+    characterId,
+    motion
+      ? {
+          sequence: sequence ?? motion.sequence,
+          updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+        }
+      : undefined,
+    Boolean(motion) && sequence !== undefined,
+  );
   const actor = ctx.db.character.id.find(characterId);
   if (actor?.sprinting) saveCharacter(ctx, { ...actor, sprinting: false });
 }

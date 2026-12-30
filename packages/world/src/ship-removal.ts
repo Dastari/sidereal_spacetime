@@ -38,6 +38,7 @@ export const MOMENTARY = [
   "engineVent",
   "placedGear",
   "skillPact",
+  "derelictOrders",
   "gunOvercharge",
   "emergencyPower",
   "fieldWork",
@@ -46,16 +47,19 @@ export const MOMENTARY = [
   "shieldImpact",
   "shieldImpactDue",
   "shipAfterburner",
+  "shipAttackQueue",
   "shipDefense",
   "shipLastShot",
   "shipLoadedTubes",
   "shipMissileLock",
+  "shipPickupQueue",
   // Only the helm's ownership tag. A launched missile and its impact finish independently.
   "shipOrdnanceOwner",
   "shipMountTrace",
   "shipTraceTold",
   "shipBarrelTold",
   "shipRailCharge",
+  "shipFireGroupState",
 ] as const satisfies readonly (keyof Db)[];
 
 // Air caches and jump wakes are independent objects in space with their own lifetimes.

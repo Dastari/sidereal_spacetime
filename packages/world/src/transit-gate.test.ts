@@ -736,6 +736,24 @@ describe("modular jump gates & linear accelerators server authority (#248)", () 
     ).toThrow(/dead|alive|incapacitated|occupied/i);
   });
 
+  it("a missing computer solve aborts alignment before departure", () => {
+    const f = makeFixture();
+    registerDefaultJumpGate(f);
+    requestShipTransit(f.ctxFor(f.pilotOwner), {
+      operationId: "gate-loss",
+      gateId: "gate-alpha-beta",
+      shipId: "ship-1",
+    });
+    const state = () => f.db.transitGateState.gateId.find("gate-alpha-beta");
+    expect(state().phase).toBe("alignment");
+    f.db.shipPowerClock = mockTable("id");
+    f.db.shipPowerState = mockTable("shipId");
+    f.advanceMicros(50_000n);
+    stepTransitGatesTick(f.ctxFor(f.operatorId));
+    expect(state().phase).not.toBe("alignment");
+    expect(state().activeShipId).toBe("");
+  });
+
   it("executes full end-to-end 11-phase transit via server clock, atomically relocating ship and all aboard crew (pilot + passenger), and supports repeat travel", () => {
     const f = makeFixture();
     registerDefaultJumpGate(f);

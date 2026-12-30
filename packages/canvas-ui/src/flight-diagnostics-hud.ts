@@ -62,6 +62,12 @@ export function flightHudPixels(s: GameUIState) {
           burner.locked,
           Math.round(burner.heat * 100),
         ],
+      brake: ship.brake && [
+        ship.brake.mode,
+        ship.brake.stopM !== undefined
+          ? Math.round(ship.brake.stopM)
+          : undefined,
+      ],
       shields: ship.shields?.map(
         // Shown in percent. They charge with every row.
         ({ sector, chargeHp, capacityHp, powered }) => [

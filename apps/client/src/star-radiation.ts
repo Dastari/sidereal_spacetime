@@ -1,7 +1,10 @@
 /** What a pilot is told of a place that harms ships: the radiation of a star (#1716), a plasma storm, an area
  * with lightning. The server decides who is told and harmed; this puts it into words, and gives the ear its
  * share of a star. */
-import type { StationWayNotice } from "@sidereal/canvas-ui/station-lift";
+import {
+  harmWords,
+  type StationWayNotice,
+} from "@sidereal/canvas-ui/station-lift";
 import type { ChartedHarm } from "@sidereal/canvas-ui";
 import { areaHazards } from "@sidereal/content/ambience";
 import {
@@ -47,7 +50,7 @@ export function knownHazards(
 ): KnownHazard[] {
   return [
     ...bodies.flatMap(
-      ({ id, name, x, y, radiationM, radiationPerS = 60, intensity, rim }) =>
+      ({ id, x, y, radiationM, radiationPerS = 60, intensity, rim }) =>
         radiationM
           ? [
               {
@@ -57,7 +60,7 @@ export function knownHazards(
                   ...{ id, x, y, reachM: radiationM, perS: radiationPerS },
                 }),
                 intensity,
-                ...{ title: `Radiation of ${name}`, starReachM: radiationM },
+                ...{ title: "Radiation", starReachM: radiationM },
               },
             ]
           : [],
@@ -104,7 +107,7 @@ export function chartedHarms(
     return [
       {
         ...{ id: z.id, always: !!own.harm, loop },
-        text: `${z.name} · ${own.harm ? "wears shields down" : "lightning strikes ships"}`,
+        text: `${z.name} · ${own.harm ? harmWords(own.harm.kind) : "lightning strikes ships"}`,
       },
     ];
   });
@@ -130,7 +133,7 @@ export function createHarmQuestion(againMs = 12_000) {
     )
       return void (asked = undefined);
     asked = { x: goal.x, y: goal.y, at: now };
-    return `${area.title}: ${area.harm ? "it wears your shield down all the time" : "lightning strikes ships there"}. Give the order again to fly in`;
+    return `${area.title}: ${area.harm ? `you will take ${harmWords(area.harm.kind)} in this area` : "lightning strikes ships in this area"}. Give the order again to fly in`;
   };
 }
 /** The shield of the own ship, side by side: the weakest one decides. */
@@ -246,7 +249,7 @@ export function hazardWarning(
     ),
     notice: {
       ...{ kind: "hazard", title: h.title, startsAtMs },
-      lightning: !!h.strikes,
+      ...{ harm: h.harm?.kind, lightning: !!h.strikes },
       stage: !inside
         ? "ahead"
         : !h.harm

@@ -4,6 +4,7 @@
  */
 import { TRANSIT_SPEED } from "@sidereal/sim/flight-speeds";
 import { actionHint } from "./input/actions";
+import { helmSteeringHelp } from "./input/controls";
 import { drawPlate, onPicture } from "./kit/display/hud";
 import { drawIcon } from "./kit/display/icon";
 import {
@@ -46,6 +47,10 @@ export const shipSpeed = (speed: number, digits = 0) =>
   speed < 999.5
     ? speed.toFixed(digits) + " m/s"
     : (speed / 1000).toFixed(speed < 99_950 ? 1 : 0) + " km/s";
+export const stopDistanceText = (metres: number) =>
+  metres < 999.5
+    ? Math.max(0, Math.round(metres)) + " m"
+    : (metres / 1000).toFixed(metres < 99_950 ? 1 : 0) + " km";
 /** The speed of the field is the square of how far it has run up. */
 const runUp = (speed: number) => Math.sqrt(share(speed, TRANSIT_SPEED) ?? 0);
 
@@ -60,18 +65,22 @@ function engineWhy(state: ShipHudState) {
 export function helmModes(
   state: ShipHudState,
   actions: HelmActions,
+  hints?: CanvasUI["actionHints"],
 ): StripCell[] {
   const { cruiseAvailable, cruiseActive, transitSpeed, transitEnding } = state,
     transit = transitSpeed !== undefined,
     can = cruiseAvailable && !!actions.cruise,
-    pilot = !!actions.pilotActive;
+    pilot = !!actions.pilotActive,
+    steering = helmSteeringHelp(hints);
   return [
     {
       ...{ id: "ship-cruise", label: "Cruise", icon: "thruster" },
       hint: actionHint("X", "helm"),
       // The field has its own cell, and flies faster than cruise.
       state: !can ? "blocked" : cruiseActive && !transit ? "on" : "off",
-      note: can ? "Keeps the speed without a key." : engineWhy(state),
+      note: can
+        ? ["Keeps the speed without a key.", steering].filter(Boolean).join(" ")
+        : engineWhy(state),
       action: can ? actions.cruise : undefined,
     },
     {
@@ -104,7 +113,9 @@ export function helmModes(
       hint: actionHint("P", "helm"),
       state: pilot ? "on" : actions.autopilot ? "off" : "blocked",
       note: pilot
-        ? undefined
+        ? steering
+          ? "Steer to take over. " + steering
+          : undefined
         : actions.autopilot
           ? "Flies to your mark on the map."
           : (actions.autopilotWhy ?? engineWhy(state)),
@@ -169,6 +180,20 @@ export function helmLine(
     return {
       ...{ text: worst.title, value: others, icon: "siren", tone: "danger" },
     };
+  if (state.brake && transitSpeed === undefined) {
+    const emergency = state.brake.mode === "emergency";
+    const stop =
+      state.brake.stopM !== undefined && Number.isFinite(state.brake.stopM)
+        ? stopDistanceText(state.brake.stopM)
+        : undefined;
+    return {
+      text: emergency ? "EMERGENCY STOP" : "BRAKE",
+      value: stop ?? (emergency && burner ? percent(burner.heat) : undefined),
+      icon: emergency ? "flame" : "stop",
+      tone: emergency ? "danger" : "warn",
+      progress: emergency && burner ? burner.heat : undefined,
+    };
+  }
   if (burner?.locked && transitSpeed === undefined)
     return {
       ...{ text: "Engines hot", value: percent(burner.heat), icon: "flame" },
@@ -322,7 +347,7 @@ export function drawHelmStrip(
       ...cell,
       action: cell.action && (() => helmAction(ui, cell.action!)),
     }),
-    modes = helmModes(state, actions).map(send),
+    modes = helmModes(state, actions, ui.actionHints).map(send),
     pages = helmPages(actions).map(send),
     most = r.w - 2 * PAD - RULE - (modes.length + pages.length - 2) * GAP,
     natural = [

@@ -81,6 +81,13 @@ export function createRockFades(scene: Scene) {
       fades.limit(node, visible);
     },
     cutNode: (id: string) => cuts.get(id)?.node,
+    /** A split fragment or carved rock is drawn by mining. Use its moving
+     * root for both picking and shadows while the whole model is absent. */
+    presentedNode(id: string, whole?: TransformNode) {
+      if (whole?.isEnabled()) return whole;
+      const cut = cuts.get(id)?.node;
+      return cut?.isEnabled() ? cut : undefined;
+    },
     /** Called only once the worker has made the cut surface. */
     cut(id: string, rock: Rock, broke = false) {
       if (cuts.get(id)?.node === rock.node && !going.has(id + BEFORE + "cut")) {

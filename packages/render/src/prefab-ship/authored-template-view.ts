@@ -161,6 +161,7 @@ export async function buildAuthoredTemplateView(
       ? () => new Promise<void>((done) => setTimeout(done))
       : undefined);
   const slice = steps(breathe);
+  if (options.pause) await slice.rest();
   const plan = compileAuthoredTemplatePlan(doc, {
     catalog: options.catalog,
     nativeAccess: options.nativeAccess,

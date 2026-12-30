@@ -5,7 +5,7 @@ import {
   createFreightWindow,
   type FreightView,
 } from "@sidereal/canvas-ui/shop-freight";
-import { actionText, nameText } from "@sidereal/canvas-ui/kit";
+import { nameText } from "@sidereal/canvas-ui/kit";
 import { itemDetails } from "@sidereal/canvas-ui/item-details";
 import { createKioskWindow } from "@sidereal/canvas-ui/shop-kiosk";
 import {
@@ -58,6 +58,7 @@ import {
 } from "@sidereal/content/station-jobs";
 import { shipPictureFile } from "@sidereal/content/ship-pictures";
 import { YARD_SHIPS } from "@sidereal/content/yard-ships";
+import { STAR_SYSTEMS } from "@sidereal/content/star-systems";
 import type { OwnStationView } from "@sidereal/canvas-ui/shop-own-station";
 import { GUN_SKIN_NAMES } from "@sidereal/content/gun-looks";
 import { shopDroneBays } from "./shop-drone-bays";
@@ -133,17 +134,31 @@ export function shopsInReach(connection: DbConnection | null) {
   });
 }
 
-function ownStationOf({ db }: DbConnection): OwnStationView | undefined {
-  const offer = [...(db.ownStationOffers?.iter() ?? [])][0],
-    own = offer?.ownId && db.visibleOwnStations.shipId.find(offer.ownId);
-  if (!offer || !own) return;
-  return {
-    name: own.name,
-    pays: Number(offer.pays),
-    refusal:
-      offer.saleRefusal ||
-      (offer.pays ? undefined : "The shops here have no money left"),
-  };
+function ownStationsOf({ db }: DbConnection): OwnStationView[] {
+  const offers = [...(db.ownStationOffers?.iter() ?? [])].filter(
+    (offer) => !!offer.ownId,
+  );
+  const many = offers.length > 1;
+  return offers
+    .flatMap((offer) => {
+      const own = db.visibleOwnStations.shipId.find(offer.ownId);
+      if (!own) return [];
+      const system = many
+        ? STAR_SYSTEMS.find((s) => s.id === own.systemId)?.name
+        : undefined;
+      return [
+        {
+          id: offer.ownId,
+          name: own.name,
+          pays: Number(offer.pays),
+          ...(system ? { system } : {}),
+          refusal:
+            offer.saleRefusal ||
+            (offer.pays ? undefined : "The shops here have no money left"),
+        },
+      ];
+    })
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 /** What is left of each offer now. Until the server's rows are here: a full shelf. */
 function shelvesOf(connection: DbConnection, shop: StationShop, now: number) {
@@ -189,6 +204,9 @@ function shutText(
 export interface ShopThing {
   panel: string;
   label: string;
+  object?: string;
+  detail?: string;
+  spoken?: string;
   refusal?: string;
 }
 export interface ShopThings {
@@ -229,7 +247,9 @@ export function shopThings(
   return {
     counter: (shop) => ({
       panel: shopPanel(shop.id),
-      label: actionText("Shop at", shop.name),
+      label: "Shop",
+      object: shop.name,
+      spoken: `Shop at ${shop.name}`,
       refusal: read(shop).shut,
       trade:
         shop.planId === "nelcynda"
@@ -243,14 +263,26 @@ export function shopThings(
       const model = inventoryDefinition(definitionId)?.name,
         size = shipPartSize(definitionId);
       if (!ware.length || !model) return undefined;
-      const buy =
-        actionText("Buy", model) +
-        (size ? ` (${size.tiles}, ${size.metres})` : "");
+      const price = offer
+        ? moneyText(
+            shopCurrency(shop),
+            askPrice({ shop, offer }, left(offer), SHOP_TERMS),
+          )
+        : undefined;
+      const detail =
+        size && price
+          ? `(${size.tiles}, ${size.metres}) · ${price}`
+          : size
+            ? `(${size.tiles}, ${size.metres})`
+            : price
+              ? `· ${price}`
+              : undefined;
       return {
         panel: shopPanel(shop.id, definitionId),
-        label: offer
-          ? `${buy}, ${moneyText(shopCurrency(shop), askPrice({ shop, offer }, left(offer), SHOP_TERMS))}`
-          : buy,
+        label: "Buy",
+        object: model,
+        ...(detail && { detail }),
+        spoken: `Buy ${model}${size ? ` (${size.tiles}, ${size.metres})` : ""}${price ? `, ${price}` : ""}`,
         refusal:
           shut ??
           (offer
@@ -1110,7 +1142,7 @@ export function openStationShopService(
                   ]
                 : [];
             }),
-            ownStation: ownStationOf(connection),
+            ownStations: ownStationsOf(connection),
             earn: earnings(),
             skills: [...(db.ownSkills?.iter() ?? [])]
               .flatMap(({ skill, experience }) => {
@@ -1380,16 +1412,20 @@ export function openStationShopService(
             );
           },
           ownStation: {
-            sell: (credits: number) =>
+            sell: (shipId: string, credits: number) => {
+              const name =
+                connection.db.visibleOwnStations.shipId.find(shipId)?.name;
               void order(
-                "The yard has taken your station apart. What was in it waits at the Freight exchange.",
+                `The yard has taken ${name ? nameText(name) : "your station"} apart. What was in it waits at the Freight exchange.`,
                 () =>
                   connection.reducers.sellOwnStation({
+                    shipId,
                     expectedCredits: BigInt(credits),
                     operationId: createOperationId(),
                   }),
                 "sell",
-              ),
+              );
+            },
           },
           hullPlans: {
             claim: () =>

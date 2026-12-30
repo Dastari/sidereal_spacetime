@@ -29,136 +29,14 @@ import {
 import { createPopover } from "./popover";
 import { drawPickerField, drawPickerInput, type FieldState } from "./select";
 import { clampTo } from "./sliders";
+import {
+  checkerboard,
+  colorFill,
+  drawSwatchPicker,
+  same,
+  type Swatch,
+} from "./swatch";
 import { drawSegmented } from "./toggles";
-
-/** Squares behind colours that let light through. */
-export function checkerboard(ui: CanvasUI, r: Rect, size = 6) {
-  const c = ui.ctx;
-  c.fillStyle = colors.textSecondary;
-  c.fillRect(r.x, r.y, r.w, r.h);
-  c.fillStyle = colors.textMuted;
-  for (let y = 0; y * size < r.h; y++)
-    for (let x = y % 2; x * size < r.w; x += 2)
-      c.fillRect(
-        r.x + x * size,
-        r.y + y * size,
-        Math.min(size, r.w - x * size),
-        Math.min(size, r.h - y * size),
-      );
-}
-function colorFill(ui: CanvasUI, r: Rect, color: string) {
-  if (color.length > 7) checkerboard(ui, r);
-  ui.ctx.fillStyle = color;
-  ui.ctx.fillRect(r.x, r.y, r.w, r.h);
-}
-
-export interface Swatch {
-  readonly color: string;
-  readonly label: string;
-}
-export interface SwatchPickerProps {
-  readonly label: string;
-  readonly swatches: readonly Swatch[];
-  /** Null when no swatch is chosen. Undefined colours use `none`. */
-  readonly value: string | null;
-  readonly change: (color: string | null) => void;
-  /** Label of an extra first swatch that removes the paint. */
-  readonly none?: string;
-  readonly disabled?: boolean;
-  readonly size?: number;
-}
-const same = (a: string | null | undefined, b: string | null | undefined) =>
-  (a ?? "").toLowerCase() === (b ?? "").toLowerCase();
-/** A colour from a small authored set. The chosen one has a frame and a tick. Returns
- * the height used. */
-export function drawSwatchPicker(
-  ui: CanvasUI,
-  id: string,
-  r: Rect,
-  p: SwatchPickerProps,
-) {
-  const all: readonly { color: string | null; label: string }[] = p.none
-    ? [{ color: null, label: p.none }, ...p.swatches]
-    : p.swatches;
-  const gap = 6;
-  const least = targetHeight(ui, p.size ?? 30);
-  const columns = Math.max(
-    1,
-    Math.min(all.length, Math.floor((r.w + gap) / (least + gap))),
-  );
-  const w = Math.min((r.w - gap * (columns - 1)) / columns, least * 1.5);
-  const items = all.map((s, i) => ({
-    id: `${id}-${i}`,
-    rect: {
-      x: r.x + (i % columns) * (w + gap),
-      y: r.y + Math.floor(i / columns) * (least + gap),
-      w,
-      h: least,
-    },
-    disabled: p.disabled,
-  }));
-  const current = all.findIndex((s) => same(s.color, p.value));
-  const grid = roving(ui, items, items[current]?.id, {
-    hint: "Arrow keys choose",
-    follow: (item) => {
-      const s = all[items.findIndex((i) => i.id === item.id)];
-      if (!same(s.color, p.value)) p.change(s.color);
-    },
-  });
-  const c = ui.ctx;
-  all.forEach((s, i) => {
-    const { id: itemId, rect } = items[i];
-    const on = i === current;
-    const hovered = !p.disabled && ui.hover === itemId;
-    c.save();
-    chamfer(c, inset(rect, on ? 3 : 1), 5);
-    c.clip();
-    c.globalAlpha = p.disabled ? 0.4 : 1;
-    if (s.color) colorFill(ui, rect, s.color);
-    else {
-      c.fillStyle = colors.input;
-      c.fillRect(rect.x, rect.y, rect.w, rect.h);
-      c.strokeStyle = colors.danger;
-      c.lineWidth = 1.5;
-      c.beginPath();
-      c.moveTo(rect.x + 3, rect.y + rect.h - 3);
-      c.lineTo(rect.x + rect.w - 3, rect.y + 3);
-      c.stroke();
-    }
-    c.restore();
-    chamfer(c, inset(rect, on ? 0.5 : 1.5), 5);
-    c.lineWidth = on ? 2 : 1;
-    c.strokeStyle = on
-      ? colors.primary
-      : hovered || isPressed(ui, itemId)
-        ? colors.text
-        : fade(colors.textSecondary, 0.5);
-    c.stroke();
-    if (on)
-      glyph(
-        ui,
-        "check",
-        iconBox(rect, 15),
-        s.color ? readableOn(parseHex(s.color)?.rgb ?? [0, 0, 0]) : colors.text,
-        2.4,
-      );
-    focusRing(ui, itemId, rect, -2);
-    control(ui, itemId, rect, {
-      disabled: p.disabled,
-      grid,
-      action: () => {
-        if (!on) p.change(s.color);
-      },
-      a11y: {
-        role: "option",
-        label: `${p.label}: ${s.label}`,
-        selected: on,
-        position: { index: i, total: all.length },
-      },
-    });
-  });
-  return Math.ceil(all.length / columns) * (least + gap) - gap;
-}
 
 export interface ColorPickerProps {
   readonly label: string;
