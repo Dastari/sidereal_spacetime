@@ -975,7 +975,10 @@ import {
   collectSalvage as collect,
   stepShipSalvageBeams,
 } from "./ship-salvage-beam";
-import {shipPickupQueue,pickupQueueProjection} from "./ship-pickup-queue-tables";
+import {
+  shipPickupQueue,
+  pickupQueueProjection,
+} from "./ship-pickup-queue-tables";
 import * as pickups from "./ship-pickup-queue";
 import {
   collectSalvageByDrone as collectByDrone,

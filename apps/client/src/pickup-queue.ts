@@ -22,12 +22,19 @@ export function createPickupQueue(changed: () => void) {
     const table = c.db.ownShipPickupQueue;
     const update = () => {
       const row = table.shipId.find(shipId);
-      if (!row) return clear();
+      if (!row) {
+        remaining.clear();
+        status = "";
+        changed();
+        return;
+      }
       remaining = new Set(row.remaining.map((id) => "salvage:" + id));
       if (remaining.size) preview.clear();
       status = [
         row.status,
-        row.total && row.total - remaining.size + "/" + row.total,
+        row.total &&
+          (remaining.size || row.status === "Queue ended") &&
+          row.total - remaining.size + "/" + row.total,
         row.skipped && row.skipped + " skipped",
         row.reason,
       ]

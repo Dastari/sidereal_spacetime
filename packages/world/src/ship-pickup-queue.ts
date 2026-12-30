@@ -10,7 +10,9 @@ import type { shipPickupQueue } from "./ship-pickup-queue-tables";
 import { activeCharacterFor } from "./active-character";
 import { isDead } from "./combat-damage";
 import { consumeInputControl } from "./input-control";
-
+import { mayAboard } from "./ship-crew-access";
+import { prefabPowerStatus } from "./ship-power";
+import { isShipLockedInTransit } from "./transit-gate";
 import { canAccessShipCargo } from "./cargo-containers";
 import { shipMotionOf } from "./ship-motion";
 import { visibleSalvageContainers } from "./salvage";
@@ -20,6 +22,7 @@ import {
   pilotHoldsHelm,
   STALE_SHIP_POWER_ERROR,
   DAMAGE_UPDATE_ERROR,
+  LATE_COMMAND_ERROR,
 } from "./pilot-intent-guard";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -44,11 +47,13 @@ function current(ctx: Read, shipId: string) {
   if (!actor?.connected || actor.shipId !== shipId || isDead(ctx, actor.id))
     return;
   const seat = ctx.db.constructionPilotSeat.characterId.find(actor.id);
+  const station = ctx.db.station.shipId.find(shipId);
   if (
     !seat ||
     seat.shipId !== shipId ||
     seat.recoveryRequested ||
-    ctx.db.station.shipId.find(shipId)?.occupantId !== actor.id ||
+    !station?.operational ||
+    station.occupantId !== actor.id ||
     !canAccessShipCargo(ctx, shipId, actor)
   )
     return;
@@ -248,6 +253,7 @@ function run(ctx: Context, row: Queue, inView?: Set<string>) {
         why === "All drones are busy" ||
         why === "The beam still has something" ||
         why === STALE_SHIP_POWER_ERROR ||
+        why === LATE_COMMAND_ERROR ||
         why === DAMAGE_UPDATE_ERROR
       ) {
         row.retryMicros = now + RETRY;
@@ -276,7 +282,15 @@ export function stepShipPickups(ctx: Context) {
       ctx.db.constructionPilotSeat.characterId.find(row.characterId)
         ?.revision !== row.seatRevision ||
       shipMotionOf(ctx.db, row.shipId)?.systemId !== row.systemId ||
-      isDead(ctx, row.characterId) ||
+      isShipLockedInTransit(ctx.db, row.shipId) ||
+      prefabPowerStatus(ctx, row.shipId) === "unpowered" ||
+      !mayAboard(
+        { db: ctx.db, sender: actor.owner },
+        actor.id,
+        row.shipId,
+        "fly",
+        now,
+      ) ||
       !canAccessShipCargo(
         { db: ctx.db, sender: actor.owner },
         row.shipId,
@@ -287,6 +301,10 @@ export function stepShipPickups(ctx: Context) {
       table.shipId.delete(row.shipId);
       continue;
     }
+    // A transfer dirties the flight definition. The scheduled solver may not
+    // have rebuilt it yet. Recheck the grant and seat every step, then let
+    // pilot() in the existing collection command resolve the current flight
+    // and computer immediately before dispatch, just like a single order.
     if (now < row.retryMicros) continue;
     const asPilot = {
       ...ctx,
@@ -298,10 +316,7 @@ export function stepShipPickups(ctx: Context) {
       started = row.started,
       since = row.sinceMicros;
     try {
-      if (
-        current(asPilot, row.shipId)?.revision !== row.seatRevision ||
-        !pilotHoldsHelm(ctx, row.characterId, row.shipId)
-      ) {
+      if (current(asPilot, row.shipId)?.revision !== row.seatRevision) {
         table.shipId.delete(row.shipId);
         continue;
       }

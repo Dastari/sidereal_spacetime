@@ -5461,7 +5461,14 @@ export default function App({
   useEffect(() => {
     if (!c || !helmIdentity || interior || !pickupShipId) return;
     return pickups.listen({ c, shipId: pickupShipId });
-  }, [c, helmIdentity, interior, pickupShipId, sharedAdmission?.systemId, pickups]);
+  }, [
+    c,
+    helmIdentity,
+    interior,
+    pickupShipId,
+    sharedAdmission?.systemId,
+    pickups,
+  ]);
   const submitFurnishing = useCallback((request: FurnishingRequest) => {
     const current = connection.current;
     if (
@@ -6547,7 +6554,13 @@ export default function App({
           }),
         );
       case "collect":
-        if (pickupContext()) return orderPickups("tractor", pickups.selected.size && !pickups.running ? undefined : ["salvage:" + command.pile]);
+        if (pickupContext())
+          return orderPickups(
+            "tractor",
+            pickups.selected.size && !pickups.running
+              ? undefined
+              : ["salvage:" + command.pile],
+          );
         return void perform(() =>
           ore.collect(current, live.current.ship!.id, command.pile),
         );
@@ -6581,7 +6594,13 @@ export default function App({
           } else await releasePersonalTractor(current);
         });
       case "drone-collect":
-        if (pickupContext()) return orderPickups("drone", pickups.selected.size && !pickups.running ? undefined : ["salvage:" + command.pile]);
+        if (pickupContext())
+          return orderPickups(
+            "drone",
+            pickups.selected.size && !pickups.running
+              ? undefined
+              : ["salvage:" + command.pile],
+          );
         return void perform(() =>
           current.reducers.collectSalvageByDrone({
             shipId: live.current.ship!.id,

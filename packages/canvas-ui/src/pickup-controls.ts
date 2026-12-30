@@ -47,7 +47,8 @@ export function createPickupControls(
   available: () => boolean,
 ) {
   let armed: Mode | undefined,
-    choosing = false;
+    choosing = false,
+    upperBox = false;
   const enabled = () => !!actions().pickups?.enabled() && available();
   const drag = bindMarquee(
     ui,
@@ -69,6 +70,7 @@ export function createPickupControls(
       const k = ui.scale,
         box = { x: r.x * k, y: r.y * k, w: r.w * k, h: r.h * k };
       if (mode === "attack") return attackBox?.(box);
+      upperBox = r.y + r.h / 2 < ui.height / 2;
       const keys = pickups
         .points(box)
         .filter(
@@ -135,10 +137,18 @@ export function createPickupControls(
     const w = Math.min(ui.width - 16, expanded ? 386 : touch ? 110 : 320),
       h = touch ? 42 : 30;
     const x = (ui.width - w) / 2;
+    // Keep the touch controls clear of the pickups just marked. Anchor to
+    // the released rectangle so a moving drone cannot move a button mid-tap.
+    const below =
+      touch && upperBox && (selected || p.running) && !choosing && !armed;
     const start = touch ? 64 : 52;
     let y = start;
     const bounds = { x, y, w, h: h + (expanded ? 21 : 0) };
-    for (let next = start; next < ui.height * 0.43; next += 8) {
+    const candidates = below ? [ui.height - 140] : [];
+    for (let next = start; next < ui.height * 0.43; next += 8)
+      candidates.push(next);
+    for (const next of candidates) {
+      if (next < start) continue;
       if (
         !ui.hits.some((hit) => overlaps({ ...bounds, y: next }, hit.rect)) &&
         !ui.panels.some((panel) => overlaps({ ...bounds, y: next }, panel))

@@ -5,6 +5,7 @@ import {
   type TestSession,
 } from "./module-test-harness";
 import { layScrap } from "./salvage";
+import { markShipFlightDirty } from "./construction-flight-dirty";
 import { saveCharacter } from "./character-place";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
 import { addCargoCrate } from "./grid-storage-test-fixture";
@@ -146,5 +147,53 @@ test(
     step();
     expect(read()).toBeUndefined();
     expect(db.shipSalvageBeam.salvageId.find(d)).toBeFalsy();
+  },
+);
+test(
+  "a single pickup does not re-dispatch while equipment is claimed and times out cleanly",
+  { timeout: 40000 },
+  () => {
+    const { w, db, pile, read, enqueue, step } = setup();
+    const id = pile(60);
+    enqueue([id]);
+    const first = db.shipSalvageBeam.salvageId.find(id);
+    expect(first).toBeTruthy();
+    w.advanceMicros(119_000_000n);
+    step();
+    expect(read()?.remaining).toEqual([id]);
+    w.advanceMicros(1_000_000n);
+    step();
+    expect(read()).toMatchObject({ status: "Queue timed out", remaining: [] });
+    expect(db.shipSalvageBeam.salvageId.find(id)).toEqual(first);
+  },
+);
+test(
+  "a pile staged aboard is processed once, not reported as skipped or added to the next order",
+  { timeout: 40000 },
+  () => {
+    const { db, harness, w, shipId, pile, read, enqueue, step } = setup();
+    const id = pile(60),
+      next = pile(70);
+    enqueue([id, next]);
+    db.shipSalvageBeam.salvageId.delete(id);
+    db.salvageContainer.id.update({
+      ...db.salvageContainer.id.find(id)!,
+      shipId,
+    });
+    // A successful transfer changes the ship’s payload before the next
+    // scheduled flight compilation. The old command stays under its own ID.
+    harness.withReducerTx(w.operatorAuth, (ctx) =>
+      markShipFlightDirty(ctx, shipId),
+    );
+    expect(db.constructionFlightDirty.shipId.find(shipId)).toBeTruthy();
+    step();
+    expect(read()).toMatchObject({ remaining: [next], reason: "", skipped: 0 });
+    const claim = db.shipSalvageBeam.salvageId.find(next);
+    expect(claim).toBeTruthy();
+    expect(db.constructionFlightDirty.shipId.find(shipId)).toBeFalsy();
+    step();
+    enqueue([id, next]);
+    expect([...db.shipSalvageBeam.by_ship.filter(shipId)]).toEqual([claim]);
+    expect(read()?.remaining).toEqual([next]);
   },
 );

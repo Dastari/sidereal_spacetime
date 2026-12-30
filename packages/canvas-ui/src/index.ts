@@ -794,11 +794,11 @@ export type GameUIActions = FireActions &
     /** Project tracked contacts and points with the displayed camera. */
     targetFrames?: ReadTargetFrames;
     hatchGuidance?: () => readonly HatchCue[];
-    /** Salvage that the beam of the suit reaches. */
     pickups?: PickupControls;
     /** Normalized canvas-relative CSS pixels, once per drag release. */
     attackBox?: (box: Rect) => void;
     droneBox?: (box: Rect) => void;
+    /** Salvage that the beam of the suit reaches. */
     salvageGuidance?: () => readonly HatchCue[];
     bodyCompass?: BodyCompass;
     /** The free tow for a ship without air. */
