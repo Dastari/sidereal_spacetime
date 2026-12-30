@@ -27,6 +27,7 @@ import {
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import { mountTraceRange } from "@sidereal/sim/ship-defense";
 import { shipEngines } from "./engine-names";
 import { powerCard, type ShipStores } from "./ship-stores";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
@@ -468,7 +469,7 @@ export function prefabObjectDetails(
         value: `${def.weapon.damagePerShot} ${def.weapon.damageType}${def.weapon.projectilesPerShot > 1 ? ` x${def.weapon.projectilesPerShot}` : ""}`,
       },
       { label: "Rate", value: `${def.weapon.shotsPerMinute}/min` },
-      { label: "Range", value: `${def.weapon.rangeM} m` },
+      { label: "Range", value: `${mountTraceRange(def.weapon)} m` },
     );
   const grade = componentGrade(def);
   const signal = SIGNATURE_GRADES[grade];
