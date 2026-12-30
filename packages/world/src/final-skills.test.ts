@@ -87,6 +87,76 @@ test("all pellets of one shot are one hit for Last Stand, and bad air is none", 
   expect(q.vitals().state).toBe("dead");
 });
 
+test("same-microsecond gear placements keep distinct IDs and spend one medkit across retries (#3022)", () => {
+  const p = world("triage-field"),
+    { db, rng } = p.w.harness,
+    pilots = [p.wingman("First", 50), p.wingman("Second", 100)];
+  p.operator((ctx) => {
+    for (const { id } of pilots)
+      ctx.db.characterTalent.insert({
+        key: JSON.stringify([id, "rally-point"]),
+        characterId: id,
+        node: "rally-point",
+        learnedMicros: 0n,
+      });
+  });
+  expect(p.call((ctx) => worldModule.claimStarterKit(ctx, {}))).toBe("");
+  const kits = () =>
+    [...db.inventoryItem.by_character.filter(p.me)]
+      .filter((item) => item.definitionId.startsWith("medkit"))
+      .reduce((total, item) => total + item.quantity, 0);
+  const before = kits();
+  // The harness normally advances its seed between calls even at a fixed time.
+  const beacons = pilots.map(({ id, shipId }) => {
+    rng.setSeed(3022);
+    expect(
+      p.callAs(id, (ctx) =>
+        worldModule.useAbility(ctx, { ability: "rally-point", aim: 0 }),
+      ),
+    ).toBe("");
+    const [beacon] = db.placedGear.by_character.filter(id);
+    expect(beacon).toMatchObject({ shipId, kind: "rally-point" });
+    return beacon!;
+  });
+  rng.setSeed(3022);
+  expect(p.use("triage-field")).toBe("");
+  const [field] = db.placedGear.by_character.filter(p.me);
+  expect(field).toMatchObject({ shipId: p.shipId, kind: "triage-field" });
+  expect(p.use("triage-field")).toMatch(/again in \d+ s/);
+  expect(kits()).toBe(before - 1);
+  expect(db.placedGear.count()).toBe(3n);
+  for (const row of [...beacons, field!]) {
+    expect(row.startedMicros).toBe(field!.startedMicros);
+    expect(db.placedGear.id.find(row.id)).toEqual(row);
+  }
+});
+
+test("exhausted gear IDs roll back Triage inventory and leave the ability ready to retry (#3022)", () => {
+  const p = world("rally-point", "triage-field"),
+    { db } = p.w.harness;
+  expect(p.call((ctx) => worldModule.claimStarterKit(ctx, {}))).toBe("");
+  expect(p.use("rally-point")).toBe("");
+  const [beacon] = db.placedGear.by_character.filter(p.me);
+  const inventory = () => ({
+    state: db.inventoryState.characterId.find(p.me),
+    items: [...db.inventoryItem.by_character.filter(p.me)],
+  });
+  const before = inventory();
+  expect(
+    p.call((ctx) => {
+      const stuck = new Proxy(ctx, {
+        get: (target, key) =>
+          key === "newUuidV4" ? () => beacon!.id : target[key],
+      });
+      worldModule.useAbility(stuck, { ability: "triage-field", aim: 0 });
+    }),
+  ).toMatch(/Could not place gear/);
+  expect(inventory()).toEqual(before);
+  expect(p.use("triage-field")).toBe("");
+  expect(db.placedGear.id.find(beacon!.id)).toEqual(beacon);
+  expect(db.placedGear.count()).toBe(2n);
+});
+
 test("who dies near a friend's Rally Point can come back there with half health, a foe cannot", () => {
   const p = world("rally-point"),
     friend = p.friend("Friend", 0.6, 100),
