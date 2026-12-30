@@ -40,6 +40,7 @@ import { placedShips } from "./ship-place";
 import { wakeShipPower } from "./ship-rest";
 import {
   installPrefabPower,
+  railChargeFundedJ,
   replaceInstalledPowerDevice,
   stepShipPower,
   currentShipPower,
@@ -1185,15 +1186,34 @@ test("the large ship's charging railgun drains the capacitor progressively with 
   expect(bankBefore - f.device("capacitor").energyJ).toBeGreaterThan(50_000);
   expect(shield()).toBeCloseTo(recovery);
 
-  // Empty capacitor: railgun draws 0 J (no battery/reactor fallback!), while shields keep full recovery on the grid.
-  f.charge("capacitor", 0);
-  const progress = pendingPulses(f.db, "ship")?.get(railDev.id) ?? 0;
-  expect(progress).toBeCloseTo(50_000, 0);
+  // Isolating the capacitor preserves both the stored energy and the 50 kJ
+  // already paid into the railgun. There is no fallback to the grid.
+  const progress = () =>
+    railChargeFundedJ(
+      f.db,
+      "ship",
+      f.db.shipRailCharge.key.find("ship/rail-s")!,
+    );
+  const cap = f.device("capacitor");
+  f.db.shipDeviceSwitch.insert({
+    deviceId: cap.id,
+    shipId: "ship",
+    enabled: false,
+  });
+  wakeShipPower(f.db, "ship");
   f.tick();
-  expect(pendingPulses(f.db, "ship")?.get(railDev.id) ?? 0).toBeCloseTo(
-    progress,
+  expect(f.device("capacitor").energyJ).toBe(cap.energyJ);
+  expect(progress()).toBeCloseTo(50_000, 0);
+  f.db.shipDeviceSwitch.deviceId.delete(cap.id);
+
+  // Setting an empty bank settles pending pulses into the authoritative charge row.
+  f.charge("capacitor", 0);
+  expect(f.db.shipRailCharge.key.find("ship/rail-s")!.fundedJ).toBeCloseTo(
+    50_000,
     0,
   );
+  f.tick();
+  expect(progress()).toBeCloseTo(50_000, 0);
   expect(shield()).toBeCloseTo(recovery);
   expect(f.db.shieldSector.rows[0].powered).toBe(true);
 });

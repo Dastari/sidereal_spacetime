@@ -2554,7 +2554,7 @@ function railFixture(capEnergyJ = 12_600_000) {
       localHeading: heading,
       aimM: 0,
     });
-  // Simulates progressive 50 ms capacitor drain + optional heartbeat hold + stepRailCharges.
+  // This fixture advances in 100 ms increments. The real 50 ms power step is tested in ship-power.test.ts.
   const step = (ms: number, keepHeld = true) => {
     for (let t = 0; t < ms; t += 100) {
       f.advance(100_000n);
@@ -2567,6 +2567,9 @@ function railFixture(capEnergyJ = 12_600_000) {
           row.requiredJ /
           Math.max(0.05, Number(row.readyMicros - row.startedMicros) / 1e6);
         const want = Math.min(row.requiredJ - row.fundedJ, rateW * 0.1);
+        // The real power solver isolates switched-off stores before dispensing energy.
+        if (f.ctx.db.shipDeviceSwitch.deviceId.find("cap")?.enabled === false)
+          continue;
         const give = Math.min(capJ(), want);
         if (give > 0) {
           setCap(capJ() - give);
