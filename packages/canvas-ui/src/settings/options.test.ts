@@ -24,10 +24,36 @@ import {
 } from "./options";
 import {
   displayItems,
+  pageReset,
   drawSettingsPage,
   graphicsItems,
   type SettingsProps,
 } from "./pages";
+import { savedFloorDirections, saveFloorDirections } from "./saved";
+
+it("shows floor directions only after opting in and restores the default on Gameplay reset", () => {
+  const storage = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+  });
+  const settings = () => ({
+    ...props(QUALITY.high).p,
+    floorDirections: {
+      value: savedFloorDirections(),
+      set: saveFloorDirections,
+    },
+  });
+  expect(savedFloorDirections()).toBe(false);
+  expect(pageReset("Gameplay", settings())).toBeUndefined();
+  saveFloorDirections(true);
+  expect(savedFloorDirections()).toBe(true);
+  pageReset("Gameplay", settings())!();
+  expect(savedFloorDirections()).toBe(false);
+  vi.stubGlobal("localStorage", undefined);
+  expect(() => saveFloorDirections(true)).not.toThrow();
+  expect(savedFloorDirections()).toBe(false);
+});
 
 afterEach(() => {
   vi.restoreAllMocks();

@@ -15,6 +15,7 @@ function open(w: number, h: number) {
     chosen = vi.fn(),
     p = {
       close: vi.fn(),
+      floorDirections: { value: false, set: vi.fn() },
       commands: [
         { id: "open-quests", label: "Quests", icon: "task-list", run: chosen },
       ],
@@ -46,13 +47,16 @@ it("reaches every page of the settings with a thumb, and goes back one step at a
     f.click("open-quests");
     expect(chosen).toHaveBeenCalledOnce();
     f.click("phone-settings");
-    for (const page of ["Display", "Comfort", "Account"]) {
+    for (const page of ["Display", "Gameplay", "Comfort", "Account"]) {
       const { rect } = f.find("tab-" + page);
       expect(rect.h, `${page} at ${w}`).toBeGreaterThanOrEqual(44);
       expect(rect.x + rect.w).toBeLessThanOrEqual(w);
       f.click("tab-" + page);
       expect(menu.page).toBe(page);
     }
+    f.click("tab-Gameplay");
+    f.click("floor-directions");
+    expect(p.floorDirections.set).toHaveBeenCalledWith(true);
     f.click("tab-Comfort");
     f.click("flash");
     expect(p.comfort.flash.set).toHaveBeenCalledWith(true);

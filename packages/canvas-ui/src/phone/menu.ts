@@ -41,22 +41,24 @@ export function menu(ui: CanvasUI, p: SystemMenuProps, nav: MenuNav) {
   );
   const tall = a.h > a.w,
     gap = tall ? 6 : 4,
-    side = Math.min(164, a.w * 0.3),
-    w = tall ? (a.w + gap) / 3 - gap : side,
-    h = tall ? 48 : Math.min(48, (a.h + gap) / SETTINGS_PAGES.length - gap);
+    count = SETTINGS_PAGES.length,
+    columns = tall ? 3 : a.h < count * (44 + gap) - gap ? 2 : 1,
+    rows = Math.ceil(count / columns),
+    side = columns === 1 ? Math.min(164, a.w * 0.3) : Math.min(230, a.w * 0.4),
+    width = tall ? a.w : side,
+    w = (width + gap) / columns - gap,
+    h = tall ? 48 : Math.min(48, (a.h + gap) / rows - gap);
   SETTINGS_PAGES.forEach((id, i) =>
     drawButton(
       ui,
       "tab-" + id,
       id,
-      tall
-        ? rect(
-            a.x + (i % 3) * (w + gap),
-            a.y + Math.floor(i / 3) * (h + gap),
-            w,
-            h,
-          )
-        : rect(a.x, a.y + i * (h + gap), w, h),
+      rect(
+        a.x + (i % columns) * (w + gap),
+        a.y + Math.floor(i / columns) * (h + gap),
+        i === count - 1 && i % columns === 0 ? width : w,
+        h,
+      ),
       () => nav.choose(id),
       {
         icon: w >= 118 ? PAGE_ICONS[id] : undefined,
@@ -65,7 +67,7 @@ export function menu(ui: CanvasUI, p: SystemMenuProps, nav: MenuNav) {
       },
     ),
   );
-  const top = tall ? 2 * (h + gap) + 8 : 0,
+  const top = tall ? rows * (h + gap) + 8 : 0,
     left = tall ? 0 : side + 20;
   nav.draw(rect(a.x + left, a.y + top, a.w - left, a.h - top));
 }

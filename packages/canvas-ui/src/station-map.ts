@@ -107,7 +107,7 @@ export interface StationMapState {
   ownShip?: { readonly berth: string; readonly name: string };
   /** Closed, locked, without air. */
   states?: ReadonlyMap<string, StationMapRoomState>;
-  /** The room the lit floor line leads to now. */
+  /** The current destination room. */
   guiding?: string;
   /** Rooms targeted by tracked quests on this station. */
   questPins?: readonly StationMapQuestPin[];
@@ -411,7 +411,7 @@ export function roomMark(room: Rect, block?: Rect): Rect {
 export function createStationMap(
   read: () => StationMapState,
   actions: {
-    /** Light the floor line to a room, or put it out. */
+    /** Set or clear the destination room. */
     guide: (room: string | undefined) => void;
     close: () => void;
     reducedMotion?: () => boolean;
@@ -1065,7 +1065,7 @@ export function createStationMap(
     const top = r.y + (line ? 84 : 62);
     if (guide && button.y - top > 24) {
       const steps = told
-        ? ["Follow the line on the floor, or the signs"]
+        ? ["Follow the station signs"]
         : guideSteps(plan, guide);
       ui.paragraph(
         steps.join(". ") + ".",
@@ -1083,8 +1083,8 @@ export function createStationMap(
           ? "Stop guiding"
           : "Guide me"
         : lit
-          ? "Put the floor line out"
-          : "Light the way on the floor",
+          ? "Clear destination"
+          : "Set destination",
       button,
       () => actions.guide(lit ? undefined : room.id),
       {

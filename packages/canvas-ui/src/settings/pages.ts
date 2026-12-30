@@ -1,4 +1,4 @@
-/** The six pages of the settings, the same in the game and before it (#3039). */
+/** The pages of the settings, the same in the game and before it (#3039). */
 import {
   GRAPHICS_DEFAULTS,
   GRAPHICS_RANGES,
@@ -39,6 +39,7 @@ export const SETTINGS_PAGES = [
   "Graphics",
   "Sound",
   "Controls",
+  "Gameplay",
   "Comfort",
   "Account",
 ] as const;
@@ -48,6 +49,7 @@ export const PAGE_ICONS: Readonly<Record<SettingsPage, KitIcon>> = {
   Graphics: "sliders",
   Sound: "volume",
   Controls: "keyboard",
+  Gameplay: "route",
   Comfort: "user",
   Account: "key",
 };
@@ -92,6 +94,7 @@ export interface SettingsProps {
     readonly usual?: AudioMix;
     readonly set?: (patch: Partial<AudioMix>) => void;
   };
+  readonly floorDirections?: Choice<boolean>;
   readonly comfort: {
     readonly motion: Choice<boolean>;
     readonly flash: Choice<boolean>;
@@ -192,21 +195,6 @@ export function displayItems(
     ...onOff(
       ...(["window-looks", "Window colours", d.looks, true] as const),
       "From the ship or station.",
-    ),
-    ...(d.labels || d.chatter || d.ideas
-      ? [{ kind: "head", label: "In the world" } as const]
-      : []),
-    ...onOff(
-      ...(["loot-labels", "Loot labels", d.labels, true] as const),
-      "Names over things on the floor.",
-    ),
-    ...onOff(
-      ...(["chatter", "Station chatter", d.chatter, true] as const),
-      "Remarks from people around you.",
-    ),
-    ...onOff(
-      ...(["ideas", "Ideas and goals", d.ideas, true] as const),
-      "What to do next when you follow no quest.",
     ),
   ];
 }
@@ -399,6 +387,37 @@ export function soundItems({
     ...CHANNELS.map(([key, label, note]) => level(key, label, note)),
   ];
 }
+export function gameplayItems({
+  display: d,
+  floorDirections,
+}: SettingsProps): SettingItem[] {
+  return [
+    { kind: "head", label: "Navigation" },
+    ...onOff(
+      "floor-directions",
+      "Floor directions",
+      floorDirections,
+      false,
+      "Show yellow arrows on the station floor.",
+    ),
+    ...(d.labels || d.chatter || d.ideas
+      ? [{ kind: "head", label: "In the world" } as const]
+      : []),
+    ...onOff(
+      ...(["loot-labels", "Loot labels", d.labels, true] as const),
+      "Names over things on the floor.",
+    ),
+    ...onOff(
+      ...(["chatter", "Station chatter", d.chatter, true] as const),
+      "Remarks from people around you.",
+    ),
+    ...onOff(
+      ...(["ideas", "Ideas and goals", d.ideas, true] as const),
+      "What to do next when you follow no quest.",
+    ),
+  ];
+}
+
 export function comfortItems({
   comfort: c,
   sound,
@@ -505,9 +524,11 @@ export function pageReset(page: SettingsPage, p: SettingsProps) {
       ? displayItems(p, false)
       : page === "Sound"
         ? soundItems(p.sound)
-        : page === "Comfort"
-          ? comfortItems(p)
-          : [];
+        : page === "Gameplay"
+          ? gameplayItems(p)
+          : page === "Comfort"
+            ? comfortItems(p)
+            : [];
   const ways = items.flatMap((item) =>
     item.kind !== "head" && item.reset ? [item.reset] : [],
   );
@@ -547,6 +568,7 @@ export function drawSettingsPage(
       ? list(items)
       : words("Sound is not available in this browser.", r.y);
   }
+  if (page === "Gameplay") return list(gameplayItems(p));
   if (page === "Comfort") return list(comfortItems(p));
   const { name, kind, note } = p.account;
   let y = r.y;
