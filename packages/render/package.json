@@ -15,6 +15,8 @@
     "./native-shaders": "./src/native-shaders.ts",
     "./webgpu-pipeline-prewarm": "./src/webgpu-pipeline-prewarm.ts",
     "./webgpu-shader-harness": "./src/webgpu-shader-harness.ts",
+    "./audio-mixer": "./src/audio-mixer.ts",
+    "./entry-sound": "./src/entry-sound.ts",
     "./game-sound": "./src/game-sound.ts",
     "./ship-sound": "./src/ship-sound.ts",
     "./glass-shards": "./src/surface-marks/shards.ts",
