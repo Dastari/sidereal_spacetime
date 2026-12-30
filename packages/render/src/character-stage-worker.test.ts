@@ -118,7 +118,7 @@ describe("createWorkerCharacterStage", () => {
           skeletons: 1,
         },
       },
-    } as MessageEvent<StageWorkerOut>);
+    } as unknown as MessageEvent<StageWorkerOut>);
     expect(stage.status).toBe("ready");
     expect(stage.characterStatus("c1")).toBe("ready");
     expect(stage.depart("c1")).toBe(ENTRY_BEAM_MS);
@@ -137,7 +137,7 @@ describe("createWorkerCharacterStage", () => {
         height: 2,
         pixels: new Uint8Array(16).fill(255),
       },
-    } as MessageEvent<StageWorkerOut>);
+    } as unknown as MessageEvent<StageWorkerOut>);
     expect(stage.portrait("c1")).toBeDefined();
     expect(fakeCtx.putImageData).toHaveBeenCalledOnce();
 
@@ -148,14 +148,14 @@ describe("createWorkerCharacterStage", () => {
         key: "sidereal.graphics.modest",
         value: "no",
       },
-    } as MessageEvent<StageWorkerOut>);
+    } as unknown as MessageEvent<StageWorkerOut>);
     expect(storageMap.get("sidereal.graphics.modest")).toBe("no");
 
     stage.dispose();
     expect(sent.some((m) => m.type === "dispose")).toBe(true);
     workerInstance!.onmessage!({
       data: { type: "released" },
-    } as MessageEvent<StageWorkerOut>);
+    } as unknown as MessageEvent<StageWorkerOut>);
     expect(workerInstance!.terminate).toHaveBeenCalledOnce();
     expect(onWorkerFailure).not.toHaveBeenCalled();
   });
@@ -206,7 +206,7 @@ describe("createWorkerCharacterStage", () => {
     });
     workerInstance!.onmessage!({
       data: { type: "fatal", error: "WebGL2 unavailable in worker" },
-    } as MessageEvent<StageWorkerOut>);
+    } as unknown as MessageEvent<StageWorkerOut>);
     expect(stage.status).toBe("error");
     expect(onWorkerFailure).toHaveBeenCalledWith(
       "WebGL2 unavailable in worker",

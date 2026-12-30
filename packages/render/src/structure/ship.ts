@@ -53,7 +53,8 @@ import {
   type ShipBuffers,
   type ShipPart,
 } from "./ship-buffers";
-import { surfacesWanted } from "../surface/open-surfaces";
+import { surfacesWanted, surfaceTier } from "../surface/open-surfaces";
+import { deviceQuality } from "../render-quality";
 import type { ShipSurfaces } from "../surface/ship-surfaces";
 import { deckLampWalls } from "../lamp-walls";
 import { prepareStructure } from "./work";
@@ -195,7 +196,10 @@ export function warmShipStructure(
   };
   const deckInput = { ...whole, cockpit: whole.cockpit };
   const deckKey = JSON.stringify(deckInput);
-  const deckSurfaces = surfacesWanted();
+  const deckSurfaces = surfacesWanted(
+    undefined,
+    surfaceTier(deviceQuality().preset),
+  );
   const deckBufKey = `${deckKey}|1|1|${deckSurfaces ? 1 : 0}`;
   const flightKey = `${JSON.stringify(flightInput)}|0|1|0`;
   const needDeckBuf =
