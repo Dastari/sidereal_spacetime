@@ -33,6 +33,8 @@ export interface RepairOffer {
   credits: number;
   /** Goods that the shops are short of for the rest. */
   short: string[];
+  /** The exact decisions of this pass. Empty missing means the price alone exceeded the budget. */
+  excluded: { step: BuildQueueStep; missing: string[] }[];
   /** Some of the rest waits only for money. */
   poor: boolean;
 }
@@ -96,6 +98,7 @@ export function repairOffer(
       .map((s) => ({ ...s, left: s.quantity, costs: pricesOf(s) }))
       .sort((a, b) => a.costs(1) - b.costs(1)),
     chosen = new Map<BuildQueueStep, Readonly<Bill>>(),
+    excluded: RepairOffer["excluded"] = [],
     short = new Set<string>();
   let spent = 0,
     poor = false;
@@ -134,11 +137,13 @@ export function repairOffer(
       if (!other.lacks.length) [bill, found] = [whole, other];
     }
     if (found.lacks.length) {
+      excluded.push({ step, missing: found.lacks });
       for (const id of found.lacks) short.add(id);
       continue;
     }
     // Free work is always done; the rest as far as the money goes.
     if (found.price && Math.ceil(spent + found.price - 1e-6) > credits) {
+      excluded.push({ step, missing: [] });
       poor = true;
       continue;
     }
@@ -165,6 +170,7 @@ export function repairOffer(
         : [],
     ),
     credits: Math.max(0, Math.ceil(spent - 1e-6)),
+    excluded,
     short: [...short].sort(),
     poor,
   };

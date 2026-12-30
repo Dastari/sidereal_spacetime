@@ -3,6 +3,7 @@ import { kitFixture } from "./kit/test-fixture";
 import {
   createRepairWindow,
   drawStationRepair,
+  repairLimits,
   type RepairDeskView,
   type StationRepair,
 } from "./station-repair";
@@ -88,8 +89,35 @@ test("the bench of the own hangar takes the price it shows, and does not infer s
     expect(draw()).toContain("Repair 3 of 6");
     view = { ...view, progress: undefined };
     expect(draw()).toContain("No repair quote");
+    view = {
+      ...view,
+      report: {
+        status: "Stopped",
+        text: "2 of 9 repaired · 350 cr charged · 100 cr returned",
+        endedMicros: 42n,
+      },
+    };
+    expect(draw()).toContain(
+      "Last job · Stopped. 2 of 9 repaired · 350 cr charged · 100 cr returned.",
+    );
     view = { ...view, pending: true };
     desk.close();
     expect(close).not.toHaveBeenCalled();
   }
+});
+
+test("each system keeps the reason from the affordable selection", () => {
+  const quote = {
+    ...offer,
+    excluded: [
+      { name: "Fusion reactor LG", count: 2, missing: ["copper cathode"] },
+      { name: "Hull", count: 1, missing: [] },
+    ],
+  };
+  expect(repairLimits(quote)).toBe(
+    "3 left out. 2 × Fusion reactor LG need copper cathode. Hull needs credits. Need 240 cr more.",
+  );
+  expect(repairLimits(quote, true)).toBe(
+    "3 left out. 2 × Fusion reactor LG need copper cathode. +1 more. Need 240 cr more.",
+  );
 });

@@ -55,6 +55,7 @@ import { quantumTankState, runFillQuantumTank } from "./quantum-tank";
 import {
   buyStationRepair,
   repairProgress,
+  lastRepair,
   stationRepairOffer,
 } from "./station-repair";
 import { isCrewHere } from "./component-control-ship";
@@ -431,6 +432,9 @@ export function openShipSystemsService(
               crew,
             })
           : undefined,
+      repairReport: actor?.shipId
+        ? lastRepair(connection.db, actor.shipId)
+        : undefined,
       repairProgress: actor?.shipId
         ? repairProgress(connection.db, actor.shipId)?.text
         : undefined,
@@ -770,7 +774,8 @@ export function openShipSystemsService(
     connection.db.ownShipPropellant,
     connection.db.ownShipTanks,
     connection.db.ownRearmStation,
-    connection.db.ownRepairOffer,
+    connection.db.ownStationRepairOffer,
+    connection.db.ownStationRepairReport,
     connection.db.ownShipBuildQueue,
     connection.db.ownCharacterWallet,
     connection.db.visibleShipCovers,

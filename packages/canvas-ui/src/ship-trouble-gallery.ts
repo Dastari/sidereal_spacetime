@@ -122,7 +122,7 @@ export const troublePage: KitPage = {
                   drones: {
                     title: "Partial repair",
                     detail:
-                      "33 of 35 repairs. 2 left out. Short of copper cathode.",
+                      "33 of 35 repairs. 2 left out. 2 × Fusion reactor LG need copper cathode.",
                     order: "pay",
                     credits: 10281,
                   },

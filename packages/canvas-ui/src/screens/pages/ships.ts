@@ -5,6 +5,7 @@ import {
   repairQuote,
   NO_REPAIR_OFFER,
   type StationRepair,
+  type RepairResult,
 } from "../../station-repair";
 import type { ScreenAction, ScreenTable } from "../parts";
 import type { ScreenSource } from "../sheet-view";
@@ -16,6 +17,7 @@ export interface ServiceShip {
   readonly berth: string;
   readonly state: { readonly word: string; readonly tone?: ScreenTone };
   readonly progress?: string;
+  readonly report?: RepairResult;
   readonly services: readonly {
     readonly id: string;
     readonly label: string;
@@ -42,7 +44,13 @@ export function createShipsSource(
     review: string | undefined,
     /** What was ordered, until its answer was read. */
     asked:
-      | { ship: string; what: string; price?: string; repairShip?: string }
+      | {
+          ship: string;
+          what: string;
+          price?: string;
+          repairShip?: string;
+          prior?: bigint;
+        }
       | undefined;
   const toggle = (id?: string) => {
     open = id;
@@ -62,6 +70,7 @@ export function createShipsSource(
       what: service.label,
       price: service.cells.at(-1),
       repairShip: service.repair && ship.id,
+      prior: ship.report?.endedMicros,
     };
     review = undefined;
     toggle();
@@ -92,7 +101,7 @@ export function createShipsSource(
           title: ship ? nameText(ship.name) : "Repair",
           back: closeReview,
           ...(offer
-            ? repairQuote(offer)
+            ? repairQuote(offer, ship?.report)
             : { text: ship?.progress ?? NO_REPAIR_OFFER }),
           keys:
             ship && service && offer?.affordable
@@ -113,8 +122,16 @@ export function createShipsSource(
           { refused } = answer,
           current = ships.find((s) => s.id === repairShip),
           remaining = current?.services.find((s) => s.repair)?.repair,
-          text =
-            repairShip && !refused
+          result =
+            !refused &&
+            !current?.progress &&
+            current?.report?.endedMicros !== asked.prior
+              ? current?.report
+              : undefined,
+          text = result
+            ? result.text +
+              (remaining ? `. ${remaining.repairs} still damaged.` : "")
+            : repairShip && !refused
               ? (current?.progress ??
                 (remaining
                   ? `${remaining.repairs} still damaged.`
@@ -123,15 +140,26 @@ export function createShipsSource(
         return {
           ...{ ...head, id: "answer", text },
           figure: {
-            ...{ art: refused ? "close" : "check", label: `${what}, ${ship}` },
+            ...{
+              art: refused
+                ? "close"
+                : result && result.status !== "Complete"
+                  ? "repair"
+                  : "check",
+              label: `${what}, ${ship}`,
+            },
             value: refused
               ? "Refused"
               : repairShip
-                ? "Order accepted"
+                ? (result?.status ?? "Order accepted")
                 : price
                   ? `Paid ${price}`
                   : "Done",
-            tone: refused ? "danger" : "good",
+            tone: refused
+              ? "danger"
+              : result && result.status !== "Complete"
+                ? "warning"
+                : "good",
           },
           keys: [
             { id: "again", label: "Go on", variant: "primary", run: goOn },

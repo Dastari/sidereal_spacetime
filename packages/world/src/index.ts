@@ -841,6 +841,9 @@ import {
 } from "./hull-plan-tables";
 import {
   ownRepairOfferProjection,
+  ownStationRepairOfferProjection,
+  ownStationRepairReportProjection,
+  stationRepairJob,
   ownShipBuildQueueProjection,
   shipBuild,
   shipBuildPolicy,
@@ -1636,6 +1639,7 @@ const db = schema(
     shipBuild,
     shipBuildPolicy,
     shipBuildQueue,
+    stationRepairJob,
     shipBuildWake,
     draftFlight,
     draftFlightState,
@@ -7494,6 +7498,16 @@ export const ownRepairOffer = db.view(
   { name: "own_repair_offer", public: true },
   t.array(ownRepairOfferProjection),
   auth.gameView(priced(shipBuildQueueOps.ownRepairOffer)),
+);
+export const ownStationRepairOffer = db.view(
+  { name: "own_station_repair_offer", public: true },
+  t.array(ownStationRepairOfferProjection),
+  auth.gameView(priced(shipBuildQueueOps.ownStationRepairOffer)),
+);
+export const ownStationRepairReport = db.view(
+  { name: "own_station_repair_report", public: true },
+  t.array(ownStationRepairReportProjection),
+  auth.gameView(shipBuildQueueOps.ownStationRepairReport),
 );
 /** Additive (#986): stop a build queue and return all unbuilt reserved materials. */
 export const cancelShipBuildQueue = db.reducer(

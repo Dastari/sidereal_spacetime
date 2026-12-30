@@ -1,5 +1,6 @@
 import {
   createRepairWindow,
+  creditsText,
   type StationRepair,
 } from "@sidereal/canvas-ui/station-repair";
 import { inventoryDefinition } from "@sidereal/content/inventory";
@@ -14,10 +15,12 @@ const nameOf = (id: string) => inventoryDefinition(id).name.toLowerCase();
 
 /** What the station asks for mending this ship at its berth (#1442). */
 export function stationRepairOffer(
-  db: Pick<DbConnection["db"], "ownRepairOffer" | "ownCharacterWallet">,
+  db: Pick<DbConnection["db"], "ownStationRepairOffer" | "ownCharacterWallet">,
   shipId: string,
 ): StationRepair | undefined {
-  const row = [...db.ownRepairOffer.iter()].find((r) => r.shipId === shipId);
+  const row = [...db.ownStationRepairOffer.iter()].find(
+    (r) => r.shipId === shipId,
+  );
   if (!row) return;
   const goods = JSON.parse(row.goodsJson) as Record<string, number>,
     short = JSON.parse(row.shortJson) as string[];
@@ -33,6 +36,65 @@ export function stationRepairOffer(
       quantity,
     })),
     short: short.map(nameOf),
+    excluded: row.excluded.map((group) => ({
+      ...group,
+      missing: group.missing.map(nameOf),
+    })),
+  };
+}
+
+type RepairReport = Parameters<
+  Parameters<DbConnection["db"]["ownStationRepairReport"]["onInsert"]>[0]
+>[1];
+
+export function repairResult(row: RepairReport) {
+  const status =
+    row.outcome === "complete"
+      ? "Complete"
+      : row.outcome === "stopped"
+        ? "Stopped"
+        : "Partial";
+  const cost = creditsText(row.charged);
+  return {
+    status,
+    endedMicros: row.endedMicros,
+    text:
+      `${row.repaired} of ${row.requested} repaired · ${cost} ` +
+      (row.refunded
+        ? `charged · ${creditsText(row.refunded)} returned`
+        : "paid"),
+  };
+}
+export function lastRepair(
+  db: Pick<DbConnection["db"], "ownStationRepairReport">,
+  shipId: string,
+) {
+  const row = db.ownStationRepairReport.shipId.find(shipId);
+  if (row) return repairResult(row);
+}
+
+/** Only announce new results. Initial rows are available as history on the repair panel. */
+export function watchRepairResults(
+  db: DbConnection["db"],
+  announce: (title: string, detail: string) => void,
+) {
+  const show = (row: RepairReport) => {
+    const { status, text } = repairResult(row);
+    announce(
+      `${db.ownShips.id.find(row.shipId)?.name || "Repair"} · ${status}`,
+      text,
+    );
+  };
+  const inserted = (_: unknown, row: RepairReport) => show(row);
+  const updated = (_: unknown, old: RepairReport, row: RepairReport) => {
+    if (old.endedMicros !== row.endedMicros) show(row);
+  };
+  const reports = db.ownStationRepairReport;
+  reports.onInsert(inserted);
+  reports.onUpdate(updated);
+  return () => {
+    reports.removeOnInsert(inserted);
+    reports.removeOnUpdate(updated);
   };
 }
 
@@ -83,10 +145,10 @@ export async function buyStationRepair(
 
 /** The own ship that a bench at this station can mend now, and what it is called. */
 export function benchWork(
-  db: Pick<DbConnection["db"], "ownRepairOffer" | "ownShips">,
+  db: Pick<DbConnection["db"], "ownStationRepairOffer" | "ownShips">,
   stationId: string,
 ): { shipId: string; name: string } | undefined {
-  const row = [...db.ownRepairOffer.iter()].find(
+  const row = [...db.ownStationRepairOffer.iter()].find(
     (r) => r.stationId === stationId,
   );
   return (
@@ -111,6 +173,7 @@ export function openBenchRepair(
         ...orders.state(),
         connected: connection.isActive,
         offer: ship && stationRepairOffer(db, ship.shipId),
+        report: ship && lastRepair(db, ship.shipId),
         progress: ship && repairProgress(db, ship.shipId)?.text,
       };
     },
@@ -126,7 +189,8 @@ export function openBenchRepair(
     },
   );
   const tables = [
-    db.ownRepairOffer,
+    db.ownStationRepairOffer,
+    db.ownStationRepairReport,
     db.ownShipBuildQueue,
     db.ownCharacterWallet,
   ];

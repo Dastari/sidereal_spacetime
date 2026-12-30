@@ -32,6 +32,9 @@ export async function stationShopSmoke(
       tables.visibleStationShops,
       tables.visibleShopShelves,
       tables.visibleStationDeliveries,
+      tables.ownRepairOffer,
+      tables.ownStationRepairOffer,
+      tables.ownStationRepairReport,
       tables.ownResaleOffers,
       tables.ownBulkOffers,
       tables.ownCharacterWallet,
@@ -42,6 +45,12 @@ export async function stationShopSmoke(
       tables.ownJobs,
     ]);
   await wait(() => applied, "shop views");
+  // Fresh character, no repair orders. Both generations of clients can subscribe.
+  assert.deepEqual([...c.db.ownStationRepairReport.iter()], []);
+  assert.deepEqual(
+    [...c.db.ownStationRepairOffer.iter()].map(({ shipId }) => shipId),
+    [...c.db.ownRepairOffer.iter()].map(({ shipId }) => shipId),
+  );
   const shop = stationShop("kiosk-2")!;
   const layout = shopLayout(KEYSTONE, shop)!;
   const wing = KEYSTONE_PLAN.wings.find((w) => w.id === layout.wing)!;

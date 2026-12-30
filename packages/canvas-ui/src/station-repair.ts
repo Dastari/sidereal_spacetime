@@ -27,7 +27,19 @@ export interface StationRepair {
   readonly goods: readonly { name: string; quantity: number }[];
   /** Names of what the shops are short of. */
   readonly short: readonly string[];
+  readonly excluded?: readonly {
+    name: string;
+    count: number;
+    missing: readonly string[];
+  }[];
 }
+export interface RepairResult {
+  readonly status: string;
+  readonly endedMicros: bigint;
+  readonly text: string;
+}
+export const lastJob = (report: RepairResult) =>
+  `Last job · ${report.status}. ${report.text}.`;
 export const creditsText = (n: number) => `${n.toLocaleString("en-US")} cr`;
 /** "All 9 repairs", "4 of 9 repairs", "1 repair". */
 export const repairsText = (n: number, all: number) =>
@@ -44,13 +56,26 @@ const LINE = 18;
 export function repairLimits(s: StationRepair, compact = false): string {
   const left = s.repairs - s.affordable;
   if (!left) return "";
+  const excluded = s.excluded ?? [];
+  const details = excluded
+    .slice(0, compact ? 1 : undefined)
+    .map(({ name, count, missing }) => {
+      const system = count > 1 ? `${count} × ${name}` : name;
+      return `${system} ${count > 1 ? "need" : "needs"} ${missing.length ? missing.join(", ") : "credits"}.`;
+    });
+  if (compact && excluded.length > 1)
+    details.push(`+${left - excluded[0]!.count} more.`);
   const material =
     compact && s.short.length > 1
       ? s.short[0] + " +" + (s.short.length - 1)
       : s.short.join(", ");
   return [
     s.affordable ? `${left} left out.` : `${left} still damaged.`,
-    material ? `Short of ${material}.` : "",
+    details.length
+      ? details.join(" ")
+      : material
+        ? `Short of ${material}.`
+        : "",
     s.affordable < s.possible
       ? s.creditGap
         ? `Need ${creditsText(s.creditGap)} more.`
@@ -66,6 +91,7 @@ export const NO_REPAIR_OFFER = "No repair quote";
 /** The same terms on the engineering console and at the service desk. */
 export function repairQuote(
   s: StationRepair,
+  report?: RepairResult,
 ): Pick<ScreenSheet, "figure" | "text"> {
   return {
     figure: {
@@ -74,7 +100,10 @@ export function repairQuote(
       tone: "warning",
       label: repairsText(s.affordable, s.repairs),
     },
-    text: repairLimits(s, true) || undefined,
+    text:
+      [repairLimits(s, true), report && lastJob(report)]
+        .filter(Boolean)
+        .join(" ") || undefined,
   };
 }
 
@@ -159,6 +188,7 @@ export interface RepairDeskView {
   readonly offer?: StationRepair;
   /** The drones have begun. */
   readonly progress?: string;
+  readonly report?: RepairResult;
   readonly connected: boolean;
   readonly pending: boolean;
   readonly notice?: { text: string; tone?: "success" | "danger" };
@@ -176,8 +206,13 @@ export function createRepairWindow(
   };
   /** Returns the height it took. */
   function paint(ui: CanvasUI, r: Rect) {
-    const { offer, progress, pending, connected, notice } = read();
+    const { offer, progress, report, pending, connected, notice } = read();
     let y = r.y;
+    if (report && !progress)
+      for (const text of ui.wrap(lastJob(report), r.w - 20, 14, "body")) {
+        drawText(ui, text, r.x + 10, y, { size: 14, color: palette.text });
+        y += 21;
+      }
     if (offer)
       y +=
         drawStationRepair(
@@ -189,7 +224,7 @@ export function createRepairWindow(
         ) + 6;
     const line =
       notice ??
-      (offer
+      (offer || (report && !progress)
         ? undefined
         : {
             text: progress ?? NO_REPAIR_OFFER,

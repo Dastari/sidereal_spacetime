@@ -71,10 +71,19 @@ test("repair shows only the quoted work, then queue progress or no quote", () =>
     short: ["copper cathode"],
   };
   let repair: typeof offer | undefined = offer,
+    repairReport:
+      { status: string; text: string; endedMicros: bigint } | undefined,
     repairProgress: string | undefined;
   const buyRepair = vi.fn(),
     page = createPowerSource(
-      () => ({ engines: [], ready: true, repair, repairProgress }) as never,
+      () =>
+        ({
+          engines: [],
+          ready: true,
+          repair,
+          repairProgress,
+          repairReport,
+        }) as never,
       () => undefined,
       { power: vi.fn(), buyRepair },
       { change() {} },
@@ -97,5 +106,13 @@ test("repair shows only the quoted work, then queue progress or no quote", () =>
   });
   repair = { ...offer, repairs: 2, possible: 0, affordable: 0, credits: 0 };
   expect(page.sheet().text).toBe("2 still damaged. Short of copper cathode.");
+  repairReport = {
+    status: "Partial",
+    text: "33 of 35 repaired · 10,281 cr paid",
+    endedMicros: 1n,
+  };
+  expect(page.sheet().text).toContain(
+    "Last job · Partial. 33 of 35 repaired · 10,281 cr paid.",
+  );
   expect(page.sheet().keys![0]!.disabled).toBe(true);
 });

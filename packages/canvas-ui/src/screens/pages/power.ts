@@ -16,6 +16,7 @@ import {
   creditsText,
   NO_REPAIR_OFFER,
   repairQuote,
+  lastJob,
 } from "../../station-repair";
 import type {
   ScreenKeyButton,
@@ -127,10 +128,14 @@ export function createPowerSource(
         run: () => go("fuel"),
       });
     }
-    if (s.repair || s.repairProgress)
+    if (s.repair || s.repairProgress || s.repairReport)
       tiles.push({
         ...{ id: "repair", label: "Repair", art: "repair", tone: "warning" },
-        value: s.repair ? String(s.repair.repairs) : "Queue",
+        value: s.repair
+          ? String(s.repair.repairs)
+          : s.repairProgress
+            ? "Queue"
+            : "Last job",
         run: () => go("repair"),
       });
     if (s.quantum)
@@ -280,11 +285,13 @@ export function createPowerSource(
           value: s.repairProgress ? "Drones" : NO_REPAIR_OFFER,
           tone: "quiet",
         },
-        text: s.repairProgress ?? s.error,
+        text:
+          s.repairProgress ??
+          (s.repairReport ? lastJob(s.repairReport) : s.error),
       };
     return {
       ...{ id: "repair", title: "Repair", icon: "repair", back },
-      ...repairQuote(r),
+      ...repairQuote(r, s.repairReport),
       keys: [
         key(s, {
           ...{

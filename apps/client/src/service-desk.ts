@@ -9,6 +9,7 @@ import { createOperationId } from "./operation-id";
 import {
   buyStationRepair,
   repairProgress,
+  lastRepair,
   stationRepairOffer,
 } from "./station-repair";
 import { createOrders } from "./station-shop-service";
@@ -63,6 +64,7 @@ export function serviceShips(
       berth: row.berthId || "Hangar",
       state,
       progress: progress?.text,
+      report: lastRepair(db, shipId),
       services: [
         ...(offer
           ? [

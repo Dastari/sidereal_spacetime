@@ -58,6 +58,7 @@ import {
   buyStationRepair,
   openBenchRepair,
   stationRepairOffer,
+  watchRepairResults,
 } from "./station-repair";
 import { droneSelection, type DroneBox } from "./drone-box";
 import { queueRepairBays } from "./ship-builder/queue-bays";
@@ -2747,6 +2748,11 @@ export default function App({
             authoredFlight.status.seatState !== "none")),
       ),
     ready = status === "ready";
+  useEffect(() => {
+    if (c && ready && actor?.connected)
+      return watchRepairResults(c.db, quests.announce);
+  }, [c, ready, actor?.connected, actor?.id, quests]);
+
   const shieldRows =
     c && ready && actor?.shipId
       ? [...c.db.ownShipShields.iter()].filter(
