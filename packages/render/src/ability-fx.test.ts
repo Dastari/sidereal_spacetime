@@ -74,6 +74,55 @@ test("the light of Last Stand goes out after its second, before the ring does", 
   engine.dispose();
 });
 
+test("joining Last Stand near or after the safe deadline never renews protection", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    ship = new TransformNode("ship", scene),
+    body = { root: new TransformNode("body", scene) },
+    cue = {
+      key: "k",
+      characterId: "a",
+      ability: "last-stand",
+      startedMicros: 1_780_272_000_000_000n,
+      startedAt: 2500,
+    },
+    end = cue.startedAt + ABILITY_RULES.lastStandSafeMs;
+  let ms = end - 50;
+  new FreeCamera("eye", new Vector3(0, 5, -5), scene);
+  const fx = createAbilityFx(scene, ship, {
+    bodyOf: () => body,
+    reducedMotion: () => false,
+    now: () => ms,
+  });
+  fx.sync([cue]);
+  const light = () => scene.getMeshByName("ability-light")!;
+  expect(light().isEnabled()).toBe(true);
+  expect(light().visibility).toBeCloseTo(
+    0.2 + (0.45 * 50) / ABILITY_RULES.lastStandSafeMs,
+  );
+  ms = end;
+  scene.render();
+  expect(light().isEnabled()).toBe(false);
+  fx.sync([]);
+  ms += 100;
+  fx.sync([cue]);
+  expect(light().isEnabled()).toBe(false);
+  expect(scene.getMeshByName("ability-ring")!.isEnabled()).toBe(true);
+  // A later use can replace the same key without an empty snapshot in between.
+  ms += ABILITY_RULES.lastStandWaitMs;
+  fx.sync([
+    {
+      ...cue,
+      startedMicros: cue.startedMicros + BigInt(ms - cue.startedAt) * 1000n,
+      startedAt: ms,
+    },
+  ]);
+  expect(light().isEnabled()).toBe(true);
+  expect(scene.meshes).toHaveLength(2);
+  fx.dispose();
+  engine.dispose();
+});
+
 test("a thrown medkit flies in an arc to where the person is now, and is gone when it lands", async () => {
   const engine = new NullEngine(),
     scene = new Scene(engine),
@@ -117,6 +166,58 @@ test("a thrown medkit flies in an arc to where the person is now, and is gone wh
   fx.sync([]);
   expect(kit()).toBeUndefined();
   expect(scene.meshes).toHaveLength(0);
+  fx.dispose();
+  engine.dispose();
+});
+
+test("a throw follows the server clock across observer and target visibility changes", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    ship = new TransformNode("ship", scene),
+    medic = { root: new TransformNode("medic", scene) },
+    hurt = { root: new TransformNode("hurt", scene) },
+    cue = {
+      key: "k",
+      characterId: "medic",
+      ability: "throw-medkit",
+      target: "hurt",
+      startedMicros: 1_780_272_000_000_000n,
+      untilMicros: 1_780_272_000_350_000n,
+      startedAt: 2500,
+    };
+  hurt.root.position.x = 0.6;
+  new FreeCamera("eye", new Vector3(0, 5, -5), scene);
+  let ms = cue.startedAt + 200;
+  const fx = createAbilityFx(scene, ship, {
+    bodyOf: (id) => (id === "medic" ? medic : hurt),
+    reducedMotion: () => true,
+    now: () => ms,
+    loadKit: async () => new TransformNode("kit", scene),
+  });
+  const kit = () =>
+    scene.transformNodes.find((n) => n.name !== "kit" && /kit/.test(n.name));
+  fx.sync([cue]);
+  await Promise.resolve();
+  scene.render();
+  expect(kit()!.position.x).toBeCloseTo((0.6 * 200) / 350);
+  hurt.root.setEnabled(false);
+  scene.render();
+  expect(kit()!.isEnabled()).toBe(false);
+  hurt.root.setEnabled(true);
+  fx.sync([{ ...cue, target: "" }]);
+  expect(kit()).toBeUndefined();
+  expect(scene.getMeshByName("ability-streak")).toBeNull();
+  ms += 100;
+  fx.sync([cue]);
+  expect(kit()!.position.x).toBeCloseTo((0.6 * 300) / 350);
+  ms += 50;
+  scene.render();
+  expect(kit()!.isEnabled()).toBe(false);
+  expect(scene.getMeshByName("ability-streak")!.isEnabled()).toBe(false);
+  fx.sync([]);
+  fx.sync([cue]);
+  expect(kit()).toBeUndefined();
+  expect(scene.getMeshByName("ability-streak")!.isEnabled()).toBe(false);
   fx.dispose();
   engine.dispose();
 });
