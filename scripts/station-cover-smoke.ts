@@ -10,8 +10,16 @@ type Wait = (fn: () => boolean, message: string) => Promise<void>;
 const station = stationStructure("keystone", 3)!;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// Leave a full walking step before the first bench, even if walkTo stops
+// half a metre either side of the destination. Closer starts can put every
+// waypoint of the rounded route inside walkTo's arrival tolerance.
+export const coverStart = ([x, y]: readonly [number, number]): [
+  number,
+  number,
+] => [x, y - 4];
+
 /** The nearest place in the room from which something can be climbed over. */
-function climbNear([x, y]: readonly [number, number], shipId: string) {
+export function climbNear([x, y]: readonly [number, number], shipId: string) {
   const frame = stationDeckFrame(station, shipId, 2, { doors: new Set() })!,
     spots: { at: [number, number]; bearing: number; far: number }[] = [];
   for (const o of frame.obstacles) {
@@ -60,22 +68,28 @@ export async function stationCoverSmoke(
     "crouched in both views",
   );
   // Hands at work are seen by whoever sees the body, until it walks on.
-  const work = () =>
-    [...b.c.db.visibleCrewWork.iter()].find((r) => r.characterId === id);
+  const work = (p: StationPlayer) =>
+    [...p.c.db.visibleCrewWork.iter()].find((r) => r.characterId === id);
   await a.c.reducers.setCrewWork({
     ...{ kind: "type", x: from[0] + 0.4, y: from[1], heightM: 1 },
   });
-  await wait(() => work()?.kind === "type", "work in the other's view");
+  await wait(
+    () => work(a)?.kind === "type" && work(b)?.kind === "type",
+    "typing in both views",
+  );
   const { frame, spot } = climbNear(from, a.actor().shipId);
   assert(spot, "something to climb over in the hall");
   // Holding the sprint key does not make a crouched body faster than its own pace.
   const t0 = Date.now(),
     p0 = a.at();
   await a.walkTo([spot.at]);
-  await wait(() => !work(), "walking ends the work on the other connection");
-  const pace =
-    Math.hypot(a.at()[0] - p0[0], a.at()[1] - p0[1]) /
-    ((Date.now() - t0) / 1000);
+  const distance = Math.hypot(a.at()[0] - p0[0], a.at()[1] - p0[1]);
+  assert(distance > 0, `no walk from ${p0} towards ${spot.at}`);
+  const pace = distance / ((Date.now() - t0) / 1000);
+  await wait(
+    () => !work(a) && !work(b),
+    `walking ${distance.toFixed(2)} m ends typing in both views`,
+  );
   assert(pace < 4.8 * CROUCH_PACE * 1.15, `crouched at ${pace.toFixed(2)} m/s`);
   for (let i = 0; i < 40; i++) {
     const [x, y] = a.at(),

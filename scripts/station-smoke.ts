@@ -14,7 +14,7 @@ import { stationShopSmoke } from "./station-shop-smoke";
 import { nextSequence } from "./native-starter-smoke";
 import { stationPowerSmoke } from "./station-power-smoke";
 import { roundFurniture } from "./station-smoke-route";
-import { stationCoverSmoke } from "./station-cover-smoke";
+import { coverStart, stationCoverSmoke } from "./station-cover-smoke";
 import { stationSeatSmoke } from "./station-seat-smoke";
 import { stationWaysSmoke } from "./station-ways-smoke";
 import {
@@ -463,7 +463,7 @@ export async function stationSmoke(
     const shopping = await stationShopSmoke(b!, wait);
 
     // On to the Arrivals hall together.
-    await a!.walkTo([[wharf[0], wharf[1] - 5]]);
+    await a!.walkTo([coverStart(wharf)]);
     assert.equal(station.roomAt(2, ...a!.at())?.id, "arrivals");
     await b!.walkTo([
       [b!.at()[0], wharf[1] + 2],
