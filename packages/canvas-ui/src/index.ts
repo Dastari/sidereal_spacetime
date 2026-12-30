@@ -352,7 +352,7 @@ import { drawNextStep } from "./talk/next-step";
 import { talkMarker } from "./talk/quest-marker";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawInputHint, hintWidth, hintWords } from "./kit/display/input-hint";
-import { actionText, drawText, textWidth, nameText } from "./kit/display/text";
+import { drawText, textWidth, nameText } from "./kit/display/text";
 import { bannerHeight, drawBanner } from "./kit/overlays/toast";
 import { freePlace } from "./free-place";
 import { applyQuality } from "./settings/options";

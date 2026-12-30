@@ -28,17 +28,24 @@ export * from "./rich-text";
 export * from "./status";
 export * from "./strip";
 export {
+  actionLabel,
+  actionParts,
+  actionSpoken,
+  actionText,
+  actionWidth,
   clampLines,
+  drawActionText,
   drawCaption,
   drawSectionHeading,
   drawSeparator,
   drawText,
   nameLines,
-  actionText,
   nameText,
+  sameActionTarget,
   drawTextTip,
   drawTruncatedText,
   fitText,
+  type ActionDisplay,
   type KitTone,
   type TextOptions,
 } from "./text";

@@ -1,4 +1,3 @@
-import { actionText } from "@sidereal/canvas-ui/kit";
 import {
   componentGrade,
   SIGNATURE_GRADES,
@@ -586,7 +585,8 @@ export function prefabObjectDetails(
             },
             {
               id: "repair-stock",
-              label: actionText("Open", "Repair fabricator"),
+              label: "Open",
+              object: "Repair fabricator",
               enabled: bay.canTransfer,
             },
           ]
@@ -596,6 +596,7 @@ export function prefabObjectDetails(
             {
               id: HAND_START + handStart.deviceId,
               label: "Hold to start by hand",
+              object: name,
               enabled: handStart.reachable,
             },
           ]
@@ -605,6 +606,7 @@ export function prefabObjectDetails(
             {
               id: deviceSwitchAction(control),
               label: control.enabled ? "Switch off" : "Switch on",
+              object: name,
               enabled: control.reachable || control.atConsole,
               remote: !control.reachable && control.atConsole,
               ...(!control.atConsole &&

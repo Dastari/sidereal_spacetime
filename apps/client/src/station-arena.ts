@@ -3,7 +3,6 @@ import { LEVELS } from "@sidereal/content/progression";
  * The Proving Ground in the client (#490): what its consoles and racks offer,
  * and the window of the drone console. The server checks every request again.
  */
-import { actionText } from "@sidereal/canvas-ui/kit";
 import { ARMOURY_ENTRIES } from "@sidereal/content/gear-sets";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { createArenaSource } from "@sidereal/canvas-ui/screens";
@@ -106,7 +105,8 @@ export function fixtureOffer(
   return {
     id: rack ? "rack" : "open",
     verb: rack ? "rack" : "screen",
-    label: actionText("Open", name),
+    label: "Open",
+    object: name,
     distanceM,
     reachM: FIXTURE_REACH_M,
     blocked: wrongRoom || obstructed,

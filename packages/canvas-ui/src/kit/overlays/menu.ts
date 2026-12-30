@@ -35,6 +35,8 @@ import { anchorRect, type PopupAnchor } from "./popover";
 interface RowBase {
   readonly id: string;
   readonly label: string;
+  /** Full spoken words for screen readers when `label` is shortened under a heading. */
+  readonly spoken?: string;
   readonly icon?: KitIcon;
   readonly detail?: string;
   /** Keys to show, such as "mod+s". Showing them does not register them. */
@@ -476,7 +478,7 @@ function drawRow(
     r,
     {
       role: "option",
-      label: e.label,
+      label: e.spoken ?? e.label,
       description: second,
       disabled,
       checked: "checked" in e ? e.checked : undefined,

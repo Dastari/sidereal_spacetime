@@ -773,7 +773,9 @@ it("offers the counter, and each item on show in the quality that is left", () =
     );
   expect(things().counter(shop)).toEqual({
     panel: "shop:weapons",
-    label: "Shop at WEAPONS",
+    label: "Shop",
+    object: "Weapons",
+    spoken: "Shop at Weapons",
     refusal: undefined,
   });
   const { definitionId } = shopLayout(
@@ -784,9 +786,10 @@ it("offers the counter, and each item on show in the quality that is left", () =
   const ware = things().ware(shop, definitionId)!;
   expect(ware).toMatchObject({
     panel: `shop:weapons:${definitionId}`,
+    label: "Buy",
     refusal: undefined,
   });
-  expect(ware.label).toContain(`${offer.price} cr`);
+  expect(ware.detail).toContain(`${offer.price} cr`);
   expect(shopOfPanel(ware.panel)).toEqual({ shopId: "weapons", definitionId });
   const sold = {
     shopId: "weapons",
@@ -798,7 +801,7 @@ it("offers the counter, and each item on show in the quality that is left", () =
   // With the common ones gone, the display holds the uncommon one.
   const dearer = things([sold]).ware(shop, definitionId)!;
   expect(dearer.refusal).toBeUndefined();
-  expect(dearer.label).not.toContain(` ${offer.price} cr`);
+  expect(dearer.detail).not.toContain(` ${offer.price} cr`);
   expect(
     things([sold, { ...sold, quality: "uncommon" }]).ware(shop, definitionId)
       ?.refusal,
@@ -864,8 +867,12 @@ it("lists the parts of the Ship Hall in a small shop, but not for sale (#917)", 
   ).toBeUndefined();
   const things = shopThings(connection, NOW);
   expect(
-    things.ware(stationShop("ship-hall")!, "part.reactor.md")!.label,
-  ).toMatch(/^Buy .+ \(3 × 3 tiles, 2\.7 × 2\.2 m\), 22,?000/);
+    things.ware(stationShop("ship-hall")!, "part.reactor.md"),
+  ).toMatchObject({
+    label: "Buy",
+    object: expect.any(String),
+    detail: expect.stringMatching(/^\(3 × 3 tiles, 2\.7 × 2\.2 m\) · 22,?000/),
+  });
   expect(things.ware(stationShop("power")!, "part.reactor.md")).toBeUndefined();
 });
 it("keeps a full ship in the freight list and blocks its loads (#2143)", async () => {

@@ -4,7 +4,12 @@ import {
   weaponDefinitionOf,
 } from "@sidereal/content/item-presentation";
 import { thumbButton, thumbWords } from "../kit/phone/thumb";
-import { actionText, nameText, textWidth } from "../kit/display/text";
+import {
+  actionLabel,
+  actionWidth,
+  nameText,
+  type ActionDisplay,
+} from "../kit/display/text";
 import type { CanvasUI } from "../toolkit";
 import {
   instruments,
@@ -33,14 +38,10 @@ export function playing(s: GameUIState) {
     s.vitals?.state !== "downed"
   );
 }
-/** Only bare verbs still need an object. The offered action may already
- * include a name, a price, or the role of the selected seat. */
-export function useLabel(label: string, name: string) {
-  return /^(open|use|read|take|pick up|inspect|search|close|talk to|talk with|sit on)$/i.test(
-    label,
-  )
-    ? actionText(label, name)
-    : label;
+/** The compact prompt shown on the thumb button (no heading): uppercase verb
+ * plus the target name when the offer carries one. */
+export function useLabel(row: ActionDisplay) {
+  return actionLabel(row);
 }
 export function foot(p: Play) {
   const { state: s, actions, ui, controls, tip } = p;
@@ -242,8 +243,7 @@ export function foot(p: Play) {
     );
   }
   if (tip && row) {
-    const label = useLabel(row.label, tip.name);
-    const desired = Math.ceil(textWidth(ui, label, 16, "label")) + 30;
+    const desired = Math.ceil(actionWidth(ui, row, undefined, 16, 13)) + 30;
     const available = armed ? (tall ? a.w : a.w - 318) : a.w - 153;
     const width = Math.min(
       Math.max(armed ? 208 : 161, desired),
@@ -261,7 +261,7 @@ export function foot(p: Play) {
     thumbWords(
       ui,
       "phone-use",
-      label,
+      row,
       reflect(box),
       () => actions.objectAction?.(row.id),
       { lit: true },

@@ -61,7 +61,8 @@ it("offers the lift at its landing and the panel in the cabin", () => {
     landing = [door.a[0] + out * 1.2, y] as const;
   const call = at(2, ...landing).call(lift.link.id)!;
   expect(call).toMatchObject({
-    label: "Open lift",
+    label: "Open",
+    object: "Lift",
     refusal: undefined,
     run: { kind: "lift", id: lift.link.id, deck: 2 },
   });
@@ -70,8 +71,8 @@ it("offers the lift at its landing and the panel in the cabin", () => {
   expect(
     at(2, ...landing, {
       lifts: [{ ...row, phase: "idle", fromDeck: 3, toDeck: 3 }],
-    }).call(lift.link.id)!.label,
-  ).toBe("Call lift");
+    }).call(lift.link.id),
+  ).toMatchObject({ label: "Call", object: "Lift" });
   expect(at(2, ...landing).near).toContainEqual({
     sort: "link",
     id: lift.link.id,
@@ -247,7 +248,8 @@ it("offers the button of a blast door while it is shut", () => {
   const shut = at(way.door.deck, p[0]!, p[1]!),
     id = way.id.replace(/~b$/, "");
   expect(shut.door(id)).toMatchObject({
-    label: "Open door",
+    label: "Open",
+    object: "Door",
     run: { kind: "door" },
   });
   expect(shut.near).toContainEqual({ sort: "door", id: way.id });

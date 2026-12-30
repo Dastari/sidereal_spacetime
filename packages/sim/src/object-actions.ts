@@ -64,6 +64,13 @@ export interface OfferedAction {
   id: string;
   verb: ActionVerb;
   label: string;
+  /** Optional named target of this action. Hidden when a heading already names the same thing,
+   * shown quietly beside the verb when there is no heading, and always kept when it differs. */
+  object?: string;
+  /** Optional trailing detail (such as a kit count or price) kept beside the verb. */
+  detail?: string;
+  /** Optional full spoken words for screen readers (e.g. "Sit on bar stool"). */
+  spoken?: string;
   /** Metres, measured as the server measures them for this object. */
   distanceM: number;
   reachM: number;
@@ -82,6 +89,9 @@ export interface ObjectAction {
   id: string;
   verb: ActionVerb;
   label: string;
+  object?: string;
+  detail?: string;
+  spoken?: string;
   allowed: boolean;
   /** Only on the first two that are possible and may have one, and in space and
    * at the helm on the first. The others are clicked. */
@@ -180,19 +190,25 @@ export function objectActions(
   const keys: ActionKey[] =
     actor.pose === "helm" || actor.pose === "space" ? ["E"] : ["X", "E"];
   return offers.flatMap((offer): ObjectAction[] => {
-    const { id, verb, label } = offer,
+    const { id, verb, label, object, detail, spoken } = offer,
       own = LEAVES[verb];
     // Nobody is told that they cannot get up from a chair they do not sit on.
     if (own && !own.includes(actor.pose)) return [];
     const reason = refusal(offer, actor, rules);
     if (actor.pose === "helm" && verb !== "salvage" && HANDS.has(reason!))
       return [];
+    const extra = {
+      ...(object !== undefined && { object }),
+      ...(detail !== undefined && { detail }),
+      ...(spoken !== undefined && { spoken }),
+    };
     if (reason)
       return [
         {
           id,
           verb,
           label,
+          ...extra,
           allowed: false,
           reason,
           why:
@@ -200,7 +216,7 @@ export function objectActions(
         },
       ];
     const key = offer.clickOnly ? undefined : keys.pop();
-    return [{ id, verb, label, allowed: true, ...(key && { key }) }];
+    return [{ id, verb, label, ...extra, allowed: true, ...(key && { key }) }];
   });
 }
 /** What the key does. */

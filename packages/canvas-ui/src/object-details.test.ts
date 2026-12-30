@@ -62,3 +62,58 @@ test("a tall equipment window can scroll on its first paint", () => {
     ui.hits.find((h) => h.id === "object-details-scroll")?.wheel?.(18, 0),
   ).toBe(true);
 });
+
+test("the inspect window drops the repeated heading name from actions while keeping other targets, normal refusals and full spoken labels", () => {
+  const f = kitFixture();
+  const drawn: string[] = [];
+  f.ui.ctx.fillText = (text: string) => void drawn.push(text);
+  const card = createObjectDetailsUI(f.ui, { action() {}, close() {} });
+  const rows: ActionTipRow[] = [
+    {
+      id: "open-storage",
+      label: "Open",
+      object: "Gun locker",
+      key: "E",
+      allowed: true,
+    },
+    { id: "lock", label: "Lock", allowed: true },
+    {
+      id: "take",
+      label: "Take",
+      object: "5.7 mm rifle",
+      key: "X",
+      allowed: true,
+    },
+    {
+      id: "lift",
+      label: "Carry",
+      object: "Gun locker",
+      allowed: false,
+      why: "Too far away",
+    },
+  ];
+  f.ui.draw = () => {
+    drawn.length = 0;
+    card.draw(
+      {
+        placementId: "prefab:socket:a",
+        name: "Gun locker",
+        category: "Furniture",
+        stats: [],
+        actions: [],
+      },
+      false,
+      rows,
+    );
+  };
+  f.paint();
+  expect(drawn.filter((t) => t === "GUN LOCKER")).toHaveLength(1);
+  expect(drawn).toContain("OPEN");
+  expect(drawn).toContain("LOCK");
+  expect(drawn).toContain("TAKE");
+  expect(drawn).toContain("5.7 mm RIFLE");
+  expect(drawn).toContain("CARRY");
+  expect(drawn).toContain("Too far away");
+  expect(f.find("object-action-open-storage").label).toBe("Open gun locker");
+  expect(f.find("object-action-take").label).toBe("Take 5.7 mm rifle");
+});

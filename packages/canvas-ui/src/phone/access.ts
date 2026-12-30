@@ -11,7 +11,12 @@ import { drawButton } from "../kit/display/button";
 import { frame, room } from "../kit/phone/frame";
 import { thumbWords } from "../kit/phone/thumb";
 import { local, scrollState, scrollView } from "../kit/overlays/parts";
-import { drawText, nameText } from "../kit/display/text";
+import {
+  actionLabel,
+  actionSpoken,
+  drawText,
+  nameText,
+} from "../kit/display/text";
 import { palette, type CanvasUI } from "../toolkit";
 import type { Rect } from "../layout";
 import { GOAL_LEAST } from "./goal";
@@ -98,10 +103,11 @@ export function accessPage(
       const cols = w >= 510 ? 3 : w >= 306 ? 2 : 1,
         width = (w + 8) / cols - 8;
       lock.actions.forEach((action, i) => {
+        const word = lockWord(action);
         drawButton(
           ui,
           "lock-" + lock.target + "-" + action,
-          lockWord(action),
+          nameText(word),
           {
             x: x + (i % cols) * (width + 8),
             y: y + Math.floor(i / cols) * 56,
@@ -113,6 +119,7 @@ export function accessPage(
             selected: action === "Pulse" && signal,
             disabled: s.pending,
             fontSize: 16,
+            a11y: { label: word },
           },
         );
       });
@@ -143,13 +150,17 @@ export function accessPage(
         drawButton(
           ui,
           "near-" + row.id,
-          row.label,
+          actionLabel(row, tip.name),
           { x, y, w, h: 48 },
           () => {
             open(ui, "");
             m.objectAction?.(row.id);
           },
-          { disabled: s.pending || !row.allowed, fontSize: 16 },
+          {
+            disabled: s.pending || !row.allowed,
+            fontSize: 16,
+            a11y: { label: actionSpoken(row) },
+          },
         );
         y += 56;
         if (!row.allowed && row.why) note(row.why);

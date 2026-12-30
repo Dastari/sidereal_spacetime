@@ -4937,6 +4937,8 @@ export default function App({
             stationId: stationAirlock.stationId,
             name: "Airlock",
             label: stationAirlock.label,
+            object: stationAirlock.object,
+            spoken: stationAirlock.spoken,
             refusal: stationAirlock.refusal,
             x: stationAirlock.at[0],
             y: stationAirlock.at[1],

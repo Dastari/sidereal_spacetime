@@ -35,6 +35,8 @@ import { drawCallout, drawEmptyState } from "./kit/display/card";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { controlHeight, row } from "./kit/display/layout";
 import {
+  actionLabel,
+  actionSpoken,
   clampLines,
   alpha,
   drawText,
@@ -2876,7 +2878,8 @@ export function createInventoryUI(
       definitionOf: itemDefinitionOf,
       roomKg: state.carryLimitKg - state.carriedMassKg,
     });
-    for (const [i, { id, label, itemId, refusal }] of shortcuts.entries()) {
+    for (const [i, shortcut] of shortcuts.entries()) {
+      const { id, itemId, refusal } = shortcut;
       const weapon = state.items.find((item) =>
           itemId ? item.id === itemId : item.equipmentSlot === "hand",
         ),
@@ -2894,7 +2897,7 @@ export function createInventoryUI(
       drawButton(
         ui,
         id + "-" + container.id,
-        label,
+        actionLabel(shortcut, container.name),
         { ...side, y, h },
         () => {
           run();
@@ -2911,6 +2914,7 @@ export function createInventoryUI(
           variant: i ? undefined : "primary",
           disabled: pending || !!refusal,
           reason: refusal,
+          a11y: { label: actionSpoken(shortcut) },
         },
       );
       y += h + 12;

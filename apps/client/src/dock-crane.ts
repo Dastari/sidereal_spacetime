@@ -2,7 +2,7 @@ import {
   createServiceWindow,
   type ServiceRow,
 } from "@sidereal/canvas-ui/service-window";
-import { nameText, actionText } from "@sidereal/canvas-ui/kit";
+import { nameText } from "@sidereal/canvas-ui/kit";
 import type { DbConnection } from "@sidereal/net";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { readServerAnswer } from "@sidereal/sim/server-answer";
@@ -100,7 +100,7 @@ export function openDockCrane(
             ? [
                 {
                   id: "cancel",
-                  label: actionText("Cancel", label),
+                  label: "CANCEL",
                   glyph: "close",
                   run: () =>
                     void orders.send(

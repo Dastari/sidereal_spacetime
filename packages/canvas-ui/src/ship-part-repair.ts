@@ -2,7 +2,7 @@
 import { drawMeter } from "./kit/charts/meters";
 import { drawFactList } from "./kit/data/facts";
 import { drawButton, drawText } from "./kit/display";
-import { actionText } from "./kit/display/text";
+import { actionText, nameText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -47,10 +47,11 @@ export function drawPatchButton(
   note: string,
   { ready, inReach, work }: Hands & { readonly inReach: boolean },
 ) {
+  const patchLabel = `Patch · ${Math.round(seconds)} s`;
   drawButton(
     ui,
     "patch-by-hand-" + targetId,
-    `Patch · ${Math.round(seconds)} s`,
+    nameText(patchLabel),
     {
       x: r.x,
       y: r.y,
@@ -63,6 +64,7 @@ export function drawPatchButton(
       disabled: !ready || !inReach,
       reason: inReach ? undefined : "Go closer to the damage.",
       fontSize: 14,
+      a11y: { label: patchLabel },
     },
   );
   let y = r.y + (ui.phone ? 56 : 44);
@@ -122,10 +124,11 @@ export function drawPartRepair(
       { size: 14 },
     ) + 12;
   if (!work) return y + 8 - r.y;
+  const repairLabel = `Repair · ${Math.round(repair.repairS)} s`;
   drawButton(
     ui,
     "repair-by-hand-" + targetId,
-    `Repair · ${Math.round(repair.repairS)} s`,
+    nameText(repairLabel),
     {
       x: r.x,
       y,
@@ -143,6 +146,7 @@ export function drawPartRepair(
           ? undefined
           : "Not enough patch kits in your bag or aboard.",
       fontSize: 14,
+      a11y: { label: repairLabel },
     },
   );
   y += ui.phone ? 56 : 46;
@@ -155,11 +159,12 @@ export function drawPartRepair(
       { ready, inReach, work },
     );
   if (aimDrones && repair.dronesFirst !== undefined) {
-    const first = repair.dronesFirst;
+    const first = repair.dronesFirst,
+      dronesLabel = first ? "Let the drones choose" : "Drones here first";
     drawButton(
       ui,
       "drones-first-" + targetId,
-      first ? "Let the drones choose" : "Drones here first",
+      nameText(dronesLabel),
       {
         x: r.x,
         y,
@@ -167,12 +172,18 @@ export function drawPartRepair(
         h: ui.phone ? 48 : 36,
       },
       () => aimDrones(targetId, !first),
-      { icon: "wrench", disabled: !ready, fontSize: 14 },
+      {
+        icon: "wrench",
+        disabled: !ready,
+        fontSize: 14,
+        a11y: { label: dronesLabel },
+      },
     );
     y += ui.phone ? 56 : 44;
   }
   if (strip && repair.donors?.length) {
     for (const donor of repair.donors) {
+      const stripSpoken = `Strip ${donor.name} · ${Math.round(donor.condition * 100)} %`;
       drawButton(
         ui,
         `strip-${donor.id}-for-${targetId}`,
@@ -192,6 +203,7 @@ export function drawPartRepair(
           disabled: !ready || !inReach,
           reason: inReach ? undefined : "Go closer to the damage.",
           fontSize: 14,
+          a11y: { label: stripSpoken },
         },
       );
       y += ui.phone ? 56 : 42;

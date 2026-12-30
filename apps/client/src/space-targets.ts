@@ -941,17 +941,25 @@ function gateError(error: string) {
   return error;
 }
 
-function gateRows(gate: GateState): ActionTipRow[] {
-  const { command, text } = gate;
+function gateRows(gate: GateState, gateName?: string): ActionTipRow[] {
+  const { command } = gate;
   if (command?.id === "stop")
     return [{ id: GATE_STOP, label: command.text, allowed: true }];
   if (!command && gate.tone === "ready") return [];
   const open: ActionTipRow =
     command?.id === "open"
-      ? { id: GATE_OPEN, label: "Open the gate", allowed: true }
+      ? {
+          id: GATE_OPEN,
+          label: "Open",
+          ...(gateName && { object: gateName }),
+          spoken: "Open the gate",
+          allowed: true,
+        }
       : {
           id: GATE_OPEN,
-          label: "Open the gate",
+          label: "Open",
+          ...(gateName && { object: gateName }),
+          spoken: "Open the gate",
           allowed: false,
           // The line above says what to do.
           why: command ? "Too far away" : "Not yet",
@@ -981,7 +989,9 @@ export function targetView(
       if (gate.title) chip = { text: gate.title, tone: GATE_TONE[gate.tone] };
       note = gate.text || undefined;
       jumping = !gate.command && gate.tone === "ready";
-      rows.push(...gateRows(gate));
+      rows.push(
+        ...gateRows(gate, db.visibleTransitGates.gateId.find(target.id)?.name),
+      );
     }
   }
   const own = target.kind === "ship" ? ownedStation(db, target.id) : undefined,
@@ -1063,7 +1073,8 @@ export function targetView(
       !!input.flying &&
       Math.hypot(goal.x - input.flying.x, goal.y - input.flying.y) <
         Math.max(400, Math.hypot(goal.x - from.x, goal.y - from.y) * 0.05);
-    const label = target.kind === "gate" ? "Fly to the gate" : "Fly there";
+    const label = "Fly there",
+      spoken = target.kind === "gate" ? "Fly to the gate" : "Fly there";
     if (there)
       rows.push({
         id: STOP_FLIGHT,
@@ -1074,10 +1085,11 @@ export function targetView(
     else if (goal && !(docking?.phase === "assigned"))
       rows.push(
         input.canFly && !held
-          ? { id: FLY, label, allowed: true }
+          ? { id: FLY, label, spoken, allowed: true }
           : {
               id: FLY,
               label,
+              spoken,
               allowed: false,
               why: held ? "Undock first" : "The autopilot is not ready",
             },

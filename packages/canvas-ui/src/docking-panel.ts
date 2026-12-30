@@ -291,7 +291,7 @@ export function createDockingPanel() {
         drawButton(
           ui,
           go.id,
-          go.text,
+          nameText(go.text),
           { x: r.x + r.w - 4 - goW, y: r.y + 4, w: goW, h: r.h - 8 },
           go.run,
           {
@@ -299,6 +299,7 @@ export function createDockingPanel() {
               ? "secondary"
               : "primary",
             pending: state.pending,
+            a11y: { label: go.text },
           },
         );
       return r;
@@ -535,7 +536,7 @@ export function createDockingPanel() {
         drawButton(
           ui,
           id,
-          text,
+          nameText(text),
           {
             x: x + (i % cargoColumns) * (wide + 6),
             y: y + Math.floor(i / cargoColumns) * (button + 6),
@@ -548,6 +549,7 @@ export function createDockingPanel() {
           {
             variant: id === "dock-unload" ? "primary" : "secondary",
             pending: state.pending,
+            a11y: { label: text },
           },
         ),
       );
@@ -561,7 +563,7 @@ export function createDockingPanel() {
         drawButton(
           ui,
           out ? "dock-out" : "dock-self",
-          out ? "Undock for me" : "Dock for me",
+          out ? "UNDOCK FOR ME" : "DOCK FOR ME",
           { x, y, w: inner, h: button },
           () => (out ? actions.undockByItself() : actions.dockByItself(true)),
           {
@@ -569,6 +571,7 @@ export function createDockingPanel() {
             icon: out ? "undock" : "dock",
             pending: state.pending,
             hint: embedded && !out ? { action: "interact" } : undefined,
+            a11y: { label: out ? "Undock for me" : "Dock for me" },
             description: out
               ? "The station flies your ship out, clear of the others"
               : "The station flies your ship into its berth",
@@ -594,10 +597,15 @@ export function createDockingPanel() {
         drawButton(
           ui,
           "dock-any",
-          "Any free berth",
+          "ANY FREE BERTH",
           { x, y, w: inner, h: button },
           () => actions.requestBerth(""),
-          { variant: "primary", icon: "dock", pending: state.pending },
+          {
+            variant: "primary",
+            icon: "dock",
+            pending: state.pending,
+            a11y: { label: "Any free berth" },
+          },
         );
         y += button + 8;
         for (const [title, berths] of groups) {
@@ -633,13 +641,18 @@ export function createDockingPanel() {
         drawButton(
           ui,
           "dock-other",
-          "Choose another berth",
+          "CHOOSE ANOTHER BERTH",
           { x, y, w: inner, h: button },
           () => {
             choosing = true;
             changed();
           },
-          { variant: "primary", icon: "dock", pending: state.pending },
+          {
+            variant: "primary",
+            icon: "dock",
+            pending: state.pending,
+            a11y: { label: "Choose another berth" },
+          },
         );
         y += button + 6;
       }
@@ -647,7 +660,7 @@ export function createDockingPanel() {
         drawButton(
           ui,
           command.id,
-          command.text,
+          nameText(command.text),
           { x, y, w: inner, h: button },
           () =>
             press(command, actions, () => {
@@ -667,6 +680,7 @@ export function createDockingPanel() {
                 ? { action: "interact" }
                 : undefined,
             pending: state.pending,
+            a11y: { label: command.text },
           },
         );
       return r;

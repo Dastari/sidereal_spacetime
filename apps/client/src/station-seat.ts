@@ -18,19 +18,30 @@ import {
 } from "@sidereal/sim/station-structure";
 import type { StationSpot } from "./station-arena";
 
+/** Structured verb, object and screen-reader phrase for taking a seat or bed. */
+export function seatOffer(pose: "sit" | "lie", name: string) {
+  const clean = name.replace(/ (XS|SM|MD|LG|XL)$/, ""),
+    preposition =
+      pose === "sit"
+        ? // A desk or a mess table has its seats with it, an operating table is sat on.
+          /^(?!operating).*(table|desk)\b(?! chair)/i.test(name)
+          ? "Sit at"
+          : "Sit on"
+        : /bunk|pod/i.test(name)
+          ? "Lie down in"
+          : "Lie down on";
+  return {
+    label: pose === "sit" ? "Sit" : "Lie down",
+    object: clean,
+    spoken: `${preposition} ${clean.toLowerCase()}`,
+  };
+}
+
 /** The words for a place on a piece of furniture, without its size class. */
-export const seatLabel = (pose: "sit" | "lie", name: string) =>
-  actionText(
-    pose === "sit"
-      ? // A desk or a mess table has its seats with it, an operating table is sat on.
-        /^(?!operating).*(table|desk)\b(?! chair)/i.test(name)
-        ? "Sit at"
-        : "Sit on"
-      : /bunk|pod/i.test(name)
-        ? "Lie down in"
-        : "Lie down on",
-    name.replace(/ (XS|SM|MD|LG|XL)$/, ""),
-  );
+export const seatLabel = (pose: "sit" | "lie", name: string) => {
+  const offer = seatOffer(pose, name);
+  return actionText(offer.label, offer.object);
+};
 
 /**
  * The seat the character is in, where they are now. On a station there is no visit

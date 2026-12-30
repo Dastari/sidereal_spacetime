@@ -5,7 +5,7 @@ import {
   createFreightWindow,
   type FreightView,
 } from "@sidereal/canvas-ui/shop-freight";
-import { actionText, nameText } from "@sidereal/canvas-ui/kit";
+import { nameText } from "@sidereal/canvas-ui/kit";
 import { itemDetails } from "@sidereal/canvas-ui/item-details";
 import { createKioskWindow } from "@sidereal/canvas-ui/shop-kiosk";
 import {
@@ -189,6 +189,9 @@ function shutText(
 export interface ShopThing {
   panel: string;
   label: string;
+  object?: string;
+  detail?: string;
+  spoken?: string;
   refusal?: string;
 }
 export interface ShopThings {
@@ -229,7 +232,9 @@ export function shopThings(
   return {
     counter: (shop) => ({
       panel: shopPanel(shop.id),
-      label: actionText("Shop at", shop.name),
+      label: "Shop",
+      object: shop.name,
+      spoken: `Shop at ${shop.name}`,
       refusal: read(shop).shut,
       trade:
         shop.planId === "nelcynda"
@@ -243,14 +248,26 @@ export function shopThings(
       const model = inventoryDefinition(definitionId)?.name,
         size = shipPartSize(definitionId);
       if (!ware.length || !model) return undefined;
-      const buy =
-        actionText("Buy", model) +
-        (size ? ` (${size.tiles}, ${size.metres})` : "");
+      const price = offer
+        ? moneyText(
+            shopCurrency(shop),
+            askPrice({ shop, offer }, left(offer), SHOP_TERMS),
+          )
+        : undefined;
+      const detail =
+        size && price
+          ? `(${size.tiles}, ${size.metres}) · ${price}`
+          : size
+            ? `(${size.tiles}, ${size.metres})`
+            : price
+              ? `· ${price}`
+              : undefined;
       return {
         panel: shopPanel(shop.id, definitionId),
-        label: offer
-          ? `${buy}, ${moneyText(shopCurrency(shop), askPrice({ shop, offer }, left(offer), SHOP_TERMS))}`
-          : buy,
+        label: "Buy",
+        object: model,
+        ...(detail && { detail }),
+        spoken: `Buy ${model}${size ? ` (${size.tiles}, ${size.metres})` : ""}${price ? `, ${price}` : ""}`,
         refusal:
           shut ??
           (offer
