@@ -633,11 +633,24 @@ async function run(players: Player[], waiting = 0) {
     replies,
     refused,
   };
+  const incomplete =
+    failed ||
+    (traffic &&
+      (stalledClients > 0 ||
+        sustained !== n ||
+        !firefights?.length ||
+        firefights.reduce((sum, f) => sum + f.shooters, 0) !==
+          traffic.fighters)) ||
+    !views.length ||
+    !active ||
+    !replies ||
+    (!gaps.longest && !peak);
   if (windows) {
     const inputKey = "spacetime_reducer_plus_query_duration_sec:set_intent";
     appendFileSync(
       windows,
       JSON.stringify({
+        incomplete,
         start: Math.round((performance.timeOrigin + before.at) * 1000),
         end: Math.round((performance.timeOrigin + after.at) * 1000),
         n,
@@ -751,18 +764,6 @@ async function run(players: Player[], waiting = 0) {
         .map(([key, rows]) => table([key, rows / step.count]))
         .join(""),
   );
-  const incomplete =
-    failed ||
-    (traffic &&
-      (stalledClients > 0 ||
-        sustained !== n ||
-        !firefights?.length ||
-        firefights.reduce((sum, f) => sum + f.shooters, 0) !==
-          traffic.fighters)) ||
-    !views.length ||
-    !active ||
-    !replies ||
-    (!gaps.longest && !peak);
   if (!traffic && incomplete) throw Error("Incomplete measurement");
   return { ...result, incomplete };
 }
@@ -826,5 +827,7 @@ if (traffic) {
   );
 }
 // Keep disconnect evidence even if the world was too slow to sustain movement.
-if (trial.incomplete) throw Error("Incomplete measurement");
+// Paired runs check every window together after both revisions have run twice.
+if (trial.incomplete && !(process.env.CROWD_BASE && process.env.CROWD_WINDOWS))
+  throw Error("Incomplete measurement");
 process.exit(0);

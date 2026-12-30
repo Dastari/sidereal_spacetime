@@ -206,7 +206,10 @@ def play(bundle, title):
 
 def take(ref):
     """The game code of this commit, and only of this commit. The benchmark itself stays the new one."""
-    dev.run(["git", "restore", "--source", ref, "--staged", "--worktree", "packages"])
+    paths = ["packages"]
+    if os.environ.get("CROWD_HEARTBEAT") == "true":
+        paths.extend(["apps/client/src/intent-transmitter.ts", "apps/client/src/pilot-power.ts"])
+    dev.run(["git", "restore", "--source", ref, "--staged", "--worktree", *paths])
 
 
 # What a pair is judged by, and the digits to show.
@@ -225,18 +228,25 @@ def pair(base):
     told = []
     for side, ref in (("old", old), ("new", new), ("new", new), ("old", old)):
         take(ref)
-        for window in play(bundles[ref], side):
-            row = {"side": side, "commit": ref[:10], **{key: round(window[key], digits) for key, digits in JUDGED.items()}}
+        windows = play(bundles[ref], side)
+        if not windows:
+            raise ValueError("Missing measurement window")
+        for window in windows:
+            row = {"side": side, "commit": ref[:10], "incomplete": window["incomplete"], **{key: round(window[key], digits) for key, digits in JUDGED.items()}}
             print("PAIR", json.dumps(row), flush=True)
             told.append(row)
     keys = list(told[0])
     lines = [keys, ["---"] * len(keys), *([str(row[key]) for key in keys] for row in told)]
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
         out.write(f"\n### {headline(told)}\n\n" + "".join("| " + " | ".join(line) + " |\n" for line in lines))
+    if any(row["incomplete"] for row in told):
+        raise SystemExit("Incomplete measurement")
 
 
 def headline(told):
     mean = {side: sum(row["hz"] for row in told if row["side"] == side) / 2 for side in ("old", "new")}
+    if any(row["incomplete"] for row in told):
+        return "Incomplete movement in paired measurements"
     return f"{sys.argv[1]} in {sys.argv[2]}: {mean['old']:.1f} steps per second before, {mean['new']:.1f} after, on one machine"
 
 
