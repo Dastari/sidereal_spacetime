@@ -724,6 +724,7 @@ export type GameUIState = {
   lamp?: boolean;
   /** People on stations make short remarks. */
   chatter?: boolean;
+  floorDirections?: boolean;
   /** What the windows wear. Without it all have the framed look of the game. */
   windowLooks?: WindowLooks;
   /** One line in space about what could be done next. */
@@ -846,6 +847,7 @@ export type GameUIActions = FireActions &
     faces?: () => readonly FaceOnScreen[];
     /** Their short remarks, on or off. */
     chatter?: (on: boolean) => void;
+    floorDirections?: (on: boolean) => void;
     windowLooks?: (on: boolean) => void;
     /** The line in space about what could be done next, on or off. */
     ideas?: (on: boolean) => void;
@@ -2849,6 +2851,7 @@ export function createGameUI(
         chatter: choice(state.chatter, actions.chatter),
         ideas: choice(state.ideas, actions.ideas),
       },
+      floorDirections: choice(state.floorDirections, actions.floorDirections),
       graphics: {
         quality: () => currentActions.readQuality?.(),
         lights: state.localLightLimit,

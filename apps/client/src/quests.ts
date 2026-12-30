@@ -116,12 +116,18 @@ const againText = (minutes: number) =>
         ? `Again after ${Math.round(minutes / 60)} h`
         : `Again after ${Math.round(minutes / 1440)} days`;
 /** A step has no room for a link card. Keep the same person as in the dialogue and the log. */
-const stepWords = (text: string, host: LinkHost) =>
-  text.includes("{person:")
-    ? talkParts(text, host)
+function stepWords(text: string, host: LinkHost, ashore = false) {
+  // Old quest rows can still mention the optional floor guide.
+  const step = text.replace(
+    /^Leave your ship and (?:follow the line to|find) /,
+    ashore ? "Find " : "Leave your ship and find ",
+  );
+  return step.includes("{person:")
+    ? talkParts(step, host)
         .map((part) => (typeof part === "string" ? part : nameText(part.label)))
         .join("")
-    : text;
+    : step;
+}
 
 export const offerView = (offer: Offer, host: LinkHost): QuestOfferView => ({
   name: offer.name,
@@ -312,15 +318,7 @@ export function createQuests(host: QuestHost) {
       row.questId === "first-job" &&
       row.leadsTo === "place:keystone.general" &&
       roomOf(row.leadsTo, host.spot());
-    return stepWords(
-      ashore
-        ? text.replace(
-            /^Leave your ship and follow the line to /,
-            "Follow the line to ",
-          )
-        : text,
-      host,
-    );
+    return stepWords(text, host, !!ashore);
   }
   function viewOf(row: Row): QuestView {
     const { npc, giver, place } = giverOf(row.giver),

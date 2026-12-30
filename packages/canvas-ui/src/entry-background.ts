@@ -300,7 +300,7 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
               ? "Your ship is assigned later."
               : offer.place === "keystone"
                 ? aboard +
-                  ` near ${nameText("Keystone")}. Dock and follow the line to ${seller ? nameText(seller.name) : "your first job"}.`
+                  ` near ${nameText("Keystone")}. Dock and find ${seller ? nameText(seller.name) : "your first job"}.`
                 : aboard + ", in open space.",
       );
       if (!review && offer) {

@@ -67,7 +67,12 @@ import { flightReading } from "./flight-diagnostics";
 import { defaults, gameAudio } from "./game-audio";
 import type { LiveGraphics } from "./entry-settings";
 import { onSettingsChanged } from "./settings-news";
-import { lessMotion, saveLessMotion } from "@sidereal/canvas-ui/settings";
+import {
+  lessMotion,
+  saveLessMotion,
+  savedFloorDirections,
+  saveFloorDirections,
+} from "@sidereal/canvas-ui/settings";
 import { HELM_REACH_M } from "@sidereal/sim/construction-pilot";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import { shipPartIcon } from "@sidereal/content/item-models";
@@ -1011,6 +1016,7 @@ export default function App({
     ),
   );
   const [windowColours, setWindowColours] = useState(readWindowColours);
+  const [floorDirections, setFloorDirections] = useState(savedFloorDirections);
   const [chatter, setChatter] = useState(readStationChatter);
   const [ideas, setIdeas] = useState(readIdeas);
   // The pages before the game have the same settings.
@@ -1022,6 +1028,7 @@ export default function App({
         setEffectAmount(readEffectAmount());
         setWindowColours(readWindowColours());
         setChatter(readStationChatter());
+        setFloorDirections(savedFloorDirections());
         setIdeas(readIdeas());
         gui.current?.settingsChanged();
         refresh((v) => v + 1);
@@ -5348,6 +5355,7 @@ export default function App({
       }).length > 0,
     windowLooks: windowColours ? windowLooks(placeLook) : undefined,
     chatter,
+    floorDirections,
     ideas,
     destinations: bodyDestinations(navigationBodies),
   };
@@ -8586,6 +8594,10 @@ export default function App({
                     setWindowColours(on);
                     writeWindowColours(on);
                   },
+                  floorDirections: (on) => {
+                    setFloorDirections(on);
+                    saveFloorDirections(on);
+                  },
                   chatter: (on) => {
                     setChatter(on);
                     writeStationChatter(on);
@@ -9632,7 +9644,8 @@ export default function App({
         shopPurchase: shopPurchase.current,
         rackSlots:
           c && deliverInterior ? [...c.db.visibleRackSlots.iter()] : undefined,
-        stationGuide: stationWayLit,
+        // Keep the destination and lift guidance even when the floor is clear.
+        stationGuide: floorDirections ? stationWayLit : undefined,
         stationBerths: deliverInterior ? berthsHere : undefined,
         stationSupplies:
           c && deliverInterior && stationHere
@@ -10429,6 +10442,7 @@ export default function App({
     windowColours,
     placeLook,
     chatter,
+    floorDirections,
     status,
     error,
     modelStatus,
