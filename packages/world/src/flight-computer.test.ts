@@ -145,3 +145,23 @@ test("a cargo mass refresh alone preserves a valid order", () => {
     lostMicros: 0n,
   });
 }, 60_000);
+
+test("a replacement solve cannot replay a held axis or an unattended order", () => {
+  const ship = pilotedShip("flight-replace", undefined, 31856);
+  const { shipId, db } = ship;
+  const drop = () =>
+    ship.operator((ctx) => {
+      ctx.db.shipPowerLevel.shipId.delete(shipId);
+      ctx.db.shipPowerState.shipId.delete(shipId);
+      wakeShipPower(ctx.db, shipId);
+    });
+  side(ship, 1);
+  drop();
+  ship.stepWorldTicks(2);
+  expect(db.input.characterId.find(ship.characterId)?.dx).toBe(0);
+  fly(ship);
+  ship.helm(false);
+  drop();
+  ship.stepWorldTicks(2);
+  expect(db.shipAutopilot.shipId.find(shipId)?.active).toBe(false);
+}, 60_000);

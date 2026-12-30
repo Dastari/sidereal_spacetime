@@ -245,7 +245,12 @@ import { quickIdentities } from "./identity-compare";
 import { tablesWithoutQueryBuilder } from "./view-query-builder";
 import { nearbyFieldRocksForMover, stepFieldRespawns } from "./asteroid-fields";
 import { cruiseObstacles } from "./cruise-obstacles";
-import { flightComputerOnline, releaseOfflineFlight } from "./flight-computer";
+import {
+  flightComputerOnline,
+  hasFlightComputer,
+  releaseInterruptedFlight,
+  releaseOfflineFlight,
+} from "./flight-computer";
 import { endField } from "./supercruise";
 import { cruiseArrival } from "./arrival-cruise";
 import { endArrival } from "./arrival-flight";
@@ -2244,7 +2249,9 @@ export const setAfterburner = db.reducer(
     )
       throw new SenderError("Occupy the helm first");
     if (!canRecordConstructionPilot(ctx, actor.id))
-      throw new SenderError(pilotRefusal(ctx, actor.id, NO_FIELD));
+      throw new SenderError(
+        pilotRefusal(ctx, actor.id, "Afterburner requires a powered helm"),
+      );
     const row = {
       mode: "",
       heat: 0,
@@ -3021,6 +3028,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     // Power and physics ask for every ship; one reading of each table answers them all.
     for (const { id } of ctx.db.ship.iter()) shipExistsCache.set(id, true);
     for (const row of ctx.db.station.iter()) stationCache.set(row.shipId, row);
+    releaseInterruptedFlight(ctx, stationCache);
     shipPower.stepShipPower(ctx, {
       instances: instanceCache,
       ships: shipExistsCache,
@@ -3097,14 +3105,12 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         );
       return powerCache.get(shipId);
     };
-    const computerOnline = (id: string) => {
-      const instance = instanceOf(id);
-      if (instance && combatDamage.prefabBindingOf(instance))
-        return (
-          bindingOf(id)?.lifecycle === "active" && !!powerOf(id)?.corePowered
-        );
-      return !bindingOf(id) || !!instance;
-    };
+    const computerOnline = (id: string) =>
+      hasFlightComputer(
+        bindingOf(id),
+        instanceOf(id),
+        () => !!powerOf(id)?.corePowered,
+      );
     // Check all occupied helms and fields, including ships deferred by this
     // step's physics budget. A short outage must not replay a held command.
     for (const seat of stationCache.values())
