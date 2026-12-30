@@ -1314,6 +1314,8 @@ export function ownStationBerths(ctx: ReadContext) {
         berthId: claim.berthId,
         entryId: claim.entryId,
         phase: claim.phase,
+        kind: claim.kind,
+        collarOut: claim.collarOut,
         queue,
         collarM: claim.collarM,
         shiftM: claim.shiftM,

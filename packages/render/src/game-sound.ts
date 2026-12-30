@@ -625,20 +625,27 @@ export function createSoundscape(
       ship.update(heard);
       fieldDrive.update(state.fieldDrive);
       soundJumpDrive(state.jumpDrive);
-      // A crossing in progress needs its next edge even
+      // A crossing or berth manoeuvre in progress needs its next edge even
       // when earlier rooms have exhausted the speculative allowance.
       for (const cue of state.soon ?? []) {
         if (
-          state.jump &&
-          (cue === "jump-pull" ||
-            cue === "jump-front" ||
-            cue === "drive-enter" ||
-            cue === "drive-exit" ||
-            cue === "jump-enter" ||
-            cue === "jump-exit")
-        )
-          void samples.prepare(cue);
-        else prepare(cue);
+          cue === "dock-clamp" ||
+          cue === "dock-release" ||
+          cue === "clamps" ||
+          cue === "collar-out" ||
+          cue === "collar-seal" ||
+          cue === "collar-in" ||
+          cue === "berth-push" ||
+          (state.jump &&
+            (cue === "jump-pull" ||
+              cue === "jump-front" ||
+              cue === "drive-enter" ||
+              cue === "drive-exit" ||
+              cue === "jump-enter" ||
+              cue === "jump-exit"))
+        ) {
+          if (!samples.ready(cue)) void samples.prepare(cue);
+        } else prepare(cue);
       }
     },
     lightning,

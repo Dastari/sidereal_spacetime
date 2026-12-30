@@ -44,7 +44,11 @@ import { createWorkSounds, type workReadings } from "./train-audio";
 import { gameAudio } from "./game-audio";
 import { createStormSounds } from "./storm-sounds";
 import { createFieldSounds, type FieldBeds } from "./field-sounds";
-import { createPadSounds, preparePad, type PadVisit } from "./pad-sound";
+import {
+  createDockingFeedback,
+  prepareDocking,
+  type DockingVisit,
+} from "./docking-feedback";
 import { createFactorySounds } from "./factory-sounds";
 import { createGateSounds, type GateListener } from "./gate-sounds";
 import type { jumpGateScene } from "./jump-gate";
@@ -149,7 +153,7 @@ type Feedback = Battle & {
   shield?: number;
   tractor?: string;
   crouched?: boolean;
-  berth?: PadVisit & { collar: boolean };
+  berth?: DockingVisit;
   cruise: boolean;
   weaponDefinitionId?: string;
   locked?: boolean;
@@ -249,7 +253,7 @@ function musicZoneOf(
 export function createWorldSound(audio: Audio = gameAudio) {
   const { play } = audio;
   const work = createWorkSounds(play);
-  const pad = createPadSounds(audio);
+  const docking = createDockingFeedback(audio);
   const lamps = createLampSound(play);
   const equipment = createEquipmentSounds((cue, level = 1) =>
     play(cue, level * (last?.dialogue ? 0.3 : 1)),
@@ -717,23 +721,15 @@ export function createWorldSound(audio: Audio = gameAudio) {
       !s.eva &&
       !s.stationWays
     ) {
-      if (bay.phase === "hold") soon.push("console");
-      if (bay.pad) {
-        preparePad(bay.phase, soon);
-        if (inOwnHangar("pad", bay.phase))
-          loops.push({
-            kind: "own-hangar",
-            level: 0.14,
-            distance: 0,
-            pan: 0,
-            muffle: 0.28,
-          });
-      } else {
-        if (bay.phase === "assigned") soon.push("dock-clamp");
-        if (bay.phase === "clamping") soon.push("confirm");
-        if (bay.phase === "docked") soon.push("dock-release");
-        if (bay.collar && bay.phase === "releasing") soon.push("berth-push");
-      }
+      prepareDocking(bay, soon);
+      if (bay.pad && inOwnHangar("pad", bay.phase))
+        loops.push({
+          kind: "own-hangar",
+          level: 0.14,
+          distance: 0,
+          pan: 0,
+          muffle: 0.28,
+        });
     }
     if (last?.tractor) {
       soon.push("tractor-catch", "tractor-stop");
@@ -771,9 +767,8 @@ export function createWorldSound(audio: Audio = gameAudio) {
     if (recent.size > 512) recent.delete(recent.keys().next().value!);
     return !baseline;
   }
-  // The star is heard through the occupied hull. Never keep a reading across
-  // a change of ship or system, an uncoupled listener, or a travel cut.
-  const hearsStar = (s: SceneState, meta: Feedback) =>
+  // Only the occupied hull carries ship sounds to the listener.
+  const aboardShip = (s: SceneState, meta: Feedback) =>
     !!s.mountShipId && !meta.station && !s.stationWays && !s.dead && !s.eva;
   let opponent: string | undefined;
   let bayOpen: boolean | undefined;
@@ -806,7 +801,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
     // The world is built behind the character screen. Its hum, steps and music
     // wait for Play, so they neither sound there nor slow the first picture.
     if (!s.selfCharacterId || meta.entered === false) {
-      pad();
+      docking.reset();
       equipment.moment(undefined, false);
       lamps.moment([], undefined, 0);
       local = work(s);
@@ -827,19 +822,31 @@ export function createWorldSound(audio: Audio = gameAudio) {
       walkers.clear();
     }
     if (s.selfCharacterId !== prev?.selfCharacterId) {
-      pad();
+      docking.reset();
       equipment.moment(undefined, false);
       lamps.moment([], undefined, 0);
     }
-    pad(
-      !s.dead &&
-        !s.eva &&
-        !s.stationWays &&
-        !meta.station &&
-        s.mountShipId === meta.berth?.shipId &&
-        meta.berth?.pad
+    const visit =
+      aboardShip(s, meta) && s.mountShipId === meta.berth?.shipId
         ? meta.berth
-        : undefined,
+        : undefined;
+    if (
+      visit?.phase === "assigned" &&
+      prev &&
+      before &&
+      aboardShip(prev, before) &&
+      s.selfCharacterId === prev.selfCharacterId &&
+      s.mountShipId === prev.mountShipId &&
+      (before.berth?.phase === "hold" ||
+        before.berth?.stationId !== visit.stationId ||
+        before.berth?.berthId !== visit.berthId)
+    )
+      play("console", 0.55);
+    const hatch = visit?.hatch;
+    docking.update(
+      visit,
+      hatch ? 0.55 * panOf(s, hatch.x, hatch.y) : undefined,
+      s.interior,
     );
     listen(s, meta.cabin);
     local = work(s, meta.work, cabin?.roomAt(0, s.localX, s.localY));
@@ -878,7 +885,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
         reactorRate: plant.reactorRate,
         dialogue: meta.dialogue,
         star:
-          hearsStar(s, meta) &&
+          aboardShip(s, meta) &&
           prev &&
           prev.mountShipId === s.mountShipId &&
           prev.selfCharacterId === s.selfCharacterId &&
@@ -886,7 +893,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
             ? mix?.star
             : undefined,
         radiation:
-          hearsStar(s, meta) &&
+          aboardShip(s, meta) &&
           meta.radiation?.star &&
           meta.radiation.shipId === s.mountShipId
             ? meta.radiation
@@ -1238,44 +1245,6 @@ export function createWorldSound(audio: Audio = gameAudio) {
         meta.tractor ? "tractor-start" : "tractor-stop",
         meta.tractor ? 0.72 : 0.69,
       );
-    const bay = meta.berth,
-      lastBerth = before.berth;
-    if (
-      bay &&
-      bay.shipId === s.mountShipId &&
-      !meta.station &&
-      !before.station &&
-      !s.stationWays &&
-      !prev.stationWays &&
-      !s.dead &&
-      !prev.dead &&
-      !eva &&
-      !prev.eva
-    ) {
-      const same =
-        lastBerth &&
-        lastBerth.shipId === bay.shipId &&
-        lastBerth.stationId === bay.stationId &&
-        lastBerth.berthId === bay.berthId;
-      // A reservation can be replaced while a ship is still flying. Only
-      // the station's accepted motion through this berth can move the clamps.
-      if (bay.phase === "assigned" && (!same || lastBerth.phase === "hold"))
-        play("console", 0.55);
-      else if (same && !bay.pad) {
-        if (lastBerth.phase === "assigned" && bay.phase === "clamping")
-          play("dock-clamp", 0.58);
-        if (lastBerth.phase === "clamping" && bay.phase === "docked")
-          play("confirm", 0.64);
-        if (lastBerth.phase === "docked" && bay.phase === "releasing")
-          play("dock-release", 0.55);
-        if (
-          bay.collar &&
-          lastBerth.phase === "releasing" &&
-          bay.phase === "departing"
-        )
-          play("berth-push", 0.64);
-      }
-    }
     if (s.interior && !s.eva && !s.dead && !s.seated) {
       // A new ground row alone could just be an item entering sight.
       const dropped = (before.mass ?? 0) - (meta.mass ?? Infinity);
@@ -1660,6 +1629,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
     }
   }
   return Object.assign(update, {
+    dockingNotice: docking.notice,
     weaponEvent,
     mountAudio,
     /** Glass gives way before the eyes of the player. The hit itself is heard from its weapon. */
@@ -1703,7 +1673,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       );
     },
     starMoment(star: SoundState["star"]) {
-      if (!previous || !last || !mix || !hearsStar(previous, last)) return;
+      if (!previous || !last || !mix || !aboardShip(previous, last)) return;
       const old = mix.star;
       // The renderer runs every frame. A sub-perceptual change need not
       // resubmit the entire soundscape, including its preload list.

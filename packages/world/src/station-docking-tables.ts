@@ -84,6 +84,9 @@ export const ownStationBerthProjection = t.row("OwnStationBerthStatus", {
   berthId: t.string(),
   entryId: t.string(),
   phase: t.string(),
+  kind: t.string(),
+  /** Fully extended, after the docked phase has begun. */
+  collarOut: t.bool(),
   /** Place in the queue while waiting, from 1. */
   queue: t.u32(),
   collarM: t.f64(),

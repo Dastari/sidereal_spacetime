@@ -4590,6 +4590,8 @@ export const OwnStationBerthStatus = __t.object("OwnStationBerthStatus", {
   berthId: __t.string(),
   entryId: __t.string(),
   phase: __t.string(),
+  kind: __t.string(),
+  collarOut: __t.bool(),
   queue: __t.u32(),
   collarM: __t.f64(),
   shiftM: __t.f64(),
