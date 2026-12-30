@@ -82,3 +82,68 @@ it("never lays a later part over another band", () => {
   const over = widenBands(bands, { x: 0, y: 50, w: 10, h: 700 });
   expect(over).toEqual([{ x: 0, y: 0, w: 390, h: 800 }]);
 });
+
+it("restores pooled save/restore settings and keeps setting() transforms immutable", () => {
+  class RichPen {
+    globalAlpha = 1;
+    globalCompositeOperation = "source-over";
+    filter = "none";
+    strokeStyle = "#000";
+    shadowBlur = 0;
+    shadowOffsetX = 0;
+    shadowOffsetY = 0;
+    fillSets = 0;
+    private _fill = "#fff";
+    private _stack: string[] = [];
+    get fillStyle() {
+      return this._fill;
+    }
+    set fillStyle(v: string) {
+      this.fillSets++;
+      this._fill = v;
+    }
+    getTransform() {
+      return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+    }
+    fillRect() {}
+    save() {
+      this._stack.push(this._fill);
+    }
+    restore() {
+      this._fill = this._stack.pop() ?? this._fill;
+    }
+    translate() {}
+    scale() {}
+  }
+  const raw = new RichPen();
+  const pen = raw as unknown as CanvasRenderingContext2D,
+    ink = measureInk(pen);
+  ink.start();
+  pen.translate(10, 20);
+  const snap = ink.setting();
+  expect(snap?.at).toEqual([1, 0, 0, 1, 10, 20]);
+  pen.save();
+  pen.translate(50, 60);
+  pen.fillStyle = "#123456";
+  pen.globalAlpha = 0.5;
+  pen.fillRect(0, 0, 10, 10);
+  // Subsequent transform mutations must not alias the earlier snapshot.
+  expect(snap?.at).toEqual([1, 0, 0, 1, 10, 20]);
+  pen.restore();
+  expect(pen.globalAlpha).toBe(1);
+  expect(pen.fillStyle).toBe("#fff");
+  // Setting #123456 again after restore must NOT be suppressed as a duplicate.
+  const setsBefore = raw.fillSets;
+  pen.fillStyle = "#123456";
+  expect(raw.fillSets).toBeGreaterThan(setsBefore);
+  // Second save/restore cycle reuses pooled stack slots cleanly.
+  pen.save();
+  pen.translate(5, 5);
+  pen.globalAlpha = 0.25;
+  pen.restore();
+  expect(pen.globalAlpha).toBe(1);
+  expect(pen.fillStyle).toBe("#123456");
+  pen.fillRect(0, 0, 10, 10);
+  const out = ink.end(200, 200);
+  expect(out.ink).toEqual({ x: 9, y: 19, w: 62, h: 72 });
+});

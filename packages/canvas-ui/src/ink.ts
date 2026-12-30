@@ -123,28 +123,9 @@ function keepSettings(c: CanvasRenderingContext2D) {
     Setting,
     { get(): unknown; set(value: unknown): void }
   >;
-  let now = {} as Record<Setting, unknown>,
-    stack: (typeof now)[] = [];
-  const valid = new Map<string, boolean>();
-  /** The browser ignores a value it does not know. */
-  const takes = (name: Setting, value: unknown) => {
-    const probes = PROBES[name];
-    if (typeof value !== "string" || !probes) return false;
-    const key = name + value;
-    let known = valid.get(key);
-    if (known === undefined) {
-      const saved = real[name].get();
-      const [a, b] = probes.map((probe) => {
-        real[name].set(probe);
-        real[name].set(value);
-        return real[name].get();
-      });
-      if (valid.size > 4096) valid.clear();
-      valid.set(key, (known = a === b));
-      if (!known) real[name].set(saved);
-    }
-    return known;
-  };
+  const now = {} as Record<Setting, unknown>;
+  const stack: Record<Setting, unknown>[] = [];
+  let depth = 0;
   for (const name of SETTINGS) {
     let from: object | null = c,
       found: PropertyDescriptor | undefined;
@@ -153,36 +134,53 @@ function keepSettings(c: CanvasRenderingContext2D) {
       from = Object.getPrototypeOf(from) as object | null;
     }
     let plain: unknown = found && "value" in found ? found.value : undefined;
-    real[name] =
+    const accessor =
       found?.get && found.set
         ? {
             get: () => found.get!.call(c) as unknown,
-            set: (value) => found.set!.call(c, value),
+            set: (value: unknown) => found.set!.call(c, value),
           }
-        : { get: () => plain, set: (value) => void (plain = value) };
-    now[name] = real[name].get();
+        : { get: () => plain, set: (value: unknown) => void (plain = value) };
+    real[name] = accessor;
+    now[name] = accessor.get();
+    const probes = PROBES[name];
+    const numberCheck = TAKES[name];
+    const valid = probes ? new Map<string, boolean>() : undefined;
     Object.defineProperty(c, name, {
       configurable: true,
       enumerable: true,
       // A number is what was set; a colour comes back in the browser's own spelling.
-      get: () => (TAKES[name] ? now[name] : real[name].get()),
+      get: () => (numberCheck ? now[name] : accessor.get()),
       set(value: unknown) {
         if (value === now[name]) return;
-        const number = TAKES[name];
-        if (number && typeof value === "number") {
-          if (!number(value)) return;
-          real[name].set(value);
+        if (numberCheck && typeof value === "number") {
+          if (!numberCheck(value)) return;
+          accessor.set(value);
           now[name] = value;
           return;
         }
-        if (takes(name, value)) {
-          real[name].set(value);
-          now[name] = value;
-        } else if (!PROBES[name] || typeof value !== "string") {
-          real[name].set(value);
-          now[name] =
-            value && typeof value === "object" ? value : real[name].get();
+        if (probes && typeof value === "string") {
+          let known = valid!.get(value);
+          if (known === undefined) {
+            const saved = accessor.get();
+            accessor.set(probes[0]);
+            accessor.set(value);
+            const a = accessor.get();
+            accessor.set(probes[1]);
+            accessor.set(value);
+            const b = accessor.get();
+            if (valid!.size > 512) valid!.clear();
+            valid!.set(value, (known = a === b));
+            if (!known) accessor.set(saved);
+          }
+          if (known) {
+            accessor.set(value);
+            now[name] = value;
+          }
+          return;
         }
+        accessor.set(value);
+        now[name] = value && typeof value === "object" ? value : accessor.get();
       },
     });
   }
@@ -190,22 +188,42 @@ function keepSettings(c: CanvasRenderingContext2D) {
     get now() {
       return now as Settings;
     },
-    save: () => void stack.push({ ...now }),
-    restore: () => void (now = stack.pop() ?? now),
+    save() {
+      let slot = stack[depth];
+      if (!slot) {
+        slot = {} as Record<Setting, unknown>;
+        stack[depth] = slot;
+      }
+      for (let i = 0; i < SETTINGS.length; i++) {
+        const key = SETTINGS[i]!;
+        slot[key] = now[key];
+      }
+      depth++;
+    },
+    restore() {
+      if (depth <= 0) return;
+      const slot = stack[--depth]!;
+      for (let i = 0; i < SETTINGS.length; i++) {
+        const key = SETTINGS[i]!;
+        now[key] = slot[key];
+      }
+    },
     /** The canvas was emptied and has its first settings again. */
     reset() {
-      stack = [];
-      for (const name of SETTINGS) now[name] = real[name].get();
+      depth = 0;
+      for (let i = 0; i < SETTINGS.length; i++) {
+        const key = SETTINGS[i]!;
+        now[key] = real[key].get();
+      }
     },
     /** A font has arrived: the next one is set again, though it has the same name. */
     refresh() {
       now.font = undefined;
-      for (const kept of stack) kept.font = undefined;
+      for (let i = 0; i < depth; i++) stack[i]!.font = undefined;
     },
   };
 }
 type Matrix = readonly [number, number, number, number, number, number];
-const PLAIN: Matrix = [1, 0, 0, 1, 0, 0];
 
 /**
  * Stands in front of the drawing calls of this one context and tells, after a
@@ -262,14 +280,27 @@ export function measureInk(c: CanvasRenderingContext2D) {
 
   const settings = keepSettings(c);
   /** Clip and dashes, two hashes each, then the empty-clip flag. */
-  let state = [0, 0, 0, 0, 0];
-  let kept: { state: number[]; at: Matrix; zoom: number }[] = [];
+  const state = [0, 0, 0, 0, 0];
+  const kept: { state: number[]; at: number[]; zoom: number }[] = [];
+  let keptDepth = 0;
   /** The transform, counted along: to ask for it makes an object each time. */
-  let at: Matrix = PLAIN;
+  const at: number[] = [1, 0, 0, 1, 0, 0];
   let zoom = 1;
-  const turn = (next: Matrix) => {
-    at = next;
-    zoom = Math.max(Math.hypot(at[0], at[1]), Math.hypot(at[2], at[3]));
+  const setAt = (
+    a: number,
+    b: number,
+    skew: number,
+    d: number,
+    e: number,
+    f: number,
+  ) => {
+    at[0] = a;
+    at[1] = b;
+    at[2] = skew;
+    at[3] = d;
+    at[4] = e;
+    at[5] = f;
+    zoom = Math.max(Math.hypot(a, b), Math.hypot(skew, d));
   };
   const times = (
     a: number,
@@ -278,15 +309,22 @@ export function measureInk(c: CanvasRenderingContext2D) {
     d: number,
     e: number,
     f: number,
-  ) =>
-    turn([
-      at[0] * a + at[2] * b,
-      at[1] * a + at[3] * b,
-      at[0] * skew + at[2] * d,
-      at[1] * skew + at[3] * d,
-      at[0] * e + at[2] * f + at[4],
-      at[1] * e + at[3] * f + at[5],
-    ]);
+  ) => {
+    const a0 = at[0]!,
+      a1 = at[1]!,
+      a2 = at[2]!,
+      a3 = at[3]!,
+      a4 = at[4]!,
+      a5 = at[5]!;
+    setAt(
+      a0 * a + a2 * b,
+      a1 * a + a3 * b,
+      a0 * skew + a2 * d,
+      a1 * skew + a3 * d,
+      a0 * e + a2 * f + a4,
+      a1 * e + a3 * f + a5,
+    );
+  };
   const setMatrix = (args: readonly unknown[]) => {
     const [first] = args;
     if (first && typeof first === "object") {
@@ -298,13 +336,22 @@ export function measureInk(c: CanvasRenderingContext2D) {
         e = 0,
         f = 0,
       } = first as DOMMatrix;
-      turn([a, b, skew, d, e, f]);
-    } else turn(args.length === 6 ? (args as unknown as Matrix) : PLAIN);
+      setAt(a, b, skew, d, e, f);
+    } else if (args.length === 6) {
+      setAt(
+        args[0] as number,
+        args[1] as number,
+        args[2] as number,
+        args[3] as number,
+        args[4] as number,
+        args[5] as number,
+      );
+    } else setAt(1, 0, 0, 1, 0, 0);
   };
   const moves: Record<string, (args: number[]) => void> = {
     translate: ([x, y]) => {
-      const [a, b, skew, d, e, f] = at;
-      at = [a, b, skew, d, a * x! + skew * y! + e, b * x! + d * y! + f];
+      at[4] = at[0]! * x! + at[2]! * y! + at[4]!;
+      at[5] = at[1]! * x! + at[3]! * y! + at[5]!;
     },
     rotate: ([angle]) => {
       const cos = Math.cos(angle!),
@@ -314,7 +361,7 @@ export function measureInk(c: CanvasRenderingContext2D) {
     scale: ([x, y]) => times(x!, 0, 0, y!, 0, 0),
     transform: ([a, b, skew, d, e, f]) => times(a!, b!, skew!, d!, e!, f!),
     setTransform: setMatrix,
-    resetTransform: () => turn(PLAIN),
+    resetTransform: () => setAt(1, 0, 0, 1, 0, 0),
   };
   /** The path: its two hashes and its area. */
   const drawn = new Int32Array(2);
@@ -374,14 +421,10 @@ export function measureInk(c: CanvasRenderingContext2D) {
     mix(state[3]!);
     return lineWidth * zoom * (lineJoin === "miter" ? miterLimit / 2 : 1);
   };
-  /** Ends a call that left ink inside what `area` adds to the box. */
-  const ink = (
-    kind: number,
-    args: readonly unknown[],
-    area: (box: number[], margin: number) => void,
-  ) => {
+  /** Ends a call that left ink inside `box` (already populated before calling). */
+  const commitInk = (kind: number, args: readonly unknown[]) => {
     mix(kind);
-    for (const arg of args) add(arg);
+    for (let i = 0; i < args.length; i++) add(args[i]);
     place();
     mix(state[0]!);
     mix(state[1]!);
@@ -392,8 +435,6 @@ export function measureInk(c: CanvasRenderingContext2D) {
     if (mode !== "source-over" && OUTSIDE.test(mode)) whole = true;
     add(set.filter);
     const { shadowBlur, shadowOffsetX, shadowOffsetY } = set;
-    empty(box);
-    area(box, 1);
     if (box[2]! < box[0]!) return;
     if (shadowBlur || shadowOffsetX || shadowOffsetY) {
       number(shadowBlur);
@@ -426,7 +467,10 @@ export function measureInk(c: CanvasRenderingContext2D) {
     const { data, length } = now;
     data[length] = hash[0]!;
     data[length + 1] = hash[1]!;
-    for (let i = 0; i < 4; i++) data[length + 2 + i] = box[i]!;
+    data[length + 2] = box[0]!;
+    data[length + 3] = box[1]!;
+    data[length + 4] = box[2]!;
+    data[length + 5] = box[3]!;
     now.length += 6;
     grow(all, box[0]!, box[1]!, 0);
     grow(all, box[2]!, box[3]!, 0);
@@ -434,7 +478,7 @@ export function measureInk(c: CanvasRenderingContext2D) {
   const onPath = (kind: number, args: readonly unknown[]) => {
     hash.set(drawn);
     mix(kind);
-    for (const arg of args) add(arg);
+    for (let i = 0; i < args.length; i++) add(args[i]);
     place();
     drawn.set(hash);
   };
@@ -442,22 +486,22 @@ export function measureInk(c: CanvasRenderingContext2D) {
     mix(drawn[0]!);
     mix(drawn[1]!);
   };
-  const pathArea = (width: number) => (box: number[], margin: number) => {
-    if (path[2]! < path[0]!) return;
-    grow(box, path[0]!, path[1]!, margin + width);
-    grow(box, path[2]!, path[3]!, margin + width);
-  };
   const shape = (kind: number, args: readonly unknown[], width: number) => {
     const own = args[0] && typeof args[0] === "object" ? args[0] : undefined,
       known = own && shapes.get(own);
     if (own && !known) whole = true;
-    else if (known)
-      ink(kind, args, (box, margin) =>
-        corners(box, known.x, known.y, known.w, known.h, margin + width),
-      );
-    else {
+    else if (known) {
+      empty(box);
+      corners(box, known.x, known.y, known.w, known.h, 1 + width);
+      commitInk(kind, args);
+    } else {
       usePath();
-      ink(kind, args, pathArea(width));
+      empty(box);
+      if (path[2]! >= path[0]!) {
+        grow(box, path[0]!, path[1]!, 1 + width);
+        grow(box, path[2]!, path[3]!, 1 + width);
+      }
+      commitInk(kind, args);
     }
   };
   /** For each font and spacing: its size and the width of each text. */
@@ -490,39 +534,58 @@ export function measureInk(c: CanvasRenderingContext2D) {
       from =
         textAlign === "left" ? 0 : textAlign === "center" ? width / 2 : width,
       room = textAlign === "left" || textAlign === "right" ? width : 2 * width,
-      [up, down] =
+      up =
         textBaseline === "top"
-          ? [0.4, 1.5]
+          ? 0.4
           : textBaseline === "alphabetic"
-            ? [1.3, 0.6]
-            : [1.5, 1.5];
-    ink(kind, args, (box, more) =>
-      corners(
-        box,
-        x - from - lean,
-        y - up * size,
-        (textAlign === "center" ? width : room) + 2 * lean,
-        (up + down) * size,
-        margin + more,
-      ),
+            ? 1.3
+            : 1.5,
+      down =
+        textBaseline === "top"
+          ? 1.5
+          : textBaseline === "alphabetic"
+            ? 0.6
+            : 1.5;
+    empty(box);
+    corners(
+      box,
+      x - from - lean,
+      y - up * size,
+      (textAlign === "center" ? width : room) + 2 * lean,
+      (up + down) * size,
+      margin + 1,
     );
+    commitInk(kind, args);
   };
   const round = (x: number, y: number, r: number, r2: number) => {
     const reach = Math.max(r, r2);
     corners(path, x - reach, y - reach, 2 * reach, 2 * reach);
   };
+  const EMPTY_ARGS: readonly unknown[] = [];
   const noted: Record<string, (args: number[]) => void> = {
     save: () => {
-      kept.push({ state: [...state], at, zoom });
+      let slot = kept[keptDepth];
+      if (!slot) {
+        slot = { state: [0, 0, 0, 0, 0], at: [1, 0, 0, 1, 0, 0], zoom: 1 };
+        kept[keptDepth] = slot;
+      }
+      for (let i = 0; i < 5; i++) slot.state[i] = state[i]!;
+      for (let i = 0; i < 6; i++) slot.at[i] = at[i]!;
+      slot.zoom = zoom;
+      keptDepth++;
       settings.save();
     },
     restore: () => {
-      const back = kept.pop();
-      if (back) ({ state, at, zoom } = back);
+      if (keptDepth > 0) {
+        const back = kept[--keptDepth]!;
+        for (let i = 0; i < 5; i++) state[i] = back.state[i]!;
+        for (let i = 0; i < 6; i++) at[i] = back.at[i]!;
+        zoom = back.zoom;
+      }
       settings.restore();
     },
     setLineDash: (args) => {
-      args.forEach(add);
+      for (let i = 0; i < args.length; i++) add(args[i]);
       state[2] = hash[0]!;
       state[3] = hash[1]!;
     },
@@ -535,15 +598,16 @@ export function measureInk(c: CanvasRenderingContext2D) {
       mix(state[1]!);
       usePath();
       place();
-      args.forEach(add);
+      for (let i = 0; i < args.length; i++) add(args[i]);
       state[0] = hash[0]!;
       state[1] = hash[1]!;
     },
     beginPath: () => {
-      drawn.fill(0);
+      drawn[0] = 0;
+      drawn[1] = 0;
       empty(path);
     },
-    closePath: () => onPath(1, []),
+    closePath: () => onPath(1, EMPTY_ARGS),
     moveTo: (args) => {
       onPath(2, args);
       point(path, args[0]!, args[1]!);
@@ -586,16 +650,16 @@ export function measureInk(c: CanvasRenderingContext2D) {
     },
     fillRect: (args) => {
       add(settings.now.fillStyle);
-      ink(12, args, (box, margin) =>
-        corners(box, args[0]!, args[1]!, args[2]!, args[3]!, margin),
-      );
+      empty(box);
+      corners(box, args[0]!, args[1]!, args[2]!, args[3]!, 1);
+      commitInk(12, args);
     },
     strokeRect: (args) => {
       add(settings.now.strokeStyle);
       const width = line();
-      ink(13, args, (box, margin) =>
-        corners(box, args[0]!, args[1]!, args[2]!, args[3]!, margin + width),
-      );
+      empty(box);
+      corners(box, args[0]!, args[1]!, args[2]!, args[3]!, 1 + width);
+      commitInk(13, args);
     },
     fillText: (args) => {
       add(settings.now.fillStyle);
@@ -605,17 +669,24 @@ export function measureInk(c: CanvasRenderingContext2D) {
       add(settings.now.strokeStyle);
       text(15, args, line());
     },
-    clearRect: (args) =>
-      ink(17, args, (box, margin) =>
-        corners(box, args[0]!, args[1]!, args[2]!, args[3]!, margin),
-      ),
+    clearRect: (args) => {
+      empty(box);
+      corners(box, args[0]!, args[1]!, args[2]!, args[3]!, 1);
+      commitInk(17, args);
+    },
     drawImage: (args) => {
       // Of nine values the last four are the place, of five all but the first.
-      const [x, y, w, h] = args.slice(args.length === 9 ? 5 : 1);
+      const base = args.length === 9 ? 5 : 1;
+      const x = args[base],
+        y = args[base + 1],
+        w = args[base + 2],
+        h = args[base + 3];
       if (h === undefined) return void (whole = true);
       add(settings.now.imageSmoothingEnabled);
       add(settings.now.imageSmoothingQuality);
-      ink(16, args, (box, margin) => corners(box, x!, y!, w!, h, margin));
+      empty(box);
+      corners(box, x!, y!, w!, h, 1);
+      commitInk(16, args);
     },
   };
   const own = c as unknown as Record<string, unknown>;
@@ -749,9 +820,9 @@ export function measureInk(c: CanvasRenderingContext2D) {
     widths = new Map();
     settings.refresh();
     if (!emptied) return;
-    state = [0, 0, 0, 0, 0];
-    kept = [];
-    turn(PLAIN);
+    state.fill(0);
+    keptDepth = 0;
+    setAt(1, 0, 0, 1, 0, 0);
     settings.reset();
   };
   // A browser that lost its graphics gives the canvas back empty.
@@ -794,7 +865,12 @@ export function measureInk(c: CanvasRenderingContext2D) {
     setting: (inset?: Rect) => {
       if (clipped) return;
       if (!inset)
-        return state.some(Boolean) ? undefined : { ...settings.now, at };
+        return state.some(Boolean)
+          ? undefined
+          : {
+              ...settings.now,
+              at: [at[0]!, at[1]!, at[2]!, at[3]!, at[4]!, at[5]!] as Matrix,
+            };
       // A fixed opaque inset restores its own background. Only ink drawn
       // later can cover it. Stay strictly inside the caller's clip.
       if (
@@ -815,7 +891,11 @@ export function measureInk(c: CanvasRenderingContext2D) {
       const w = Math.floor((inset.x + inset.w) * at[0] + at[4]) - x,
         h = Math.floor((inset.y + inset.h) * at[3] + at[5]) - y;
       if (w > 0 && h > 0 && x >= 0 && y >= 0)
-        return { ...settings.now, at, opaque: { x, y, w, h } };
+        return {
+          ...settings.now,
+          at: [at[0]!, at[1]!, at[2]!, at[3]!, at[4]!, at[5]!] as Matrix,
+          opaque: { x, y, w, h },
+        };
     },
     /** Paints the calls `from` to `to` of the picture again and leaves the rest. `draw` runs once to
      * see what differs, and once more only for these places. Tells them, and by how many calls the
@@ -869,7 +949,7 @@ export function measureInk(c: CanvasRenderingContext2D) {
         c.save();
         try {
           if (state[2] || state[3]) c.setLineDash([]);
-          state = [0, 0, 0, 0, 0];
+          state.fill(0);
           run();
         } finally {
           dry = false;
@@ -896,7 +976,7 @@ export function measureInk(c: CanvasRenderingContext2D) {
           } else {
             clipped = false;
             if (state[2] || state[3]) c.setLineDash([]);
-            state = [0, 0, 0, 0, 0];
+            state.fill(0);
             verifying = true;
             verifyAt = 0;
             verifyFailed = false;
