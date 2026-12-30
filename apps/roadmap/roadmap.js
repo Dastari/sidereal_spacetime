@@ -124,9 +124,11 @@ function refs(t) {
   return [link(t.id, t.pr), ...other(t).map((id) => link(id, !t.pr))].join("");
 }
 function photo(t, full = false) {
-  if (!t.sample) return "";
-  const src = "/roadmap/samples/" + t.id + "-" + t.sample + "-";
-  const img = `<img loading="lazy" alt="Preview for PR #${t.id}" src="${src}${full ? "full" : "thumb"}.webp">`;
+  const source = t.sampleFrom ? byId.get(t.sampleFrom) : t;
+  if (!source?.sample) return "";
+  const src = "/roadmap/samples/" + source.id + "-" + source.sample + "-";
+  const label = `Preview for ${source.pr ? "PR" : "issue"} #${source.id}`;
+  const img = `<img loading="lazy" alt="${label}" title="${label}" src="${src}${full ? "full" : "thumb"}.webp">`;
   return full
     ? `<a class="full" href="${src}full.webp" target="_blank" rel="noopener">${img}</a>`
     : `<button class="photo" data-item="${t.id}">${img}</button>`;
@@ -164,7 +166,8 @@ ${photo(t, true)}<dl><dt>Release</dt><dd>${t.release ? "R" + t.release : "Unassi
 }
 function column(v, list) {
   const status = v.status;
-  const firstSample = list.find((t) => t.sample);
+  const hasSample = (t) => Boolean(t.sample || t.sampleFrom);
+  const firstSample = list.find(hasSample);
   const top = firstSample
     ? groups.findIndex((g) => g[2].test(firstSample.title))
     : -1;
@@ -173,7 +176,7 @@ function column(v, list) {
   for (const t of list)
     buckets[groups.findIndex((g) => g[2].test(t.title))].push(t);
   for (const bucket of buckets)
-    bucket.sort((a, b) => Number(!!b.sample) - Number(!!a.sample));
+    bucket.sort((a, b) => Number(hasSample(b)) - Number(hasSample(a)));
   const order = buckets.map((_, i) => i);
   if (top >= 0) order.unshift(...order.splice(top, 1));
   const sections = order

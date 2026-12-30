@@ -224,13 +224,52 @@ def install_assets():
             shutil.copyfile(file, SITE / name)
 
 
-def publish(data):
+def attach_samples(items, direct, assignments):
+    """Prefer the card's own picture. Never pass inherited art through another link."""
+    related = defaultdict(list)
+    by_id = {item["id"]: item for item in items}
+    for item in items:
+        item.pop("sample", None)
+        item.pop("sampleFrom", None)
+        if item["id"] in direct:
+            item["sample"] = direct[item["id"]]
+        for issue in item["issues"]:
+            related[issue].append(item["id"])
+    for item in items:
+        if "sample" in item:
+            continue
+        links = item["issues"] if item["pr"] else related[item["id"]]
+        key = ("pr" if item["pr"] else "issue") + str(item["id"])
+        preferred = assignments.get(key, {}).get("sampleFrom")
+        # A PR can cite unrelated follow-ups. Multi-issue matches need review.
+        if preferred is not None:
+            if type(preferred) is int and preferred in links and preferred in direct:
+                item["sampleFrom"] = preferred
+            continue
+        if item["pr"] and len(links) != 1:
+            continue
+        candidates = [
+            by_id[n] for n in links
+            if n in direct and n in by_id and len(by_id[n]["issues"]) <= 1
+        ]
+        if candidates:
+            source = min(candidates, key=lambda r: (r["release"] != item["release"], -r["id"]))
+            item["sampleFrom"] = source["id"]
+
+
+def publish(data, assignments=None):
     index = ROOT / "samples.json"
     samples = json.loads(index.read_text()) if index.exists() else {}
+    direct = {}
     for item in data["items"]:
-        stamp = samples.get(str(item["id"]))
-        if item["pr"] and stamp and re.fullmatch("[a-f0-9]{16}", stamp):
-            item["sample"] = stamp
+        number = item["id"]
+        stamp = samples.get(str(number))
+        if not isinstance(stamp, str) or not re.fullmatch("[a-f0-9]{16}", stamp):
+            continue
+        files = [SITE / "samples" / f"{number}-{stamp}-{size}.webp" for size in ("thumb", "full")]
+        if all(f.is_file() and f.stat().st_size for f in files):
+            direct[number] = stamp
+    attach_samples(data["items"], direct, assignments or {})
     save(SITE / "data.json", data)
     tmp = SITE / "gzip.tmp"
     tmp.write_bytes(gzip.compress((SITE / "data.json").read_bytes()))
@@ -258,8 +297,9 @@ if __name__ == "__main__":
         )
     cache = json.loads(CACHE.read_text()) if args.offline else refresh(args.full)
     override = ROOT / "assignments.json"
-    data = build(cache, json.loads(override.read_text()) if override.exists() else {})
+    assignments = json.loads(override.read_text()) if override.exists() else {}
+    data = build(cache, assignments)
     if not args.data_only:
         install_assets()
-    publish(data)
+    publish(data, assignments)
     print(len(data["versions"]), "releases,", len(data["items"]), "records")

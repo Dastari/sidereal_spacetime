@@ -11,8 +11,9 @@ from .publish import SITE
 
 
 def sample(number, source):
-    if str(number) not in json.loads(CACHE.read_text())["pullRequests"]:
-        raise ValueError("Not a project pull request")
+    cache = json.loads(CACHE.read_text())
+    if not any(str(number) in cache[group] for group in ("issues", "pullRequests")):
+        raise ValueError("Not a project issue or pull request")
     if not source.is_file() or source.suffix.lower() not in {
         ".png",
         ".jpg",
@@ -25,7 +26,7 @@ def sample(number, source):
     folder.mkdir(exist_ok=True, parents=True)
     for size, width in [("thumb", 640), ("full", 1600)]:
         output = folder / f"{number}-{stamp}-{size}.webp"
-        if output.exists():
+        if output.is_file() and output.stat().st_size:
             continue
         tmp = output.with_suffix(".tmp.webp")
         subprocess.run(
@@ -62,7 +63,7 @@ def sample(number, source):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("pr", type=int)
+    parser.add_argument("number", type=int, help="GitHub issue or pull request number")
     parser.add_argument("image", type=Path)
     args = parser.parse_args()
-    sample(args.pr, args.image)
+    sample(args.number, args.image)
