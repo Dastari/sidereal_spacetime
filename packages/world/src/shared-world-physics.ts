@@ -12,6 +12,7 @@ import {
 } from "./afterburner";
 import { dropJets, saveJets } from "./shown-figures";
 import { isMainDrive, pushJets, scaleThrust } from "@sidereal/sim/afterburner";
+import { applySpaceBrake } from "@sidereal/sim/space-brake";
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import {
   darkThrust,
@@ -1046,13 +1047,22 @@ export function stepSharedWorld(
     if (piloted && !steered && !inField) hooks.flownByHand?.(ship, definition);
     const enabled = piloted || !!steered;
     const command = steered ?? (enabled && age < 300000n ? input! : undefined);
+    const spaceBraking = !!(
+      piloted &&
+      !steered &&
+      !inField &&
+      (command as { brake?: boolean } | undefined)?.brake
+    );
     if (definition.status === "ready") {
       const dark = !inField && !!hooks.runningDark?.(ship.shipId);
       const ordinary: SystemFlightControl = {
         bodyId: ship.shipId,
         enabled,
         intent: command
-          ? { throttle: command.throttle, turn: command.turn }
+          ? {
+              throttle: spaceBraking ? 0 : command.throttle,
+              turn: command.turn,
+            }
           : { throttle: 0, turn: 0 },
         ...(steered?.desired && { desired: steered.desired }),
         mass: definition.mass,
@@ -1060,7 +1070,7 @@ export function stepSharedWorld(
         profile: definition.profile,
         envelope: definition.envelope,
         maxForwardSpeed:
-          enabled && holdsCruise(steered ?? input!)
+          enabled && !spaceBraking && holdsCruise(steered ?? input!)
             ? compiledCruiseSpeed(definition.actuators)
             : definition.speed.forward,
         maxReverseSpeed: definition.speed.reverse,
@@ -1084,8 +1094,27 @@ export function stepSharedWorld(
         const ids = (of: typeof isMainDrive) =>
           new Set(control.actuators.filter(of).map((a) => a.id));
         heldBack.set(ship.shipId, ids(heldInTheDark));
-        overdriven.set(ship.shipId, { mode: "", engines: ids(isMainDrive) });
-        controls.push(control);
+        if (spaceBraking) {
+          const stopped = applySpaceBrake(
+            control,
+            ship,
+            definition.speed.forward,
+            { brake: true, emergency: false, prevFlip: false },
+          );
+          overdriven.set(ship.shipId, {
+            mode: "",
+            brakeMode: stopped.brakeMode,
+            engines: ids(isMainDrive),
+          });
+          controls.push(stopped.control);
+        } else {
+          overdriven.set(ship.shipId, {
+            mode: "",
+            brakeMode: "",
+            engines: ids(isMainDrive),
+          });
+          controls.push(control);
+        }
       } else if (hooks.afterburner) {
         const restingPassive =
           flightRest.has(ship.shipId) && !enabled && !inField;
@@ -1096,7 +1125,11 @@ export function stepSharedWorld(
             control,
             ship,
             definition.speed.forward,
-            { sprint: inField || !!(steered ?? input)?.sprint },
+            {
+              sprint:
+                !spaceBraking && (inField || !!(steered ?? input)?.sprint),
+              brake: spaceBraking,
+            },
             {
               characterId: actor?.id ?? "",
               connectionId:
@@ -1109,9 +1142,18 @@ export function stepSharedWorld(
           overdriven.set(ship.shipId, {
             ...drive.overdriven,
             mode: inField ? "" : drive.overdriven.mode,
+            brakeMode: inField ? "" : drive.overdriven.brakeMode,
           });
           controls.push(inField ? control : drive.control);
         }
+      } else if (spaceBraking) {
+        const stopped = applySpaceBrake(
+          control,
+          ship,
+          definition.speed.forward,
+          { brake: true, emergency: false, prevFlip: false },
+        );
+        controls.push(stopped.control);
       } else controls.push(control);
       const limit = hooks.speedLimit?.(ship) ?? Infinity;
       if (enabled && limit < Infinity)
@@ -1126,7 +1168,7 @@ export function stepSharedWorld(
         piloted &&
         !steered &&
         command &&
-        (command.throttle || command.turn)
+        (command.throttle || command.turn || spaceBraking)
       ) {
         wakeShipFlight(ctx.db, ship.shipId);
         flightSafetyRecheck.delete(ship.shipId);
@@ -1136,6 +1178,7 @@ export function stepSharedWorld(
         !steered &&
         command?.throttle === 0 &&
         command.turn === 0 &&
+        !spaceBraking &&
         candidate.speed === 0 &&
         ship.omega === 0;
       if (
@@ -1147,7 +1190,13 @@ export function stepSharedWorld(
         definition.status === "ready"
       ) {
         const burner = hooks.afterburner?.read(ship.shipId);
-        if (!burner || (!burner.heat && !burner.mode && !burner.requested))
+        if (
+          !burner ||
+          (!burner.heat &&
+            !burner.mode &&
+            !burner.brakeMode &&
+            !burner.requested)
+        )
           canSettleFlight.set(ship.shipId, { definition, outline });
       }
     }
@@ -1275,12 +1324,20 @@ export function stepSharedWorld(
       );
       return { ...command, actuators };
     });
-  // Preserve the selected fittings until the power solve. A reverse jet may share a
-  // mount with both an ordinary side jet and a forward nozzle.
+  // Preserve the selected fittings until the power solve. A reverse or emergency-stop
+  // jet may share a mount with both an ordinary side jet and a forward nozzle.
   for (const sample of result.consumption) {
     const drive = overdriven.get(sample.bodyId);
-    if (drive?.mode === "burn" && drive.reverse)
-      sample.reverseBurn = drive.engines;
+    if (drive?.mode === "burn") {
+      if (drive.allBoosted) {
+        const fired = new Set<string>();
+        for (const a of sample.actuators)
+          if (a.newtonSeconds > 0 && drive.engines.has(a.id)) fired.add(a.id);
+        if (fired.size) sample.reverseBurn = fired;
+      } else if (drive.reverse) {
+        sample.reverseBurn = drive.engines;
+      }
+    }
   }
   const consumed = result.consumption.some(
     (s) => s.reverseBurn?.size || s.actuators.some((a) => a.newtonSeconds > 0),

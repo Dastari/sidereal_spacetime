@@ -471,6 +471,7 @@ export function installPrefabShip(
     dy: 0,
     updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     sprint: false,
+    brake: false,
     walkOwedMicros: 0n,
     walkDueMicros: 0n,
     walkFloorId: "",

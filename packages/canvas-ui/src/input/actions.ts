@@ -102,7 +102,8 @@ export const PLAYER_ACTIONS = {
     group: "Helm",
     when: helm,
     label: "Fire with a key",
-    keys: ["Space"],
+    keys: ["Digit0"],
+    hint: "0",
     hold: true,
   },
   combat: {
@@ -219,6 +220,16 @@ export const PLAYER_ACTIONS = {
     hint: "Shift",
     hold: true,
     touch: { icon: "flame", order: 2 },
+  },
+  brake: {
+    group: "Helm",
+    when: helm,
+    label: "Space brake",
+    keys: ["Space"],
+    pad: "Pad2",
+    hint: "Space",
+    hold: true,
+    touch: { icon: "stop", order: 3 },
   },
   cruise: {
     group: "Helm",

@@ -236,11 +236,12 @@ export function releaseSticks(ctx: Context, shipId: string) {
     if (actor.shipId !== shipId) continue;
     const input = ctx.db.input.characterId.find(actor.id);
     if (!input) continue;
-    if (input.throttle !== 0 || input.turn !== 0) {
+    if (input.throttle !== 0 || input.turn !== 0 || input.brake) {
       ctx.db.input.characterId.update({
         ...input,
         throttle: 0,
         turn: 0,
+        brake: false,
         updatedMicros: now,
       });
     }

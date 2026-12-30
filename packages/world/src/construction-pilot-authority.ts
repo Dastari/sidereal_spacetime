@@ -27,6 +27,7 @@ import type { constructionFlightBinding } from "./construction-flight-tables";
 import type { ConstructionFlightContext } from "./construction-flight-authority";
 import { requireGame } from "./auth";
 import { consumeInputControl } from "./input-control";
+import { releaseAllControls } from "./input-release";
 import { clearAim } from "./combat";
 import { isHelmBroken } from "./helm-damage";
 import { makeRoomForReceipt } from "./receipt-limits";
@@ -495,19 +496,7 @@ export function constructionPilotRepository(
         );
     },
     clearInputAndAim: (id) => {
-      const input = ctx.db.input.characterId.find(id);
-      if (
-        input &&
-        (input.throttle || input.turn || input.dx || input.dy || input.sprint)
-      )
-        ctx.db.input.characterId.update({
-          ...input,
-          throttle: 0,
-          turn: 0,
-          dx: 0,
-          dy: 0,
-          sprint: false,
-        });
+      releaseAllControls(ctx.db, id);
       clearAim(ctx, id);
     },
   };

@@ -138,6 +138,7 @@ export function detachCharacterForSwitch(
       dx: 0,
       dy: 0,
       sprint: false,
+      brake: false,
     });
   }
   inputControl.releaseInputControlForCharacter(ctx, actor.id);

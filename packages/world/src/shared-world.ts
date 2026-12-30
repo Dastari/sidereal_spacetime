@@ -23,6 +23,7 @@ import {
   type ShipMotionRow,
 } from "./ship-motion";
 import { distanceToStation, stationKnownTo } from "./station-near";
+import { releaseAllControls } from "./input-release";
 export type SystemRow = Infer<typeof tables.worldSystem.rowType>;
 export type { ShipMotionRow } from "./ship-motion";
 export type BodyMotionRow = Infer<typeof tables.bodyWorldMotion.rowType>;
@@ -131,6 +132,7 @@ interface Input {
   dx: number;
   dy: number;
   sprint: boolean;
+  brake?: boolean;
   updatedMicros: bigint;
 }
 export interface SharedJoinContext {
@@ -543,24 +545,13 @@ export function joinSharedSystem(
   ctx.db.ship.id.update({ ...ship, ...berth, revision: ship.revision + 1n });
   for (const alias of aliases) ctx.db.legacyBodyAlias.insert(alias);
   const input = ctx.db.input.characterId.find(actor.id);
-  if (
-    input &&
-    (input.dx ||
-      input.dy ||
-      input.throttle ||
-      input.turn ||
-      input.sprint ||
-      input.updatedMicros !== 0n)
-  )
-    ctx.db.input.characterId.update({
-      ...input,
-      dx: 0,
-      dy: 0,
-      throttle: 0,
-      turn: 0,
-      sprint: false,
-      updatedMicros: 0n,
-    });
+  if (input)
+    releaseAllControls(
+      ctx.db,
+      actor.id,
+      { updatedMicros: 0n },
+      input.updatedMicros !== 0n,
+    );
   ctx.db.worldJoinReceipt.insert({
     id: key,
     owner: ctx.sender,

@@ -14,6 +14,7 @@ import {
   isBackdrop,
 } from "@sidereal/content/shared-system";
 import { saveCharacter } from "./character-place";
+import { releaseAllControls } from "./input-release";
 import { requireShipOperator } from "./ship-operator";
 /**
  * EVA milestone 2 authority, the same-plane model (wiki `Systems/EVA`; owner decision
@@ -506,19 +507,7 @@ function actorOf(ctx: Pick<Context, "db" | "sender">) {
 }
 
 function zeroInput(ctx: Context, characterId: string) {
-  const input = ctx.db.input.characterId.find(characterId);
-  if (
-    input &&
-    (input.throttle || input.turn || input.dx || input.dy || input.sprint)
-  )
-    ctx.db.input.characterId.update({
-      ...input,
-      throttle: 0,
-      turn: 0,
-      dx: 0,
-      dy: 0,
-      sprint: false,
-    });
+  releaseAllControls(ctx.db, characterId);
 }
 
 export const isInEva = (db: Pick<Db, "evaBody">, characterId: string) =>
@@ -1553,6 +1542,7 @@ export function commitAboard(
       dx: 0,
       dy: 0,
       sprint: false,
+      brake: false,
       // A spacewalker at the hull already used the directions of this ship (walk-floor.ts).
       walkFloorId: body && input.walkFloorId ? shipId : input.walkFloorId,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,

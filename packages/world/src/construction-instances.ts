@@ -666,6 +666,7 @@ function clearControls(ctx: Context, characterId: string) {
       throttle: 0,
       turn: 0,
       sprint: false,
+      brake: false,
       updatedMicros: 0n,
     });
   clearAim(ctx, characterId);

@@ -42,7 +42,10 @@ export interface SystemFlightControl {
   /** Automated guidance (an installed computer flying without a pilot). It
    * replaces the helm mapping of intent; actuation stays bounded by the same
    * allocator, actuators and enabled authority. */
-  desired?: Pick<DesiredMotion, "vx" | "vy" | "angularVelocity" | "heading">;
+  desired?: Pick<
+    DesiredMotion,
+    "vx" | "vy" | "angularVelocity" | "heading" | "brake"
+  >;
   mass: MassProperties;
   actuators: readonly Actuator[];
   /** Compiled availability envelope; derive once per tick for older callers. */
@@ -289,22 +292,26 @@ export function stepSystemSpace(
       // Finish the controller's asymptotic braking tail at physical tolerances.
       // Require achieved reduction: an enabled computer without available thrust
       // cannot erase momentum. Never apply this to contact results or rocks.
-      const zeroDemand =
+      const zeroLinearDemand =
         control.enabled &&
         (control.desired
-          ? control.desired.vx === 0 &&
-            control.desired.vy === 0 &&
-            !control.desired.angularVelocity &&
+          ? control.desired.vx === 0 && control.desired.vy === 0
+          : control.intent.throttle === 0);
+      const zeroAngularDemand =
+        control.enabled &&
+        (control.desired
+          ? !control.desired.angularVelocity &&
             control.desired.heading === undefined
-          : control.intent.throttle === 0 && control.intent.turn === 0);
+          : control.intent.turn === 0);
       const priorSpeed = Math.hypot(body.vx, body.vy);
       const nextSpeed = Math.hypot(flight.motion.vx, flight.motion.vy);
       const stopLinear =
-        zeroDemand &&
-        nextSpeed < priorSpeed &&
-        nextSpeed <= SYSTEM_CONTROL_REST.metresPerSecond;
+        zeroLinearDemand &&
+        ((priorSpeed === 0 && nextSpeed <= 1e-12) ||
+          (nextSpeed < priorSpeed &&
+            nextSpeed <= SYSTEM_CONTROL_REST.metresPerSecond));
       const stopAngular =
-        zeroDemand &&
+        zeroAngularDemand &&
         Math.abs(flight.motion.omega) < Math.abs(body.omega) &&
         Math.abs(flight.motion.omega) <= SYSTEM_CONTROL_REST.radiansPerSecond;
       // integrateWrench also computes a tentative drift. Discard it: all actual

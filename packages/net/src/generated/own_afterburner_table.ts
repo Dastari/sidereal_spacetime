@@ -16,4 +16,5 @@ export default __t.row({
   active: __t.bool(),
   locked: __t.bool(),
   heat: __t.f64(),
+  brakeMode: __t.string().name("brake_mode"),
 });

@@ -26,6 +26,7 @@ import {
 } from "./ship-running";
 import { lastBurn } from "./construction-flight-consumption";
 import { overdriveLoad, type OverdriveMode } from "@sidereal/sim/afterburner";
+import { EMERGENCY_BRAKE_LOAD_CAP } from "@sidereal/sim/space-brake";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { isShipCrew } from "./ship-crew-access";
@@ -51,7 +52,13 @@ function delivered(
   if (!sample) return { impulses, reverse };
   for (const [key, impulse] of sample.burns) {
     if (key.endsWith(REVERSE_BURN)) {
-      reverse.set(key.slice(0, -REVERSE_BURN.length), impulse);
+      const base = key.slice(0, -REVERSE_BURN.length);
+      const side = base.endsWith(SIDE);
+      const id = side ? base.slice(0, -SIDE.length) : base;
+      reverse.set(
+        id,
+        (reverse.get(id) ?? 0) + impulse / (side ? lateralRcsMultiplier : 1),
+      );
       continue;
     }
     // Convert the side nozzle to equivalent axial impulse before summing
@@ -103,9 +110,14 @@ export function applyPropulsionLoad(
   const stores = new Map(tanksOf(db, shipId).map((t) => [t.id, t]));
   let refilling: boolean | undefined;
   let needsRefill = false;
+  const burnerRow =
+    preRead?.afterburnerMode === undefined
+      ? db.shipAfterburner?.shipId.find(shipId)
+      : undefined;
   const mode = (preRead?.afterburnerMode ??
-    db.shipAfterburner?.shipId.find(shipId)?.mode ??
+    burnerRow?.mode ??
     "") as OverdriveMode;
+  const emergencyBrake = burnerRow?.brakeMode === "emergency";
   const occupantId =
     preRead && "occupantId" in preRead
       ? preRead.occupantId
@@ -169,6 +181,7 @@ export function applyPropulsionLoad(
       mode,
       lit,
       boosted === undefined ? 0 : ordinary,
+      emergencyBrake ? EMERGENCY_BRAKE_LOAD_CAP : undefined,
     );
     if (load.energy > 0) {
       const device = installedByMount.get(d.id),

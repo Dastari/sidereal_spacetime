@@ -36,6 +36,8 @@ export type DesiredMotion = {
   angularVelocity?: number;
   /** Body-frame vector from mass centre to the point the pilot steers. */
   pivot?: readonly [number, number];
+  /** Full-installed-thrust deadbeat stop: bypasses profile comfort cap and exponential tail. */
+  brake?: boolean;
 };
 export type FlightProfile = {
   velocityGain: number;
@@ -266,6 +268,37 @@ export function desiredWrench(
     -profile.maxAngularSpeed,
     profile.maxAngularSpeed,
   );
+  if (desired.brake) {
+    // Space brake: full installed thrust to exact zero in one substep when reachable,
+    // no comfort cap and no exponential tail. Preserves heading capture (flip-and-burn)
+    // or manual pilot yaw rate, and stops residual spin deadbeat when not steering.
+    const localVx = state.vx * c + state.vy * s;
+    const localVy = -state.vx * s + state.vy * c;
+    const localX = clamp(
+      -localVx / DT,
+      -(envelope?.left ?? Infinity),
+      envelope?.right ?? Infinity,
+    );
+    const localY = clamp(
+      -localVy / DT,
+      -(envelope?.reverse ?? Infinity),
+      envelope?.forward ?? Infinity,
+    );
+    const stopSpin =
+      desired.heading === undefined && !(desired.angularVelocity ?? 0);
+    const brakePos =
+      envelope?.angularPositive ?? profile.maxAngularAcceleration;
+    const brakeNeg =
+      envelope?.angularNegative ?? profile.maxAngularAcceleration;
+    const alpha = stopSpin
+      ? clamp(-state.omega / DT, -brakeNeg, brakePos)
+      : clamp((omega - state.omega) * profile.angularGain, -negative, positive);
+    return {
+      fx: localX * mass.massKg,
+      fy: localY * mass.massKg,
+      torque: alpha * mass.inertiaKgM2,
+    };
+  }
   // Heading guidance holds a fixed world velocity. Pilot rate guidance rotates its velocity target.
   const feedforward = desired.angularVelocity === undefined ? 0 : omega;
   const ax =

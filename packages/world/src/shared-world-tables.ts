@@ -180,5 +180,7 @@ export const shipAfterburner = table(
     mode: t.string(),
     heat: t.f64(),
     locked: t.bool(),
+    /** "" | brake | emergency: active Space brake or Shift+Space emergency stop. */
+    brakeMode: t.string().default(""),
   },
 );

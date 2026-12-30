@@ -101,19 +101,24 @@ export function layout(
       r: 41,
       rect: fire,
     });
-  if (
-    !docked &&
-    state.seated &&
-    !state.interior &&
-    state.shipHud?.afterburner
-  ) {
-    const boost = corner(150, 70, 60, 56);
+  if (!docked && state.seated && !state.interior) {
+    if (state.shipHud?.afterburner) {
+      const boost = corner(150, 70, 60, 56);
+      buttons.push({
+        id: "afterburner",
+        x: boost.x + 30,
+        y: boost.y + 28,
+        r: 28,
+        rect: boost,
+      });
+    }
+    const brake = corner(156, 134, 60, 56);
     buttons.push({
-      id: "afterburner",
-      x: boost.x + 30,
-      y: boost.y + 28,
+      id: "brake",
+      x: brake.x + 30,
+      y: brake.y + 28,
       r: 28,
-      rect: boost,
+      rect: brake,
     });
   }
   return { stick, stickZone, buttons };

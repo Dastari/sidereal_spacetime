@@ -1608,11 +1608,12 @@ function dropSolve(ctx: Context, row: StateRow, fleetTick: bigint) {
 function clearShipControl(db: Db, shipId: string) {
   for (const actor of db.character.by_ship.filter(shipId)) {
     const input = db.input.characterId.find(actor.id);
-    if (input && (input.throttle || input.turn))
+    if (input && (input.throttle || input.turn || input.brake))
       db.input.characterId.update({
         ...input,
         throttle: 0,
         turn: 0,
+        brake: false,
       });
   }
 }

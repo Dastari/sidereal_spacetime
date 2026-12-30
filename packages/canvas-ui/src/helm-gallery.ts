@@ -50,6 +50,19 @@ export const helmPage: KitPage = {
         "The burner runs hot",
         { afterburner: { active: true, locked: false, heat: 0.72 } },
       ],
+      ["Space brake held", { brake: { mode: "brake", stopM: 84 } }],
+      [
+        "Emergency stop burning",
+        {
+          afterburner: {
+            active: true,
+            locked: false,
+            heat: 0.58,
+            brakeMode: "emergency",
+          },
+          brake: { mode: "emergency", stopM: 42, flipping: true },
+        },
+      ],
       [
         "Damage takes the line, and a press opens the list",
         {},

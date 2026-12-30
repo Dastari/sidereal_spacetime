@@ -108,7 +108,18 @@ export type ShipHudState = {
   transitSpeed?: number;
   /** The supercruise field is running down. */
   transitEnding?: boolean;
-  afterburner?: { active: boolean; locked: boolean; heat: number };
+  afterburner?: {
+    active: boolean;
+    locked: boolean;
+    heat: number;
+    brakeMode?: string;
+  };
+  /** Active helm space brake or Shift+Space emergency stop with remaining stopping distance. */
+  brake?: {
+    mode: "brake" | "emergency";
+    stopM?: number;
+    flipping?: boolean;
+  };
 };
 export const shipHudContext = (
   interior: boolean,

@@ -12,6 +12,7 @@ export const shipBurnerShown = table(
     active: t.bool(),
     locked: t.bool(),
     heat: t.f64(),
+    brakeMode: t.string().default(""),
   },
 );
 /** All fuel of a ship to a tenth of a litre. */
@@ -99,7 +100,8 @@ export const shipPingCharge = table(
   },
 );
 /** Compact per-ship shown afterburner state, keyed by `ship_running_order.runId` (#558).
- * `flags`: bit 0 = requested, bit 1 = active (`mode === "burn"`), bit 2 = locked. */
+ * `flags`: bit 0 = requested, bit 1 = active (`mode === "burn"`), bit 2 = locked,
+ * bit 3 = plain Space brake, bit 4 = Shift+Space emergency stop. */
 export const shipBurnerMeter = table(
   { name: "ship_burner_meter" },
   {

@@ -79,18 +79,34 @@ function readSaved(store?: ControlStore): Saved {
         }),
       );
     const keys = chosen("keys");
-    // An older profile can already have a helm action on the new default.
-    // Keep that choice and leave payment on the notice until rebound.
-    const pay = "pay-passage";
-    if (
-      keys[pay] === undefined &&
-      ACTION_IDS.some(
-        (id) =>
-          actionRow(id).when.includes("helm") &&
-          keys[id] === actionRow(pay).keys[0],
+    const pad = chosen("pad");
+    // Older profiles may already use a new default key or button at the helm.
+    // Preserve the player's own binding and avoid double use until rebound.
+    const avoidConflict = (kind: "keys" | "pad", target: ActionId) => {
+      const map = kind === "keys" ? keys : pad;
+      if (map[target] !== undefined) return;
+      const row = actionRow(target);
+      const def =
+        kind === "keys"
+          ? row.keys[0]
+          : typeof row.pad === "string"
+            ? row.pad
+            : row.pad?.helm;
+      if (!def) return;
+      if (
+        ACTION_IDS.some(
+          (id) =>
+            id !== target &&
+            actionRow(id).when.includes("helm") &&
+            map[id] === def,
+        )
       )
-    )
-      keys[pay] = "";
+        map[target] = "";
+    };
+    avoidConflict("keys", "pay-passage");
+    avoidConflict("keys", "fire-key");
+    avoidConflict("keys", "brake");
+    avoidConflict("pad", "brake");
     const s = raw.settings ?? {};
     const number = (name: keyof typeof RANGES) => {
       const [low, high] = RANGES[name];
@@ -101,7 +117,7 @@ function readSaved(store?: ControlStore): Saved {
     };
     return {
       keys,
-      pad: chosen("pad"),
+      pad,
       settings: {
         moveDeadZone: number("moveDeadZone"),
         aimDeadZone: number("aimDeadZone"),

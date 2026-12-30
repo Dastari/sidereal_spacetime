@@ -268,7 +268,7 @@ test("a full store, the burner, a jump, a dock, an empty helm or a lost connecti
   t.operator((ctx) =>
     ctx.db.shipAfterburner.insert({
       ...{ shipId: t.S, characterId: t.me.characterId, connectionId: "x" },
-      ...{ requested: true, mode: "", heat: 0, locked: false },
+      ...{ requested: true, mode: "", brakeMode: "", heat: 0, locked: false },
     }),
   );
   t.fly(1, 0);

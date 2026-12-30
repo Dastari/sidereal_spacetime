@@ -46,6 +46,10 @@ export const shipSpeed = (speed: number, digits = 0) =>
   speed < 999.5
     ? speed.toFixed(digits) + " m/s"
     : (speed / 1000).toFixed(speed < 99_950 ? 1 : 0) + " km/s";
+export const stopDistanceText = (metres: number) =>
+  metres < 999.5
+    ? Math.max(0, Math.round(metres)) + " m"
+    : (metres / 1000).toFixed(metres < 99_950 ? 1 : 0) + " km";
 /** The speed of the field is the square of how far it has run up. */
 const runUp = (speed: number) => Math.sqrt(share(speed, TRANSIT_SPEED) ?? 0);
 
@@ -169,6 +173,20 @@ export function helmLine(
     return {
       ...{ text: worst.title, value: others, icon: "siren", tone: "danger" },
     };
+  if (state.brake && transitSpeed === undefined) {
+    const emergency = state.brake.mode === "emergency";
+    const stop =
+      state.brake.stopM !== undefined && Number.isFinite(state.brake.stopM)
+        ? stopDistanceText(state.brake.stopM)
+        : undefined;
+    return {
+      text: emergency ? "EMERGENCY STOP" : "BRAKE",
+      value: stop ?? (emergency && burner ? percent(burner.heat) : undefined),
+      icon: emergency ? "flame" : "stop",
+      tone: emergency ? "danger" : "warn",
+      progress: emergency && burner ? burner.heat : undefined,
+    };
+  }
   if (burner?.locked && transitSpeed === undefined)
     return {
       ...{ text: "Engines hot", value: percent(burner.heat), icon: "flame" },
