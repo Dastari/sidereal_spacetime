@@ -15,6 +15,7 @@ import { EVA_SUIT_RESOURCES } from "@sidereal/sim/eva-suit";
 import { withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
 import { showCue } from "./ability-state";
 import { activeCharacterFor } from "./active-character";
+import { freshUuid } from "./fresh-uuid";
 import { isDead } from "./combat-damage";
 import { spaceObserver } from "./shared-world-views";
 import { distanceToStation } from "./station-near";
@@ -46,6 +47,12 @@ export function placeCache(ctx: Context, characterId: string, lastsMs: number) {
     TANKS.some(([tank, most]) => suit[tank] < most * ABILITY_RULES.cacheNeeds)
   )
     throw new SenderError("Your suit has too little left to share");
+  const id = freshUuid(
+    ctx,
+    (candidate) => !!ctx.db.airCache.id.find(candidate),
+    () => ctx.db.airCache.count(),
+    "Could not place air cache. Try again.",
+  );
   const own = [...ctx.db.airCache.by_character.filter(characterId)].sort(
     (a, b) => (a.startedMicros < b.startedMicros ? -1 : 1),
   );
@@ -63,7 +70,7 @@ export function placeCache(ctx: Context, characterId: string, lastsMs: number) {
     revision: suit.revision + 1n,
   });
   ctx.db.airCache.insert({
-    id: ctx.newUuidV4().toString(),
+    id,
     characterId,
     systemId: body.systemId,
     x: body.x,
