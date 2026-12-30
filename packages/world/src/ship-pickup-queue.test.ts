@@ -1,4 +1,7 @@
-import { withEconomyFactors } from "@sidereal/content/economy-factors";
+import {
+  economySettings,
+  withEconomyFactors,
+} from "@sidereal/content/economy-factors";
 import { expect, test, vi } from "vitest";
 import { SenderError } from "spacetimedb/server";
 import * as beam from "./ship-salvage-beam";
@@ -44,7 +47,7 @@ function seat(
     });
   });
 }
-function setup(variant: "stock" | "bay" | "twin" = "stock") {
+function setup(variant: "stock" | "twin" = "stock") {
   const w = createWorldTestContext(),
     { harness } = w,
     { db } = harness;
@@ -53,15 +56,21 @@ function setup(variant: "stock" | "bay" | "twin" = "stock") {
       ? SHIP_PLAN_PINS.find((p) => p.prefabId === "fed.l.albatross-plan")!
       : FED_BASTION_PIN,
   );
-  const session = w.connectDevPlayer("pickup-pilot");
-  const { shipId } = w.enterPlayer(session, "Pilot");
-  const pilot =
-    variant === "bay"
-      ? w.upgradeBastionToRepairBay(session, shipId).session
-      : session;
+  const pilot = w.connectDevPlayer("pickup-pilot");
+  const { shipId } = w.enterPlayer(pilot, "Pilot");
   w.stepWorldTicks(2);
   seat(harness, shipId, pilot);
   // Recompiling the flight requires a real deck and a scoped inventory root.
+  // Count delivery to exactly one eligible hold in the two-projector test.
+  if (variant === "twin") {
+    for (const { id } of [...db.shipCargoContainer.by_ship.filter(shipId)]) {
+      for (const item of [...db.inventoryItem.by_container.filter(id)])
+        db.inventoryItem.id.delete(item.id);
+      db.shipCargoContainer.id.delete(id);
+      db.inventoryContainerScope.containerId.delete(id);
+      db.inventoryContainer.id.delete(id);
+    }
+  }
   addGridCrate(db, shipId, "hold");
   const pose = db.shipWorldMotion.shipId.find(shipId)!;
   function pile(dx: number) {
@@ -276,26 +285,45 @@ test(
   "tracks simultaneous tractor and drone orders and frees them independently",
   { timeout: 40000 },
   () => {
-    const { db, shipId, pile, read, enqueue, step } = setup("bay");
+    const { db, shipId, pile, read, enqueue, step } = setup("twin");
     const a = pile(60),
       b = pile(70),
-      c = pile(80);
+      c = pile(80),
+      d = pile(90);
+    const drones = db.shipSalvageDrone.salvageId;
     enqueue([a]);
-    enqueue([a, b, c], true);
+    enqueue([a, b, c, d, b], true);
     expect(read()).toMatchObject({
-      remaining: [a, b, c],
-      status: "Tractor pulling · 1 drone",
+      remaining: [a, b, c, d],
+      status: "Tractor pulling · 2 drones",
       skipped: 0,
     });
     const first = db.shipSalvageBeam.salvageId.find(a);
     expect(first?.shipId).toBe(shipId);
-    expect(db.shipSalvageDrone.salvageId.find(b)?.shipId).toBe(shipId);
-    db.shipSalvageDrone.salvageId.delete(b);
+    const one = drones.find(b)!,
+      two = drones.find(c)!;
+    expect(one.slot).not.toBe(two.slot);
+    expect(drones.find(d)).toBeFalsy();
+    // The second slot starts a fresh trip. Only the first becomes free.
+    const again = { ...two, startMicros: two.startMicros + 1n };
+    drones.update(again);
+    step();
+    expect(drones.find(d)).toBeFalsy();
+    drones.delete(b);
     db.salvageContainer.id.delete(b);
     step();
-    expect(db.shipSalvageDrone.salvageId.find(c)?.shipId).toBe(shipId);
+    expect(drones.find(d)?.slot).toBe(one.slot);
+    expect(drones.find(c)).toEqual(again);
     expect(db.shipSalvageBeam.salvageId.find(a)).toEqual(first);
-    expect(read()).toMatchObject({ remaining: [a, c], skipped: 0 });
+    expect(read()).toMatchObject({ remaining: [a, c, d], skipped: 0 });
+    db.shipSalvageBeam.salvageId.delete(a);
+    db.salvageContainer.id.delete(a);
+    step();
+    expect(read()).toMatchObject({
+      remaining: [c, d],
+      status: "2 drones",
+      skipped: 0,
+    });
   },
 );
 
@@ -323,7 +351,13 @@ test(
     // Isolate direct hold intake from door routing. Keep the real mounts,
     // assignments, inventory transfer and flight mass recomputation.
     withEconomyFactors(
-      { "setting:salvage-route:enabled": { price: 1 } },
+      {
+        "setting:salvage-route:enabled": {
+          price: economySettings
+            .get("setting:salvage-route:enabled")!
+            .factor(0),
+        },
+      },
       () => {
         enqueue([a, b, c, a]);
         expect(new Set(beams().map((job) => job.mountId)).size).toBe(2);

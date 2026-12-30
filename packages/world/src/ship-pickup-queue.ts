@@ -198,23 +198,27 @@ function run(ctx: Context, row: Queue, inView?: Set<string>) {
     now = ctx.timestamp.microsSinceUnixEpoch,
     drones = new Set(row.drones);
   const active: string[] = [];
-  let droneBusy = false,
-    returning = false;
+  let beams = 0,
+    deployed = 0,
+    landing = 0;
   for (const id of row.inFlight) {
-    const claim = held(ctx, id);
-    if (
-      (claim?.shipId === shipId && claim.characterId === row.characterId) ||
-      ctx.db.salvageIntake.salvageId.find("floor:" + id)?.shipId === shipId
-    ) {
+    const drone = drones.has(id);
+    const claim = drone
+      ? ctx.db.shipSalvageDrone.salvageId.find(id)
+      : ctx.db.shipSalvageBeam.salvageId.find(id);
+    if (claim?.shipId === shipId && claim.characterId === row.characterId) {
       active.push(id);
-      if (drones.has(id)) {
-        droneBusy = true;
-        returning = row.status === "Drone returning for more";
-        if (claim?.shipId === shipId && claim.startMicros > row.sinceMicros) {
+      if (drone) {
+        deployed++;
+        // The bay keeps this ID and slot across return trips.
+        if (claim.startMicros > row.sinceMicros)
           row.sinceMicros = claim.startMicros;
-          returning = true;
-        }
-      }
+      } else beams++;
+      continue;
+    }
+    if (ctx.db.salvageIntake.salvageId.find("floor:" + id)?.shipId === shipId) {
+      active.push(id);
+      landing++;
       continue;
     }
     // A released claim frees capacity, not a receipt. Never retry this ID
@@ -234,11 +238,6 @@ function run(ctx: Context, row: Queue, inView?: Set<string>) {
   for (let i = 0; i < count; i++) {
     const salvageId = row.pending.shift()!,
       drone = drones.has(salvageId);
-    if (drone && droneBusy) {
-      busy ||= "All drones are busy";
-      row.pending.push(salvageId);
-      continue;
-    }
     if (!(inView ??= visible(ctx)).has(salvageId)) {
       row.skipped++;
       row.reason = missing;
@@ -255,7 +254,8 @@ function run(ctx: Context, row: Queue, inView?: Set<string>) {
         salvageId,
       });
       active.push(salvageId);
-      if (drone) droneBusy = true;
+      if (drone) deployed++;
+      else beams++;
       row.sinceMicros = now;
     } catch (error) {
       if (!(error instanceof SenderError)) throw error;
@@ -287,15 +287,16 @@ function run(ctx: Context, row: Queue, inView?: Set<string>) {
   // A released claim clears this delay immediately. Otherwise avoid hot
   // loops over unavailable equipment, without starving a long tail.
   row.retryMicros = row.pending.length && busy ? now + RETRY : 0n;
-  const beams = active.length - Number(droneBusy);
-  row.status = beams
-    ? (beams === 1 ? "Tractor pulling" : beams + " pulling") +
-      (droneBusy ? " · 1 drone" : "")
-    : droneBusy
-      ? returning
-        ? "Drone returning for more"
-        : "Drone deployed"
-      : busy || "Queued";
+  row.status =
+    [
+      beams && (beams === 1 ? "Tractor pulling" : beams + " pulling"),
+      deployed && (deployed === 1 ? "1 drone" : deployed + " drones"),
+      landing && landing + " landing",
+    ]
+      .filter(Boolean)
+      .join(" · ") ||
+    busy ||
+    "Queued";
 }
 
 export function stepShipPickups(ctx: Context) {
@@ -344,6 +345,7 @@ export function stepShipPickups(ctx: Context) {
     };
     const dispatch = row.pending.length && now >= row.retryMicros,
       previous = row.inFlight,
+      status = row.status,
       since = row.sinceMicros;
     try {
       if (current(asPilot, row.shipId)?.revision !== row.seatRevision) {
@@ -358,6 +360,7 @@ export function stepShipPickups(ctx: Context) {
     if (
       !row.active ||
       dispatch ||
+      status !== row.status ||
       previous.length !== row.inFlight.length ||
       previous.some((id, i) => id !== row.inFlight[i]) ||
       since !== row.sinceMicros
