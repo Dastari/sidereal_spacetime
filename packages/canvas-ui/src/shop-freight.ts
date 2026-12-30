@@ -150,11 +150,10 @@ export function createFreightWindow(
         {
           x: r.x,
           y: r.y + FRONT + 36,
-          w: Math.min(r.w - choice, 330),
+          w: r.w - choice,
           h: tabH,
         },
         {
-          variant: "pill",
           items: [
             {
               id: "haul",
@@ -304,6 +303,7 @@ export function createFreightWindow(
         [
           {
             id: "freight",
+            look: "place",
             title:
               ui.phone && view.balance !== undefined
                 ? view.name +
@@ -331,7 +331,7 @@ export function createFreightWindow(
         ],
         { touch: ui.pointerType === "touch" || ui.width < 540 },
       );
-      destinations.draw();
+      ui.dress("place", () => destinations.draw());
     },
   };
 }

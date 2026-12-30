@@ -9,7 +9,7 @@ import { drawButton } from "./kit/display/button";
 import { drawSurface } from "./kit/display/card";
 import { drawIcon } from "./kit/display/icon";
 import { controlHeight } from "./kit/display/layout";
-import { clampLines, drawText } from "./kit/display/text";
+import { drawText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { drawMoney } from "./money";
 import { type CanvasUI, palette } from "./toolkit";
@@ -39,7 +39,6 @@ export interface ShopJobActions {
   drop(id: string): void;
 }
 
-const CARD = 224;
 type Jobs = {
   readonly block?: string;
   readonly pending: boolean;
@@ -73,55 +72,79 @@ export function drawShopJobs(
 }
 function jobCards(ui: CanvasUI, r: Rect, jobs: readonly ShopJob[], p: Jobs) {
   const h = controlHeight(ui, "lg");
-  jobs.forEach((job, i) => {
-    const card = { x: r.x, y: r.y + i * (CARD + 10), w: r.w, h: CARD };
+  let y = r.y;
+  jobs.forEach((job) => {
     const open = job.state === "active" || job.state === "done";
-    drawSurface(ui, card, { kind: "raised", active: open });
-    const x = card.x + 16,
-      w = card.w - 32;
-    drawText(ui, job.name, x, card.y + 14, { name: true, size: 19, width: w });
-    const text = clampLines(ui, job.text, w, 2, 15).lines;
-    text.forEach((line, n) =>
-      drawText(ui, line, x, card.y + 42 + n * 19, {
-        size: 15,
-        face: "body",
-        color: palette.muted,
-        width: w,
-      }),
-    );
-    drawText(ui, job.rule, x, card.y + 46 + text.length * 19, {
-      size: 14,
-      color: palette.muted,
-      width: w,
-    });
-    const pays = drawText(ui, "Pays", x, card.y + 111, {
-      size: 15,
-      color: palette.muted,
-    });
-    const credits = drawMoney(
+    const sure = job.state === "active" && p.asking === job.id;
+    const x = r.x + 16,
+      w = r.w - 32;
+    const wide = w >= 620;
+    const actionW = wide ? 210 : w;
+    const copyW = wide ? w - actionW - 28 : w;
+    const status =
+      job.state === "active"
+        ? `Point ${job.pointsDone + 1} of ${job.points} is next. Fly your ship and follow the marker.`
+        : job.state === "done"
+          ? "All points done."
+          : job.state === "waiting"
+            ? `You can take the next one in ${job.waitMin} min.`
+            : "You can take it now.";
+    const text = ui.wrap(job.text, copyW, 15, "body");
+    const rule = ui.wrap(job.rule, copyW, 14, "body");
+    const marks = open ? job.points * 25 + 8 : 0;
+    const alongside = copyW - marks >= 300;
+    const next = ui.wrap(status, copyW - (alongside ? marks : 0), 15, "label");
+    const warning = sure
+      ? ui.wrap("The wait for the next one stays.", copyW, 15, "label")
+      : [];
+    const intro = y + (wide ? 46 : 72);
+    const ruleY = intro + text.length * 20 + 4;
+    const progress = ruleY + rule.length * 19 + 14;
+    const statusY = progress + (marks && !alongside ? 25 : 0);
+    const warningY = statusY + next.length * 20;
+    const end = warningY + warning.length * 20 + 14;
+    const bottom = wide ? Math.max(end, y + h + 70) : end + h + 14;
+    drawSurface(
       ui,
-      CREDITS,
-      job.credits,
-      x + pays + 12,
-      card.y + 110,
-      { size: 16 },
+      { x: r.x, y, w: r.w, h: bottom - y },
+      { kind: "raised", active: open },
     );
+    drawText(ui, job.name, x, y + 14, { name: true, size: 19, width: copyW });
+    const payX = wide ? x + w - actionW : x;
+    const payY = y + (wide ? 16 : 42);
+    const credits = drawMoney(ui, CREDITS, job.credits, payX, payY, {
+      size: 17,
+    });
     if (job.chits)
       drawMoney(
         ui,
         chitsOf(job.faction),
         job.chits,
-        x + pays + credits + 32,
-        card.y + 110,
-        { size: 16 },
+        payX + credits + 16,
+        payY,
+        { size: 17 },
       );
-    // One mark for each point: ticked, next, or still to come.
+    text.forEach((line, n) =>
+      drawText(ui, line, x, intro + n * 20, {
+        size: 15,
+        face: "body",
+        width: copyW,
+      }),
+    );
+    rule.forEach((line, n) =>
+      drawText(ui, line, x, ruleY + n * 19, {
+        size: 14,
+        face: "body",
+        color: palette.muted,
+        width: copyW,
+      }),
+    );
     if (open)
       for (let n = 0; n < job.points; n++) {
         const done = n < job.pointsDone;
         drawIcon(
           ui,
-          { x: x + n * 26, y: card.y + 138, w: 18, h: 18 },
+          { x: x + n * 25, y: progress - 1, w: 18, h: 18 },
           done ? "check" : "waypoint",
           {
             color: done
@@ -132,28 +155,26 @@ function jobCards(ui: CanvasUI, r: Rect, jobs: readonly ShopJob[], p: Jobs) {
           },
         );
       }
-    const status =
-      job.state === "active"
-        ? `Point ${job.pointsDone + 1} of ${job.points} is next. Fly your ship and follow the marker.`
-        : job.state === "done"
-          ? "All points done."
-          : job.state === "waiting"
-            ? `You can take the next one in ${job.waitMin} min.`
-            : "You can take it now.";
-    const offset = open ? job.points * 26 + 8 : 0;
-    drawText(ui, status, x + offset, card.y + 140, {
-      size: 15,
-      color:
-        job.state === "waiting"
-          ? palette.muted
-          : job.state === "active"
-            ? palette.text
-            : palette.green,
-      width: w - offset,
-    });
-    const at = { x, y: card.y + CARD - h - 12, w: Math.min(260, w), h };
+    next.forEach((line, n) =>
+      drawText(ui, line, x + (alongside ? marks : 0), statusY + n * 20, {
+        size: 15,
+        color:
+          job.state === "waiting"
+            ? palette.muted
+            : job.state === "active"
+              ? palette.text
+              : palette.green,
+      }),
+    );
+    warning.forEach((line, n) =>
+      drawText(ui, line, x, warningY + n * 20, {
+        size: 15,
+        color: palette.gold,
+      }),
+    );
+    const at = { x: payX, y: bottom - h - 14, w: actionW, h };
+    y = bottom + 12;
     if (job.state === "active") {
-      const sure = p.asking === job.id;
       drawButton(
         ui,
         `shop-job-drop-${job.id}`,
@@ -166,14 +187,6 @@ function jobCards(ui: CanvasUI, r: Rect, jobs: readonly ShopJob[], p: Jobs) {
           description: "Give up this job. The wait for the next one stays.",
         },
       );
-      if (sure)
-        drawText(
-          ui,
-          "The wait for the next one stays.",
-          at.x + at.w + 14,
-          at.y + (h - 14) / 2,
-          { size: 14, color: palette.muted, width: w - at.w - 14 },
-        );
       return;
     }
     const block =
@@ -198,5 +211,5 @@ function jobCards(ui: CanvasUI, r: Rect, jobs: readonly ShopJob[], p: Jobs) {
       },
     );
   });
-  return Math.max(0, jobs.length * (CARD + 10) - 10);
+  return Math.max(0, y - r.y - 12);
 }

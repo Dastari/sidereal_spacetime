@@ -1,4 +1,5 @@
 /** What a shop says about its stock (#998): the next ship, what is short, what it can pay. */
+import { drawIcon } from "./kit/display/icon";
 import { drawButton, labelSize } from "./kit/display/button";
 import { clampLines, drawText, nameText, textWidth } from "./kit/display/text";
 import type { Rect } from "./layout";
@@ -97,25 +98,48 @@ export function drawShopTrade(
       },
     );
   }
-  // A narrow screen gets a second row for the last one, so nothing of it is cut off.
-  const rows = lines.flatMap((text, i) =>
-    clampLines(
+  // One supply report across a wide shelf. Keep the warning below the
+  // arrival time when space is tight, with room to wrap the goods.
+  const inline =
+    lines.length === 2 &&
+    lines.reduce((sum, text) => sum + textWidth(ui, text, 14), 68) <= w;
+  let x = r.x,
+    y = r.y;
+  const mark = w >= 280 ? 23 : 0;
+  const soldOut = Number(!!trade.ship) + Number(!!trade.captainNews);
+  lines.forEach((text, i) => {
+    const caution =
+      mode === "buy" && (i === soldOut || (!i && !!trade.ship?.news));
+    const color = caution ? palette.gold : i ? palette.muted : palette.text;
+    if (mark)
+      drawIcon(
+        ui,
+        { x, y: y + 1, w: 16, h: 16 },
+        caution
+          ? "warning"
+          : i
+            ? "info"
+            : mode === "sell"
+              ? "wallet"
+              : "freighter",
+        { color },
+      );
+    const room = w - (x - r.x) - mark;
+    const rows = clampLines(
       ui,
       text,
-      w - 2,
-      i && !options.low ? 2 : 1,
+      room,
+      options.low || inline || (!i && !!options.call) ? 1 : 2,
       14,
       "label",
-    ).lines.map((line) => ({ line, i })),
-  );
-  rows.forEach(({ line, i }, row) =>
-    drawText(ui, line, r.x + 2, r.y + 2 + row * LINE, {
-      size: 14,
-      color: i ? palette.muted : palette.text,
-      width: w,
-    }),
-  );
-  return Math.max(least, rows.length * LINE);
+    ).lines;
+    for (const line of rows) {
+      drawText(ui, line, x + mark, y + 2, { size: 14, color, width: room });
+      if (inline && !i) x += mark + textWidth(ui, line, 14) + 22;
+      else y += LINE;
+    }
+  });
+  return Math.max(least, y - r.y);
 }
 
 /** What the details of one good say about its shelf and its price. */
