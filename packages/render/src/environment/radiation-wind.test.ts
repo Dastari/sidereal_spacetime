@@ -3,6 +3,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Scene } from "@babylonjs/core/scene";
+import { radiationShare } from "@sidereal/sim/stellar-radiation";
 import { createRadiationWind, starDose, streamBoxes } from "./radiation-wind";
 
 const star = {
@@ -14,8 +15,10 @@ const star = {
 it("grows without a step from the edge of the radiation to the star, and only round a star that has some", () => {
   expect(starDose(star, { x: 7000, y: 0 })).toBe(0);
   let last = 0;
-  for (let m = 5950; m >= 0; m -= 50) {
+  // Sample the steep inner rise at 25 m intervals, including the outer shelf boundary.
+  for (let m = 5975; m >= 0; m -= 25) {
     const dose = starDose(star, { x: 1000 + m, y: 0 });
+    expect(dose).toBeCloseTo(radiationShare(m, 6000), 10);
     expect(dose).toBeGreaterThan(last);
     expect(dose - last).toBeLessThan(0.02);
     last = dose;
