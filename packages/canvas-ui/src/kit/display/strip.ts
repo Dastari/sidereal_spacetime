@@ -47,6 +47,7 @@ export interface StripCell {
     readonly text: string;
     readonly tone?: "normal" | "low" | "empty";
   };
+  readonly warning?: StripCell["badge"];
   /** Prefix tooltip with "READY IN X S" instead of replacing `note`. */
   readonly waitPrefix?: boolean;
   readonly action?: () => void;
@@ -138,13 +139,19 @@ export function drawStripCell(ui: CanvasUI, r: Rect, cell: StripCell) {
     }
   }
   const outOfAmmo = cell.badge?.tone === "empty";
+  const warning = cell.warning;
   if (
+    warning ||
     state === "charging" ||
     (outOfAmmo && !waiting) ||
     (ui.keyboard && ui.focus === id)
   ) {
     chamfer(ui, box, 6);
-    if (outOfAmmo && !waiting && ui.focus !== id) {
+    if (warning && ui.focus !== id) {
+      c.strokeStyle = warning.tone === "low" ? palette.gold : palette.red;
+      c.lineWidth = 2;
+      c.stroke();
+    } else if (outOfAmmo && !waiting && ui.focus !== id) {
       c.strokeStyle = palette.red;
       c.lineWidth = 1.5;
       c.setLineDash([4, 3]);
@@ -157,7 +164,7 @@ export function drawStripCell(ui: CanvasUI, r: Rect, cell: StripCell) {
     }
   }
   c.restore();
-  const hasBadge = !!cell.badge && !waiting,
+  const hasBadge = !!warning || (!!cell.badge && !waiting),
     ink = on
       ? surface.panelBottom
       : dead
@@ -203,19 +210,27 @@ export function drawStripCell(ui: CanvasUI, r: Rect, cell: StripCell) {
       color: on || dead ? ink : lit ? palette.text : palette.muted,
     });
   if (waiting) {
-    drawText(ui, timerState.text, r.x + r.w / 2, r.y + r.h / 2 - 7, {
-      size: 13,
-      least: 10,
-      align: "center",
-      width: r.w - 4,
-      color: palette.text,
-    });
+    drawText(
+      ui,
+      timerState.text,
+      r.x + r.w / 2,
+      r.y + (warning ? 2 : r.h / 2 - 7),
+      {
+        size: 13,
+        least: 10,
+        align: "center",
+        width: r.w - 4,
+        color: palette.text,
+      },
+    );
     ui.wake(timerState.wakeMs);
   } else if (timerState.phase === "done") {
     ui.wake(timerState.wakeMs);
-  } else if (cell.badge) {
-    const tone = cell.badge.tone ?? "normal",
-      badgeText = tone === "low" ? "!" + cell.badge.text : cell.badge.text,
+  }
+  const badge = warning ?? (!waiting ? cell.badge : undefined);
+  if (badge) {
+    const tone = badge.tone ?? "normal",
+      badgeText = tone === "low" ? "!" + badge.text : badge.text,
       fg =
         tone === "empty"
           ? palette.red

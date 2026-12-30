@@ -11,8 +11,12 @@ export interface LineStyle {
 export interface LinePen {
   /** A gap in the points, `undefined`, starts a new line. */
   stroke(points: readonly (P | undefined)[], style: LineStyle): void;
-  /** The area that the points span as seen from the first one. */
-  fill(points: readonly P[], style: LineStyle): void;
+  /** Triangle fan with optional opacity at each vertex. */
+  fill(
+    points: readonly P[],
+    style: LineStyle,
+    opacity?: readonly number[],
+  ): void;
 }
 export const LINE_WIDTH = 1.25;
 export const LINE_DASH = [6, 5] as const;
@@ -38,7 +42,44 @@ export function canvasPen(c: CanvasRenderingContext2D): LinePen {
       c.stroke();
       c.restore();
     },
-    fill(points, { color, alpha }) {
+    fill(points, { color, alpha }, opacity) {
+      if (opacity) {
+        // A linear gradient along the triangle's alpha slope matches the GPU's
+        // interpolated vertex colours, including on oblique projections.
+        c.save();
+        const a = points[0];
+        for (let i = 2; i < points.length; i++) {
+          const b = points[i - 1],
+            d = points[i];
+          const bx = b.x - a.x,
+            by = b.y - a.y,
+            dx = d.x - a.x,
+            dy = d.y - a.y;
+          const det = bx * dy - by * dx;
+          if (Math.abs(det) < 1e-6) continue;
+          const u = opacity[i - 1] - opacity[0],
+            v = opacity[i] - opacity[0];
+          const x = (u * dy - v * by) / det,
+            y = (v * bx - u * dx) / det,
+            l = x * x + y * y;
+          trace([a, b, d]);
+          if (l < 1e-16) {
+            c.globalAlpha = alpha * opacity[0];
+            c.fillStyle = color;
+          } else {
+            const x0 = a.x - (x * opacity[0]) / l,
+              y0 = a.y - (y * opacity[0]) / l;
+            const fade = c.createLinearGradient(x0, y0, x0 + x / l, y0 + y / l);
+            fade.addColorStop(0, color + "00");
+            fade.addColorStop(1, color);
+            c.fillStyle = fade;
+            c.globalAlpha = alpha;
+          }
+          c.fill();
+        }
+        c.restore();
+        return;
+      }
       c.save();
       c.fillStyle = color;
       c.globalAlpha = alpha;
@@ -91,7 +132,7 @@ export class LineStrips implements LinePen {
     this.tone[3] = alpha;
   }
   /** A corner at point `n`. */
-  private corner(n: number, side: number, kind: number) {
+  private corner(n: number, side: number, kind: number, opacity = 1) {
     let i = this.count++ * LINE_STRIDE;
     if (i + LINE_STRIDE > this.data.length) {
       const more = new Float32Array(this.data.length * 2);
@@ -109,7 +150,7 @@ export class LineStrips implements LinePen {
     d[i++] = tone[0]!;
     d[i++] = tone[1]!;
     d[i++] = tone[2]!;
-    d[i] = tone[3]!;
+    d[i] = tone[3]! * opacity;
   }
   stroke(points: readonly (P | undefined)[], style: LineStyle) {
     this.start(points.length, style);
@@ -173,7 +214,7 @@ export class LineStrips implements LinePen {
       this.corner(i, -1, kind);
     }
   }
-  fill(points: readonly P[], style: LineStyle) {
+  fill(points: readonly P[], style: LineStyle, opacity?: readonly number[]) {
     this.start(points.length, style);
     const n = points.length;
     for (let i = 0; i < n; i++) {
@@ -182,9 +223,9 @@ export class LineStrips implements LinePen {
       this.ex[i] = this.ey[i] = this.along[i] = 0;
     }
     for (let i = 2; i < n; i++) {
-      this.corner(0, 0, 2);
-      this.corner(i - 1, 0, 2);
-      this.corner(i, 0, 2);
+      this.corner(0, 0, 2, opacity?.[0]);
+      this.corner(i - 1, 0, 2, opacity?.[i - 1]);
+      this.corner(i, 0, 2, opacity?.[i]);
     }
   }
 }

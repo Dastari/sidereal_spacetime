@@ -1,4 +1,6 @@
 import type { ControlVariant } from "@sidereal/ui/theme";
+import { drawAimGlow } from "../../aim-glow";
+import { canvasPen } from "../../line-pen";
 import { drawBar } from "../../bar";
 import { grid } from "../../layout";
 import { drawSlot } from "../../slot-grid";
@@ -570,7 +572,46 @@ const abilities = page("abilities", "Abilities and tiles", (ui) => {
             }),
         },
         {
-          label: "Round bar cells with ring timers and weapon readouts",
+          label: "Fire control · rail charge and projected range",
+          height: 152,
+          draw: (r) => {
+            const point = (x: number, y: number) => ({
+              x: r.x + r.w / 2 + x,
+              y: r.y + 148 - y,
+            });
+            const ring = (radius: number) =>
+              Array.from({ length: 21 }, (_, i) => {
+                const a = ((i - 10) * Math.PI) / 48;
+                return point(radius * Math.sin(a), radius * Math.cos(a));
+              });
+            const outer = ring(138);
+            drawAimGlow(
+              canvasPen(ui.ctx),
+              {
+                component: "railgun.md",
+                charge: 0.7,
+                origin: point(0, 0),
+                inner: ring(100),
+                outer,
+                edges: [outer[0], outer[20]],
+                arc: 75,
+                range: 138,
+                effective: 100,
+                distance: 80,
+                damage: 1,
+                inside: true,
+                pointer: point(0, 80),
+                aimFraction: 0.5,
+                contacts: [],
+              },
+              1,
+              1,
+              palette.blue,
+            );
+          },
+        },
+        {
+          label: "Hotbar · clipped corners, cooldown and weapon readouts",
           height: 102,
           wide: true,
           draw: (r) => {
@@ -583,9 +624,10 @@ const abilities = page("abilities", "Abilities and tiles", (ui) => {
                 icon: "guns",
                 on: true,
                 badge: { text: "120", tone: "normal" },
+                warning: { text: "2/3", tone: "low" },
                 tip: {
                   title: "Group 1",
-                  text: "120 / 300 loaded · 600 aboard",
+                  text: "Energy for 2 of 3 shots · 120 / 300 loaded · 600 aboard",
                 },
               },
               {
@@ -598,6 +640,20 @@ const abilities = page("abilities", "Abilities and tiles", (ui) => {
                 tip: {
                   title: "Group 2",
                   text: "2 / 4 tubes · 8 aboard",
+                  waitPrefix: true,
+                },
+              },
+              {
+                id: "gal-energy",
+                label: "Group 4",
+                hint: "4",
+                icon: "guns",
+                warning: { text: "PWR", tone: "empty" },
+                badge: { text: "18", tone: "normal" },
+                timer: { startedAt: now - 500, readyAt: now + 1300 },
+                tip: {
+                  title: "Group 4",
+                  text: "Not enough energy for a shot",
                   waitPrefix: true,
                 },
               },

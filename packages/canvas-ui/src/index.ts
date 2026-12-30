@@ -438,7 +438,7 @@ import {
 import { createRest, drawBarTitle, type BarBadge } from "./bar";
 import type { RingTimer } from "./kit/display/ring-timer";
 export type { BarBadge };
-export type { BatterySlot } from "./fire-control";
+export { groupModes, type GroupMode, type BatterySlot } from "./fire-control";
 import { drawYou, showsBeside, showsYou, youRect } from "./you";
 import type { RenderDiagnostics } from "@sidereal/render/diagnostics";
 import { contains, destinationBearing, overlaps, type Rect } from "./layout";

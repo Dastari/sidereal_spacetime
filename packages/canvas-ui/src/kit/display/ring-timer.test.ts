@@ -1,3 +1,4 @@
+import { hotbarPath } from "./hotbar-path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   drawShipActions,
@@ -251,4 +252,30 @@ test("four firing weapon groups repaint only their own cells at <= 15 Hz and zer
   expect(afterIdle.repaints).toBe(settled.repaints);
   expect(afterIdle.pieces).toBe(settled.pieces);
   expect(afterIdle.textureUploads).toBe(settled.textureUploads);
+});
+
+test("hotbar progress crosses the four clipped corners at constant perimeter speed", () => {
+  const pen = {
+    beginPath: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    closePath: vi.fn(),
+  };
+  for (const [progress, x, y] of [
+    [0, 50, 14],
+    [0.25, 76, 40],
+    [0.5, 50, 66],
+    [0.75, 24, 40],
+    [1, 50, 14],
+  ]) {
+    const tip = hotbarPath(pen, 50, 40, 26, progress);
+    expect(tip.x).toBeCloseTo(x);
+    expect(tip.y).toBeCloseTo(y);
+  }
+  expect(pen.closePath).toHaveBeenCalledOnce();
+  expect(pen.moveTo).toHaveBeenCalledWith(50, 14);
+  const corner = hotbarPath(pen, 50, 40, 26, 0.125);
+  expect(corner.x).toBeGreaterThan(69);
+  expect(corner.x).toBeLessThan(76);
+  expect(76 - corner.x).toBeCloseTo(corner.y - 14);
 });

@@ -1,9 +1,9 @@
+import { hotbarPath } from "./hotbar-path";
 import { uiTheme } from "@sidereal/ui/theme";
 import { palette, type CanvasUI } from "../../toolkit";
 import { alpha, drawText } from "./text";
 
 const TURN = Math.PI * 2;
-const TOP = -Math.PI / 2;
 
 /** Weapons faster than this gap (ms) skip the ring timer so rapid fire never flickers. */
 export const RING_TIMER_MIN_MS = 700;
@@ -184,7 +184,7 @@ export function sampleRingTimer(
 }
 
 /** Draws the clockwise ring progress from 12 o'clock (or completion brightening)
- * around a circular button centred at `(cx, cy)`. */
+ * around a hotbar button centred at `(cx, cy)`. */
 export function drawRingTimerArc(
   ui: CanvasUI,
   cx: number,
@@ -203,34 +203,23 @@ export function drawRingTimerArc(
     // Track behind the progress arc.
     c.strokeStyle = alpha(palette.text, 0.16);
     c.lineWidth = lw;
-    c.beginPath();
-    c.arc(cx, cy, r, 0, TURN);
+    hotbarPath(c, cx, cy, r);
     c.stroke();
-    const span = Math.max(0.01, state.progress) * TURN;
-    const end = TOP + span;
+    const progress = Math.max(0.01, state.progress);
     c.lineCap = "round";
     // Soft halo behind the active arc.
     c.strokeStyle = alpha(state.color, 0.24);
     c.lineWidth = lw + 2.5;
-    c.beginPath();
-    c.arc(cx, cy, r, TOP, end);
+    const tip = hotbarPath(c, cx, cy, r, progress);
     c.stroke();
     // Crisp progress arc filling clockwise from 12 o'clock.
     c.strokeStyle = state.color;
     c.lineWidth = lw;
-    c.beginPath();
-    c.arc(cx, cy, r, TOP, end);
     c.stroke();
     // Bright tip marker so progress reads by position as well as colour.
     c.fillStyle = palette.text;
     c.beginPath();
-    c.arc(
-      cx + Math.cos(end) * r,
-      cy + Math.sin(end) * r,
-      Math.max(1.8, lw * 0.55),
-      0,
-      TURN,
-    );
+    c.arc(tip.x, tip.y, Math.max(1.8, lw * 0.55), 0, TURN);
     c.fill();
   } else {
     // One short soft brightening when ready.
@@ -239,24 +228,21 @@ export function drawRingTimerArc(
     wash.addColorStop(0, alpha(palette.text, 0.22 * k));
     wash.addColorStop(1, alpha(state.color, 0.06 * k));
     c.fillStyle = wash;
-    c.beginPath();
-    c.arc(cx, cy, radius, 0, TURN);
+    hotbarPath(c, cx, cy, radius);
     c.fill();
     c.strokeStyle = alpha(state.color, 0.5 * k);
     c.lineWidth = lw + 2.5;
-    c.beginPath();
-    c.arc(cx, cy, r, 0, TURN);
+    hotbarPath(c, cx, cy, r);
     c.stroke();
     c.strokeStyle = alpha(palette.text, 0.4 * k);
     c.lineWidth = 1.5;
-    c.beginPath();
-    c.arc(cx, cy, r, 0, TURN);
+    hotbarPath(c, cx, cy, r);
     c.stroke();
   }
   c.restore();
 }
 
-/** Draws the remaining seconds centred inside a circular cell. */
+/** Draws the remaining seconds centred inside a hotbar cell. */
 export function drawRingTimerLabel(
   ui: CanvasUI,
   cx: number,

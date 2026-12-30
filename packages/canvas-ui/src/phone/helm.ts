@@ -226,7 +226,7 @@ export function helm(p: Play) {
       : "Missiles";
   const status = ship.grid?.brownout
       ? "Too little power"
-      : (s.autopilot ?? bank?.active.blocked),
+      : (s.autopilot ?? bank?.active.blocked ?? activeSlot?.chargeStatus),
     alarm = !!incomingAlarm(ship) && !!p.alarm,
     news = tall
       ? onTop
@@ -326,6 +326,7 @@ export function helm(p: Play) {
       {
         selected: nav.open === "group",
         badge: activeSlot?.badge,
+        warning: activeSlot?.warning,
         timer: activeSlot?.timer,
       },
     );
@@ -360,6 +361,12 @@ export function helm(p: Play) {
       if (g.guns + g.missiles) {
         const readyS = g.timer ? (g.timer.readyAt - ui.now) / 1000 : 0;
         const summary = [
+          g.chargeStatus,
+          g.warning
+            ? g.warning.tone === "low"
+              ? "Power for " + g.warning.text.replace("/", " of ")
+              : "Low energy"
+            : "",
           g.badge?.text ?? String(g.guns + g.missiles),
           readyS > 0 ? formatReadyIn(readyS) : "",
         ]
