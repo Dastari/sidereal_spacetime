@@ -103,11 +103,7 @@ import { hasFreeBerth, moorShip } from "./station-docking";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { stationStructureFor } from "./station-plans";
 import { requireOpen, servedAt } from "./station-shops";
-import {
-  hasPlaceForShip,
-  requirePlaceForShip,
-  SYSTEM_FULL,
-} from "./station-yard";
+import { hasPlaceForShip, SYSTEM_FULL } from "./station-yard";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Db = Context["db"];
@@ -214,7 +210,6 @@ export function startNewShip(
     stationId = place.stationId;
   } else if (bay?.problem) fail(bay.problem);
   if (newShipOf(db, actor.id)) fail("Your last new ship is still being built");
-  requirePlaceForShip(ctx, actor);
   const { start, ship, pin, catalog, commands, berth } = checkedNewDesign(
     ctx,
     actor,
@@ -510,12 +505,6 @@ export function newShipAtCounter(
     queue = works?.stationId === stationId ? works : undefined;
   let problem =
     works && !queue ? "Your new ship is built at another station" : "";
-  try {
-    requirePlaceForShip(ctx, actor);
-  } catch (error) {
-    if (!(error instanceof SenderError)) throw error;
-    problem = error.message;
-  }
   const building = queue && readNew(queue);
   if (!queue && !problem && bay?.problem) problem = bay.problem;
   const pose = building?.berth ?? host;

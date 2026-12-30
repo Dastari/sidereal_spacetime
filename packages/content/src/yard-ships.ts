@@ -26,8 +26,6 @@ export const YARD = tunedRow(
     most: 1,
     /** It leaves this share of a shelf to the customers. */
     leaves: 0.5,
-    /** Ships that one character can own and still buy another. */
-    shipsOfOne: 3,
   },
   {
     kgAnHour: ["Hourly assembly", "kg", 1, 10000],

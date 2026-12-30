@@ -93,6 +93,7 @@ export interface MovementSyncOptions {
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
   onFlush?: () => void;
+  onError?: (error: unknown) => void;
 }
 
 export interface MovementSyncContext {
@@ -151,7 +152,7 @@ export interface MovementSyncContext {
   servicePanel: string;
   suitedForAirlock: boolean;
   hatches: ReturnType<typeof hatchesNow> | undefined;
-  stationPromptKey: string;
+  stationPromptKey: string | null;
   constructionVisit:
     | {
         characterId: string;
@@ -181,8 +182,8 @@ export interface MovementSyncContext {
   job: { name?: string; x: number; y: number } | undefined;
   systemPlaces: SystemPlaces;
   knownSpaceHazards: ReturnType<typeof import("./star-radiation").knownHazards>;
-  radiationNoticeKey: string;
-  shipPromptKey: string;
+  radiationNoticeKey: string | null;
+  shipPromptKey: string | null;
   lastingWork: boolean;
   deckHere: string | undefined;
   prefabSeatSource: Parameters<typeof prefabSeatPresentation>[0];
@@ -247,31 +248,153 @@ interface DroneStructure {
   deck: number;
   ducked: boolean;
   intent: string;
-  intentUntil: number;
+  intentUntil: string;
   health: number;
   maxHealth: number;
   guard: number;
   maxGuard: number;
-  shotSequence: number;
+  shotSequence: string;
   raysJson: string;
-  hitSequence: number;
+  hitSequence: string;
   paint: string;
   signal: string;
   notice: string;
 }
 
-function stableKey(value: unknown): string {
-  return value ? JSON.stringify(value) : "";
+const KEY_ABORT = Symbol("fast-path-key-abort");
+
+function isIdentityLike(value: object): value is { toHexString(): string } {
+  return typeof (value as { toHexString?: unknown }).toHexString === "function";
+}
+
+function identityHex(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value && typeof value === "object" && isIdentityLike(value)) {
+    return value.toHexString();
+  }
+  return "";
+}
+
+function encodeKeyValue(value: unknown, seen: Set<object>): string {
+  if (value === null) return "null";
+  switch (typeof value) {
+    case "undefined":
+      return "u";
+    case "boolean":
+      return value ? "true" : "false";
+    case "number":
+      if (Number.isNaN(value)) return "NaN";
+      if (value === Infinity) return "Inf";
+      if (value === -Infinity) return "-Inf";
+      return Object.is(value, -0) ? "0" : JSON.stringify(value);
+    case "bigint":
+      return `n:${value.toString()}`;
+    case "string":
+      return `s:${JSON.stringify(value)}`;
+    case "function":
+    case "symbol":
+      throw KEY_ABORT;
+  }
+  if (seen.has(value)) throw KEY_ABORT;
+  if (isIdentityLike(value)) {
+    const hex = value.toHexString();
+    if (typeof hex !== "string") throw KEY_ABORT;
+    return `id:${JSON.stringify(hex)}`;
+  }
+  seen.add(value);
+  try {
+    if (Array.isArray(value)) {
+      const items: string[] = [];
+      for (let i = 0; i < value.length; i++) {
+        items.push(encodeKeyValue(value[i], seen));
+      }
+      return `[${items.join(",")}]`;
+    }
+    if (value instanceof Date) {
+      const time = value.getTime();
+      return `D:${Number.isNaN(time) ? "NaN" : time}`;
+    }
+    if (value instanceof Set) {
+      const items: string[] = [];
+      for (const entry of value) {
+        items.push(encodeKeyValue(entry, seen));
+      }
+      items.sort();
+      return `S[${items.join(",")}]`;
+    }
+    if (value instanceof Map) {
+      const entries: [string, string][] = [];
+      for (const [k, v] of value) {
+        entries.push([encodeKeyValue(k, seen), encodeKeyValue(v, seen)]);
+      }
+      entries.sort((a, b) =>
+        a[0] < b[0]
+          ? -1
+          : a[0] > b[0]
+            ? 1
+            : a[1] < b[1]
+              ? -1
+              : a[1] > b[1]
+                ? 1
+                : 0,
+      );
+      return `M[${entries.map(([k, v]) => `${k}=>${v}`).join(",")}]`;
+    }
+    const proto = Object.getPrototypeOf(value);
+    const isPlain = proto === Object.prototype || proto === null;
+    const keys = Object.keys(value).sort();
+    if (!isPlain && keys.length === 0) throw KEY_ABORT;
+    const pairs: string[] = [];
+    const record = value as Record<string, unknown>;
+    for (const key of keys) {
+      pairs.push(`${JSON.stringify(key)}:${encodeKeyValue(record[key], seen)}`);
+    }
+    return `{${pairs.join(",")}}`;
+  } finally {
+    seen.delete(value);
+  }
+}
+
+/** Deterministic, non-throwing key serializer shared by every fast-path key.
+ * Handles bigint, undefined, NaN/Infinity, Map, Set, Date, and Identity safely.
+ * Returns null if a key cannot be made (cycle, function, symbol, throwing
+ * getter, or unsupported exotic object), which always forces a full App run. */
+export function fastPathKey(value: unknown): string | null {
+  try {
+    return encodeKeyValue(value, new Set());
+  } catch {
+    return null;
+  }
+}
+
+/** Two fast-path keys match only when both keys were built cleanly and equal. */
+export function fastPathKeysMatch(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): boolean {
+  return typeof a === "string" && typeof b === "string" && a === b;
+}
+
+/** Shared key for radiation / space-hazard notices on the helm HUD. */
+export function radiationNoticeKey(
+  notice: NonNullable<ReturnType<typeof hazardWarning>>["notice"] | undefined,
+): string | null {
+  return fastPathKey(notice ?? null);
 }
 
 function tipOfferKey(
   offer:
     | {
         id?: string;
+        verb?: string;
         label?: string;
         distanceM: number;
         reachM: number;
+        blocked?: boolean;
         refusal?: string;
+        outside?: boolean;
+        clickOnly?: boolean;
+        passage?: boolean;
         run?: unknown;
       }
     | undefined,
@@ -279,71 +402,117 @@ function tipOfferKey(
   if (!offer) return null;
   return {
     id: offer.id ?? null,
+    verb: offer.verb ?? null,
     label: offer.label ?? null,
     inReach: offer.distanceM <= offer.reachM,
+    blocked: offer.blocked ?? false,
     refusal: offer.refusal ?? null,
+    outside: offer.outside ?? false,
+    clickOnly: offer.clickOnly ?? false,
+    passage: offer.passage ?? false,
     run: offer.run ?? null,
   };
 }
 
 /** Captures every station-side prompt, lift, staff, hangar, door, call-button
  * and airlock UI edge so any change under E or docking falls back to a full
- * App run immediately. */
+ * App run immediately. Never throws; returns null on failure (-> full App). */
 export function stationPromptKey(
   ways: ReturnType<typeof stationWaysView>,
   airlock: ReturnType<typeof stationAirlockAction>,
-): string {
-  const near = (ways?.near ?? []).map(({ sort, id }) => {
-    const baseId = id.replace(/~b$/, "");
-    const offer = sort === "link" ? ways?.call(baseId) : ways?.door(baseId);
-    return { sort, id, offer: tipOfferKey(offer) };
-  });
-  const liftIds = new Set<string>();
-  for (const row of ways?.scene?.lifts ?? []) liftIds.add(row.liftId);
-  const doorIds = new Set<string>();
-  for (const row of ways?.scene?.doors ?? []) {
-    doorIds.add(row.wayId.replace(/~b$/, ""));
+): string | null {
+  try {
+    const near = (ways?.near ?? []).map(({ sort, id }) => {
+      const baseId = id.replace(/~b$/, "");
+      const offer = sort === "link" ? ways?.call(baseId) : ways?.door(baseId);
+      return { sort, id, offer: tipOfferKey(offer) };
+    });
+    const liftIds = new Set<string>();
+    for (const row of ways?.scene?.lifts ?? []) liftIds.add(row.liftId);
+    const doorIds = new Set<string>();
+    for (const row of ways?.scene?.doors ?? []) {
+      doorIds.add(row.wayId.replace(/~b$/, ""));
+    }
+    if (airlock?.hatchId) doorIds.add(airlock.hatchId.replace(/~b$/, ""));
+    const calls = [...liftIds]
+      .sort()
+      .map((id) => [id, tipOfferKey(ways?.call(id))]);
+    const doors = [...doorIds]
+      .sort()
+      .map((id) => [id, tipOfferKey(ways?.door(id))]);
+    return fastPathKey({
+      lift: ways?.lift ?? null,
+      staff: ways?.staff ?? null,
+      hangarPad: ways?.hangarLock?.padId ?? null,
+      notice: ways?.notice ?? null,
+      airlock: airlock ?? null,
+      near,
+      calls,
+      doors,
+    });
+  } catch {
+    return null;
   }
-  if (airlock?.hatchId) doorIds.add(airlock.hatchId.replace(/~b$/, ""));
-  const calls = [...liftIds]
-    .sort()
-    .map((id) => [id, tipOfferKey(ways?.call(id))]);
-  const doors = [...doorIds]
-    .sort()
-    .map((id) => [id, tipOfferKey(ways?.door(id))]);
-  return JSON.stringify({
-    lift: ways?.lift ?? null,
-    staff: ways?.staff ?? null,
-    hangarPad: ways?.hangarLock?.padId ?? null,
-    notice: ways?.notice ?? null,
-    airlock: airlock ?? null,
-    near,
-    calls,
-    doors,
-  });
 }
 
 /** Captures every ship-side prompt, airlock notice/readout and helm-reach edge
- * so any change under E or airlock falls back to a full App run immediately. */
+ * so any change under E or airlock falls back to a full App run immediately.
+ * Never throws; returns null on failure (-> full App). */
 export function shipPromptKey(
   notice: ReturnType<typeof airlockNotice>,
   button: ReturnType<typeof logicButtonAction>,
   airlock: ReturnType<typeof airlockReadout>,
   nextView: SceneState["nextView"],
-): string {
-  return JSON.stringify({
-    notice: notice ?? null,
-    button: button ?? null,
-    airlock: airlock ?? null,
-    nextView: nextView ?? null,
-  });
+): string | null {
+  try {
+    return fastPathKey({
+      notice: notice
+        ? {
+            title: notice.title,
+            lines: notice.lines,
+            short: notice.short ?? null,
+            icon: notice.icon ?? null,
+            tone: notice.tone ?? null,
+            rank: notice.rank ?? null,
+            seconds: notice.seconds ?? null,
+            folds: notice.folds ?? null,
+            knownS: notice.knownS ?? null,
+            action: notice.action
+              ? {
+                  id: notice.action.id,
+                  label: notice.action.label,
+                  note: notice.action.note ?? null,
+                }
+              : null,
+          }
+        : null,
+      button: button
+        ? {
+            kind: button.kind,
+            shipId: button.shipId,
+            deviceId: button.deviceId,
+            label: button.label,
+            step: button.step ?? null,
+            cycle: button.cycle ?? null,
+            cycleSide: button.cycleSide ?? null,
+            door: button.door ?? null,
+            airlock: button.airlock ?? null,
+            hullButton: button.hull?.button ?? null,
+          }
+        : null,
+      airlock: airlock ?? null,
+      nextView: nextView ?? null,
+    });
+  } catch {
+    return null;
+  }
 }
 
 function snapshotShips(db: DbConnection["db"]): Map<string, ShipStructure> {
   const map = new Map<string, ShipStructure>();
   for (const row of db.ownShips.iter()) {
     map.set(row.id, {
-      ownerHex: row.owner.toHexString(),
+      ownerHex: identityHex(row.owner),
       name: row.name,
       revision: row.revision,
     });
@@ -361,7 +530,7 @@ function shipsMotionOnly(
     const old = prev.get(row.id);
     if (
       !old ||
-      old.ownerHex !== row.owner.toHexString() ||
+      old.ownerHex !== identityHex(row.owner) ||
       old.name !== row.name ||
       old.revision !== row.revision
     )
@@ -376,7 +545,7 @@ function snapshotCharacters(
   const map = new Map<string, CharacterStructure>();
   for (const row of db.ownCharacters.iter()) {
     map.set(row.id, {
-      ownerHex: row.owner.toHexString(),
+      ownerHex: identityHex(row.owner),
       name: row.name,
       shipId: row.shipId,
       connected: row.connected,
@@ -395,7 +564,7 @@ function charactersMotionOnly(
     const old = prev.get(row.id);
     if (
       !old ||
-      old.ownerHex !== row.owner.toHexString() ||
+      old.ownerHex !== identityHex(row.owner) ||
       old.name !== row.name ||
       old.shipId !== row.shipId ||
       old.connected !== row.connected
@@ -457,14 +626,14 @@ function snapshotDrones(db: DbConnection["db"]): Map<string, DroneStructure> {
       deck: row.deck,
       ducked: row.ducked,
       intent: row.intent,
-      intentUntil: Number(row.intentUntil),
+      intentUntil: String(row.intentUntil),
       health: row.health,
       maxHealth: row.maxHealth,
       guard: row.guard,
       maxGuard: row.maxGuard,
-      shotSequence: Number(row.shotSequence),
+      shotSequence: String(row.shotSequence),
       raysJson: row.raysJson,
-      hitSequence: Number(row.hitSequence),
+      hitSequence: String(row.hitSequence),
       paint: row.paint,
       signal: row.signal,
       notice: row.notice,
@@ -487,7 +656,7 @@ function dronesMotionOnly(
         !allowQuietMembershipChange ||
         row.notice !== "" ||
         row.signal !== "" ||
-        Number(row.shotSequence) !== 0
+        String(row.shotSequence) !== "0"
       )
         return false;
       continue;
@@ -498,14 +667,14 @@ function dronesMotionOnly(
       old.deck !== row.deck ||
       old.ducked !== row.ducked ||
       old.intent !== row.intent ||
-      old.intentUntil !== Number(row.intentUntil) ||
+      old.intentUntil !== String(row.intentUntil) ||
       old.health !== row.health ||
       old.maxHealth !== row.maxHealth ||
       old.guard !== row.guard ||
       old.maxGuard !== row.maxGuard ||
-      old.shotSequence !== Number(row.shotSequence) ||
+      old.shotSequence !== String(row.shotSequence) ||
       old.raysJson !== row.raysJson ||
-      old.hitSequence !== Number(row.hitSequence) ||
+      old.hitSequence !== String(row.hitSequence) ||
       old.paint !== row.paint ||
       old.signal !== row.signal ||
       old.notice !== row.notice
@@ -577,8 +746,17 @@ export function createMovementSync(
     ((handle) =>
       globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>));
   const onFlush = options?.onFlush;
+  const onError =
+    options?.onError ??
+    ((error: unknown) => {
+      console.error(
+        "[movement-sync] fast path error; falling back to full update",
+        error,
+      );
+    });
 
   let armed = false;
+  let loggedError = false;
   let changed = 0;
   let captured = 0;
   let oldestPendingAt: number | undefined;
@@ -724,11 +902,20 @@ export function createMovementSync(
       return;
     }
     const { db } = next.connection;
-    shipsSnap = snapshotShips(db);
-    charsSnap = snapshotCharacters(db);
-    crewSnap = snapshotCrew(db);
-    dronesSnap = snapshotDrones(db);
-    armed = true;
+    try {
+      shipsSnap = snapshotShips(db);
+      charsSnap = snapshotCharacters(db);
+      crewSnap = snapshotCrew(db);
+      dronesSnap = snapshotDrones(db);
+      armed = true;
+    } catch (error) {
+      armed = false;
+      clearSnapshots();
+      if (!loggedError) {
+        loggedError = true;
+        onError(error);
+      }
+    }
   }
 
   function tryHandleInner(tables: ReadonlySet<string>): boolean {
@@ -1001,7 +1188,13 @@ export function createMovementSync(
             : undefined,
         ),
       );
-      if (stableKey(nextRad?.notice) !== ctx.radiationNoticeKey) return false;
+      if (
+        !fastPathKeysMatch(
+          radiationNoticeKey(nextRad?.notice),
+          ctx.radiationNoticeKey,
+        )
+      )
+        return false;
       if (nextSoundOpts) {
         let shieldRatio = nextSoundOpts.shield;
         if (shieldChanged) {
@@ -1174,7 +1367,12 @@ export function createMovementSync(
               })
             : undefined;
         // Any prompt/lift/staff/hangar/notice/airlock change under E runs full App at once.
-        if (stationPromptKey(nextWays, nextAirlock) !== ctx.stationPromptKey)
+        if (
+          !fastPathKeysMatch(
+            stationPromptKey(nextWays, nextAirlock),
+            ctx.stationPromptKey,
+          )
+        )
           return false;
 
         let ownWork = nextScene.work;
@@ -1267,12 +1465,10 @@ export function createMovementSync(
               : undefined;
         // Any button/airlock/helm prompt change under E runs full App at once.
         if (
-          shipPromptKey(
-            nextAirlockNotice,
-            nextButton,
-            nextAirlock,
-            nextView,
-          ) !== ctx.shipPromptKey
+          !fastPathKeysMatch(
+            shipPromptKey(nextAirlockNotice, nextButton, nextAirlock, nextView),
+            ctx.shipPromptKey,
+          )
         )
           return false;
 
@@ -1441,9 +1637,12 @@ export function createMovementSync(
       return tryHandleInner(tables);
     } catch (error) {
       armed = false;
-      if (changed <= captured) changed++;
-      armBound();
-      throw error;
+      if (!loggedError) {
+        loggedError = true;
+        onError(error);
+      }
+      if (changed > captured) armBound();
+      return false;
     }
   }
 

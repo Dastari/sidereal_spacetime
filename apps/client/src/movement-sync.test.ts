@@ -1,15 +1,23 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import type { GameUIState } from "@sidereal/canvas-ui";
+import { airlockCountdown, type GameUIState } from "@sidereal/canvas-ui";
+import { prefabById } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import type { SceneState } from "@sidereal/render";
+import { shipLogicModel } from "@sidereal/sim/ship-logic-model";
+import { airlockReadout } from "./airlock-readout";
 import { createAutopilot, createShipRoute } from "./autopilot";
 import { createCrewWork } from "./crew-work";
+import { airlockNotice, logicButtonAction, type ShipLogicRow } from "./eva";
 import {
   bindMovementSyncFlush,
   createMovementSync,
+  fastPathKey,
+  fastPathKeysMatch,
   FULL_SYNC_BOUND_MS,
   MOVEMENT_FAST_TABLES,
+  radiationNoticeKey,
   shipPromptKey,
   stationPromptKey,
   type MovementSyncContext,
@@ -356,7 +364,7 @@ function makeFixture(overrides: Partial<MovementSyncContext> = {}) {
     job: undefined,
     systemPlaces: { bodies: [], fields: [] },
     knownSpaceHazards: [],
-    radiationNoticeKey: "",
+    radiationNoticeKey: radiationNoticeKey(undefined),
     shipPromptKey: shipPromptKey(undefined, undefined, undefined, undefined),
     lastingWork: false,
     deckHere: "deck-1",
@@ -977,9 +985,10 @@ describe("createMovementSync", () => {
       unbind();
     });
 
-    it("R2-2: bound timer is armed before any mutation or throwing callback", () => {
+    it("R2-2: throwing inside fast path is caught, logged once, keeps bound armed and falls back to full update", () => {
       const timers = makeFakeTimers();
       const onBoundDue = vi.fn();
+      const onError = vi.fn();
       const f = makeFixture({
         updateGui: () => {
           throw new Error("boom");
@@ -988,18 +997,24 @@ describe("createMovementSync", () => {
       const sync = createMovementSync(onBoundDue, {
         setTimer: timers.setTimer,
         clearTimer: timers.clearTimer,
+        onError,
       });
       sync.capture(f.ctx);
 
       f.propellant[0] = { ...f.propellant[0]!, remainingL: 120 };
-      expect(() => sync.tryHandle(new Set(["ownShipPropellant"]))).toThrow(
-        "boom",
-      );
-      // Even though updateGui threw, the 250 ms bound is armed and fast path is disarmed.
+      expect(sync.tryHandle(new Set(["ownShipPropellant"]))).toBe(false);
+      // Even though updateGui threw, it did not escape, logged once, armed the bound and disarmed.
+      expect(onError).toHaveBeenCalledTimes(1);
       expect(timers.tasks.size).toBe(1);
       expect(sync.tryHandle(new Set(["ownShipPropellant"]))).toBe(false);
       timers.fireAll();
       expect(onBoundDue).toHaveBeenCalledTimes(1);
+
+      // Re-capturing and hitting another fast-path exception falls back without spamming logs.
+      sync.capture(f.ctx);
+      f.propellant[0] = { ...f.propellant[0]!, remainingL: 110 };
+      expect(sync.tryHandle(new Set(["ownShipPropellant"]))).toBe(false);
+      expect(onError).toHaveBeenCalledTimes(1);
     });
 
     it("R2-3: stationPromptKey covers ways.near, ways.call() and ways.door(), and full->non-full tank is not swallowed", () => {
@@ -1379,6 +1394,298 @@ describe("createMovementSync", () => {
       // Delete the ownShipPropellant row while unseated -> MUST NOT be swallowed.
       f.propellant.length = 0;
       expect(sync.tryHandle(new Set(["ownShipPropellant"]))).toBe(false);
+    });
+  });
+
+  describe("shared fastPathKey and airlock cycle safety (#3098 release-89 blocker)", () => {
+    it("encodes bigint, undefined, NaN/Infinity, Map, Set and Identity deterministically and never throws", () => {
+      expect(fastPathKey(42n)).toBe("n:42");
+      expect(fastPathKey(42n)).not.toBe(fastPathKey(42));
+      expect(fastPathKey(42n)).not.toBe(fastPathKey("42"));
+      expect(fastPathKey(undefined)).not.toBe(fastPathKey(null));
+      expect(fastPathKey(Infinity)).not.toBe(fastPathKey(null));
+      expect(fastPathKey(Infinity)).not.toBe(fastPathKey(undefined));
+      expect(fastPathKey(NaN)).not.toBe(fastPathKey(null));
+
+      // Map & Set are canonical regardless of insertion order
+      expect(
+        fastPathKey(
+          new Map<unknown, unknown>([
+            ["b", 2n],
+            ["a", 1n],
+          ]),
+        ),
+      ).toBe(
+        fastPathKey(
+          new Map<unknown, unknown>([
+            ["a", 1n],
+            ["b", 2n],
+          ]),
+        ),
+      );
+      expect(fastPathKey(new Set<unknown>([3n, "x", undefined]))).toBe(
+        fastPathKey(new Set<unknown>([undefined, 3n, "x"])),
+      );
+
+      // Identity objects serialize by hex string
+      expect(fastPathKey(idObj("abcdef"))).toBe(fastPathKey(idObj("abcdef")));
+      expect(fastPathKey(idObj("abcdef"))).not.toBe(
+        fastPathKey(idObj("123456")),
+      );
+
+      // radiationNoticeKey distinguishes Infinity vs undefined vs finite failsInS
+      const radInf = radiationNoticeKey({
+        kind: "hazard",
+        title: "Radiation of Bosona",
+        stage: "holds",
+        failsInS: Infinity,
+        startsAtMs: 1000,
+      });
+      const radUndef = radiationNoticeKey({
+        kind: "hazard",
+        title: "Radiation of Bosona",
+        stage: "holds",
+        failsInS: undefined,
+        startsAtMs: 1000,
+      });
+      expect(radInf).not.toBeNull();
+      expect(radUndef).not.toBeNull();
+      expect(radInf).not.toBe(radUndef);
+
+      // Cycles, functions, symbols and throwing getters return null (never throw)
+      const cyclic: Record<string, unknown> = {};
+      cyclic.self = cyclic;
+      expect(fastPathKey(cyclic)).toBeNull();
+      expect(fastPathKey(() => {})).toBeNull();
+      expect(fastPathKey(Symbol("s"))).toBeNull();
+      const throwing = {};
+      Object.defineProperty(throwing, "bad", {
+        enumerable: true,
+        get() {
+          throw new Error("getter exploded");
+        },
+      });
+      expect(fastPathKey(throwing)).toBeNull();
+      // Null keys NEVER match each other, forcing a full App run.
+      expect(fastPathKeysMatch(null, null)).toBe(false);
+    });
+
+    it("handles a real airlock cycle in both directions with bigint endsMicros through both key makers and the fast path", () => {
+      const catalog = defaultPrefabComponentCatalog();
+      const wren = prefabById("fed.s.wren")!;
+      const logic = shipLogicModel(wren, catalog)!;
+      const [inX, inY] = logic.panels.find(
+        (p) => p.deviceId === "btn-lock-in",
+      )!.front;
+      const [hallX, hallY] = logic.panels.find(
+        (p) => p.deviceId === "btn-hall",
+      )!.front;
+
+      for (const direction of [
+        {
+          state: "depressurising" as const,
+          phase: "Depressurising",
+          endsMicros: 1_700_000_003_000_000n,
+        },
+        {
+          state: "pressurising" as const,
+          phase: "Pressurising",
+          endsMicros: 1_700_000_006_000_000n,
+        },
+      ]) {
+        const controller = {
+          key: "ship-1/lock",
+          shipId: "ship-1",
+          deviceId: "lock",
+          kind: "airlock-controller",
+          state: direction.state,
+          light: "amber",
+          open: false,
+          endsMicros: direction.endsMicros,
+          pressedMicros: 0n,
+        } satisfies ShipLogicRow & { key: string };
+        const atmosphere = [
+          {
+            shipId: "ship-1",
+            compartmentId: "hold",
+            pressureKpa: 42.5,
+            breathable: false,
+            updatedMicros: 10n,
+          },
+        ];
+        const f = makeFixture({
+          seated: false,
+          logicModel: logic,
+          logicShipId: "ship-1",
+          logicRows: [controller],
+        });
+        f.characters[0] = {
+          ...f.characters[0]!,
+          localX: inX,
+          localY: inY,
+        };
+        f.ctx.actor = f
+          .characters[0] as unknown as MovementSyncContext["actor"];
+        f.live.current.actor = f.ctx.actor;
+        f.db.ownShipAtmosphere = table(atmosphere);
+
+        const aboardPoint = [inX, inY] as const;
+        const readout = airlockReadout({
+          visit: f.ctx.constructionVisit,
+          actor: f.characters[0],
+          body: undefined,
+          action: logicButtonAction({
+            shipId: "ship-1",
+            logic,
+            aboard: aboardPoint,
+            rows: [controller],
+          }),
+          logic,
+          rows: [controller],
+          atmosphere,
+          native: [],
+        });
+        expect(readout?.phase).toBe(direction.phase);
+        expect(readout?.cycle?.endsMicros).toBe(direction.endsMicros);
+
+        // Both shipPromptKey and stationPromptKey accept bigint values safely.
+        const initialShipKey = shipPromptKey(
+          airlockNotice([controller], "ship-1", logic, aboardPoint),
+          logicButtonAction({
+            shipId: "ship-1",
+            logic,
+            aboard: aboardPoint,
+            rows: [controller],
+          }),
+          readout,
+          "eva",
+        );
+        expect(initialShipKey).not.toBeNull();
+        expect(
+          stationPromptKey(
+            {
+              near: [{ sort: "door", id: "airlock-1" }],
+              call: () => undefined,
+              door: () => ({
+                id: "door",
+                verb: "door",
+                label: "Open door",
+                distanceM: 0.8,
+                reachM: 2.0,
+                run: {
+                  kind: "place",
+                  objectId: "airlock-1",
+                  action: "cycle",
+                  revision: direction.endsMicros,
+                },
+              }),
+              scene: {
+                lifts: [],
+                doors: [{ wayId: "airlock-1" }],
+              },
+            } as unknown as Parameters<typeof stationPromptKey>[0],
+            {
+              stationId: "station-1",
+              hatchId: "airlock-1",
+              label: "Go out into space",
+              refusal:
+                direction.state === "depressurising"
+                  ? "The air goes out"
+                  : "The air comes back",
+            },
+          ),
+        ).not.toBeNull();
+
+        f.ctx.shipPromptKey = initialShipKey;
+        f.live.current.uiState = {
+          ...f.live.current.uiState,
+          airlock: readout,
+        };
+        const onError = vi.fn();
+        const sync = createMovementSync(undefined, { onError });
+        sync.capture(f.ctx);
+
+        // Small step inside the chamber during the cycle succeeds on the fast path
+        // and leaves uiState.airlock untouched so HUD countdown ticks smoothly.
+        f.characters[0] = {
+          ...f.characters[0]!,
+          localX: inX + 0.05,
+          localY: inY,
+        };
+        expect(sync.tryHandle(new Set(["ownCharacters"]))).toBe(true);
+        expect(onError).not.toHaveBeenCalled();
+        expect(f.live.current.uiState.airlock?.cycle?.endsMicros).toBe(
+          direction.endsMicros,
+        );
+        expect(
+          airlockCountdown(
+            f.live.current.uiState.airlock?.cycle,
+            Number(direction.endsMicros) - 2_500_000,
+          ),
+        ).toBe("2.5 s");
+        expect(
+          airlockCountdown(
+            f.live.current.uiState.airlock?.cycle,
+            Number(direction.endsMicros) - 2_400_000,
+          ),
+        ).toBe("2.4 s");
+
+        // Stepping out of the chamber changes shipPromptKey and runs full App immediately.
+        f.characters[0] = {
+          ...f.characters[0]!,
+          localX: hallX,
+          localY: hallY,
+        };
+        expect(sync.tryHandle(new Set(["ownCharacters"]))).toBe(false);
+        expect(onError).not.toHaveBeenCalled();
+
+        // Changing endsMicros (e.g. sealing 0n -> active deadline) changes shipPromptKey.
+        const sealingKey = shipPromptKey(
+          undefined,
+          undefined,
+          { ...readout!, cycle: { ...readout!.cycle!, endsMicros: 0n } },
+          "eva",
+        );
+        expect(sealingKey).not.toBeNull();
+        expect(sealingKey).not.toBe(initialShipKey);
+      }
+    });
+
+    it("falls back to full App without throwing when a key getter throws", () => {
+      const brokenAirlock = {};
+      Object.defineProperty(brokenAirlock, "phase", {
+        enumerable: true,
+        get() {
+          throw new Error("bad airlock getter");
+        },
+      });
+      expect(
+        shipPromptKey(
+          undefined,
+          undefined,
+          brokenAirlock as unknown as Parameters<typeof shipPromptKey>[2],
+          "eva",
+        ),
+      ).toBeNull();
+
+      const brokenWays = {
+        near: [{ sort: "link" as const, id: "lift-1" }],
+        call: () => {
+          throw new Error("bad call getter");
+        },
+        door: () => undefined,
+        scene: { lifts: [], doors: [] },
+      } as unknown as Parameters<typeof stationPromptKey>[0];
+      expect(stationPromptKey(brokenWays, undefined)).toBeNull();
+
+      // When a captured key is null (key could not be made), fast path falls back to full App.
+      const f = makeFixture({ seated: false, shipPromptKey: null });
+      const onError = vi.fn();
+      const sync = createMovementSync(undefined, { onError });
+      sync.capture(f.ctx);
+      f.characters[0] = { ...f.characters[0]!, localX: 1.5 };
+      expect(sync.tryHandle(new Set(["ownCharacters"]))).toBe(false);
+      expect(onError).not.toHaveBeenCalled();
     });
   });
 });

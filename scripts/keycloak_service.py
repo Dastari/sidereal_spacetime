@@ -13,11 +13,9 @@ def build_theme():
  payload['login/resources/css/tokens.css']=generated.encode()
  payload['login/resources/img/sidereal.svg']=(ROOT/'apps/client/public/brand/sidereal-dark.svg').read_bytes()
  payload['login/resources/img/favicon.ico']=(ROOT/'apps/client/public/favicon.ico').read_bytes()
- for family,weight in [('barlow',400),('barlow',600),('barlow-condensed',700)]:
-  name=f'{family}-latin-{weight}-normal.woff2'
-  payload['login/resources/fonts/'+name]=(ROOT/'node_modules/@fontsource'/family/'files'/name).read_bytes()
- for family in ('barlow','barlow-condensed'):
-  payload['login/resources/fonts/'+family+'-LICENSE.txt']=(ROOT/'node_modules/@fontsource'/family/'LICENSE').read_bytes()
+ for name in ('Rajdhani-Bold.woff2','FiraSans-Regular.woff2'):
+  payload['login/resources/fonts/'+name]=(ROOT/'packages/canvas-ui/src/fonts'/name).read_bytes()
+ payload['login/resources/fonts/OFL.txt']=(ROOT/'apps/client/public/fonts/OFL.txt').read_bytes()
  fingerprint=hashlib.sha256()
  for name,data in sorted(payload.items()):
   fingerprint.update(name.encode()+b'\0'+hashlib.sha256(data).digest())

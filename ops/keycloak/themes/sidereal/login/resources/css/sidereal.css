@@ -1,91 +1,72 @@
+/* The provider's pages in the look of the game: the form stands straight on the
+   dark, without a window around it. Letters, corners and light are those of the
+   game's own controls (packages/canvas-ui). */
 @font-face {
-  font-family: Barlow;
-  src: url('../fonts/barlow-latin-400-normal.woff2') format('woff2');
-  font-weight: 400;
-  font-display: swap;
-}
-@font-face {
-  font-family: Barlow;
-  src: url('../fonts/barlow-latin-600-normal.woff2') format('woff2');
-  font-weight: 600;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'Barlow Condensed';
-  src: url('../fonts/barlow-condensed-latin-700-normal.woff2') format('woff2');
+  font-family: Rajdhani;
+  src: url('../fonts/Rajdhani-Bold.woff2') format('woff2');
   font-weight: 700;
   font-display: swap;
 }
+@font-face {
+  font-family: 'Fira Sans';
+  src: url('../fonts/FiraSans-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
 :root {
-  --pf-v5-global--FontFamily--text: var(--ui-font-body);
-  --pf-v5-global--FontFamily--heading: var(--ui-font-title);
+  --label: Rajdhani, 'Arial Narrow', 'Segoe UI', sans-serif;
+  --body: 'Fira Sans', 'Segoe UI', sans-serif;
+  --ground: #020818;
+  --field: #010b24;
+  --raised: #04306a;
+  --lit: #d9f8ff;
+  --cut: polygon(
+    10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px),
+    calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px
+  );
+  --pf-v5-global--FontFamily--text: var(--body);
+  --pf-v5-global--FontFamily--heading: var(--label);
   --pf-v5-global--Color--100: var(--ui-text);
   --pf-v5-global--Color--200: var(--ui-text-secondary);
   --pf-v5-global--link--Color: var(--ui-primary);
   --pf-v5-global--link--Color--hover: var(--ui-text);
   --pf-v5-global--primary-color--100: var(--ui-primary);
   --pf-v5-global--danger-color--100: var(--ui-danger);
-  --pf-v5-global--BackgroundColor--100: var(--ui-panel);
+  --pf-v5-global--BackgroundColor--100: transparent;
   color-scheme: dark;
 }
-html { min-height: 100%; background: var(--ui-background); }
+html { min-height: 100%; background: var(--ground); }
 body#keycloak-bg {
   margin: 0;
   min-height: 100vh;
   color: var(--ui-text);
-  font-family: var(--ui-font-body);
-  isolation: isolate;
-  background: #010519;
+  font: 400 16px/1.5 var(--body);
+  background: radial-gradient(ellipse 120% 60% at 50% 104%, #0a4a9c66, transparent 72%) fixed, var(--ground);
 }
-/* The provider owns the form. The fixed backdrop never captures a click,
-   scrolls with validation messages or needs a script. */
-body#keycloak-bg::before,
-body#keycloak-bg::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: -1;
-}
-body#keycloak-bg::before {
-  background:
-    radial-gradient(circle at 8px 15px, #87edff99 1px, transparent 1.5px) 0 0 / 149px 137px,
-    radial-gradient(circle at 57px 35px, #c6eaff77 1px, transparent 1.5px) 0 0 / 103px 89px,
-    linear-gradient(#5acfff17 1px, transparent 1px) center / 64px 64px,
-    linear-gradient(90deg, #5acfff17 1px, transparent 1px) center / 64px 64px,
-    radial-gradient(ellipse 90% 18% at 50% 56%, #1886e099, transparent),
-    linear-gradient(#010519, #061942 30%, #113777 56%, #051636 76%, #010413);
-}
-body#keycloak-bg::after {
-  top: 56%;
-  background:
-    linear-gradient(#53eaff66 1px, transparent 1px) center top / 100% 18px,
-    linear-gradient(90deg, #53eaff66 1px, transparent 1px) center top / 40px 100%,
-    linear-gradient(#0b408d, #020b22);
-  transform-origin: 50% 0;
-  transform: perspective(36vh) rotateX(60deg);
-  mask-image: linear-gradient(transparent, black 14%);
-}
+
+/* No window: only the logo and the form. */
 .pf-v5-c-login {
   --pf-v5-c-login--BackgroundColor: transparent;
   min-height: 100vh;
-  padding: clamp(14px, 4vh, 48px) clamp(12px, 4vw, 48px);
+  padding: 32px 24px;
   background: transparent;
   align-items: center;
 }
 .pf-v5-c-login__container {
+  display: grid;
   width: 100%;
   max-width: none;
-  grid-template-columns: minmax(0, 480px);
+  grid-template-areas: 'header' 'main' !important;
+  grid-template-columns: minmax(0, 420px) !important;
   justify-content: center;
-  gap: clamp(12px, 3vh, 28px);
+  gap: 40px;
 }
 #kc-header { position: static; margin: 0; }
 #kc-header-wrapper { padding: 0; }
 .sidereal-wordmark {
   display: block;
   margin: 0 auto;
-  width: min(350px, 76vw);
+  width: min(340px, 100%);
   aspect-ratio: 580 / 112;
   background: url('../img/sidereal.svg') center / contain no-repeat;
   overflow: hidden;
@@ -94,142 +75,215 @@ body#keycloak-bg::after {
 }
 .pf-v5-c-login__main {
   --pf-v5-c-login__main--BackgroundColor: transparent;
-  position: relative;
-  isolation: isolate;
+  margin: 0;
   background: transparent;
   border: 0;
   box-shadow: none;
-  padding: 8px 0;
 }
-.pf-v5-c-login__main::before, .pf-v5-c-login__main::after {
-  content: "";
-  position: absolute;
-  pointer-events: none;
-  z-index: -1;
-  clip-path: var(--ui-panel-clip);
-}
-.pf-v5-c-login__main::before {
-  inset: 0;
-  background:
-    linear-gradient(135deg, var(--ui-primary) 12px, var(--ui-border) 12px) top left / 46px 28px no-repeat,
-    linear-gradient(315deg, var(--ui-primary) 12px, var(--ui-border) 12px) bottom right / 46px 28px no-repeat,
-    var(--ui-border);
-  filter: drop-shadow(0 0 3px var(--ui-glow));
-}
-.pf-v5-c-login__main::after {
-  inset: 1px;
-  background:
-    linear-gradient(90deg, var(--ui-primary) 46px, transparent 46px) top left / 100% 2px no-repeat,
-    linear-gradient(var(--ui-primary) 22px, transparent 22px) top left / 2px 100% no-repeat,
-    linear-gradient(270deg, var(--ui-primary) 46px, transparent 46px) bottom right / 100% 2px no-repeat,
-    linear-gradient(0deg, var(--ui-primary) 28px, transparent 28px) bottom right / 2px 100% no-repeat,
-    linear-gradient(180deg, rgb(5 23 54 / .995), rgb(2 9 27 / .985));
-}
-.pf-v5-c-login__main-header { border-bottom: 1px solid var(--ui-text); padding: 22px 0 12px; margin: 0 24px; box-shadow: 0 1px 3px #47dfff28; }
-#kc-page-title { font-family: var(--ui-font-title); color: var(--ui-text); font-size: 28px; font-weight: 700; letter-spacing: .04em; }
-.pf-v5-c-login__main-body { padding: 16px 32px 24px; }
-.pf-v5-c-form { gap: 20px; }
-.pf-v5-c-form__label, .pf-v5-c-check__label { font-family: var(--ui-font-body); color: var(--ui-text); font-size: 18px; font-weight: 600; }
-.pf-v5-c-form-control {
-  --pf-v5-c-form-control--BackgroundColor: var(--ui-input);
-  --pf-v5-c-form-control--BorderTopColor: var(--ui-border);
-  --pf-v5-c-form-control--BorderRightColor: var(--ui-border);
-  --pf-v5-c-form-control--BorderBottomColor: var(--ui-border);
-  --pf-v5-c-form-control--BorderLeftColor: var(--ui-border);
-  min-height: 46px;
-  color: var(--ui-text);
-  background: var(--ui-input);
-  border: 1px solid var(--ui-border);
-  border-radius: 3px;
-}
-.pf-v5-c-form-control::before,
-.pf-v5-c-form-control::after { display: none; }
-.pf-v5-c-form-control :is(input, select, textarea), input.pf-v5-c-form-control {
-  font: 18px var(--ui-font-body);
-  color: var(--ui-text);
-  caret-color: var(--ui-primary);
-}
-.pf-v5-c-form-control > :is(input, select, textarea) {
-  box-sizing: border-box;
-  min-height: 44px;
-  width: 100%;
-  padding: 9px 12px;
+.pf-v5-c-login__main-header {
+  padding: 0;
+  margin: 0 0 20px;
   border: 0;
-  background: transparent;
+  box-shadow: none;
 }
-.pf-v5-c-form-control > :is(input, select, textarea):focus-visible { outline: none; }
-.pf-v5-c-form-control:focus-within { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
-.pf-v5-c-form-control.pf-m-error { border-color: var(--ui-danger); outline-color: var(--ui-danger); }
-.pf-v5-c-input-group {
-  min-height: 46px;
-  border: 1px solid var(--ui-border);
-  border-radius: 3px;
-  background: var(--ui-input);
+#kc-page-title {
+  font: 700 26px/1.2 var(--label);
+  color: var(--ui-primary);
+  letter-spacing: .08em;
+  text-transform: uppercase;
 }
-.pf-v5-c-input-group:focus-within { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
-.pf-v5-c-input-group:has(.pf-m-error) { border-color: var(--ui-danger); }
-.pf-v5-c-input-group .pf-v5-c-form-control { border: 0; min-height: 44px; }
-.pf-v5-c-input-group .pf-v5-c-form-control:focus-within { outline: none; }
-.pf-v5-c-input-group .pf-v5-c-button.pf-m-control {
-  --pf-v5-c-button--m-control--BackgroundColor: transparent;
-  --pf-v5-c-button--m-control--Color: var(--ui-text-secondary);
-  --pf-v5-c-button--m-control--after--BorderWidth: 0;
-  min-height: 44px;
+.pf-v5-c-login__main-body { padding: 0; }
+.pf-v5-c-form { --pf-v5-c-form--GridGap: 20px; gap: 20px; }
+.pf-v5-c-form__label { padding-block-end: 6px; }
+.pf-v5-c-form__label-text, .pf-v5-c-check__label {
+  font: 700 18px/1.3 var(--label);
+  color: var(--ui-text);
+}
+#kc-content-wrapper .subtitle, .pf-v5-c-login__main .subtitle { display: block; margin-bottom: 16px; }
+.pf-v5-c-form__label-required { color: var(--ui-primary); }
+.pf-v5-c-form__helper-text { margin-block-start: 6px; }
+
+/* A field and a button: corners cut, one thin edge, light only on the active one.
+   The edge and the ground are two cut plates behind the content, so that the
+   light can fall outside them. */
+.pf-v5-c-login__main .pf-v5-c-form-control, .pf-v5-c-input-group,
+.pf-v5-c-login__main .pf-v5-c-button:not(.pf-m-link, .pf-m-control, .pf-m-plain) {
+  --edge: var(--ui-border);
+  --fill: var(--field);
+  position: relative;
+  isolation: isolate;
   border: 0;
-  border-inline-start: 1px solid var(--ui-border);
   border-radius: 0;
   background: transparent;
 }
-.pf-v5-c-button {
-  --pf-v5-c-button--Color: var(--ui-text);
-  --pf-v5-c-button--BackgroundColor: var(--ui-raised);
-  --pf-v5-c-button--BorderRadius: 3px;
-  --pf-v5-c-button--after--BorderColor: var(--ui-border);
-  min-height: 44px;
-  font-family: var(--ui-font-body);
-  font-size: 18px;
-  font-weight: 600;
+.pf-v5-c-login__main .pf-v5-c-form-control::before, .pf-v5-c-login__main .pf-v5-c-form-control::after,
+.pf-v5-c-input-group::before, .pf-v5-c-input-group::after,
+.pf-v5-c-login__main .pf-v5-c-button:not(.pf-m-link, .pf-m-control, .pf-m-plain)::before,
+.pf-v5-c-login__main .pf-v5-c-button:not(.pf-m-link, .pf-m-control, .pf-m-plain)::after {
+  content: "";
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  pointer-events: none;
+  background: var(--edge);
+  clip-path: var(--cut);
 }
-.pf-v5-c-button.pf-m-primary {
-  --pf-v5-c-button--m-primary--BackgroundColor: #123b58;
-  --pf-v5-c-button--m-primary--Color: var(--ui-text);
-  --pf-v5-c-button--m-primary--hover--BackgroundColor: #1b4b69;
-  --pf-v5-c-button--m-primary--focus--BackgroundColor: #1b4b69;
-  --pf-v5-c-button--m-primary--active--BackgroundColor: var(--ui-panel);
-  border: 1px solid var(--ui-primary);
-  min-height: 52px;
-  font-family: var(--ui-font-title);
-  font-size: 24px;
-  letter-spacing: 0;
-  clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
-  box-shadow: inset 0 0 16px rgba(67, 220, 255, .14), 0 0 12px rgba(67, 220, 255, .1);
+.pf-v5-c-login__main .pf-v5-c-form-control::after, .pf-v5-c-input-group::after,
+.pf-v5-c-login__main .pf-v5-c-button:not(.pf-m-link, .pf-m-control, .pf-m-plain)::after {
+  inset: 1px;
+  background: var(--fill);
 }
-.pf-v5-c-button:is(:disabled, .pf-m-disabled) { opacity: .55; box-shadow: none; }
-:is(a, button, input, select, textarea):focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 3px; }
-a { color: var(--ui-primary); text-underline-offset: 3px; }
-a:hover { color: var(--ui-text); }
-input[type='checkbox'], input[type='radio'] { accent-color: var(--ui-primary); width: 20px; height: 20px; }
-.pf-v5-c-login__main-footer-band { background: transparent; color: var(--ui-text-secondary); border-top: 1px solid var(--ui-border); }
-.pf-v5-c-login__main-footer-band-item { padding: 18px 0 0; }
-.pf-v5-c-alert {
-  --pf-v5-c-alert--BackgroundColor: var(--ui-input);
-  border: 1px solid var(--ui-border);
-  background: var(--ui-input);
+.pf-v5-c-login__main .pf-v5-c-form-control:focus-within, .pf-v5-c-input-group:focus-within {
+  --edge: linear-gradient(135deg, var(--lit) 14px, var(--ui-primary) 14px calc(100% - 14px), var(--lit) calc(100% - 14px));
+  --fill: #041c46;
+  outline: none;
+  filter: drop-shadow(0 0 5px #2fe6ff88);
+}
+.pf-v5-c-login__main .pf-v5-c-form-control:focus-within::after, .pf-v5-c-input-group:focus-within::after { inset: 2px; }
+.pf-v5-c-form-control.pf-m-error, .pf-v5-c-input-group:has(.pf-m-error) { --edge: var(--ui-danger) !important; }
+
+.pf-v5-c-login__main .pf-v5-c-form-control { min-height: 50px; }
+.pf-v5-c-form-control > :is(input, select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 50px;
+  padding: 10px 16px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: 400 17px/1.4 var(--body);
+  color: var(--ui-text);
+  caret-color: var(--ui-primary);
+}
+.pf-v5-c-form-control__utilities { align-self: center; align-items: center; padding-block: 0; }
+/* A browser that fills in a saved name paints its own ground. */
+.pf-v5-c-form-control > input:autofill {
+  -webkit-text-fill-color: var(--ui-text);
+  transition: background-color 99999s;
+}
+.pf-v5-c-input-group { min-height: 50px; }
+.pf-v5-c-login__main .pf-v5-c-input-group .pf-v5-c-form-control { filter: none; }
+.pf-v5-c-login__main .pf-v5-c-input-group .pf-v5-c-form-control::before,
+.pf-v5-c-login__main .pf-v5-c-input-group .pf-v5-c-form-control::after { display: none; }
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control {
+  --pf-v5-c-button--m-control--BackgroundColor: transparent;
+  --pf-v5-c-button--m-control--Color: var(--ui-text-secondary);
+  min-width: 52px;
+  min-height: 50px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control::after { display: none; }
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control:hover { color: var(--ui-primary); }
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: -8px; }
+
+.pf-v5-c-login__main .pf-v5-c-button:not(.pf-m-link, .pf-m-control, .pf-m-plain) {
+  min-height: 50px;
+  font: 700 18px/1.2 var(--label);
   color: var(--ui-text);
 }
-.pf-v5-c-alert.pf-m-danger, .kc-feedback-text.pf-m-error { color: var(--ui-danger); }
+.pf-v5-c-login__main .pf-v5-c-button.pf-m-primary:not(.pf-m-link) {
+  --edge: linear-gradient(135deg, var(--lit) 14px, var(--ui-primary) 14px calc(100% - 14px), var(--lit) calc(100% - 14px));
+  --fill: linear-gradient(#0a3f86, var(--raised));
+  min-height: 56px;
+  font-size: 21px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ui-primary);
+  filter: drop-shadow(0 0 5px #2fe6ff66);
+}
+.pf-v5-c-login__main .pf-v5-c-button.pf-m-primary:not(.pf-m-link)::after { inset: 2px; }
+.pf-v5-c-login__main .pf-v5-c-button:not(.pf-m-link, .pf-m-control, .pf-m-plain):is(:hover, :focus-visible) {
+  --edge: var(--lit);
+  --fill: #0b55a8;
+  color: var(--ui-text);
+  outline: none;
+  filter: drop-shadow(0 0 9px #2fe6ffaa);
+}
+.pf-v5-c-login__main .pf-v5-c-button:not(.pf-m-link, .pf-m-control, .pf-m-plain):active { --fill: var(--field); }
+/* Some of the provider's buttons are plain inputs, which hold no plates: their own
+   border, with the light corners painted in. */
+.pf-v5-c-login__main input.pf-v5-c-button {
+  --corner: transparent 7px, var(--lit) 7.5px 9.5px, transparent 10px;
+  border: 2px solid var(--ui-primary) !important;
+  clip-path: var(--cut);
+  background:
+    linear-gradient(135deg, var(--corner)) border-box,
+    linear-gradient(225deg, var(--corner)) border-box,
+    linear-gradient(315deg, var(--corner)) border-box,
+    linear-gradient(45deg, var(--corner)) border-box,
+    linear-gradient(#0a3f86, var(--raised)) border-box !important;
+  filter: none !important;
+}
+.pf-v5-c-login__main input.pf-v5-c-button:is(:hover, :focus-visible) { border-color: var(--lit) !important; }
+:has(> input.pf-v5-c-button) { filter: drop-shadow(0 0 5px #2fe6ff66); }
+.pf-v5-c-button:is(:disabled, .pf-m-disabled) { opacity: .5; filter: none !important; }
+
+a { color: var(--ui-primary); text-underline-offset: 3px; text-decoration: none; }
+a:hover { color: var(--ui-text); text-decoration: underline; }
+a:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 4px; }
+
+/* The mark of a chosen box is drawn like the game's. */
+.pf-v5-c-check { align-items: center; margin-block: 8px; }
+input[type='checkbox'], input[type='radio'] {
+  appearance: none;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  align-self: center;
+  border: 1px solid var(--ui-border);
+  background: var(--field) center / 14px 14px no-repeat;
+}
+input[type='radio'] { border-radius: 50%; }
+:is(input[type='checkbox'], input[type='radio']):checked {
+  border-color: var(--ui-primary);
+  background-image: linear-gradient(var(--ui-primary), var(--ui-primary));
+}
+:is(input[type='checkbox'], input[type='radio']):focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 3px; }
+
+.pf-v5-c-login__main-footer { padding: 0; }
+.pf-v5-c-login__main-footer-band { padding: 0; margin-top: 28px; border: 0; background: transparent; color: var(--ui-text-secondary); }
+.pf-v5-c-login__main-footer-band-item { padding: 0; }
+
+/* A message is a line of text with a coloured edge, not one more box. */
+.pf-v5-c-alert, .pf-v5-c-alert.pf-m-inline {
+  --pf-v5-c-alert--BackgroundColor: transparent;
+  --pf-v5-c-alert__title--Color: var(--ui-text);
+  --pf-v5-c-alert__icon--Color: var(--mark);
+  --mark: var(--ui-primary);
+  margin-bottom: 20px;
+  padding: 6px 0 6px 14px;
+  border: 0;
+  border-inline-start: 3px solid var(--mark);
+  background: transparent;
+  color: var(--ui-text);
+}
+.pf-v5-c-alert.pf-m-danger { --mark: var(--ui-danger); }
+.pf-v5-c-alert.pf-m-warning { --mark: var(--ui-warning); }
+.pf-v5-c-alert.pf-m-success { --mark: var(--ui-success); }
+.pf-v5-c-alert__title { font: 400 16px/1.5 var(--body); }
 .pf-v5-c-helper-text__item-text { color: var(--ui-text-secondary); }
-.pf-v5-c-helper-text__item-text.pf-m-error { color: var(--ui-danger); }
-.sidereal-provider-note { padding: 0 32px 24px; font-size: 14px; color: var(--ui-text-muted); }
-.sidereal-footer { display: flex; justify-content: space-between; gap: 16px; padding: 14px 32px; font-size: 12px; letter-spacing: .08em; color: var(--ui-text-secondary); border-top: 1px solid var(--ui-border); }
-@media (max-height: 520px) {
-  .sidereal-wordmark { width: min(240px, 70vw); }
+.pf-v5-c-helper-text__item.pf-m-error, .pf-v5-c-helper-text__item-text.pf-m-error, .kc-feedback-text.pf-m-error {
+  --pf-v5-c-helper-text__item--m-error__item-text--Color: var(--ui-danger);
+  color: var(--ui-danger);
 }
-@media (max-width: 520px) {
-  .pf-v5-c-login { padding: 16px 12px; }
-  .pf-v5-c-login__main-header { padding: 16px 0 10px; margin: 0 20px; }
-  .pf-v5-c-login__main-body { padding: 12px 22px 20px; }
-  .sidereal-provider-note { padding: 0 22px 20px; }
-  .sidereal-footer { font-size: 11px; letter-spacing: .03em; }
+@media (max-height: 640px) {
+  .pf-v5-c-login { padding-block: 12px; }
+  .pf-v5-c-login__container { gap: 12px; }
+  .sidereal-wordmark { width: min(220px, 100%); }
+  .pf-v5-c-login__main-header { margin-bottom: 8px; }
+  #kc-page-title { font-size: 20px; }
+  .pf-v5-c-form { gap: 10px; }
+  .pf-v5-c-login__main-footer-band { margin-top: 12px; }
 }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+@media (forced-colors: active) {
+  .pf-v5-c-form-control, .pf-v5-c-input-group, .pf-v5-c-button { border: 1px solid !important; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }

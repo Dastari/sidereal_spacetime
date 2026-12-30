@@ -8,6 +8,7 @@ import {
   bindMovementSyncFlush,
   createMovementSync,
   isMovementKeyEvent,
+  radiationNoticeKey,
   shipPromptKey,
   stationPromptKey,
 } from "./movement-sync";
@@ -6237,6 +6238,7 @@ export default function App({
     if (waiting)
       return mode === "nearest" ||
         waiting.object.id === pointer ||
+        waiting.object.facingBody ||
         (mode !== "aim" &&
           (waiting.object.id === selectedObject || personalTip(waiting.object)))
         ? waiting
@@ -9446,9 +9448,7 @@ export default function App({
             bodyDestinations(navigationBodies),
             activeSpaceRegion?.zones,
           ),
-          radiationNoticeKey: radiation?.notice
-            ? JSON.stringify(radiation.notice)
-            : "",
+          radiationNoticeKey: radiationNoticeKey(radiation?.notice),
           shipPromptKey: shipPromptKey(
             airlockNotice(logicRows, logicShipId, logicModel, aboardPoint),
             nearbyButton,

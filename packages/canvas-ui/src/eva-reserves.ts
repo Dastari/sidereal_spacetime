@@ -86,6 +86,20 @@ const { signalGreen, warning, signalRed } = uiTheme.colors;
 export const healthColor = (part?: number, well: string = signalGreen) =>
   part === undefined || part > 0.5 ? well : part > 0.25 ? warning : signalRed;
 
+/** Rounded player health as shown on desktop and phone HUDs: worn items can
+ * add part of a point, so never write more health than the limit. */
+export function roundedHealth(health?: {
+  health: number;
+  maxHealth: number;
+}): { current: number; max: number } | undefined {
+  if (!health) return undefined;
+  const max = Math.round(health.maxHealth);
+  return {
+    current: Math.min(max, Math.max(0, Math.ceil(health.health))),
+    max,
+  };
+}
+
 export function evaMeters(
   reserves?: EvaReserves,
   health?: { health: number; maxHealth: number },
@@ -107,16 +121,14 @@ export function evaMeters(
       max: level?.max,
     };
   }
-  // Worn items can add part of a point: never write more health than the limit.
-  const fullHealth = health && Math.round(health.maxHealth);
+  const life = roundedHealth(health);
   return [
     {
       label: "Health",
       icon: "heart",
       color: healthColor(health && health.health / health.maxHealth),
-      current:
-        health && Math.min(fullHealth!, Math.max(0, Math.ceil(health.health))),
-      max: fullHealth,
+      current: life?.current,
+      max: life?.max,
     },
     resource("Oxygen", "oxygen", palette.blue, "L", reserves?.oxygenLitres),
     resource("Battery", "bolt", palette.gold, "kJ", reserves?.batteryKJ),
