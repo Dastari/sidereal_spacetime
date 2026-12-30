@@ -17,11 +17,14 @@ export function dockedCrossing(
   return false;
 }
 
+/** Last resort only: the previous view stays with its fade until a slow deck finishes. */
+export const DECK_LOADING_LAST_RESORT_MS = 6000;
+
 /** Called again on arrival or a destination change. The previous timer is cancelled
  * by the caller, so a quick crossing never flashes a loading screen. */
 export function scheduleDeckLoading(
   destination: string | undefined,
-  hatch: boolean,
+  _hatch: boolean,
   visibleUntil: number | undefined,
   prepared: (id: string) => boolean,
   change: (until: number | undefined) => void,
@@ -35,13 +38,10 @@ export function scheduleDeckLoading(
     return () => clearTimeout(timer);
   }
   if (!destination) return;
-  // Without its deck nobody has a floor to stand on: better a short loading screen.
-  const timer = setTimeout(
-    () => {
-      if (!prepared(destination)) change(performance.now() + 500);
-    },
-    hatch ? 1500 : 800,
-  );
+  // Hold the previous view with its fade; show the cover only as a last resort.
+  const timer = setTimeout(() => {
+    if (!prepared(destination)) change(performance.now() + 500);
+  }, DECK_LOADING_LAST_RESORT_MS);
   return () => clearTimeout(timer);
 }
 

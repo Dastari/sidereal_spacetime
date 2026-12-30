@@ -644,6 +644,7 @@ import type { SceneState, SpaceBodyState } from "@sidereal/render";
 import {
   asPrepared,
   boardingAhead,
+  ownShipAhead,
   ownShipDoor,
   type ShipInside,
 } from "./station-boarding";
@@ -1988,9 +1989,18 @@ export default function App({
     c && status === "ready"
       ? boardingAhead(c.db, lastInside.current, seenInside)
       : undefined;
+  const ownShip =
+    c && status === "ready"
+      ? ownShipAhead(c.db, lastInside.current, seenInside)
+      : undefined;
+  // Remember the owner's own ship plan as soon as the server sends it (ashore or in EVA).
+  if (ownShip) {
+    const { source } = ownShip.own;
+    seenInside.set(source.instanceId, source);
+  }
   // Vessels behind a lock as they were made ready, each until the player is aboard it.
   const [preparedInside] = useState(() => new Map<string, ShipInside>());
-  const insideAhead = boarding?.ahead?.input.construction;
+  const insideAhead = boarding?.ahead?.input?.construction;
   if (insideAhead) preparedInside.set(insideAhead.instanceId, insideAhead);
   const aboardStation = !!stationHere || !!boarding?.files;
   const spotHere: StationSpot | undefined = stationVisit &&
@@ -2156,7 +2166,31 @@ export default function App({
     status === "ready" && actor?.connected && ownedShip
       ? actor.shipId
       : undefined;
-  const evaReturnShipId = evaBody ? ownedVesselId : undefined;
+  const returnOwnedShipId =
+    status === "ready" && actor?.connected && c
+      ? stationVisit?.returnShipId &&
+        c.db.ownShips.id.find(stationVisit.returnShipId)
+        ? stationVisit.returnShipId
+        : (() => {
+            for (const table of [
+              c.db.ownShipDockingLinks,
+              c.db.visibleShipDockingLinks,
+            ]) {
+              for (const link of table.iter()) {
+                if (link.state !== "docked") continue;
+                const other =
+                  link.shipAId === actor.shipId
+                    ? link.shipBId
+                    : link.shipBId === actor.shipId
+                      ? link.shipAId
+                      : undefined;
+                if (other && c.db.ownShips.id.find(other)) return other;
+              }
+            }
+            return undefined;
+          })()
+      : undefined;
+  const evaReturnShipId = ownedVesselId ?? returnOwnedShipId;
   // Missing pieces of the place have come: it is built again, but not under a
   // player who flies or fights.
   const [vesselOutdated, setVesselOutdated] = useState(0),
@@ -8481,9 +8515,24 @@ export default function App({
     };
   }, [sceneKey]);
   // After the vessel itself has changed: the one just left may be the one to keep.
-  const boardingKey = boarding?.ahead && boarding.key;
+  // Keep the player's own ship in its own owner-only slot so station hatches never evict it.
+  const ownShipId = ownShip?.own.ownerShipId;
+  const hatchAhead =
+    boarding?.ahead &&
+    (!ownShipId || boarding.ahead.input?.construction?.instanceId !== ownShipId)
+      ? boarding.ahead
+      : undefined;
+  const boardingKey = `${hatchAhead ? boarding?.key : ""}|${ownShip?.key ?? ""}`;
   useEffect(() => {
-    if (worldReady) view.current?.prepareVessel(boarding?.ahead);
+    if (!worldReady) return;
+    if (!hatchAhead && !ownShip) {
+      view.current?.prepareVessel(undefined);
+      return;
+    }
+    view.current?.prepareVessel({
+      ...(hatchAhead ?? {}),
+      own: ownShip?.own,
+    });
   }, [boardingKey, worldReady, loadedSceneKey]);
   // Aboard somebody else's ship another room has been seen (#493).
   useEffect(() => {

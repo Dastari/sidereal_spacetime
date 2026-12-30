@@ -1062,6 +1062,28 @@ describe("server-authoritative interior visibility scoping (#291)", () => {
     expect(ownInstances(ctxFor(db, PASSENGER))).toEqual([]);
   });
 
+  it("keeps the owner's ship plan available in EVA for preparation, never a non-owner's (#3118)", () => {
+    const { db, shipId } = seedWrenFixture();
+    db.constructionLocation.characterId.delete("char-owner");
+    db.constructionLocation.characterId.delete("char-pass");
+    db.evaBody.insert({
+      characterId: "char-owner",
+      systemId: "sol",
+      x: 10,
+      y: 0,
+      exitShipId: shipId,
+    });
+    db.evaBody.insert({
+      characterId: "char-pass",
+      systemId: "sol",
+      x: 10,
+      y: 0,
+      exitShipId: shipId,
+    });
+    expect(ownInstances(ctxFor(db, OWNER)).map((r) => r.id)).toEqual([shipId]);
+    expect(ownInstances(ctxFor(db, PASSENGER))).toEqual([]);
+  });
+
   it("tells a passenger what stands in a changed ship room by room, and the owner everything (#493)", () => {
     const { db, shipId, roomPos } = seedWrenFixture(),
       passenger = ctxFor(db, PASSENGER),
