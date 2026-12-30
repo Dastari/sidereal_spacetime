@@ -701,7 +701,7 @@ const renderModulePreloader = createModulePreloader(
 export type GamePresentation = {
   state: EntryState;
   leaveGame?: () => Promise<void>;
-  enter: (departing?: boolean) => void;
+  enter: (departing?: boolean, holdWorld?: boolean) => void;
   departed?: () => void;
   arrive?: () => void;
   moving?: () => boolean;
@@ -982,6 +982,7 @@ export default function App({
   const [entering, setEntering] = useState<{
     id: string;
     departing: boolean;
+    holdWorld: boolean;
   }>();
   const [entryBusy, setEntryBusy] = useState<"select" | "create" | "save">();
   const [entryError, setEntryError] = useState("");
@@ -1437,7 +1438,7 @@ export default function App({
     worldKey,
     startedKey: startedKey.current,
     entering: !!entering,
-    departing: !!entering?.departing,
+    departing: !!entering?.holdWorld,
     enteredWorld,
   });
   startedKey.current = nextStartedKey;
@@ -10763,17 +10764,19 @@ export default function App({
         cruise.active ||
         gui.current?.blocked() === true ||
         gui.current?.movementBlocked() === true,
-      enter: (departing = false) => {
+      enter: (departing = false, holdWorld = departing) => {
         if (actor && !entryBusy) {
           enteringRef.current = true;
           setEntryError("");
           if (!worldStarted) loadProgress.begin("space");
-          setEntering({ id: actor.id, departing });
+          setEntering({ id: actor.id, departing, holdWorld });
         }
       },
       departed: () =>
         setEntering((pending) =>
-          pending?.departing ? { ...pending, departing: false } : pending,
+          pending?.departing || pending?.holdWorld
+            ? { ...pending, departing: false, holdWorld: false }
+            : pending,
         ),
       arrive: () => view.current?.arriveFromRoster(),
       moving: () => heldKeys.current.size > 0,

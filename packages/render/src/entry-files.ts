@@ -22,7 +22,10 @@ import {
 } from "./prefab-ship/authored-template-assets";
 import { SKIN_URLS } from "./structure/skin";
 import { fleetSurface } from "./prefab-ship/fleet-components";
-import { shipModelUrls, warmShipModelPins } from "./prefab-ship/ship-models";
+import {
+  shipNonFleetModelUrls,
+  warmShipModelPins,
+} from "./prefab-ship/ship-models";
 import {
   hostedStation,
   type StationPlanRef,
@@ -34,11 +37,7 @@ import {
   stationFurnishFilesAt,
   stationFurnishFilesOf,
 } from "./station-furnish/game-furnish";
-import {
-  STATION_INSIDE_URLS,
-  STATION_KIT_URLS,
-  stationKitOrNone,
-} from "./station-kit/game-kit";
+import { STATION_INSIDE_URLS, stationKitOrNone } from "./station-kit/game-kit";
 
 /** Light, sky, the body and its first moves: every place needs them. All other moves
  * follow the first picture (`loadAllStudyAnimations`). */
@@ -99,7 +98,7 @@ export function fetchShipFiles(
   templateAssets().catch(() => {});
   if (target) warmShipModelPins(target);
   return fetchAhead(
-    target ? [...shipModelUrls(target), ...SHIP_URLS] : SHIP_URLS,
+    target ? [...shipNonFleetModelUrls(target), ...SHIP_URLS] : SHIP_URLS,
     "auto",
   );
 }
@@ -154,7 +153,7 @@ export function fetchStationFiles(
   const next = ahead && hostedStation(ahead);
   return fetchAhead(
     [
-      ...(place ? STATION_INSIDE_URLS : STATION_KIT_URLS),
+      ...(place ? STATION_INSIDE_URLS : []),
       ...(place
         ? stationFurnishFilesAt(place.station, place.deck, [place.x, place.y])
         : next

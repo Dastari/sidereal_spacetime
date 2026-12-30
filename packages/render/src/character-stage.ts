@@ -1,5 +1,6 @@
 import { createEntryBeam, ENTRY_BEAM_MS, prepareEntryBeam } from "./entry-beam";
 import { deviceQuality, limitedScale } from "./render-quality";
+import type { RenderQuality } from "./quality-presets";
 import { measureHangar } from "./quality-measurement";
 import { installBabylonDownloads } from "./babylon-downloads";
 import { ROOM_LIGHT_URL } from "./environment/room-light";
@@ -62,6 +63,27 @@ export type StageOptions = {
   /** Upper limit for drawn pixels. */
   maxPixels?: number;
   measure?: Storage;
+  /** Optional target canvas (e.g. OffscreenCanvas inside a worker). */
+  canvas?: HTMLCanvasElement | OffscreenCanvas;
+  /** Override pointer-coarseness detection when running inside a worker. */
+  coarse?: boolean;
+  /** Override CSS size and pixel ratio when canvas has no DOM layout box. */
+  clientSize?: () => { w: number; h: number; dpr: number };
+  /** Override document visibility check when running inside a worker. */
+  hidden?: () => boolean;
+  /** Override saved render quality when running inside a worker without localStorage. */
+  quality?: Readonly<RenderQuality>;
+  /** Receive raw portrait RGBA pixels instead of painting a DOM canvas. */
+  onPortraitPixels?: (
+    id: string,
+    width: number,
+    height: number,
+    pixels: Uint8Array,
+  ) => void;
+  /** Called after engine and scene disposal finishes. */
+  onReleased?: () => void;
+  /** Called after a frame completes with the cumulative drawn frame count. */
+  onFrame?: (frames: number) => void;
 };
 
 const PORTRAIT = 176;
@@ -82,10 +104,20 @@ function build({
   adaptive = true,
   maxPixels,
   measure,
+  canvas: givenCanvas,
+  coarse: givenCoarse,
+  clientSize,
+  hidden,
+  quality: givenQuality,
+  onPortraitPixels,
+  onReleased,
+  onFrame,
 }: StageOptions) {
-  const canvas = document.createElement("canvas");
+  const canvas = givenCanvas ?? document.createElement("canvas");
   const coarse =
-    typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+    givenCoarse ??
+    (typeof matchMedia === "function" &&
+      matchMedia("(pointer: coarse)").matches);
   const pixelLimit = maxPixels ?? (coarse ? TOUCH_PIXELS : DESKTOP_PIXELS);
   let disposed = false,
     released = false,
@@ -450,16 +482,22 @@ function build({
         void Promise.resolve(portraits.readPixels())
           .then((data) => {
             if (!data || gone || disposed) return;
-            const target = document.createElement("canvas");
-            target.width = target.height = PORTRAIT;
-            const c = target.getContext("2d");
-            if (!c) return;
-            const image = c.createImageData(PORTRAIT, PORTRAIT);
             const source = new Uint8Array(
               data.buffer,
               data.byteOffset,
               data.byteLength,
             );
+            if (onPortraitPixels) {
+              const copy = new Uint8Array(source.byteLength);
+              copy.set(source);
+              onPortraitPixels(id, PORTRAIT, PORTRAIT, copy);
+              return;
+            }
+            const target = document.createElement("canvas");
+            target.width = target.height = PORTRAIT;
+            const c = target.getContext("2d");
+            if (!c) return;
+            const image = c.createImageData(PORTRAIT, PORTRAIT);
             const row = PORTRAIT * 4;
             for (let y = 0; y < PORTRAIT; y++)
               image.data.set(
@@ -498,7 +536,10 @@ function build({
       releaseStage(
         engine._gl,
         () => withSceneCoordinateContext(scene, () => scene.dispose()),
-        () => withSceneCoordinateContext(undefined, () => engine.dispose()),
+        () => {
+          withSceneCoordinateContext(undefined, () => engine.dispose());
+          onReleased?.();
+        },
         movingInWorld,
       ),
     );
@@ -525,7 +566,7 @@ function build({
   }
 
   const probe = measureHangar(engine, measure, coarse);
-  const defaults = deviceQuality();
+  const defaults = givenQuality ?? deviceQuality();
   const measuring = () =>
     probe?.active && !busy && !lost && !departure && !pending && !layout.moving;
   let quality = 1,
@@ -540,9 +581,20 @@ function build({
     busy = false,
     running = false;
   function fit() {
-    const w = Math.max(1, canvas.clientWidth || layout.viewport.w),
-      h = Math.max(1, canvas.clientHeight || layout.viewport.h);
-    const native = globalThis.devicePixelRatio || 1;
+    const measured = clientSize?.();
+    const w = Math.max(
+        1,
+        measured?.w ||
+          ("clientWidth" in canvas ? canvas.clientWidth : 0) ||
+          layout.viewport.w,
+      ),
+      h = Math.max(
+        1,
+        measured?.h ||
+          ("clientHeight" in canvas ? canvas.clientHeight : 0) ||
+          layout.viewport.h,
+      );
+    const native = measured?.dpr || globalThis.devicePixelRatio || 1;
     const ratio = measuring()
       ? Math.min(
           native *
@@ -554,11 +606,7 @@ function build({
             ),
           Math.sqrt(12e6 / (w * h)),
         )
-      : Math.min(
-          globalThis.devicePixelRatio || 1,
-          2,
-          Math.sqrt(pixelLimit / (w * h)),
-        ) * quality;
+      : Math.min(native, 2, Math.sqrt(pixelLimit / (w * h))) * quality;
     const pw = Math.round(w * ratio),
       ph = Math.round(h * ratio);
     if (canvas.width === pw && canvas.height === ph) return;
@@ -698,12 +746,15 @@ function build({
       engine.endFrame();
     });
     frames++;
+    onFrame?.(frames);
     return true;
   }
   function loop(now: number) {
     if (!running) return;
     raf = requestAnimationFrame(loop);
-    if (document.hidden) {
+    if (
+      hidden ? hidden() : typeof document !== "undefined" && document.hidden
+    ) {
       probe?.stop();
       lastFrame = 0;
       return;
@@ -748,7 +799,8 @@ function build({
   }
 
   return {
-    canvas,
+    canvas: canvas as HTMLCanvasElement,
+    offscreen: false as boolean,
     get qualityStatus() {
       return probe?.status;
     },
@@ -806,7 +858,7 @@ function build({
     },
     /** The game loads behind it: no portraits, and most of the time of a slow
      * computer goes to the loading. */
-    depart(id: string) {
+    depart(id: string, startedAt?: number) {
       const actor = actors.get(id);
       if (
         !actor ||
@@ -818,7 +870,7 @@ function build({
         return 0;
       departure?.dispose();
       departingId = id;
-      departStartedAt = performance.now();
+      departStartedAt = startedAt ?? performance.now();
       departure = createEntryBeam(actor.root, false);
       dirty = true;
       return ENTRY_BEAM_MS;
@@ -865,7 +917,7 @@ function build({
         actors.clear();
         for (const platform of platforms) platform.dispose();
       });
-      canvas.remove();
+      if ("remove" in canvas) canvas.remove();
       release();
     },
   };

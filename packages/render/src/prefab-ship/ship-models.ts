@@ -46,6 +46,24 @@ export function warmShipModelPins(
   }
 }
 
+/** Non-fleet models (looks and lamps) for `fetchAhead` when fleet bytes are
+ * already being fetched and SHA-256 verified by `warmShipModelPins`. */
+export function shipNonFleetModelUrls(
+  plan: Pick<ShipPrefabDocumentV1, "mounts" | "fixtures">,
+): string[] {
+  const { machines } = shipModelPins(plan);
+  return [
+    ...new Set([
+      ...machines
+        .filter(({ id }) => partsWithLook.has(id))
+        .map(({ id }) => partLookUrl(id)),
+      ...plan.mounts
+        .filter(({ component }) => component in SHIP_LAMPS)
+        .map(({ component }) => shipLampModel(component)),
+    ]),
+  ];
+}
+
 /** The models of the machines and the furniture in the plan of a ship, to be asked for together
  * (`fetchAhead`). The view asks for them again, group after group, and has the last word. */
 export function shipModelUrls(
@@ -55,12 +73,7 @@ export function shipModelUrls(
   return [
     ...new Set([
       ...[...machines, ...furniture].map(({ sha256 }) => fleetUrl(sha256)),
-      ...machines
-        .filter(({ id }) => partsWithLook.has(id))
-        .map(({ id }) => partLookUrl(id)),
-      ...plan.mounts
-        .filter(({ component }) => component in SHIP_LAMPS)
-        .map(({ component }) => shipLampModel(component)),
+      ...shipNonFleetModelUrls(plan),
     ]),
   ];
 }
