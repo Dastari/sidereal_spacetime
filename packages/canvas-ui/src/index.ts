@@ -29,7 +29,7 @@ import {
 } from "./target-reticle";
 import {
   changedFields,
-  flightHudPixels,
+  flightHudDiff,
   changedReadings,
   windowPixels,
 } from "./flight-diagnostics-hud";
@@ -5752,8 +5752,9 @@ export function createGameUI(
         !activeActions.readService?.()
           ? { differs: tactical.differs(prev, next) }
           : undefined;
-      const stateEqual = normalFlight
-        ? visualStateEqual(flightHudPixels(prev), flightHudPixels(next))
+      const hudDiff = normalFlight ? flightHudDiff(prev, next) : undefined;
+      const stateEqual = hudDiff
+        ? hudDiff.equal
         : onChart
           ? !onChart.differs
           : visualStateEqual(prev, next);
@@ -5766,14 +5767,14 @@ export function createGameUI(
         windowOpen() &&
         visualStateEqual(windowPixels(prev), windowPixels(next));
       const readings =
-        normalFlight &&
+        hudDiff &&
         !stateEqual &&
         !!hudReadings &&
         !flightInfo.open &&
         !networkInfo.open &&
         // A talk shows it too.
         (!talking() || prev.vitals?.health === next.vitals?.health) &&
-        changedReadings(prev, next);
+        changedReadings(prev, next, hudDiff);
       const actionsEqual =
         nextActions === undefined || visualStateEqual(prevActions, nextActions);
       const serviceChanged = activeActions.readService?.() !== lastService;

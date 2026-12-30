@@ -1,6 +1,9 @@
 import { SharedWorldStore } from "@sidereal/net";
 import { expect, it } from "vitest";
-import { sharedBodyPresentation } from "./shared-body-presentation";
+import {
+  bodyDestinations,
+  sharedBodyPresentation,
+} from "./shared-body-presentation";
 
 it("reuses navigation only for the same admitted descriptions and motion", () => {
   const store = new SharedWorldStore(() => 0);
@@ -52,4 +55,18 @@ it("reuses navigation only for the same admitted descriptions and motion", () =>
   expect(navigation()).toEqual([]);
   store.beginEpoch();
   expect(navigation()).toEqual([]);
+});
+
+it("memoizes bodyDestinations by immutable bodies array reference", () => {
+  const bodies = [
+    { id: "p1", key: "ice-world", kind: "planet", x: 10, y: 20 },
+    { id: "b1", key: "belt-1", kind: "asteroid_belt", x: 30, y: 40 },
+  ];
+  const first = bodyDestinations(bodies);
+  expect(first).toHaveLength(1);
+  expect(bodyDestinations(bodies)).toBe(first);
+  const moved = [{ ...bodies[0]!, x: 99 }, bodies[1]!];
+  const second = bodyDestinations(moved);
+  expect(second).not.toBe(first);
+  expect(second[0]?.x).toBe(99);
 });

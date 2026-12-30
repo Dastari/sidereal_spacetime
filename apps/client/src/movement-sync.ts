@@ -383,7 +383,8 @@ export function fastPathKeysMatch(
 export function radiationNoticeKey(
   notice: NonNullable<ReturnType<typeof hazardWarning>>["notice"] | undefined,
 ): string | null {
-  return fastPathKey(notice ?? null);
+  if (!notice) return "null";
+  return fastPathKey(notice);
 }
 
 function tipOfferKey(
@@ -697,11 +698,21 @@ function dronesMotionOnly(
   return true;
 }
 
-function hasAnyRow(table: { iter(): Iterable<unknown> } | undefined): boolean {
+function hasAnyRow(
+  table:
+    { iter(): Iterable<unknown>; count?: () => bigint | number } | undefined,
+): boolean {
   if (!table) return false;
+  if (typeof table.count === "function") return Number(table.count()) > 0;
   for (const _ of table.iter()) return true;
   return false;
 }
+
+const EMPTY_SHIELDS: readonly (ReturnType<
+  DbConnection["db"]["ownShipShields"]["iter"]
+> extends Iterable<infer T>
+  ? T
+  : never)[] = [];
 
 /** Attachments whose scene geometry depends on the ship's live pose (docking
  * links, tethers, EVA bodies, mining/tractor beams, active salvage drones and
@@ -721,12 +732,12 @@ function hasSpatialAttachments(
     hasAnyRow(db.visibleTractorBeamLinks)
   )
     return true;
-  if (db.visibleShipSalvageDrones) {
+  if (db.visibleShipSalvageDrones && hasAnyRow(db.visibleShipSalvageDrones)) {
     for (const row of db.visibleShipSalvageDrones.iter()) {
       if (row.shipId === shipId) return true;
     }
   }
-  if (db.visibleSalvageContainers) {
+  if (db.visibleSalvageContainers && hasAnyRow(db.visibleSalvageContainers)) {
     for (const row of db.visibleSalvageContainers.iter()) {
       if (row.pulledBy === shipId) return true;
     }
@@ -1193,12 +1204,29 @@ export function createMovementSync(
       nextShip &&
       nextShip.id === nextActor.shipId
     ) {
-      const nextShields = [...db.ownShipShields.iter()].filter(
-        (row) => row.shipId === nextActor.shipId,
-      );
-      const radRow = [...db.ownShipRadiation.iter()].find(
-        (row) => row.shipId === nextActor.shipId,
-      );
+      let nextShields = EMPTY_SHIELDS;
+      if (hasAnyRow(db.ownShipShields)) {
+        const list: (typeof EMPTY_SHIELDS)[number][] = [];
+        for (const row of db.ownShipShields.iter()) {
+          if (row.shipId === nextActor.shipId) list.push(row);
+        }
+        if (list.length) nextShields = list;
+      }
+      let radRow:
+        | (ReturnType<
+            DbConnection["db"]["ownShipRadiation"]["iter"]
+          > extends Iterable<infer T>
+            ? T
+            : never)
+        | undefined;
+      if (hasAnyRow(db.ownShipRadiation)) {
+        for (const row of db.ownShipRadiation.iter()) {
+          if (row.shipId === nextActor.shipId) {
+            radRow = row;
+            break;
+          }
+        }
+      }
       const nextRad = hazardWarning(
         radRow,
         ctx.knownSpaceHazards,
@@ -1323,9 +1351,21 @@ export function createMovementSync(
 
     // 4. Ship afterburner (helm heat bar; active/locked toggle falls back immediately)
     if (burnerChanged && nextUi.shipHud && nextShip) {
-      const nextBurner = [...db.ownAfterburner.iter()].find(
-        (r) => r.shipId === nextShip!.id,
-      );
+      let nextBurner:
+        | (ReturnType<
+            DbConnection["db"]["ownAfterburner"]["iter"]
+          > extends Iterable<infer T>
+            ? T
+            : never)
+        | undefined;
+      if (hasAnyRow(db.ownAfterburner)) {
+        for (const r of db.ownAfterburner.iter()) {
+          if (r.shipId === nextShip.id) {
+            nextBurner = r;
+            break;
+          }
+        }
+      }
       const prevBurner = nextUi.shipHud.afterburner;
       if (
         Boolean(nextBurner) !== Boolean(prevBurner) ||
@@ -1348,9 +1388,16 @@ export function createMovementSync(
       ctx.authoredFlightAdmitted &&
       !ctx.stationHere
     ) {
-      const nextActuators = [...db.ownAuthoredFlightActuators.iter()].filter(
-        (a) => a.shipId === nextShip!.id,
-      );
+      const nextActuators: (ReturnType<
+        DbConnection["db"]["ownAuthoredFlightActuators"]["iter"]
+      > extends Iterable<infer T>
+        ? T
+        : never)[] = [];
+      if (hasAnyRow(db.ownAuthoredFlightActuators)) {
+        for (const a of db.ownAuthoredFlightActuators.iter()) {
+          if (a.shipId === nextShip.id) nextActuators.push(a);
+        }
+      }
       nextScene = { ...nextScene, flightActuators: nextActuators };
       sceneDirty = true;
       soundDirty = true;

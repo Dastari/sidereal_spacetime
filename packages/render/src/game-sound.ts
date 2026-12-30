@@ -171,13 +171,13 @@ export function createSoundscape(
     admitted.add(key);
     return true;
   }
+  function prepareOne(cue: SoundCue) {
+    if (soundscapeSounds.has(cue)) return;
+    if (disposed || samples.ready(cue) || !admit(cue, cueBytes[cue])) return;
+    void samples.prepare(cue);
+  }
   function prepare(...cues: SoundCue[]) {
-    for (const cue of cues) {
-      if (soundscapeSounds.has(cue)) continue;
-      if (disposed || samples.ready(cue) || !admit(cue, cueBytes[cue]))
-        continue;
-      void samples.prepare(cue);
-    }
+    for (let i = 0; i < cues.length; i++) prepareOne(cues[i]!);
   }
   const fieldDrive = createFieldSound(ctx, mix.scene, mix.ambience, admit);
   /** Few ships have one, so the sign-in page does not wait for it. */
@@ -631,25 +631,29 @@ export function createSoundscape(
       soundJumpDrive(state.jumpDrive);
       // A crossing or berth manoeuvre in progress needs its next edge even
       // when earlier rooms have exhausted the speculative allowance.
-      for (const cue of state.soon ?? []) {
-        if (
-          cue === "dock-clamp" ||
-          cue === "dock-release" ||
-          cue === "clamps" ||
-          cue === "collar-out" ||
-          cue === "collar-seal" ||
-          cue === "collar-in" ||
-          cue === "berth-push" ||
-          (state.jump &&
-            (cue === "jump-pull" ||
-              cue === "jump-front" ||
-              cue === "drive-enter" ||
-              cue === "drive-exit" ||
-              cue === "jump-enter" ||
-              cue === "jump-exit"))
-        ) {
-          if (!samples.ready(cue)) void samples.prepare(cue);
-        } else prepare(cue);
+      const soon = state.soon;
+      if (soon?.length) {
+        for (let i = 0; i < soon.length; i++) {
+          const cue = soon[i]!;
+          if (
+            cue === "dock-clamp" ||
+            cue === "dock-release" ||
+            cue === "clamps" ||
+            cue === "collar-out" ||
+            cue === "collar-seal" ||
+            cue === "collar-in" ||
+            cue === "berth-push" ||
+            (state.jump &&
+              (cue === "jump-pull" ||
+                cue === "jump-front" ||
+                cue === "drive-enter" ||
+                cue === "drive-exit" ||
+                cue === "jump-enter" ||
+                cue === "jump-exit"))
+          ) {
+            if (!samples.ready(cue)) void samples.prepare(cue);
+          } else prepareOne(cue);
+        }
       }
     },
     lightning,

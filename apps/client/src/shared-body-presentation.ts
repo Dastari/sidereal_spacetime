@@ -148,19 +148,36 @@ function radiationOf(body: {
       }
     : {};
 }
-export function bodyDestinations(
-  bodies: readonly {
-    id: string;
-    key: string;
-    name?: string;
-    kind: string;
-    appearance?: string;
-    star?: StarTraits;
-    x: number;
-    y: number;
-  }[],
-) {
-  return bodies
+type DestinationBody = {
+  id: string;
+  key: string;
+  name?: string;
+  kind: string;
+  appearance?: string;
+  star?: StarTraits;
+  x: number;
+  y: number;
+};
+type BodyDestination = {
+  appearance?: string;
+  id: string;
+  kind: string;
+  x: number;
+  y: number;
+  name: string;
+  radiationM?: number;
+  radiationPerS?: number;
+  intensity?: number;
+  rim?: number;
+};
+const cachedDestinations = new WeakMap<
+  readonly DestinationBody[],
+  BodyDestination[]
+>();
+export function bodyDestinations(bodies: readonly DestinationBody[]) {
+  const hit = cachedDestinations.get(bodies);
+  if (hit) return hit;
+  const result = bodies
     .filter(
       (body) =>
         body.kind === "planet" || body.kind === "star" || body.kind === "moon",
@@ -174,4 +191,6 @@ export function bodyDestinations(
       name: bodyDisplayName(body),
       ...radiationOf(body),
     }));
+  cachedDestinations.set(bodies, result);
+  return result;
 }
