@@ -29,6 +29,21 @@ export const TECHNOLOGY_LEVEL: Readonly<Record<Technology, number>> = {
 const MARK = /\.t([2-5])(?=\.[^.]+$)/;
 export const technologyOf = (componentId: string): Technology =>
   Number(MARK.exec(componentId)?.[1] ?? 1) as Technology;
+/** Simultaneous ship tractor pulls. arcDeg is the full width shared by
+ * all targets when exceeding the independent limit, zero for no fan. */
+export function tractorCapacity(
+  part: Pick<ShipComponentDefinition, "id" | "sizeClass">,
+) {
+  const advanced = technologyOf(part.id) >= 3;
+  const base = part.sizeClass === "LG" ? 3 : part.sizeClass === "MD" ? 2 : 1;
+  const maximum = advanced ? base * 2 : base;
+  return {
+    independent: base === 1 ? maximum : base,
+    maximum,
+    arcDeg: advanced && base > 1 ? (base === 2 ? 60 : 90) : 0,
+  };
+}
+
 /** The same part in technology 1. Models, pictures and sizes are kept under this id. */
 export const plainPartId = (componentId: string) =>
   componentId.replace(MARK, "");

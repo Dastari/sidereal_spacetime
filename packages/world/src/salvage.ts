@@ -48,6 +48,7 @@ import {
 import { AMMO_MAGAZINE_KIND } from "@sidereal/sim/ship-ammo-store";
 import { isPlayerCargoSizeClass } from "@sidereal/content/cargo-containers";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
+import { readShipArmament } from "./ship-mount-activation";
 import { salvageProjectors } from "@sidereal/sim/salvage-projector";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { conditionOf } from "@sidereal/sim/combat-damage";
@@ -367,12 +368,14 @@ function oreReach(ctx: ReadContext, actor: CharacterRow) {
   )
     return;
   const pose = shipMotionOf(ctx.db, id);
-  const binding = pose && shipPrefabBinding(ctx.db, id);
-  if (!pose || !binding) return;
-  const beams = salvageProjectors(binding.doc).map(({ at, rangeM }) => {
-    const [x, y] = shipToWorld(pose, at);
-    return { x, y, rangeM };
-  });
+  const rig = pose && readShipArmament(ctx, id);
+  if (!pose || !rig) return;
+  const beams = salvageProjectors(rig.doc, rig.catalog, rig.installed).map(
+    ({ at, rangeM }) => {
+      const [x, y] = shipToWorld(pose, at);
+      return { x, y, rangeM };
+    },
+  );
   const defs = itemDefinitions(ctx);
   return (row: SalvageRow) =>
     row.systemId === pose.systemId &&

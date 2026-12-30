@@ -12,6 +12,21 @@ import { CanvasUI } from "./toolkit";
 import { iconAngle } from "./inventory";
 
 describe("item details from definition data", () => {
+  it("shows the full grouped spread beside the independent pull limit", () => {
+    const card = itemDetails(
+      inventoryDefinition("part.tractor-projector.t3.md"),
+    );
+    expect(card.stats).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: "Independent pulls", value: "2" }),
+        expect.objectContaining({
+          label: "Grouped pulls",
+          value: "Up to 4 in 60°",
+        }),
+      ]),
+    );
+  });
+
   it("takes the category and role from the item, not an id list", () => {
     expect(itemDetails(inventoryDefinition("shotgun"))).toMatchObject({
       category: "Weapons",
