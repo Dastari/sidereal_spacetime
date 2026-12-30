@@ -1,10 +1,13 @@
 import { releaseIntake } from "./salvage-intake";
 import { atShipConsole, mayAboard } from "./ship-crew-access";
 import { consumeInputControl } from "./input-control";
-import { economyFactors } from "@sidereal/content/economy-factors";
-import { PULSE_FALLBACK, PULSE_UNBANKED } from "@sidereal/content/pulse-power";
-import { devicesOf, pendingPulses } from "./ship-running";
-import { prefabPowerReady } from "./ship-power";
+import { clearPulseSlot, fittedDevices } from "./ship-running";
+import {
+  chargeBankStatusFor,
+  prefabPowerReady,
+  railChargeFundedJ,
+  syncRailBankMeter,
+} from "./ship-power";
 import { noteShot, shotOf } from "./ship-shots-told";
 import { powerSignal } from "./shown-figures";
 import { HIDDEN_SIGNAL, hiddenFrom, roughly } from "./hidden-places";
@@ -105,7 +108,7 @@ import {
   interceptOrdnance,
   weaponCycle,
   remainingWeaponHeat,
-  RAIL_HOLD_MS,
+  CHARGE_HEARTBEAT_TTL_MS,
   fireControlArc,
   MISSILE_VARIANTS,
   mountDamageFactor,
@@ -715,11 +718,32 @@ type RailCharge = NonNullable<
 const occupantOf = (ctx: Context, shipId: string) =>
   ctx.db.station.shipId.find(shipId)?.occupantId ?? "";
 function dissipated(row: RailCharge): RailCharge {
-  return { ...row, active: false, pilotId: "", dueMicros: NEVER };
+  return {
+    ...row,
+    active: false,
+    pilotId: "",
+    dueMicros: NEVER,
+    deviceId: "",
+    requiredJ: 0,
+    fundedJ: 0,
+    heatFactor: 1,
+  };
+}
+function cancelRailCharge(
+  ctx: Context,
+  row: RailCharge,
+  recentRequests?: string[],
+) {
+  if (row.deviceId) clearPulseSlot(ctx.db, row.shipId, row.deviceId);
+  const next = dissipated(row);
+  if (recentRequests) next.recentRequests = recentRequests;
+  ctx.db.shipRailCharge.key.update(next);
+  syncRailBankMeter(ctx, row.shipId);
 }
 
-// Charge belongs to the helm occupant and installed weapon that began it.
-// A power, control or cruise interruption loses it. Nothing is debited.
+// Charge belongs to the gunner and installed weapon that began it.
+// Heartbeat expiry, power, control, disconnect, cruise, refit or lost bank cancels
+// safely without firing and keeps all spent energy and accumulated heat.
 export function stepRailCharges(ctx: Context) {
   const { db } = ctx;
   const now = ctx.timestamp.microsSinceUnixEpoch;
@@ -733,8 +757,22 @@ export function stepRailCharges(ctx: Context) {
   for (const row of due) {
     const { shipId, mountId, pilotId } = row;
     const rig = loadRig(ctx, shipId);
+    const installedDevice = fittedDevices(db, shipId).find(
+      (d) => d.mountId === "mount:" + mountId,
+    );
+    const fundedJ = railChargeFundedJ(db, shipId, row);
+    const needsFunding =
+      (row.requiredJ ?? 0) > 0 && fundedJ + 1e-3 < (row.requiredJ ?? 0);
+    const bankOk =
+      !needsFunding ||
+      chargeBankStatusFor(ctx, shipId).byMount.get(mountId)?.connected !==
+        false;
     const held =
+      row.active &&
       now < row.expiresMicros &&
+      (!row.deviceId ||
+        !installedDevice ||
+        installedDevice.id === row.deviceId) &&
       (pilotId || !occupantOf(ctx, shipId)) &&
       (!pilotId ||
         (!!db.character.id.find(pilotId)?.connected &&
@@ -746,10 +784,10 @@ export function stepRailCharges(ctx: Context) {
       !isShipDestroyed(ctx, shipId) &&
       rig?.installed(mountId)?.id === row.component &&
       rig.ready(mountId) &&
-      !mountDisabled(ctx, shipId, mountId);
-    db.shipRailCharge.key.update(
-      held ? { ...row, dueMicros: now + PERIOD } : dissipated(row),
-    );
+      !mountDisabled(ctx, shipId, mountId) &&
+      bankOk;
+    if (held) db.shipRailCharge.key.update({ ...row, dueMicros: now + PERIOD });
+    else cancelRailCharge(ctx, row);
   }
 }
 
@@ -780,6 +818,7 @@ export function visibleShipRailCharges(ctx: ReadContext) {
 }
 
 type LastShot = Pick<State, "shotsLeft" | "lastDamage">;
+type ChargeAction = "legacy" | "begin" | "release";
 /** Undefined: the shot went off. Otherwise why it did not. */
 export function resolve(
   ctx: Context,
@@ -794,6 +833,7 @@ export function resolve(
   payload?: Payload,
   aimM?: number,
   operator = occupantOf(ctx, rig.shipId),
+  chargeAction: ChargeAction = "legacy",
 ) {
   const { shipId } = rig,
     mountId = arc.mount;
@@ -832,52 +872,83 @@ export function resolve(
   const deadline =
     cycle?.nextFireMicros || (prior ? prior.activatedMicros + interval : 0n);
   const chargeMicros = BigInt(shot.chargeMs) * 1000n;
-  const bank = chargeMicros ? ctx.db.shipRailCharge.key.find(key) : undefined;
+  const isHoldCharge =
+    !!rig.doc && chargeMicros > 0n && shot.energyPerShotJ > 0;
+  const chargingMsg =
+    component.kind === "laser-cannon" ? "Laser charging" : "Rail charging";
+  const installedDevice = isHoldCharge
+    ? fittedDevices(ctx.db, shipId).find(
+        (d) => d.mountId === "mount:" + mountId,
+      )
+    : undefined;
+  const chargeDeviceId = installedDevice?.id ?? "";
+  const bank = isHoldCharge ? ctx.db.shipRailCharge.key.find(key) : undefined;
   const charged =
     !!bank?.active &&
     bank.component === component.id &&
     bank.pilotId === operator &&
+    (!bank.deviceId || !chargeDeviceId || bank.deviceId === chargeDeviceId) &&
     now < bank.expiresMicros;
-  if (charged && now < bank.readyMicros) return "Rail charging";
+  if (isHoldCharge) {
+    if (chargeAction === "begin" && charged) return chargingMsg;
+    if (chargeAction === "release" && !charged) return "Charge expired";
+    if (charged) {
+      const fundedJ = railChargeFundedJ(ctx.db, shipId, bank);
+      const requiredJ = bank.requiredJ ?? shot.energyPerShotJ;
+      if (now < bank.readyMicros || fundedJ + 1e-3 < requiredJ) {
+        if (chargeAction === "legacy") {
+          ctx.db.shipRailCharge.key.update({
+            ...bank,
+            localHeading: heading,
+            expiresMicros: now + BigInt(CHARGE_HEARTBEAT_TTL_MS) * 1000n,
+          });
+        }
+        return chargingMsg;
+      }
+    }
+  }
   // A new charge may overlap the end of the cooldown, never shorten it.
   const lead = charged ? 0n : chargeMicros;
   if (now + lead + BigInt(shot.graceMs) * 1000n < deadline)
     return "Mount cooling down";
-  const heatJ =
-    remainingWeaponHeat(cycle, now, shot.coolingW) +
-    shot.heatPerShotJ * effectsOf(ctx.db, operator).gunHeat;
-  if (heatJ > shot.heatCapacityJ) return "Weapon overheated";
-  const charge = shot.energyPerShotJ
-    ? ctx.db.shipWeaponCharge.key.find(key)
-    : undefined;
-  // A rail may wind up during the last part of the refill. Only release spends the pulse.
-  const filling =
-    lead && charge && !charge.energyJ
-      ? pendingPulses(ctx.db, shipId)?.get(charge.deviceId)
-      : 0;
-  const missing = shot.energyPerShotJ - (filling || charge?.energyJ || 0);
-  if (lead && missing > 0) {
-    const normal =
-      (component.power.activeKw - component.power.idleKw) * shot.chargeMs;
-    const maximum = normal * (over === "fast" ? ABILITY_RULES.overRate : 1);
-    if (missing > maximum) return "Rail charging";
-    // Don't announce a wind-up that an empty bank cannot finish. Check the
-    // installed stores only in the interval when the bank can make a difference.
-    const banks = devicesOf(ctx.db, shipId).filter((d) =>
-      d.definition.includes("/capacitor."),
-    );
-    const rate =
-      (banks.length ? PULSE_FALLBACK : PULSE_UNBANKED).read(economyFactors()) /
-      100;
-    const stored = banks.reduce((n, d) => n + d.energyJ, 0);
-    if (missing > Math.max(normal * rate, stored)) return "Rail charging";
+  const gunHeat = effectsOf(ctx.db, operator).gunHeat;
+  const currentHeatJ = remainingWeaponHeat(cycle, now, shot.coolingW);
+  // Hold-to-charge weapons accumulate 100% of shot heat progressively during charge
+  // and hold heat while primed; no second heat spike at release.
+  const heatJ = isHoldCharge
+    ? charged
+      ? currentHeatJ
+      : currentHeatJ + shot.heatPerShotJ * gunHeat
+    : currentHeatJ + shot.heatPerShotJ * gunHeat;
+  if (isHoldCharge && charged) {
+    if (currentHeatJ >= shot.heatCapacityJ) return "Weapon overheated";
+  } else if (heatJ > shot.heatCapacityJ) {
+    return "Weapon overheated";
   }
-  if (!lead && missing > 0)
-    return chargeMicros
-      ? "Rail charging"
-      : component.kind === "plasma-turret"
+  const charge =
+    !isHoldCharge && shot.energyPerShotJ
+      ? ctx.db.shipWeaponCharge.key.find(key)
+      : undefined;
+  if (isHoldCharge && !charged) {
+    const bankStatus = chargeBankStatusFor(ctx, shipId).byMount.get(mountId);
+    if (component.kind === "railgun") {
+      if (!bankStatus?.connected) return "No capacitor connected";
+      if (bankStatus.exactAvailableJ + 1e-6 < shot.energyPerShotJ)
+        return "Not enough capacitor energy";
+    } else if (
+      !bankStatus?.connected ||
+      bankStatus.exactAvailableJ + 1e-6 < shot.energyPerShotJ
+    ) {
+      return "Not enough power to charge";
+    }
+  }
+  if (!isHoldCharge && shot.energyPerShotJ) {
+    const missing = shot.energyPerShotJ - (charge?.energyJ ?? 0);
+    if (missing > 0)
+      return component.kind === "plasma-turret"
         ? "Plasma charging"
         : "Laser charging";
+  }
   const previous = ctx.db.shipMountTrace.key.find(key);
   if (
     previous &&
@@ -981,8 +1052,13 @@ export function resolve(
     return "Blocked";
   if (trace?.ownHull) return "Own hull in the way";
   const sequence = (prior?.sequence ?? 0n) + 1n;
-  if (chargeMicros && !charged) {
+  if (isHoldCharge && !charged) {
+    if (bank?.deviceId) clearPulseSlot(ctx.db, shipId, bank.deviceId);
+    if (chargeDeviceId) clearPulseSlot(ctx.db, shipId, chargeDeviceId);
     const readyMicros = now + chargeMicros;
+    const ttlMicros = BigInt(CHARGE_HEARTBEAT_TTL_MS) * 1000n;
+    const expiresMicros =
+      chargeAction === "legacy" ? readyMicros + ttlMicros : now + ttlMicros;
     const next = {
       key,
       shipId,
@@ -994,14 +1070,20 @@ export function resolve(
       readyMicros,
       active: true,
       pilotId: operator,
-      expiresMicros: readyMicros + BigInt(RAIL_HOLD_MS) * 1000n,
+      expiresMicros,
       dueMicros: now + PERIOD,
       recentRequests: request
         ? [...(bank?.recentRequests ?? []).slice(-15), request]
         : (bank?.recentRequests ?? []),
+      deviceId: chargeDeviceId,
+      requiredJ: shot.energyPerShotJ,
+      fundedJ: 0,
+      heatFactor: gunHeat,
     };
     if (bank) ctx.db.shipRailCharge.key.update(next);
     else ctx.db.shipRailCharge.insert(next);
+    wakeShipPower(ctx.db, shipId);
+    syncRailBankMeter(ctx, shipId);
     return RAIL_STARTED;
   }
   let damage = 0,
@@ -1141,8 +1223,8 @@ export function resolve(
   }
   ammo.commit();
   passageShot(ctx, shipId);
-  if (bank) ctx.db.shipRailCharge.key.update(dissipated(bank));
-  if (charge) {
+  if (bank) cancelRailCharge(ctx, bank);
+  if (charge && !isHoldCharge) {
     ctx.db.shipWeaponCharge.key.update({
       ...charge,
       energyJ: charge.energyJ - shot.energyPerShotJ,
@@ -1159,7 +1241,7 @@ export function resolve(
     mode: shot.mode,
     nextBarrel: shot.nextBarrel,
     nextFireMicros: (now < deadline ? deadline : now) + interval,
-    heatJ,
+    heatJ: isHoldCharge ? currentHeatJ : heatJ,
     updatedMicros: now,
     recentRequests: cycle?.recentRequests ?? [],
   };
@@ -1212,6 +1294,839 @@ export function fireShipMountAt(
     command,
     Math.atan2(Math.sin(command.localHeading), Math.cos(command.localHeading)),
   );
+}
+
+/**
+ * Hold-to-charge trigger reducer for railguns and lasers:
+ * - "begin": start progressive energy draw and heat accumulation (never discharges).
+ * - "hold": refresh active heartbeat lease (and optionally update live aim); mountId="" refreshes all caller holds on ship.
+ * - "release": deliberate release using aim at release; fires if fully funded & charged, cancels cleanly if undercharged (keeping spent energy/heat).
+ * - "cancel": explicit abort (blur, UI capture, ESC, group/mode switch); never fires, keeps spent energy/heat; mountId="" cancels all caller holds on ship.
+ */
+export function shipChargeTrigger(
+  ctx: Context,
+  command: {
+    shipId: string;
+    mountId: string;
+    action: string;
+    operationId: string;
+    localHeading: number;
+    aimM: number;
+  },
+) {
+  const { shipId, mountId, action, operationId, localHeading, aimM } = command;
+  if (
+    action !== "begin" &&
+    action !== "hold" &&
+    action !== "release" &&
+    action !== "cancel"
+  )
+    throw new SenderError("Invalid charge trigger action");
+
+  if (action === "cancel") {
+    const actor = activeCharacterFor(ctx.db, ctx.sender);
+    if (!actor?.connected) return;
+    if (mountId) {
+      let key: string;
+      try {
+        key = mountSlotKey(shipId, mountId);
+      } catch {
+        throw new SenderError("Invalid mount ID");
+      }
+      const bank = ctx.db.shipRailCharge.key.find(key);
+      if (bank?.active && bank.pilotId === actor.id)
+        cancelRailCharge(ctx, bank);
+      return;
+    }
+    for (const row of [...ctx.db.shipRailCharge.by_ship.filter(shipId)]) {
+      if (row.active && row.pilotId === actor.id) cancelRailCharge(ctx, row);
+    }
+    return;
+  }
+
+  const actor = pilot(ctx, shipId, "guns");
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+
+  if (action === "hold") {
+    if (
+      ctx.db.shipTransit?.shipId.find(shipId)?.reason === "" ||
+      ctx.db.input.characterId.find(actor.id)?.sprint
+    )
+      return;
+    const ttlMicros = BigInt(CHARGE_HEARTBEAT_TTL_MS) * 1000n;
+    const extend = (row: RailCharge, heading?: number) => {
+      if (!row.active || row.pilotId !== actor.id) return;
+      if (now >= row.expiresMicros) {
+        cancelRailCharge(ctx, row);
+        return;
+      }
+      let nextHeading = row.localHeading;
+      if (heading !== undefined && Number.isFinite(heading)) {
+        const normalized = Math.atan2(Math.sin(heading), Math.cos(heading));
+        const arc = readShipArmament(ctx, shipId)?.arcs.find(
+          (a) => a.mount === row.mountId,
+        );
+        if (arc && arcAllows(arc, normalized)) nextHeading = normalized;
+      }
+      ctx.db.shipRailCharge.key.update({
+        ...row,
+        localHeading: nextHeading,
+        expiresMicros: now + ttlMicros,
+      });
+    };
+    if (mountId) {
+      let key: string;
+      try {
+        key = mountSlotKey(shipId, mountId);
+      } catch {
+        throw new SenderError("Invalid mount ID");
+      }
+      const row = ctx.db.shipRailCharge.key.find(key);
+      if (row) extend(row, localHeading);
+      return;
+    }
+    for (const row of [...ctx.db.shipRailCharge.by_ship.filter(shipId)]) {
+      extend(row);
+    }
+    return;
+  }
+
+  if (!Number.isFinite(localHeading))
+    throw new SenderError("Invalid local heading");
+  if (!Number.isFinite(aimM) || aimM < 0)
+    throw new SenderError("Invalid aim distance");
+  const normalizedHeading = Math.atan2(
+    Math.sin(localHeading),
+    Math.cos(localHeading),
+  );
+  const optionalAimM = aimM > 0 ? aimM : undefined;
+  let key: string, request: string;
+  try {
+    key = mountSlotKey(shipId, mountId);
+    request = mountReceiptKey(actor.id, operationId);
+  } catch {
+    throw new SenderError("Invalid mount or operation ID");
+  }
+  if (
+    ctx.db.shipMountActivation.key
+      .find(key)
+      ?.recentRequests.includes(request) ||
+    ctx.db.shipRailCharge.key.find(key)?.recentRequests.includes(request)
+  )
+    return;
+
+  if (action === "begin") {
+    if (leaveDark(ctx, shipId, "fire")) return;
+    if (
+      ctx.db.shipTransit?.shipId.find(shipId)?.reason === "" ||
+      ctx.db.input.characterId.find(actor.id)?.sprint
+    )
+      throw new SenderError("Leave cruise before firing");
+    const rig = loadRig(ctx, shipId);
+    if (!rig) throw new SenderError("Mount unavailable");
+    const arc = rig.arcs.find((a) => a.mount === mountId);
+    if (!arc) throw new SenderError("Unknown gun mount");
+    const comp = rig.installed(mountId);
+    if (!comp?.weapon || !weaponCycle(comp).chargeMs)
+      throw new SenderError("Weapon does not charge");
+    const shot = { ...lastShotOf(ctx.db, shipId) };
+    const error = resolve(
+      ctx,
+      rig,
+      shot,
+      arc,
+      () => contactsFor(ctx, rig, actor.id),
+      normalizedHeading,
+      request,
+      undefined,
+      undefined,
+      undefined,
+      optionalAimM,
+      actor.id,
+      "begin",
+    );
+    if (error && error !== RAIL_STARTED) throw new SenderError(error);
+    keepLastShot(ctx, shipId, shot);
+    const state = readState(ctx, shipId);
+    if (state.dueMicros !== NEVER || state.status !== "Manual") {
+      disarm(state);
+      save(ctx, state);
+    }
+    return;
+  }
+
+  // action === "release"
+  const bank = ctx.db.shipRailCharge.key.find(key);
+  if (!bank?.active || bank.pilotId !== actor.id) return;
+  if (now >= bank.expiresMicros) {
+    cancelRailCharge(ctx, bank, [...bank.recentRequests.slice(-15), request]);
+    return;
+  }
+  const installedDevice = fittedDevices(ctx.db, shipId).find(
+    (d) => d.mountId === "mount:" + mountId,
+  );
+  const deviceMismatch =
+    !!bank.deviceId &&
+    !!installedDevice &&
+    installedDevice.id !== bank.deviceId;
+  const fundedJ = railChargeFundedJ(ctx.db, shipId, bank);
+  const undercharged =
+    deviceMismatch ||
+    now < bank.readyMicros ||
+    !(bank.requiredJ > 0) ||
+    fundedJ + 1e-3 < bank.requiredJ;
+  if (undercharged) {
+    // Default early release cancels undercharged shots cleanly and keeps spent energy & heat.
+    cancelRailCharge(ctx, bank, [...bank.recentRequests.slice(-15), request]);
+    return;
+  }
+  if (
+    ctx.db.shipTransit?.shipId.find(shipId)?.reason === "" ||
+    ctx.db.input.characterId.find(actor.id)?.sprint
+  ) {
+    // Never throw after cancel: a thrown transaction rolls back the cancel.
+    cancelRailCharge(ctx, bank, [...bank.recentRequests.slice(-15), request]);
+    return;
+  }
+  const rig = loadRig(ctx, shipId);
+  if (!rig) {
+    cancelRailCharge(ctx, bank, [...bank.recentRequests.slice(-15), request]);
+    return;
+  }
+  const arc = rig.arcs.find((a) => a.mount === mountId);
+  if (!arc) {
+    cancelRailCharge(ctx, bank, [...bank.recentRequests.slice(-15), request]);
+    return;
+  }
+  const shot = { ...lastShotOf(ctx.db, shipId) };
+  const error = resolve(
+    ctx,
+    rig,
+    shot,
+    arc,
+    () => contactsFor(ctx, rig, actor.id),
+    normalizedHeading,
+    request,
+    undefined,
+    undefined,
+    undefined,
+    optionalAimM,
+    actor.id,
+    "release",
+  );
+  if (error) {
+    // The trigger was deliberately released with invalid release aim/state:
+    // commit cancel cleanly (zero rollback, zero ghost hold, keep spent energy & heat).
+    cancelRailCharge(ctx, bank, [...bank.recentRequests.slice(-15), request]);
+    return;
+  }
+  keepLastShot(ctx, shipId, shot);
+  const state = readState(ctx, shipId);
+  if (state.dueMicros !== NEVER || state.status !== "Manual") {
+    disarm(state);
+    save(ctx, state);
+  }
+}
+
+export type FireGroupMode = "together" | "alternate" | "round_robin";
+export interface GroupMemberAim {
+  mountId: string;
+  localHeading: number;
+  aimM?: number;
+  aimValid?: boolean;
+}
+export interface ShipFireGroupCommand {
+  shipId: string;
+  group: number;
+  mode: string;
+  membersJson: string;
+  action: string;
+  variant: string;
+  payload: string;
+  targetShipId: string;
+  operationId: string;
+}
+
+function normalizeFireGroupMode(mode: string): FireGroupMode {
+  if (mode === "together") return "together";
+  if (mode === "alternate") return "alternate";
+  if (mode === "round_robin" || mode === "round-robin") return "round_robin";
+  throw new SenderError("Invalid firing mode");
+}
+
+function parseGroupMembers(membersJson: string): Map<string, GroupMemberAim> {
+  const out = new Map<string, GroupMemberAim>();
+  if (!membersJson) return out;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(membersJson);
+  } catch {
+    throw new SenderError("Invalid weapon group members");
+  }
+  if (!Array.isArray(parsed) || parsed.length > 32)
+    throw new SenderError("Invalid weapon group members");
+  for (const entry of parsed) {
+    if (!entry || typeof entry !== "object") continue;
+    const rec = entry as Record<string, unknown>;
+    if (typeof rec.mountId !== "string" || !rec.mountId) continue;
+    if (out.has(rec.mountId)) continue;
+    const rawHeading = rec.localHeading;
+    const rawAimValid = rec.aimValid;
+    const aimValid = rawAimValid === false ? false : true;
+    const heading =
+      typeof rawHeading === "number" && Number.isFinite(rawHeading)
+        ? Math.atan2(Math.sin(rawHeading), Math.cos(rawHeading))
+        : 0;
+    if (
+      aimValid &&
+      (typeof rawHeading !== "number" || !Number.isFinite(rawHeading))
+    )
+      continue;
+    const rawAim = rec.aimM;
+    const aimM =
+      typeof rawAim === "number" && Number.isFinite(rawAim) && rawAim > 0
+        ? rawAim
+        : undefined;
+    out.set(rec.mountId, {
+      mountId: rec.mountId,
+      localHeading: heading,
+      aimM,
+      aimValid,
+    });
+  }
+  return out;
+}
+
+/**
+ * Reusable onboard ship computer group dispatch (shared by manual `shipFireGroup`
+ * and server-side targeting computer queues such as #3182).
+ *
+ * The ship computer owns mount eligibility, bank/rotation selection, held stagger pacing,
+ * progressive capacitor/grid budget non-overcommit, charge lease refresh, deliberate
+ * aim-at-release discharge, and non-throwing cancel on early/invalid release.
+ */
+export function dispatchShipGroupFire(
+  ctx: Context,
+  actorId: string,
+  command: {
+    shipId: string;
+    group: number;
+    mode: FireGroupMode;
+    members: ReadonlyMap<string, GroupMemberAim>;
+    action: "begin" | "hold" | "release" | "cancel";
+    variant?: string;
+    payload?: string;
+    targetShipId?: string;
+    operationId?: string;
+  },
+): { acted: number; error?: string } {
+  const { shipId, group, mode, members, action } = command;
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const ttlMicros = BigInt(CHARGE_HEARTBEAT_TTL_MS) * 1000n;
+  const groupKey = `${shipId}/${group}`;
+  const groupTable = ctx.db.shipFireGroupState;
+  const priorGroup = groupTable?.key.find(groupKey);
+  const request = command.operationId
+    ? mountReceiptKey(actorId, command.operationId)
+    : "";
+
+  if (action === "cancel") {
+    let acted = 0;
+    for (const row of [...ctx.db.shipRailCharge.by_ship.filter(shipId)]) {
+      if (!row.active || row.pilotId !== actorId) continue;
+      if (members.size > 0 && !members.has(row.mountId)) continue;
+      cancelRailCharge(ctx, row);
+      acted++;
+    }
+    return { acted };
+  }
+
+  if (request && priorGroup?.recentRequests.includes(request)) {
+    return { acted: 0 };
+  }
+
+  const saveGroupState = (patch: {
+    altBank?: number;
+    lastMountId?: string;
+    lastTurnMicros?: bigint;
+    recordRequest?: boolean;
+  }) => {
+    if (!groupTable) return;
+    const recentRequests =
+      patch.recordRequest && request
+        ? [...(priorGroup?.recentRequests ?? []).slice(-15), request]
+        : (priorGroup?.recentRequests ?? []);
+    const next = {
+      key: groupKey,
+      shipId,
+      group,
+      mode,
+      altBank: patch.altBank ?? priorGroup?.altBank ?? 0,
+      lastMountId: patch.lastMountId ?? priorGroup?.lastMountId ?? "",
+      lastTurnMicros: patch.lastTurnMicros ?? priorGroup?.lastTurnMicros ?? 0n,
+      recentRequests,
+    };
+    if (priorGroup) groupTable.key.update(next);
+    else groupTable.insert(next);
+  };
+
+  if (action === "release") {
+    const inCruise =
+      ctx.db.shipTransit?.shipId.find(shipId)?.reason === "" ||
+      ctx.db.input.characterId.find(actorId)?.sprint;
+    const rig = inCruise ? undefined : loadRig(ctx, shipId);
+    const shot = { ...lastShotOf(ctx.db, shipId) };
+    let fieldCache: Field | null = null;
+    const getField = () => {
+      if (fieldCache === null)
+        fieldCache = rig ? contactsFor(ctx, rig, actorId) : undefined;
+      return fieldCache;
+    };
+    const installedByMount = new Map(
+      fittedDevices(ctx.db, shipId).map((d) => [d.mountId, d]),
+    );
+    let discharged = 0;
+    for (const row of [...ctx.db.shipRailCharge.by_ship.filter(shipId)]) {
+      if (!row.active || row.pilotId !== actorId) continue;
+      if (members.size > 0 && !members.has(row.mountId)) continue;
+      const mountReq = request ? `${request}:${row.mountId}` : "";
+      if (now >= row.expiresMicros) {
+        cancelRailCharge(
+          ctx,
+          row,
+          mountReq ? [...row.recentRequests.slice(-15), mountReq] : undefined,
+        );
+        continue;
+      }
+      const installed = installedByMount.get("mount:" + row.mountId);
+      const mismatch =
+        !!row.deviceId && !!installed && installed.id !== row.deviceId;
+      const fundedJ = railChargeFundedJ(ctx.db, shipId, row);
+      const undercharged =
+        mismatch ||
+        now < row.readyMicros ||
+        !(row.requiredJ > 0) ||
+        fundedJ + 1e-3 < row.requiredJ;
+      const aim = members.get(row.mountId);
+      const arc = rig?.arcs.find((a) => a.mount === row.mountId);
+      if (undercharged || !rig || !arc || !aim || aim.aimValid === false) {
+        // Early release or invalid release state cancels cleanly without throwing.
+        cancelRailCharge(
+          ctx,
+          row,
+          mountReq ? [...row.recentRequests.slice(-15), mountReq] : undefined,
+        );
+        continue;
+      }
+      const err = resolve(
+        ctx,
+        rig,
+        shot,
+        arc,
+        getField,
+        aim.localHeading,
+        mountReq,
+        undefined,
+        undefined,
+        undefined,
+        aim.aimM,
+        actorId,
+        "release",
+      );
+      if (err) {
+        // Invalid aim/state on deliberate release: commit cancel cleanly, zero rollback.
+        cancelRailCharge(
+          ctx,
+          row,
+          mountReq ? [...row.recentRequests.slice(-15), mountReq] : undefined,
+        );
+      } else {
+        discharged++;
+      }
+    }
+    if (request) saveGroupState({ recordRequest: true });
+    if (discharged > 0) {
+      keepLastShot(ctx, shipId, shot);
+      const state = readState(ctx, shipId);
+      if (state.dueMicros !== NEVER || state.status !== "Manual") {
+        disarm(state);
+        save(ctx, state);
+      }
+    }
+    return { acted: discharged };
+  }
+
+  // action === "begin" | "hold"
+  if (action === "begin" && leaveDark(ctx, shipId, "fire")) {
+    saveGroupState({ recordRequest: true });
+    return { acted: 0 };
+  }
+  const inCruise =
+    ctx.db.shipTransit?.shipId.find(shipId)?.reason === "" ||
+    ctx.db.input.characterId.find(actorId)?.sprint;
+  if (inCruise) {
+    return {
+      acted: 0,
+      error: action === "begin" ? "Leave cruise before firing" : undefined,
+    };
+  }
+  const rig = loadRig(ctx, shipId);
+  if (!rig) {
+    return {
+      acted: 0,
+      error: action === "begin" ? "Mount unavailable" : undefined,
+    };
+  }
+
+  // Refresh active charge heartbeat leases and live aim headings on "hold".
+  if (action === "hold") {
+    for (const row of [...ctx.db.shipRailCharge.by_ship.filter(shipId)]) {
+      if (!row.active || row.pilotId !== actorId) continue;
+      if (now >= row.expiresMicros) {
+        cancelRailCharge(ctx, row);
+        continue;
+      }
+      let nextHeading = row.localHeading;
+      const aim = members.get(row.mountId);
+      if (aim && aim.aimValid !== false) {
+        const arc = rig.arcs.find((a) => a.mount === row.mountId);
+        if (arc && arcAllows(arc, aim.localHeading))
+          nextHeading = aim.localHeading;
+      }
+      ctx.db.shipRailCharge.key.update({
+        ...row,
+        localHeading: nextHeading,
+        expiresMicros: now + ttlMicros,
+      });
+    }
+  }
+
+  // Canonical server-ordered member list (preserving rig.arcs order, never client order).
+  const coolant = coolantRatio(ctx.db, shipId);
+  const over = overcharged(ctx.db, shipId);
+  const canonical = rig.arcs.flatMap((arc) => {
+    const aim = members.get(arc.mount);
+    if (!aim) return [];
+    const comp = rig.installed(arc.mount);
+    if (!comp?.weapon || arc.category !== "weapon" || !(arc.rangeM > 0))
+      return [];
+    const key = mountSlotKey(shipId, arc.mount);
+    const cycle = ctx.db.shipWeaponCycle.key.find(key);
+    const shot = weaponCycle(comp, cycle?.mode, cycle?.nextBarrel, coolant);
+    const isCharge = shot.chargeMs > 0 && shot.energyPerShotJ > 0;
+    const isMissile = comp.weapon.class === "missile";
+    const cooldownMs =
+      over === "fast" && !isMissile
+        ? Math.max(50, Math.floor(shot.cooldownMs / ABILITY_RULES.overRate))
+        : shot.cooldownMs;
+    return [
+      {
+        arc,
+        aim,
+        comp,
+        shot,
+        isCharge,
+        isMissile,
+        cooldownMs,
+      },
+    ];
+  });
+  if (!canonical.length) {
+    return {
+      acted: 0,
+      error: action === "begin" ? "Unknown gun mount" : undefined,
+    };
+  }
+
+  // Hold ticks continue instant-fire mounts only; hold-to-charge mounts start on "begin".
+  const candidates =
+    action === "hold" ? canonical.filter((m) => !m.isCharge) : canonical;
+  if (!candidates.length) return { acted: 0 };
+
+  const missileVariant = (command.variant || "standard") as MissileVariant;
+  const missilePayload = (command.payload || "he") as Payload;
+  const missileTarget = command.targetShipId || "";
+  const validMissileSelection =
+    (missilePayload === "he" ||
+      missilePayload === "emp" ||
+      missilePayload === "cluster") &&
+    (missileVariant === "standard"
+      ? !missileTarget
+      : !!missileTarget &&
+        (missileVariant === "seeker" || missileVariant === "breaker"));
+
+  const shotState = { ...lastShotOf(ctx.db, shipId) };
+  let fieldCache: Field | null = null;
+  const getField = () => {
+    if (fieldCache === null) fieldCache = contactsFor(ctx, rig, actorId);
+    return fieldCache;
+  };
+  let firstError: string | undefined;
+
+  const tryMember = (m: (typeof canonical)[number]): boolean => {
+    if (m.aim.aimValid === false) {
+      firstError ??= "Outside firing arc";
+      return false;
+    }
+    if (mountDisabled(ctx, shipId, m.arc.mount) || !rig.ready(m.arc.mount)) {
+      firstError ??= rig.lack?.(m.arc.mount) ?? "Mount unavailable";
+      return false;
+    }
+    const key = mountSlotKey(shipId, m.arc.mount);
+    const mountReq = request ? `${request}:${m.arc.mount}` : "";
+    if (m.isCharge) {
+      const existing = ctx.db.shipRailCharge.key.find(key);
+      if (existing?.active && now < existing.expiresMicros) {
+        firstError ??=
+          m.comp.kind === "laser-cannon" ? "Laser charging" : "Rail charging";
+        return false;
+      }
+      const err = resolve(
+        ctx,
+        rig,
+        shotState,
+        m.arc,
+        getField,
+        m.aim.localHeading,
+        mountReq,
+        undefined,
+        undefined,
+        undefined,
+        m.aim.aimM,
+        actorId,
+        "begin",
+      );
+      if (err === RAIL_STARTED) return true;
+      if (err) firstError ??= err;
+      return false;
+    }
+    if (m.isMissile) {
+      if (!validMissileSelection) {
+        firstError ??= "Invalid missile selection";
+        return false;
+      }
+      let solution: ReturnType<typeof missileSolution>;
+      if (missileVariant !== "standard") {
+        const lock = ctx.db.shipMissileLock.shipId.find(shipId);
+        if (
+          !lock ||
+          lock.targetShipId !== missileTarget ||
+          !lock.targetShipId ||
+          lock.variant !== missileVariant ||
+          lock.pilotId !== actorId ||
+          lock.connection !== ctx.connectionId?.toHexString() ||
+          ctx.db.inputControl.characterId.find(actorId)?.connectionId !==
+            lock.connection ||
+          !lock.ready ||
+          now < lock.readyMicros ||
+          now >= lock.expiresMicros
+        ) {
+          firstError ??= "Live missile lock required";
+          return false;
+        }
+        solution = missileSolution(
+          ctx,
+          rig,
+          actorId,
+          { targetShipId: missileTarget, variant: missileVariant },
+          m.arc.mount,
+          m.aim.aimM
+            ? { heading: m.aim.localHeading, range: m.aim.aimM }
+            : undefined,
+        );
+        if (!solution) {
+          firstError ??= "Missile target unavailable";
+          return false;
+        }
+      }
+      const err = resolve(
+        ctx,
+        rig,
+        shotState,
+        m.arc,
+        () => solution?.field ?? getField(),
+        solution?.bearing ?? m.aim.localHeading,
+        mountReq,
+        solution?.targetShipId,
+        solution?.variant ?? "standard",
+        missilePayload,
+        solution ? solution.range : m.aim.aimM,
+        actorId,
+      );
+      if (!err) return true;
+      firstError ??= err;
+      return false;
+    }
+    const err = resolve(
+      ctx,
+      rig,
+      shotState,
+      m.arc,
+      getField,
+      m.aim.localHeading,
+      mountReq,
+      undefined,
+      undefined,
+      undefined,
+      m.aim.aimM,
+      actorId,
+    );
+    if (!err) return true;
+    firstError ??= err;
+    return false;
+  };
+
+  let acted = 0;
+  let nextAltBank = priorGroup?.altBank ?? 0;
+  let nextLastMountId = priorGroup?.lastMountId ?? "";
+  let nextTurnMicros = priorGroup?.lastTurnMicros ?? 0n;
+
+  if (mode === "together") {
+    for (const m of candidates) {
+      if (tryMember(m)) {
+        acted++;
+        nextLastMountId = m.arc.mount;
+      }
+    }
+    if (acted > 0) nextTurnMicros = now;
+  } else if (mode === "alternate") {
+    const bank0 = candidates.filter((_, i) => i % 2 === 0);
+    const bank1 = candidates.filter((_, i) => i % 2 === 1);
+    const preferred = nextAltBank % 2 === 0 ? 0 : 1;
+    // On held input, stagger alternating banks by half the group's cadence.
+    if (action === "hold" && bank0.length > 0 && bank1.length > 0) {
+      const avgCooldownMs =
+        candidates.reduce((sum, m) => sum + m.cooldownMs, 0) /
+        candidates.length;
+      const staggerMicros =
+        BigInt(Math.max(100, Math.floor(avgCooldownMs / 2))) * 1000n;
+      if (now < nextTurnMicros + staggerMicros) return { acted: 0 };
+    }
+    const orderBanks: [number, typeof candidates][] =
+      preferred === 0
+        ? [
+            [0, bank0],
+            [1, bank1],
+          ]
+        : [
+            [1, bank1],
+            [0, bank0],
+          ];
+    for (const [bankIndex, bankMembers] of orderBanks) {
+      if (!bankMembers.length) continue;
+      for (const m of bankMembers) {
+        if (tryMember(m)) {
+          acted++;
+          nextLastMountId = m.arc.mount;
+        }
+      }
+      if (acted > 0) {
+        nextAltBank = (bankIndex + 1) % 2;
+        nextTurnMicros = now;
+        break;
+      }
+    }
+  } else {
+    // round_robin: one eligible mount per turn in stable cyclic order.
+    const onlineCount = candidates.filter(
+      (m) => !mountDisabled(ctx, shipId, m.arc.mount) && rig.ready(m.arc.mount),
+    ).length;
+    if (action === "hold" && onlineCount > 1) {
+      const avgCooldownMs =
+        candidates.reduce((sum, m) => sum + m.cooldownMs, 0) /
+        candidates.length;
+      const staggerMicros =
+        BigInt(Math.max(80, Math.floor(avgCooldownMs / onlineCount))) * 1000n;
+      if (now < nextTurnMicros + staggerMicros) return { acted: 0 };
+    }
+    const prevIdx = candidates.findIndex(
+      (m) => m.arc.mount === nextLastMountId,
+    );
+    const startIdx = prevIdx >= 0 ? (prevIdx + 1) % candidates.length : 0;
+    for (let offset = 0; offset < candidates.length; offset++) {
+      const m = candidates[(startIdx + offset) % candidates.length]!;
+      if (tryMember(m)) {
+        acted++;
+        nextLastMountId = m.arc.mount;
+        nextTurnMicros = now;
+        break;
+      }
+    }
+  }
+
+  if (acted > 0) {
+    saveGroupState({
+      altBank: nextAltBank,
+      lastMountId: nextLastMountId,
+      lastTurnMicros: nextTurnMicros,
+      recordRequest: action === "begin",
+    });
+    keepLastShot(ctx, shipId, shotState);
+    const state = readState(ctx, shipId);
+    if (state.dueMicros !== NEVER || state.status !== "Manual") {
+      disarm(state);
+      save(ctx, state);
+    }
+    return { acted };
+  }
+  return { acted: 0, error: action === "begin" ? firstError : undefined };
+}
+
+/**
+ * Single authoritative manual weapon-group reducer owned by the onboard ship computer.
+ * Client sends all configured group members with per-mount aim headings (no client
+ * mount filtering or rotation); server validates authority, readiness, budgets, and
+ * chooses which guns receive charge/fire intent according to group mode.
+ */
+export function shipFireGroup(ctx: Context, command: ShipFireGroupCommand) {
+  const { shipId, group, action, membersJson } = command;
+  if (!Number.isInteger(group) || group < 1 || group > 6)
+    throw new SenderError("Invalid weapon group");
+  const mode = normalizeFireGroupMode(command.mode);
+  if (
+    action !== "begin" &&
+    action !== "hold" &&
+    action !== "release" &&
+    action !== "cancel"
+  )
+    throw new SenderError("Invalid group fire action");
+  const members = parseGroupMembers(membersJson);
+
+  if (action === "cancel") {
+    const actor = activeCharacterFor(ctx.db, ctx.sender);
+    if (!actor?.connected) return;
+    dispatchShipGroupFire(ctx, actor.id, {
+      shipId,
+      group,
+      mode,
+      members,
+      action: "cancel",
+    });
+    return;
+  }
+
+  const actor = pilot(ctx, shipId, "guns");
+  if ((action === "begin" || action === "release") && command.operationId) {
+    try {
+      mountReceiptKey(actor.id, command.operationId);
+    } catch {
+      throw new SenderError("Invalid operation ID");
+    }
+  }
+  const result = dispatchShipGroupFire(ctx, actor.id, {
+    shipId,
+    group,
+    mode,
+    members,
+    action,
+    variant: command.variant,
+    payload: command.payload,
+    targetShipId: command.targetShipId,
+    operationId: command.operationId,
+  });
+  if (action === "begin" && result.acted === 0 && result.error) {
+    throw new SenderError(result.error);
+  }
 }
 
 type MissileChoice = { targetShipId: string; variant: string };
@@ -2177,6 +3092,58 @@ export function ownShipWeapons(ctx: ReadContext) {
     ctx.db,
     ctx.db.station.shipId.find(shipId)?.occupantId,
   );
+  const installedList = fittedDevices(ctx.db, shipId);
+  const installedByMount = new Map(installedList.map((d) => [d.mountId, d]));
+  const switchedOffMounts = new Set<string>();
+  if (ctx.db.shipDeviceSwitch) {
+    const mountByDeviceId = new Map(
+      installedList.map((d) => [d.id, d.mountId]),
+    );
+    for (const sw of ctx.db.shipDeviceSwitch.by_ship.filter(shipId)) {
+      if (!sw.enabled) {
+        const mId = mountByDeviceId.get(sw.deviceId);
+        if (mId) switchedOffMounts.add(mId);
+      }
+    }
+  }
+  const destroyedMounts = new Set<string>();
+  if (ctx.db.shipComponentDamage) {
+    for (const dmg of ctx.db.shipComponentDamage.by_ship.filter(shipId)) {
+      if (dmg.hp <= 0 || dmg.performance <= 0)
+        destroyedMounts.add(dmg.objectId);
+    }
+  }
+  const disruptedMounts = new Set<string>();
+  if (ctx.db.shipDisruption) {
+    for (const row of ctx.db.shipDisruption.by_ship.filter(shipId)) {
+      // Views have no clock: any unexpired disruption row relative to solvedMicros counts.
+      if (row.untilMicros > (power?.solvedMicros ?? 0n))
+        disruptedMounts.add(row.mountId.replace(/^mount:/, ""));
+    }
+  }
+  const hasHoldChargeWeapon = rig.arcs.some((a) => {
+    const c = rig.installed(a.mount);
+    return !!c?.weapon && weaponCycle(c).chargeMs > 0;
+  });
+  const chargeBanks = hasHoldChargeWeapon
+    ? chargeBankStatusFor(ctx, shipId, { useMeter: true })
+    : undefined;
+  let altBanksMask = 0;
+  const rrLastByMount = new Map<string, number>();
+  if (ctx.db.shipFireGroupState) {
+    for (const gs of ctx.db.shipFireGroupState.by_ship.filter(shipId)) {
+      if (gs.group >= 1 && gs.group <= 6) {
+        const bit = 1 << (gs.group - 1);
+        if (gs.altBank % 2 === 1) altBanksMask |= bit;
+        if (gs.lastMountId) {
+          rrLastByMount.set(
+            gs.lastMountId,
+            (rrLastByMount.get(gs.lastMountId) ?? 0) | bit,
+          );
+        }
+      }
+    }
+  }
   return rig.arcs.flatMap((arc) => {
     const mountId = arc.mount;
     const component = rig.installed(mountId);
@@ -2208,16 +3175,70 @@ export function ownShipWeapons(ctx: ReadContext) {
         ammoCapacity += Math.floor(feed.grams / grams);
       }
     }
+    const mountKey = "mount:" + mountId;
+    const switchedOn = !switchedOffMounts.has(mountKey);
+    const mountOnline =
+      switchedOn &&
+      !destroyedMounts.has(mountKey) &&
+      !disruptedMounts.has(mountId) &&
+      supply[mountKey] >= 1;
+    const isHoldCharge = shot.chargeMs > 0 && shot.energyPerShotJ > 0;
+    let powered: boolean;
+    let energyBudgetId = "";
+    let energyBudgetAvailableJ = 0;
+    let shotEnergyNeededJ = 0;
+    let chargeStartedMicros = 0n;
+    let chargeReadyMicros = 0n;
+    let chargeExpiresMicros = 0n;
+    let chargeFunded = false;
+    let chargeFundedJ = 0;
+
+    if (isHoldCharge) {
+      const devId = installedByMount.get(mountKey)?.id ?? "";
+      const bank = ctx.db.shipRailCharge?.key.find(key);
+      const ownCharge =
+        !!bank?.active &&
+        bank.component === component.id &&
+        (!bank.pilotId || bank.pilotId === access.characterId) &&
+        (!bank.deviceId || !devId || bank.deviceId === devId);
+      const bankInfo = chargeBanks?.byMount.get(mountId);
+      energyBudgetId =
+        bankInfo?.budgetId ??
+        (component.kind === "railgun" ? "cap:none" : "grid:none");
+      energyBudgetAvailableJ = bankInfo?.availableJ ?? 0;
+      if (ownCharge) {
+        shotEnergyNeededJ = 0;
+        chargeStartedMicros = bank.startedMicros;
+        chargeReadyMicros = bank.readyMicros;
+        chargeExpiresMicros = bank.expiresMicros;
+        const required = bank.requiredJ ?? shot.energyPerShotJ;
+        chargeFundedJ = Math.min(required, bank.fundedJ ?? 0);
+        chargeFunded = required > 0 && chargeFundedJ + 1e-3 >= required;
+      } else {
+        shotEnergyNeededJ = shot.energyPerShotJ;
+      }
+      powered =
+        mountOnline &&
+        (ownCharge ||
+          (!!bankInfo?.connected &&
+            energyBudgetAvailableJ + 1e-3 >= shot.energyPerShotJ));
+    } else if (shot.energyPerShotJ > 0) {
+      const bufJ = ctx.db.shipWeaponCharge.key.find(key)?.energyJ ?? 0;
+      const full = bufJ + 1e-3 >= shot.energyPerShotJ;
+      energyBudgetId = "weapon:" + mountId;
+      energyBudgetAvailableJ = full ? shot.energyPerShotJ : 0;
+      shotEnergyNeededJ = full ? 0 : Math.max(0, shot.energyPerShotJ - bufJ);
+      powered = mountOnline && full;
+    } else {
+      powered = mountOnline;
+    }
+
     return [
       {
         shipId,
         mountId,
         component: arc.component,
-        powered:
-          supply["mount:" + mountId] >= 1 &&
-          (!shot.energyPerShotJ ||
-            (ctx.db.shipWeaponCharge.key.find(key)?.energyJ ?? 0) >=
-              shot.energyPerShotJ),
+        powered,
         ammoLeft,
         ammoCapacity,
         unlimited: infinite && ammoCapacity >= shot.roundsPerShot,
@@ -2252,6 +3273,20 @@ export function ownShipWeapons(ctx: ReadContext) {
         lastFiredMicros:
           ctx.db.shipMountActivation.key.find(mountSlotKey(shipId, mountId))
             ?.activatedMicros ?? 0n,
+        switchedOn,
+        mountOnline,
+        energyBudgetId,
+        energyBudgetAvailableJ,
+        shotEnergyNeededJ,
+        chargeMs: shot.chargeMs,
+        holdHeatW: shot.holdHeatW * gunHeat,
+        chargeStartedMicros,
+        chargeReadyMicros,
+        chargeExpiresMicros,
+        chargeFunded,
+        chargeFundedJ,
+        altBanksMask,
+        rrLastGroupsMask: rrLastByMount.get(mountId) ?? 0,
       },
     ];
   });

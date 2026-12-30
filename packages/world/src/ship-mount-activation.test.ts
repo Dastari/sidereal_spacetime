@@ -43,6 +43,8 @@ import {
   stepWeaponCooling,
   visibleShipRailCharges,
   fireShipMountAt,
+  shipChargeTrigger,
+  shipFireGroup,
   setShipDefense,
   stepShipDefense,
   stepPlatformDefense,
@@ -206,7 +208,9 @@ function fixture(
       shipWeaponCycle: rows("key"),
       shipWeaponCharge: rows("key"),
       shipPowerDevice: rows("id"),
+      shipDeviceSwitch: rows("deviceId"),
       shipRailCharge: rows("key"),
+      shipFireGroupState: rows("key"),
       shipReserve: rows("key"),
       shipAmmoTest: rows("shipId"),
       shipAmmoSpent: rows("key"),
@@ -1097,8 +1101,7 @@ test("a gun that has cooled is stored as cold, and one that is still warm keeps 
   expect(stored()).toEqual({ ...shot, heatJ: 0 });
 });
 test("Cool Hands takes 15% off the heat of the pilot's guns, and shows it", () => {
-  const { ctx } = fixture(prefabById("fed.m.crest")!);
-  const laser = { ...cmd, mountId: "laser", localHeading: 0 };
+  const { ctx, advance } = fixture(prefabById("fed.m.crest")!);
   const read = () =>
     ownShipWeapons(ctx).find((w: any) => w.mountId === "laser")!;
   const pilot = ctx.db.station.shipId.find(cmd.shipId).occupantId;
@@ -1108,13 +1111,61 @@ test("Cool Hands takes 15% off the heat of the pilot's guns, and shows it", () =
       filter: (id: string) => (id === pilot ? [{ node: "cool-hands" }] : []),
     },
   };
-  expect(read().heatPerShotJ).toBeCloseTo(77000 * 0.85);
-  ctx.db.shipWeaponCharge.insert({
-    key: "wren/laser",
-    deviceId: "device",
-    energyJ: 110000,
+  ctx.db.shipPowerDevice.insert({
+    id: "bat",
+    shipId,
+    mountId: "mount:battery",
+    definition: "c/battery.md@1",
+    energyJ: 216_000_000,
+    running: false,
+    issuedMicros: 0n,
   });
-  fireShipMountAt(ctx, laser);
+  ctx.db.shipPowerDevice.insert({
+    id: "laser-dev",
+    shipId,
+    mountId: "mount:laser",
+    definition: "c/laser-cannon.md@1",
+    energyJ: 0,
+    running: false,
+    issuedMicros: 0n,
+  });
+  expect(read().heatPerShotJ).toBeCloseTo(77000 * 0.85);
+  expect(read().chargeMs).toBe(600);
+  shipChargeTrigger(ctx, {
+    shipId,
+    mountId: "laser",
+    action: "begin",
+    operationId: "ch-begin",
+    localHeading: 0,
+    aimM: 0,
+  });
+  const chargeRow = ctx.db.shipRailCharge.key.find("wren/laser");
+  expect(chargeRow.heatFactor).toBeCloseTo(0.85);
+  // Simulate progressive charge completion + progressive heat accumulation (no second spike at release).
+  advance(600_000n);
+  ctx.db.shipRailCharge.key.update({ ...chargeRow, fundedJ: 110_000 });
+  ctx.db.shipWeaponCycle.insert({
+    key: "wren/laser",
+    shipId,
+    mountId: "laser",
+    sequence: 0n,
+    component: "laser-cannon.md",
+    barrelMask: 0,
+    mode: "single",
+    nextBarrel: 0,
+    nextFireMicros: 0n,
+    heatJ: 77000 * 0.85,
+    updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    recentRequests: [],
+  });
+  shipChargeTrigger(ctx, {
+    shipId,
+    mountId: "laser",
+    action: "release",
+    operationId: "ch-rel",
+    localHeading: 0,
+    aimM: 0,
+  });
   expect(read().heatJ).toBeCloseTo(77000 * 0.85);
 });
 
@@ -1147,30 +1198,121 @@ test("Cool Hands: the pilot's guns keep their full damage 10% further out", () =
   expect(skilled.damage).toBeCloseTo(near, 6);
 });
 
-test("Crest laser spends a full pulse once, heats up, never consumes rounds, and denies uncharged shots", () => {
-  const { ctx, advance } = fixture(prefabById("fed.m.crest")!);
-  const laser = { ...cmd, mountId: "laser", localHeading: 0 };
+test("Crest laser charges progressively on hold, fires only on deliberate release, cancels on early release, and never consumes rounds", () => {
+  const { ctx, advance, events } = fixture(prefabById("fed.m.crest")!);
   const read = () => ownShipWeapons(ctx).find((w) => w.mountId === "laser")!;
+  ctx.db.shipPowerDevice.insert({
+    id: "laser-dev",
+    shipId,
+    mountId: "mount:laser",
+    definition: "c/laser-cannon.md@1",
+    energyJ: 0,
+    running: false,
+    issuedMicros: 0n,
+  });
   expect(read()).toMatchObject({
     energyPerShotJ: 110000,
     heatPerShotJ: 77000,
     roundsPerShot: 0,
     ammoLeft: -1,
+    chargeMs: 600,
+    powered: false,
   });
-  expect(() => fireShipMountAt(ctx, laser)).toThrow(/charging/);
-  ctx.db.shipWeaponCharge.insert({
-    key: "wren/laser",
-    deviceId: "device",
-    energyJ: 110000,
-  });
-  fireShipMountAt(ctx, laser);
-  fireShipMountAt(ctx, laser);
-  expect(read().heatJ).toBe(77000);
-  expect(ctx.db.shipWeaponCharge.key.find("wren/laser").energyJ).toBe(0);
-  advance(1400000n);
+  // Without battery/reactor energy available, starting a laser charge is refused.
   expect(() =>
-    fireShipMountAt(ctx, { ...laser, operationId: "other" }),
-  ).toThrow(/charging/);
+    shipChargeTrigger(ctx, {
+      shipId,
+      mountId: "laser",
+      action: "begin",
+      operationId: "empty-begin",
+      localHeading: 0,
+      aimM: 0,
+    }),
+  ).toThrow(/Not enough power to charge/);
+
+  // Install charged battery (unbanked ship, no capacitor): laser uses grid budget.
+  ctx.db.shipPowerDevice.insert({
+    id: "bat",
+    shipId,
+    mountId: "mount:battery",
+    definition: "c/battery.md@1",
+    energyJ: 216_000_000,
+    running: false,
+    issuedMicros: 0n,
+  });
+  expect(read().energyBudgetId).toMatch(/^grid:/);
+  expect(read().powered).toBe(true);
+
+  // Early release cancels undercharged shot cleanly without firing.
+  shipChargeTrigger(ctx, {
+    shipId,
+    mountId: "laser",
+    action: "begin",
+    operationId: "early-begin",
+    localHeading: 0,
+    aimM: 0,
+  });
+  advance(250_000n);
+  shipChargeTrigger(ctx, {
+    shipId,
+    mountId: "laser",
+    action: "release",
+    operationId: "early-rel",
+    localHeading: 0,
+    aimM: 0,
+  });
+  expect(events.size).toBe(0);
+  expect(ctx.db.shipRailCharge.key.find("wren/laser").active).toBe(false);
+
+  // Full hold + deliberate release discharges once with zero second heat spike.
+  shipChargeTrigger(ctx, {
+    shipId,
+    mountId: "laser",
+    action: "begin",
+    operationId: "full-begin",
+    localHeading: 0,
+    aimM: 0,
+  });
+  advance(600_000n);
+  const row = ctx.db.shipRailCharge.key.find("wren/laser");
+  ctx.db.shipRailCharge.key.update({ ...row, fundedJ: 110_000 });
+  ctx.db.shipWeaponCycle.insert({
+    key: "wren/laser",
+    shipId,
+    mountId: "laser",
+    sequence: 0n,
+    component: "laser-cannon.md",
+    barrelMask: 0,
+    mode: "single",
+    nextBarrel: 0,
+    nextFireMicros: 0n,
+    heatJ: 60_000,
+    updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    recentRequests: [],
+  });
+  shipChargeTrigger(ctx, {
+    shipId,
+    mountId: "laser",
+    action: "release",
+    operationId: "full-rel",
+    localHeading: 0.05,
+    aimM: 0,
+  });
+  // Replay of release cannot discharge a second time.
+  shipChargeTrigger(ctx, {
+    shipId,
+    mountId: "laser",
+    action: "release",
+    operationId: "full-rel",
+    localHeading: 0.05,
+    aimM: 0,
+  });
+  expect(events.get("wren/laser").sequence).toBe(1n);
+  expect(ctx.db.shipMountTrace.key.find("wren/laser").localHeading).toBeCloseTo(
+    0.05,
+  );
+  // Zero second heat spike on release.
+  expect(read().heatJ).toBeCloseTo(60_000, 1);
   expect(ctx.db.shipReserve.values.size).toBe(0);
 });
 
@@ -2374,48 +2516,106 @@ test.each(["star", "planet", "moon"])(
   },
 );
 
-// A frigate with two fixed rail mounts and a hostile hull on the port bore.
-function railFixture() {
+// A frigate with two fixed rail mounts, a capacitor.lg bank, and a hostile hull on the port bore.
+function railFixture(capEnergyJ = 12_600_000) {
   const prefab = prefabById("fed.l.bastion")!;
   const f = fixture(prefab);
-  const rail = readShipArmament(f.ctx, shipId)!.arcs.find((a) =>
+  const rails = readShipArmament(f.ctx, shipId)!.arcs.filter((a) =>
     a.component.startsWith("railgun."),
-  )!;
+  );
+  const rail = rails[0]!;
   const local = { shipId, x: 0, y: 0, heading: 0, systemId: "home" };
   f.ctx.contacts = f.ctx.db.contacts = [local];
+  f.ctx.db.shipPowerDevice.insert({
+    id: "cap",
+    shipId,
+    mountId: "mount:capacitor",
+    definition: "c/capacitor.lg@1",
+    energyJ: capEnergyJ,
+    running: false,
+    issuedMicros: 0n,
+  });
+  for (const r of rails) {
+    f.ctx.db.shipPowerDevice.insert({
+      id: "dev-" + r.mount,
+      shipId,
+      mountId: "mount:" + r.mount,
+      definition: "c/" + r.component + "@1",
+      energyJ: 0,
+      running: false,
+      issuedMicros: 0n,
+    });
+  }
+  const setCap = (energyJ: number) => {
+    const cap = f.ctx.db.shipPowerDevice.id.find("cap");
+    f.ctx.db.shipPowerDevice.id.update({ ...cap, energyJ });
+  };
+  const capJ = () => f.ctx.db.shipPowerDevice.id.find("cap").energyJ;
   let n = 0;
-  const pull = (operationId = "rail-" + ++n) =>
+  const pull = (operationId = "rail-" + ++n, mountId = rail.mount) =>
     fireShipMountAt(f.ctx, {
       shipId,
-      mountId: rail.mount,
+      mountId,
       operationId,
       localHeading: rail.boresightRad,
     });
-  const step = (ms: number) => {
+  const hold = (mountId = rail.mount, heading = rail.boresightRad) =>
+    shipChargeTrigger(f.ctx, {
+      shipId,
+      mountId,
+      action: "hold",
+      operationId: "",
+      localHeading: heading,
+      aimM: 0,
+    });
+  // This fixture advances in 100 ms increments. The real 50 ms power step is tested in ship-power.test.ts.
+  const step = (ms: number, keepHeld = true) => {
     for (let t = 0; t < ms; t += 100) {
       f.advance(100_000n);
+      if (keepHeld && t % 200 === 0) hold("");
+      for (const row of [...f.ctx.db.shipRailCharge.by_ship.filter(shipId)]) {
+        if (!row.active || !row.requiredJ || row.fundedJ >= row.requiredJ)
+          continue;
+        if (f.ctx.timestamp.microsSinceUnixEpoch >= row.expiresMicros) continue;
+        const rateW =
+          row.requiredJ /
+          Math.max(0.05, Number(row.readyMicros - row.startedMicros) / 1e6);
+        const want = Math.min(row.requiredJ - row.fundedJ, rateW * 0.1);
+        // The real power solver isolates switched-off stores before dispensing energy.
+        if (f.ctx.db.shipDeviceSwitch.deviceId.find("cap")?.enabled === false)
+          continue;
+        const give = Math.min(capJ(), want);
+        if (give > 0) {
+          setCap(capJ() - give);
+          f.ctx.db.shipRailCharge.key.update({
+            ...row,
+            fundedJ: Math.min(row.requiredJ, row.fundedJ + give),
+          });
+        }
+      }
       stepRailCharges(f.ctx);
     }
   };
   const key = shipId + "/" + rail.mount;
-  const refill = (energyJ = 2_400_000) => {
-    const row = { key, deviceId: "rail", energyJ };
-    if (f.ctx.db.shipWeaponCharge.key.find(key))
-      f.ctx.db.shipWeaponCharge.key.update(row);
-    else f.ctx.db.shipWeaponCharge.insert(row);
-  };
-  refill();
   const spent = () =>
     [...f.ctx.db.shipReserve.iter()].reduce(
       (sum: number, r: any) => sum + Number(r.spentGrams),
       0,
     );
-  return { ...f, rail, pull, step, key, spent, refill };
+  return { ...f, rail, rails, pull, hold, step, key, spent, setCap, capJ };
 }
 
-test("a railgun charges in public before each shot, then spends exactly one slug", () => {
-  const { ctx, pull, step, key, spent, events } = railFixture();
-  pull("begin");
+test("a railgun drains connected capacitors progressively over 2.4 s, fires once on release without double billing, and leaks no bank fields publicly", () => {
+  const { ctx, rail, step, key, spent, events, capJ } = railFixture();
+  const startCap = capJ();
+  shipChargeTrigger(ctx, {
+    shipId,
+    mountId: rail.mount,
+    action: "begin",
+    operationId: "begin",
+    localHeading: rail.boresightRad,
+    aimM: 0,
+  });
   expect(events.size).toBe(0);
   expect(spent()).toBe(0);
   ctx.contacts = [{ shipId }];
@@ -2423,94 +2623,647 @@ test("a railgun charges in public before each shot, then spends exactly one slug
   expect(charge).toMatchObject({ key, sequence: 1n });
   expect(charge).not.toHaveProperty("recentRequests");
   expect(charge).not.toHaveProperty("pilotId");
+  expect(charge).not.toHaveProperty("fundedJ");
+  expect(charge).not.toHaveProperty("requiredJ");
+  expect(charge).not.toHaveProperty("deviceId");
   expect(charge.readyMicros - charge.startedMicros).toBe(2_400_000n);
   expect(
     visibleShipRailCharges({ ...ctx, contacts: [], sender: "observer" }),
   ).toEqual([]);
   ctx.contacts = ctx.db.contacts;
-  step(2300);
-  expect(() => pull()).toThrow(/Rail charging/);
-  // A replayed start is neither an error nor another charge.
-  pull("begin");
-  step(100);
-  pull("fire");
+  // Private readiness view reflects committed energy immediately (12.6 MJ - 2.4 MJ = 10.2 MJ) and excludes non-crew.
+  expect(ownShipWeapons({ ...ctx, sender: "guest" })).toEqual([]);
+  const own = ownShipWeapons(ctx).find((w) => w.mountId === rail.mount)!;
+  expect(own).toMatchObject({
+    switchedOn: true,
+    mountOnline: true,
+    energyBudgetId: "cap:mount:capacitor",
+    energyBudgetAvailableJ: 10_200_000,
+    shotEnergyNeededJ: 0,
+    chargeMs: 2400,
+    chargeFunded: false,
+  });
+  // Mid-charge: capacitor progressively drained, release before full cancels (never fires early).
+  step(1200, true);
+  expect(capJ()).toBeCloseTo(startCap - 1_200_000, 0);
+  // Replayed start is a safe no-op.
+  shipChargeTrigger(ctx, {
+    shipId,
+    mountId: rail.mount,
+    action: "begin",
+    operationId: "begin",
+    localHeading: rail.boresightRad,
+    aimM: 0,
+  });
+  step(1200, true);
+  expect(capJ()).toBeCloseTo(startCap - 2_400_000, 0);
+  // Primed hold draws zero additional capacitor energy and never auto-fires.
+  step(600, true);
+  expect(capJ()).toBeCloseTo(startCap - 2_400_000, 0);
+  expect(events.size).toBe(0);
+  expect(
+    ownShipWeapons(ctx).find((w) => w.mountId === rail.mount)!.chargeFunded,
+  ).toBe(true);
+  // Deliberate release discharges at release aim without draining capacitor again.
+  const releaseHeading = rail.boresightRad + 0.04;
+  shipChargeTrigger(ctx, {
+    shipId,
+    mountId: rail.mount,
+    action: "release",
+    operationId: "fire",
+    localHeading: releaseHeading,
+    aimM: 0,
+  });
   expect(events.get(key).sequence).toBe(1n);
+  expect(ctx.db.shipMountTrace.key.find(key).localHeading).toBeCloseTo(
+    releaseHeading,
+  );
   expect(spent()).toBe(6000);
-  expect(ctx.db.shipWeaponCharge.key.find(key).energyJ).toBe(0);
+  expect(capJ()).toBeCloseTo(startCap - 2_400_000, 0);
   expect(visibleShipRailCharges(ctx)).toEqual([]);
   // Late replays of either command cannot charge or fire again.
-  step(9000);
-  pull("begin");
-  pull("fire");
+  step(9000, false);
+  shipChargeTrigger(ctx, {
+    shipId,
+    mountId: rail.mount,
+    action: "begin",
+    operationId: "begin",
+    localHeading: rail.boresightRad,
+    aimM: 0,
+  });
+  shipChargeTrigger(ctx, {
+    shipId,
+    mountId: rail.mount,
+    action: "release",
+    operationId: "fire",
+    localHeading: releaseHeading,
+    aimM: 0,
+  });
   expect(visibleShipRailCharges(ctx)).toEqual([]);
   expect(events.get(key).sequence).toBe(1n);
 });
 
-test.each([false, true])(
-  "one public wind-up ends when the rail has refilled (empty bank %s)",
-  (empty) => {
-    const { ctx, pull, step, key, events, refill } = railFixture();
-    ctx.db.shipPowerDevice.insert({
-      id: "cap",
+test("railgun refuses to start without enough capacitor energy and allows next wind-up during final cooldown", () => {
+  const { ctx, rail, step, key, events, setCap } = railFixture(1_500_000);
+  expect(() =>
+    shipChargeTrigger(ctx, {
       shipId,
-      definition: "c/capacitor.lg@1",
-      energyJ: empty ? 0 : 12_600_000,
-    });
-    pull();
-    step(2400);
-    pull();
-    step(7500);
-    expect(() => pull()).toThrow(/cooling down/);
-    step(100);
-    refill(7500 * 240);
-    expect(() => pull()).toThrow(/Rail charging/);
-    expect(visibleShipRailCharges(ctx)).toEqual([]);
-    refill(7600 * 240);
-    pull();
-    expect(visibleShipRailCharges(ctx)).toHaveLength(1);
-    step(2300);
-    expect(() => pull()).toThrow(/Rail charging/);
-    step(100);
-    refill();
-    pull();
-    expect(events.get(key).sequence).toBe(2n);
-  },
-);
+      mountId: rail.mount,
+      action: "begin",
+      operationId: "short",
+      localHeading: rail.boresightRad,
+      aimM: 0,
+    }),
+  ).toThrow(/Not enough capacitor energy/);
+  expect(visibleShipRailCharges(ctx)).toEqual([]);
+  setCap(12_600_000);
+  shipChargeTrigger(ctx, {
+    shipId,
+    mountId: rail.mount,
+    action: "begin",
+    operationId: "s1-b",
+    localHeading: rail.boresightRad,
+    aimM: 0,
+  });
+  step(2400, true);
+  shipChargeTrigger(ctx, {
+    shipId,
+    mountId: rail.mount,
+    action: "release",
+    operationId: "s1-r",
+    localHeading: rail.boresightRad,
+    aimM: 0,
+  });
+  expect(events.get(key).sequence).toBe(1n);
+  step(7500, false);
+  expect(() =>
+    shipChargeTrigger(ctx, {
+      shipId,
+      mountId: rail.mount,
+      action: "begin",
+      operationId: "s2-early",
+      localHeading: rail.boresightRad,
+      aimM: 0,
+    }),
+  ).toThrow(/cooling down/);
+  step(100, false);
+  shipChargeTrigger(ctx, {
+    shipId,
+    mountId: rail.mount,
+    action: "begin",
+    operationId: "s2-b",
+    localHeading: rail.boresightRad,
+    aimM: 0,
+  });
+  expect(visibleShipRailCharges(ctx)).toHaveLength(1);
+  step(2400, true);
+  shipChargeTrigger(ctx, {
+    shipId,
+    mountId: rail.mount,
+    action: "release",
+    operationId: "s2-r",
+    localHeading: rail.boresightRad,
+    aimM: 0,
+  });
+  expect(events.get(key).sequence).toBe(2n);
+});
 
-test("a held charge dissipates free of cost on timeout, power, cruise or helm loss", () => {
+test("a held charge cancels safely with no involuntary fire and no energy refund on cancel, heartbeat timeout, power/computer loss, capacitor switch-off, cruise, or helm loss", () => {
   for (const interrupt of [
-    (f: ReturnType<typeof railFixture>) => f.step(2000 + 400),
+    // Explicit cancel (blur / UI capture / ESC) even when 100% funded.
+    (f: ReturnType<typeof railFixture>) =>
+      shipChargeTrigger(f.ctx, {
+        shipId,
+        mountId: "",
+        action: "cancel",
+        operationId: "",
+        localHeading: 0,
+        aimM: 0,
+      }),
+    // Heartbeat expiry (disconnect / stalled client).
+    (f: ReturnType<typeof railFixture>) => f.step(1200, false),
+    // Mount power loss.
     (f: ReturnType<typeof railFixture>) => {
       const supply = JSON.parse(f.power.supplyJson);
       supply["mount:" + f.rail.mount] = 0;
       f.power.supplyJson = JSON.stringify(supply);
-      f.step(400);
+      f.step(400, true);
       supply["mount:" + f.rail.mount] = 1;
       f.power.supplyJson = JSON.stringify(supply);
     },
+    // Computer core offline.
+    (f: ReturnType<typeof railFixture>) => {
+      f.power.corePowered = false;
+      f.step(400, true);
+      f.power.corePowered = true;
+    },
+    // Cruise / sprint activation.
     (f: ReturnType<typeof railFixture>) => {
       const find = f.ctx.db.input.characterId.find;
       f.ctx.db.input.characterId.find = () => ({ ...find(), sprint: true });
-      f.step(400);
+      f.step(400, true);
       f.ctx.db.input.characterId.find = find;
     },
+    // Helm authority loss (hold rejected while unseated; stepRailCharges cancels cleanly).
     (f: ReturnType<typeof railFixture>) => {
       f.seat.occupantId = "";
-      f.step(400);
+      expect(() => f.hold("")).toThrow(/Sit down to use the guns/);
+      f.step(400, false);
       f.seat.occupantId = f.actor.id;
     },
   ]) {
-    const f = railFixture();
-    f.pull();
-    f.step(2400);
+    const f = railFixture(12_600_000);
+    shipChargeTrigger(f.ctx, {
+      shipId,
+      mountId: f.rail.mount,
+      action: "begin",
+      operationId: "int-b1",
+      localHeading: f.rail.boresightRad,
+      aimM: 0,
+    });
+    f.step(2400, true);
+    const capAfterCharge = f.capJ();
+    expect(capAfterCharge).toBeCloseTo(12_600_000 - 2_400_000, 0);
     interrupt(f);
     expect(visibleShipRailCharges(f.ctx)).toEqual([]);
-    // The next trigger starts over instead of discharging.
-    f.pull();
     expect(f.events.size).toBe(0);
     expect(f.spent()).toBe(0);
+    // No free energy refunded on cancel!
+    expect(f.capJ()).toBeCloseTo(capAfterCharge, 0);
+    // Next begin starts fresh rather than discharging.
+    shipChargeTrigger(f.ctx, {
+      shipId,
+      mountId: f.rail.mount,
+      action: "begin",
+      operationId: "int-b2",
+      localHeading: f.rail.boresightRad,
+      aimM: 0,
+    });
+    expect(f.events.size).toBe(0);
     expect(visibleShipRailCharges(f.ctx)).toHaveLength(1);
   }
+
+  // Capacitor switched off mid-charge cancels safely with no involuntary fire and no energy refund.
+  const capOff = railFixture(12_600_000);
+  shipChargeTrigger(capOff.ctx, {
+    shipId,
+    mountId: capOff.rail.mount,
+    action: "begin",
+    operationId: "cap-off-b1",
+    localHeading: capOff.rail.boresightRad,
+    aimM: 0,
+  });
+  capOff.step(1200, true);
+  const capMid = capOff.capJ();
+  expect(capMid).toBeCloseTo(12_600_000 - 1_200_000, 0);
+  capOff.ctx.db.shipDeviceSwitch.insert({
+    deviceId: "cap",
+    shipId,
+    enabled: false,
+    revision: 1n,
+  });
+  capOff.step(400, true);
+  expect(visibleShipRailCharges(capOff.ctx)).toEqual([]);
+  expect(capOff.events.size).toBe(0);
+  expect(capOff.spent()).toBe(0);
+  expect(capOff.capJ()).toBeCloseTo(capMid, 0);
+});
+
+test("shipFireGroup onboard computer enforces Together partial-bank non-overcommit, Alternate banks + altBanksMask + aimValid, Round robin + rrLastGroupsMask, mixed groups, and non-throwing invalid release cancel", () => {
+  // 1. Together with partial capacitor (3.0 MJ for two 2.4 MJ Bastion railguns): only 1st railgun starts, zero overcommit.
+  const partial = railFixture(3_000_000);
+  const bothMembers = JSON.stringify(
+    partial.rails.map((r) => ({
+      mountId: r.mount,
+      localHeading: r.boresightRad,
+      aimValid: true,
+    })),
+  );
+  shipFireGroup(partial.ctx, {
+    shipId,
+    group: 1,
+    mode: "together",
+    membersJson: bothMembers,
+    action: "begin",
+    variant: "standard",
+    payload: "he",
+    targetShipId: "",
+    operationId: "g-partial-1",
+  });
+  const activePartial = visibleShipRailCharges(partial.ctx);
+  expect(activePartial).toHaveLength(1);
+  expect(activePartial[0]!.mountId).toBe(partial.rails[0]!.mount);
+  // Second railgun sees only 600 kJ left -> not funded.
+  const w2 = ownShipWeapons(partial.ctx).find(
+    (w) => w.mountId === partial.rails[1]!.mount,
+  )!;
+  expect(w2.energyBudgetAvailableJ).toBe(600_000);
+  expect(w2.shotEnergyNeededJ).toBe(2_400_000);
+  expect(w2.powered).toBe(false);
+
+  // Invalid release aim (outside firing arc or aimValid: false) cancels cleanly without throwing/rolling back.
+  partial.step(2400, true);
+  shipFireGroup(partial.ctx, {
+    shipId,
+    group: 1,
+    mode: "together",
+    membersJson: JSON.stringify(
+      partial.rails.map((r) => ({
+        mountId: r.mount,
+        localHeading: 0,
+        aimValid: false,
+      })),
+    ),
+    action: "release",
+    variant: "standard",
+    payload: "he",
+    targetShipId: "",
+    operationId: "g-partial-rel-invalid",
+  });
+  expect(partial.events.size).toBe(0);
+  expect(visibleShipRailCharges(partial.ctx)).toEqual([]);
+  expect(partial.capJ()).toBeCloseTo(600_000, 0);
+
+  // 2. Alternate mode on Bastion railguns: rotates even/odd banks and updates altBanksMask.
+  const alt = railFixture(12_600_000);
+  const altMembers = JSON.stringify(
+    alt.rails.map((r) => ({
+      mountId: r.mount,
+      localHeading: r.boresightRad,
+      aimValid: true,
+    })),
+  );
+  expect(ownShipWeapons(alt.ctx)[0]!.altBanksMask).toBe(0);
+  shipFireGroup(alt.ctx, {
+    shipId,
+    group: 1,
+    mode: "alternate",
+    membersJson: altMembers,
+    action: "begin",
+    variant: "standard",
+    payload: "he",
+    targetShipId: "",
+    operationId: "alt-1",
+  });
+  expect(visibleShipRailCharges(alt.ctx).map((c) => c.mountId)).toEqual([
+    alt.rails[0]!.mount,
+  ]);
+  expect(ownShipWeapons(alt.ctx)[0]!.altBanksMask).toBe(1);
+  // Replaying the same operationId is a safe no-op and never flips altBanksMask twice.
+  shipFireGroup(alt.ctx, {
+    shipId,
+    group: 1,
+    mode: "alternate",
+    membersJson: altMembers,
+    action: "begin",
+    variant: "standard",
+    payload: "he",
+    targetShipId: "",
+    operationId: "alt-1",
+  });
+  expect(ownShipWeapons(alt.ctx)[0]!.altBanksMask).toBe(1);
+  // Hold refreshes lease without starting bank 1 or auto-firing bank 0.
+  alt.step(2400, true);
+  shipFireGroup(alt.ctx, {
+    shipId,
+    group: 1,
+    mode: "alternate",
+    membersJson: altMembers,
+    action: "release",
+    variant: "standard",
+    payload: "he",
+    targetShipId: "",
+    operationId: "alt-1-rel",
+  });
+  expect(alt.events.get(shipId + "/" + alt.rails[0]!.mount).sequence).toBe(1n);
+  expect(alt.events.get(shipId + "/" + alt.rails[1]!.mount)).toBeUndefined();
+  // Next press selects odd bank (rail[1]) and flips altBanksMask back to 0.
+  shipFireGroup(alt.ctx, {
+    shipId,
+    group: 1,
+    mode: "alternate",
+    membersJson: altMembers,
+    action: "begin",
+    variant: "standard",
+    payload: "he",
+    targetShipId: "",
+    operationId: "alt-2",
+  });
+  expect(visibleShipRailCharges(alt.ctx).map((c) => c.mountId)).toEqual([
+    alt.rails[1]!.mount,
+  ]);
+  expect(ownShipWeapons(alt.ctx)[0]!.altBanksMask).toBe(0);
+  // Cancel odd bank and test aimValid: false on bank 0 — falls through to bank 1 without shifting parity.
+  shipFireGroup(alt.ctx, {
+    shipId,
+    group: 1,
+    mode: "alternate",
+    membersJson: altMembers,
+    action: "cancel",
+    variant: "standard",
+    payload: "he",
+    targetShipId: "",
+    operationId: "",
+  });
+  shipFireGroup(alt.ctx, {
+    shipId,
+    group: 1,
+    mode: "alternate",
+    membersJson: JSON.stringify([
+      {
+        mountId: alt.rails[0]!.mount,
+        localHeading: alt.rails[0]!.boresightRad,
+        aimValid: false,
+      },
+      {
+        mountId: alt.rails[1]!.mount,
+        localHeading: alt.rails[1]!.boresightRad,
+        aimValid: true,
+      },
+    ]),
+    action: "begin",
+    variant: "standard",
+    payload: "he",
+    targetShipId: "",
+    operationId: "alt-3-aiminvalid",
+  });
+  expect(visibleShipRailCharges(alt.ctx).map((c) => c.mountId)).toEqual([
+    alt.rails[1]!.mount,
+  ]);
+  expect(ownShipWeapons(alt.ctx)[0]!.altBanksMask).toBe(0);
+
+  // 3. Round robin & mixed group on Crest (instant turret + hold-to-charge laser + instant pd) + switched-off exclusion.
+  const crest = fixture(prefabById("fed.m.crest")!);
+  crest.ctx.db.shipPowerDevice.insert({
+    id: "bat",
+    shipId,
+    mountId: "mount:battery",
+    definition: "c/battery.md@1",
+    energyJ: 216_000_000,
+    running: false,
+    issuedMicros: 0n,
+  });
+  crest.ctx.db.shipPowerDevice.insert({
+    id: "laser-dev",
+    shipId,
+    mountId: "mount:laser",
+    definition: "c/laser-cannon.md@1",
+    energyJ: 0,
+    running: false,
+    issuedMicros: 0n,
+  });
+  crest.ctx.db.shipPowerDevice.insert({
+    id: "pd-dev",
+    shipId,
+    mountId: "mount:pd",
+    definition: "c/point-defense.sm@1",
+    energyJ: 0,
+    running: false,
+    issuedMicros: 0n,
+  });
+  // Switch off `pd`: excluded from readiness and never fired.
+  crest.ctx.db.shipDeviceSwitch.insert({
+    deviceId: "pd-dev",
+    shipId,
+    enabled: false,
+    revision: 1n,
+  });
+  const supply = JSON.parse(crest.power.supplyJson);
+  supply["mount:pd"] = 0;
+  crest.power.supplyJson = JSON.stringify(supply);
+  const pdStatus = ownShipWeapons(crest.ctx).find((w) => w.mountId === "pd")!;
+  expect(pdStatus.switchedOn).toBe(false);
+  expect(pdStatus.mountOnline).toBe(false);
+
+  const mixedMembers = JSON.stringify([
+    { mountId: "turret", localHeading: 0, aimValid: true },
+    { mountId: "laser", localHeading: 0, aimValid: true },
+    { mountId: "pd", localHeading: 0, aimValid: true },
+  ]);
+  // Together on mixed group: turret fires immediately, laser starts charging, switched-off pd is skipped.
+  shipFireGroup(crest.ctx, {
+    shipId,
+    group: 2,
+    mode: "together",
+    membersJson: mixedMembers,
+    action: "begin",
+    variant: "standard",
+    payload: "he",
+    targetShipId: "",
+    operationId: "mix-1",
+  });
+  expect(crest.events.get(shipId + "/turret").sequence).toBe(1n);
+  expect(crest.events.get(shipId + "/pd")).toBeUndefined();
+  expect(crest.ctx.db.shipRailCharge.key.find(shipId + "/laser").active).toBe(
+    true,
+  );
+  // Held tick after turret cooldown fires turret again while refreshing laser lease (laser does NOT auto-fire).
+  crest.advance(500_000n);
+  shipFireGroup(crest.ctx, {
+    shipId,
+    group: 2,
+    mode: "together",
+    membersJson: mixedMembers,
+    action: "hold",
+    variant: "standard",
+    payload: "he",
+    targetShipId: "",
+    operationId: "",
+  });
+  expect(crest.events.get(shipId + "/turret").sequence).toBe(2n);
+  expect(crest.events.get(shipId + "/laser")).toBeUndefined();
+  // Round robin exposes rrLastGroupsMask on group 3, rotates to hold-to-charge laser on next press, and skips switched-off pd.
+  crest.advance(600_000n);
+  shipFireGroup(crest.ctx, {
+    shipId,
+    group: 3,
+    mode: "round_robin",
+    membersJson: mixedMembers,
+    action: "begin",
+    variant: "standard",
+    payload: "he",
+    targetShipId: "",
+    operationId: "rr-1",
+  });
+  const turretW = ownShipWeapons(crest.ctx).find(
+    (w) => w.mountId === "turret",
+  )!;
+  expect(turretW.rrLastGroupsMask & (1 << 2)).toBe(1 << 2);
+  // Cancel group 2's active laser charge so group 3 round-robin can rotate onto laser next.
+  shipFireGroup(crest.ctx, {
+    shipId,
+    group: 2,
+    mode: "together",
+    membersJson: mixedMembers,
+    action: "cancel",
+    variant: "standard",
+    payload: "he",
+    targetShipId: "",
+    operationId: "",
+  });
+  crest.advance(600_000n);
+  shipFireGroup(crest.ctx, {
+    shipId,
+    group: 3,
+    mode: "round_robin",
+    membersJson: mixedMembers,
+    action: "begin",
+    variant: "standard",
+    payload: "he",
+    targetShipId: "",
+    operationId: "rr-2",
+  });
+  const laserW = ownShipWeapons(crest.ctx).find((w) => w.mountId === "laser")!;
+  expect(laserW.rrLastGroupsMask & (1 << 2)).toBe(1 << 2);
+  expect(crest.ctx.db.shipRailCharge.key.find(shipId + "/laser").active).toBe(
+    true,
+  );
+  // Next press in round robin skips switched-off pd and wraps cleanly back to turret.
+  crest.advance(600_000n);
+  const turretBeforeWrap = crest.events.get(shipId + "/turret").sequence;
+  shipFireGroup(crest.ctx, {
+    shipId,
+    group: 3,
+    mode: "round_robin",
+    membersJson: mixedMembers,
+    action: "begin",
+    variant: "standard",
+    payload: "he",
+    targetShipId: "",
+    operationId: "rr-3",
+  });
+  expect(crest.events.get(shipId + "/turret").sequence).toBe(
+    turretBeforeWrap + 1n,
+  );
+  expect(crest.events.get(shipId + "/pd")).toBeUndefined();
+  // Replaying rr-3 with the same operationId is a safe no-op.
+  shipFireGroup(crest.ctx, {
+    shipId,
+    group: 3,
+    mode: "round_robin",
+    membersJson: mixedMembers,
+    action: "begin",
+    variant: "standard",
+    payload: "he",
+    targetShipId: "",
+    operationId: "rr-3",
+  });
+  expect(crest.events.get(shipId + "/turret").sequence).toBe(
+    turretBeforeWrap + 1n,
+  );
+});
+
+test("unbanked railgun refit reports cap:none and refuses charging while disjoint cap/grid prevents double-counting", () => {
+  // Refit railgun.md onto unbanked fed.m.crest (no capacitor installed).
+  const crest = prefabById("fed.m.crest")!;
+  const unbankedDoc = {
+    ...crest,
+    mounts: crest.mounts.map((m) =>
+      m.id === "laser" ? { ...m, component: "railgun.md" } : m,
+    ),
+  };
+  const f = fixture(unbankedDoc);
+  f.ctx.db.shipPowerDevice.insert({
+    id: "bat",
+    shipId,
+    mountId: "mount:battery",
+    definition: "c/battery.md@1",
+    energyJ: 216_000_000,
+    running: false,
+    issuedMicros: 0n,
+  });
+  const w = ownShipWeapons(f.ctx).find((r) => r.mountId === "laser")!;
+  expect(w.energyBudgetId).toBe("cap:none");
+  expect(w.energyBudgetAvailableJ).toBe(0);
+  expect(w.shotEnergyNeededJ).toBe(900_000);
+  expect(w.powered).toBe(false);
+  expect(() =>
+    shipChargeTrigger(f.ctx, {
+      shipId,
+      mountId: "laser",
+      action: "begin",
+      operationId: "unbanked-rail",
+      localHeading: 0,
+      aimM: 0,
+    }),
+  ).toThrow(/No capacitor connected/);
+
+  // Mixed railgun + laser on the SAME power island (Bastion with one rail replaced by laser-cannon.lg):
+  // cap: and grid: budgets must be strictly disjoint (zero double-counting of capacitor joules).
+  const bastion = prefabById("fed.l.bastion")!;
+  const hybridDoc = {
+    ...bastion,
+    mounts: bastion.mounts.map((m) =>
+      m.id === "rail-p" ? { ...m, component: "laser-cannon.lg" } : m,
+    ),
+  };
+  const h = fixture(hybridDoc);
+  h.ctx.db.shipPowerDevice.insert({
+    id: "cap",
+    shipId,
+    mountId: "mount:capacitor",
+    definition: "c/capacitor.lg@1",
+    energyJ: 2_400_000,
+    running: false,
+    issuedMicros: 0n,
+  });
+  h.ctx.db.shipPowerDevice.insert({
+    id: "bat",
+    shipId,
+    mountId: "mount:battery",
+    definition: "c/battery.lg@1",
+    energyJ: 1_000_000,
+    running: false,
+    issuedMicros: 0n,
+  });
+  const railRow = ownShipWeapons(h.ctx).find((r) => r.mountId === "rail-s")!;
+  const laserRow = ownShipWeapons(h.ctx).find((r) => r.mountId === "rail-p")!;
+  expect(railRow.energyBudgetId).toBe("cap:mount:capacitor");
+  expect(railRow.energyBudgetAvailableJ).toBe(2_400_000);
+  expect(laserRow.energyBudgetId).toBe("grid:mount:battery");
+  // Laser budget is strictly battery-deliverable (800 kW * 0.9 s = 720 kJ), NOT 2.4 MJ + 720 kJ!
+  expect(laserRow.energyBudgetAvailableJ).toBeLessThanOrEqual(720_000);
+  expect(laserRow.energyBudgetAvailableJ).toBeGreaterThanOrEqual(320_000);
 });
 
 test("rotary bursts absorb network jitter without exceeding their sustained rate", () => {

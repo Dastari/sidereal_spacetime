@@ -40,6 +40,7 @@ import { placedShips } from "./ship-place";
 import { wakeShipPower } from "./ship-rest";
 import {
   installPrefabPower,
+  railChargeFundedJ,
   replaceInstalledPowerDevice,
   stepShipPower,
   currentShipPower,
@@ -100,6 +101,9 @@ function fixture(prefab: any = prefabById("fed.s.wren")!) {
     shieldImpact: "key",
     shipDisruption: "key",
     shipWeaponCharge: "key",
+    shipRailCharge: "key",
+    shipWeaponCycle: "key",
+    shipFireGroupState: "key",
     constructionInstance: "id",
     ship: "id",
     character: "id",
@@ -1034,31 +1038,66 @@ test("retained r8 without a battery stays operational once; a newly admitted dra
   expect(prefabPowerReady(draft.ctx, "ship")).toBe(false);
 });
 
-test("a Crest laser draws from its routed network to fill one shot then idles", () => {
+test("a Crest laser stays idle until held, then charges progressively with heat and safe overheat cutout", () => {
   const f = fixture(prefabById("fed.m.crest")!);
   installPrefabPower(f.ctx, "ship");
   f.compile();
-  const charge = () => f.db.shipWeaponCharge.key.find("ship/laser");
   const firingDemand = () => currentShipPower(f.ctx, "ship")!.demandW;
   f.tick();
   f.tick();
-  const initial = charge().energyJ;
-  expect(initial).toBeGreaterThan(0);
-  expect(initial).toBeLessThanOrEqual(8250);
-  const drawing = firingDemand();
-  stepShipPower(f.ctx);
-  expect(charge().energyJ).toBe(initial);
-  // The Crest has no capacitor. Its ordinary feed still completes a pulse.
-  for (let i = 0; i < 35; i++) f.tick();
-  expect(charge().energyJ).toBe(110000);
-  expect(drawing - firingDemand()).toBeCloseTo(82500);
-  f.db.shipWeaponCharge.key.update({ ...charge(), energyJ: 0 });
+  // Idle laser does NOT pre-fill a hidden weapon buffer.
+  expect(f.db.shipWeaponCharge.key.find("ship/laser")).toBeUndefined();
+  const idleDemand = firingDemand();
+  const laserDev = f.device("laser");
+  const startMicros = f.ctx.timestamp.microsSinceUnixEpoch;
+  f.db.shipRailCharge.insert({
+    key: "ship/laser",
+    shipId: "ship",
+    mountId: "laser",
+    component: "laser-cannon.md",
+    sequence: 1n,
+    localHeading: 0,
+    startedMicros: startMicros,
+    readyMicros: startMicros + 600_000n,
+    active: true,
+    pilotId: "pilot",
+    expiresMicros: startMicros + 20_000_000n,
+    dueMicros: startMicros + 200_000n,
+    recentRequests: [],
+    deviceId: laserDev.id,
+    requiredJ: 110_000,
+    fundedJ: 0,
+    heatFactor: 1,
+  });
   wakeShipPower(f.db, "ship");
   f.tick();
-  expect(charge().energyJ).toBeCloseTo(4125);
-  f.damage("laser", 0);
+  // Progressive draw: 110 kJ / 0.6 s = 183.33 kW above idle.
+  expect(firingDemand() - idleDemand).toBeCloseTo(110_000 / 0.6, -2);
+  const funded1 = pendingPulses(f.db, "ship")?.get(laserDev.id) ?? 0;
+  expect(funded1).toBeCloseTo(110_000 / 12, 0);
+  // Same-tick replay solves nothing twice.
+  stepShipPower(f.ctx);
+  expect(pendingPulses(f.db, "ship")?.get(laserDev.id)).toBeCloseTo(funded1, 6);
+  // Remaining 11 ticks complete the 600 ms charge.
+  for (let i = 0; i < 11; i++) f.tick();
+  const charged = f.db.shipRailCharge.key.find("ship/laser");
+  expect(charged.active).toBe(true);
+  expect(charged.fundedJ).toBeCloseTo(110_000, 1);
+  // Once fully funded, energy draw returns to idle while hold heat continues climbing until safe cutout.
   f.tick();
-  expect(charge().energyJ).toBe(0);
+  expect(firingDemand()).toBeCloseTo(idleDemand, 0);
+  const heatAfterCharge = f.db.shipWeaponCycle.key.find("ship/laser").heatJ;
+  expect(heatAfterCharge).toBeGreaterThan(40_000);
+  f.tick();
+  expect(f.db.shipWeaponCycle.key.find("ship/laser").heatJ).toBeGreaterThan(
+    heatAfterCharge,
+  );
+  // Continue holding until safe overheat cutout cancels the charge without firing.
+  for (let i = 0; i < 140; i++) f.tick();
+  expect(f.db.shipRailCharge.key.find("ship/laser").active).toBe(false);
+  expect(f.db.shipWeaponCycle.key.find("ship/laser").heatJ).toBeGreaterThan(
+    400_000,
+  );
 });
 
 test("all shielded plans keep the field up at full thrust with weak or stopped reactors", () => {
@@ -1104,37 +1143,77 @@ test("all shielded plans keep the field up at full thrust with weak or stopped r
   expect(shielded).toBeGreaterThan(0);
 });
 
-test("the large ship's rails and recovering shield share the bank, then keep normal cadence on the grid", () => {
+test("the large ship's charging railgun drains the capacitor progressively with shield recovery, and never falls back to grid on empty bank", () => {
   const f = fixture(prefabById("fed.l.bastion-plan")!);
   installPrefabPower(f.ctx, "ship");
   f.compile();
   f.tick();
-  const bank = f.device("capacitor").energyJ;
-  const rail = () => {
-    const row = f.db.shipWeaponCharge.key.find("ship/rail-s");
-    return row.energyJ || pendingPulses(f.db, "ship")?.get(row.deviceId) || 0;
-  };
   const shield = () => f.db.shieldSector.rows[0].rechargePerS;
-  const initial = rail();
   f.tick();
-  const draw = rail() - initial,
-    recovery = shield();
-  expect(draw).toBeGreaterThan(0);
+  const recovery = shield();
   expect(recovery).toBeGreaterThan(0);
-  expect(bank - f.device("capacitor").energyJ).toBeGreaterThan(2 * draw);
-  const charged = rail(),
-    bankBefore = f.device("capacitor").energyJ;
-  f.db.gunOvercharge.insert({ shipId: "ship", phase: "fast" });
+  // Idle railguns draw zero capacitor energy; no passive shipWeaponCharge row is filled.
+  expect(f.db.shipWeaponCharge.key.find("ship/rail-s")).toBeUndefined();
+
+  // Start an active charge on rail-s: 2.4 MJ over 2.4 s = 1000 kW = 50 kJ / tick.
+  const railDev = f.device("rail-s");
+  const startMicros = f.ctx.timestamp.microsSinceUnixEpoch;
+  f.db.shipRailCharge.insert({
+    key: "ship/rail-s",
+    shipId: "ship",
+    mountId: "rail-s",
+    component: "railgun.lg",
+    sequence: 1n,
+    localHeading: 0,
+    startedMicros: startMicros,
+    readyMicros: startMicros + 2_400_000n,
+    active: true,
+    pilotId: "pilot",
+    expiresMicros: startMicros + 20_000_000n,
+    dueMicros: startMicros + 200_000n,
+    recentRequests: [],
+    deviceId: railDev.id,
+    requiredJ: 2_400_000,
+    fundedJ: 0,
+    heatFactor: 1,
+  });
+  wakeShipPower(f.db, "ship");
+  const bankBefore = f.device("capacitor").energyJ;
   f.tick();
-  expect(rail() - charged).toBeCloseTo(2 * draw);
-  expect(bankBefore - f.device("capacitor").energyJ).toBeGreaterThan(4 * draw);
+  const funded1 = pendingPulses(f.db, "ship")?.get(railDev.id) ?? 0;
+  expect(funded1).toBeCloseTo(50_000, 0);
+  // Capacitor paid for both rail-s (50 kJ) and recovering shields.
+  expect(bankBefore - f.device("capacitor").energyJ).toBeGreaterThan(50_000);
   expect(shield()).toBeCloseTo(recovery);
-  const progress = rail();
-  f.charge("capacitor", 0);
-  const before = rail();
-  expect(before).toBe(progress);
+
+  // Isolating the capacitor preserves both the stored energy and the 50 kJ
+  // already paid into the railgun. There is no fallback to the grid.
+  const progress = () =>
+    railChargeFundedJ(
+      f.db,
+      "ship",
+      f.db.shipRailCharge.key.find("ship/rail-s")!,
+    );
+  const cap = f.device("capacitor");
+  f.db.shipDeviceSwitch.insert({
+    deviceId: cap.id,
+    shipId: "ship",
+    enabled: false,
+  });
+  wakeShipPower(f.db, "ship");
   f.tick();
-  expect(rail() - before).toBeCloseTo(draw);
+  expect(f.device("capacitor").energyJ).toBe(cap.energyJ);
+  expect(progress()).toBeCloseTo(50_000, 0);
+  f.db.shipDeviceSwitch.deviceId.delete(cap.id);
+
+  // Setting an empty bank settles pending pulses into the authoritative charge row.
+  f.charge("capacitor", 0);
+  expect(f.db.shipRailCharge.key.find("ship/rail-s")!.fundedJ).toBeCloseTo(
+    50_000,
+    0,
+  );
+  f.tick();
+  expect(progress()).toBeCloseTo(50_000, 0);
   expect(shield()).toBeCloseTo(recovery);
   expect(f.db.shieldSector.rows[0].powered).toBe(true);
 });
@@ -1160,23 +1239,42 @@ test("a fighting Bastion writes one exact charge row per step and at most two me
   expect(meterRow.generationW).toBeGreaterThan(meterRow.demandW);
 });
 
-test("a replacement laser cannot inherit the old installed device's charge", () => {
+test("a replacement laser cannot inherit the old installed device's active charge", () => {
   const f = fixture(prefabById("fed.m.crest")!);
   installPrefabPower(f.ctx, "ship");
   f.compile();
   f.tick();
-  f.tick();
   const old = f.device("laser");
-  expect(f.db.shipWeaponCharge.key.find("ship/laser").energyJ).toBeGreaterThan(
-    0,
-  );
+  const startMicros = f.ctx.timestamp.microsSinceUnixEpoch;
+  f.db.shipRailCharge.insert({
+    key: "ship/laser",
+    shipId: "ship",
+    mountId: "laser",
+    component: "laser-cannon.md",
+    sequence: 1n,
+    localHeading: 0,
+    startedMicros: startMicros,
+    readyMicros: startMicros + 600_000n,
+    active: true,
+    pilotId: "pilot",
+    expiresMicros: startMicros + 5_000_000n,
+    dueMicros: startMicros + 200_000n,
+    recentRequests: [],
+    deviceId: old.id,
+    requiredJ: 110_000,
+    fundedJ: 0,
+    heatFactor: 1,
+  });
+  wakeShipPower(f.db, "ship");
+  f.tick();
+  expect(pendingPulses(f.db, "ship")?.get(old.id)).toBeGreaterThan(0);
   replaceInstalledPowerDevice(f.ctx, "ship", "mount:laser", old.id);
-  expect(f.db.shipWeaponCharge.key.find("ship/laser")).toBeUndefined();
+  expect(f.db.shipRailCharge.key.find("ship/laser").active).toBe(false);
+  expect(f.db.shipRailCharge.key.find("ship/laser").fundedJ).toBe(0);
   f.compile();
   f.tick();
-  const next = f.db.shipWeaponCharge.key.find("ship/laser");
-  expect(next.deviceId).not.toBe(old.id);
-  expect(next.energyJ).toBeLessThanOrEqual(4125);
+  expect(f.device("laser").id).not.toBe(old.id);
+  expect(f.db.shipRailCharge.key.find("ship/laser").active).toBe(false);
 });
 
 test("supercruise isolates weapons and shields even during spool-up without fresh helm input", () => {

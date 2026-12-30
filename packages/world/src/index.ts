@@ -497,6 +497,7 @@ import {
   shipBarrelProjection,
   missileLockProjection,
   shipRailCharge,
+  shipFireGroupState,
   railChargeProjection,
   shipWeaponProjection,
 } from "./ship-fire-control-tables";
@@ -1340,6 +1341,7 @@ const db = schema(
     shipWeaponCycle,
     shipWeaponCharge,
     shipRailCharge,
+    shipFireGroupState,
     shipReserve,
     defensePlatform,
     defensePlatformBerth,
@@ -4947,6 +4949,31 @@ export const fireShipMountAtPoint = db.reducer(
     aimM: t.f64(),
   },
   auth.gameAction(alive(shipMountActivations.fireShipMountAt)),
+);
+export const shipChargeTrigger = db.reducer(
+  {
+    shipId: t.string(),
+    mountId: t.string(),
+    action: t.string(),
+    operationId: t.string(),
+    localHeading: t.f64(),
+    aimM: t.f64(),
+  },
+  auth.gameAction(alive(shipMountActivations.shipChargeTrigger)),
+);
+export const shipFireGroup = db.reducer(
+  {
+    shipId: t.string(),
+    group: t.u8(),
+    mode: t.string(),
+    membersJson: t.string(),
+    action: t.string(),
+    variant: t.string(),
+    payload: t.string(),
+    targetShipId: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(shipMountActivations.shipFireGroup)),
 );
 export const ownShipMountSlots = db.view(
   { name: "own_ship_mount_slots", public: true },

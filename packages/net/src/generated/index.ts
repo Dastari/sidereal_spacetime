@@ -325,6 +325,8 @@ import SetStationSwitchReducer from "./set_station_switch_reducer";
 import SetSupercruiseReducer from "./set_supercruise_reducer";
 import SetTransitGateServiceReducer from "./set_transit_gate_service_reducer";
 import SetWalkFloorReducer from "./set_walk_floor_reducer";
+import ShipChargeTriggerReducer from "./ship_charge_trigger_reducer";
+import ShipFireGroupReducer from "./ship_fire_group_reducer";
 import SignOutGameReducer from "./sign_out_game_reducer";
 import SignalArrivalReadyReducer from "./signal_arrival_ready_reducer";
 import SnapTractorCargoToGridReducer from "./snap_tractor_cargo_to_grid_reducer";
@@ -3020,6 +3022,8 @@ const reducersSchema = __reducers(
   __reducerSchema("set_supercruise", SetSupercruiseReducer),
   __reducerSchema("set_transit_gate_service", SetTransitGateServiceReducer),
   __reducerSchema("set_walk_floor", SetWalkFloorReducer),
+  __reducerSchema("ship_charge_trigger", ShipChargeTriggerReducer),
+  __reducerSchema("ship_fire_group", ShipFireGroupReducer),
   __reducerSchema("sign_out_game", SignOutGameReducer),
   __reducerSchema("signal_arrival_ready", SignalArrivalReadyReducer),
   __reducerSchema("snap_tractor_cargo_to_grid", SnapTractorCargoToGridReducer),

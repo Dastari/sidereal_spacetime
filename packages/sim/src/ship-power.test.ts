@@ -270,9 +270,15 @@ test("a ship at rest keeps its rooms and lets its guns stand by (#1220)", () => 
       5,
     ),
   ).toBeLessThan(kw(devices, 5) / 4);
-  expect(rest.filter((d) => d.pulseJ).every((d) => d.demandW > d.idleW)).toBe(
-    true,
-  );
+  expect(
+    rest
+      .filter((d) => d.pulseJ && !d.onDemandPulse)
+      .every((d) => d.demandW > d.idleW),
+  ).toBe(true);
+  // Hold-to-charge railguns/lasers stay at idle when resting (never passively pre-fill).
+  expect(
+    rest.filter((d) => d.onDemandPulse).every((d) => d.demandW === d.idleW),
+  ).toBe(true);
 });
 
 test("a ship short of power goes dark in three steps, flight and air last (#337)", () => {
@@ -422,3 +428,103 @@ test("a bank never costs a design shots or shield recovery over a minute of comb
   }
   expect(tested).toBeGreaterThan(0);
 }, 30000);
+
+test("bankOnly railgun charging draws strictly from connected capacitors without grid fallback or brownout", () => {
+  const cap = device("cap", {
+    capacityJ: 12_600_000,
+    dischargeW: 7_500_000,
+    chargeW: 1_000_000,
+    reserve: true,
+  });
+  const bigReactor = device("reactor", {
+    generationW: 3_600_000,
+    idleW: 10_000,
+  });
+  const bigBattery = device("battery", {
+    capacityJ: 576_000_000,
+    dischargeW: 800_000,
+    chargeW: 400_000,
+  });
+  const rail = device("mount:rail-p", {
+    priority: 5,
+    idleW: 10_000,
+    demandW: 1_010_000,
+    peakW: 1_000_000,
+    pulseJ: 2_400_000,
+    onDemandPulse: true,
+    bankOnly: true,
+  });
+  const laser = device("mount:laser-a", {
+    priority: 5,
+    idleW: 4_000,
+    demandW: 187_333,
+    peakW: 183_333,
+    pulseJ: 110_000,
+    onDemandPulse: true,
+    bankOnly: false,
+  });
+
+  // 1. Full capacitor: rail drains exactly 50,000 J from capacitor, battery untouched.
+  const full = stepPower(
+    [bigReactor, bigBattery, cap, rail],
+    [island("reactor", "battery", "cap", "mount:rail-p")],
+    [
+      state("reactor", 0, true),
+      state("battery", 576_000_000),
+      state("cap", 12_600_000),
+    ],
+  );
+  conserved(full);
+  expect(full.supply["mount:rail-p"]).toBe(1);
+  expect(full.limitedW?.["mount:rail-p"]).toBeUndefined();
+  expect(full.networks[0]!.brownout).toBe(false);
+  expect(full.devices.find((d) => d.id === "cap")!.energyJ).toBeCloseTo(
+    12_550_000,
+  );
+  expect(full.devices.find((d) => d.id === "battery")!.energyJ).toBe(
+    576_000_000,
+  );
+
+  // 2. Empty capacitor: rail gets 0 peak J (no reactor/battery fallback), no brownout, cap recharges from reactor.
+  const empty = stepPower(
+    [bigReactor, bigBattery, cap, rail],
+    [island("reactor", "battery", "cap", "mount:rail-p")],
+    [state("reactor", 0, true), state("battery", 576_000_000), state("cap", 0)],
+  );
+  conserved(empty);
+  expect(empty.supply["mount:rail-p"]).toBe(1);
+  expect(empty.limitedW?.["mount:rail-p"]).toBeCloseTo(10_000);
+  expect(empty.networks[0]!.brownout).toBe(false);
+  expect(empty.devices.find((d) => d.id === "cap")!.energyJ).toBeCloseTo(
+    50_000,
+  );
+
+  // 3. Unbanked ship (no capacitor): rail gets 0 peak J, no brownout.
+  const unbanked = stepPower(
+    [bigReactor, bigBattery, rail],
+    [island("reactor", "battery", "mount:rail-p")],
+    [state("reactor", 0, true), state("battery", 576_000_000)],
+  );
+  conserved(unbanked);
+  expect(unbanked.supply["mount:rail-p"]).toBe(1);
+  expect(unbanked.limitedW?.["mount:rail-p"]).toBeCloseTo(10_000);
+  expect(unbanked.networks[0]!.brownout).toBe(false);
+
+  // 4. Simultaneous railgun + laser (even when laser sorts alphabetically first):
+  // railgun takes the remaining 50 kJ from the capacitor first, laser falls back cleanly to reactor.
+  const shared = stepPower(
+    [bigReactor, bigBattery, cap, laser, rail],
+    [island("reactor", "battery", "cap", "mount:laser-a", "mount:rail-p")],
+    [
+      state("reactor", 0, true),
+      state("battery", 576_000_000),
+      state("cap", 50_000),
+    ],
+  );
+  conserved(shared);
+  expect(shared.supply["mount:rail-p"]).toBe(1);
+  expect(shared.limitedW?.["mount:rail-p"]).toBeUndefined();
+  expect(shared.supply["mount:laser-a"]).toBe(1);
+  expect(shared.limitedW?.["mount:laser-a"]).toBeUndefined();
+  expect(shared.devices.find((d) => d.id === "cap")!.energyJ).toBe(0);
+});
