@@ -97,9 +97,10 @@ function imageOf(texture: BaseTexture) {
   }
   return image;
 }
-/** Grain and wear made by the game itself are no picture. */
+/** Babylon reports both raw coatings and actual prints as "Texture".
+ * Reading a coating as a print would replace the batch's vertex colours. */
 const picture = (texture: BaseTexture | null | undefined) =>
-  texture && texture.getClassName() !== "RawTexture" ? texture : undefined;
+  texture && !texture.metadata?.surfaceCoating ? texture : undefined;
 
 /** The print on some faces of a mesh. Its pictures come later: `changed` tells when. */
 export function facePrint(mesh: Mesh, changed: () => void) {

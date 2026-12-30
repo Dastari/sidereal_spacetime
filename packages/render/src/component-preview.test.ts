@@ -1,10 +1,75 @@
 import { expect, test, vi } from "vitest";
-import type { Scene } from "@babylonjs/core/scene";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Scene } from "@babylonjs/core/scene";
 import {
   createComponentPreview,
   prepareComponentPreview,
+  selectionPose,
 } from "./component-preview";
 import { componentRaster, drawComponent } from "./component-preview-raster";
+import { orbitalSurface } from "./prefab-ship/orbital-surface";
+import { tintShipPaint } from "./prefab-ship/ship-palette";
+
+test("a coated ship batch keeps the navy casing and red cap in the portrait", () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine),
+      root = new TransformNode("deck", scene),
+      mesh = new Mesh("reactor", scene),
+      material = new PBRMaterial("accent", scene);
+    mesh.material = material;
+    mesh.setVerticesData(
+      "position",
+      [-1, 1, 0, 1, 1, 0, 1, -1, 0, -1, 1, 0, 1, -1, 0, -1, -1, 0],
+    );
+    mesh.setVerticesData("uv", new Float32Array(12));
+    mesh.setIndices([0, 1, 2, 3, 4, 5]);
+    mesh.metadata = {
+      paintSpans: [
+        { start: 0, name: "secondary", colour: [0.034, 0.037, 0.085] },
+        { start: 3, name: "accent", colour: [0.3, 0.017, 0.045] },
+      ],
+    };
+    orbitalSurface(scene, new Uint8Array(512 * 512 * 12).fill(255))(
+      mesh,
+      material,
+    );
+    tintShipPaint(mesh, () => undefined);
+    const select = () =>
+      selectionPose([{ mesh, vertices: mesh.getIndices()! }], root, false);
+    const pose = select();
+    expect(material.albedoTexture).toBeTruthy();
+    expect(pose.prints).toHaveLength(0);
+    const pixels = componentRaster([...pose.geometry()])({
+      turns: 0,
+      frame: pose.frame(),
+      prints: pose.prints,
+    });
+    let navy = 0,
+      red = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 2] > pixels[i] + 12 && pixels[i] < 100) navy++;
+      if (pixels[i] > pixels[i + 2] * 1.5) red++;
+    }
+    expect(navy).toBeGreaterThan(1000);
+    expect(red).toBeGreaterThan(1000);
+
+    // A raw texture can also carry real artwork, such as the slats of a shutter.
+    material.albedoTexture = RawTexture.CreateRGBATexture(
+      new Uint8Array(4),
+      1,
+      1,
+      scene,
+    );
+    expect(select().prints).toHaveLength(1);
+  } finally {
+    engine.dispose();
+  }
+});
 
 test("a picture shows the front of a piece, and what stands behind its glass", () => {
   const wall = (z: number, half: number) => [
