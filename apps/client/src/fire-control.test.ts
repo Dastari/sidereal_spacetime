@@ -437,7 +437,7 @@ const readTurn = (
 ) =>
   groupReadouts(
     [{ number: 1, guns: rows.length, missiles: 0, mode }],
-    bankGuns.slice(0, rows.length),
+    bankGuns.filter((m) => rows.some((r) => r.mountId === m.mount)),
     {},
     [],
     rows,
@@ -508,4 +508,16 @@ test("energy, ammo, timer and switches are distinct states including a committed
   expect(
     readTurn([{ ...empty, nextFireMicros: 0n }, funded], "Round robin").warning,
   ).toBeUndefined();
+});
+
+test("a hot or unloaded mount does not dilute the power count", () => {
+  const rows = [
+    railRow("a", { heatJ: 91, heatCapacityJ: 100, heatPerShotJ: 10 }),
+    railRow("b", { ammoLeft: 0 }),
+    railRow("c"),
+    railRow("d"),
+  ];
+  expect(readTurn(rows).warning?.text).toBe("1/2");
+  expect(readTurn(rows, "Alternate").warning).toBeUndefined();
+  expect(readTurn(rows, "Round robin").warning).toBeUndefined();
 });
