@@ -80,17 +80,21 @@ function readSaved(store?: ControlStore): Saved {
       );
     const keys = chosen("keys");
     // An older profile can already have a helm action on the new default.
-    // Keep that choice and leave payment on the notice until rebound.
-    const pay = "pay-passage";
-    if (
-      keys[pay] === undefined &&
-      ACTION_IDS.some(
-        (id) =>
-          actionRow(id).when.includes("helm") &&
-          keys[id] === actionRow(pay).keys[0],
+    // Preserve the saved choice until the new action is rebound.
+    for (const added of [
+      "pay-passage",
+      "tractor-pickup",
+      "drone-pickup",
+    ] as const)
+      if (
+        keys[added] === undefined &&
+        ACTION_IDS.some(
+          (id) =>
+            actionRow(id).when.includes("helm") &&
+            keys[id] === actionRow(added).keys[0],
+        )
       )
-    )
-      keys[pay] = "";
+        keys[added] = "";
     const s = raw.settings ?? {};
     const number = (name: keyof typeof RANGES) => {
       const [low, high] = RANGES[name];

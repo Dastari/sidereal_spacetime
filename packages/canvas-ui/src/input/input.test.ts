@@ -495,3 +495,19 @@ it("keeps a saved helm shortcut from paying a pirate as well", () => {
   expect(bindings.forKey("KeyH", "helm")).toEqual(["pay-passage"]);
   expect(bindings.forKey("KeyH", "foot")).toEqual(["reload"]);
 });
+
+it("keeps existing helm skills, return fire and custom keys when adding pickup orders", () => {
+  const memory = store('{"keys":{"dark":"BracketLeft"}}');
+  const bindings = createBindings(memory);
+  expect(bindings.forKey("BracketLeft", "helm")).toEqual(["dark"]);
+  expect(bindings.forKey("BracketRight", "helm")).toEqual(["drone-pickup"]);
+  expect(bindings.forKey("BracketRight", "eva")).toEqual([]);
+  expect(bindings.forKey("KeyB", "helm")).toEqual(["helm-skill-2"]);
+  expect(bindings.forKey("KeyC", "helm")).toEqual(["helm-skill-1"]);
+  expect(bindings.forKey("KeyT", "helm")).toEqual(["return-fire"]);
+  bindings.set("keys", "tractor-pickup", "Digit0");
+  const controls = createPlayerControls(createBindings(memory));
+  controls.situation = () => "helm";
+  expect(controls.word("tractor-pickup")).toBe("0");
+  expect(controls.word("drone-pickup")).toBe("]");
+});
