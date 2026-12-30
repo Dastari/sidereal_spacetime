@@ -5271,7 +5271,7 @@ async function buildWorld(
         matrix: shipRoot.computeWorldMatrix(!shipRoot.isSynchronized()),
         floorY: avatar.position.y,
       },
-      new Set(state.salvageDrones?.map(({ salvageId }) => salvageId)),
+      new Map(state.salvageDrones?.map((d) => [d.salvageId, d])),
       tractor?.lifted,
     );
     salvageDrones.update(

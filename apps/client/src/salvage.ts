@@ -10,7 +10,12 @@ import type {
   SalvageDroneSceneState,
   SalvagePileSceneState,
 } from "@sidereal/render";
-import { type ShipPose, shipToWorld, worldToShip } from "@sidereal/sim/eva";
+import {
+  hullSurfaceAt,
+  type ShipPose,
+  shipToWorld,
+  worldToShip,
+} from "@sidereal/sim/eva";
 import { CARRY_REACH_M } from "@sidereal/sim/carry-load";
 import { SALVAGE_LIMITS } from "@sidereal/sim/salvage";
 import {
@@ -26,6 +31,7 @@ import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
 import { minedFind } from "./mining-scene";
 import { enterOnFreshPower } from "./pilot-power";
 import { boxAt, type TipObject } from "./object-tip";
+import { shipModels } from "./station-docking";
 import { droneRoute, pullPathOf, pullPlace } from "./tractor-scene";
 import { createOperationId } from "./operation-id";
 
@@ -526,6 +532,10 @@ export function salvageDronesForScene(
         : undefined;
     const [bayX, bayY] =
       ship && localBay ? shipToWorld(ship, localBay) : [row.fromX, row.fromY];
+    const route = droneRoute(row, load ?? undefined);
+    const eva = ship && !route ? shipModels(db, row.shipId)?.eva : undefined;
+    const roof = eva && Math.max(0, ...eva.hull.map((part) => part.roofM));
+    const bayRoof = eva && localBay ? hullSurfaceAt(eva, localBay) : undefined;
     return {
       salvageId: row.salvageId,
       shipId: row.shipId,
@@ -541,7 +551,14 @@ export function salvageDronesForScene(
       arriveMicros: row.arriveMicros,
       departMicros: row.departMicros,
       returnMicros: row.returnMicros,
-      route: droneRoute(row, load ?? undefined),
+      route,
+      launch:
+        roof === undefined
+          ? undefined
+          : {
+              bay: Math.max(1.8, (bayRoof ?? roof) + 0.4),
+              cruise: Math.max(2.4, roof + 1.6),
+            },
     };
   });
 }

@@ -1,3 +1,4 @@
+import type { SalvageDroneSceneState } from "./salvage-drones";
 import { sameLoad, wasSetDown } from "./tractor/way";
 import { answersPing } from "./sensor-ping/answers";
 import { appearFades, canAppear } from "./appear-fade";
@@ -378,7 +379,7 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
       dt: number,
       deck?: { matrix: Matrix; floorY: number },
       /** Those that a drone is out for. */
-      fetched?: ReadonlySet<string>,
+      fetched?: ReadonlyMap<string, SalvageDroneSceneState>,
       /** Those that a tractor beam leads on a way of their own (`./tractor`). */
       lifted?: (id: string) =>
         | {
@@ -488,6 +489,24 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
         }
         // A crate stands on its foot, a heap hangs at its middle.
         pile.h = led && led.h + (find ? 0 : led.foot);
+        // Settle the floating pile under the claws during gather. The first
+        // timed carry point is at deck height, including on reduced motion.
+        const pickup = fetched?.get(id);
+        if (
+          !led &&
+          pickup &&
+          !pickup.route &&
+          pickup.shipId &&
+          !id.startsWith("load:")
+        ) {
+          const span = Number(pickup.departMicros - pickup.arriveMicros);
+          const elapsed = Date.now() * 1000 - Number(pickup.arriveMicros);
+          if (span > 0 && elapsed >= 0) {
+            const t = Math.min(1, elapsed / span);
+            pile.h =
+              HEIGHT_M + ((find ? 0 : 0.45) - HEIGHT_M) * t * t * (3 - 2 * t);
+          }
+        }
         pile.turn = led?.turn;
         pile.size = led?.size;
         if (led) {
@@ -523,7 +542,7 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
           placed.set(id, {
             id,
             x: pile.x - at.x,
-            y: HEIGHT_M,
+            y: pile.h ?? HEIGHT_M,
             z: at.y - pile.y,
             radius: 1.15,
           });

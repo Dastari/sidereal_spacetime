@@ -95,6 +95,8 @@ interface Held {
   state: TractorLoadState;
   /** Seconds since the beam went out, since the piece went in at the door, and since it was let go. */
   on: number;
+  /** A direct pull has a duration but no server start stamp. Keep its first observation across row refreshes. */
+  firstSeenMs: number;
   /** Seconds since this phase began. */
   since: number;
   inside: number;
@@ -158,7 +160,7 @@ export function createTractor(scene: Scene, changed: () => void) {
     return n;
   }
   function seat(ship: TransformNode) {
-    root.matrix.copyFrom(ship.computeWorldMatrix(true));
+    root.matrix.copyFrom(ship.computeWorldMatrix(!ship.isSynchronized()));
     root.yaw = ship.rotation.y;
   }
   return {
@@ -196,6 +198,7 @@ export function createTractor(scene: Scene, changed: () => void) {
             (one = {
               state: load,
               // Who comes later sees the beam as it is by now.
+              firstSeenMs: nowMs,
               on: load.direct ? 0 : load.phase === "approach" ? since : 9,
               ...{ since, inside: 0, off: -1, turn: 0, size: 1, foot: 0 },
               tool: {
@@ -213,6 +216,8 @@ export function createTractor(scene: Scene, changed: () => void) {
                 6,
             }),
           );
+        else if (load.direct)
+          one.on = Math.max(0, (nowMs - one.firstSeenMs) / 1000);
         else one.on += dt;
         one.state = load;
         one.off = -1;

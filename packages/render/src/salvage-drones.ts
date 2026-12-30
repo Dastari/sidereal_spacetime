@@ -21,6 +21,8 @@ export interface SalvageDroneSceneState {
   arriveMicros: bigint;
   departMicros: bigint;
   returnMicros: bigint;
+  /** Centre heights above the fitted bay and above the highest roof. */
+  launch?: { bay: number; cruise: number };
   /** Faction whose colours the ship wears. */
   theme?: string;
   /** #3031 keeps the flight alive after its load is delivered. Heights are drone centres. */
@@ -52,6 +54,38 @@ export function routedDrone(
     onRoute: true,
     gripping: route.carrying,
   } satisfies Partial<UtilityDrone>;
+}
+
+// The server publishes the loaded leg on the first world tick after departure.
+// Keep the hands over the real pile during that gap. A wrapped load never uses intake.
+const ROUTE_GRACE = 500_000n;
+export function pickupPose(drone: SalvageDroneSceneState, now: bigint) {
+  const pending =
+    drone.shipId &&
+    !drone.salvageId.startsWith("load:") &&
+    now >= drone.departMicros &&
+    now < drone.departMicros + ROUTE_GRACE;
+  const pose = salvageDronePosition(
+    drone,
+    [drone.bayX, drone.bayY],
+    pending ? drone.departMicros - 1n : now,
+  );
+  if (pose.phase === "outbound" && drone.launch) {
+    // Keep the scheduled horizontal track. Clear the roof before crossing
+    // the hull and settle to gather height only at the far end of the trip.
+    const { bay, cruise } = drone.launch;
+    const span = Number(drone.arriveMicros - drone.startMicros);
+    const t = span > 0 ? Number(now - drone.startMicros) / span : 1;
+    const smooth = (v: number) => {
+      const k = Math.max(0, Math.min(1, v));
+      return k * k * (3 - 2 * k);
+    };
+    pose.z =
+      bay +
+      (cruise - bay) * smooth(t * 6) -
+      (cruise - 1.2) * smooth((t - 0.8) * 5);
+  }
+  return pose;
 }
 
 /** The hatches of the bay stand open this long after a start and before a landing. */
@@ -126,11 +160,7 @@ export function createSalvageDroneView(scene: Scene) {
               },
             ];
           }
-          const pose = salvageDronePosition(
-            drone,
-            [drone.bayX, drone.bayY],
-            nowMicros,
-          );
+          const pose = pickupPose(drone, nowMicros);
           return [
             {
               ...body,

@@ -54,7 +54,7 @@ it("keeps a direct beam on the occupied lens through a turn, camera shift, and l
         () => root,
         camera,
         1000 * i,
-        1,
+        0.016, // Frame time can be capped even when the server clock advances.
       );
       fx.update(
         [],

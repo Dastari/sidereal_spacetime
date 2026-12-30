@@ -226,9 +226,9 @@ async function main() {
   function filmed(t: number): View {
     if (turning) {
       // Keep the lens in the frame without locking the camera to ship heading.
-      const wide = look(16,-11,2.5,12,0.63,-0.4);
-      const near = look(13,-6.5,3.8,5.4,0.69,-0.4);
-      return glide(near,wide,(t-2.65)/1.65);
+      const wide = look(16, -11, 2.5, 12, 0.63, -0.4);
+      const near = look(13, -6.5, 3.8, 5.4, 0.69, -0.4);
+      return glide(near, wide, (t - 2.65) / 1.65);
     }
     const inHold = (load: Load) =>
       t > load.enters + 0.62 && t < load.landed + 0.45;
@@ -247,7 +247,7 @@ async function main() {
   type Pile = NonNullable<SceneState["salvagePiles"]>[number];
   function show() {
     if (turning) {
-      pose.heading = 0.47 * Math.sin((now-2.9)*1.25);
+      pose.heading = 0.47 * Math.sin((now - 2.9) * 1.25);
       pose.x = 2.5 * now;
       pose.y = -1.8 * now;
     }

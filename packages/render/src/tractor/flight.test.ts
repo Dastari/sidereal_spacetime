@@ -1,6 +1,6 @@
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { expect, it } from "vitest";
-import { routedDrone } from "../salvage-drones";
+import { pickupPose, routedDrone } from "../salvage-drones";
 import { createDronePoses } from "../utility-drones";
 import { placeOnWay } from "./way";
 
@@ -51,4 +51,36 @@ it("carries one real load in, waits empty, leaves through the opening and clears
   expect(sample("exit", exit, 2)).toEqual(sample("return_bay", home, 0));
   expect(sample("return_bay", home, 2)).toEqual([28, 9, -17.5]);
   expect(sample("return_bay", home, 5)).toEqual([28, 5, -12]);
+});
+
+it("lifts from the fitted bay and waits at the pile for the next server tick", () => {
+  const flight = {
+    shipId: "s",
+    mountId: "drones",
+    slot: 0,
+    salvageId: "crate",
+    bayX: 1,
+    bayY: 2,
+    fromX: 1,
+    fromY: 2,
+    targetX: 21,
+    targetY: 2,
+    startMicros: 0n,
+    arriveMicros: 1_000_000n,
+    departMicros: 3_000_000n,
+    returnMicros: 4_000_000n,
+    launch: { bay: 4.5, cruise: 7.2 },
+  };
+  expect(pickupPose(flight, 0n).z).toBe(4.5);
+  expect(pickupPose(flight, 500_000n).z).toBeCloseTo(7.2);
+  expect(pickupPose(flight, 999_999n).z).toBeCloseTo(1.2);
+  expect(pickupPose(flight, 3_150_000n)).toMatchObject({
+    phase: "gathering",
+    x: 21,
+    z: 1.2,
+  });
+  expect(
+    pickupPose({ ...flight, salvageId: "load:crate:1" }, 3_150_000n).phase,
+  ).toBe("returning");
+  expect(pickupPose(flight, 3_750_000n).phase).toBe("returning");
 });
