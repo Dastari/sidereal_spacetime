@@ -26,7 +26,12 @@ import { createMarkedPieces, type PlacedMark } from "./pieces";
 import type { Asked } from "./plugin";
 import { describe, expect, it } from "vitest";
 import { paintMark } from "../../../../scripts/surface-marks/draw";
-import { reliefPictures } from "../surface/relief-file";
+import {
+  layerBytes,
+  openLayerPack,
+  RELIEF_VERSION,
+  reliefPictures,
+} from "../surface/relief-file";
 import {
   CELL_M,
   createMarkGridStore,
@@ -1119,5 +1124,69 @@ describe("performance, correctness, and lifecycle invariants", () => {
     ).toBe(true);
     pieces.dispose();
     engine.dispose();
+  });
+
+  it("terminates the relief-worker as soon as openLayerPack decode work finishes", async () => {
+    const size = 2,
+      count = 2,
+      header = new Uint32Array([RELIEF_VERSION, count, size, 4, 4]),
+      body = new Uint8Array(header.byteLength + 8);
+    body.set(new Uint8Array(header.buffer), 0);
+    let created = 0,
+      terminated = 0;
+    class FakeWorker {
+      onmessage: ((e: { data: unknown }) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onmessageerror: (() => void) | null = null;
+      constructor() {
+        created++;
+      }
+      postMessage(msg: {
+        id: number;
+        items: { index: number }[];
+      }) {
+        queueMicrotask(() => {
+          this.onmessage?.({
+            data: {
+              kind: "pick",
+              id: msg.id,
+              results: msg.items.map(({ index }) => ({
+                index,
+                layer: new Uint8Array(layerBytes(size)),
+              })),
+            },
+          });
+        });
+      }
+      terminate() {
+        terminated++;
+      }
+    }
+    const origFetch = globalThis.fetch,
+      origWorker = globalThis.Worker;
+    globalThis.fetch = (async () => ({
+      ok: true,
+      status: 200,
+      arrayBuffer: async () => body.buffer.slice(0),
+    })) as unknown as typeof fetch;
+    globalThis.Worker = FakeWorker as unknown as typeof Worker;
+    try {
+      const pack = await openLayerPack("/mock.bin", size, count);
+      expect(created).toBe(0);
+      expect(terminated).toBe(0);
+      const first = await pack.decode([0]);
+      expect(first.size).toBe(1);
+      expect(created).toBe(1);
+      expect(terminated).toBe(1);
+      // Decoding again later spawns a fresh worker and terminates it again when idle.
+      const second = await pack.decode([1]);
+      expect(second.size).toBe(1);
+      expect(created).toBe(2);
+      expect(terminated).toBe(2);
+      pack.dispose();
+    } finally {
+      globalThis.fetch = origFetch;
+      globalThis.Worker = origWorker;
+    }
   });
 });

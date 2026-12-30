@@ -290,6 +290,7 @@ export function createMarkedPieces(
       pad.specular.set(0, 0, 0);
       pad.falloffType = falloff;
       pad.shadowEnabled = false;
+      pad.canAffectMesh = () => false;
       pad.doNotSerialize = true;
       pad.setEnabled(false);
       pool.push(pad);
@@ -329,8 +330,7 @@ export function createMarkedPieces(
   };
   const buildPaddedLights = (source: Mesh, out: Light[]): Light[] => {
     const cap = lightCapOf(source),
-      src = source.lightSources,
-      recvSh = source.receiveShadows;
+      src = source.lightSources;
     tmpGlobals.length = 0;
     tmpPoints.length = 0;
     for (let i = 0; i < src.length; i++) {
@@ -340,19 +340,21 @@ export function createMarkedPieces(
       else tmpGlobals.push(l);
     }
     // Canonical order so identical light multisets always produce the same shader defines.
+    // Always sort by actual shadow-generator presence (not source.receiveShadows) so
+    // normalized receiveShadows pieces place shadow-casting lights in the exact same slot.
     if (tmpGlobals.length > 1) {
       tmpGlobals.sort(
         (a, b) =>
           a.getTypeID() - b.getTypeID() ||
           a.falloffType - b.falloffType ||
-          hasActiveShadow(a, recvSh) - hasActiveShadow(b, recvSh),
+          hasActiveShadow(a, true) - hasActiveShadow(b, true),
       );
     }
     if (tmpPoints.length > 1) {
       tmpPoints.sort(
         (a, b) =>
           a.falloffType - b.falloffType ||
-          hasActiveShadow(a, recvSh) - hasActiveShadow(b, recvSh),
+          hasActiveShadow(a, true) - hasActiveShadow(b, true),
       );
     }
     out.length = 0;
@@ -404,8 +406,9 @@ export function createMarkedPieces(
       fallbackLight.groundColor.set(0.35, 0.38, 0.44);
       fallbackLight.specular.set(0.4, 0.4, 0.4);
       fallbackLight.shadowEnabled = false;
+      fallbackLight.canAffectMesh = () => false;
       fallbackLight.doNotSerialize = true;
-      fallbackLight.setEnabled(false);
+      fallbackLight.setEnabled(true);
     }
     if (!fallbackMat) {
       fallbackMat = new PBRMaterial("surface-marks-fallback", scene);
@@ -417,6 +420,7 @@ export function createMarkedPieces(
       fallbackMat.disableDepthWrite = true;
       fallbackMat.maxSimultaneousLights = 1;
       fallbackMat.doNotSerialize = true;
+      fallbackMat.metadata = { markFallback: true };
     }
     return { mat: fallbackMat, light: fallbackLight };
   };
@@ -426,6 +430,13 @@ export function createMarkedPieces(
     mesh.useVertexColors = false;
     mesh.hasVertexAlpha = false;
     mesh.receiveShadows = false;
+    if (mesh.metadata) {
+      mesh.metadata.role = "effect";
+      mesh.metadata.shipLamps = false;
+      mesh.metadata.seePlayer = false;
+      mesh.metadata.seeShip = false;
+      mesh.metadata.appears = false;
+    }
     mesh.lightSources.length = 1;
     mesh.lightSources[0] = light;
     mesh._markSubMeshesAsLightDirty();
@@ -451,44 +462,60 @@ export function createMarkedPieces(
     if (!fallbackProbes.length) {
       if (tag === "scene" && !prewarmer.snapshot().firstFrameReady) return;
       const { mat, light } = ensureFallbackAssets();
-      const probe = new Mesh("surface-marks-fallback-probe-pos", scene);
-      probe.metadata = { markPiece: true, markProbe: true };
-      probe.isPickable = false;
-      probe.doNotSerialize = true;
-      probe.setVerticesBuffer(
-        new VertexBuffer(
-          scene.getEngine(),
-          new Float32Array([0, 0, 0, 0.1, 0, 0, 0, 0.1, 0]),
-          VertexBuffer.PositionKind,
-          false,
-          false,
-          3,
-        ),
-      );
-      probe.setVerticesBuffer(
-        new VertexBuffer(
-          scene.getEngine(),
-          new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]),
-          VertexBuffer.NormalKind,
-          false,
-          false,
-          3,
-        ),
-      );
-      probe.setIndices([0, 1, 2]);
-      probe.material = mat;
-      probe.useVertexColors = false;
-      probe.hasVertexAlpha = false;
-      probe.receiveShadows = false;
-      probe._resyncLightSources = probe._resyncLightSource = () => {};
-      probe._removeLightSource = () => {};
-      probe.lightSources.length = 1;
-      probe.lightSources[0] = light;
-      probe.setEnabled(false);
-      for (const part of probe.subMeshes)
-        asked.set(part, { marks: true, plain: true });
-      excludeFromEffectLayers(probe);
-      fallbackProbes.push({ mesh: probe, frames: 0 });
+      for (const neg of [false, true]) {
+        const probe = new Mesh(
+          neg
+            ? "surface-marks-fallback-probe-neg"
+            : "surface-marks-fallback-probe-pos",
+          scene,
+        );
+        probe.metadata = {
+          markPiece: true,
+          markProbe: true,
+          role: "effect",
+          shipLamps: false,
+          seePlayer: false,
+          seeShip: false,
+          appears: false,
+        };
+        probe.isPickable = false;
+        probe.doNotSerialize = true;
+        probe.setVerticesBuffer(
+          new VertexBuffer(
+            scene.getEngine(),
+            new Float32Array([0, 0, 0, 0.1, 0, 0, 0, 0.1, 0]),
+            VertexBuffer.PositionKind,
+            false,
+            false,
+            3,
+          ),
+        );
+        probe.setVerticesBuffer(
+          new VertexBuffer(
+            scene.getEngine(),
+            new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]),
+            VertexBuffer.NormalKind,
+            false,
+            false,
+            3,
+          ),
+        );
+        probe.setIndices([0, 1, 2]);
+        probe.material = mat;
+        probe.useVertexColors = false;
+        probe.hasVertexAlpha = false;
+        probe.receiveShadows = false;
+        if (neg) probe.scaling.set(-1, -1, -1);
+        probe._resyncLightSources = probe._resyncLightSource = () => {};
+        probe._removeLightSource = () => {};
+        probe.lightSources.length = 1;
+        probe.lightSources[0] = light;
+        probe.setEnabled(false);
+        for (const part of probe.subMeshes)
+          asked.set(part, { marks: true, plain: true });
+        excludeFromEffectLayers(probe);
+        fallbackProbes.push({ mesh: probe, frames: 0 });
+      }
       fallbackTargetRev = rev;
     }
     const warmTag = tag === "scene" ? "first-view" : tag;
@@ -577,7 +604,9 @@ export function createMarkedPieces(
       metadata?.markProbe ||
       NEVER_ROLE.has(metadata?.role) ||
       mesh.name.includes(":leaf:") ||
-      mesh.name.startsWith("prefab-doors:")
+      mesh.name.startsWith("prefab-doors:") ||
+      mesh.name.startsWith("prefab-decal-") ||
+      mesh.name === "formation-lights"
     )
       return false;
     // Architectural glass (station/ship windows) often carries role "effect" with alpha-blended PBRMaterial:
@@ -627,6 +656,7 @@ export function createMarkedPieces(
           : 1,
       alphaMode = alpha ? (mat?.alphaMode ?? 0) : 0,
       depthFn = mat?.depthFunction ?? 0,
+      _ = !mesh.isEnabled() && mesh.computeWorldMatrix(true),
       detNeg =
         typeof mesh._getWorldMatrixDeterminant === "function" &&
         mesh._getWorldMatrixDeterminant() < 0
@@ -647,10 +677,19 @@ export function createMarkedPieces(
             : `${k}:${vb.getSize()}`;
         })
         .join(","),
+      paddedLights =
+        kind === "marks" ? buildPaddedLights(source, tmpLights) : undefined,
+      markRecvSh =
+        kind === "marks"
+          ? source.receiveShadows ||
+            (scene.shadowsEnabled &&
+              paddedLights!.some((l) => hasActiveShadow(l, true) === 1))
+          : source.receiveShadows,
       effectKey =
         kind === "marks"
-          ? `${baseDefinesNoLights(effect)}|${lightSigOf(buildPaddedLights(source, tmpLights), source.receiveShadows, mat as PBRMaterial | null)}`
+          ? `${baseDefinesNoLights(effect)}|${lightSigOf(paddedLights!, markRecvSh, mat as PBRMaterial | null)}`
           : `${effect.uniqueId}`;
+    void _;
     return `${kind}|${effectKey}|${source.sideOrientation}|${source.renderingGroupId}|${alpha ? 1 : 0}|${alphaMode}|${cull}|${depthWrite}|${depthFn}|${detNeg}|${inst}|${kind === "marks" && isDeep() ? 1 : 0}|${targetRev()}|${kinds}`;
   };
 
@@ -662,7 +701,6 @@ export function createMarkedPieces(
     mesh.visibility = source.visibility;
     mesh.layerMask = of.layerMask;
     mesh.renderingGroupId = source.renderingGroupId;
-    mesh.receiveShadows = source.receiveShadows;
     // Mirror source's lights into mesh's own array without aliasing source.lightSources.
     // Mark pieces pad to a fixed light count so LIGHTCOUNT 1..8 share one compiled shader pair;
     // hole probes mirror source's exact unpadded lights so SURFACE_PANES matches source 1:1.
@@ -670,6 +708,13 @@ export function createMarkedPieces(
         ? buildPaddedLights(source, tmpLights)
         : source.lightSources,
       dstLights = mesh.lightSources;
+    // Normalize receiveShadows across mark pieces that share a shadow-casting directional light
+    // so receiveShadows=false panels/frames reuse the same shader as the hull/equipment around them.
+    mesh.receiveShadows = padToFixedCount
+      ? source.receiveShadows ||
+        (scene.shadowsEnabled &&
+          wantLights.some((l) => hasActiveShadow(l, true) === 1))
+      : source.receiveShadows;
     let lightsDiffer = dstLights.length !== wantLights.length;
     if (!lightsDiffer) {
       for (let i = 0; i < wantLights.length; i++) {
@@ -755,6 +800,7 @@ export function createMarkedPieces(
       mesh.setIndices(order);
     }
     if (probeKind && !of.isEnabled()) {
+      of.computeWorldMatrix(true);
       mesh.parent = null;
       if (
         typeof of._getWorldMatrixDeterminant === "function" &&
@@ -769,7 +815,7 @@ export function createMarkedPieces(
     mesh.useVertexColors = source.useVertexColors;
     mesh.hasVertexAlpha = source.hasVertexAlpha;
     mesh.cullingStrategy = source.cullingStrategy;
-    bouncesLike(source, mesh);
+    if (probeKind) bouncesLike(source, mesh);
     // Lit by the lamps of its wall, mirrored into mesh's own lightSources array in `follow`.
     mesh._resyncLightSources = mesh._resyncLightSource = () => {};
     mesh._removeLightSource = () => {};
@@ -1024,6 +1070,7 @@ export function createMarkedPieces(
             if (vKey) ensureUpgradeProbe(of, vKey);
             if (vKey && rehearsedMarks.has(vKey)) {
               // Upgrade probe resolved synchronously from cache.
+              bouncesLike(source, mesh);
             } else if (fallbackReady && fallbackTargetRev === targetRev()) {
               applyFallbackMaterial(mesh);
               mesh.setEnabled(true);
@@ -1037,10 +1084,13 @@ export function createMarkedPieces(
                 usingFallback = true;
                 waitingReady = true;
               } else {
+                bouncesLike(source, mesh);
                 mesh.setEnabled(false);
                 waitingReady = true;
               }
             }
+          } else if (mesh) {
+            bouncesLike(source, mesh);
           }
           const entry: Piece = {
             mesh,
@@ -1289,6 +1339,14 @@ export function createMarkedPieces(
           if (piece.usingFallback) {
             mesh.useVertexColors = source.useVertexColors;
             mesh.hasVertexAlpha = source.hasVertexAlpha;
+            if (mesh.metadata) {
+              mesh.metadata.role = of.metadata?.role;
+              mesh.metadata.shipLamps = of.metadata?.shipLamps;
+              mesh.metadata.seePlayer = of.metadata?.seePlayer;
+              delete mesh.metadata.seeShip;
+              delete mesh.metadata.appears;
+            }
+            bouncesLike(source, mesh);
             for (const part of mesh.subMeshes) {
               asked.set(part, { marks: true });
               part._drawWrapper._wasPreviouslyReady = false;
@@ -1591,6 +1649,8 @@ export function createMarkedPieces(
       if (rehearseOn) {
         stepFallbackWarm("scene");
         rehearse();
+      } else if (fallbackProbes.length) {
+        stepFallbackWarm("first-view");
       }
       pumpPendingReady();
       // Drain coalesced cuts within per-frame budget (~1 ms).

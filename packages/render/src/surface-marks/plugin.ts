@@ -120,6 +120,21 @@ export class SurfaceMarksPlugin extends MaterialPluginBase {
   override isCompatible(language: ShaderLanguage) {
     return language === ShaderLanguage.GLSL || language === ShaderLanguage.WGSL;
   }
+  override prepareDefines(defines: MaterialDefines) {
+    if (this._material.metadata?.markFallback) {
+      defines.UV1 = false;
+      defines.UV2 = false;
+      defines.UV3 = false;
+      defines.UV4 = false;
+      defines.UV5 = false;
+      defines.UV6 = false;
+      defines.TANGENT = false;
+      defines.VERTEXCOLOR = false;
+      defines.VERTEXALPHA = false;
+      defines.SPECULARAA = false;
+      defines.NONUNIFORMSCALING = false;
+    }
+  }
   /** The only call that knows which part of a mesh it is about; the program is chosen right after it. */
   override isReadyForSubMesh(
     defines: MaterialDefines,

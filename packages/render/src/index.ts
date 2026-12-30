@@ -5705,6 +5705,7 @@ async function buildWorld(
         const targetReady = resolveScenePassTarget(scene).ready;
         if (sceneAssembled && targetReady) {
           worldPipelinePrewarm.enqueueFirstView("first-view");
+          surfaceMarks?.pieces.warmFallback();
           entryGate.markEnqueued();
           const targetRev = worldPipelinePrewarm.targetRevision();
           if (targetRev !== lastPipelineTargetRevision || evaPrewarmDirty) {

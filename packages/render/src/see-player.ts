@@ -106,6 +106,7 @@ export function opensForShip(root: Node) {
   root.metadata = { ...root.metadata, seeShip: true };
 }
 export function hidesShip(mesh: Node) {
+  if (mesh.metadata?.seeShip === false) return false;
   for (let node: Node | null = mesh; node; node = node.parent)
     if (node.metadata?.seeShip) return true;
   return false;
