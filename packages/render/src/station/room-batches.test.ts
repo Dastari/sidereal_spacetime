@@ -495,17 +495,15 @@ describe("per-room station render batches (#493 Stage A)", () => {
       camera.setTarget(new Vector3(68, 0, -82));
       camera.getViewMatrix(true);
       // It is made over some frames, and in each of them one of the two is on show.
-      const shownSlots = () =>
-        fcheckNode
+      const shownSlots = (id: string) =>
+        view.rooms
+          .node(id)!
           .getChildTransformNodes(true)
-          .flatMap(({ name }) =>
-            name.startsWith("station-room-lod:") ? [name.split(":")[2]!] : [],
+          .filter(
+            (n) =>
+              n.name.startsWith(`station-room-lod:${id}:`) && n.isEnabled(),
           )
-          .filter((lod) =>
-            scene
-              .getTransformNodeByName(`station-room-lod:fcheck:${lod}`)!
-              .isEnabled(),
-          );
+          .map((n) => n.name.split(":")[2]!);
       let frames = 0;
       do {
         view.update({
@@ -515,9 +513,9 @@ describe("per-room station render batches (#493 Stage A)", () => {
           people: [{ deck: 2, x: 94, y: 82 }],
           dt: 0.01,
         });
-        expect(shownSlots()).toHaveLength(1);
-      } while (shownSlots()[0] === "far" && ++frames < 2000);
-      expect(shownSlots()).toEqual(["near"]);
+        expect(shownSlots("fcheck")).toHaveLength(1);
+      } while (shownSlots("fcheck")[0] === "far" && ++frames < 2000);
+      expect(shownSlots("fcheck")).toEqual(["near"]);
       expect(
         scene.getTransformNodeByName("station-room-lod:fcheck:far"),
       ).toBeNull();
@@ -528,21 +526,20 @@ describe("per-room station render batches (#493 Stage A)", () => {
       // Seen from high above, even the room one stands in shows the plainer version.
       camera.position.y = 200;
       camera.getViewMatrix(true);
-      view.update({
-        deck: 2,
-        player: [134, 80],
-        toCamera: [0, -1],
-        people: [{ deck: 2, x: 134, y: 80 }],
-        dt: 0.1,
-      });
-      expect(
-        view.rooms
-          .node("atrium")!
-          .getChildTransformNodes(true)
-          .some(
-            (n) => n.name === "station-room-lod:atrium:far" && n.isEnabled(),
-          ),
-      ).toBe(true);
+      // Downgrades share the same per-frame detail budget as upgrades. The
+      // original slot stays visible until the replacement can take over.
+      frames = 0;
+      do {
+        view.update({
+          deck: 2,
+          player: [134, 80],
+          toCamera: [0, -1],
+          people: [{ deck: 2, x: 134, y: 80 }],
+          dt: 0.1,
+        });
+        expect(shownSlots("atrium")).toHaveLength(1);
+      } while (shownSlots("atrium")[0] === "near" && ++frames < 2000);
+      expect(shownSlots("atrium")).toEqual(["far"]);
       view.dispose();
     } finally {
       scene.dispose();

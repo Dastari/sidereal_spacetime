@@ -1275,6 +1275,9 @@ it("keeps cargo room meshes when ensureDock sets structure before worker near re
         heading: 0,
       },
     ];
+    // Run the covered loading slice for both stations before replying. On a busy
+    // host the first station can otherwise consume the entire real-time slice.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     try {
       if (mode === "hangar")
         ext.setHangar("one", {
@@ -1285,7 +1288,8 @@ it("keeps cargo room meshes when ensureDock sets structure before worker near re
         });
       else ext.setOpenRoofs("one", new Set([berth.room]));
       ext.prepareEntry(rows, rows[0]!);
-      await new Promise((r) => setTimeout(r, 10));
+      await vi.advanceTimersByTimeAsync(1);
+      expect(reqs.map((r) => r.stationId).sort()).toEqual(["one", "two"]);
       for (const req of reqs)
         fakeWorker.onmessage?.({
           data: { kind: "quickFar", id: req.id, data: quick },
@@ -1315,6 +1319,7 @@ it("keeps cargo room meshes when ensureDock sets structure before worker near re
     } finally {
       ext.dispose();
       s.dispose();
+      vi.useRealTimers();
     }
   }
 });

@@ -21,9 +21,34 @@ import {
 import { fitBerth, shipDockProfile } from "../packages/sim/src/station-docking";
 import { padStairs, padStand } from "../packages/sim/src/station-pad";
 import { stationDeckFrame } from "../packages/sim/src/station-walk";
+import { climbNear, coverStart } from "./station-cover-smoke";
 import { boardingStep, roundFurniture } from "./station-smoke-route";
 
 const station = stationStructure("keystone", 3)!;
+it("must move to cover even at the edge of the Arrivals stopping tolerance", () => {
+  const door = plan.doors.find(
+    (d) =>
+      d.deck === 2 &&
+      d.kind !== "window" &&
+      [d.a, d.b].includes("wharf") &&
+      [d.a, d.b].includes("arrivals"),
+  )!;
+  const [x, y] = coverStart(door.at);
+  for (const [dx, dy] of [
+    [0, 0],
+    [0, 0.49],
+    [0, -0.49],
+    [-0.3, -0.39],
+    [0.3, -0.39],
+  ] as const) {
+    const from: [number, number] = [x + dx, y + dy];
+    expect(station.roomAt(2, ...from)?.id).toBe("arrivals");
+    const { spot } = climbNear(from, "test");
+    const end = roundFurniture(station, 2, from, spot!.at).at(-1)!;
+    expect(Math.hypot(end[0] - from[0], end[1] - from[1])).toBeGreaterThan(0.5);
+  }
+});
+
 it("walks round the seats of the Arrivals hall and straight where nothing stands", () => {
   // Two rows of seats stand at 117.7, 122.7.
   const route = roundFurniture(station, 2, [118, 126], [118, 119]);
