@@ -225,6 +225,11 @@ const ASKED_OFTEN = {
   gameShipAccess: ["shipId", "ofShip"],
   ship: ["id", "ofShip"],
   // No mark stands for these.
+  // Ship devices share passenger checks. Doors and crew visibility ask
+  // about the same bodies. Read fresh rows when the next view begins.
+  constructionPassengerVisit: ["characterId"],
+  constructionPassengerGrant: ["id"],
+  characterSight: ["id"],
   // Every member of a room pass checks the same station in this view.
   stationPlanHost: ["stationId"],
   evaBody: ["characterId"],

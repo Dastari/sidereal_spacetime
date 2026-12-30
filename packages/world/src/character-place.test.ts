@@ -242,6 +242,41 @@ test("a crew view reads a station once for its readers and the next view sees a 
   expect(reads).toBe(3);
 });
 
+test("ship views reuse passenger and sight reads only until the next view", () => {
+  const calls: string[] = [];
+  let aboard = true;
+  const index = (table: string) => ({
+    find(id: string) {
+      calls.push(table + "/" + id);
+      return aboard ? { id } : null;
+    },
+  });
+  const db = {
+    characterPlace: {},
+    constructionPassengerVisit: { characterId: index("visit") },
+    constructionPassengerGrant: { id: index("grant") },
+    characterSight: { id: index("sight") },
+  };
+  function readView() {
+    const view = placedContext({ db }).db;
+    return Array.from({ length: 3 }, () => [
+      view.constructionPassengerVisit.characterId.find("guest")?.id,
+      view.constructionPassengerGrant.id.find("pass")?.id,
+      view.characterSight.id.find("guest")?.id,
+      view.characterSight.id.find("host")?.id,
+    ]);
+  }
+  const expected = ["visit/guest", "grant/pass", "sight/guest", "sight/host"];
+  expect(readView()).toEqual(Array(3).fill(["guest", "pass", "guest", "host"]));
+  expect(calls.splice(0)).toEqual(expected);
+  aboard = false;
+  expect(readView()).toEqual(Array(3).fill(Array(4).fill(undefined)));
+  expect(calls.splice(0)).toEqual(expected);
+  aboard = true;
+  expect(readView()[0]).toEqual(["guest", "pass", "guest", "host"]);
+  expect(calls).toEqual(expected);
+});
+
 test("every write of a character goes through character-place.ts", () => {
   const here = new URL("./", import.meta.url);
   const direct = readdirSync(here)
