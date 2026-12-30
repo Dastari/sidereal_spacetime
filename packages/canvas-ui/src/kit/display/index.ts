@@ -43,3 +43,4 @@ export {
   type TextOptions,
 } from "./text";
 export * from "./stage";
+export * from "./stage-shade";

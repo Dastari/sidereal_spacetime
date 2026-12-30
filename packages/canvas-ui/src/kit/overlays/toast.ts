@@ -258,9 +258,12 @@ export interface BannerProps {
   readonly icon?: KitIcon;
   readonly actions?: readonly SurfaceAction[];
   readonly dismiss?: () => void;
+  /** Letters of the title; the text is a little smaller. */
+  readonly size?: number;
 }
 function bannerLayout(ui: CanvasUI, w: number, p: BannerProps) {
-  const h0 = rowHeight(ui, 30);
+  const h0 = rowHeight(ui, 30),
+    size = p.size ?? 15;
   const widths = (p.actions ?? []).map((a) =>
     Math.max(76, textWidth(ui, a.label, 14) + 28),
   );
@@ -268,10 +271,10 @@ function bannerLayout(ui: CanvasUI, w: number, p: BannerProps) {
   const closeW = p.dismiss ? h0 + 4 : 0;
   const inline = w - actionsW - closeW - 56 > 240;
   const textW = w - 56 - closeW - (inline ? actionsW : 0);
-  const textH = 20 + proseHeight(ui, p.text ?? "", textW, 13);
+  const textH = size + 5 + proseHeight(ui, p.text ?? "", textW, size - 2);
   const h =
     20 + Math.max(textH, inline ? h0 : 0) + (!inline && actionsW ? h0 + 6 : 0);
-  return { h, h0, widths, actionsW, closeW, inline, textW };
+  return { h, h0, widths, actionsW, closeW, inline, textW, size };
 }
 /** The height `drawBanner` will use at this width. */
 export const bannerHeight = (ui: CanvasUI, w: number, p: BannerProps) =>
@@ -280,7 +283,7 @@ export const bannerHeight = (ui: CanvasUI, w: number, p: BannerProps) =>
  * Returns the height used. */
 export function drawBanner(ui: CanvasUI, id: string, r: Rect, p: BannerProps) {
   const tone = colors[p.tone ?? "primary"];
-  const { h, h0, widths, actionsW, closeW, inline, textW } = bannerLayout(
+  const { h, h0, widths, actionsW, closeW, inline, textW, size } = bannerLayout(
     ui,
     r.w,
     p,
@@ -305,8 +308,8 @@ export function drawBanner(ui: CanvasUI, id: string, r: Rect, p: BannerProps) {
     p.icon ?? toneIcon[p.tone ?? "primary"],
     tone,
   );
-  ui.text(p.title, r.x + 46, r.y + 11, 15, colors.text, textW);
-  prose(ui, p.text ?? "", r.x + 46, r.y + 31, textW, 13);
+  ui.text(p.title, r.x + 46, r.y + 11, size, colors.text, textW);
+  prose(ui, p.text ?? "", r.x + 46, r.y + 16 + size, textW, size - 2);
   let x = inline ? r.x + r.w - closeW - actionsW : r.x + 46;
   const y = inline ? r.y + (h - h0) / 2 : r.y + h - h0 - 10;
   (p.actions ?? []).forEach((a, i) => {

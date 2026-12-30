@@ -144,6 +144,8 @@ export function applyCrewFinish(
   return material;
 }
 
+const DARKEST_HAIR = 0.028;
+
 export class CrewMaterialRegistry {
   readonly entries: CrewMaterialEntry[] = [];
 
@@ -214,6 +216,12 @@ export class CrewMaterialRegistry {
     options: { part?: string; items?: boolean; emissiveCap?: number } = {},
   ) {
     const c = linearColour(colour);
+    // Black hair still shows its blocks: under this every shade of them is the same black.
+    if (slot === "hair") {
+      // The same for all three, so that dark brown stays brown.
+      const lift = Math.max(0, DARKEST_HAIR - Math.max(c.r, c.g, c.b));
+      c.set(c.r + lift, c.g + lift, c.b + lift);
+    }
     let n = 0;
     for (const e of this.entries) {
       if (options.part && e.part !== options.part) continue;

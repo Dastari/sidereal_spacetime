@@ -349,12 +349,16 @@ export function createStageLayout() {
     const t = reduced
       ? 1
       : ease(Math.max(0, Math.min(1, (now - viewStart) / 560)));
-    view = {
+    const next = {
       // Zoom in proportion, so a close-up neither rushes nor stalls.
       scale: viewFrom.scale * Math.pow(viewTo.scale / viewFrom.scale, t),
       x: viewFrom.x + (viewTo.x - viewFrom.x) * t,
       y: viewFrom.y + (viewTo.y - viewFrom.y) * t,
     };
+    // The stage sets its camera once per revision, so every step of a glide is one.
+    if (next.scale !== view.scale || next.x !== view.x || next.y !== view.y)
+      revision++;
+    view = next;
   }
   function pose() {
     for (const spot of spots) {
