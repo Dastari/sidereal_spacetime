@@ -1042,7 +1042,8 @@ export function resolve(
           ctx,
           field.source.systemId,
           shipToWorld(field.source, mountOrigin(rig.doc, arc)),
-          field.source.heading + heading,
+          // Drone rays measure clockwise from +Y, like the circle beam in traceMount.
+          -(field.source.heading + heading),
           trace.distanceM,
           shipId,
         )
@@ -2289,10 +2290,10 @@ export function setShipDefense(
   const state = readState(ctx, shipId);
   if (enabled) {
     const rig = loadRig(ctx, shipId);
-    const mount = rig && turret(rig);
+    const mount = rig && turret(ctx, rig);
     if (!rig || !mount || !ctx.connectionId)
       throw new SenderError("Auto needs a turret with power");
-    if (!sensors(rig).length)
+    if (!sensors(ctx, rig).length)
       throw new SenderError("Auto needs a scanner with power");
     const defenseRounds = weaponCycle(
       rig.installed(mount.mount)!,
@@ -2321,18 +2322,24 @@ export function setShipDefense(
   } else disarm(state);
   save(ctx, state);
 }
-function turret(rig: Rig) {
+function mountOnline(ctx: Context, rig: Rig, mount: string) {
+  return rig.ready(mount) && !mountDisabled(ctx, rig.shipId, mount);
+}
+function turret(ctx: Context, rig: Rig) {
   return rig.arcs.find(
     (a) =>
       a.kind === "turret" &&
       a.rangeM > 0 &&
       rig.installed(a.mount)?.weapon &&
-      rig.ready(a.mount),
+      mountOnline(ctx, rig, a.mount),
   );
 }
-function sensors(rig: Rig) {
+function sensors(ctx: Context, rig: Rig) {
   return rig.arcs.filter(
-    (a) => a.rangeM > 0 && rig.installed(a.mount)?.sensor && rig.ready(a.mount),
+    (a) =>
+      a.rangeM > 0 &&
+      rig.installed(a.mount)?.sensor &&
+      mountOnline(ctx, rig, a.mount),
   );
 }
 /** Umbrella: the ship that this one also covers, while it is near. */
@@ -2367,6 +2374,12 @@ function track(ctx: Context, state: State, shot: LastShot, now: bigint) {
     disarm(state);
     return "Manual";
   }
+  // Standby still owns a firing assignment. A restart must require a new one.
+  const rig = loadRig(ctx, shipId);
+  if (!rig) {
+    disarm(state);
+    return "Power offline";
+  }
   const input = db.input.characterId.find(pilotId);
   if (
     !input ||
@@ -2375,15 +2388,14 @@ function track(ctx: Context, state: State, shot: LastShot, now: bigint) {
     db.shipTransit?.shipId.find(shipId)?.reason === ""
   )
     return "Standby";
-  const rig = loadRig(ctx, shipId);
-  if (!rig) return "Power offline";
-  const arc = turret(rig),
-    scan = sensors(rig);
+  const arc = turret(ctx, rig),
+    scan = sensors(ctx, rig);
   if (!arc || !scan.length) return "Systems offline";
   // Protect the occupied ship even before the first warhead lands. Keep
   // regular return fire independent of the dedicated flak mount.
   const flak = rig.arcs.find(
-    (a) => a.component.startsWith("flak-cannon.") && rig.ready(a.mount),
+    (a) =>
+      a.component.startsWith("flak-cannon.") && mountOnline(ctx, rig, a.mount),
   );
   if (flak && db.shipMissileFlight.count() > 0n) {
     const field = contactsFor(ctx, rig, pilotId);
@@ -2517,9 +2529,7 @@ export function stepPlatformDefense(
     )
   )
     return;
-  const scanners = sensors(rig).filter(
-    (a) => !mountDisabled(ctx, shipId, a.mount),
-  );
+  const scanners = sensors(ctx, rig);
   if (!scanners.length) return;
   const guns = rig.arcs.filter(
     (a) =>
@@ -2624,39 +2634,33 @@ export function scannersSee(
       rig!.installed(a.mount)?.sensor &&
       scanBearing(source, rig!.doc, a, other) !== undefined;
   if (!rig?.arcs.some(may)) return false;
-  return !!loadRig(ctx, source.shipId)?.arcs.some(
-    (a) =>
-      may(a) &&
-      !mountDisabled(ctx, source.shipId, a.mount) &&
-      !partGone(ctx, source.shipId, a.mount),
+  const loaded = loadRig(ctx, source.shipId);
+  return (
+    !!loaded &&
+    loaded.arcs.some((a) => may(a) && mountOnline(ctx, loaded, a.mount))
   );
 }
-const partGone = ({ db }: Context, shipId: string, mountId: string) =>
-  (db.shipComponentDamage.id.find(`${shipId}|mount:${mountId}`)?.hp ?? 1) <= 0;
-/** A captain loses its firing solution with the last dish. A temporary
- * power cut, or a design that never carried a dish, is not a lost part. */
+/** Ships designed without a dish retain their existing behaviour. A fitted
+ * scanner must be online for a computer captain to act on a firing solution. */
 function lostScanners(ctx: Context, rig: Rig) {
   let fitted = false;
   for (const arc of rig.arcs) {
     if (!rig.installed(arc.mount)?.sensor || arc.rangeM <= 0) continue;
-    if (!partGone(ctx, rig.shipId, arc.mount)) return false;
+    if (mountOnline(ctx, rig, arc.mount)) return false;
     fitted = true;
   }
   return fitted;
 }
-/** Can a computer captain still put a round on target? Without power there is no telling. */
+/** A computer captain needs a live rig and at least one usable gun. */
 export function gunsLoaded(ctx: Context, shipId: string) {
   const rig = loadRig(ctx, shipId);
-  if (rig && lostScanners(ctx, rig)) return false;
-  return (
-    !rig ||
-    rig.arcs.some(
-      (a) =>
-        a.category === "weapon" &&
-        a.rangeM > 0 &&
-        !partGone(ctx, shipId, a.mount) &&
-        !!reserve(ctx, rig, a.mount, 1),
-    )
+  if (!rig || lostScanners(ctx, rig)) return false;
+  return rig.arcs.some(
+    (a) =>
+      a.category === "weapon" &&
+      a.rangeM > 0 &&
+      mountOnline(ctx, rig, a.mount) &&
+      !!reserve(ctx, rig, a.mount, 1),
   );
 }
 /** All guns of a computer captain that bear, at one place on a ship (#1224). `resolve` holds them
@@ -2803,7 +2807,7 @@ function missileSolution(
     isShipLockedInTransit(ctx.db, target.shipId) ||
     shipsActivelyDocked(ctx.db, rig.shipId, target.shipId) ||
     isShipLost(ctx, target.shipId) ||
-    !sensors(rig).some(
+    !sensors(ctx, rig).some(
       (sensor) =>
         scanBearing(field.source, rig.doc, sensor, target) !== undefined,
     )
@@ -2999,7 +3003,8 @@ export function ownMissileLock(ctx: ReadContext) {
       (ctx.db.station.shipId.find(row.shipId)?.occupantId !== actor.id &&
         !atShipConsole(ctx, actor.id, row.shipId, "guns")) ||
       ctx.db.inputControl.characterId.find(actor.id)?.connectionId !==
-        row.connection
+        row.connection ||
+      !prefabPowerReady(ctx, row.shipId)
     )
       continue;
     const {
