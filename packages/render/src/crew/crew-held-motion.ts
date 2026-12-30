@@ -263,10 +263,12 @@ export function createHeldMotion(
       reach += ((tracking && bulky ? 1 : 0) - reach) * t;
       // Nobody can say what another crew member aims at: hold the barrel level.
       const untold = !m.eva && !tracking;
+      const along = untold && m.aimAlongFacing;
       steady += ((untold && !clip.endsWith(".shoot") ? 1 : 0) - steady) * t;
       const raised = braced?.() ?? 0;
       if (
         !point &&
+        !along &&
         steady + raised < 0.0001 &&
         Math.abs(lift) + Math.abs(side) + Math.abs(tilt) + reach < 0.0001
       ) {
@@ -346,16 +348,18 @@ export function createHeldMotion(
       if (point) Vector3.TransformCoordinatesToRef(point, scratch, desired);
       Matrix.RotationXToRef(tilt, scratch);
       local.multiplyToRef(scratch, goal);
-      if (raised + steady > 0.0001) {
+      if (along || raised + steady > 0.0001) {
         Vector3.TransformNormalFromFloatsToRef(0, 0, -1, goal, direction);
         direction.normalize();
         const flat = Math.hypot(direction.x, direction.z);
         if (flat > 0.1) {
           const pitch = (Math.atan2(direction.y, flat) - raised) * (1 - steady);
+          // The remote root already faces the accepted bearing. Remove the
+          // sideways cant of the authored grip, preserving pitch and recoil.
           visor.copyFromFloats(
-            (direction.x / flat) * Math.cos(pitch),
+            along ? 0 : (direction.x / flat) * Math.cos(pitch),
             Math.sin(pitch),
-            (direction.z / flat) * Math.cos(pitch),
+            along ? -Math.cos(pitch) : (direction.z / flat) * Math.cos(pitch),
           );
           Quaternion.FromUnitVectorsToRef(direction, visor, correction);
           correction.toRotationMatrix(rotation);

@@ -18,6 +18,8 @@ export type VoxelCrewMotion = {
   combat?: boolean;
   /** Presentation-only cursor in render space. */
   aimPoint?: import("@babylonjs/core/Maths/math.vector").Vector3;
+  /** Deck observers know the bearing from the body yaw, without the private cursor point. */
+  aimAlongFacing?: boolean;
   /** Something to look at while not aiming, in render space. The head follows within its limits. */
   lookPoint?: import("@babylonjs/core/Maths/math.vector").Vector3;
   /** Keeps the head on `lookPoint` during a gesture too, and steps back or

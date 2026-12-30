@@ -343,6 +343,34 @@ describe("remote crew", () => {
     }
   });
 
+  it("points the remote carbine along the accepted deck bearing without a cursor target", async () => {
+    const s = scene();
+    s.activeCamera = new FreeCamera("review", new Vector3(0, 1, -5), s);
+    const remote = createRemoteCrew(s, new TransformNode("deck", s));
+    try {
+      const aimAngle = 1.57;
+      remote.sync(
+        [mate({ heldItem: "compact-carbine", aimActive: true, aimAngle })],
+        { x: 0, y: 0 },
+      );
+      await vi.waitFor(
+        () => expect(remote.diagnostics()[0].itemPhase).toBe("held"),
+        { timeout: 10000 },
+      );
+      await loadAllStudyAnimations(s);
+      for (let i = 0; i < 8; i++) {
+        remote.frame(true, { reducedMotion: true });
+        s.render();
+      }
+      const body = remote.body("mate")!;
+      const barrel = body.held!.muzzle()!.direction;
+      expect(Math.atan2(barrel.x, -barrel.z)).toBeCloseTo(aimAngle, 1);
+      expect(body.crew.supportError).toBeLessThan(0.004);
+    } finally {
+      remote.dispose();
+    }
+  });
+
   it("draws nobody before their clothes and hair are there", async () => {
     // The hair stays away until the body alone has been looked at.
     let bring!: () => void;

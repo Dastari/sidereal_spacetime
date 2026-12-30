@@ -976,6 +976,7 @@ export function createRemoteCrew(
           load: state.load,
           sprinting: state.sprinting && d.moving,
           combat: aimActive,
+          aimAlongFacing: state.aimActive && !state.eva,
           secondaryHandOccupied: state.secondaryHandOccupied,
           dead: state.dead,
           reducedMotion,
