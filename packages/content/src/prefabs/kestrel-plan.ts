@@ -29,7 +29,6 @@ import {
 const locker = "shipyard.equipment.wall-locker";
 const table = "pale-studless.table.standard";
 const bed = "shipyard.equipment.medical-bed";
-const crate = "cargo.standard.medium";
 
 const OUTLINE: Pt[] = [
   [0, -4],
@@ -49,7 +48,7 @@ const OUTLINE: Pt[] = [
 ];
 export const KESTREL_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.l.kestrel-plan",
-  revision: 4,
+  revision: 5,
   name: "Kestrel",
   description:
     "Patrol frigate: table, guns and boarding lock face each other across the way; a holding cell for those who come back with them.",
@@ -163,9 +162,6 @@ export const KESTREL_PLAN: ShipPrefabDocumentV1 = prefab({
   ],
   fixtures: [
     ...commandPost([33.5, -0.5]),
-    fixture("crate-1", crate, [6.25, -5.7], "fore"),
-    fixture("crate-2", crate, [6.3, -4.7], "fore"),
-    fixture("crate-3", crate, [10.8, -2.85], "port"),
     fixture("arms-3", locker, [13.1, -5.8], "port"),
     fixture("sickbed-1", bed, [20.5, -5], "port"),
     fixture("cabinet-1", locker, [23.3, -4.8], "aft"),

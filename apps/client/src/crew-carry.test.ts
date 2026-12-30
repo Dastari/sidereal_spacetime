@@ -177,6 +177,24 @@ test("only what two arms can hold is offered, and what is too heavy says so", ()
     liftCrateOffers({ id: "a", label: "", sizeClass }, 1).length;
   expect(offers("cargo-crate-small")).toBe(1);
   expect(offers("cargo-crate-large")).toBe(0);
+  const lightCrate = liftCrateOffers(
+    { id: "a", label: "Small crate", sizeClass: "cargo-crate-small" },
+    1,
+    { contentsMassKg: 40 },
+  )[0];
+  expect(lightCrate?.refusal).toBeUndefined();
+  const heavyCrate = liftCrateOffers(
+    { id: "a", label: "Small crate", sizeClass: "cargo-crate-small" },
+    1,
+    { contentsMassKg: 140 },
+  )[0];
+  expect(heavyCrate?.refusal).toMatch(/Too heavy to carry/);
+  const stackedCrate = liftCrateOffers(
+    { id: "a", label: "Small crate", sizeClass: "cargo-crate-small" },
+    1,
+    { contentsMassKg: 0, stackedAbove: true },
+  )[0];
+  expect(stackedCrate?.refusal).toMatch(/Take cargo on top first/);
   const goods = (quantity: number) =>
     liftGoodsOffers(
       { id: "g", definitionId: "part.rcs.sm", quantity, reachable: true },

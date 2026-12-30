@@ -87,6 +87,7 @@ import {
   SHIP_PLAN_CLOSED_SEAT_PINS,
   SHIP_PLAN_UNLIT_PINS,
   SHIP_PLAN_BARE_ROOM_PINS,
+  SHIP_PLAN_FIXED_CRATE_PINS,
   SHIP_PLAN_UNSHIELDED_PINS,
   ALBATROSS_R4_PIN,
   SHIP_PLAN_MAGAZINE_PINS,
@@ -120,7 +121,7 @@ import { itemDefinitions } from "./item-definitions";
 import { insertShipStock } from "./ship-cargo-operator";
 import { stepShipSystems } from "./ship-systems";
 
-const HEAVY = { timeout: 120_000 };
+const HEAVY = { timeout: 240_000 };
 type Row = Record<string, any>;
 const PRIMARY: Record<string, string> = {
   shipLogicState: "key",
@@ -417,6 +418,7 @@ test("upgrade table lists classify wiped per-ship tables once; the rest refuse",
     ...SHIP_PLAN_UNSHIELDED_PINS,
     ...SHIP_PLAN_BARE_ROOM_PINS,
     ALBATROSS_R4_PIN,
+    ...SHIP_PLAN_FIXED_CRATE_PINS,
   ]);
   expect(trustedPrefabTemplate("fed.s.wren").snapshot.sha256).toBe(
     FED_WREN_PIN.blueprintSha256,
@@ -475,6 +477,7 @@ test(
         ...SHIP_PLAN_UNSHIELDED_PINS,
         ...SHIP_PLAN_BARE_ROOM_PINS,
         ALBATROSS_R4_PIN,
+        ...SHIP_PLAN_FIXED_CRATE_PINS,
       ].map((pin) => [pin.description, pin] as const),
       (_, pin) => {
         clearConstructionCollisionCache();

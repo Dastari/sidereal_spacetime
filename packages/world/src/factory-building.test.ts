@@ -239,6 +239,14 @@ beforeEach(() => {
   const entered = world.enterPlayer(session, "Builder");
   owner = { session, id: entered.characterId };
   ({ shipId } = entered);
+  world.stepWorldTicks(1);
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    for (const row of [...ctx.db.shipCargoContainer.by_ship.filter(shipId)]) {
+      ctx.db.shipCargoContainer.id.delete(row.id);
+      ctx.db.inventoryContainerScope.containerId.delete(row.id);
+      ctx.db.inventoryContainer.id.delete(row.id);
+    }
+  });
   const room = buildRooms(
     prefabById("fed.l.bastion")!,
     prefabComponentCatalogFor("ship-components-v1@4"),

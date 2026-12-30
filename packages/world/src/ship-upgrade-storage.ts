@@ -8,9 +8,11 @@ import {
 import { freeFloorSpot, STATION_CARGO } from "@sidereal/sim/station-cargo";
 import { stationDeckId } from "@sidereal/sim/station-structure";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
+import { storagePlaceDesign } from "@sidereal/sim/prefab-cargo-sockets";
 import { MAX_CONTAINERS_PER_SHIP } from "./cargo-containers";
 import { crateSealed } from "./cargo-in-beam";
 import type world from "./index";
+import { promotedCrateName, SMALL_CRATE_CLASS } from "./migrate-fixed-crates";
 import { archiveRow } from "./ship-operator";
 import { findPlace, type UpgradeDeck } from "./ship-upgrade-contents";
 import { floorCrates, placeAtStation } from "./station-cargo";
@@ -105,7 +107,13 @@ export function planReplacementStorage(
       db.stationCargoRelease.containerId.find(id)
     )
       throw new SenderError("Cannot move unqualified or reserved cargo " + id);
-    const sizeClass = old?.sizeClass ?? "cargo-crate-large";
+    const isFixedCrate =
+      !old &&
+      !!socket &&
+      storagePlaceDesign(socket) === "cargo.standard.medium";
+    const sizeClass =
+      old?.sizeClass ??
+      (isFixedCrate ? SMALL_CRATE_CLASS : "cargo-crate-large");
     if (!cargoContainerSpec(sizeClass))
       throw new SenderError("Unknown freight size " + sizeClass);
     const place =
@@ -120,7 +128,8 @@ export function planReplacementStorage(
       );
     const crate: Crate = {
       id,
-      label: old?.label ?? box.name,
+      label:
+        old?.label ?? (isFixedCrate ? promotedCrateName(box.name) : box.name),
       sizeClass,
       shipId: deck.shipId,
       deckId: deck.deckId,
@@ -171,6 +180,30 @@ export function moveReplacementStorage(
       );
       db.instanceInventoryBinding.placedObjectId.delete(socket);
       db.shipCargoContainer.insert(crate);
+      const spec = cargoContainerSpec(crate.sizeClass);
+      const box = db.inventoryContainer.id.find(id);
+      if (
+        box &&
+        spec &&
+        storagePlaceDesign(socket) === "cargo.standard.medium"
+      ) {
+        const nextBox = {
+          ...box,
+          name: crate.label,
+          width: Math.max(box.width, spec.gridWidth),
+          height: Math.max(box.height, spec.gridHeight),
+          maxMassKg: Math.max(box.maxMassKg, spec.maxMassKg),
+        };
+        if (
+          nextBox.name !== box.name ||
+          nextBox.width !== box.width ||
+          nextBox.height !== box.height ||
+          nextBox.maxMassKg !== box.maxMassKg
+        ) {
+          archiveRow(db, op, sequence, "inventoryContainer", "updated", box);
+          db.inventoryContainer.id.update(nextBox);
+        }
+      }
       for (const cid of containers) {
         const scope = db.inventoryContainerScope.containerId.find(cid)!;
         archiveRow(

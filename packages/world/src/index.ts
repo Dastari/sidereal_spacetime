@@ -164,6 +164,7 @@ import {
   pilotRefusal,
 } from "./pilot-intent-guard";
 import { shipFurnishingState } from "./ship-furnishings-tables";
+import { stepFixedCrateMigration } from "./migrate-fixed-crates";
 import { editShipFurnishing as editFurnishing } from "./ship-furnishings";
 import * as passengerViews from "./construction-passenger-views";
 import { queueWayfarerFixedMainCorrection } from "./wayfarer-fixed-main-migration";
@@ -3061,6 +3062,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     migrateSolarSystem(ctx.db, ctx.timestamp.microsSinceUnixEpoch);
     fillPlaces(ctx.db);
     fillInstanceHeads(ctx.db);
+    stepFixedCrateMigration(ctx);
     changeMarkKey(ctx);
     makeLastingSecret(ctx);
     auth.expireSessions(ctx);

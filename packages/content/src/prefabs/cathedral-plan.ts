@@ -31,7 +31,6 @@ const locker = "shipyard.equipment.wall-locker";
 const sofa = "shipyard.equipment.lounge-sofa";
 const bed = "shipyard.equipment.medical-bed";
 const bench = "cabin.workbench";
-const crate = "cargo.standard.medium";
 
 const OUTLINE: Pt[] = [
   [0, -8],
@@ -45,7 +44,7 @@ const OUTLINE: Pt[] = [
 ];
 export const CATHEDRAL_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "au.l.cathedral-plan",
-  revision: 4,
+  revision: 5,
   name: "Cathedral",
   description:
     "Capital envoy: one garden hall from the resonators to the crown, with a half-round of glass on either side.",
@@ -221,9 +220,6 @@ export const CATHEDRAL_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("bench-2", bench, [11.15, -6.5], "aft"),
     fixture("cabinet-1", locker, [8.2, -3.7], "fore"),
     fixture("cabinet-2", locker, [8.2, -2.95], "fore"),
-    fixture("crate-1", crate, [12.25, -7.6], "fore"),
-    fixture("crate-2", crate, [12.4, -6.6], "fore"),
-    fixture("crate-3", crate, [16.6, -5.4], "aft"),
     fixture("cabinet-5", locker, [18.2, -5.9], "fore"),
     fixture("sickbed-1", bed, [35.75, -5.75], "aft"),
     fixture("cabinet-6", locker, [35.25, -2.7], "starboard"),

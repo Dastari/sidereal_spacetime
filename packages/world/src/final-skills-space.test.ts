@@ -52,6 +52,15 @@ test.each([
     p.stand(...(door.inside as [number, number]));
     openDoor(p, door.id);
     const hold = "line-hold";
+    p.operator((ctx) => {
+      for (const row of [
+        ...ctx.db.shipCargoContainer.by_ship.filter(p.shipId),
+      ]) {
+        ctx.db.shipCargoContainer.id.delete(row.id);
+        ctx.db.inventoryContainerScope.containerId.delete(row.id);
+        ctx.db.inventoryContainer.id.delete(row.id);
+      }
+    });
     addCargoCrate(p.db, p.shipId, hold);
     let pile = "";
     p.operator((ctx) => {

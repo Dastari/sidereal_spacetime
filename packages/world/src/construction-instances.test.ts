@@ -1126,7 +1126,7 @@ test("persisted prefab.furnishings collide and allow walkaround on spawned playa
       kind: "place_furnishing",
       deckIndex: 0,
       placementId: "crate-on-actor",
-      objectId: "cargo.standard.medium",
+      objectId: "shipyard.equipment.wall-locker",
       x: 1.5,
       y: 4,
       yaw: 0,

@@ -81,6 +81,7 @@ export function counterPrices(
       };
     },
     furniture(id: string): number | undefined {
+      if (id.startsWith("cargo.")) return 0;
       const [w, d, h] = fixtureDesignTexels(id as PrefabFixtureDesign),
         needs = STRUCTURE_MATERIALS.furniture((w * d * h) / 16 ** 3, id),
         { credits, missing } = quote({

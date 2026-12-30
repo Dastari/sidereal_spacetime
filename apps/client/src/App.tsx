@@ -489,6 +489,8 @@ import {
   engagePersonalTractor,
   ownTractorLink,
   pullPersonalTractorCloser,
+  isCrateStackedAbove,
+  knownCrateContentsMassKg,
   releasePersonalTractor,
   rotatePersonalTractor,
   snapPersonalTractorToGrid,
@@ -5261,6 +5263,14 @@ export default function App({
             : liftCrateOffers(
                 c.db.ownShipCargoContainers.id.find(crateId),
                 distanceM,
+                {
+                  contentsMassKg: knownCrateContentsMassKg(c.db, crateId),
+                  stackedAbove: isCrateStackedAbove(
+                    c.db,
+                    actor.shipId,
+                    crateId,
+                  ),
+                },
               )),
           ...crateTractorOffers({
             db: c.db,

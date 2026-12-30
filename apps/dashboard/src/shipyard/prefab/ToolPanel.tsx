@@ -728,7 +728,9 @@ function StoragePanel({ tools, setTools }: Pick<Props, "tools" | "setTools">) {
         role="radiogroup"
         aria-label="Storage design"
       >
-        {PREFAB_FIXTURE_DESIGNS.map((d) => (
+        {PREFAB_FIXTURE_DESIGNS.filter(
+          (d) => d !== "cargo.standard.medium",
+        ).map((d) => (
           <button
             key={d}
             role="radio"

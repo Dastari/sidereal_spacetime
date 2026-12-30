@@ -84,14 +84,33 @@ const lift = (
   ...{ distanceM, reachM: CARRY_REACH_M },
   run: { kind: "carry", action: "lift", what, id },
 });
-/** A crate that two arms can hold. What is in it decides on the weight, and the server knows that. */
-export const liftCrateOffers = (
+/** A crate that two arms can hold. Shows weight or stack refusals before lifting when known. */
+export function liftCrateOffers(
   crate: { id: string; label: string; sizeClass: string } | null | undefined,
   distanceM: number,
-): TipOffer[] =>
-  crate && crateFitsArms(crate.sizeClass)
-    ? [lift(crate.label || "Crate", "crate", crate.id, distanceM)]
-    : [];
+  options?: { contentsMassKg?: number; stackedAbove?: boolean },
+): TipOffer[] {
+  if (!crate || !crateFitsArms(crate.sizeClass)) return [];
+  const spec = cargoContainerSpec(crate.sizeClass);
+  let refusal: string | undefined;
+  if (options?.stackedAbove) {
+    refusal = "Take cargo on top first";
+  } else if (options?.contentsMassKg !== undefined && spec) {
+    const load = loadOf(spec.tareMassKg + options.contentsMassKg, true);
+    if (typeof load === "string") refusal = load;
+  }
+  return [
+    {
+      ...lift(
+        crate.label || spec?.displayName || "Crate",
+        "crate",
+        crate.id,
+        distanceM,
+      ),
+      ...(refusal && { refusal }),
+    },
+  ];
+}
 /** Large goods on the floor go into the arms. What is too heavy says so. */
 export function liftGoodsOffers(
   row: {

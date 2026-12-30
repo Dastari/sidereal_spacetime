@@ -83,12 +83,14 @@ export function waysAround(
   instance: Instance,
   deckId: string,
   crateId: string,
+  extraIgnoreIds: readonly string[] = [],
 ) {
   const own = `ship-cargo:${crateId}`;
+  const extra = extraIgnoreIds.length ? new Set(extraIgnoreIds) : undefined;
   return keepsWays(
     without(
       constructionCollision(ctx, instance, deckId),
-      (id) => id === own || id.startsWith(`${own}:`),
+      (id) => id === own || id.startsWith(`${own}:`) || !!extra?.has(id),
     ),
     constructionProtectedOpenings(instance, deckId, true),
     placesOf(ctx, instance, deckId),

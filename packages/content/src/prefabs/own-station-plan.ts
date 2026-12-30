@@ -25,7 +25,6 @@ import {
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker";
-const crate = "cargo.standard.medium";
 const grow = "hydroponics.sm";
 
 const OUTLINE: Pt[] = [
