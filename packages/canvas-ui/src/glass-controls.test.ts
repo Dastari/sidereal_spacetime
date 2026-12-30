@@ -1,3 +1,5 @@
+import { wornSkin } from "@sidereal/ui/theme";
+import { drawItemActions } from "./item-actions";
 import { createServiceWindow } from "./service-window";
 import { afterEach, expect, it, vi } from "vitest";
 import {
@@ -412,5 +414,103 @@ it("service windows share touch sizing and block dismissal while pending", () =>
   pending = false;
   render().action!();
   expect(close).toHaveBeenCalledOnce();
+  ui.dispose();
+});
+
+it("repaints delayed choices and confirmations in their trigger's current theme", () => {
+  const { ui, key } = fixture();
+  const place = { colors: { primary: "#fb8d34" } };
+  const own = { colors: { primary: "#13bdff" } };
+  const painted: unknown[] = [];
+  const panel = ui.panel.bind(ui);
+  vi.spyOn(ui, "panel").mockImplementation((...args) => {
+    painted.push(wornSkin());
+    panel(...args);
+  });
+  const refresh = () => {
+    ui.fluid = true;
+    ui.invalidate();
+    ui.paint();
+  };
+  ui.looks = { place, own };
+  const r = { x: 24, y: 14, w: 214, h: 36 };
+  ui.draw = () =>
+    ui.dress("place", () => {
+      ui.select("grade", "Grade", ["All", "Rare"], "All", r, () => {});
+      ui.button("reset", "Reset", { ...r, y: 70 }, () => {}, {
+        confirmation: {
+          title: "Reset?",
+          message: "Restore defaults",
+          accept: "Reset",
+        },
+      });
+    });
+  refresh();
+  key("Enter");
+  refresh();
+  expect(painted.at(-1)).toBe(place);
+  key("Escape");
+  ui.focus = "reset";
+  refresh();
+  key("Enter");
+  refresh();
+  expect(painted.at(-1)).toBe(place);
+  ui.looks = undefined;
+  refresh();
+  expect(painted.at(-1)).toBe(undefined);
+  expect(wornSkin()).toBe(undefined);
+  ui.dispose();
+});
+
+it("leaves long warnings readable without putting scrolling in the action order", () => {
+  const { ui, key } = fixture();
+  const accept = vi.fn();
+  ui.openDialog({
+    title: "Leave?",
+    message: "Cargo left in the bay will be lost. ".repeat(18),
+    onAccept: accept,
+  });
+  const refresh = () => {
+    ui.fluid = true;
+    ui.invalidate();
+    ui.paint();
+  };
+  refresh();
+  const thumb = () => ui.hits.find((h) => h.id === "dialog-body-thumb")!.rect.y;
+  const start = thumb();
+  key("PageDown");
+  refresh();
+  expect(thumb()).toBeGreaterThan(start);
+  expect(ui.focus).toBe("dialog-cancel");
+  key("PageUp");
+  refresh();
+  expect(thumb()).toBe(start);
+  key("Tab");
+  key("Enter");
+  expect(accept).toHaveBeenCalledOnce();
+  ui.dispose();
+});
+
+it("dresses scene menus like personal windows and respects a themed parent", () => {
+  const { ui } = fixture();
+  const own = { colors: { primary: "#13bdff" } };
+  const place = { colors: { primary: "#fb8d34" } };
+  const painted: unknown[] = [];
+  vi.spyOn(ui, "panel").mockImplementation(() => {
+    painted.push(wornSkin());
+  });
+  const show = () =>
+    drawItemActions(ui, {
+      anchor: { x: 16, y: 28, w: 0, h: 0 },
+      entries: [{ id: "open", label: "Open", action: () => {} }],
+      close() {},
+    });
+  ui.looks = { own, place };
+  show();
+  expect(wornSkin()).toBeUndefined();
+  ui.dress("place", show);
+  ui.looks = undefined;
+  show();
+  expect(painted).toEqual([own, place, undefined]);
   ui.dispose();
 });
