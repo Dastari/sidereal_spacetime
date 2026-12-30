@@ -2,7 +2,8 @@ import type { Rect } from "../../layout";
 import { palette } from "../../toolkit";
 import type { CanvasUI } from "../../toolkit";
 import { drawSpecimens, type KitPage } from "../gallery-page";
-import { createColorPicker, drawSwatchPicker } from "./color";
+import { createColorPicker } from "./color";
+import { drawSwatchPicker } from "./swatch";
 import { rememberColor } from "./color-math";
 import { commodities, hullPaint } from "./gallery-data";
 import {

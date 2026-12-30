@@ -44,6 +44,7 @@ export function entryLayout(
 ): EntryLayout {
   if (w >= 1000 && h >= 600) {
     const margin = w >= 1400 ? 30 : 18;
+    if (editing) return editingLayout(w, h, margin);
     const footer = { x: 0, y: h - 36, w, h: 36 };
     const bar = { x: 0, y: footer.y - 84, w, h: 84 };
     const size = clamp(w * 0.044, 50, 74);
@@ -55,7 +56,7 @@ export function entryLayout(
       x: margin,
       y: top,
       w: leftWidth,
-      h: editing ? bar.y - 14 - top : Math.min(448, bar.y - 14 - top),
+      h: Math.min(448, bar.y - 14 - top),
     };
     const rightTop = clamp(h * 0.16, 104, 160);
     const right = {
@@ -142,6 +143,26 @@ export function entryLayout(
     footer: { x: 0, y: h, w, h: 0 },
     region: { x: 0, y: 0, w, h: head + stage + 24 },
     free: { x: 0, y: head - 8, w, h: stage + 8 },
+  };
+}
+
+/** The three steps of a new character: the steps on top, words either side of the figure
+ * and near to it on every screen, the way on at the foot. The same places on every page. */
+function editingLayout(w: number, h: number, margin: number): EntryLayout {
+  const size = clamp(w * 0.036, 46, 60),
+    top = 116,
+    col = clamp((w - margin * 2 - 500) / 2, 300, 460),
+    stage = Math.min(w - margin * 2 - col * 2, Math.max(620, h * 0.76)),
+    x = (w - stage) / 2 - col,
+    bar = { x, y: h - margin - 52, w: stage + col * 2, h: 52 },
+    left = { x, y: top, w: col, h: bar.y - 16 - top };
+  return {
+    ...{ shape: "wide", margin, left, bar },
+    right: { ...left, x: x + col + stage },
+    brand: { x: margin, y: 24, size, w: size * 5.8 },
+    footer: { x: 0, y: h, w, h: 0 },
+    region: { x: 0, y: 0, w, h },
+    free: { x: x + col, y: 88, w: stage, h: bar.y - 88 - 8 },
   };
 }
 

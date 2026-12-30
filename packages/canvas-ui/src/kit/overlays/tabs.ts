@@ -111,6 +111,10 @@ export interface TabsProps {
   readonly value: string;
   readonly change: (id: string) => void;
   readonly variant?: "underline" | "pill";
+  /** A few tabs that share the whole width, so that none goes into a menu. */
+  readonly even?: boolean;
+  /** Letter size of even tabs. */
+  readonly size?: number;
   /** Show a close button on each tab. */
   readonly close?: (id: string) => void;
   /** Show a button that adds a tab. */
@@ -132,7 +136,18 @@ export function drawTabs(ui: CanvasUI, id: string, r: Rect, p: TabsProps) {
   const addW = p.add ? r.h + gap : 0;
   const more = 44;
   const room = r.w - addW;
-  const widths = p.items.map((i) => Math.min(room - more, width(i)));
+  const share = (room + gap) / Math.max(1, p.items.length) - gap;
+  const widths = p.items.map((i) =>
+    p.even ? share : Math.min(room - more, width(i)),
+  );
+  // All in one size: the longest word sets it.
+  let letters = p.size ?? 15;
+  if (p.even)
+    while (
+      letters > 12 &&
+      p.items.some((i) => textWidth(ui, i.label, letters) > share - 4)
+    )
+      letters--;
   const selected = p.items.findIndex((i) => i.id === p.value);
   const { shown, hidden } = fitTabs(widths, selected, room, more, gap);
   const nav = shown.map((i) => ({
@@ -194,7 +209,9 @@ export function drawTabs(ui: CanvasUI, id: string, r: Rect, p: TabsProps) {
           ? colors.primary
           : colors.textSecondary;
     const cy = r.y + r.h / 2 - (pill ? 0 : 1);
-    let tx = rect.x + 13;
+    let tx = p.even
+      ? rect.x + (rect.w - textWidth(ui, item.label, letters)) / 2 - 12
+      : rect.x + 13;
     if (item.icon) {
       drawIcon(
         ui,
@@ -206,7 +223,16 @@ export function drawTabs(ui: CanvasUI, id: string, r: Rect, p: TabsProps) {
     }
     const right = rect.x + rect.w - 11 - close;
     const taken = badges(ui, item, right, cy);
-    ui.text(item.label, tx, cy - 8, 15, tone, right - taken - tx + 2);
+    if (p.even)
+      textCentre(
+        ...([
+          ui,
+          item.label,
+          rect.x + rect.w / 2 + (item.icon ? 11 : 0),
+        ] as const),
+        ...([cy - letters / 2 - 0.5, letters, tone, rect.w] as const),
+      );
+    else ui.text(item.label, tx, cy - 8, 15, tone, right - taken - tx + 2);
     press(
       ui,
       hit,

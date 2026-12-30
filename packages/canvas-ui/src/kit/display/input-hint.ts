@@ -1,3 +1,4 @@
+import { parseHex, readableOn } from "../choices/color-math";
 import { uiTheme } from "@sidereal/ui/theme";
 import type { Rect } from "../../layout";
 import { palette, type CanvasUI } from "../../toolkit";
@@ -199,6 +200,14 @@ export function drawInputHint(
   });
   return x - start;
 }
+/** On a light button the letters around the key are dark, the top of the key stays dark. */
+function keyInk() {
+  const top = parseHex(uiTheme.surface.inset)?.rgb,
+    ink = parseHex(palette.text)?.rgb;
+  if (!top || !ink) return palette.text;
+  const on = readableOn(top);
+  return readableOn(ink) === on ? on : palette.text;
+}
 function drawOneHint(
   ui: CanvasUI,
   x: number,
@@ -211,7 +220,11 @@ function drawOneHint(
   const c = ui.ctx;
   const color =
     options.color ??
-    (options.disabled ? uiTheme.colors.textMuted : palette.text);
+    (options.disabled
+      ? uiTheme.colors.textMuted
+      : options.bare
+        ? palette.text
+        : keyInk());
   const rim = options.pressed
     ? palette.blue
     : options.disabled

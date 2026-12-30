@@ -17,16 +17,13 @@ import {
   EYE_COLORS,
   HAIR_COLORS,
   hairLabel,
+  PAINT_COLORS,
   SKIN_TONES,
 } from "./appearance-controls";
 import { createScrollArea } from "./kit/data/scroll-area";
-import {
-  drawIconButton,
-  drawButton,
-  drawIcon,
-  drawText,
-  type KitIcon,
-} from "./kit/display";
+import { drawColorSwatch } from "./kit/choices/swatch";
+import { drawIconButton, drawButton, drawText } from "./kit/display";
+import { drawTabs } from "./kit/overlays/tabs";
 import type { Rect } from "./layout";
 import { type CanvasUI, palette, type GridNavigation } from "./toolkit";
 import { canvasFont } from "./typography";
@@ -53,20 +50,6 @@ export const OUTFIT_SCHEMES = Object.entries(CREW_OUTFITS).map(
     ) as Partial<Record<Paint, string>>,
   }),
 );
-const PAINT_SWATCHES = [
-  "#edf5ff",
-  "#8a93a8",
-  "#232840",
-  "#cd2747",
-  "#ff9a39",
-  "#ffd560",
-  "#44dfa1",
-  "#37caff",
-  "#2f5fd0",
-  "#9656db",
-  "#ff6fb4",
-  "#6b4a35",
-] as const;
 
 /** Two families of hair share some names; number the second of each pair. */
 export const hairStyleName = (id: string) => {
@@ -116,13 +99,6 @@ export const EDITOR_TABS = [
   ["outfit", "Outfit"],
   ["colors", "Colours"],
 ] as const;
-const TAB_ICONS: Record<EditorTab, KitIcon> = {
-  body: "user",
-  face: "face-scan",
-  hair: "hair",
-  outfit: "shirt",
-  colors: "palette",
-};
 export type EditorTab = (typeof EDITOR_TABS)[number][0];
 
 type Cell = { id: string; rect: Rect; run: () => void; selected: boolean };
@@ -228,16 +204,10 @@ export function createEntryEditor(
     ) {
       const { disabled = false, compact = false } = options;
       const look = resolveCrewAppearance(draft);
-      const tabHeight = ui.phone
-        ? 48
-        : compact
-          ? 40
-          : r.w / pages.length < 62
-            ? 44
-            : 54;
+      const tabHeight = ui.phone ? 48 : 40;
       const gap = ui.phone ? 8 : 6;
       const tabWidth = (r.w - gap * (pages.length - 1)) / pages.length;
-      if (ui.phone && tabWidth < 56) {
+      if (ui.phone && tabWidth < 41) {
         const index = Math.max(
           0,
           pages.findIndex(([id]) => id === tab),
@@ -267,60 +237,24 @@ export function createEntryEditor(
           () => step(1),
         );
       } else
-        pages.forEach(([id, name], i) => {
-          const box = {
-            x: r.x + i * (tabWidth + gap),
-            y: r.y,
-            w: tabWidth,
-            h: tabHeight,
-          };
-          const selected = id === tab;
-          ui.button("editor-tab-" + id, name, box, () => this.select(id), {
-            variant: "secondary",
-            selected,
-            a11y: { role: "tab" },
-            content: (state) => {
-              const size = ui.phone ? 14 : Math.min(14, tabWidth * 0.23);
-              const color = selected
-                ? palette.blue
-                : state.hovered
-                  ? palette.text
-                  : palette.muted;
-              const icon = compact ? 15 : 19;
-              drawIcon(
-                ui,
-                {
-                  x: box.x + (box.w - icon) / 2,
-                  y: box.y + (compact ? 5 : 7),
-                  w: icon,
-                  h: icon,
-                },
-                TAB_ICONS[id],
-                { color },
-              );
-              drawText(
-                ui,
-                name.toUpperCase(),
-                box.x + box.w / 2,
-                box.y + box.h - size - 5,
-                {
-                  size,
-                  color,
-                  align: "center",
-                  width: box.w - 10,
-                  least: size - 2,
-                },
-              );
-            },
-          });
-        });
+        drawTabs(
+          ui,
+          "editor-tab",
+          { ...r, h: tabHeight },
+          {
+            items: pages.map(([id, label]) => ({ id, label })),
+            value: tab,
+            change: (id) => this.select(id as EditorTab),
+            even: true,
+          },
+        );
 
       const next: Cell[] = [];
       const body = {
         x: r.x,
-        y: r.y + tabHeight + 10,
+        y: r.y + tabHeight + 14,
         w: r.w,
-        h: Math.max(0, r.h - tabHeight - 10),
+        h: Math.max(0, r.h - tabHeight - 14),
       };
       scroller.draw(body, ({ y: top, w: width }) => {
         let y = top;
@@ -331,6 +265,7 @@ export function createEntryEditor(
           run: () => void,
           selected: boolean,
           content: (lit: boolean) => void,
+          color?: string,
         ) => {
           next.push({
             id,
@@ -342,6 +277,19 @@ export function createEntryEditor(
           });
           // Off-screen rows keep their place for keyboard travel but cost nothing.
           if (box.y + box.h < body.y || box.y > body.y + body.h) return;
+          if (color) {
+            drawColorSwatch(ui, box, color, {
+              ...{ selected, disabled },
+              hovered: ui.hover === id,
+              focused: ui.focus === id && ui.inputModality !== "pointer",
+            });
+            ui.hits.push({
+              ...{ id, rect: box, label, disabled, grid },
+              action: disabled ? undefined : run,
+              a11y: { role: "option", label, checked: selected, disabled },
+            });
+            return;
+          }
           ui.button(id, label, box, run, {
             variant: "secondary",
             selected,
@@ -355,43 +303,34 @@ export function createEntryEditor(
           });
         };
         const heading = (title: string, value?: string, reset?: () => void) => {
-          const used = drawText(ui, title.toUpperCase(), r.x, y + 2, {
-            size: 14,
+          // The whole row has its room below the top of the list, the button as well.
+          const h = reset && ui.phone ? 48 : 30,
+            line = y + (h - 16) / 2;
+          const used = drawText(ui, title.toUpperCase(), r.x, line, {
+            size: 16,
             color: palette.blue,
-            tracking: 1.68,
+            tracking: 0.8,
             width: width * 0.6,
           });
           if (value)
-            ui.text(
-              value,
-              r.x + used + 10,
-              y + 2,
-              14,
-              palette.muted,
-              width - used - (reset ? 86 : 12),
-            );
-          if (reset) {
-            const box = {
-              x: r.x + width - 70,
-              y: y - 3,
-              w: 70,
-              h: ui.phone ? 48 : 24,
-            };
+            drawText(ui, value, r.x + used + 10, line + 1, {
+              size: 15,
+              color: palette.muted,
+              width: width - used - (reset ? 90 : 12),
+            });
+          if (reset)
             drawButton(
               ui,
               "editor-reset-" + title.toLowerCase().replaceAll(" ", "-"),
               "Default",
-              box,
+              { x: r.x + width - 72, y, w: 72, h },
               reset,
               {
-                variant: "ghost",
-                disabled,
-                fontSize: 13,
+                ...{ variant: "ghost", bare: true, disabled, fontSize: 14 },
                 description: "Default " + title.toLowerCase(),
               },
             );
-          }
-          y += ui.phone && reset ? 54 : 26;
+          y += h + 6;
         };
         const choices = (
           field:
@@ -457,10 +396,14 @@ export function createEntryEditor(
           custom = false,
         ) => {
           const value = look[field].toLowerCase();
+          const at = (color: string) => `editor-${field}-${color.slice(1)}`;
           const known = list.find(([, color]) => color === value)?.[0];
           heading(
             title,
-            draft[field] ? (known ?? value) : "Default",
+            // The name of the one under the pointer or the keys, else of the chosen one.
+            list.find(
+              ([, color]) => at(color) === (ui.hover || ui.focus),
+            )?.[0] ?? (draft[field] ? (known ?? value) : "Default"),
             draft[field] ? () => change({ [field]: undefined }) : undefined,
           );
           const columns = ui.phone
@@ -470,7 +413,7 @@ export function createEntryEditor(
                 Math.min(12, Math.floor((width + gap) / (compact ? 42 : 40))),
               );
           const w = (width - (columns - 1) * gap) / columns;
-          const h = ui.phone ? 48 : Math.min(w, compact ? 38 : 34);
+          const h = ui.phone ? 48 : Math.min(w, 38);
           list.forEach(([name, color], i) => {
             const box = {
               x: r.x + (i % columns) * (w + gap),
@@ -480,24 +423,13 @@ export function createEntryEditor(
             };
             const selected = value === color;
             cell(
-              `editor-${field}-${color.slice(1)}`,
+              at(color),
               `${title}: ${name}`,
               box,
               () => change({ [field]: color }),
               selected,
-              () => {
-                const c = ui.ctx;
-                const inset = selected ? 5 : 3;
-                c.fillStyle = color;
-                c.fillRect(
-                  box.x + inset,
-                  box.y + inset,
-                  box.w - inset * 2,
-                  box.h - inset * 2,
-                );
-                c.fillStyle = "#ffffff30";
-                c.fillRect(box.x + inset, box.y + inset, box.w - inset * 2, 2);
-              },
+              () => {},
+              color,
             );
           });
           y += Math.ceil(list.length / columns) * (h + gap) + 4;
@@ -611,12 +543,7 @@ export function createEntryEditor(
           y += 44;
         } else
           for (const [key, title] of PAINT_CHANNELS)
-            swatches(
-              key,
-              title,
-              PAINT_SWATCHES.map((color) => [color, color]),
-              true,
-            );
+            swatches(key, title, PAINT_COLORS, true);
         return y - top;
       });
       cells = next;

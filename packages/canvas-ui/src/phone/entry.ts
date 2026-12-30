@@ -72,6 +72,7 @@ export function accountPage(
     drawIconButton(
       ...([ui, "settings", "settings", "Settings"] as const),
       ...([rect(a.x + a.w - 48, a.y, 48), actions.settings] as const),
+      { bare: true },
     );
   ui.canvas.setAttribute("aria-description", title + ". " + note);
   drawPlate(ui, rect(x, top, w, h), { passive: true, opacity: 0.96 });
@@ -262,7 +263,6 @@ export function rosterPage(
     empty ? p.create : p.play,
     {
       variant: "primary",
-      uppercase: true,
       disabled: empty ? !!state.busy || p.waiting : !ready,
     },
   );
@@ -273,12 +273,13 @@ export function rosterPage(
     "Sign out",
     rect(right - 48, a.y, 48),
     p.signOut,
-    { disabled: !!state.busy },
+    { bare: true, disabled: !!state.busy },
   );
   if (p.settings)
     drawIconButton(
       ...([ui, "settings", "settings", "Settings"] as const),
       ...([rect(right - 104, a.y, 48), p.settings] as const),
+      { bare: true },
     );
   const message = state.error || p.quality;
   if (message) list.h -= 28;
@@ -344,8 +345,8 @@ export function editorSpace(ui: CanvasUI, l: EntryLayout) {
   l.margin = a.x;
   l.brand = { x: a.x, y: a.y + 8, size: 24, w: 150 };
   if (l.shape === "tall") {
-    l.bar = rect(0, b - 136, ui.width, 136);
-    const stageH = Math.max(154, Math.min(a.h - 414, Math.round(a.h * 0.42)));
+    l.bar = rect(0, b - 120, ui.width, 120);
+    const stageH = Math.max(154, Math.min(a.h - 398, Math.round(a.h * 0.38)));
     l.free = rect(a.x, a.y + 52, a.w, stageH);
     l.region = rect(0, 0, ui.width, l.free.y + stageH + 10);
     const top = l.free.y + stageH + 8;

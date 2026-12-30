@@ -6,8 +6,8 @@ import {
   createColorPicker,
   createGradientPicker,
   drawColorWheel,
-  drawSwatchPicker,
 } from "./color";
+import { drawColorSwatch, drawSwatchPicker } from "./swatch";
 import { type Gradient, rememberColor } from "./color-math";
 import {
   createDateField,
@@ -1417,6 +1417,28 @@ const colourPage = page(
             value: s.swatch,
             change: set("swatch"),
           }),
+      },
+      {
+        label: "One swatch: rest, pointer, keys, chosen, chosen by keys, off",
+        height: 88,
+        draw: (r) =>
+          ["#1d1a1c", "#f2f0ea"].forEach((color, row) =>
+            [
+              {},
+              { hovered: true },
+              { focused: true },
+              { selected: true },
+              { selected: true, focused: true },
+              { disabled: true },
+            ].forEach((state, i) =>
+              drawColorSwatch(
+                ui,
+                { x: r.x + i * 46, y: r.y + row * 44, w: 40, h: 38 },
+                color,
+                state,
+              ),
+            ),
+          ),
       },
     ];
   },
