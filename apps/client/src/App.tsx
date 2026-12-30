@@ -4323,8 +4323,9 @@ export default function App({
         ? SHIP_AWAY_NOTICE
         : undefined) ??
       batteryNews ??
-      tractorNotice(c?.db, actor?.shipId) ??
+      // A receipt can arrive while another load waits at the gate.
       activeMiningNotice(c?.db, actor?.shipId) ??
+      tractorNotice(c?.db, actor?.shipId) ??
       (outsideViewHint && !outsideView ? OUTSIDE_VIEW_HINT : undefined) ??
       airlockNotice(logicRows, logicShipId, logicModel, aboardPoint) ??
       (awaitingShip
