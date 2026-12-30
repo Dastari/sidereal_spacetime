@@ -202,7 +202,7 @@ test(
         db.shieldSector.key.delete(sector.key);
         // Occupy the real bay slots and release them before the next queue wake.
         const binding = shipPrefabBinding(db, shipId)!;
-        const [bay] = salvageDroneBays(binding.doc, binding.catalog);
+        const [bay] = salvageDroneBays(binding.doc);
         for (let slot = 0; slot < bay!.slots; slot++) {
           db.shipSalvageDrone.insert({
             ...launched,
