@@ -106,6 +106,8 @@ interface Worked {
   lit: number;
   cutTime: number;
   born: number;
+  /** It replaces a visible parent even when reduced motion disables drift. */
+  broke: boolean;
   /** The rock that it broke off from is still in the picture. */
   waitsFor?: string;
   /** 0 to 1: how far it is to the break, as it is drawn, and the part of each cell. */
@@ -346,6 +348,7 @@ export function createWorkedRocks(
         cutAt: new Float32Array(cells.length).fill(NEVER),
         ...{ hotUntil: NEVER, lit: NEVER, cutTime: NEVER },
         born: broke && !still ? time : NEVER,
+        broke,
         waitsFor,
         root: new TransformNode("worked-rock", scene),
         ...{ step: 0, picture: undefined as never },
@@ -631,9 +634,12 @@ export function createWorkedRocks(
             (body) =>
               body.kind === "asteroid" &&
               (known.get(body.id)?.form ||
-                beams.has(body.id) ||
-                (isMassive(body.radius) &&
-                  apart(body) < body.radius + PREPARE_M)) &&
+                // A retargeted beam can also arrive before the shape. A piece
+                // cannot be built on a fresh grid of its own radius.
+                ((beams.has(body.id) ||
+                  (isMassive(body.radius) &&
+                    apart(body) < body.radius + PREPARE_M)) &&
+                  !isPiece(body.id))) &&
               apart(body) < NEAR_M + body.radius,
           )
           .sort(
@@ -653,6 +659,7 @@ export function createWorkedRocks(
           if (
             body.kind === "asteroid" &&
             body.id !== id &&
+            body.id.startsWith(id) &&
             parentOf(body.id) === id
           )
             ids.push(body.id);
@@ -685,6 +692,7 @@ export function createWorkedRocks(
             parent.stop?.();
             parent.stop = undefined;
             parent.split = childrenOf(from);
+            parent.gone = time;
           }
           rock = add(
             ...([body, form, known.get(body.id), !!parent] as const),
@@ -771,7 +779,11 @@ export function createWorkedRocks(
         if (
           time - rock.gone < HOLD_S &&
           (rock.split
-            ? rock.split.some((child) => !worked.get(child)?.picture.ready)
+            ? rock.split.some(
+                (child) =>
+                  !worked.get(child)?.picture.ready &&
+                  bodies.some((body) => body.id === child),
+              )
             : rock.stop)
         )
           continue;
@@ -796,7 +808,7 @@ export function createWorkedRocks(
               y: body.y,
               radius: body.radius,
             },
-            rock.born > NEVER,
+            rock.broke,
           );
         opens ||=
           rock.layered &&

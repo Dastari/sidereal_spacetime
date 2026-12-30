@@ -234,7 +234,7 @@ it("keeps showing the uncut asteroid in the environment when the rock worker is 
   }
 });
 
-it.each(["bodies first", "gap", "bare stone"])(
+it.each(["bodies first", "gap", "bare stone", "plain", "beam first"])(
   "hands a broken rock directly to its pieces when the updates arrive apart (%s)",
   (order) => {
     const fades = createAppearFades(scene);
@@ -258,7 +258,7 @@ it.each(["bodies first", "gap", "bare stone"])(
             }
           : mined(20),
       draw = (bodies: RockBody[], rows: MiningSceneState) => {
-        const whole = frame(mining, bodies, rows);
+        const whole = frame(mining, bodies, rows, order === "plain");
         views.begin(bodies, origin);
         views.finish();
         return whole;
@@ -272,7 +272,18 @@ it.each(["bodies first", "gap", "bare stone"])(
         expect(scene.getTransformNodeByName("rock-crumb")).toBeTruthy();
       } else {
         // Real ids are available through sharedWorld.bodies before the scene update.
-        for (let i = 0; i < 5; i++) expect(draw([child], previous)).toEqual([]);
+        const early =
+          order === "beam first"
+            ? {
+                rocks: [],
+                beams: previous.beams.map((beam) => ({
+                  ...beam,
+                  rockId: child.id,
+                  rock: child,
+                })),
+              }
+            : previous;
+        for (let i = 0; i < 5; i++) expect(draw([child], early)).toEqual([]);
         expect(parent.isEnabled()).toBe(true);
         expect(scene.getTransformNodeByName("rock-crumb")).toBeNull();
       }
@@ -280,7 +291,7 @@ it.each(["bodies first", "gap", "bare stone"])(
       expect(parent.isDisposed()).toBe(true);
       expect(scene.getTransformNodeByName("rock-crumb")).toBeNull();
       const node = views.cutNode(child.id)!;
-      expect(node.position.x).toBeCloseTo(0);
+      expect(node.position.x).toBeCloseTo(order === "plain" ? child.x : 0);
       expect(fades.share(node)).toBe(1);
       expect(rockMeshes()).toHaveLength(1);
       draw([], { beams: [], rocks: [] });
