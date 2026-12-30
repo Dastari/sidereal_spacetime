@@ -15,6 +15,7 @@ import { hideRanges, type IndexRange } from "../hidden-ranges";
 import { setMeshRole } from "../mesh-roles";
 import { isRotor, type Playback } from "../orbital-motion";
 import { hideInBatch } from "../prefab-ship/helm-detail-batches";
+import { gunKitPiece } from "../gun-kit/pieces";
 import { InstrumentGlass } from "../prefab-ship/instrument-glass";
 import { restsWithPart } from "../prefab-ship/off-lamps";
 import type { ChargeBars } from "../prefab-ship/store-lights";
@@ -35,9 +36,13 @@ interface Slot {
   mount?: string;
   /** One bar of a store. */
   bar?: number;
+  bars?: ChargeBars;
   at: number;
+  /** Cached glass plugin per last-seen material to avoid per-frame pluginManager lookups. */
+  cachedMat: PBRMaterial | null;
+  cachedGlass: InstrumentGlass | null | undefined;
   /** Lens and light, as they were sent last. */
-  sent: Float32Array;
+  sent: Float64Array;
 }
 
 /** The dark lens of a machine that rests, as in `offLamps`. */
@@ -53,18 +58,51 @@ const glassOf = (material: PBRMaterial) =>
     InstrumentGlass | null | undefined;
 const shines = ({ r, g, b }: Color3) => r > 0 || g > 0 || b > 0;
 
+/** Joint tags whose meshes never move their transform (only material emission/albedo).
+ * Excludes tractor projectors (which aim powerEdge0) and weapon mounts. */
+export function isStationaryLampJoint(
+  joint: unknown,
+  piece?: unknown,
+): boolean {
+  if (typeof joint !== "string" || !joint) return false;
+  const model = typeof piece === "string" ? piece : "";
+  if (
+    /^module\.tractor-projector\./.test(model) ||
+    (model && !!gunKitPiece(model.replace(/^module\./, "")))
+  )
+    return false;
+  return (
+    joint === "shieldLamp" ||
+    joint === "scanBase" ||
+    /^power(?:Edge|Gauge|Pulse|Trace)\d+$/.test(joint)
+  );
+}
+
 /** Stands still, is opaque, and has nothing but a colour. */
 function fits(mesh: AbstractMesh): mesh is Mesh {
   const m = mesh.material,
     meta = mesh.metadata;
-  return (
-    mesh instanceof Mesh &&
-    m instanceof PBRMaterial &&
-    !!meta?.authoredStudy?.placementRanges?.length &&
-    !meta.surface &&
-    !meta.orbitalJoint &&
+  if (
+    !(mesh instanceof Mesh) ||
+    !(m instanceof PBRMaterial) ||
+    !meta?.authoredStudy?.placementRanges?.length ||
+    meta.surface ||
     // Those have a mesh of their own (`batchDriveLights`).
-    !meta.driveSource &&
+    meta.driveSource
+  )
+    return false;
+  const stationaryJoint =
+    !!meta.orbitalJoint &&
+    !meta.gunLamp &&
+    isStationaryLampJoint(
+      meta.orbitalJoint,
+      meta.orbitalPiece ?? meta.authoredStudy.placementRanges[0]?.piece,
+    );
+  if (meta.orbitalJoint && !stationaryJoint) return false;
+  const q = mesh.rotationQuaternion;
+  const identityQuat =
+    !q || (q.x === 0 && q.y === 0 && q.z === 0 && Math.abs(q.w) === 1);
+  return (
     m.metadata?.moldedFinish === "emissive" &&
     !isRotor(m.name) &&
     shines(m.emissiveColor) &&
@@ -90,9 +128,12 @@ function fits(mesh: AbstractMesh): mesh is Mesh {
     (mesh.subMeshes.length === 1 || !!barsOf(mesh)) &&
     mesh.position.equalsToFloats(0, 0, 0) &&
     mesh.scaling.equalsToFloats(1, 1, 1) &&
-    !mesh.rotationQuaternion &&
+    identityQuat &&
     mesh.rotation.equalsToFloats(0, 0, 0) &&
-    !mesh.isUsingPivotMatrix() &&
+    // Stationary lamp-only joints had an identity quaternion and pivot attached by
+    // `articulateParts` before `joinLamps`; with identity rotation/scale/position,
+    // T(pivot) * I * T(-pivot) === I.
+    (!mesh.isUsingPivotMatrix() || stationaryJoint) &&
     mesh.getTotalIndices() > 0
   );
 }
@@ -151,7 +192,12 @@ function join(ship: ShipSurfaces, sources: Mesh[], controls?: Playback) {
     whole = new VertexData(),
     ranges: Range[] = [],
     /** The triangles of each source. */
-    parts: { source: Mesh; ranges: Range[]; shown: boolean }[] = [],
+    parts: {
+      source: Mesh;
+      ranges: Range[];
+      shown: boolean;
+      hasBars: boolean;
+    }[] = [],
     corners = sources.reduce((n, m) => n + m.getTotalVertices(), 0),
     count = sources.reduce((n, m) => n + m.getTotalIndices(), 0),
     positions = new Float32Array(corners * 3),
@@ -167,14 +213,18 @@ function join(ship: ShipSurfaces, sources: Mesh[], controls?: Playback) {
       height = source.getVerticesData("glassHeight"),
       placed = source.metadata.authoredStudy
         .placementRanges as readonly Range[],
-      rests = restsWithPart(source),
+      // Stationary lamp-only joints (`powerEdge*`, `shieldLamp`, `scanBase`) drive their own
+      // off/broken lens color and intensity through their machine controllers.
+      rests = !source.metadata.orbitalJoint && restsWithPart(source),
       byMount = new Map<string | undefined, number>(),
       take = (slot: Pick<Slot, "mount" | "bar">) => {
         const at = ship.lamp();
         if (at === undefined) return undefined;
         slots.push({
-          ...{ source, ...slot, at },
-          sent: new Float32Array(8).fill(NaN),
+          ...{ source, ...slot, bars, at },
+          cachedMat: null,
+          cachedGlass: undefined,
+          sent: new Float64Array(8).fill(NaN),
         });
         return at;
       };
@@ -218,7 +268,7 @@ function join(ship: ShipSurfaces, sources: Mesh[], controls?: Playback) {
       indexStart: index + r.indexStart,
     }));
     ranges.push(...mine);
-    parts.push({ source, ranges: mine, shown: true });
+    parts.push({ source, ranges: mine, shown: true, hasBars: !!bars });
     corner += source.getTotalVertices();
     index += own.length;
   }
@@ -263,48 +313,83 @@ function join(ship: ShipSurfaces, sources: Mesh[], controls?: Playback) {
     const unlit = barsOf(source)?.unlit;
     if (unlit) unlit.layerMask = 0;
   }
-  const next = new Float32Array(8);
   const update = () => {
     if (mesh.isDisposed() || !mesh.parent?.isEnabled()) return false;
-    for (const part of parts) {
+    for (let pi = 0; pi < parts.length; pi++) {
       // A torn winding, a dish that was shot away.
-      const { source } = part,
+      const part = parts[pi]!,
+        { source } = part,
         shown =
           !source.isDisposed() &&
           source.isEnabled(false) &&
           // The rooms that are not shown are cut out of the joined mesh itself (interior-scope/vessel-cull.ts).
-          (source.isVisible || isHiddenByRoom(source) || !!barsOf(source));
+          (source.isVisible || part.hasBars || isHiddenByRoom(source));
       if (shown === part.shown) continue;
       part.shown = shown;
       hideRanges(mesh, part, shown ? [] : part.ranges);
     }
+    const faults = controls?.mountFaults;
     let changed = false;
-    for (const slot of slots) {
-      const { source, mount, bar, sent } = slot;
+    for (let si = 0; si < slots.length; si++) {
+      const slot = slots[si]!,
+        { source, mount, bar, bars, sent } = slot;
       let m = source.material as PBRMaterial | null;
       if (!m) continue;
-      const bars = bar === undefined ? undefined : barsOf(source),
-        lit = !bars || bars.on[bar!];
+      const lit = bar === undefined || !bars || bars.on[bar];
       if (!lit) m = bars!.out;
-      const { albedoColor: lens, emissiveColor: glow } = m,
-        power = lit ? m.emissiveIntensity : 0;
-      if (mount && controls?.mountFaults?.get(mount) === "off") {
-        next.set(RESTING);
-        next.fill(0, 4);
+      let r: number,
+        g: number,
+        b: number,
+        rough: number,
+        er: number,
+        eg: number,
+        eb: number,
+        cut: number;
+      if (mount && faults?.get(mount) === "off") {
+        r = RESTING[0];
+        g = RESTING[1];
+        b = RESTING[2];
+        rough = RESTING[3];
+        er = 0;
+        eg = 0;
+        eb = 0;
+        cut = 0;
       } else {
-        next[0] = lens.r;
-        next[1] = lens.g;
-        next[2] = lens.b;
-        next[3] = m.roughness ?? 1;
-        next[4] = glow.r * power;
-        next[5] = glow.g * power;
-        next[6] = glow.b * power;
-        next[7] = glassOf(m)?.cutoff ?? 1;
+        const lens = m.albedoColor,
+          glow = m.emissiveColor,
+          power = lit ? m.emissiveIntensity : 0;
+        if (m !== slot.cachedMat) {
+          slot.cachedMat = m;
+          slot.cachedGlass = glassOf(m);
+        }
+        r = lens.r;
+        g = lens.g;
+        b = lens.b;
+        rough = m.roughness ?? 1;
+        er = glow.r * power;
+        eg = glow.g * power;
+        eb = glow.b * power;
+        cut = slot.cachedGlass?.cutoff ?? 1;
       }
-      let same = true;
-      for (let i = 0; i < 8; i++) if (next[i] !== sent[i]) same = false;
-      if (same) continue;
-      sent.set(next);
+      if (
+        sent[0] === r &&
+        sent[1] === g &&
+        sent[2] === b &&
+        sent[3] === rough &&
+        sent[4] === er &&
+        sent[5] === eg &&
+        sent[6] === eb &&
+        sent[7] === cut
+      )
+        continue;
+      sent[0] = r;
+      sent[1] = g;
+      sent[2] = b;
+      sent[3] = rough;
+      sent[4] = er;
+      sent[5] = eg;
+      sent[6] = eb;
+      sent[7] = cut;
       ship.shine(slot.at, sent);
       changed = true;
     }

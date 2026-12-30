@@ -186,3 +186,27 @@ it("keeps the instanced gun program with one visible copy until the parts move",
   rest.dispose();
   expect(scene.meshes.some((m) => m.name.includes(":joined"))).toBe(false);
 });
+
+it("breaks joined meshes when a shared ancestor is disabled, reparented, or moved", async () => {
+  const { parts, rest, run } = stand();
+  await run(8);
+  expect(joined()).toHaveLength(1);
+  const sharedParent = parts[0]!.parent as TransformNode;
+  sharedParent.setEnabled(false);
+  await run(0.1);
+  expect(joined()).toHaveLength(0);
+  sharedParent.setEnabled(true);
+  await run(8);
+  expect(joined()).toHaveLength(1);
+  const wrapper = new TransformNode("wrapper", scene);
+  wrapper.parent = owner;
+  sharedParent.parent = wrapper;
+  await run(0.1);
+  expect(joined()).toHaveLength(0);
+  await run(8);
+  expect(joined()).toHaveLength(1);
+  wrapper.position.x = 2;
+  await run(0.1);
+  expect(joined()).toHaveLength(0);
+  rest.dispose();
+});

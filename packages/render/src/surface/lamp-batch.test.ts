@@ -4,7 +4,7 @@ import { Light } from "@babylonjs/core/Lights/light";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { MaterialDefines } from "@babylonjs/core/Materials/materialDefines";
 import { PrepareDefinesForLights } from "@babylonjs/core/Materials/materialHelper.functions";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { FromHalfFloat } from "@babylonjs/core/Misc/textureTools";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -273,4 +273,50 @@ it("has the same shader before and after the first glass, F3 and the end of a fi
   expect(names()[0]).toContain("LIGHT_FALLOFF_GLTF1");
   fire.setEnabled(false);
   expect(names()).toEqual(before);
+});
+
+it("joins stationary lamp-only joints (coolant powerEdge, shieldLamp, scanBase) while keeping aiming projectors and moving joints separate", () => {
+  const coolantEdge0 = lamp("emit_a", ["mount:coolant"], [0.2, 0.6, 1], {
+      orbitalJoint: "powerEdge0",
+      orbitalPiece: "module.coolant-pump.md",
+    }),
+    shieldLamp = lamp("emit_b", ["mount:shieldgen"], [1, 0.5, 0.1], {
+      orbitalJoint: "shieldLamp",
+      shieldLamp: true,
+      orbitalPiece: "module.shield-generator.md",
+    }),
+    sensorBase = lamp("emit_a", ["mount:sensor"], [0.1, 0.9, 0.5], {
+      orbitalJoint: "scanBase",
+      sensorLamp: true,
+      orbitalPiece: "module.sensor-dish.md",
+    }),
+    tractorAim = lamp("emit_a", ["mount:tractor"], [0.2, 0.8, 1], {
+      orbitalJoint: "powerEdge0",
+      orbitalPiece: "module.tractor-projector.sm",
+    }),
+    movingField = lamp("emit_a~field", ["mount:shieldgen"], [0.3, 0.7, 1], {
+      orbitalJoint: "field",
+      orbitalPiece: "module.shield-generator.md",
+    }),
+    faults = new Map<string, "off">([["mount:coolant", "off"]]);
+  // Matches `authored-template-view.ts`, where `machineryMotion` attaches a pivot
+  // and identity quaternion before `joinLamps` runs.
+  for (const m of [coolantEdge0, shieldLamp, sensorBase]) {
+    m.setPivotPoint(new Vector3(1, 2, 3));
+    m.rotationQuaternion = Quaternion.Identity();
+  }
+  const joined = join(
+    [coolantEdge0, shieldLamp, sensorBase, tractorAim, movingField],
+    { mountFaults: faults },
+  );
+  expect([coolantEdge0, shieldLamp, sensorBase].every(inHelmBatch)).toBe(true);
+  expect([tractorAim, movingField].some(inHelmBatch)).toBe(false);
+  // Self-driven power/shield/sensor joints follow their controller's material state
+  // rather than being overridden by RESTING when mountFaults marks the mount off.
+  expect(shown(joined.meshes[0]!)[0]).toEqual([0.4, 1.2, 2]);
+  const mat = coolantEdge0.material as PBRMaterial;
+  mat.emissiveIntensity = 0.25;
+  frame();
+  expect(shown(joined.meshes[0]!)[0]).toEqual([0.05, 0.15, 0.25]);
+  joined.dispose();
 });
