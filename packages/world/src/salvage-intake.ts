@@ -375,6 +375,8 @@ function destination(
     b.catalog,
     throughDoor,
   );
+  // A missing route through a fitted lock must never enable roof pickup.
+  if (!target && b.logic?.chambers.length) return null;
   // An intact crate rests on the support. Loose goods enter through the lid.
   return (
     target && {
@@ -1183,7 +1185,10 @@ export function advanceIntake(
   const path = JSON.parse(route.path) as PullPath;
   const { points, phase } = path;
   if (phase === "inside") {
-    if (!doorId) return now >= route.endMicros ? "ready" : "wait";
+    if (!doorId) {
+      if (b.logic?.chambers.length) return "drop";
+      return now >= route.endMicros ? "ready" : "wait";
+    }
     // If someone steps into the cargo door opening before the load reaches
     // the hatch, hold outside before the hatch instead of passing through them.
     const outerDoor = b.logic?.doors.find((d) => d.doorId === doorId);

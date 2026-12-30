@@ -1,4 +1,7 @@
-import { withEconomyFactors } from "@sidereal/content/economy-factors";
+import {
+  withEconomyFactors,
+  economySettings,
+} from "@sidereal/content/economy-factors";
 import { shipPrefabBinding, stepShipLogic } from "./ship-logic";
 import {
   startIntake,
@@ -27,6 +30,7 @@ import { inventoryDefinition } from "@sidereal/content/inventory";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { readConstructionFlightInput } from "./construction-flight-input";
 import { floatFreight } from "./carry-freight";
+import { resolveShipLocalCargoPlacement } from "./cargo-containers";
 import { placeCrate } from "./station-cargo";
 import {
   createWorldTestContext,
@@ -84,7 +88,13 @@ test.each(["beam", "drone"])(
     seat(harness, shipId, session);
     for (const enabled of [true, false])
       withEconomyFactors(
-        { "setting:salvage-route:enabled": { price: enabled ? 2 : 1 } },
+        {
+          "setting:salvage-route:enabled": {
+            price: economySettings
+              .get("setting:salvage-route:enabled")!
+              .factor(Number(enabled)),
+          },
+        },
         () => {
           // Recover both an empty and a full crate, then a wrapped item.
           for (const firstFull of [false, true]) {
@@ -184,11 +194,64 @@ test.each(["beam", "drone"])(
               expect(salvageId).toMatch(
                 wrapped ? /^load:item:/ : /^load:crate:/,
               );
-              harness.withReducerTx(session.auth, (ctx) =>
-                (drone
-                  ? worldModule.collectSalvageByDrone
-                  : worldModule.collectSalvage)(ctx, { shipId, salvageId }),
-              );
+              if (enabled && wrapped && firstFull)
+                harness.withReducerTx(session.auth, (ctx) => {
+                  // A fitted lock with no reachable entry cannot use the roof fallback.
+                  const b = shipPrefabBinding(ctx.db, shipId)!;
+                  expect(
+                    startIntake(
+                      ctx,
+                      {
+                        shipId,
+                        characterId,
+                        salvageId,
+                        mountId: drone ? "repair" : "tractor",
+                      },
+                      { ...b, eva: { ...b.eva, entries: [] } },
+                      ctx.db.shipWorldMotion.shipId.find(shipId)!,
+                      ctx.db.salvageContainer.id.find(salvageId)!,
+                      [0, 0],
+                    ),
+                  ).toBeTypeOf("string");
+                  expect(
+                    ctx.db.salvageIntake.salvageId.find(salvageId),
+                  ).toBeNull();
+                });
+              const dispatch = () =>
+                harness.withReducerTx(session.auth, (ctx) =>
+                  (drone
+                    ? worldModule.collectSalvageByDrone
+                    : worldModule.collectSalvage)(ctx, { shipId, salvageId }),
+                );
+              dispatch();
+              if (wrapped && enabled && !firstFull) {
+                // A departing operator releases the claim without consuming any cargo.
+                harness.withReducerTx(w.operatorAuth, (ctx) => {
+                  const operator = ctx.db.character.id.find(characterId)!;
+                  saveCharacter(ctx, { ...operator, connected: false });
+                  (drone ? stepShipSalvageDrones : stepShipSalvageBeams)(ctx);
+                  saveCharacter(ctx, operator);
+                });
+                expect(
+                  latestSalvageReceipt(
+                    db.shipMiningNotice.shipId.find(shipId)?.message,
+                  ),
+                ).toMatchObject({
+                  salvageId,
+                  method: collector,
+                  outcome: "failed",
+                  reason: "Operator left the ship",
+                });
+                expect(db.salvageIntake.salvageId.find(salvageId)).toBeNull();
+                expect(
+                  db.salvageContainer.id.find(salvageId)?.containerId,
+                ).toBe(id);
+                expect([...db.inventoryItem.by_container.filter(id)]).toEqual(
+                  before,
+                );
+                expect(db.storageBinding.containerId.find(id)).toBeTruthy();
+                dispatch();
+              }
               const job = drone
                 ? db.shipSalvageDrone.salvageId.find(salvageId)!.returnMicros
                 : db.shipSalvageBeam.salvageId.find(salvageId)!.endMicros;
@@ -287,6 +350,27 @@ test.each(["beam", "drone"])(
                   h: landed.baseZM,
                 });
               if (full !== firstFull) expect(landed.baseZM).toBe(1);
+              else if (!drone && !enabled && firstFull) {
+                // Leave the first legal floor corner empty. The next crate must
+                // still choose this later support ahead of that free corner.
+                harness.withReducerTx(w.operatorAuth, (ctx) => {
+                  const to = { ...landed, y: landed.y + 2 };
+                  const position = resolveShipLocalCargoPlacement(ctx, {
+                    ...to,
+                    containerId: id,
+                    width: 1,
+                    height: 1,
+                    heightM: 1,
+                    existingOnDeck: [],
+                  });
+                  placeCrate(ctx, landed, {
+                    ...to,
+                    centre: position.centreM,
+                    access: position.accessPointM,
+                    open: true,
+                  });
+                });
+              }
               w.stepWorldTicks(1);
               expect(db.inventoryContainer.id.find(id)?.shipId).toBe(shipId);
               expect(
