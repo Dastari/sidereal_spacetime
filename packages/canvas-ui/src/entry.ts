@@ -849,6 +849,14 @@ export function createCanvasEntryUI(
       ["preview-out", "Zoom out", "remove", () => zoomBy(-0.25), zoom <= 0],
       ["preview-in", "Zoom in", "add", () => zoomBy(0.25), zoom >= 1],
     );
+    // Close up the suit stands behind these signs and the line under them.
+    if (zoom > 0)
+      drawStageShade(
+        ui,
+        { x: 0, y: y + size / 2, w: ui.width, h: size / 2 },
+        "foot",
+        90,
+      );
     controls.forEach(([key, label, icon, run, disabled], i) => {
       const desiredX =
         middle +

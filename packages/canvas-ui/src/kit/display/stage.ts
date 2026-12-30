@@ -171,14 +171,18 @@ function softPatch(ink: string) {
 /** Share of the patch that fades, at either end. */
 const SOFT = 0.16;
 /** Shade behind words that stand straight on the stage: no box, it fades out on its own.
- * `patch` lies round `r`, `foot` darkens everything from `r` down. */
-export function drawStageShade(ui: CanvasUI, r: Rect, form: "patch" | "foot") {
+ * `patch` lies round `r`, `foot` darkens everything from `r` down after `soft` of fading. */
+export function drawStageShade(
+  ui: CanvasUI,
+  r: Rect,
+  form: "patch" | "foot",
+  soft = 28,
+) {
   const c = ui.ctx,
     ground = uiTheme.panel.window || uiTheme.surface.panel;
   ui.panels.push(r);
   if (form === "foot") {
-    const soft = 28,
-      g = c.createLinearGradient(0, r.y - soft, 0, r.y);
+    const g = c.createLinearGradient(0, r.y - soft, 0, r.y);
     g.addColorStop(0, alpha(ground, 0));
     g.addColorStop(1, alpha(ground, 0.86));
     c.fillStyle = g;

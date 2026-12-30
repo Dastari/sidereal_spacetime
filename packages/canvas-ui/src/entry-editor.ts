@@ -310,7 +310,7 @@ export function createEntryEditor(
             size: 16,
             color: palette.blue,
             tracking: 0.8,
-            width: width * 0.6,
+            width: value || reset ? width * 0.6 : width,
           });
           if (value)
             drawText(ui, value, r.x + used + 10, line + 1, {

@@ -529,7 +529,8 @@ function build({
     lastFrame = 0,
     frames = 0,
     appliedRevision = -1,
-    projectionRevision = -1;
+    projectionRevision = -1,
+    wasMoving = false;
   const staged = new Set<string>();
   let raf = 0,
     lastTurn = 0,
@@ -567,7 +568,10 @@ function build({
     const reduced = reducedMotion();
     const moving = layout.step(now, reduced);
     fit();
-    const layoutChanged = appliedRevision !== layout.revision;
+    // The first picture after a move is still a step of it: everybody has arrived.
+    const layoutChanged =
+      appliedRevision !== layout.revision || moving || wasMoving;
+    wasMoving = moving;
     if (layoutChanged) {
       dirty = true;
       mirrorDirty = true;
