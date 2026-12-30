@@ -864,6 +864,7 @@ export function fixtureActions(
     setWar: (id, yourWar) => changeFaction(id, { yourWar }),
     sentinelWaypoint: call("sentinel-waypoint"),
     waypoint: call("waypoint"),
+    starCourse: call("star-course"),
     ...readingActions,
     sharedEntry: { join: call("join"), review: call("review") },
     readOverlay: () =>

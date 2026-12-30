@@ -576,6 +576,8 @@ import OwnSimulationStatsRow from "./own_simulation_stats_table";
 import OwnSkillsRow from "./own_skills_table";
 import OwnSpaceBodiesRow from "./own_space_bodies_table";
 import OwnSpareShipPartsRow from "./own_spare_ship_parts_table";
+import OwnStarLanesRow from "./own_star_lanes_table";
+import OwnStarSystemsRow from "./own_star_systems_table";
 import OwnStationAlarmRow from "./own_station_alarm_table";
 import OwnStationAttacksRow from "./own_station_attacks_table";
 import OwnStationBerthRow from "./own_station_berth_table";
@@ -1899,6 +1901,20 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnSpareShipPartsRow),
+  ownStarLanes: __table({
+    name: 'own_star_lanes',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnStarLanesRow),
+  ownStarSystems: __table({
+    name: 'own_star_systems',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnStarSystemsRow),
   ownStationAlarm: __table({
     name: 'own_station_alarm',
     indexes: [

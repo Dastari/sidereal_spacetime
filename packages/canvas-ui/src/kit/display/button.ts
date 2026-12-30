@@ -52,6 +52,8 @@ export interface KitButtonOptions extends Pick<
   /** Centre a balanced label on the whole control while keeping its key at the edge. */
   readonly align?: "center" | "start" | "spread" | "balanced";
   readonly size?: ControlSize;
+  /** No box in any theme, for a sign or a quiet word straight on the picture. */
+  readonly bare?: boolean;
   /** Label size, when a row of buttons must match. */
   readonly fontSize?: number;
   /** Full accessible name when the label is short. */
@@ -121,6 +123,7 @@ export function drawButton(
     part: options.part,
     build: options.build,
     shape: options.shape,
+    bare: options.bare,
     over: options.over,
     description: options.description,
     confirmation: options.confirmation,

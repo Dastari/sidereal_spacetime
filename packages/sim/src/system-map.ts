@@ -182,6 +182,8 @@ export function validateSystemMap(doc: SystemMapDocument) {
     !doc.bodies.some((b) => b.id === doc.primaryStarId && b.kind === "star")
   )
     throw Error("Primary star must belong to this system");
+  if (doc.law !== undefined && doc.law !== "watch" && doc.law !== "wild")
+    throw Error("Unknown law of the system");
   const center = systemCenter(doc);
   if (doc.feather !== undefined)
     finite(doc.feather, 0, doc.radius, "System feather");

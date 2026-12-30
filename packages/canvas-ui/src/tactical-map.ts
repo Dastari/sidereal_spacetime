@@ -31,8 +31,9 @@ import {
   type MapFrame,
 } from "./kit/data/map-view";
 import { SELECTED_COLOR } from "./edge-markers";
-import { clamp } from "./kit/data/interaction";
+import { clamp, keyboardOnly, pushControl } from "./kit/data/interaction";
 import { drawButton, drawIconButton } from "./kit/display/button";
+import { drawGlassFocusRing } from "./glass-focus";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon, iconPainter } from "./kit/display/icon";
 import { alpha, drawText, textWidth, nameText } from "./kit/display/text";
@@ -52,6 +53,17 @@ import {
 } from "./tactical-map-names";
 import { ago, memoryLook, type Remembered } from "./chart-memory";
 import { LEAD_COLOR } from "./talk/knowledge";
+import {
+  drawStarChart,
+  drawStarLegend,
+  drawStarPanel,
+  STAR_PANEL_W,
+  starFacts,
+  starShare,
+  type PlacedStars,
+  type StarChart,
+  type StarLook,
+} from "./star-chart";
 import type { GameUIState, GameUIActions } from "./index";
 import type { ChartedField } from "@sidereal/sim/asteroid-fields";
 import {
@@ -123,6 +135,9 @@ export type Navigation = {
   stations?: readonly ChartStation[];
   /** The asteroid fields of this system: everybody has them on the chart. */
   fields?: readonly ChartedField[];
+  /** The star systems and jump lanes that this character knows. */
+  stars?: StarChart;
+  starLook?: StarLook;
   /** Areas that harm ships: everybody has them on the chart too. */
   harms?: readonly ChartedHarm[];
   /** What skills show there: tanks of air, and trails with the way a ship went. */
@@ -170,7 +185,7 @@ export type ChartView = MapCamera & {
   on: "ship" | "all" | "place";
 };
 /** Metres per pixel at the closest and the furthest view of a system. */
-export const CHART_LIMITS = [0.08, 4e6] as const;
+export const CHART_LIMITS = [0.08, 8e6] as const;
 /** The first view: the ship and what is about two kilometres round it. */
 const CLOSE = 4;
 const write = (
@@ -220,7 +235,10 @@ export function drawChartGrid(
   v: MapCamera,
   survey?: Survey,
   wells: ReturnType<typeof chartWells> = [],
-  topLabels = { left: 210, right: 120 },
+  topLabels: { left: number; right: number; stars?: boolean } = {
+    left: 210,
+    right: 120,
+  },
 ) {
   const c = ui.ctx,
     step = spacing(v.scale * 105);
@@ -257,11 +275,12 @@ export function drawChartGrid(
         }
       }
     }
-  // Sparse chart paper, fixed to the grid so a pan never shimmers.
+  // Sparse chart paper, fixed to the grid so a pan never shimmers. Not where stars stand: a speck would
+  // look like one that nobody has told about.
   const tile = 310;
   const dx = (((r.w / 2 - v.x / v.scale) % tile) + tile) % tile;
   const dy = (((r.h / 2 + v.y / v.scale) % tile) + tile) % tile;
-  for (let i = 1; i <= 23; i++) {
+  for (let i = topLabels.stars ? 24 : 1; i <= 23; i++) {
     c.fillStyle =
       i % 5 ? alpha(palette.muted, 0.27) : alpha(palette.muted, 0.52);
     for (let x = (dx + i * 107.13) % tile; x < r.w; x += tile)
@@ -274,6 +293,7 @@ export function drawChartGrid(
     const span = horizontal ? r.h : r.w;
     for (let i = 0; i <= Math.ceil(((span * v.scale) / step) * 4); i++) {
       const k = Math.ceil(start * 4) + i;
+      if (topLabels.stars && k % 4) continue;
       const p = Math.round(((k / 4 - start) * step) / v.scale);
       gridStroke(
         c,
@@ -675,8 +695,14 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     reducedMotion: () => reduced,
   });
   const portrait = chartPortraits(ui);
+  const starSides: HeldSides = new Map();
   // The side of its sign each name stands on, for as long as the scale stays.
   const sides = { scale: 0, of: new Map() as HeldSides };
+  /** The chart of the stars in this picture, and the system that is chosen there. */
+  let stars: PlacedStars = [],
+    star = "";
+  const starsShown = (nav: Navigation | undefined) =>
+    nav?.stars ? starShare(view.camera.scale) : 0;
   const MENU = "chart-menu";
   let menu:
     | {
@@ -785,7 +811,13 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       return { x, y };
     };
     const scanner = survey?.scanner;
-    const destinations = known(state);
+    const others = state.tactical?.stars?.systems.flatMap(
+        ({ id, name, x, y, star, bodies }) =>
+          id === state.tactical?.systemId
+            ? []
+            : (bodies ?? [{ id, name, kind: "star", x, y, appearance: star }]),
+      ),
+      destinations = [...known(state), ...(others ?? [])];
     const marks = layoutBodies(destinations, project, r.w, r.h);
     const pixel = project(own);
     // Separate the helm glyph from a planet directly below it, keeping
@@ -1053,6 +1085,9 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
   }
   /** What "Show all" holds: every known body, station, contact and the way. */
   function bounds(state: GameUIState, ship: Point, goal?: Point) {
+    const chart = state.tactical?.stars;
+    if (chart && chart.systems.length > 1 && starsShown(state.tactical) > 0.5)
+      return allStars(chart);
     const box: [number, number, number, number] = [
       ship.x,
       ship.y,
@@ -1094,6 +1129,32 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     const w = half(box[2] - box[0], ui.width),
       h = half(box[3] - box[1], ui.height);
     return [x - w, y - h, x + w, y + h] as const;
+  }
+
+  /** All known systems, clear of the tools and of the panel. */
+  function allStars({ systems }: StarChart) {
+    const xs = systems.map(({ x }) => x),
+      ys = systems.map(({ y }) => y),
+      [x0, x1] = [Math.min(...xs), Math.max(...xs)],
+      [y0, y1] = [Math.min(...ys), Math.max(...ys)],
+      { width: w, height: h } = ui,
+      phone = ui.phone,
+      // Where the stars may stand: the names and signs need the air round it.
+      free = phone
+        ? phone.starsRoom(ui, !!star)
+        : { x: 100, y: 116, w: w - 100 - STAR_PANEL_W - 60, h: h - 116 - 120 },
+      scale = Math.max(
+        (x1 - x0) / Math.max(60, free.w),
+        (y1 - y0) / Math.max(60, free.h),
+        // Two near ones are still seen as a chart.
+        6.2e5,
+      ),
+      // The map puts the middle of these bounds into the middle of the screen, with a margin of 72.
+      x = (x0 + x1) / 2 - (free.x + free.w / 2 - w / 2) * scale,
+      y = (y0 + y1) / 2 + (free.y + free.h / 2 - h / 2) * scale,
+      across = Math.max(1, w - 144) * scale * 0.499,
+      up = Math.max(1, h - 144) * scale * 0.499;
+    return [x - across, y - up, x + across, y + up] as const;
   }
 
   const ring = (p: Point, radius: number, color: string) => {
@@ -1494,6 +1555,8 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       }
       c.restore();
       const asked = away(ps) === nearest;
+      const detail =
+        view.camera.scale <= 100 || menu?.id === "pubstation:" + ps.id || asked;
       names.push({
         ...{ id: "pubstation:" + ps.id, at: p, gap: 20, width: 150 },
         rank: asked ? NAME_RANK.task : NAME_RANK.station,
@@ -1501,25 +1564,27 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         lines: [
           { words: ps.name, name: true, size: 14, color: palette.gold },
           { words: range(ship, ps), size: 13 },
-          ...(ROUTE_SAFETY.enabled ? (ps.routes ?? []) : []).map((row) => {
-            const danger = routeDanger(row, BigInt(Date.now()) * 1000n);
-            const label =
-              row.route === "supply"
-                ? "Supply"
-                : row.route === "parts"
-                  ? "Parts"
-                  : "Metal";
-            return {
-              words: label + " · " + danger,
-              size: 13,
-              color:
-                danger === "Dangerous"
-                  ? palette.red
-                  : danger === "Watched"
-                    ? palette.gold
-                    : palette.green,
-            };
-          }),
+          ...(detail && ROUTE_SAFETY.enabled ? (ps.routes ?? []) : []).map(
+            (row) => {
+              const danger = routeDanger(row, BigInt(Date.now()) * 1000n);
+              const label =
+                row.route === "supply"
+                  ? "Supply"
+                  : row.route === "parts"
+                    ? "Parts"
+                    : "Metal";
+              return {
+                words: label + " · " + danger,
+                size: 13,
+                color:
+                  danger === "Dangerous"
+                    ? palette.red
+                    : danger === "Watched"
+                      ? palette.gold
+                      : palette.green,
+              };
+            },
+          ),
         ],
       });
     }
@@ -1659,14 +1724,18 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       h = ui.height,
       c = ui.ctx;
     const size = buttonSize();
-    drawIconButton(
+    drawButton(
       ui,
       "chart-exit",
-      "close",
-      "Close map (M)",
-      { x: w - size - 12, y: 12, w: size, h: size },
+      "Back",
+      { x: w - 110, y: 12, w: 98, h: size },
       close,
-      { variant: "secondary" },
+      {
+        icon: "arrow-left",
+        variant: "ghost",
+        bare: true,
+        description: "Close map (M)",
+      },
     );
     const reach = Math.max(
       0,
@@ -1678,7 +1747,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       nav.onStation ? "You" : "My ship",
       { x: 12, y: 12, w: 112, h: size },
       () => view.track([ship.x, ship.y], CLOSE),
-      { icon: "locate" },
+      { icon: "locate", variant: "ghost", bare: true },
     );
     const stationId = nav.onStation?.stationId;
     if (stationId && actions.stationMap?.knows(stationId))
@@ -1688,9 +1757,9 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         "Station map",
         { x: 130, y: 12, w: 148, h: size },
         () => openStation(stationId),
-        { icon: "map-pin" },
+        { icon: "map-pin", variant: "ghost", bare: true },
       );
-    else if (reach > 0)
+    else if (reach > 0 && starsShown(nav) < 0.5)
       drawButton(
         ui,
         "chart-scan",
@@ -1702,11 +1771,13 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             (2 * (reach + 32)) / Math.max(1, Math.min(w - 100, h - 132)),
           ),
         {
-          icon: "radar",
+          ...{ icon: "radar", variant: "ghost", bare: true },
           description:
             "Fit maximum scanner range. Dashed ring shows visual range.",
         },
       );
+    if (nav.stars && starsShown(nav) > 0.5)
+      drawStarLegend(ui, nav.stars, nav.starLook ?? "transit", 240, h - 34);
     // The scale bar, on a chip that stays readable over a planet.
     const bar = step / view.camera.scale;
     const pending = !survey?.ready && w > 510 ? "Survey pending" : "";
@@ -1751,6 +1822,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       "Clear waypoint",
       { x, y, w: size, h: size },
       () => actions.waypoint?.(),
+      { bare: true },
     );
     if (!nav.canPilot) return;
     x -= pilot + 6;
@@ -1788,6 +1860,53 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     }
     c.stroke();
     c.restore();
+  }
+  /** The chosen system: a panel beside the chart, on a phone the strip under it. */
+  function drawStar(nav: Navigation) {
+    const chart = nav.stars,
+      facts = chart && star ? starFacts(chart, star) : undefined;
+    if (!chart || !facts || starsShown(nav) < 0.5) return;
+    const { system, way, brief } = facts,
+      set = chart.goal === star,
+      leave = () => {
+        star = "";
+        ui.invalidate();
+      },
+      enter = () =>
+        view.focus(
+          [system.x, system.y],
+          (2.3 * system.radiusM) / Math.min(ui.width, ui.height),
+        ),
+      course =
+        way && actions.starCourse
+          ? () => actions.starCourse!(set ? undefined : system.id)
+          : undefined;
+    if (!ui.phone)
+      return drawStarPanel(ui, chart, star, buttonSize(), {
+        ...{ course, clear: course, enter, close: leave },
+      });
+    ui.phone.placeStrip(
+      ui,
+      nameText(system.name),
+      [
+        ...brief.map((label) => ({
+          ...{ kind: "label" as const, id: label, plain: true },
+          label,
+        })),
+        ...(course
+          ? [
+              {
+                id: "course",
+                label: set ? "CLEAR COURSE" : "SET COURSE",
+                action: course,
+              },
+            ]
+          : []),
+        { id: "enter", label: "ZOOM IN", action: enter },
+      ],
+      leave,
+      set ? "" : "course",
+    );
   }
   function drawPlaceMenu(
     nav: Navigation,
@@ -2048,6 +2167,63 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         step = 1,
         beacon: Rect | undefined;
       let labels = new Map<string, Rect>();
+      const drawStars = (
+        nav: Navigation,
+        state: GameUIState,
+        { project }: Chart,
+        share: number,
+      ) => {
+        const drawn = drawStarChart(ui, r, nav.stars!, project, {
+          look: nav.starLook ?? "transit",
+          selected: star,
+          share,
+          ship: { ...ship, heading: state.heading ?? 0 },
+          portrait,
+        });
+        stars = drawn.placed;
+        // The mouse finds the star nearest to it. Keys and a controller go from star to star.
+        if (share > 0.5)
+          for (const { system, at, r: size } of stars) {
+            const id = "star-at-" + system.id,
+              spot = {
+                x: at.x - size,
+                y: at.y - size,
+                w: size * 2,
+                h: size * 2,
+              };
+            if (ui.keyboard && ui.focus === id)
+              drawGlassFocusRing(ui, spot, { inset: -10 });
+            pushControl(ui, {
+              id,
+              label: nameText(system.name),
+              rect: keyboardOnly(spot),
+              action: () => {
+                star = system.id;
+                ui.invalidate();
+              },
+            });
+          }
+        labels = writeNames(
+          ui,
+          drawn.names,
+          [
+            ...drawn.signs,
+            ...(ui.phone
+              ? ui.phone.chartReserved(ui, !!star)
+              : star
+                ? [
+                    {
+                      x: ui.width - STAR_PANEL_W,
+                      y: 0,
+                      w: STAR_PANEL_W,
+                      h: ui.height,
+                    },
+                  ]
+                : []),
+          ],
+          starSides,
+        );
+      };
       const chosenId = () =>
         state.objectDetails?.target
           ? state.objectDetails.placementId
@@ -2061,6 +2237,22 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         const inside = (b: Rect | undefined) =>
           !!b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
         const away = (t: Named) => Math.hypot(t.pixel.x - x, t.pixel.y - y);
+        if (starsShown(nav) > 0.5) {
+          const near = stars
+            .map((one) => ({
+              id: one.system.id,
+              far: Math.hypot(one.at.x - x, one.at.y - y) - one.r,
+            }))
+            .sort((a, b) => a.far - b.far)[0];
+          const named = [...labels].find(([, box]) => inside(box))?.[0];
+          star = named?.startsWith("system:")
+            ? named.slice(7)
+            : near && near.far < 22
+              ? near.id
+              : "";
+          ui.invalidate();
+          return;
+        }
         // A gate or a station is drawn over the planet it stands at.
         const under = (t: Named) =>
             /^(body|field|lead):/.test(t.id) || isRock(chart.contacts.get(t.id))
@@ -2112,7 +2304,9 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         {
           follow: [own.x, own.y],
           // The status line and the waypoint panel lie under the tools.
-          tools: ui.phone ? false : { bottom: ui.width >= 780 ? 0 : 52 },
+          tools: ui.phone
+            ? false
+            : { bare: true, bottom: ui.width >= 780 ? 0 : 52 },
           onPlace: ([px, py], x, y) => choose({ x: px, y: py }, x, y, false),
           onMenu: ([px, py], x, y) => choose({ x: px, y: py }, x, y, true),
           under: (frame) => {
@@ -2121,6 +2315,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             chart = read(state, ship, own, goal, frame);
             const { scale } = frame.camera,
               c = ui.ctx;
+            const share = starsShown(nav);
             survey?.focus(frame.camera.x, frame.camera.y);
             const wells = chartWells(
               chart.destinations,
@@ -2130,10 +2325,21 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             );
             // Reserve the wider of Scan and Station map, even while the survey loads.
             // A top label starts 6 px after its line and can use 78 px before Close.
-            step = drawChartGrid(ui, r, { ...frame.camera }, survey, wells, {
-              left: ui.phone ? 216 + 126 : 130 + 148,
-              right: 6 + 78 + 8 + buttonSize() + 12,
-            });
+            step = drawChartGrid(
+              ui,
+              r,
+              { ...frame.camera },
+              share < 0.5 ? survey : undefined,
+              share < 0.5 ? wells : [],
+              {
+                left: ui.phone ? 216 + 126 : 130 + 148,
+                right: 6 + 78 + 8 + 98 + 12,
+                stars: share > 0,
+              },
+            );
+            if (share >= 0.5) return;
+            c.save();
+            c.globalAlpha = Math.max(0, 1 - share * 2);
             const paths = orbits(chart.destinations, chart.project, r, scale);
             drawOrbits(c, paths, wells);
             c.lineWidth = 1;
@@ -2155,8 +2361,17 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             for (const mark of chart.marks)
               if (chart.gravity.has(mark.id))
                 ring(mark.pixel, mark.radius + 4, alpha(palette.green, 0.73));
+            c.restore();
           },
           over: (frame) => {
+            const share = starsShown(nav);
+            stars = [];
+            if (share > 0) {
+              drawStars(nav, state, chart, share);
+              if (share >= 0.5) return;
+              ui.ctx.save();
+              ui.ctx.globalAlpha = Math.max(0, 1 - share * 2);
+            }
             const c = ui.ctx,
               { marks, targets, contacts, project, pixel, helm } = chart;
             drawBodies(ui, marks, portrait);
@@ -2204,6 +2419,14 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             ]) {
               drawContact(q, pixel, project(q));
               if (rock && rocks.length > NAMED_ROCKS) continue;
+              // At orbital scale nearby ships share a few pixels. Keep their marks selectable.
+              if (
+                frame.camera.scale > 100 &&
+                takesSides(q) &&
+                menu?.id !== id &&
+                !(chosenId() && spaceTargetId(id, nav) === chosenId())
+              )
+                continue;
               names.push({
                 ...{ id, at: pixel, gap: 21, width: 164 },
                 rank: takesSides(q) ? NAME_RANK.ship : NAME_RANK.find,
@@ -2246,18 +2469,28 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
               // The name of a field is its only sign. A planet may be larger than the chart.
               ...targets.flatMap(({ id, pixel: { x, y }, radius }) => {
                 const r = id.startsWith("body:")
-                  ? Math.min(radius, 17)
+                  ? Math.min(radius, 48)
                   : radius;
                 return id.startsWith("field:")
                   ? []
                   : [{ x: x - r, y: y - r, w: r * 2, h: r * 2 }];
               }),
             ];
-            labels = writeNames(ui, names, signs, sides.of);
+            const words = writeNames(ui, names, signs, sides.of);
+            if (share > 0) ui.ctx.restore();
+            else labels = words;
           },
         },
       );
       if (ui.phone) {
+        // Orbits and moving bodies pass behind the fixed controls.
+        const c = ui.ctx,
+          edge = ui.phone.room(ui).y + 48,
+          shade = c.createLinearGradient(0, edge - 12, 0, edge + 18);
+        shade.addColorStop(0, alpha(MAP_PAPER, 0.9));
+        shade.addColorStop(1, alpha(MAP_PAPER, 0));
+        c.fillStyle = shade;
+        c.fillRect(0, 0, ui.width, edge + 18);
         const stationId = nav.onStation?.stationId,
           reach = Math.max(
             0,
@@ -2271,27 +2504,45 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             stationId && actions.stationMap?.knows(stationId)
               ? () => openStation(stationId)
               : undefined,
-          scan: reach
-            ? () =>
-                view.track(
-                  [ship.x, ship.y],
-                  (2 * (reach + 32)) /
-                    Math.max(1, Math.min(ui.width - 100, ui.height - 132)),
-                )
-            : undefined,
+          stars:
+            nav.stars && nav.stars.systems.length > 1
+              ? {
+                  shown: starsShown(nav) > 0.5,
+                  toggle: () => {
+                    const all = starsShown(nav) <= 0.5;
+                    star = "";
+                    if (all) {
+                      view.start({ ...view.camera, scale: 7e5 });
+                      view.fitBounds(allStars(nav.stars!));
+                    } else view.track([ship.x, ship.y], 1.6e5);
+                  },
+                }
+              : undefined,
+          scan:
+            reach && starsShown(nav) < 0.5
+              ? () =>
+                  view.track(
+                    [ship.x, ship.y],
+                    (2 * (reach + 32)) /
+                      Math.max(1, Math.min(ui.width - 100, ui.height - 132)),
+                  )
+              : undefined,
           goal: goal
             ? range(ship, goal) + " · " + bearing(ship, goal)
             : undefined,
           pilot: nav.canPilot ? togglePilot : undefined,
           active: nav.active,
           clear: () => actions.waypoint?.(),
-          selected: !!menu,
+          selected: !!menu || (!!star && starsShown(nav) > 0.5),
           scale: units(step),
           zoom: view.zoom,
           fit: view.fit,
         });
       } else drawCommands(state, nav, ship, step);
-      drawPlaceMenu(nav, ship, chart);
+      if (starsShown(nav) > 0.5) {
+        dismiss();
+        drawStar(nav);
+      } else drawPlaceMenu(nav, ship, chart);
       return true;
     },
   };

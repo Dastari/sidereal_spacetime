@@ -46,7 +46,8 @@ import { targetWindowChoice } from "./target-window-choice";
 import { openOwnStationService, ownStationHere } from "./own-station-service";
 import { letGoMark } from "./let-go";
 import { planOf } from "./station-plan";
-import { courseTo, goalPlaces, placeAt, placesOf } from "./places";
+import { createStarChart, createStarCourse } from "./star-chart";
+import { placeRows, courseTo, goalPlaces, placeAt, placesOf } from "./places";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
 import { useShipBuilder } from "./ship-builder/hook";
@@ -791,6 +792,8 @@ export default function App({
   const [warhead, setWarhead] = useState<"he" | "emp" | "cluster">("he");
   const [trigger] = useState(helmTrigger);
   const [autopilot] = useState(createAutopilot);
+  const [starsOf] = useState(createStarChart);
+  const [starCourse] = useState(createStarCourse);
   const [autopilotNotice] = useState(createAutopilotNotice);
   const [routeOf] = useState(createShipRoute);
   const [worldSound] = useState(() => createWorldSound());
@@ -3721,6 +3724,23 @@ export default function App({
     // The place of a station that holds the ship is no place of the ship.
     stationHere ? undefined : evaShipPose,
   );
+  const stars =
+    c && ready && sharedAdmission
+      ? starsOf(
+          c.db,
+          sharedAdmission.systemId,
+          ship?.id,
+          starCourse.goalOf(actor?.id),
+        )
+      : undefined;
+  // Behind a jump the mark moves on to the next gate. The pilot says when the ship flies there.
+  if (c && routeScope && evaShipPose && !evaBody)
+    starCourse.follow(stars, (gateId) => {
+      const rows = placeRows(c.db);
+      if (!rows.gates.some((row) => row.gateId === gateId)) return false;
+      autopilot.set(routeScope, courseTo(rows, gateId, evaShipPose));
+      return true;
+    });
   const job =
     c && ready ? jobObjective(c, sharedAdmission?.systemId) : undefined;
   const shipRoute =
@@ -4243,6 +4263,7 @@ export default function App({
             harms: chartedHarms(activeSpaceRegion?.zones),
             finds: findsOnChart(airCaches, shipWakes, Date.now() * 1000),
             leads: knowledge.chart(),
+            stars,
             onStation: stationHere
               ? (() => {
                   const ownShip = c
@@ -6772,6 +6793,7 @@ export default function App({
           goal =
             from && targetCourse(conn.db, key, from, live.current.systemPlaces);
         if (!goal || !nav) return;
+        starCourse.clear();
         autopilot.set(nav.scope, goal);
         if (nav.canPilot && (autopilot.active || !stopField()))
           orderAutopilot(goal);
@@ -7396,11 +7418,7 @@ export default function App({
                     const { uiState, ship } = live.current,
                       nav = uiState.tactical,
                       db = connection.current?.db;
-                    const rows = db && {
-                        stations: [...db.visibleStations.iter()],
-                        gates: [...db.visibleTransitGates.iter()],
-                        owned: [...db.visibleOwnStations.iter()],
-                      },
+                    const rows = db && placeRows(db),
                       place =
                         typeof to === "string" || !rows
                           ? to
@@ -7413,14 +7431,46 @@ export default function App({
                           ? courseTo(rows, place, ship)
                           : place);
                     if (!goal) return;
+                    starCourse.clear();
                     autopilot.set(nav.scope, goal);
                     if (nav.canPilot && (autopilot.active || !stopField()))
                       orderAutopilot(goal);
                     refresh((v) => v + 1);
                   },
+                  starCourse: (systemId) => {
+                    const {
+                        uiState: { tactical: nav },
+                        ship,
+                      } = live.current,
+                      db = connection.current?.db;
+                    if (!nav || !db || !ship) return;
+                    starCourse.clear();
+                    if (!systemId) {
+                      takeInHand();
+                      autopilot.set(nav.scope, undefined);
+                      return refresh((v) => v + 1);
+                    }
+                    starCourse.set(nav.characterId, systemId);
+                    starCourse.follow(
+                      starsOf(db, nav.systemId, ship.id, systemId),
+                      (gateId) => {
+                        const goal = courseTo(placeRows(db), gateId, ship);
+                        autopilot.set(nav.scope, goal);
+                        if (
+                          goal &&
+                          nav.canPilot &&
+                          (autopilot.active || !stopField())
+                        )
+                          orderAutopilot(goal);
+                        return true;
+                      },
+                    );
+                    refresh((v) => v + 1);
+                  },
                   waypoint: (point) => {
                     const nav = live.current.uiState.tactical;
                     if (!nav) return;
+                    starCourse.clear();
                     takeInHand();
                     autopilot.set(nav.scope, point);
                     refresh((v) => v + 1);

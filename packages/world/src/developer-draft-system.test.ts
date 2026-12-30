@@ -309,7 +309,7 @@ describe("going live", () => {
     const elsewhere = "second-system";
     db().worldSystem.insert({
       ...{ id: elsewhere, seedRevision: 0n, seedSha256: "" },
-      ...{ migrationRevision: 0n, lastSimulationTick: 0n },
+      ...{ migrationRevision: 0n, lastSimulationTick: 0n, law: "" },
     });
     const gate = (id: string, x: number, more = {}) => ({
         ...{ do: "put", list: "gates" },
