@@ -899,6 +899,7 @@ function createStation(
       pieces: StationKit | undefined,
       /** Milliseconds of this picture for docks that are not built yet. */
       ms = Infinity,
+      onlyCollar?: string,
     ) {
       let changed = false;
       if (pieces && !berths && makeBerths(pieces, state, ms)) changed = true;
@@ -1020,6 +1021,7 @@ function createStation(
             !state.inside && !phases.has(berthId),
             phases.has(berthId),
             detail,
+            !onlyCollar || onlyCollar === berthId,
           )
         )
           changed = true;
@@ -1105,6 +1107,7 @@ export function createStationDockingView(
     stationId = "",
     clock = 0,
     lastSight: DockSight = "all",
+    walkedFrom: string | undefined,
     /** False while the docks are only prepared: too far away to be drawn. */
     shown = false,
     /** The station whose shaders were asked for. */
@@ -1285,8 +1288,31 @@ export function createStationDockingView(
       /** A spacewalker can be kilometres from the ship at the scene origin. */
       observer = origin,
     ): boolean {
+      // Returning aboard can start a cold exterior build. Carry only the
+      // collar already visible at the same berth across the origin change.
+      const held =
+        state?.inside && state.viewer?.phase === "docked"
+          ? state.viewer.berthId
+          : undefined;
+      const bridge =
+        assembling &&
+        sight === "all" &&
+        shown &&
+        station?.berthed &&
+        state &&
+        stationId === state.stationId &&
+        station.plan === state.plan &&
+        station.factionId === state.factionId &&
+        held &&
+        held === walkedFrom &&
+        state.ships.some((s) => s.berthId === held && s.phase === "docked") &&
+        state.plan.berths.some(
+          (b) => b.id === held && (b.kind === "collar" || b.kind === "gate"),
+        )
+          ? held
+          : undefined;
       const near =
-        !assembling &&
+        (!assembling || bridge) &&
         state &&
         Math.hypot(state.pose.x - observer.x, state.pose.y - observer.y) <
           VISIBLE_M;
@@ -1332,6 +1358,8 @@ export function createStationDockingView(
         void prepare(station, state, seconds, assembling);
       }
       if (!near) return changed;
+      if (bridge) sight = "docked";
+      walkedFrom = sight === "docked" ? held : undefined;
       stationId = state.stationId;
       clock = seconds;
       lastSight = sight;
@@ -1362,6 +1390,7 @@ export function createStationDockingView(
         berthSlice > 0 ? kit : undefined,
         // While the game loads nobody sees how long it takes.
         berthSlice,
+        bridge,
       );
       if (berthSlice > 0 && isFinite(berthSlice) && !station.berthed)
         chargeBackgroundPrep(scene, updStart);

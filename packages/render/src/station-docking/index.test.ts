@@ -153,6 +153,50 @@ it("keeps the docking gear hidden while an arriving station is assembled", async
   view.dispose();
 });
 
+it("keeps only the walker's docked collar while boarding before the station shell is ready", async () => {
+  const viewer = { berthId: "N2", phase: "docked" };
+  const now = state({
+    inside: true,
+    viewer,
+    ships: [{ ...viewer, collarM: 6, shiftM: 0 }],
+  });
+  const view = await dockingView(now);
+  view.update(now, origin, 1, false, "docked");
+  const sleeve = part("collar-N2-sleeve");
+  expect(sleeve.isEnabled()).toBe(true);
+  const aboard = { x: 1030, y: 609 };
+  const waiting = (next: StationDockingState, at = aboard) =>
+    view.update(next, at, 2, false, "all", 0, false, true);
+  for (let i = 0; i < 5; i++) {
+    waiting(now);
+    expect(sleeve.isEnabled()).toBe(true);
+    expect(part("collar-N2-sleeve")).toBe(sleeve);
+    expect(part("collar-N2-lid").isEnabled()).toBe(false);
+    expect(part("collar-N1").isEnabled()).toBe(false);
+    expect(part("station-docking").position.asArray()).toEqual([-30, 0, 109]);
+    expect(view.levels().some(({ level }) => level > 0)).toBe(false);
+  }
+  view.update(now, aboard, 3);
+  expect(part("collar-N2-sleeve")).toBe(sleeve);
+  expect(sleeve.isEnabled()).toBe(true);
+  expect(part("collar-N1").isEnabled()).toBe(true);
+  for (const change of [
+    { viewer: undefined },
+    { viewer: { ...viewer, phase: "releasing" } },
+    { ships: [] },
+    { stationId: "other" },
+    { inside: false },
+  ]) {
+    view.update(now, origin, 4, false, "docked");
+    waiting({ ...now, ...change });
+    expect(sleeve.isEnabled()).toBe(false);
+  }
+  view.update(now, origin, 5, false, "docked");
+  waiting(now, { x: 9000, y: 500 });
+  expect(sleeve.isEnabled()).toBe(false);
+  view.dispose();
+});
+
 it("keeps the pad lid under a spacewalker far from the return ship", () => {
   const view = createStationDockingView(scene, () => Promise.resolve(kit)),
     now = state();
