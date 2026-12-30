@@ -5,8 +5,11 @@ import {
   releaseIntake,
   startIntake,
   routePile,
+  unavailable,
 } from "./salvage-intake";
-import { mayAboard } from "./ship-crew-access";
+import { isDead } from "./combat-damage";
+import { fittedDevices } from "./ship-running";
+import { atShipConsole, mayAboard } from "./ship-crew-access";
 /**
  * The tractor projector of a ship brings a pile into its hold (#981). The way takes a few seconds,
  * by the distance. Nothing is written while it lasts: the pile stays where it is until it arrives,
@@ -31,7 +34,12 @@ import { collectPile, holdRefusal } from "./salvage";
 import { outsideHull } from "./scrap";
 import { openExteriorDoors, shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
-import { mountWithoutPower, pilot } from "./ship-mount-activation";
+import { spaceObserver } from "./shared-world-views";
+import {
+  mountWithoutPower,
+  pilot,
+  readShipArmament,
+} from "./ship-mount-activation";
 import { isShipLockedInTransit } from "./transit-gate";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -51,8 +59,15 @@ function pullsFrom(
   binding: NonNullable<ReturnType<typeof shipPrefabBinding>>,
   mountId: string,
 ) {
-  if (!mountId.startsWith(LINE))
-    return salvageProjectors(binding.doc).find((p) => p.mountId === mountId);
+  if (!mountId.startsWith(LINE)) {
+    const rig = readShipArmament(ctx, binding.shipId);
+    return (
+      rig &&
+      salvageProjectors(rig.doc, rig.catalog, rig.installed).find(
+        (p) => p.mountId === mountId,
+      )
+    );
+  }
   const id = mountId.slice(LINE.length),
     door =
       openExteriorDoors(ctx.db, binding).has(id) &&
@@ -69,11 +84,17 @@ const fail = (message: string): never => {
 /** Why this projector does not work now, if it does not. */
 function idle(ctx: Context, shipId: string, mountId: string) {
   if (mountId.startsWith(LINE)) return undefined;
-  if (
-    ctx.db.shipComponentDamage.id.find(`${shipId}|mount:${mountId}`)?.state ===
-    "destroyed"
-  )
+  const key = "mount:" + mountId;
+  const damage = ctx.db.shipComponentDamage.id.find(`${shipId}|${key}`);
+  if (damage?.state === "destroyed" || damage?.state === "detached")
     return "The tractor projector is destroyed";
+  // A switch can open between the last power solve and this command.
+  const device = fittedDevices(ctx.db, shipId).find((d) => d.mountId === key);
+  if (
+    !device ||
+    ctx.db.shipDeviceSwitch.deviceId.find(device.id)?.enabled === false
+  )
+    return "The tractor projector is switched off";
   return mountWithoutPower(ctx, shipId, mountId, "tractor projector");
 }
 
@@ -135,20 +156,35 @@ export function collectSalvage(
   const held = beams.salvageId.find(salvageId);
   if (held?.shipId === shipId) return;
   if (taken(ctx, salvageId)) fail("Another beam has it");
-  const all = salvageProjectors(binding.doc);
+  if (unavailable(ctx, shipId, binding)) fail("Ship unavailable for salvage");
+  if (!spaceObserver(ctx)?.sees(pile)) fail("Pickup out of sight");
+  const rig = readShipArmament(ctx, shipId);
+  const all = rig ? salvageProjectors(rig.doc, rig.catalog, rig.installed) : [];
   if (!all.length) fail("This ship has no tractor projector");
   const refusal = holdRefusal(ctx, pile, shipId);
   if (refusal) fail(refusal);
-  const busy = new Set([...beams.by_ship.filter(shipId)].map((b) => b.mountId));
+  // A pile keeps its world position during the tow. Check the sector only
+  // when adding a load, never retarget or shed a valid pull as the ship turns.
+  const loads = new Map<string, ({ x: number; y: number } | null)[]>();
+  for (const beam of beams.by_ship.filter(shipId)) {
+    if (beam.mountId.startsWith(LINE)) continue;
+    const load = ctx.db.salvageContainer.id.find(beam.salvageId);
+    // Even a vanished pile occupies its channel until the step releases it.
+    const group = loads.get(beam.mountId) ?? [];
+    group.push(load ?? null);
+    loads.set(beam.mountId, group);
+  }
+  let busy = false;
   let why = "Too far away";
-  for (const { mountId: id, at, x, y, apart } of projectorsForPickup(
+  for (const { mountId: id, at, x, y, apart, available } of projectorsForPickup(
     all,
     pose,
     pile,
+    loads,
   )) {
     const no = idle(ctx, shipId, id);
     if (no) why = no;
-    else if (busy.has(id)) why = "The beam still has something";
+    else if (!available) busy = true;
     else if (
       !routePile(salvageId) &&
       hullBetween(ctx, pose.systemId, { x, y }, pile, shipId)
@@ -183,7 +219,7 @@ export function collectSalvage(
       return;
     }
   }
-  fail(why);
+  fail(busy ? "The beam still has something" : why);
 }
 
 /** Each world step: beams that broke, and piles that have arrived. */
@@ -216,6 +252,8 @@ export function stepShipSalvageBeams(ctx: Context) {
       !pose ||
       !pile ||
       !projector ||
+      (!mountId.startsWith(LINE) &&
+        (pile.shipId || pile.expiresMicros <= now)) ||
       pile.systemId !== pose.systemId ||
       isShipLockedInTransit(ctx.db, shipId)
     ) {
@@ -231,6 +269,28 @@ export function stepShipSalvageBeams(ctx: Context) {
       continue;
     }
     const route = ctx.db.salvageIntake?.salvageId.find(salvageId);
+    // Routed jobs recheck the station and ship inside advanceIntake. Direct
+    // loads (including whole freight) need the same check at consumption.
+    if (!route && !mountId.startsWith(LINE)) {
+      const seat = ctx.db.station.shipId.find(shipId);
+      if (
+        !seat?.operational ||
+        isDead(ctx, operator.id) ||
+        ctx.db.evaBody.characterId.find(operator.id) ||
+        (seat.occupantId !== operator.id &&
+          !atShipConsole(
+            { db: ctx.db, sender: operator.owner },
+            operator.id,
+            shipId,
+            "cargo",
+            now,
+          )) ||
+        unavailable(ctx, shipId, binding)
+      ) {
+        end(true);
+        continue;
+      }
+    }
     let crateId: string | undefined;
     if (route) {
       const result = advanceIntake(ctx, route, binding, pose);
