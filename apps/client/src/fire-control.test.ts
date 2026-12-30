@@ -4,10 +4,14 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { helmLayout, helmTrigger } from "./helm-mounts";
 import {
   controls,
+  darkTimerFromRow,
+  groupReadouts,
+  pingTimerFromRow,
   readBindings,
   toggleGroup,
   validGroup,
   weaponReadings,
+  type WeaponGroupTelemetry,
 } from "./fire-control";
 const mounts = helmLayout({
   doc: PREFAB_SHIPS.find((p) => p.id === "rj.m.marauder")!,
@@ -124,4 +128,210 @@ test("a weapon says what is in it and what lies aboard for it", () => {
     weaponReadings(pdc, { ...row, aboard }, "standard")[0]!.value;
   expect(rounds()).toBe("5 / 1200");
   expect(rounds(2400)).toBe("5 / 1200 · 2,400 more aboard");
+});
+
+test("groupReadouts computes right times with clock offset, no ring when ready, no flicker for fast guns, and rounds after reload", () => {
+  const base = controls(mounts, {}, 1, undefined, []);
+  // Simulate server clock 45 s ahead of client local performance.now() (now = 10_000 ms).
+  const now = 10_000;
+  const serverNowMicros = 55_000_000n;
+  const toLocalMs = (m: bigint) => now + Number(m - serverNowMicros) / 1000;
+
+  const gunA = mounts.find((m) => m.group === "guns")!;
+  const gunB = mounts.filter((m) => m.group === "guns")[1]!;
+  const pod = mounts.find((m) => m.group === "missiles")!;
+
+  const row = (
+    mountId: string,
+    patch: Partial<WeaponGroupTelemetry> = {},
+  ): WeaponGroupTelemetry => ({
+    mountId,
+    component: "autocannon.md",
+    powered: true,
+    ammoLeft: 100,
+    ammoCapacity: 300,
+    unlimited: false,
+    cooldownMs: 400,
+    nextFireMicros: 0n,
+    lastFiredMicros: 0n,
+    roundsPerShot: 2,
+    energyPerShotJ: 0,
+    ...patch,
+  });
+
+  // 1. Ready weapons have NO ring timer; missiles show tubes ready / total; spares deduplicated.
+  const readyGroups = groupReadouts(
+    base.groups,
+    mounts,
+    {},
+    [],
+    [
+      row(gunA.mount, { ammoLeft: 150, ammoCapacity: 300 }),
+      row(gunB.mount, { ammoLeft: 150, ammoCapacity: 300 }),
+      row(pod.mount, {
+        component: "missile-pod.sm",
+        ammoLeft: 4,
+        ammoCapacity: 4,
+        cooldownMs: 10_000,
+        roundsPerShot: 4,
+      }),
+    ],
+    {
+      sparesOf: (c) =>
+        c === "missile-pod.sm"
+          ? { ammoType: "missile-std", aboard: 12 }
+          : { ammoType: "ac-30mm", aboard: 600 },
+      now,
+      toLocalMs,
+    },
+  );
+  expect(readyGroups[0].timer).toBeUndefined();
+  expect(readyGroups[0].badge).toEqual({ text: "300", tone: "normal" });
+  expect(readyGroups[0].detail).toContain("600 aboard");
+  expect(readyGroups[1].timer).toBeUndefined();
+  expect(readyGroups[1].badge).toEqual({ text: "4/4", tone: "normal" });
+  expect(readyGroups[1].detail).toContain("4 / 4 tubes · 12 aboard");
+
+  // 2. Fast guns (cooldown < 700 ms) MUST NOT flicker with a ring timer even while cooling down.
+  const fastGroups = groupReadouts(
+    base.groups,
+    mounts,
+    {},
+    [],
+    [
+      row(gunA.mount, {
+        cooldownMs: 400,
+        lastFiredMicros: serverNowMicros - 100_000n,
+        nextFireMicros: serverNowMicros + 300_000n,
+      }),
+      row(gunB.mount, {
+        cooldownMs: 200,
+        lastFiredMicros: serverNowMicros - 50_000n,
+        nextFireMicros: serverNowMicros + 150_000n,
+      }),
+    ],
+    { now, toLocalMs },
+  );
+  expect(fastGroups[0].timer).toBeUndefined();
+
+  // 3. Multi-weapon slow group shows time until NEXT weapon can fire, and tooltip shows the whole.
+  const slowGroups = groupReadouts(
+    base.groups,
+    mounts,
+    {},
+    [],
+    [
+      row(gunA.mount, {
+        cooldownMs: 3000,
+        lastFiredMicros: serverNowMicros - 1_000_000n,
+        nextFireMicros: serverNowMicros + 2_000_000n, // ready in 2 s
+      }),
+      row(gunB.mount, {
+        cooldownMs: 6000,
+        lastFiredMicros: serverNowMicros - 1_000_000n,
+        nextFireMicros: serverNowMicros + 5_000_000n, // ready in 5 s
+      }),
+      row(pod.mount, {
+        ammoLeft: 0,
+        ammoCapacity: 4,
+        cooldownMs: 10_000,
+        lastFiredMicros: serverNowMicros - 2_000_000n,
+        nextFireMicros: serverNowMicros + 8_000_000n,
+      }),
+    ],
+    { now, toLocalMs },
+  );
+  expect(slowGroups[0].timer).toEqual({
+    startedAt: now - 1000,
+    readyAt: now + 2000,
+  });
+  expect(slowGroups[0].detail).toContain("Next in 2.0 s · all ready in 5 s");
+  // Launcher fired all tubes -> empty red badge + 8 s reload ring.
+  expect(slowGroups[1].badge).toEqual({ text: "0/4", tone: "empty" });
+  expect(slowGroups[1].timer).toEqual({
+    startedAt: now - 2000,
+    readyAt: now + 8000,
+  });
+
+  // 4. Rounds right after reload immediately update badge and tone.
+  const reloadedGroups = groupReadouts(
+    base.groups,
+    mounts,
+    {},
+    [],
+    [
+      row(gunA.mount, { ammoLeft: 20, ammoCapacity: 300 }),
+      row(gunB.mount, { ammoLeft: 20, ammoCapacity: 300 }),
+      row(pod.mount, { ammoLeft: 4, ammoCapacity: 4, cooldownMs: 10_000 }),
+    ],
+    { now, toLocalMs },
+  );
+  expect(reloadedGroups[0].badge).toEqual({ text: "40", tone: "low" });
+  expect(reloadedGroups[1].badge).toEqual({ text: "4/4", tone: "normal" });
+  expect(reloadedGroups[1].timer).toBeUndefined();
+
+  // 5. Energy weapons show capacitor share when banked, or ∞ when reactor-fed.
+  const energyBanked = groupReadouts(
+    base.groups,
+    mounts,
+    {},
+    [],
+    [
+      row(gunA.mount, {
+        ammoLeft: -1,
+        ammoCapacity: -1,
+        energyPerShotJ: 40_000,
+      }),
+      row(gunB.mount, {
+        ammoLeft: -1,
+        ammoCapacity: -1,
+        energyPerShotJ: 40_000,
+      }),
+    ],
+    { capacitors: { percent: 22, direction: -1 }, now, toLocalMs },
+  );
+  expect(energyBanked[0].badge).toEqual({ text: "22%", tone: "low" });
+  const energyUnbanked = groupReadouts(
+    base.groups,
+    mounts,
+    {},
+    [],
+    [
+      row(gunA.mount, {
+        ammoLeft: -1,
+        ammoCapacity: -1,
+        energyPerShotJ: 40_000,
+      }),
+      row(gunB.mount, {
+        ammoLeft: -1,
+        ammoCapacity: -1,
+        energyPerShotJ: 40_000,
+      }),
+    ],
+    { now, toLocalMs },
+  );
+  expect(energyUnbanked[0].badge).toEqual({ text: "∞", tone: "normal" });
+
+  // 6. Server-clock-corrected ping and running dark timers.
+  expect(
+    pingTimerFromRow(
+      {
+        reason: "",
+        startMicros: serverNowMicros - 3_000_000n,
+        readyMicros: serverNowMicros + 9_000_000n,
+      },
+      toLocalMs,
+    ),
+  ).toEqual({ startedAt: now - 3000, readyAt: now + 9000 });
+  expect(
+    darkTimerFromRow(
+      {
+        dark: false,
+        sinceMicros: serverNowMicros - 2_000_000n,
+        heat: 0.7,
+        ended: "switch",
+      },
+      toLocalMs,
+    ),
+  ).toEqual({ startedAt: now - 2000, readyAt: now + 10_000 });
 });

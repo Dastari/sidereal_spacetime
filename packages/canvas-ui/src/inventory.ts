@@ -169,7 +169,7 @@ import {
   showsRings,
 } from "./action-bar";
 import type { AbilityState } from "./skills-window";
-import { drawMedkitSlot, type MedkitHudState } from "./medkit-hud";
+import { drawMedkitSlot, isMedkit, type MedkitHudState } from "./medkit-hud";
 export interface InventoryItem {
   id: string;
   definitionId: string;
@@ -3076,6 +3076,15 @@ export function createInventoryUI(
     look?: Pick<Parameters<typeof drawActionBar>[2], "held" | "strength">,
   ) {
     current = { state, pending, status: assign ? current?.status : status };
+    const medkitTimer = (() => {
+      const m = state.medkit;
+      if (!m) return undefined;
+      if (m.use && m.use.finishAt > m.use.startedAt)
+        return { startedAt: m.use.startedAt, readyAt: m.use.finishAt };
+      if (m.wait && m.wait.readyAt > m.wait.startedAt)
+        return { startedAt: m.wait.startedAt, readyAt: m.wait.readyAt };
+      return undefined;
+    })();
     const entry = (id: string | undefined) => {
       const item = state.items.find((i) => i.id === id),
         d = item && definition(item);
@@ -3086,6 +3095,7 @@ export function createInventoryUI(
             equipped: !!item.equipmentSlot,
             quantity: item.quantity,
             supply: !!actions.openSupply && !!supplyEffect(item.definitionId),
+            timer: isMedkit(item.definitionId) ? medkitTimer : undefined,
           }
         : undefined;
     };
@@ -3146,22 +3156,15 @@ export function createInventoryUI(
         wireContext(hit, item);
         if (actions.useSupply && usedAtOnce(item.definitionId))
           hit.label = hit.label?.replace("review supply", "use now");
-        const c = ui.ctx,
-          { x, y, w } = hit.rect;
-        c.save();
-        if (showsRings(ui)) {
-          c.beginPath();
-          c.arc(x + w / 2, y + w / 2, w / 2 - 2, 0, Math.PI * 2);
-          c.clip();
+        if (!showsRings(ui)) {
+          const wait = drawMedkitSlot(
+            ui,
+            hit.rect,
+            item.definitionId,
+            state.medkit,
+          );
+          if (wait) hit.label += `; ${wait}`;
         }
-        const wait = drawMedkitSlot(
-          ui,
-          hit.rect,
-          item.definitionId,
-          state.medkit,
-        );
-        c.restore();
-        if (wait) hit.label += `; ${wait}`;
       }
     }
     if (!assign && context) drawContext(state, pending);

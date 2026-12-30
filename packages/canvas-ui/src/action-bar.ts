@@ -14,6 +14,7 @@ import { drawPlate } from "./kit/display/hud";
 import { drawIcon } from "./kit/display/icon";
 import { drawInputHint } from "./kit/display/input-hint";
 import { drawText } from "./kit/display/text";
+import type { RingTimer } from "./kit/display/ring-timer";
 import { SHIP_RING, showsYou, YOU_WIDTH, youRect } from "./you";
 
 const { colors } = uiTheme;
@@ -264,6 +265,7 @@ type Entry =
       equipped: boolean;
       quantity?: number;
       supply?: boolean;
+      timer?: RingTimer;
     }
   | undefined;
 /** Eight action positions and two distinct quick-item positions. Only assigned
@@ -287,7 +289,11 @@ export function drawActionBar(
     abilities?: readonly AbilityState[];
     useAbility?: (id: string) => void;
     /** What is left in the thing in the hands, while it is up. */
-    held?: { readonly part: number; readonly low: boolean };
+    held?: {
+      readonly part: number;
+      readonly low: boolean;
+      readonly timer?: RingTimer;
+    };
     /** Below 1 the bar rests. */
     strength?: number;
   },
@@ -342,6 +348,8 @@ export function drawActionBar(
           on: !!entry?.equipped && !options.assign,
           part: entry?.equipped ? options.held?.part : undefined,
           low: options.held?.low,
+          timer:
+            entry?.timer ?? (entry?.equipped ? options.held?.timer : undefined),
           count: isQuick ? entry?.quantity : undefined,
           tint:
             rarity === "common" ? undefined : ITEM_RARITY_PALETTES[rarity].edge,
