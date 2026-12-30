@@ -221,3 +221,15 @@ test("every bridge camera and power glass on Class M and L ships is individually
         ).toBeGreaterThan(0.2);
   }
 });
+
+test("Keystone public panels wear Federation colours, with local exceptions", () => {
+  for (const revision of [1, 3]) {
+    const pages = stationPageScreens(stationStructure("keystone", revision)!);
+    expect(pages.some((p) => p.theme === "plain")).toBe(false);
+    expect(pages.some((p) => p.theme === "security")).toBe(true);
+    expect(pages.some((p) => p.theme === "medical")).toBe(true);
+    expect(
+      pages.some((p) => p.page === "berths" && p.theme === "federation"),
+    ).toBe(true);
+  }
+});

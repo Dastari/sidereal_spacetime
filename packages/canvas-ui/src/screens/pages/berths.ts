@@ -12,6 +12,13 @@ export interface ScreenBerth {
   readonly name: string;
   readonly now?: BerthNow;
 }
+const STATUS = {
+  assigned: "Reserved",
+  arriving: "Arriving",
+  leaving: "Departing",
+  docked: "Docked",
+  free: "Free",
+};
 const TONES: Readonly<
   Record<ReturnType<typeof berthLine>["tone"], ScreenTone>
 > = { off: "quiet", on: "quiet", ok: "good", warn: "warning", bad: "danger" };
@@ -26,13 +33,20 @@ export function createBerthsSource(
         free = berths.filter(isFree).length;
       return {
         ...{ id: "berths", title: "Berths", icon: "ship" },
+        directory: true,
         note: `${free} of ${berths.length} free`,
         tiles: berths.map((berth) => {
           const { ship, tone } = berthLine(berth.now),
             open = isFree(berth);
           return {
-            ...{ id: berth.id, label: ship || (open ? "Free" : "Taken") },
-            ...{ value: berth.name, art: open ? "check" : "ship" },
+            ...{
+              id: berth.id,
+              label: ship || (berth.now ? STATUS[berth.now.state] : "Unknown"),
+            },
+            ...{
+              value: berth.name,
+              art: open ? "check" : ship ? "ship" : "dash",
+            },
             tone: open ? "good" : TONES[tone],
           };
         }),
