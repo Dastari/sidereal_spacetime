@@ -206,6 +206,8 @@ interface ExteriorMotion {
     level: "full" | "proxy" | "hidden",
     /** A wreck: its machines stand still. */
     dead?: boolean,
+    /** Outside the camera frustum: skip shared vertex-buffer uploads until visible. */
+    offscreen?: boolean,
   ) => void;
   /** The glass of a fighter that stands near, and the hatch that it opens with. */
   hood?: () => { door?: string; pose(open: number): void } | undefined;
@@ -842,6 +844,8 @@ export function createRemoteShipExteriors(
         material.allowShaderHotSwapping = false;
       }
     moldedLightRig(scene).include([...meshes]);
+    if (scene.getEngine().isWebGPU)
+      enqueueWebGPUPipelinePrewarm(scene, meshes, "ship-bank");
   };
   let disposed = false,
     epoch = store.getSnapshot().epoch,
@@ -987,6 +991,12 @@ export function createRemoteShipExteriors(
         for (const mesh of full.getChildMeshes())
           if (mesh.material instanceof PBRMaterial)
             mesh.material.allowShaderHotSwapping = false;
+        if (scene.getEngine().isWebGPU)
+          enqueueWebGPUPipelinePrewarm(
+            scene,
+            renderRootMeshes(full, true),
+            "ship-bank",
+          );
       })
       .catch((error) => {
         accessRoot.dispose();
@@ -1095,6 +1105,12 @@ export function createRemoteShipExteriors(
     instance.proxy.setEnabled(false);
     Object.assign(entry, { prototype, ...instance });
     entry.setName?.(entry.name);
+    if (scene.getEngine().isWebGPU)
+      enqueueWebGPUPipelinePrewarm(
+        scene,
+        renderRootMeshes(instance.proxy, true),
+        "ship-bank",
+      );
     if (entry.shipId === (options.warmShipId?.() ?? options.localShipId()))
       prepareWarm(entry);
   };
@@ -1799,6 +1815,7 @@ export function createRemoteShipExteriors(
                 ? "full"
                 : "hidden",
           !!entry.wounds?.shown().ended,
+          !!entry.offscreen,
         );
         // Too small to see beyond the ships with full detail.
         const near = tier < 2 && entry.rankedTier === 0 && !entry.offscreen;
