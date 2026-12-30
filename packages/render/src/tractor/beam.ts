@@ -1,8 +1,6 @@
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Shape, type FeelBatch, type RibbonEnd } from "../weapon-feel/batch";
 
-/** The three proposals of issue #3030. Only one stays when the owner has chosen. */
-export type TractorDesign = "strands" | "rings" | "ribbon";
 export type Tint = readonly [r: number, g: number, b: number];
 
 const MOST = 48,
@@ -38,7 +36,6 @@ export interface BeamMoment {
   /** Which of several: they do not move in step. */
   seed: number;
   tint: Tint;
-  design: TractorDesign;
   /** Metres it arches upwards. */
   arch: number;
   /** Nothing that runs, whirls or flies. */
@@ -64,9 +61,7 @@ export function createTractorBeam(batch: () => FeelBatch) {
       over: new Vector3(),
     })),
     arc = new Vector3(),
-    way = new Vector3(),
     side = new Vector3(),
-    over = new Vector3(),
     colour = { r: 0, g: 0, b: 0 };
   let length = 0;
 
@@ -244,136 +239,6 @@ export function createTractorBeam(batch: () => FeelBatch) {
     );
   };
 
-  /** Lines of force: they leave the lens, swell, and close behind the load like the staves of a cage. */
-  function strands(m: BeamMoment, n: number, time: number, scale: number) {
-    const count = Math.max(3, Math.round(6 * m.detail)),
-      whirl = m.plain ? 0 : time * 0.5;
-    for (let k = 0; k < count; k++) {
-      const a = (k / count) * Math.PI * 2 + whirl + m.seed;
-      for (let i = 0; m.lines && i < n; i++) {
-        const t = (i / (n - 1)) * m.reach,
-          p = mid[i]!,
-          r = field(m, t),
-          angle = a + 1.5 * (1 - t);
-        put(
-          ...([i, p.at, p.side, Math.cos(angle) * r] as const),
-          ...([p.over, Math.sin(angle) * r] as const),
-          (0.13 + 0.07 * t) * m.size * scale,
-          seen(m, t) *
-            Math.min(1, t * 7) *
-            runs(m, t * length + (k % 2) * 1.7, time, 5.2, 7.5),
-        );
-      }
-      if (m.lines) draw(n, m.tint, 0.75, 0.95 * m.power);
-      if (!(m.holds > 0) || m.reach < 1) continue;
-      // Round the back of the load. Open until it has caught.
-      const p = mid[n - 1]!,
-        r = field(m, 1),
-        close = 1.15 * m.grip;
-      side.set(
-        p.side.x * Math.cos(a) + p.over.x * Math.sin(a),
-        p.side.y * Math.cos(a) + p.over.y * Math.sin(a),
-        p.side.z * Math.cos(a) + p.over.z * Math.sin(a),
-      );
-      for (let i = 0; i <= 10; i++) {
-        const w = (i / 10) * close;
-        put(
-          ...([
-            i,
-            p.at,
-            side,
-            Math.cos(w) * r,
-            p.way,
-            Math.sin(w) * r,
-          ] as const),
-          0.2 * m.size * scale * (1 - 0.55 * (i / 10)),
-          0.95,
-        );
-      }
-      draw(11, m.tint, 0.75, 0.95 * m.power * m.holds);
-    }
-    if (m.holds > 0 && m.grip > 0 && m.reach >= 1) {
-      const p = mid[n - 1]!,
-        r = field(m, 1);
-      // The belt that holds the staves.
-      ring(
-        ...([
-          p.at,
-          p.side,
-          p.over,
-          r,
-          0.13 * m.size * scale,
-          m.tint,
-          0.7,
-        ] as const),
-        ...([
-          0.8 * m.power * m.grip * m.holds,
-          28,
-          m.plain ? undefined : -time * 1.6,
-        ] as const),
-      );
-    }
-  }
-  /** Rings that run home, smaller and smaller, and two that turn round the load. */
-  function rings(m: BeamMoment, n: number, time: number, scale: number) {
-    const every = 3.1 * Math.max(1, scale * 0.8),
-      full = length * m.reach,
-      count = Math.min(Math.round(15 * m.detail), Math.floor(full / every) + 1),
-      gap = Math.max(every, full / Math.max(1, count)),
-      shift = m.plain
-        ? 0.5
-        : (time * 6.5) / gap - Math.floor((time * 6.5) / gap);
-    for (let k = 0; m.lines && length > 5 && k < count; k++) {
-      const far = (k + 1 - shift) * gap,
-        t = far / length;
-      if (t <= 0.02 || t >= Math.min(m.reach, 0.97)) continue;
-      const p = middle(m, t, MOST - 1),
-        ends = seen(m, t) * Math.min(1, t * 6) * Math.min(1, (m.reach - t) * 9);
-      ring(
-        ...([p.at, p.side, p.over, field(m, t)] as const),
-        ...([(0.12 + 0.05 * t) * m.size * scale, m.tint, 0.65] as const),
-        ...([
-          0.95 * ends * m.power,
-          Math.max(12, Math.round(20 * m.detail)),
-        ] as const),
-      );
-    }
-    // The still field between them.
-    for (let i = 0; m.lines && i < n; i++) {
-      const t = (i / (n - 1)) * m.reach,
-        p = middle(m, t, i);
-      put(
-        ...([i, p.at, p.side, 0, p.over, 0] as const),
-        field(m, t) * 1.05,
-        seen(m, t) * Math.min(1, t * 4) * (0.75 + 0.25 * t),
-      );
-    }
-    if (m.lines) draw(n, m.tint, 0, 0.23 * m.power);
-    if (!(m.grip > 0 && m.holds > 0) || m.reach < 1) return;
-    const p = mid[n - 1]!,
-      r = m.loadM * (1.75 - 0.5 * m.grip);
-    for (let k = 0; k < 2; k++) {
-      const w = (m.plain ? 0.6 : time * (0.75 + 0.2 * k)) + k * 2.1 + m.seed,
-        c = Math.cos(w),
-        s = Math.sin(w);
-      side.copyFrom(k === 1 ? p.way : p.side);
-      over.set(
-        (k === 1 ? p.side.x : p.way.x) * c + p.over.x * s,
-        (k === 1 ? p.side.y : p.way.y) * c + p.over.y * s,
-        (k === 1 ? p.side.z : p.way.z) * c + p.over.z * s,
-      );
-      ring(
-        ...([
-          p.at,
-          side,
-          over,
-          r * (1 + 0.07 * k),
-          0.15 * m.size * scale,
-        ] as const),
-        ...([m.tint, 0.75, 0.95 * m.power * m.grip * m.holds, 32] as const),
-      );
-    }
-  }
   /** Two broad bands that wind round the middle and end in a hand of six fingers. */
   function ribbon(m: BeamMoment, n: number, time: number, scale: number) {
     const turns = Math.max(1.2, length / 13);
@@ -386,7 +251,7 @@ export function createTractorBeam(batch: () => FeelBatch) {
             t * turns * Math.PI * 2 +
             (m.plain ? 0 : time * 2.1) +
             m.seed,
-          r = 0.62 * field(m, t);
+          r = 0.62 * field(m, t) * smooth((t * length) / 0.7);
         put(
           ...([
             i,
@@ -496,12 +361,8 @@ export function createTractorBeam(batch: () => FeelBatch) {
       if (m.detail > 0.3) {
         // The wound bands need more points to be round.
         const fine = Math.min(MOST, Math.round(n + length * 1.1));
-        if (m.design === "strands") strands(m, n, time, scale);
-        else if (m.design === "rings") rings(m, n, time, scale);
-        else {
-          middle(m, 1, fine - 1);
-          ribbon(m, fine, time, scale);
-        }
+        middle(m, 1, fine - 1);
+        ribbon(m, fine, time, scale);
         if (m.lines) dust(m, time, scale);
       } else if (m.reach >= 1 && m.holds > 0)
         ring(

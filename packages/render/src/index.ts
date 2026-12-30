@@ -5196,19 +5196,6 @@ async function buildWorld(
         fastSnapshot?.invalidate();
         flightActiveSet.invalidate();
       })).begin(state.tractor, shipNode, displayed, Date.now(), dt);
-    salvagePiles.update(
-      state.salvagePiles ?? [],
-      displayed,
-      dt,
-      {
-        // Force only a change within this render ID (turn or jump). Forcing
-        // a stationary root invalidates every fitted part on every frame.
-        matrix: shipRoot.computeWorldMatrix(!shipRoot.isSynchronized()),
-        floorY: avatar.position.y,
-      },
-      new Set(state.salvageDrones?.map(({ salvageId }) => salvageId)),
-      tractor?.lifted,
-    );
     // In the tunnel the place the ship left is not around it any more (#3043).
     const left = jumpNow()?.phase === "travel";
     spaceFinds.update(
@@ -5221,10 +5208,6 @@ async function buildWorld(
       state.shipCues ?? [],
       state.shipPacts ?? [],
       pixelsPerM(),
-    );
-    salvageDrones.update(
-      ...([state.salvageDrones, displayed, dt, Date.now()] as const),
-      tractor?.lifted,
     );
     if (showSensorPings()) {
       fastSnapshot?.invalidate();
@@ -5277,6 +5260,28 @@ async function buildWorld(
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
     }
+    tractor?.afterAim(displayed);
+    salvagePiles.update(
+      state.salvagePiles ?? [],
+      displayed,
+      dt,
+      {
+        // Force only a change within this render ID (turn or jump). Forcing
+        // a stationary root invalidates every fitted part on every frame.
+        matrix: shipRoot.computeWorldMatrix(!shipRoot.isSynchronized()),
+        floorY: avatar.position.y,
+      },
+      new Set(state.salvageDrones?.map(({ salvageId }) => salvageId)),
+      tractor?.lifted,
+    );
+    salvageDrones.update(
+      state.salvageDrones,
+      displayed,
+      dt,
+      Date.now(),
+      shipNode,
+      !!state.reducedMotion,
+    );
     mining.update(
       salvagePiles.finds(),
       displayed,
@@ -5286,7 +5291,7 @@ async function buildWorld(
     );
     tractor?.draw(shipNode, pixelsPerM(), {
       plain: !!state.reducedMotion,
-      detail: plainMining && !state.reducedMotion ? 0 : 1,
+      detail: renderQuality.preset === "low" ? 0 : 1,
       open: state.interior && vesselPresented ? state.mountShipId : undefined,
     });
     step?.("updateCombatMs");

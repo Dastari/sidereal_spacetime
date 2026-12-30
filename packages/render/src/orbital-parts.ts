@@ -88,7 +88,11 @@ function jointDrive(
   );
   /** The head of a tractor projector: its case, and the lenses that also spin. */
   const aims =
-    (tag === "yaw" || tag === "projector") &&
+    (tag === "yaw" ||
+      tag === "projector" ||
+      tag === "powerEdge0" ||
+      tag === "powerCover" ||
+      tag === "powerFin1") &&
     /^module\.tractor-projector\./.test(meshes[0].metadata?.orbitalPiece ?? "");
   // A side gun turns on an axis in front of its mount. A launcher does not turn.
   const turns = gun && (!gun.side || gun.axis);

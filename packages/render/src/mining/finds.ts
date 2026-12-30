@@ -322,9 +322,10 @@ export function createFinds(
         }
         const seed = chance(sameLoad(find.id)),
           other2 = chance(sameLoad(find.id), 7),
-          way = state.from
-            ? smooth(Math.min(1, (time - state.born) / OUT_S))
-            : 1,
+          way =
+            state.from && find.h === undefined
+              ? smooth(Math.min(1, (time - state.born) / OUT_S))
+              : 1,
           phase = seed * 6.28 + (still ? 0 : time * (0.16 + 0.12 * other2));
         let { x, y } = find,
           height = HEIGHT_M;
@@ -351,11 +352,14 @@ export function createFinds(
             0.42 * Math.cos(phase * 0.6 + other2 * 5),
             turn,
           );
-          size.setAll((0.9 + 0.35 * seed) * (0.25 + 0.75 * way));
+          size.setAll(
+            (find.size ?? 1) * (0.9 + 0.35 * seed) * (0.25 + 0.75 * way),
+          );
           Matrix.ComposeToRef(size, turn, place, matrix);
           const share = copies.share(find.id);
           copies.mark(find.id, matrix);
           matrix.copyToArray(to.at, to.count++ * 16);
+          if (find.h !== undefined) continue;
           const { vein } = oreLook(find.look),
             glint = still
               ? 0.3
@@ -409,7 +413,9 @@ export function createFinds(
         own.root.rotationQuaternion = (
           own.root.rotationQuaternion ?? new Quaternion()
         ).copyFrom(turn);
-        own.root.scaling.setAll(find.size ?? 1);
+        own.root.scaling.setAll(
+          (find.size ?? 1) / (find.id.startsWith("load:") ? 2.1 : 1),
+        );
         // No mining beacon in front of the hands of the person catching it.
         if (find.id.startsWith("load:")) continue;
         const share = shareOf(own.root);

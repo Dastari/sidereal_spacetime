@@ -1,9 +1,11 @@
 /** The way of a load into the hold (#3030): the server plans it once (`salvage-intake.ts`) and sends it
- * with the row, and here it becomes what the picture draws and the few words that go with it. Without a way
- * nothing here says anything, and the picture stays as it was. */
+ * with the row. Direct pulls still use the installed projector lens. */
 import type { ContextNotice } from "@sidereal/canvas-ui";
 import type { DbConnection } from "@sidereal/net";
-import type { TractorSceneState } from "@sidereal/render";
+import type {
+  SalvageDroneSceneState,
+  TractorSceneState,
+} from "@sidereal/render";
 import type { ShipPose } from "@sidereal/sim/eva";
 import { type SalvageProjector } from "@sidereal/sim/salvage-projector";
 import { pullPosition, type PullPath } from "@sidereal/sim/salvage-route";
@@ -27,6 +29,59 @@ const since = ({ pullStartMicros: from = 0n }: Row) =>
 /** Where a load is now, ship-local. */
 export const pullPlace = (row: Row, { points }: PullPath) =>
   pullPosition(points, since(row));
+
+// The two optional columns are absent on older worlds. The container carries
+// the loaded leg there, but it can never imply an empty return.
+type DroneRoute = NonNullable<SalvageDroneSceneState["route"]>;
+export function droneRoute(
+  row: {
+    salvageId: string;
+    shipId: string;
+    mountId: string;
+    slot: number;
+    routePath?: string;
+    routeStartMicros?: bigint;
+  },
+  load?: Row,
+): DroneRoute | undefined {
+  if (row.routePath) {
+    const path = JSON.parse(row.routePath) as Omit<DroneRoute, "startedMs"> & {
+      shipId: string;
+      mountId: string;
+      slot: number;
+      salvageId: string;
+    };
+    if (
+      path.shipId !== row.shipId ||
+      path.mountId !== row.mountId ||
+      path.slot !== row.slot ||
+      path.salvageId !== row.salvageId ||
+      !path.points.length
+    )
+      return;
+    return {
+      phase: path.phase,
+      carrying: path.carrying,
+      points: path.points,
+      startedMs:
+        Date.now() - since({ pullStartMicros: row.routeStartMicros }) * 1000,
+    };
+  }
+  const path = load && pullPathOf(load);
+  if (
+    !load ||
+    path?.kind !== "drone" ||
+    path.shipId !== row.shipId ||
+    path.mountId !== row.mountId
+  )
+    return;
+  return {
+    phase: path.phase,
+    carrying: true,
+    startedMs: Date.now() - since(load) * 1000,
+    points: path.points.map((p) => ({ ...p, h: p.h + 1.2 })),
+  };
+}
 
 /** The opening in the hull that a load goes through. */
 function doorOf(db: Db, { shipId, doorId }: PullPath): Load["door"] {
@@ -61,7 +116,27 @@ export function tractorForScene(
   for (const row of db.visibleSalvageContainers.iter()) {
     if (row.pulledBy) busy.add(`${row.pulledBy}/${row.pulledMount}`);
     const path = here.has(row.id) && pullPathOf(row);
-    if (!path) continue;
+    if (!path) {
+      if (
+        here.has(row.id) &&
+        row.pulledBy &&
+        row.pulledMount &&
+        !row.pulledMount.startsWith("line:") &&
+        (row.pulledBy !== own?.id ||
+          projectors.some((p) => p.mountId === row.pulledMount))
+      ) {
+        loads.push({
+          id: row.id,
+          shipId: row.pulledBy,
+          mountId: row.pulledMount,
+          phase: "approach",
+          points: [],
+          startedMs: Date.now(),
+          direct: { x: row.x, y: row.y, seconds: row.pullSeconds },
+        });
+      }
+      continue;
+    }
     const { shipId, mountId, phase, points } = path;
     loads.push({
       ...{ id: row.id, shipId, mountId, phase, points },

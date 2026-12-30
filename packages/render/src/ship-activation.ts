@@ -29,6 +29,8 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import {
   prefabOrigin,
+  placeMount,
+  volumeGeometry,
   prefabMountArcs,
   type ShipPrefabDocumentV1,
   type PrefabComponentCatalog,
@@ -165,7 +167,43 @@ export function mountOrigins(
     prefabMountArcs(doc, catalog).map((arc) => [arc.mount, arc]),
   );
   const origins = new Map<string, MountOrigin>();
+  // Use the exact same anchor and quarter turns as the authored mesh. A tool's
+  // asymmetric envelope and its support plate do not define its optical axis.
+  const projectors = doc.mounts.filter(
+    (m) => m.attach === "top" && /^tractor-projector\./.test(m.component),
+  );
+  if (projectors.length) {
+    const geoms = doc.volumes.map(volumeGeometry);
+    for (const mount of projectors) {
+      const spec = catalog.get(mount.component);
+      if (!spec) continue;
+      const { anchor, anchorZ, quarterTurns } = placeMount(
+        mount,
+        spec,
+        geoms,
+        doc,
+      );
+      // orbital_sensors.tractor and orbital_systems_levels.projector scale
+      // their glass face by the width in cells. +Y forward maps to -Z.
+      const width = spec.cells[0],
+        deck = anchorZ / 16,
+        tip = width * (/\.t[2-5]\./.test(mount.component) ? 0.16 : 0.159),
+        y = deck + 0.84 * width;
+      origins.set(mount.id, {
+        id: "mount:" + mount.id,
+        component: mount.component,
+        x: oy - anchor[1],
+        z: ox - anchor[0],
+        rest: (quarterTurns * Math.PI) / 2,
+        deck,
+        tip,
+        y,
+        sockets: [new Vector3(0, y, -tip)],
+      });
+    }
+  }
   for (const obj of prefabShipObjects(doc, catalog)) {
+    if (obj.componentId?.startsWith("tractor-projector.")) continue;
     const arc = arcs.get(obj.sourceId),
       side = arc?.heightM;
     if ((obj.attach !== "top" && side === undefined) || !obj.componentId)
@@ -805,7 +843,7 @@ function aimTool(
     way = Math.atan2(Math.sin(wanted - last), Math.cos(wanted - last)),
     turned = last + (reduced ? way : way * (tool.ease ?? 0.14));
   controls.headings.set(origin.id, turned);
-  if (!reduced) controls.active.add(origin.id);
+  if (!reduced && !tool.rests) controls.active.add(origin.id);
   const bearing = yaw + origin.rest + turned,
     barrel = origin.sockets[0]!,
     dx = -Math.sin(bearing),
@@ -1194,15 +1232,18 @@ export function createMountEffects(scene: Scene) {
             (tool.shipId === own ? frame.cabin : undefined) ??
             resolve(tool.shipId),
           origin = target && layout(target).get(tool.mountId);
-        if (target && origin)
-          aimTool(
-            tool,
-            target,
-            origin,
-            frame,
-            rigOf(pass, tool.shipId),
-            reduced,
-          );
+        if (
+          !target ||
+          !origin ||
+          (tool.projector && !origin.component.startsWith("tractor-projector."))
+        ) {
+          // A refit, a visibility change or a newer route can invalidate a
+          // cached tool between frames. Never reuse its old world-space lens.
+          tool.muzzle = tool.foot = undefined;
+          tool.component = undefined;
+          continue;
+        }
+        aimTool(tool, target, origin, frame, rigOf(pass, tool.shipId), reduced);
       }
       for (const [id, remote] of remotes) {
         resolve(id)?.activeMounts?.(

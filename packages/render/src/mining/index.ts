@@ -26,6 +26,8 @@ export interface MiningSceneState {
 }
 /** A laser that follows its rock. The ship puts in where its lens is (scene X/Y/Z from the origin). */
 export interface AimedTool {
+  /** A replaced or missing projector must never fire from a different tool. */
+  projector?: boolean;
   shipId: string;
   mountId: string;
   target: { x: number; y: number };

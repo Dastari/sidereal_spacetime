@@ -1,3 +1,6 @@
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Vector3, type Matrix } from "@babylonjs/core/Maths/math.vector";
+import { placeOnWay, type WayPoint } from "./tractor/way";
 import type { Scene } from "@babylonjs/core/scene";
 import { salvageDronePosition } from "@sidereal/sim/salvage-drone";
 import { createCopyFades } from "./appear-fade";
@@ -20,18 +23,36 @@ export interface SalvageDroneSceneState {
   returnMicros: bigint;
   /** Faction whose colours the ship wears. */
   theme?: string;
-  /** With its load it goes the way that the load goes (`./tractor`): round the hull and in at a door. */
-  led?: boolean;
+  /** #3031 keeps the flight alive after its load is delivered. Heights are drone centres. */
+  route?: {
+    phase: "approach" | "hold" | "inside" | "exit_hold" | "exit" | "return_bay";
+    points: readonly WayPoint[];
+    carrying: boolean;
+    startedMs: number;
+  };
 }
-type Lifted = (
-  id: string,
-) => { x: number; y: number; h: number; foot: number } | undefined;
-/** It hangs so far over the middle of its load (m), and is drawn so far (1/s) behind its place
- * (`./utility-drones/pose`): on its way it keeps over the load all the same. */
-const OVER_M = 0.95,
-  BEHIND = 24,
-  /** So long (s) it takes from its load to its own way again. */
-  APART_S = 1.2;
+
+export function routedDrone(
+  route: NonNullable<SalvageDroneSceneState["route"]>,
+  hull: Matrix,
+  nowMs: number,
+) {
+  // Server time is also the gate and drop clock. Do not ease across a wall
+  // or extrapolate beyond the last point available to this observer.
+  const { x, y, h } = placeOnWay(
+    route.points,
+    (nowMs - route.startedMs) / 1000,
+    { x: 0, y: 0, h: 0 },
+    0,
+  );
+  const at = Vector3.TransformCoordinates(new Vector3(x, h, -y), hull);
+  return {
+    at: [at.x, at.y, at.z] as const,
+    task: route.carrying ? "haul" : "fly",
+    onRoute: true,
+    gripping: route.carrying,
+  } satisfies Partial<UtilityDrone>;
+}
 
 /** The hatches of the bay stand open this long after a start and before a landing. */
 const HATCH_MICROS = 1_800_000n;
@@ -43,17 +64,15 @@ export function createSalvageDroneView(scene: Scene) {
     fades = createCopyFades(scene),
     last = new Map<string, SalvageDroneSceneState>(),
     /** Out of sight on its way, and drawn until it has faded. */
-    leaving = new Set<string>(),
-    /** Those that have carried something along a way: where that was, in world metres, and how long ago. */
-    carried = new Map<
-      string,
-      { x: number; y: number; h: number; vx: number; vy: number; ago: number }
-    >();
+    leaving = new Set<string>();
   const idOf = (d: SalvageDroneSceneState) =>
-      `${d.shipId}/${d.mountId}/${d.slot}/${d.salvageId}`,
+      d.shipId ? `${d.shipId}/${d.mountId}/${d.slot}` : d.salvageId,
     /** It leaves a bay or comes home to one: there its ship and the hatches show where it goes. */
     atBay = (d: SalvageDroneSceneState, now: bigint) =>
-      now < d.startMicros + HATCH_MICROS || now > d.returnMicros - HATCH_MICROS;
+      d.route
+        ? d.route.phase === "return_bay" && now > d.returnMicros - HATCH_MICROS
+        : now < d.startMicros + HATCH_MICROS ||
+          now > d.returnMicros - HATCH_MICROS;
   let flying = false;
   return {
     update(
@@ -61,7 +80,8 @@ export function createSalvageDroneView(scene: Scene) {
       origin: { x: number; y: number },
       dt: number,
       nowMs: number,
-      lifted?: Lifted,
+      ship: (id: string) => TransformNode | undefined,
+      reducedMotion: boolean,
     ) {
       launching.clear();
       if (!drones?.length && !flying) return false;
@@ -73,14 +93,8 @@ export function createSalvageDroneView(scene: Scene) {
         const gone = () => {
           leaving.delete(id);
           last.delete(id);
-          carried.delete(id);
         };
-        // What has set its load down in the hold is not at its bay.
-        if (
-          (carried.has(id) || !atBay(drone, nowMicros)) &&
-          fades.leave(id, gone)
-        )
-          leaving.add(id);
+        if (!atBay(drone, nowMicros) && fades.leave(id, gone)) leaving.add(id);
         else gone();
       }
       for (const [id, drone] of now) {
@@ -90,57 +104,50 @@ export function createSalvageDroneView(scene: Scene) {
       }
       flying = last.size > 0;
       view.update(
-        [...last].map(([id, drone]): UtilityDrone => {
+        [...last].flatMap(([id, drone]): UtilityDrone[] => {
+          const body = {
+            id,
+            paint: drone.theme,
+            mark: (matrix: Matrix) => fades.mark(id, matrix),
+          };
+          if (atBay(drone, nowMicros))
+            launching.add(`${drone.shipId}/mount:${drone.mountId}`);
+          if (drone.route) {
+            const root = ship(drone.shipId);
+            if (!root || !drone.route.points.length) return [];
+            return [
+              {
+                ...body,
+                ...routedDrone(
+                  drone.route,
+                  root.computeWorldMatrix(!root.isSynchronized()),
+                  nowMs,
+                ),
+              },
+            ];
+          }
           const pose = salvageDronePosition(
             drone,
             [drone.bayX, drone.bayY],
             nowMicros,
           );
-          const load =
-            drone.led && nowMicros >= drone.departMicros && !leaving.has(id)
-              ? lifted?.(drone.salvageId)
-              : undefined;
-          let way = carried.get(id);
-          if (load) {
-            const h = load.h + load.foot + OVER_M;
-            if (!way) {
-              const { x, y } = load;
-              carried.set(id, (way = { x, y, h, vx: 0, vy: 0, ago: 0 }));
-            } else if (dt > 0) {
-              way.vx = (load.x - way.x) / dt;
-              way.vy = (load.y - way.y) / dt;
-            }
-            Object.assign(way, { x: load.x, y: load.y, h, ago: 0 });
-          } else if (way) {
-            way.ago += dt;
-            if (way.ago > APART_S && !leaving.has(id)) carried.delete(id);
-          }
-          if (way) {
-            const own = leaving.has(id) ? 0 : Math.min(1, way.ago / APART_S);
-            pose.x +=
-              (way.x + (load ? way.vx / BEHIND : 0) - pose.x) * (1 - own);
-            pose.y +=
-              (way.y + (load ? way.vy / BEHIND : 0) - pose.y) * (1 - own);
-            pose.z += (way.h - pose.z) * (1 - own);
-          } else if (atBay(drone, nowMicros))
-            launching.add(`${drone.shipId}/mount:${drone.mountId}`);
-          return {
-            id,
-            mark: (matrix) => fades.mark(id, matrix),
-            at: [pose.x - origin.x, pose.z, origin.y - pose.y],
-            task:
-              pose.phase === "gathering"
-                ? "gather"
-                : pose.phase === "returning"
-                  ? "haul"
-                  : "fly",
-            // The thing itself hangs under it, if it is in the picture.
-            load: pose.phase === "returning" && !way ? "crate" : undefined,
-            paint: drone.theme,
-          };
+          return [
+            {
+              ...body,
+              at: [pose.x - origin.x, pose.z, origin.y - pose.y],
+              task:
+                pose.phase === "gathering"
+                  ? "gather"
+                  : pose.phase === "returning"
+                    ? "haul"
+                    : "fly",
+              load: pose.phase === "returning" ? "crate" : undefined,
+            },
+          ];
         }),
         nowMs / 1000,
         dt,
+        { reducedMotion },
       );
       return flying || previous;
     },

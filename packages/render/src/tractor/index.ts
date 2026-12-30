@@ -3,12 +3,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { AimedTool } from "../mining";
 import { createFeelBatch, Shape, type FeelBatch } from "../weapon-feel/batch";
-import {
-  createTractorBeam,
-  type BeamMoment,
-  type Tint,
-  type TractorDesign,
-} from "./beam";
+import { createTractorBeam, type BeamMoment, type Tint } from "./beam";
 import {
   arrives,
   gently,
@@ -19,7 +14,7 @@ import {
   type WayPlace,
   type WayPoint,
 } from "./way";
-export type { TractorDesign, WayPoint };
+export type { WayPoint };
 
 /** A load that a ship brings into its hold, as the server says (`pullPath`). */
 export interface TractorLoadState {
@@ -29,6 +24,8 @@ export interface TractorLoadState {
   mountId: string;
   phase: "approach" | "hold" | "inside";
   points: readonly WayPoint[];
+  /** Unrouted pulls (including wrapped cargo) have a world-space start and duration. */
+  direct?: { x: number; y: number; seconds: number };
   /** When this phase began, by the clock of this page (ms). */
   startedMs: number;
   /** The way ends on a crate in the hold, which takes it in. Nobody else is told where that is. */
@@ -69,8 +66,6 @@ export interface TractorHeadState {
 export interface TractorSceneState {
   loads: readonly TractorLoadState[];
   heads: readonly TractorHeadState[];
-  /** Until the owner has chosen. */
-  design?: TractorDesign;
   tint?: Tint;
 }
 /** Seconds: to reach out, to close round the load, to let go, and how quickly the beams at the door take over. */
@@ -183,22 +178,30 @@ export function createTractor(scene: Scene, changed: () => void) {
       const now = new Set<string>();
       for (const load of state.loads) {
         const hull = ship(load.shipId);
-        if (!hull || !load.points.length) continue;
+        if (!hull || (!load.direct && !load.points.length)) continue;
         // On the deck it has another ID, and the same beam lets go of it.
         const id = sameLoad(load.id);
         now.add(id);
         let one = held.get(id);
         const since = Math.max(0, (nowMs - load.startedMs) / 1000);
-        if (!one)
+        if (
+          !one ||
+          one.state.shipId !== load.shipId ||
+          one.state.mountId !== load.mountId ||
+          !!one.state.direct !== !!load.direct ||
+          one.off >= 0
+        )
           held.set(
             id,
             (one = {
               state: load,
               // Who comes later sees the beam as it is by now.
-              on: load.phase === "approach" ? since : 9,
+              on: load.direct ? 0 : load.phase === "approach" ? since : 9,
               ...{ since, inside: 0, off: -1, turn: 0, size: 1, foot: 0 },
               tool: {
-                ...{ shipId: load.shipId, mountId: load.mountId },
+                shipId: load.shipId,
+                mountId: load.mountId,
+                projector: true,
                 target: { x: 0, y: 0 },
               },
               at: { x: 0, y: 0, h: 0 },
@@ -215,17 +218,24 @@ export function createTractor(scene: Scene, changed: () => void) {
         one.off = -1;
         one.since = since;
         one.inside = load.phase === "inside" ? since : 0;
+        if (load.direct) {
+          const { x, y } = load.direct;
+          one.tool.target.x = x;
+          one.tool.target.y = y;
+          one.place.set(x - origin.x, FLOAT_M, origin.y - y);
+          continue;
+        }
         seat(hull);
         const end = load.points[load.points.length - 1]!.s,
           go = load.phase === "inside" ? setsOff(load.points) : undefined;
         placeOnWay(
           load.points,
-          gently(load.points, since),
+          load.drone ? since : gently(load.points, since),
           one.at,
-          go === undefined ? undefined : INDOORS_M,
+          load.drone ? 0 : go === undefined ? undefined : INDOORS_M,
         );
         one.foot = MIDDLE_M;
-        if (load.phase === "approach") {
+        if (load.phase === "approach" && !load.drone) {
           // It is lifted when it has been caught, not before.
           const lift =
               load.points.find(({ h }) => h > load.points[0]!.h)?.s ?? 0,
@@ -272,7 +282,7 @@ export function createTractor(scene: Scene, changed: () => void) {
       const busy = new Set<string>();
       const ease = 1 - Math.exp(-dt * 7);
       for (const one of held.values()) {
-        if (one.state.drone) continue;
+        if (one.state.drone || one.off >= 0) continue;
         // At the door it hands over and is free for the next one.
         if (one.state.phase === "inside" && one.inside > GONE_S) continue;
         const id = key(one.state.shipId, one.state.mountId);
@@ -288,10 +298,29 @@ export function createTractor(scene: Scene, changed: () => void) {
         if (!tool)
           idle.set(
             id,
-            (tool = { shipId, mountId, target: { x: 0, y: 0 }, rests: true }),
+            (tool = {
+              shipId,
+              mountId,
+              target: { x: 0, y: 0 },
+              rests: true,
+              projector: true,
+            }),
           );
         tool.ease = ease;
         tools.push(tool);
+      }
+    },
+    /** Direct pulls end at the socket resolved by this frame's mount pass, even during a turn. */
+    afterAim(origin: { x: number; y: number }) {
+      for (const one of held.values()) {
+        const { direct } = one.state;
+        const lens = one.tool.muzzle;
+        if (!direct || !lens || one.off >= 0) continue;
+        const t = clamp(one.on / Math.max(0.01, direct.seconds)) ** 1.5;
+        Vector3.LerpToRef(one.place, lens, t, one.place);
+        one.world.x = one.place.x + origin.x;
+        one.world.y = origin.y - one.place.z;
+        one.size = 1 - smooth((t - 0.8) / 0.2);
       }
     },
     /** Where automatic doors open for a load, ship-local: only while the server has it on its way to a
@@ -320,7 +349,7 @@ export function createTractor(scene: Scene, changed: () => void) {
     /** Where a pile is drawn, while a beam brings it: world metres, height in the scene, its turn. */
     lifted(id: string) {
       const one = held.get(sameLoad(id));
-      return one && one.off < 0
+      return one && one.off < 0 && (!one.state.direct || one.tool.muzzle)
         ? {
             ...{ x: one.world.x, y: one.world.y, h: one.place.y },
             ...{ turn: one.turn, size: one.size },
@@ -341,13 +370,12 @@ export function createTractor(scene: Scene, changed: () => void) {
     ) {
       const scale = Math.min(2.2, Math.max(1, 15 / (pixelsPerM || 15))),
         tint = state.tint ?? TRACTOR_BLUE,
-        design = state.design ?? "strands",
         // Several beams at once share what one picture may cost.
         detail = look.detail * (beams() > 2 ? 0.6 : 1);
       for (const one of held.values()) {
         const { state: load, tool } = one,
           hull = ship(load.shipId);
-        if (!hull) continue;
+        if (!hull || (one.off >= 0 && !load.drone)) continue;
         seat(hull);
         const deck = onDeck(load);
         // A drone needs no beam. From the deck the hoist of the ship takes the load on, whoever brought it.
@@ -360,7 +388,7 @@ export function createTractor(scene: Scene, changed: () => void) {
               ? 1 - smooth((one.inside - 0.15) / 0.35)
               : 1;
         const { door } = load,
-          last = load.points[load.points.length - 1]!.s,
+          last = load.points.at(-1)?.s ?? 0,
           go = setsOff(load.points),
           // Without a free place on the deck it hangs in the hold until there is air.
           rests =
@@ -383,7 +411,6 @@ export function createTractor(scene: Scene, changed: () => void) {
             loadM: LOAD_M * (0.4 + 0.6 * one.size),
             seed: one.seed,
             tint,
-            design,
           },
           ...{ plain: look.plain, detail, lines: true, veil: 0 },
         });
@@ -391,11 +418,12 @@ export function createTractor(scene: Scene, changed: () => void) {
           moment.from = tool.muzzle;
           moment.reach = reach;
           moment.grip = grip;
-          moment.power = passed * gone;
+          moment.power = passed * gone * (load.direct ? one.size : 1);
           moment.size = 1;
           moment.holds = 1 - hands;
           moment.arch =
             Math.min(3.6, 0.09 * Vector3.Distance(tool.muzzle, middle)) + 0.6;
+          if (open && !door) continue;
           if (open && tool.foot && door) {
             onShip(door.x, door.y, 0, along);
             moment.veil =

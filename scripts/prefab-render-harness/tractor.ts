@@ -1,8 +1,8 @@
 /**
  * Review of the tractor beam (#3030) with the real game renderer and no server: a class L ship, a crate and
  * scrap outside, and the way into the hold as the rules of the server count it (packages/world/src/salvage-intake.ts). The clock moves only when it is told to (tractor-film.mjs).
- *   ?w=1280&h=720&design=strands|rings|ribbon|today
- *   &plain (reduced motion)  &low  &backend=webgpu
+ *   ?w=1280&h=720&design=ribbon|today
+ *   &turn (moving close-up)  &plain (reduced motion)  &low  &backend=webgpu
  *   await __tractor.at(seconds)   // that moment of the scene, with the camera of the film
  *   __tractor.camera = { at: [x, y, height], half, beta, alpha } holds another camera; `null` goes back
  */
@@ -22,10 +22,7 @@ import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { salvageProjectors } from "@sidereal/sim/salvage-projector";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { prefabDoorSpecs } from "../../packages/render/src/prefab-ship/doors";
-import type {
-  TractorDesign,
-  WayPoint,
-} from "../../packages/render/src/tractor";
+import type { WayPoint } from "../../packages/render/src/tractor";
 
 const q = new URLSearchParams(location.search),
   canvas = document.getElementById("view") as HTMLCanvasElement,
@@ -77,8 +74,8 @@ async function main() {
     projector = salvageProjectors(doc)[0]!,
     inner = prefabDoorSpecs(doc, catalog),
     gate = inner.find(({ id }) => id === "hold-outer")!,
-    design = (q.get("design") ?? "strands") as TractorDesign | "today",
-    today = design === "today",
+    today = q.get("design") === "today",
+    turning = q.has("turn"),
     pose = { x: 0, y: 0, heading: 0 };
   /** The settings of the server, in seconds and metres (#3047). */
   const RULES = {
@@ -227,6 +224,12 @@ async function main() {
     side: look(20, -14, 0, 17, 0.5, -Math.PI / 2),
   };
   function filmed(t: number): View {
+    if (turning) {
+      // Keep the lens in the frame without locking the camera to ship heading.
+      const wide = look(16,-11,2.5,12,0.63,-0.4);
+      const near = look(13,-6.5,3.8,5.4,0.69,-0.4);
+      return glide(near,wide,(t-2.65)/1.65);
+    }
     const inHold = (load: Load) =>
       t > load.enters + 0.62 && t < load.landed + 0.45;
     if (t > shuts + 1.5)
@@ -243,6 +246,11 @@ async function main() {
   }
   type Pile = NonNullable<SceneState["salvagePiles"]>[number];
   function show() {
+    if (turning) {
+      pose.heading = 0.47 * Math.sin((now-2.9)*1.25);
+      pose.x = 2.5 * now;
+      pose.y = -1.8 * now;
+    }
     const t = now,
       view = fixed ?? filmed(t),
       loads: NonNullable<SceneState["tractor"]>["loads"][number][] = [],
@@ -254,12 +262,12 @@ async function main() {
         [19, -31, "hull:1"],
       ];
     scatter.forEach(([x, y, debris], i) => {
-      const [wx, wy] = world2(x, y);
+      const [wx, wy] = local(x, y);
       piles.push({ id: `rest-${i}`, x: wx, y: wy, theme: "riftjack", debris });
     });
     for (const load of all) {
       const first = load.approach[0]!,
-        [x, y] = shipToWorld(pose, [first.x, first.y]),
+        [x, y] = [first.x, first.y],
         pile: Pile = {
           ...{ id: load.id, x, y, theme: "riftjack" },
           debris: load === more ? "engine:1,hull:1" : "hull:2,engine:1",
@@ -353,7 +361,7 @@ async function main() {
       tractor: today
         ? undefined
         : {
-            ...{ design, loads },
+            loads,
             heads: view.inside
               ? []
               : [
@@ -482,7 +490,7 @@ async function main() {
     },
   };
   // The plain beam of a machine with little power.
-  if (q.has("low")) world.setRenderQuality({ glow: false });
+  if (q.has("low")) world.setRenderQuality({ preset: "low", glow: false });
   show();
   const counter = (
     scene!.getEngine() as unknown as { _drawCalls: { current: number } }

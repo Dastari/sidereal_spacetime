@@ -1,9 +1,13 @@
 import { prefabById } from "@sidereal/content/prefabs";
 import type { DbConnection } from "@sidereal/net";
-import { shipToWorld, worldToShip } from "@sidereal/sim/eva";
+import { worldToShip } from "@sidereal/sim/eva";
 import { salvageProjectors } from "@sidereal/sim/salvage-projector";
 import { expect, test } from "vitest";
-import { pilesForScene, salvageDronesForScene } from "./salvage";
+import {
+  pilesForScene,
+  salvageDronesForScene,
+  shipSalvageBeams,
+} from "./salvage";
 import { serverSeconds } from "./station-docking";
 import { tractorForScene, tractorNotice } from "./tractor-scene";
 
@@ -100,15 +104,65 @@ test("who is not told where the crate stands does not see the load go into one",
   expect(stored(all)).toBe(true);
 });
 
-test("a drone goes the way of its load", () => {
-  const flight = { salvageId: "wreck", shipId: "ship", mountId: "bay" },
-    led = (more: object) =>
-      salvageDronesForScene(
-        db([pile("wreck", more)], { visibleShipSalvageDrones: [flight] }),
-        ...([own, []] as const),
-      )[0]!.led;
-  expect(led({})).toBeUndefined();
-  expect(led(way("approach", [p(0, 40, 0, 0)], "drone"))).toBe(true);
+test("direct pulls use only the reported projector, never a second tether or the centre of the hull", () => {
+  const rows = db([
+    pile("load:crate:1"),
+    pile("unknown", { pulledMount: "gone" }),
+    pile("line", { pulledMount: "line:airlock" }),
+    pile("orphan", { pulledMount: "line:gone" }),
+  ]);
+  const piles = pilesForScene(rows, own, projectors, (id) =>
+    id === "line:airlock" ? [7, -1] : undefined,
+  );
+  expect(shipSalvageBeams(piles).map((t) => t.targetId)).toEqual(["line"]);
+  expect(tractorForScene(rows, piles, own, projectors)?.loads).toMatchObject([
+    {
+      id: "load:crate:1",
+      mountId: mount,
+      direct: { x: 700, y: 0, seconds: 4 },
+    },
+  ]);
+  expect(tractorForScene(rows, piles, own, [])).toBeUndefined();
+});
+
+test("the drone keeps the same slot after its load leaves the space view, with no invented cargo or interior points", () => {
+  const flight = {
+    salvageId: "wreck",
+    shipId: "ship",
+    mountId: "bay",
+    slot: 1,
+  };
+  const points = [p(0, 5, 1.65, 1), p(0, 7, 1.65, 2), p(0, 9, 1.65, 3)];
+  for (const phase of [
+    "approach",
+    "hold",
+    "inside",
+    "exit_hold",
+    "exit",
+    "return_bay",
+  ]) {
+    const carrying = ["approach", "hold", "inside"].includes(phase);
+    const row = {
+      ...flight,
+      routeStartMicros: now,
+      routePath: JSON.stringify({
+        ...flight,
+        phase,
+        kind: "drone",
+        carrying,
+        points,
+      }),
+    };
+    const [drone] = salvageDronesForScene(
+      db([], { visibleShipSalvageDrones: [row] }),
+      own,
+      [],
+    );
+    expect(drone).toMatchObject({
+      ...flight,
+      route: { phase, carrying, points },
+    });
+  }
 });
 
 test("of several loads that wait, the one that needs somebody speaks", () => {

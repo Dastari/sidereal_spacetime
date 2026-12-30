@@ -1,6 +1,6 @@
 /**
  * Pictures of the tractor beam (tractor.ts).
- *   node scripts/prefab-render-harness/tractor-film.mjs OUT_DIR --size 1280x720 --design strands --from 0 --to 24 [--fps 24]
+ *   node scripts/prefab-render-harness/tractor-film.mjs OUT_DIR --size 1280x720 --design ribbon --from 0 --to 24 [--fps 24]
  *   ... OUT_DIR --shots shots.json   // [{ "name", "t", "camera"?: [x, y, height, half, beta, alpha, inside?], "js"? }], places of the plan
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -16,7 +16,7 @@ const [out, ...rest] = process.argv.slice(2),
   option = (name, fallback) =>
     rest.includes(`--${name}`) ? rest[rest.indexOf(`--${name}`) + 1] : fallback,
   port = Number(option("port", 5477)),
-  design = option("design", "strands"),
+  design = option("design", "ribbon"),
   fps = Number(option("fps", 24)),
   [width, height] = option("size", "960x540").split("x").map(Number);
 mkdirSync(out, { recursive: true });
@@ -111,9 +111,9 @@ try {
         Number(option("to", await run("__tractor.times.end"))) * fps,
       );
     // What the first picture shows has settled, wherever the piece of film begins.
-    await run(`__tractor.jump(${first / fps}, 1.2, 24)`);
+    await run(`__tractor.jump(${first / fps}, 1.2, ${Math.min(fps,24)})`);
     for (let i = first; i < last; i++) {
-      await run(`__tractor.at(${i / fps})`);
+      await run(`__tractor.at(${i / fps}, ${1 / fps})`);
       await shoot(`f${String(i).padStart(5, "0")}`);
       if (i % 24 === 0) console.log(i, "of", last);
     }
