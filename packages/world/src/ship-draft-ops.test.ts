@@ -7,7 +7,7 @@ vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
 vi.mock("./auth", () => ({
-  requireGame: (ctx: any) => {
+  requireSession: (ctx: any) => {
     if (!ctx.testAuthenticated) throw Error("unauthenticated");
     return { kind: ctx.testKind ?? "oidc" };
   },

@@ -96,6 +96,7 @@ export async function persistenceSmoke(
           operationId: "before-character",
         }),
       );
+      await c.reducers.claimGameplay({ pageKey: String(i + 1).repeat(32) });
       await c.reducers.enterLab({ name: `Persistence ${i}` });
       await c.reducers.claimStarterKit({});
       await wait(
@@ -196,6 +197,7 @@ export async function persistenceSmoke(
         "appearance_receipt",
         "connection_presence",
         "auth_session",
+        "gameplay_client",
         "retired_identity",
         "identity_link",
       ]) {
@@ -316,13 +318,27 @@ export async function persistenceSmoke(
     );
     const secondTab = await client(sessions[0].token);
     try {
-      a.disconnect();
-      await new Promise((resolve) => setTimeout(resolve, 200));
-      assert.equal(
-        [...secondTab.connection.db.ownCharacters.iter()][0].connected,
-        true,
-        "closing one tab must not disconnect remaining account session",
+      const reader = secondTab.connection;
+      await assert.rejects(
+        reader.reducers.claimGameplay({ pageKey: "a".repeat(32) }),
+        /Account already playing/,
       );
+      await assert.rejects(
+        reader.reducers.claimInputControl({}),
+        /Account already playing/,
+      );
+      await assert.rejects(
+        reader.reducers.claimStarterKit({}),
+        /Account already playing/,
+      );
+      assert.deepEqual(persistenceSnapshot(reader), evidence[0].snapshot);
+      a.disconnect();
+      await wait(
+        () => [...reader.db.ownCharacters.iter()][0]?.connected === false,
+        "a reader cannot keep the active character connected",
+      );
+      await reader.reducers.claimGameplay({ pageKey: "a".repeat(32) });
+      await reader.reducers.enterLab({ name: evidence[0].snapshot.name });
       assert.equal(
         [...secondTab.connection.db.ownStations.iter()][0].occupantId,
         undefined,

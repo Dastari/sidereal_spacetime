@@ -1,3 +1,9 @@
+import {
+  admitGameplay,
+  GAMEPLAY_BUSY,
+  gameplayPageKey,
+} from "./gameplay-client";
+export { GAMEPLAY_BUSY, gameplayPageKey } from "./gameplay-client";
 import { publications, rememberFrameSource } from "./frame-work";
 export { observeRowWork } from "./frame-work";
 import { createWorldWatch } from "./world-watch";
@@ -676,6 +682,7 @@ export function connect(
     options?: ConnectionStatusOptions,
   ) => void,
   auth?: GameAuthentication,
+  pageKey = gameplayPageKey(),
 ): GameConnection {
   const resources = createConnectionResources();
   const constructionReview = new URLSearchParams(location.search).has(
@@ -756,17 +763,28 @@ export function connect(
         resources.remove("line");
         if (waitingPlace) onStatus("connecting");
         waitingPlace = false;
-        if (!sharedBinding) {
-          sharedBinding = bindSharedWorld({
-            connection: conn,
-            resources,
-            onError: (message) => onStatus("offline", message),
-          });
-          sharedBindings.set(conn, sharedBinding);
-        } else {
-          sharedBinding.resumeAfterReconnect();
-        }
-        subscribeGame(conn);
+        void admitGameplay(conn, pageKey).then((result) => {
+          if (!conn.isActive) return;
+          if (result === "busy") {
+            onStatus("offline", GAMEPLAY_BUSY, { terminal: true });
+            return;
+          }
+          if (result !== "ready") {
+            onStatus("offline", "Could not join the game.");
+            return;
+          }
+          if (!sharedBinding) {
+            sharedBinding = bindSharedWorld({
+              connection: conn,
+              resources,
+              onError: (message) => onStatus("offline", message),
+            });
+            sharedBindings.set(conn, sharedBinding);
+          } else {
+            sharedBinding.resumeAfterReconnect();
+          }
+          subscribeGame(conn);
+        });
       };
       const changed = () => {
         if (!applied || started || cancelling || !conn.isActive) return;

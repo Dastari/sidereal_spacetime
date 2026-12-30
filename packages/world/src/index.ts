@@ -606,6 +606,7 @@ import {
 import * as auth from "./auth";
 import {
   authSession,
+  gameplayClient,
   gameReadAccess,
   retiredIdentity,
   identityLink,
@@ -1295,6 +1296,7 @@ const db = schema(
     constructionDoor,
     connectionPresence,
     authSession,
+    gameplayClient,
     gameReadAccess,
     playerLimit: playerLine.playerLimit,
     playerLineState: playerLine.playerLineState,
@@ -1697,8 +1699,12 @@ for (const kind of [
         ...args,
         (ctx: Parameters<typeof watchedContext>[0], sent: unknown) => {
           readEconomy(ctx.db);
-          if (kind === "reducer" && !admitCall(ctx as WorldContext, sent))
+          if (kind === "reducer" && !admitCall(ctx as WorldContext, sent)) {
+            // The client must never treat a silently dropped claim as admission.
+            if (run === auth.claimGameplay)
+              throw new SenderError("Game admission delayed");
             return;
+          }
           const watched = watchedContext(ctx);
           try {
             return rememberingTables(watched, () => {
@@ -1952,6 +1958,10 @@ export const init = db.init((ctx) => {
   // never on a module update.
   sharedWorld.ensureCanonicalSystem(ctx.db);
 });
+export const claimGameplay = db.reducer(
+  { pageKey: t.string() },
+  auth.claimGameplay,
+);
 export const arriveFromRoster = db.reducer(
   { characterId: t.string() },
   auth.gameAction(roster.arriveFromRoster),
@@ -2778,6 +2788,10 @@ function settleWalk(ctx: WorldContext) {
   const actor = activeCharacterFor(ctx.db, sender),
     command = actor && ctx.db.input.characterId.find(actor.id);
   if (!actor || !command?.walkDueMicros) return;
+  // This also runs on connection and close. Only the playing socket may
+  // settle its pending walk outside the scheduled step.
+  const client = ctx.db.gameplayClient.owner.find(sender);
+  if (client && client.connectionId !== ctx.connectionId?.toHexString()) return;
   const lastStep = lastStepMicros(ctx.db);
   if (lastStep !== undefined && holdsWalk(ctx, actor, command)) {
     walkFor(
@@ -4502,7 +4516,7 @@ export const setConstructionGrant = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(construction.setGrant),
+  auth.sessionAction(construction.setGrant),
 );
 export const saveConstructionDraft = db.reducer(
   {
@@ -4512,7 +4526,7 @@ export const saveConstructionDraft = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(construction.saveDraft),
+  auth.sessionAction(construction.saveDraft),
 );
 export const savePrefabShipDraft = db.reducer(
   {
@@ -4522,7 +4536,7 @@ export const savePrefabShipDraft = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(construction.savePrefabDraft),
+  auth.sessionAction(construction.savePrefabDraft),
 );
 export const applyShipDraftOperation = db.reducer(
   {
@@ -4532,7 +4546,7 @@ export const applyShipDraftOperation = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(shipDraftOps.applyShipDraftOperation),
+  auth.sessionAction(shipDraftOps.applyShipDraftOperation),
 );
 export const operatorSupplyRepairBay = db.reducer(
   { deviceId: t.string(), operationId: t.string() },
@@ -5120,7 +5134,7 @@ export const publishConstructionBlueprint = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(construction.publishBlueprint),
+  auth.sessionAction(construction.publishBlueprint),
 );
 
 /** Content definition registry (roadmap X-1). Admin-scoped: rows only for the kinds the sender
@@ -5164,7 +5178,7 @@ export const saveDefinitionDraft = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(contentDefinitions.saveDefinitionDraft),
+  auth.sessionAction(contentDefinitions.saveDefinitionDraft),
 );
 export const discardDefinitionDraft = db.reducer(
   {
@@ -5173,7 +5187,7 @@ export const discardDefinitionDraft = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(contentDefinitions.discardDefinitionDraft),
+  auth.sessionAction(contentDefinitions.discardDefinitionDraft),
 );
 export const publishDefinition = db.reducer(
   {
@@ -5183,7 +5197,7 @@ export const publishDefinition = db.reducer(
     expectedDraftSha256: t.string(),
     operationId: t.string(),
   },
-  auth.gameAction(contentDefinitions.publishDefinition),
+  auth.sessionAction(contentDefinitions.publishDefinition),
 );
 export const retireDefinition = db.reducer(
   {
@@ -5193,7 +5207,7 @@ export const retireDefinition = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(contentDefinitions.retireDefinition),
+  auth.sessionAction(contentDefinitions.retireDefinition),
 );
 /** Operator-only (deployment identity): seed items/weapons as revision 1; bootstrap grants. */
 export const operatorImportContentSeed = db.reducer(
@@ -5464,7 +5478,7 @@ export const spawnConstructionBlueprint = db.reducer(
     sourceDeckId: t.string(),
     operationId: t.string(),
   },
-  auth.gameAction(constructionInstances.spawnBlueprint),
+  auth.sessionAction(constructionInstances.spawnBlueprint),
 );
 export const captureConstructionBlueprint = db.reducer(
   {

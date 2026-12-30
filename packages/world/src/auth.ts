@@ -20,6 +20,7 @@ import * as interactions from "./interactions";
 import { activeCharacterFor } from "./active-character";
 import { endDeveloper } from "./developer-safety";
 import { syncComponentSnapshots } from "./component-catalog-sync";
+import { releaseInputControlForCharacter } from "./input-control";
 import { hasGameReadAccess, syncGameReadAccess } from "./game-read-access";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -135,25 +136,32 @@ export function canReadGame(ctx: ReadContext): boolean {
   return hasGameReadAccess(ctx.db, ctx.sender);
 }
 export function canConsume(ctx: Context, owner: Identity): boolean {
-  return (
-    !ctx.db.retiredIdentity.source.find(owner) &&
-    [...ctx.db.authSession.by_owner.filter(owner)].some(
-      (s) => s.game && s.expiresMicros > ctx.timestamp.microsSinceUnixEpoch,
-    )
+  if (ctx.db.retiredIdentity.source.find(owner)) return false;
+  const current = ctx.db.gameplayClient?.owner.find(owner);
+  // Readers and tools cannot keep gameplay alive after the holder disconnects
+  // or expires. Before the first action, admission still belongs to the account.
+  if (current) {
+    const session = ctx.db.authSession.connectionId.find(current.connectionId);
+    return (
+      !!session?.game &&
+      session.owner.isEqual(owner) &&
+      session.expiresMicros > ctx.timestamp.microsSinceUnixEpoch
+    );
+  }
+  return [...ctx.db.authSession.by_owner.filter(owner)].some(
+    (s) => s.game && s.expiresMicros > ctx.timestamp.microsSinceUnixEpoch,
   );
 }
-export function requireGame(ctx: Context) {
+export function requireSession(ctx: Context) {
   syncComponentSnapshots(ctx.db);
-  if (!ctx.connectionId || !canConsume(ctx, ctx.sender))
+  if (!ctx.connectionId || ctx.db.retiredIdentity.source.find(ctx.sender))
     throw new SenderError("Active game authentication required");
   const session = ctx.db.authSession.connectionId.find(
     ctx.connectionId.toHexString(),
   );
-  if (
-    !session?.game ||
-    !session.owner.isEqual(ctx.sender) ||
-    session.expiresMicros <= ctx.timestamp.microsSinceUnixEpoch
-  )
+  if (!session?.game || !session.owner.isEqual(ctx.sender))
+    throw new SenderError("Active game authentication required");
+  if (session.expiresMicros <= ctx.timestamp.microsSinceUnixEpoch)
     throw new SenderError("Game session expired");
   // Preserve issuer/audience validation for the immutable socket claims, but
   // use the server-verified provider expiry bound to this exact connection.
@@ -164,6 +172,48 @@ export function requireGame(ctx: Context) {
   if (!kind.game || kind.kind !== session.kind)
     throw new SenderError("Game session authentication does not match");
   return kind;
+}
+/** Admission is separate from authentication. Proof binding, tools and readers
+ * never displace a player. The first gameplay request also covers older clients. */
+export function requireGame(ctx: Context, pageKey = "") {
+  const kind = requireSession(ctx);
+  const owner = ctx.sender,
+    connectionId = ctx.connectionId!.toHexString();
+  const clients = ctx.db.gameplayClient;
+  const current = clients.owner.find(owner);
+  if (current?.connectionId === connectionId) return kind;
+  if (current) {
+    if (!pageKey || current.pageKey !== pageKey)
+      throw new SenderError("Account already playing");
+    // A replacement socket from the same page has proved the same identity.
+    // Retire the old socket before it can renew, reclaim input or sign us out.
+    ctx.db.connectionPresence.connectionId.delete(current.connectionId);
+    ctx.db.authSession.connectionId.delete(current.connectionId);
+    ctx.db.areaReady.connectionId.delete(current.connectionId);
+    ctx.db.crewReady.connectionId.delete(current.connectionId);
+    ctx.db.rosterArrival.connectionId.delete(current.connectionId);
+    const actor = activeCharacterFor(ctx.db, owner);
+    if (actor) {
+      releaseInputControlForCharacter(ctx, actor.id);
+      combat.clearAim(ctx, actor.id);
+    }
+    clients.owner.update({ owner, connectionId, pageKey });
+  } else clients.insert({ owner, connectionId, pageKey });
+  return kind;
+}
+
+export function claimGameplay(ctx: Context, { pageKey }: { pageKey: string }) {
+  if (!/^[0-9a-f]{32}$/.test(pageKey))
+    throw new SenderError("Invalid game page key");
+  requireGame(ctx, pageKey);
+}
+
+/** Separately grant-checked authoring operations do not play a character. */
+export function sessionAction<A>(action: (ctx: Context, args: A) => void) {
+  return (ctx: Context, args: A) => {
+    requireSession(ctx);
+    action(ctx, args);
+  };
 }
 export function gameAction<A>(action: (ctx: Context, args: A) => void) {
   return (ctx: Context, args: A) => {
@@ -187,6 +237,7 @@ export function clearOwner(
   owner: Identity,
   reason: "disconnect" | "auth-loss" = "auth-loss",
 ) {
+  ctx.db.gameplayClient.owner.delete(owner);
   ownerPresenceChanged(ctx, owner, false);
   endDeveloper(ctx, owner);
   for (const actor of ctx.db.character.by_owner.filter(owner)) {
@@ -210,6 +261,8 @@ export function clearOwner(
     if (input)
       ctx.db.input.characterId.update({
         ...input,
+        walkDueMicros: 0n,
+        walkOwedMicros: 0n,
         throttle: 0,
         turn: 0,
         dx: 0,

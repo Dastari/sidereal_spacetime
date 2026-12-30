@@ -72,6 +72,7 @@ function fixture() {
     }),
     playerLimit: table("id"),
     playerLineState: table("id"),
+    gameplayClient: table("owner"),
     authSession: table("connectionId", { by_owner: "owner" }),
     connectionPresence: table("connectionId", { by_owner: "owner" }),
     retiredIdentity: table("source", { by_target: "target" }),
