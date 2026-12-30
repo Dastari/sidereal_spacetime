@@ -150,6 +150,29 @@ beforeEach(() => {
   later(MINUTE);
 });
 
+it("links a known station to its system only if that system is on this character's chart", () => {
+  const hosts = db().stationPlanHost.stationId;
+  const host = hosts.find("tumbe");
+  const glass = () => offer("glass", 40).toSystemId;
+  expect(glass()).toBe(host.systemId);
+  const systemId = "unexplored";
+  const key = JSON.stringify([me, systemId]);
+  try {
+    hosts.update({ ...host, systemId });
+    expect(glass()).toBe("");
+    db().systemVisit.insert({
+      key,
+      characterId: me,
+      systemId,
+      firstMicros: 1n,
+    });
+    expect(glass()).toBe(systemId);
+  } finally {
+    db().systemVisit.key.delete(key);
+    hosts.update(host);
+  }
+});
+
 it("freight visibility follows both endpoints, including a cached board and a guessed offer id", () => {
   const second = world.connectDevPlayer("other-hauler");
   const granted = world.enterPlayer(second, "Mate").characterId;
