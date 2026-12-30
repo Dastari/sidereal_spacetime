@@ -54,6 +54,7 @@ import {
   bayUnderRoof,
   batteriesOver,
   cargoRooms,
+  drawJointRoofs,
   isOnRoof,
   stationRoofItems,
   stationRoofs,
@@ -452,24 +453,7 @@ function* buildExterior(
       );
     yield;
   }
-  // Between two wings lies a small piece in the shape of the angle.
-  for (const { id, deck, polygon } of station.rooms.values()) {
-    if (!id.startsWith("joint:")) continue;
-    const [x, y] = [0, 1].map(
-        (i) => polygon.reduce((sum, p) => sum + p[i]!, 0) / polygon.length,
-      ) as [number, number],
-      z = station.decks.get(deck)!.elevationM + top;
-    // Under the edges of the roofs on both sides.
-    shell.plate(
-      "metal",
-      polygon.map(([px, py]) => {
-        const far = 1 + 0.3 / Math.max(0.3, Math.hypot(px - x, py - y));
-        return [x + (px - x) * far, y + (py - y) * far];
-      }),
-      z,
-      0.3,
-    );
-  }
+  drawJointRoofs(station, shell, top);
   const sections = stationSections(station),
     isPublic = (room: CompiledStationRoom) =>
       room.access === "public" &&

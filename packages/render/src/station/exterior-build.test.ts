@@ -1,13 +1,14 @@
 import { readFileSync } from "node:fs";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { Ray } from "@babylonjs/core/Culling/ray";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Scene } from "@babylonjs/core/scene";
 import { HOME_PAD_PLAN } from "@sidereal/content/home-pad";
 import { UNDRAWN_PLANS } from "@sidereal/content/jump-gates";
-import { NELCYNDA_PLAN } from "@sidereal/content/station-plan";
+import { NELCYNDA_PLAN, TUMBE_PLAN } from "@sidereal/content/station-plan";
 import {
   compileStation,
   PINNED_STATION_PLANS,
@@ -84,6 +85,53 @@ function allDrawnPinnedPlans() {
   ];
   return plans.filter((p) => !UNDRAWN_PLANS.has(p.id));
 }
+
+it("leaves a single exposed face at Tumbe’s vents and both sides of each wing joint", () => {
+  const { plan, furnish } = pinnedStationPlan(
+    TUMBE_PLAN.id,
+    TUMBE_PLAN.revision,
+  )!;
+  const { near } = buildExteriorPacked(
+    compileStation(plan, furnish),
+    loadExteriorPieces(),
+  );
+  // Station XY, exposed height in metres. Sample inside the faces, clear
+  // of their triangle edges, on the real flight mesh with both wing paints.
+  const probes = [
+    [11.13, 19.35, 4.9], // quay, between the fan bank and hatch
+    [0.1, -2.37, 4.9], // core and pad deck sheets
+    [-5.09, -2.19, 4.9],
+    [35.91, 20.27, 4.9], // core and pier deck sheets
+    [41.04, 19.96, 4.9],
+    [37.45, 22.49, 4.84], // flashing closes the gap at the angled pier cornice
+    [-5.15, 0.7, 5.06], // pad, both returns
+    [-3.24, -5.69, 5.06],
+    [41.9, 23.4, 5.06], // pier, both returns
+    [38.9, 18.1, 5.06],
+  ] as const;
+  for (const [x, y, top] of probes) {
+    const ray = new Ray(new Vector3(x, 10, -y), Vector3.Down());
+    let faces = 0;
+    for (const {
+      tag,
+      packed: { positions, indices },
+    } of near.meshes) {
+      if (tag !== "shell") continue;
+      const vertex = (i: number) =>
+        Vector3.FromArray(positions, 3 * indices[i]!);
+      for (let i = 0; i < indices.length; i += 3) {
+        if (Math.abs(positions[3 * indices[i]! + 1]! - top) > 0.001) continue;
+        const hit = ray.intersectsTriangle(
+          vertex(i),
+          vertex(i + 1),
+          vertex(i + 2),
+        );
+        if (hit && Math.abs(10 - hit.distance - top) < 0.001) faces++;
+      }
+    }
+    expect(faces, `${x},${y} at ${top} m`).toBe(1);
+  }
+});
 
 it("matches the main-thread exterior builder across every pinned plan (near, far, joined, and open pad bays)", () => {
   const pieces = loadExteriorPieces();
