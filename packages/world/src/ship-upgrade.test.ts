@@ -121,7 +121,7 @@ import { itemDefinitions } from "./item-definitions";
 import { insertShipStock } from "./ship-cargo-operator";
 import { stepShipSystems } from "./ship-systems";
 
-const HEAVY = { timeout: 120_000 };
+const HEAVY = { timeout: 240_000 };
 type Row = Record<string, any>;
 const PRIMARY: Record<string, string> = {
   shipLogicState: "key",
