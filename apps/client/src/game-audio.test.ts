@@ -1306,7 +1306,9 @@ it("only confirms a connected bridge for the same listener still aboard", () => 
   frame("docked", false, {}, false);
   frame("docked", true);
   expect(tick.dockingNotice()).toBeUndefined();
-  expect(play).not.toHaveBeenCalled();
+  // The death above is still audible, but none of the bridge is.
+  expect(play.mock.calls.map(([key]) => key)).toEqual(["body-fall", "death"]);
+  play.mockClear();
   frame("clamping");
   frame("docked");
   expect(tick.dockingNotice()).toBeUndefined();
