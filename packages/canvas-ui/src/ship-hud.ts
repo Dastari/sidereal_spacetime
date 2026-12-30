@@ -1081,7 +1081,7 @@ export function drawShipActions(
             ? undefined
             : reading?.cold
               ? "Cold"
-              : bank?.blocked || energyText || says,
+              : bank?.blocked || supplyStatus || says,
           tone: aimColor,
           news: right,
         },

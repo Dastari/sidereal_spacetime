@@ -930,3 +930,23 @@ test("energy warnings preserve shot count, ring countdown, hotkeys and clickable
   kit.click("fire-group-2");
   expect(selectGroup.mock.calls).toEqual([[1], [2]]);
 });
+
+test.each(["Charging", "Release to fire"] as const)(
+  "the active weapon ring shows %s with a valid aim",
+  (chargeStatus) => {
+    const kit = kitFixture(1280, 720);
+    const { ui } = kit;
+    const text = vi.spyOn(ui, "text");
+    const groups = [{ number: 1, guns: 2, missiles: 0, chargeStatus }];
+    ui.draw = () =>
+      drawShipActions(
+        ui,
+        shipActionRects(1280, 720, false, true).weapons,
+        { ...ship, fire: { ...fire, groups } },
+        { selectGroup: vi.fn(), aim: "In arc" },
+        { strength: 1, skills: [] },
+      );
+    kit.paint();
+    expect(text.mock.calls.map(([word]) => word)).toContain(chargeStatus);
+  },
+);
