@@ -1,4 +1,6 @@
 import type { ControlVariant } from "@sidereal/ui/theme";
+import { drawAimGlow } from "../../aim-glow";
+import { canvasPen } from "../../line-pen";
 import { drawBar } from "../../bar";
 import { grid } from "../../layout";
 import { drawSlot } from "../../slot-grid";
@@ -568,6 +570,45 @@ const abilities = page("abilities", "Abilities and tiles", (ui) => {
               );
               drawCooldownSweep(ui, box, remaining, 20);
             }),
+        },
+        {
+          label: "Fire control · rail charge and projected range",
+          height: 152,
+          draw: (r) => {
+            const point = (x: number, y: number) => ({
+              x: r.x + r.w / 2 + x,
+              y: r.y + 148 - y,
+            });
+            const ring = (radius: number) =>
+              Array.from({ length: 21 }, (_, i) => {
+                const a = ((i - 10) * Math.PI) / 48;
+                return point(radius * Math.sin(a), radius * Math.cos(a));
+              });
+            const outer = ring(138);
+            drawAimGlow(
+              canvasPen(ui.ctx),
+              {
+                component: "railgun.md",
+                charge: 0.7,
+                origin: point(0, 0),
+                inner: ring(100),
+                outer,
+                edges: [outer[0], outer[20]],
+                arc: 75,
+                range: 138,
+                effective: 100,
+                distance: 80,
+                damage: 1,
+                inside: true,
+                pointer: point(0, 80),
+                aimFraction: 0.5,
+                contacts: [],
+              },
+              1,
+              1,
+              palette.blue,
+            );
+          },
         },
         {
           label: "Round bar cells with ring timers and weapon readouts",
