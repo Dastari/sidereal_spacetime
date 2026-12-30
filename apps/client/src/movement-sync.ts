@@ -1260,13 +1260,14 @@ export function createMovementSync(
             : undefined,
         };
         guiDirty = true;
-        if (nextScene.shipSystems) {
-          nextScene = {
-            ...nextScene,
-            shipSystems: { ...nextScene.shipSystems, shields: nextShields },
-          };
-          sceneDirty = true;
-        }
+        nextScene = {
+          ...nextScene,
+          shieldUp: nextShields.some((r) => r.powered && r.chargeHp > 0),
+          shipSystems: nextScene.shipSystems
+            ? { ...nextScene.shipSystems, shields: nextShields }
+            : undefined,
+        };
+        sceneDirty = true;
       }
     }
 
