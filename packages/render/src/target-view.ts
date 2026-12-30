@@ -16,6 +16,7 @@ import type { Node } from "@babylonjs/core/node";
 import type { Scene } from "@babylonjs/core/scene";
 import { getWebGPUPipelinePrewarm } from "./webgpu-pipeline-prewarm";
 import { registerSceneWatcher } from "./scene-watchers";
+import { syncTargetProjection } from "./target-projection";
 import { FLEET_FLAMES, fleetFlames } from "./prefab-ship/exhaust";
 
 export interface TargetBox {
@@ -193,11 +194,27 @@ export function createTargetView(
     const eye = new FreeCamera("target-view", Vector3.Zero(), scene, false);
     eye.fov = FOV;
     texture.activeCamera = eye;
+    syncTargetProjection(eye, texture);
+    type PlanetNightHook = {
+      aim(camera: Vector3): boolean;
+      restore(): void;
+    };
+    let nightAimed: PlanetNightHook | undefined;
     texture.onBeforeBindObservable.add(() => {
       woken?.setEnabled(true);
       fleetFlames(scene)?.alone(true);
+      nightAimed = undefined;
+      for (const mesh of texture.renderList ?? []) {
+        const night = mesh.metadata?.planetNight as PlanetNightHook | undefined;
+        if (night?.aim(eye.position)) {
+          nightAimed = night;
+          break;
+        }
+      }
     });
     texture.onAfterUnbindObservable.add(() => {
+      nightAimed?.restore();
+      nightAimed = undefined;
       woken?.setEnabled(false);
       fleetFlames(scene)?.alone(false);
     });
@@ -227,29 +244,45 @@ export function createTargetView(
         if (at >= 0) scene.customRenderTargets.splice(at, 1);
       },
       dispose() {
+        nightAimed?.restore();
+        nightAimed = undefined;
         // Layer owns the texture, which unregisters itself on disposal.
         layer.dispose();
         eye.dispose();
       },
     };
   }
-  function aim(eye: FreeCamera, { x, y, z, radius }: Sphere, room = 1.08) {
+  function aim(
+    eye: FreeCamera,
+    texture: RenderTargetTexture,
+    { x, y, z, radius }: Sphere,
+    room = 1.08,
+  ) {
     const centre = new Vector3(x, y, z),
       level = camera.target.subtract(camera.position);
     level.y = 0;
     if (level.lengthSquared() < 1e-6) level.set(0, 0, 1);
     level.normalize();
-    const look = new Vector3(
+    const aspect =
+        Math.max(1, texture.getRenderWidth()) /
+        Math.max(1, texture.getRenderHeight()),
+      halfV = FOV / 2,
+      halfH = Math.atan(Math.tan(halfV) * aspect),
+      look = new Vector3(
         level.x * Math.sqrt(1 - DOWN * DOWN),
         -DOWN,
         level.z * Math.sqrt(1 - DOWN * DOWN),
       ),
-      away = (radius * room) / Math.sin(FOV / 2);
+      away = Math.max(
+        (radius * room) / Math.sin(halfV),
+        (radius * Math.max(room, 1.08)) / Math.sin(halfH),
+      );
     eye.position.copyFrom(centre).subtractInPlace(look.scale(away));
     eye.setTarget(centre);
     eye.minZ = Math.max(radius * 0.02, away - radius * 1.5);
     eye.maxZ = away + radius * 2.5;
     eye.layerMask = camera.layerMask;
+    syncTargetProjection(eye, texture);
   }
   const parts = (kind: string, id: string, sphere: Sphere): AbstractMesh[] => {
     const own = ownShip?.();
@@ -265,6 +298,15 @@ export function createTargetView(
       if (holdsPile(kind, mesh.name)) return true;
       // Of all ships that burn now it shows the flames of this one (`alone`).
       if (mesh.name.startsWith(FLEET_FLAMES)) return kind === "ship";
+      // A planet's night-side shade sits 1.35 radii in front of the globe,
+      // beyond the 1.15 sphere check; match it by its parent planet instead.
+      if (mesh.metadata?.planetNight) {
+        if (kind !== "body") return false;
+        const host = mesh.parent as TransformNode | null;
+        return (
+          !!host && isPartOf(sphere, host.getAbsolutePosition(), sphere.radius)
+        );
+      }
       const { centerWorld, radiusWorld } =
         mesh.getBoundingInfo().boundingSphere;
       if (!isPartOf(sphere, centerWorld, radiusWorld)) return false;
@@ -347,7 +389,7 @@ export function createTargetView(
         own.position(shown.place);
       }
       drawnAt = now;
-      aim(own.eye, sphere, ROOM[shown.kind]);
+      aim(own.eye, own.texture, sphere, ROOM[shown.kind]);
       fleetFlames(scene)?.watch(sphere);
       own.texture.resetRefreshCounter();
     },
