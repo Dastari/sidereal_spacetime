@@ -1,3 +1,4 @@
+import type { HazardKind } from "@sidereal/content/ambience";
 import { drawButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon } from "./kit/display/icon";
@@ -190,8 +191,10 @@ export type StationWayNotice =
   | {
       /** To the pilot of a ship at a place that harms ships: a star, a storm. */
       kind: "hazard";
-      /** What it is: "Radiation of Bosona", "Plasma storm". */
+      /** What it is: "Radiation", or the name of an area. Never how it works. */
       title: string;
+      /** What it does to ships all the time. Not set: only lightning. */
+      harm?: HazardKind;
       /** ahead: it is still outside. Inside: how the shield stands against it; there is none and nothing
        * wears yet; the outside parts wear. calm: inside, and nothing harms but lightning. */
       stage: "ahead" | "holds" | "fails" | "bare" | "parts" | "calm";
@@ -203,7 +206,24 @@ export type StationWayNotice =
       /** On the clock of `performance.now()`: nothing happens before. */
       startsAtMs: number;
     };
-const units = (seconds: number) => `${Math.floor(seconds / 60)} min`;
+/** "radiation damage": what a player is told of a harm, and no more. */
+export const harmWords = (kind: HazardKind) =>
+  (kind === "thermal" ? "heat" : kind) + " damage";
+/** That it harms and where, never what it does to a shield: shields may come to work in different ways. */
+export function hazardWords(
+  n: Extract<StationWayNotice, { kind: "hazard" }>,
+  nowMs: number,
+  /** The shield is about to fail, or there is none. */
+  leave = false,
+) {
+  if (!n.harm) return "Lightning strikes ships in this area";
+  const damage = harmWords(n.harm);
+  if (n.stage === "ahead" || nowMs < n.startsAtMs)
+    return `You will take ${damage} in this area`;
+  return leave
+    ? `You are taking ${damage}. Leave this area`
+    : `You are taking ${damage} while in this area`;
+}
 const REASONS: Record<string, string> = {
   "weapon-drawn": "Put your weapon away",
   wanted: "You are wanted here",
@@ -274,38 +294,9 @@ export function stationWayNotice(
       };
     }
     case "hazard": {
-      const wait = Math.ceil((notice.startsAtMs - nowMs) / 1000),
-        fails = notice.failsInS ?? 0,
-        time = fails < 100 ? `${Math.ceil(fails)} s` : units(fails),
-        bolt = "Lightning strikes ships here. Fly slowly, lamps off";
-      if (notice.stage === "ahead")
-        return {
-          title: `${notice.title} ahead`,
-          text:
-            notice.failsInS === undefined
-              ? "Lightning strikes ships there"
-              : fails === Infinity
-                ? "It wears shields down. Yours holds, also in its heart"
-                : fails > 0
-                  ? `It wears your shield down. In its heart that holds ${time} or longer`
-                  : "It wears ships down, and no shield protects yours. Turn away",
-        };
       return {
-        title: notice.title,
-        text:
-          notice.stage === "calm"
-            ? bolt
-            : wait > 0
-              ? `Your ship wears in ${wait} s`
-              : notice.stage === "holds"
-                ? "Shield holds. A side that is hit does not recharge for 5 s"
-                : notice.stage === "fails"
-                  ? fails > 0
-                    ? `Shield fails in ${time}. Fly out in time`
-                    : "One side of your shield is down. Fly out"
-                  : notice.stage === "bare"
-                    ? "You have no shield. Fly out"
-                    : "No shield, outside parts wear. Fly out",
+        title: notice.title + (notice.stage === "ahead" ? " ahead" : ""),
+        text: hazardWords(notice, nowMs),
       };
     }
     case "gate-closed":
