@@ -57,8 +57,8 @@ export function createPickupControls(
       const mode = boxMode(e, armed);
       if (mode === "tractor" && e.shiftKey) {
         // The same Shift must not keep the afterburner held.
-        controls.keyUp("ShiftLeft");
-        controls.keyUp("ShiftRight");
+        controls.releaseForGesture("ShiftLeft");
+        controls.releaseForGesture("ShiftRight");
       }
       return mode;
     },

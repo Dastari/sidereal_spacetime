@@ -60,8 +60,26 @@ function setup(touch = false) {
     } as unknown as Event);
     return stopImmediatePropagation;
   }
-  return { f, overlay, event, pickups, actions };
+  return { f, overlay, event, pickups, actions, controls };
 }
+it("keeps Shift out of thrust until a fresh press after either drag ending", () => {
+  const { controls, event } = setup();
+  controls.situation = () => "helm";
+  for (const code of ["ShiftLeft", "ShiftRight"]) {
+    for (const end of ["pointerup", "pointercancel"]) {
+      controls.keyDown(code, false);
+      expect(controls.isHeld("afterburner")).toBe(true);
+      event("pointerdown", 220, 320, { shiftKey: true });
+      event("pointermove", 100, 200, { shiftKey: true });
+      controls.keyDown(code, true);
+      expect(controls.isHeld("afterburner")).toBe(false);
+      event(end, 100, 200, { shiftKey: true });
+      controls.keyDown(code, true);
+      expect(controls.isHeld("afterburner")).toBe(false);
+      controls.keyUp(code);
+    }
+  }
+});
 it("captures one world pointer for the original modifier and dispatches only on release", () => {
   const { event, actions, pickups } = setup();
   for (const key of ["shiftKey", "ctrlKey", "altKey"]) {

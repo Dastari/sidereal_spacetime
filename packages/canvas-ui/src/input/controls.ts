@@ -238,6 +238,11 @@ export function createPlayerControls(
       releasedUntilPress.delete(code);
       end("keyboard", "key:" + code);
     },
+    /** A captured pointer gesture took this key. Ignore repeats until a fresh press. */
+    releaseForGesture(code: string) {
+      releasedUntilPress.add(code);
+      end("keyboard", "key:" + code);
+    },
     /** A held walk key must not resume on auto-repeat after closing the field. */
     releaseForText() {
       api.ignoreHeldMove();
