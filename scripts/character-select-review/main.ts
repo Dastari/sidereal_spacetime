@@ -304,6 +304,17 @@ const review = {
     await new Promise(requestAnimationFrame);
     await new Promise(requestAnimationFrame);
   },
+  /** Give the first person another look, for example one hair style after the other. */
+  async wear(look: Partial<FixtureCharacter["look"]>) {
+    people = [
+      { ...people[0], look: { ...people[0].look, ...look } },
+      ...people.slice(1),
+    ];
+    changed();
+    await this.run(0, 2);
+    await this.settled();
+    await this.run(0, 3);
+  },
   /** Leave for the world and come back, `times` over. */
   async reenter(times: number) {
     const rows = [];
@@ -396,6 +407,11 @@ if (mode)
     if (query.get("name")) {
       await review.press("character-name");
       await review.type(query.get("name")!);
+    }
+    // The editor comes in its own file.
+    for (let i = 0; i < 200 && !document.hidden; i++) {
+      if (ui.snapshot().controls.some((c) => c.id === "editor-tab-body")) break;
+      await review.run(20, 1);
     }
     if (query.get("tab")) await review.press("editor-tab-" + query.get("tab"));
     canvas.dispatchEvent(

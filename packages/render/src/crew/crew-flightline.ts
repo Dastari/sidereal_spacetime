@@ -1,3 +1,4 @@
+import { shadeHairLocks } from "./hair-locks";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import type { Scene } from "@babylonjs/core/scene";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
@@ -188,16 +189,20 @@ function shadeCrewHighlights(mesh: Mesh) {
   const height = maximum.y - minimum.y;
   if (height <= 0) return;
   const stride = colors.length / mesh.getTotalVertices();
+  if (!visor) {
+    shadeHairLocks(points, mesh.getIndices() ?? [], colors, stride);
+    mesh.setVerticesData(VertexBuffer.ColorKind, colors, false, stride);
+    return;
+  }
   for (let i = 0; i < mesh.getTotalVertices(); i++) {
     const h = (points[i * 3 + 1] - minimum.y) / height;
     // Cool sky reflected across the upper bevel, broken by the centre
     // facet. Keep the centre dark and let the PBR environment move over it.
     const x = points[i * 3];
-    const gain = visor
-      ? 0.28 +
-        h * h * (4.2 + 1.25 * Math.sin(x * 12)) +
-        8 * Math.max(0, 1 - Math.abs(h - (x < -0.07 ? 0.82 : 0.9)) * 8)
-      : 0.63 + 0.87 * h * h;
+    const gain =
+      0.28 +
+      h * h * (4.2 + 1.25 * Math.sin(x * 12)) +
+      8 * Math.max(0, 1 - Math.abs(h - (x < -0.07 ? 0.82 : 0.9)) * 8);
     for (let c = 0; c < 3; c++) colors[i * stride + c] *= gain;
   }
   mesh.setVerticesData(VertexBuffer.ColorKind, colors, false, stride);
