@@ -37,6 +37,7 @@ export type ServiceStateRow =
   | { kind: "empty"; icon?: KitIcon; title: string; detail?: string }
   | { kind: "loading"; text: string };
 
+const FACTS = { size: 15, divided: false };
 const METER = 27,
   METER_GAP = 12,
   ENTRY = 54;
@@ -68,7 +69,7 @@ export function stateRowHeight(
     case "meters":
       return row.meters.length * (METER + METER_GAP) + 4;
     case "facts":
-      return factListHeight(ui, width, row.facts) + 14;
+      return factListHeight(ui, width, row.facts, FACTS) + 14;
     case "switch":
       return choiceRowHeight(ui, row, width + 16) + 8;
     case "entry":
@@ -102,7 +103,7 @@ export function drawStateRow(
       drawMeterStack(ui, { ...r, h: METER }, row.meters, METER_GAP);
       return;
     case "facts":
-      drawFactList(ui, r, row.facts);
+      drawFactList(ui, r, row.facts, FACTS);
       return;
     case "switch":
       // Its text lines up with the other rows; the wash reaches past them.
@@ -121,7 +122,6 @@ export function drawStateRow(
         { ...r, h: ENTRY },
         {
           ...row,
-          card: true,
           icon:
             row.icon ??
             (mark &&

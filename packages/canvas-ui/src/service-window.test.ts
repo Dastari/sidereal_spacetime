@@ -1,7 +1,7 @@
 import { kitFixture } from "./kit/test-fixture";
 import { drawStateRow } from "./service-rows";
 import { afterEach, expect, it, vi } from "vitest";
-import { drawServiceChoice } from "./service-window";
+import { createServiceWindow, drawServiceChoice } from "./service-window";
 import type { CanvasUI } from "./toolkit";
 it.each([188, 276, 386])(
   "keeps the labelled choice and action together at %i px",
@@ -199,4 +199,39 @@ it("draws a service entry picture without giving a read-only row a control", () 
   f.paint();
   expect(icon).toHaveBeenCalled();
   expect(f.has("part")).toBe(false);
+});
+
+it("wraps a service warning beside its icon before the next action", () => {
+  const f = kitFixture(390, 640);
+  const warning =
+    "Leave room in the hold for a return shipment. The loose cargo on deck cannot travel safely.";
+  const run = vi.fn();
+  const service = createServiceWindow(
+    () => ({
+      title: "Load cargo",
+      rows: [
+        { kind: "text", text: warning, tone: "warning" },
+        { kind: "button", id: "load", text: "Load cargo", primary: true, run },
+      ],
+    }),
+    vi.fn(),
+  );
+  const lines: { text: string; x: number; y: number }[] = [];
+  f.ui.ctx.fillText = (text, x, y) => {
+    if (warning.includes(text)) lines.push({ text, x, y });
+  };
+  f.ui.draw = () => {
+    lines.length = 0;
+    service.draw(f.ui);
+  };
+  f.paint();
+  const button = f.find("load").rect;
+  expect(lines.length).toBeGreaterThan(1);
+  expect(lines.map((l) => l.text.trim()).join(" ")).toBe(warning);
+  for (const line of lines) {
+    expect(line.x).toBeGreaterThan(button.x + 18);
+    expect(line.y + 14).toBeLessThan(button.y);
+  }
+  f.click("load");
+  expect(run).toHaveBeenCalledOnce();
 });
