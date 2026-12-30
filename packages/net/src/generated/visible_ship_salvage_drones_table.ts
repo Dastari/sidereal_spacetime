@@ -24,4 +24,6 @@ export default __t.row({
   arriveMicros: __t.u64().name("arrive_micros"),
   departMicros: __t.u64().name("depart_micros"),
   returnMicros: __t.u64().name("return_micros"),
+  routePath: __t.string().name("route_path"),
+  routeStartMicros: __t.u64().name("route_start_micros"),
 });

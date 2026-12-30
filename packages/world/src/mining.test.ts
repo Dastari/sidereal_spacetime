@@ -22,6 +22,8 @@ import { bindBought } from "./item-binding";
 import { gridCorner } from "./grid-storage-test-fixture";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_BASTION_PIN, SHIP_PLAN_PINS } from "./prefab-ship-pins";
+import { stepSalvageDoors, deliverFreight } from "./salvage-intake";
+import { stepShipLogic } from "./ship-logic";
 import { stepShipSalvageBeams } from "./ship-salvage-beam";
 import { stepShipSalvageDrones } from "./ship-salvage-drone";
 import { setSecret } from "./mining-test-field";
@@ -521,11 +523,16 @@ describe("asteroid mining loop (#1180, #1045)", () => {
       harness.withReducerTx(alice.auth, (ctx) => {
         worldModule.collectSalvage(ctx, { shipId, salvageId: nextPiece.id });
       });
-      worldCtx.advanceMicros(30_000_000n);
-      worldCtx.stepShipPowerTicks(1);
-      harness.withReducerTx(alice.auth, (ctx) => {
-        stepShipSalvageBeams(ctx);
-      });
+      for (let i = 0; i < 60 && oreInHold() <= 10; i++) {
+        worldCtx.advanceMicros(1_000_000n);
+        worldCtx.stepShipPowerTicks(1);
+        harness.withReducerTx(alice.auth, (ctx) => {
+          stepSalvageDoors(ctx);
+          stepShipLogic(ctx);
+          stepShipSalvageBeams(ctx);
+          deliverFreight(ctx, 24);
+        });
+      }
       expect(oreInHold()).toBeGreaterThan(10);
 
       // 6. Wreck find goes through scrap rules (`layScrap`) and only spawns once!
@@ -647,17 +654,38 @@ describe("asteroid mining loop (#1180, #1045)", () => {
       harness.withReducerTx(bob.auth, (ctx) => {
         worldModule.collectSalvageByDrone(ctx, { shipId, salvageId: pieceId });
       });
-      worldCtx.advanceMicros(60_000_000n);
-      worldCtx.stepShipPowerTicks(1);
-      harness.withReducerTx(bob.auth, (ctx) => {
-        stepShipSalvageDrones(ctx);
-      });
-      const iceInHold = [...harness.db.inventoryItem.iter()]
-        .filter(
-          (i) => i.containerId === "bob-hold" && i.definitionId === "water-ice",
-        )
-        .reduce((sum, i) => sum + i.quantity, 0);
-      expect(iceInHold).toBe(5);
+      const iceInHold = () =>
+        [...harness.db.inventoryItem.iter()]
+          .filter(
+            (i) =>
+              i.containerId === "bob-hold" && i.definitionId === "water-ice",
+          )
+          .reduce((sum, i) => sum + i.quantity, 0);
+      // Step through outbound, gather, open cargo door cycle, inside delivery, open-door exit and over-hull bay return.
+      for (let i = 0; i < 120; i++) {
+        const job = harness.db.shipSalvageDrone.salvageId.find(pieceId);
+        const route = harness.db.salvageIntake.salvageId.find(pieceId);
+        if (!job && iceInHold() >= 5) break;
+        const now = harness.clock.now().microsSinceUnixEpoch;
+        let step = 1_000_000n;
+        if (job && !job.returnPath && !route && job.departMicros > now) {
+          step = job.departMicros - now + 100_000n;
+        } else if (route && route.endMicros > now) {
+          step = route.endMicros - now + 100_000n;
+        } else if (job?.returnPath && job.returnEndMicros > now) {
+          step = job.returnEndMicros - now + 100_000n;
+        }
+        worldCtx.advanceMicros(step);
+        worldCtx.stepShipPowerTicks(1);
+        harness.withReducerTx(bob.auth, (ctx) => {
+          stepSalvageDoors(ctx);
+          stepShipLogic(ctx);
+          stepShipSalvageDrones(ctx);
+          deliverFreight(ctx, 24);
+        });
+      }
+      expect(iceInHold()).toBe(5);
+      expect(harness.db.shipSalvageDrone.salvageId.find(pieceId)).toBeNull();
     },
   );
 });
