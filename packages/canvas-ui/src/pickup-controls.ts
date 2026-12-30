@@ -130,6 +130,9 @@ export function createPickupControls(
       choosing = false;
       return;
     }
+    // A captured pointer cannot tap Cancel. Clear this overlay and its hits
+    // while dragging so it does not hide contacts inside the rectangle.
+    if (drag.selection.box) return;
     const count = p.selected.size,
       touch = !!ui.phone || controls.device === "touch";
     const selected = !!count && !p.running;

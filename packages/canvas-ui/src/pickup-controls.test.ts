@@ -112,6 +112,9 @@ it("arms a one-drag touch preview without ordering a rock or a pile", () => {
   f.click("pickup-box");
   f.click("box-select");
   event("pointerdown", 100, 200);
+  event("pointermove", 220, 320);
+  f.paint();
+  expect(f.has("box-cancel")).toBe(false);
   event("pointerup", 220, 320);
   expect(pickups.select).toHaveBeenCalledExactlyOnceWith([
     "salvage:ore",
