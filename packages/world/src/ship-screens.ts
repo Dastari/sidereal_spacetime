@@ -122,7 +122,7 @@ function atGlass(
 /** A presence lamp grants no access to the page or the selected room. */
 export function shipPageInReach(ctx: ReadContext, id: string) {
   const here = aboard(ctx);
-  if (!here) return false;
+  if (!here || !currentShipPower(ctx, here.shipId)?.corePowered) return false;
   const desk = here.plan.desks.find((d) => d.id === id);
   if (desk)
     return (
@@ -258,7 +258,7 @@ export function chooseShipScreen(
   if (
     !camera ||
     (screen.page === "cameras" && !old.wired.includes(cameraId)) ||
-    (camera.room && !owns && !currentShipPower(ctx, shipId)?.corePowered)
+    !currentShipPower(ctx, shipId)?.corePowered
   )
     throw new SenderError("This screen does not show that camera");
   if (old.chosen !== cameraId)
@@ -279,6 +279,8 @@ export function wireShipScreen(
   if (!owns) throw new SenderError("Only the owner connects cameras");
   if (screen.page !== "cameras")
     throw new SenderError("This screen has all cameras already");
+  if (!currentShipPower(ctx, shipId)?.corePowered)
+    throw new SenderError("The screen has no power");
   if (!plan.cameras.has(cameraId))
     throw new SenderError("There is no such camera");
   const old = panelOf(ctx.db, shipId, screenId),

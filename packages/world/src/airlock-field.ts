@@ -2,7 +2,7 @@ import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { COMPARTMENT_PRESSURE } from "@sidereal/sim/compartment-pressure";
 import type { ShipPrefabBinding } from "./ship-logic";
-import { currentShipPower } from "./ship-power";
+import { airPowerReady, currentShipPower } from "./ship-power";
 import { wakeShipAir } from "./ship-rest";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -82,7 +82,7 @@ export function trackOpenHatch(
       compartmentId: entry.room,
       pressureKpa: COMPARTMENT_PRESSURE.nominalKpa,
       vented: false,
-      powered: !!currentShipPower(ctx, shipId)?.corePowered,
+      powered: airPowerReady(ctx, shipId),
       revision: 0n,
       updatedMicros: now,
     });

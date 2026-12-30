@@ -19,7 +19,7 @@ import { activeCharacterFor } from "./active-character";
 import { mayAboard } from "./ship-crew-access";
 import { ownGameShipAccess } from "./game-ship-access-authority";
 import { visibleShipIds } from "./shared-world-views";
-import { wakeShipPower } from "./ship-rest";
+import { noteShipCoreChange } from "./ship-power";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -298,7 +298,6 @@ export function resolveShipStrike(
   }
   const disabled = disruptionMicros > 0n && !!objectId;
   if (disabled) {
-    wakeShipPower(ctx.db, shipId);
     const mountId = bare(objectId),
       key = shipId + "|" + mountId;
     const table = ctx.db.shipDisruption,
@@ -307,6 +306,7 @@ export function resolveShipStrike(
     if (!old) table.insert({ key, shipId, mountId, untilMicros });
     else if (old.untilMicros < untilMicros)
       table.key.update({ ...old, untilMicros });
+    noteShipCoreChange(ctx, shipId);
   }
   return { physical, absorbed, disabled, offsetM };
 }

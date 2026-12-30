@@ -32,7 +32,7 @@ import { shipPrefabBinding } from "./ship-logic";
 import { lampsAreOn } from "./ship-lamps";
 import { isShipLost } from "./ship-lost";
 import { shipMotionsIn } from "./ship-motion";
-import { wakeShipPower } from "./ship-rest";
+import { noteShipCoreChange } from "./ship-power";
 import { isRunningDark } from "./ship-running-dark";
 import { loadShipShields, resolveShipStrike } from "./ship-shields";
 import { starHazards } from "./star-radiation";
@@ -218,11 +218,11 @@ function hitShip(
     key = `${shipId}|${mountId}`,
     untilMicros = now + micros(LIGHTNING.tripS),
     old = ctx.db.shipDisruption.key.find(key);
-  wakeShipPower(ctx.db, shipId);
   if (!old) ignitePart(ctx, shipId, id, "short");
   if (!old) ctx.db.shipDisruption.insert({ key, shipId, mountId, untilMicros });
   else if (old.untilMicros < untilMicros)
     ctx.db.shipDisruption.key.update({ ...old, untilMicros });
+  noteShipCoreChange(ctx, shipId);
   return "hull";
 }
 /** Every step, so that a strike hits when it is seen to. */

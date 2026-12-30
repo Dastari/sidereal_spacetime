@@ -14,6 +14,7 @@ import { activeCharacterFor } from "./active-character";
 import { prefabBindingOf } from "./combat-damage";
 import { visibleShipIds } from "./shared-world-views";
 import { pilot } from "./ship-mount-activation";
+import { prefabPowerReady, solvedShipPower } from "./ship-power";
 import { fittedDevices } from "./ship-running";
 import { isRunningDark } from "./ship-running-dark";
 import { wakeShipPower } from "./ship-rest";
@@ -95,10 +96,9 @@ export function mountsOut(
   mounts: readonly string[],
 ): string[] {
   if (!mounts.length) return [];
-  const solved = db.shipPowerState.shipId.find(shipId),
-    supply: Record<string, number> = solved
-      ? JSON.parse(solved.supplyJson)
-      : {},
+  const solved = solvedShipPower({ db }, shipId);
+  if (!solved?.corePowered) return [...mounts].sort();
+  const supply: Record<string, number> = JSON.parse(solved.supplyJson),
     devices = new Map(fittedDevices(db, shipId).map((d) => [d.mountId, d.id])),
     broken = new Set(
       [...db.shipComponentDamage.by_ship.filter(shipId)].flatMap((r) =>
@@ -184,9 +184,10 @@ export function lampSwitched(
  * somebody else can see it. It is only noted here: with every pilot writing it by itself, each turn ran the
  * views of everybody near. */
 export function aimShipSpot(
-  { db, sender }: Context,
+  ctx: Context,
   { shipId, heading }: { shipId: string; heading: number },
 ) {
+  const { db, sender } = ctx;
   if (!Number.isFinite(heading)) throw new SenderError("Not a direction");
   const actor = activeCharacterFor(db, sender);
   if (
@@ -194,7 +195,7 @@ export function aimShipSpot(
     db.station.shipId.find(shipId)?.occupantId !== actor.id
   )
     throw new SenderError("Active pilot required");
-  if (!stateOf(db, shipId).spot) return;
+  if (!stateOf(db, shipId).spot || !prefabPowerReady(ctx, shipId)) return;
   const old = db.shipLampWish.shipId.find(shipId),
     wish = {
       ...{ shipId, characterId: actor.id },
@@ -208,10 +209,13 @@ export function stepShipLampAims({ db }: Pick<Context, "db">, step: number) {
   if (step % AIM_STEPS || !db.shipLampWish?.count()) return;
   for (const { shipId, characterId, heading } of [...db.shipLampWish.iter()]) {
     db.shipLampWish.shipId.delete(shipId);
-    // Left the seat or switched it off since.
+    // Left the seat, switched it off, lost computer power, or docked/darkened since.
     if (
       db.station.shipId.find(shipId)?.occupantId !== characterId ||
-      !stateOf(db, shipId).spot
+      !stateOf(db, shipId).spot ||
+      !prefabPowerReady({ db }, shipId) ||
+      isRunningDark(db, shipId) ||
+      isShipClamped(db, shipId)
     )
       continue;
     const old = db.shipLampAim.shipId.find(shipId),
@@ -226,8 +230,12 @@ export function stepShipLampAims({ db }: Pick<Context, "db">, step: number) {
 /** Of every ship in sight and of the own one, when it is not as every ship starts. */
 export function visibleShipLamps(ctx: ReadContext) {
   return visibleShipIds(ctx).flatMap((shipId) => {
-    // In a berth and while running dark a ship has all its lamps out.
-    if (isRunningDark(ctx.db, shipId) || isShipClamped(ctx.db, shipId))
+    // In a berth, while running dark, or without ship computer power a ship has all its lamps out.
+    if (
+      isRunningDark(ctx.db, shipId) ||
+      isShipClamped(ctx.db, shipId) ||
+      !prefabPowerReady(ctx, shipId)
+    )
       return [{ shipId, front: false, spot: false, out: "" }];
     const row = ctx.db.shipLamps?.shipId.find(shipId);
     if (!row) return [];
@@ -241,6 +249,7 @@ export function visibleShipLampAims(ctx: ReadContext) {
     const aim =
       stateOf(ctx.db, shipId).spot && ctx.db.shipLampAim?.shipId.find(shipId);
     return aim &&
+      prefabPowerReady(ctx, shipId) &&
       !isRunningDark(ctx.db, shipId) &&
       !isShipClamped(ctx.db, shipId)
       ? [{ shipId, heading: aim.heading }]

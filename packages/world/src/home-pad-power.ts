@@ -6,6 +6,7 @@ import { homePadId, HOME_PAD_PLAN } from "@sidereal/content/home-pad";
 import type { InferSchema, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import type { PowerDevice } from "@sidereal/sim/ship-power";
+import { solvedShipPower } from "./ship-power";
 
 type Db = ViewCtx<InferSchema<typeof world>>["db"];
 export const PAD_DEVICE = "home-hangar";
@@ -42,7 +43,7 @@ export function padDevice(): PowerDevice {
   };
 }
 export function padPowered(db: Db, core: string) {
-  const row = db.shipPowerState.shipId.find(core);
+  const row = solvedShipPower({ db }, core);
   return (
     !!row?.corePowered &&
     !row.brownout &&
