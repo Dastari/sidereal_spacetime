@@ -997,6 +997,7 @@ export function stepAbilities(ctx: Context) {
       if (cue.untilMicros <= now) db.abilityCue.key.delete(cue.key);
       else if (
         cue.ability === "called-shot" ||
+        cue.ability === BREAK_LOCK ||
         cue.ability === CONVOY ||
         cue.ability === UMBRELLA
       ) {

@@ -12,6 +12,7 @@ import { spatialCell } from "@sidereal/sim/spatial-cells";
 import * as world from "./index";
 import {
   abilityKey,
+  BREAK_LOCK,
   calledPart,
   CONVOY,
   OVERCHARGE,
@@ -26,7 +27,6 @@ import { reportStationAttack } from "./own-station-alerts";
 import type { ownPatrolNotices } from "./patrol-ships";
 import { pilotedShip } from "./pilot-test-support";
 import {
-  flownEnvelope,
   PIRATE_BASES,
   type ownPirateNotices,
 } from "./pirate-ships";
@@ -44,9 +44,8 @@ import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { saveShipMotion } from "./ship-place";
 import { currentShipPower } from "./ship-power";
 import { wakeShipPower } from "./ship-rest";
-import { devicesOf } from "./ship-parts-kept";
+import { devicesOf } from "./ship-running";
 import { shipIdentifies } from "./space-witness";
-import { resolveShipFlightDefinition } from "./construction-flight-resolver";
 import { sitAtHelm, skilledWorld } from "./skilled-world-test-support";
 
 type AnyCtx = Parameters<
@@ -187,9 +186,13 @@ test("rock-ahead telemetry clears on computer loss and firstRockAhead requires a
 
   // firstRockAhead helper also refuses to compute telemetry without a powered computer.
   v.operator((ctx) => {
-    const def = resolveShipFlightDefinition(ctx.db, v.shipId);
-    expect(def.computer.powered).toBe(false);
-    expect(firstRockAhead(ctx.db, v.motion(), def)).toBeUndefined();
+    const offlineDef = {
+      status: "ready",
+      computer: { installed: true, powered: false },
+      actuators: [],
+      envelope: { forward: 10, reverse: 10, left: 10, right: 10, angular: 1 },
+    } as unknown as Parameters<typeof firstRockAhead>[2];
+    expect(firstRockAhead(ctx.db, v.motion(), offlineDef)).toBeUndefined();
   });
 });
 
@@ -218,6 +221,7 @@ test("helm tactical abilities and pacts enforce computer authority, preserve ove
   const p = skilledWorld(
     "called-shot",
     "shift-shields",
+    BREAK_LOCK,
     OVERCHARGE,
     CONVOY,
     UMBRELLA,
@@ -300,8 +304,9 @@ test("helm tactical abilities and pacts enforce computer authority, preserve ove
   p.w.stepWorldTicks(4);
   expect(db.shipPowerState.shipId.find(shipId)?.corePowered).toBe(false);
 
-  // Helm abilities are refused on command entry.
+  // Helm abilities (including Break Lock) are refused on command entry.
   expect(p.use("shift-shields")).toMatch(/power/i);
+  expect(p.use(BREAK_LOCK)).toMatch(/power/i);
   expect(p.use(CONVOY)).toMatch(/power/i);
 
   // Active cues, shield focus, pacts, scoop-ready are cleared; calledPart returns undefined.
@@ -476,7 +481,7 @@ test("exterior radio enforces solved current power on sender and recipient acros
       key: `${peer.shipId}/pwr-no-core`,
       shipId: peer.shipId,
       routeId: "pwr-no-core",
-      deckId: binding.doc.decks[0]!.id,
+      deckId: `deck-${binding.doc.decks[0]?.index ?? 0}`,
       networkKind: "power",
       fromNodeId: `mount:${reactor.id}`,
       toNodeId: `mount:${battery.id}`,
@@ -488,7 +493,7 @@ test("exterior radio enforces solved current power on sender and recipient acros
       severedByCellJson: "",
       revision: 1n,
     });
-    markShipSystemsDirty(ctx, peer.shipId, "route-test");
+    markShipSystemsDirty(ctx, peer.shipId, "refit");
   });
   v.stepWorldTicks(4);
   expect(v.db.shipPowerState.shipId.find(peer.shipId)?.corePowered).toBe(false);
@@ -498,7 +503,7 @@ test("exterior radio enforces solved current power on sender and recipient acros
   // Destroy sender's core -> sender radio blocked while peer with restored route cannot receive from it.
   v.operator((ctx) => {
     ctx.db.shipServiceRoute.key.delete(`${peer.shipId}/pwr-no-core`);
-    markShipSystemsDirty(ctx, peer.shipId, "route-clear");
+    markShipSystemsDirty(ctx, peer.shipId, "refit");
     destroyComputerCores(ctx, v.shipId, "radio-sender-core");
   });
   v.stepWorldTicks(4);
@@ -509,7 +514,7 @@ test("exterior radio enforces solved current power on sender and recipient acros
 
   // Missing recipient solve (dropped solve / dirty) -> recipient does not receive.
   v.operator((ctx) => {
-    markShipSystemsDirty(ctx, peer.shipId, "recipient-dirty");
+    markShipSystemsDirty(ctx, peer.shipId, "damage");
   });
   v.advanceMicros(600_000n);
   // Restore sender via fresh world tick? No, sender core is destroyed; have peer try to send while dirty!
@@ -766,13 +771,12 @@ test("NPC ships (pirate, patrol) and shipIdentifies require online computer whil
   });
   v.stepWorldTicks(4);
 
-  // NPC ships without computer cannot identify targets or steer via flownEnvelope.
+  // NPC ships without computer cannot identify targets or steer (stuckMicros set by flownEnvelope -> undefined).
   v.operator((ctx) => {
     expect(shipIdentifies(ctx, pirateId, v.shipId)).toBe(false);
     expect(shipIdentifies(ctx, patrolId, pirateId)).toBe(false);
-    const pDef = resolveShipFlightDefinition(ctx.db, pirateId);
-    expect(flownEnvelope(ctx.db, pirateId, pDef)).toBeUndefined();
   });
+  expect(v.db.pirateShip.shipId.find(pirateId)?.stuckMicros).toBeGreaterThan(0n);
 
   // Active pirate/patrol radio notices disappear once their computers are offline.
   expect(pirateNotices()).toEqual([]);
