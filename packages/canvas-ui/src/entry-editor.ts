@@ -410,7 +410,13 @@ export function createEntryEditor(
             ? Math.max(1, Math.floor((width + gap) / (48 + gap)))
             : Math.max(
                 6,
-                Math.min(12, Math.floor((width + gap) / (compact ? 42 : 40))),
+                Math.min(
+                  12,
+                  // Twelve colours stay in one row: nothing stands alone below.
+                  Math.floor(
+                    (width + gap) / (compact ? 42 : list.length > 12 ? 40 : 35),
+                  ),
+                ),
               );
           const w = (width - (columns - 1) * gap) / columns;
           const h = ui.phone ? 48 : Math.min(w, 38);

@@ -550,7 +550,7 @@ export function createCanvasEntryUI(
     if (!text || text === closedProblem || !characterParts) return;
     const { bannerHeight, drawBanner } = characterParts,
       notice = {
-        ...{ title, text, tone: "danger" as const },
+        ...{ title, text, tone: "danger" as const, size: 18 },
         dismiss() {
           closedProblem = text;
           ui.invalidate();

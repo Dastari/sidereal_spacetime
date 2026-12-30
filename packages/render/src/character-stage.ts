@@ -42,7 +42,7 @@ import {
   type StageLayout,
 } from "./character-stage-layout";
 import { dissolveMaterials } from "./character-stage-dissolve";
-import { lightStageHair } from "./character-stage-hair";
+import { isHair, lightStageHair } from "./character-stage-hair";
 import { createStageSet, type StagePlatform } from "./character-stage-set";
 
 export type StageCharacter = {
@@ -194,7 +194,8 @@ function build({
   // Blue rim and cool fill pick out the silhouette against the grid.
   const ambient = new HemisphericLight("stage-ambient", Vector3.Up(), scene);
   ambient.diffuse = new Color3(0.78, 0.7, 1);
-  ambient.groundColor = new Color3(0.06, 0.3, 0.6);
+  // Not a deep blue: white hair and chins would look open to the background from below.
+  ambient.groundColor = new Color3(0.2, 0.27, 0.42);
   ambient.intensity = 0.5;
   const key = new DirectionalLight(
     "stage-key",
@@ -218,8 +219,9 @@ function build({
     new Vector3(0.9, -0.06, -0.1).normalize(),
     scene,
   );
-  amber.diffuse = new Color3(1, 0.5, 0.17);
-  amber.intensity = 3.4;
+  // Warm, but no orange: it casts no shadow and painted single plates of a dark suit brown.
+  amber.diffuse = new Color3(1, 0.82, 0.66);
+  amber.intensity = 1.7;
   const shadows = new ShadowGenerator(1024, key);
   shadows.usePercentageCloserFiltering = true;
   shadows.bias = 0.004;
@@ -506,7 +508,8 @@ function build({
     const metal = platforms.flatMap((p) => [...p.parts, p.light]);
     const map = shadows.getShadowMap();
     if (map) {
-      map.renderList = bodies;
+      // The fringe stands right before the forehead: its shadow is a hard blotch there.
+      map.renderList = bodies.filter((mesh) => !isHair(mesh.material));
       map.resetRefreshCounter();
     }
     for (const mesh of bodies) {
