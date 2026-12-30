@@ -125,7 +125,7 @@ it("sells the ship that is ready once, moored at a berth, and builds the next fr
   expect(db().stationBerthClaim.shipId.find(shipId).doorOpened).toBe(true);
   expect(() => buy("two")).toThrow(/none/);
 
-  // A fighter with its small hatch finds a berth too, and it is the last ship that they may own.
+  // A fighter with its small hatch finds a berth too. Nobody counts how many they own.
   const vireo = "fed.xs.fighter-plan";
   pay(BigInt(yardShip(vireo)!.price) * 2n);
   operator((ctx) => {
@@ -142,7 +142,6 @@ it("sells the ship that is ready once, moored at a berth, and builds the next fr
     { stationId: STATION, phase: "docked" },
   );
   expect(db().stationBerthClaim.shipId.find(fighter).doorOpened).toBe(true);
-  expect(() => buy("fourth", vireo, yardShip(vireo)!.price)).toThrow(/most/);
 
   const metal = () =>
     [...db().stationShopStock.iter()].reduce(

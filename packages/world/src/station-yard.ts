@@ -122,7 +122,8 @@ export function visibleYardShips(ctx: ReadContext) {
       );
 }
 
-/** Ships of one character: those that fly, and those that drones still build (#1491). */
+/** Ships of one character: those that fly, and those that drones still build (#1491). There is no limit:
+ * a player may own as many as they can pay for (owner, 2026-12-30). */
 export const fleetOf = (
   db: ReadContext["db"],
   actor: Pick<ReturnType<typeof connectedActor>, "id" | "owner">,
@@ -137,20 +138,7 @@ export const fleetOf = (
   building: [
     ...(db.shipBuildQueue?.by_character.filter(actor.id) ?? []),
   ].filter((q) => q.newShipJson).length,
-  most: YARD.shipsOfOne,
 });
-export function requirePlaceForShip(
-  { db }: Context,
-  actor: ReturnType<typeof connectedActor>,
-) {
-  const { owned, building: coming, most } = fleetOf(db, actor);
-  if (owned + coming >= most)
-    fail(
-      coming
-        ? `With the one that is being built you own ${owned + coming} ships, and that is the most`
-        : `You own ${owned} ships already, and that is the most`,
-    );
-}
 export const SYSTEM_FULL =
   "There is no room for another ship in this star system now";
 export const hasPlaceForShip = (
@@ -180,7 +168,6 @@ export function buyYardShip(
   if (!yard.stock) fail("The yard has none of these ready now");
   const price = BigInt(design.price);
   if (price !== expectedCredits) fail(SHOP_REFUSAL_TEXT["price-changed"]);
-  requirePlaceForShip(ctx, actor);
   const host = db.stationPlanHost.stationId.find(stationId);
   if (!host) fail("This station has no berths");
   if (!hasPlaceForShip(ctx, host.systemId)) fail(SYSTEM_FULL);

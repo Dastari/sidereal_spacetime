@@ -126,15 +126,6 @@ export function boardPrefabShip(
       "Character already has a ship; wipe or retire it first",
     );
   const ownedCharacters = [...ctx.db.character.by_owner.filter(actor.owner)];
-  const others = ownedCharacters.filter(
-      (c) => c.id !== actor.id && c.shipId !== "",
-    ),
-    ships = [...ctx.db.ship.by_owner.filter(actor.owner)],
-    aboard = new Set(others.map((c) => c.shipId)),
-    // On a station, or a guest elsewhere: their own ship waits without them.
-    away = others.filter((c) => !ships.some((s) => s.id === c.shipId));
-  if (ships.filter((s) => !aboard.has(s.id)).length > away.length)
-    throw new SenderError("Account already owns a ship");
   if (
     !ownedCharacters.some((c) => c.id === actor.id) ||
     ctx.db.constructionLocation.characterId.find(actor.id) ||
