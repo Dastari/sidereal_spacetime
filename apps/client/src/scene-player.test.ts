@@ -70,10 +70,7 @@ describe("createScenePlayer", () => {
     clock = 1100;
     player.tick();
     player.skip();
-    expect(setMusic.mock.calls).toEqual([
-      ["finale-foundry-29"],
-      [undefined],
-    ]);
+    expect(setMusic.mock.calls).toEqual([["finale-foundry-29"], [undefined]]);
     player.dispose();
   });
   test("drives TalkWindow, speech bubbles, music, local player puppet, and calls endScene once on skip", () => {

@@ -86,7 +86,11 @@ describe("object outline shader sharing", () => {
       "#define VERTEXCOLOR",
     );
     expect(
-      unstripped.isReadyForSubMesh(thinColored, thinColored.subMeshes[0]!, true),
+      unstripped.isReadyForSubMesh(
+        thinColored,
+        thinColored.subMeshes[0]!,
+        true,
+      ),
     ).toBe(true);
     expect(thinColored.subMeshes[0]!.effect?.defines).toContain(
       "#define INSTANCESCOLOR",

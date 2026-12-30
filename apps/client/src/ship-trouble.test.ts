@@ -201,14 +201,17 @@ test("drones are offered only where there are some, and say what they wait for",
         affordable: 33,
         credits: 10281,
         short: ["copper cathode"],
-        excluded:[{name:"Fusion reactor LG",count:2,missing:["copper cathode"]}],
+        excluded: [
+          { name: "Fusion reactor LG", count: 2, missing: ["copper cathode"] },
+        ],
       },
     }),
   ).toMatchObject({
     order: "pay",
     credits: 10281,
     title: "Partial repair",
-    detail: "33 of 35 repairs. 2 left out. 2 × Fusion reactor LG need copper cathode.",
+    detail:
+      "33 of 35 repairs. 2 left out. 2 × Fusion reactor LG need copper cathode.",
   });
   // Too poor: they still work with what the player brings.
   expect(

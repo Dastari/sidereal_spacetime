@@ -320,9 +320,7 @@
     "bytes": 2544552,
     "gainDb": 0,
     "recording": "23-uneasy-v01",
-    "flightSystems": [
-      "3ad2d360-961a-5d83-8dd4-9ce340bca4be"
-    ]
+    "flightSystems": ["3ad2d360-961a-5d83-8dd4-9ce340bca4be"]
   },
   {
     "id": "23-uneasy-v01",

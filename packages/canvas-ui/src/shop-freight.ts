@@ -76,10 +76,10 @@ export function createFreightWindow(
     const ship = view.ship && nameText(view.ship);
     const pick =
       mode === "waiting" || view.hauls.some((h) => h.state === "open")
-        ? view.delivery?.retry ??
+        ? (view.delivery?.retry ??
           (view.delivery?.choose
             ? () => destinations.open(view.delivery!)
-            : undefined)
+            : undefined))
         : undefined;
     const status = view.notice ?? {
       text:
