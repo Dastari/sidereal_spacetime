@@ -600,7 +600,7 @@ function openFreight(
             : [];
         },
       ),
-      hauls: haulsOf(connection, (host.now ?? Date.now)()),
+      hauls: haulsOf(connection, (host.now ?? Date.now)(), shipId),
       ship: shipId && shipName(shipId),
       delivery: destination,
     };

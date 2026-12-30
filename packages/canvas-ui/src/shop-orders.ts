@@ -31,8 +31,14 @@ export interface ShopOrder {
   readonly haul?: {
     /** The station it goes to. */
     readonly to: string;
-    /** The jump gate on the way, when that station is in another star system. */
-    readonly gate?: string;
+    /** One ship's whole trip. Missing when the fare cannot be quoted. */
+    readonly trip?: {
+      readonly gate?: string;
+      readonly fare: number;
+      readonly crossings: number;
+      readonly shipClass?: string;
+      readonly shared?: { readonly reward: number; readonly crates: number };
+    };
     readonly carried?: boolean;
     readonly deposit: number;
     /** Its floor, "1 × 1 m". */
@@ -61,13 +67,45 @@ const NONE = {
       "When this station has plenty of what another one lacks, sealed crates wait here for somebody who takes them there.",
   },
 };
+function tripLines({ haul, state, credits }: ShopOrder) {
+  if (!haul || state !== "open") return [];
+  const { trip } = haul;
+  if (!trip)
+    return [
+      {
+        text: "Gate fare unknown\nNet before fuel unknown",
+        color: palette.gold,
+      },
+    ];
+  const { fare, crossings, shipClass, shared } = trip;
+  const net = (label: string, earned: number) => {
+    const amount = earned - fare;
+    return {
+      text: `${label}   ${amount > 0 ? "+" : amount < 0 ? "−" : ""}${moneyText(CREDITS, Math.abs(amount))}${amount < 0 ? " · Loss" : ""}`,
+      color: amount < 0 ? palette.red : palette.text,
+    };
+  };
+  return [
+    {
+      text: crossings
+        ? `Gate fare ${moneyText(CREDITS, fare)} · Class ${shipClass} · ${crossings === 1 ? "Per ship" : crossings + " crossings"}`
+        : "Same system · No gate fare",
+      color: palette.text,
+    },
+    { text: "Net before fuel (estimate)", color: palette.muted },
+    net("This crate alone", credits),
+    ...(shared
+      ? [net(`${shared.crates} crates on one ship`, shared.reward)]
+      : []),
+  ];
+}
 function haulLine({ haul, state }: ShopOrder, ready: boolean) {
-  const { size, back, away, gate } = haul!,
+  const { size, back, away, trip } = haul!,
     to = nameText(haul!.to);
   if (state !== "mine")
     return [
-      gate && `${to} lies behind the ${nameText(gate)}.`,
-      `A sealed crate of ${size} goes on the cargo grid of your docked ship. You lose the deposit if the crate is lost or late.`,
+      trip?.gate && `Via ${nameText(trip.gate)}.`,
+      `Sealed crate, ${size} on the cargo grid. You lose the deposit if the crate is lost or late.`,
     ]
       .filter(Boolean)
       .join(" ");
@@ -166,8 +204,16 @@ export function drawShopOrders(
             "label",
           ).lines
         : [],
+      estimate = tripLines(order).flatMap(({ text, color }) =>
+        clampLines(ui, text, lineW, 5, 15, "label").lines.map((line) => ({
+          text: line,
+          color,
+        })),
+      ),
       lineY = haul
-        ? payTop + 4 + (moneyLines.length + Number(timed)) * 22
+        ? payTop +
+          4 +
+          (moneyLines.length + estimate.length + Number(timed)) * 22
         : under
           ? Math.max(ICON + 26, payY + 28 + Number(timed) * 22)
           : payY + 26,
@@ -204,6 +250,10 @@ export function drawShopOrders(
           width: lineW,
           color: palette.text,
         });
+        spot.y += 22;
+      }
+      for (const { text, color } of estimate) {
+        drawText(ui, text, spot.x, spot.y, { size: 15, width: lineW, color });
         spot.y += 22;
       }
     } else {

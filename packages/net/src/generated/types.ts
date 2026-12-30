@@ -9854,6 +9854,7 @@ export const VisibleStationHaul = __t.object("VisibleStationHaul", {
   id: __t.string(),
   fromName: __t.string(),
   toName: __t.string(),
+  toSystemId: __t.string(),
   definitionId: __t.string(),
   quantity: __t.u32(),
   credits: __t.u64(),

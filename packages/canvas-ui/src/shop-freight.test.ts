@@ -143,3 +143,57 @@ it.each([
     expect(f.actions.hauls.deliver).toHaveBeenCalledWith("glass", true);
   },
 );
+
+it.each([
+  [320, 568],
+  [1280, 720],
+])(
+  "warns before pickup and charges one fare for a shared flight at %i × %i",
+  (width, height) => {
+    const glass = sampleFreight({ invalidate: vi.fn() }).view().hauls[1]!;
+    const trip = {
+      fare: 300,
+      shipClass: "L",
+      crossings: 1,
+      shared: { crates: 2, reward: 150 },
+    };
+    const f = open(
+      { goods: [], hauls: [{ ...glass, haul: { ...glass.haul!, trip } }] },
+      [width, height],
+    );
+    const text: string[] = [];
+    f.ui.ctx.fillText = ((s: string) => void text.push(s)) as never;
+    f.paint();
+    const words = text.join(" ").replace(/\s+/g, " ");
+    expect(words).toContain("Gate fare 300 cr");
+    expect(words).toContain("Net before fuel");
+    expect(words).toContain("This crate alone −260 cr · Loss");
+    expect(words).toContain("2 crates on one ship −150 cr · Loss");
+    expect(words).toContain("On delivery 520 cr");
+    expect(f.actions.hauls.take).not.toHaveBeenCalled();
+    if (width === 320) f.wheel(width / 2, height * 0.7, 200);
+    f.click("shop-order-glass");
+    expect(f.actions.hauls.take).toHaveBeenCalledWith("glass");
+  },
+);
+
+it("distinguishes unknown fares from free travel and never counts collateral", () => {
+  const glass = sampleFreight({ invalidate: vi.fn() }).view().hauls[1]!;
+  const quote = (trip?: NonNullable<typeof glass.haul>["trip"]) => {
+    const f = open({
+      goods: [],
+      hauls: [{ ...glass, haul: { ...glass.haul!, trip } }],
+    });
+    const text: string[] = [];
+    f.ui.ctx.fillText = ((s: string) => void text.push(s)) as never;
+    f.paint();
+    return text.join(" ").replace(/\s+/g, " ");
+  };
+  const unknown = quote();
+  expect(unknown).toContain("Gate fare unknown Net before fuel unknown");
+  expect(unknown).not.toContain("This crate alone");
+  const free = quote({ fare: 0, shipClass: "S", crossings: 1 });
+  expect(free).toContain("Gate fare 0 cr");
+  expect(free).toContain("This crate alone +40 cr");
+  expect(free).not.toContain("Loss");
+});

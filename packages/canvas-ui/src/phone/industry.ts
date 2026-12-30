@@ -27,11 +27,11 @@ export function freightPage(
     change,
   );
   let y = head.y;
-  if (next && mode === "waiting") {
+  if (next) {
     drawButton(
       ui,
       "freight-next-ship",
-      "Load into " + (ship || "your ship"),
+      (mode === "haul" ? "Fare for " : "Load into ") + (ship || "your ship"),
       rect(r.x, y, r.w, 48),
       next,
       {

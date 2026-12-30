@@ -4,6 +4,7 @@ import {
   inventoryDefinition,
 } from "@sidereal/content/inventory";
 import { chitsOf, CHIT_FACTIONS } from "@sidereal/content/currencies";
+import { gateFareNow, WATCH_FARES } from "@sidereal/content/jump-gates";
 import { jobsAt } from "@sidereal/content/station-jobs";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -277,6 +278,13 @@ export function sampleFreight(ui: Pick<CanvasUI, "invalidate">, ship?: string) {
     state: id === "iron-ingot" ? state : "open",
     haul: {
       ...{ to: "Tumbe", deposit, size: "1 × 1 m" },
+      trip: {
+        fare: gateFareNow(WATCH_FARES, "L"),
+        shipClass: "L",
+        crossings: 1,
+        ...(id === "glass" &&
+          state === "mine" && { shared: { reward: credits + 110, crates: 2 } }),
+      },
       ...(id === "iron-ingot" &&
         state === "mine" && { away: true, back: true }),
     },

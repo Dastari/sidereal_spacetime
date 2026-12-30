@@ -47,6 +47,8 @@ export const visibleStationHaulProjection = t.row("VisibleStationHaul", {
   id: t.string().primaryKey(),
   fromName: t.string(),
   toName: t.string(),
+  /** Only a system on this character's star chart. Empty if unknown. */
+  toSystemId: t.string(),
   definitionId: t.string(),
   quantity: t.u32(),
   credits: t.u64(),
