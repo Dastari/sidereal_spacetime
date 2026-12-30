@@ -4585,6 +4585,8 @@ export const OwnStationFreight = __t.object("OwnStationFreight", {});
 export type OwnStationFreight = __Infer<typeof OwnStationFreight>;
 
 export const OwnStationGuest = __t.object("OwnStationGuest", {
+  id: __t.string(),
+  shipId: __t.string(),
   characterId: __t.string(),
   name: __t.string(),
   uses: __t.bool(),
@@ -4625,6 +4627,7 @@ export const OwnStationNotices = __t.object("OwnStationNotices", {});
 export type OwnStationNotices = __Infer<typeof OwnStationNotices>;
 
 export const OwnStationOffer = __t.object("OwnStationOffer", {
+  id: __t.string(),
   stationId: __t.string(),
   systemId: __t.string(),
   x: __t.f64(),

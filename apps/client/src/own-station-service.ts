@@ -16,6 +16,7 @@ import {
 } from "@sidereal/canvas-ui/service-window";
 import { sharedCatalog } from "@sidereal/content/manufacturing";
 import { OWN_STATION } from "@sidereal/content/own-station";
+import { STAR_SYSTEMS } from "@sidereal/content/star-systems";
 import { drawInventoryIcon } from "@sidereal/canvas-ui/inventory";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { tables, type DbConnection } from "@sidereal/net";
@@ -28,8 +29,20 @@ import { activeCharacter } from "./character-roster";
 import { planOf } from "./station-plan";
 
 type Db = DbConnection["db"];
-export const ownStationHere = (db: Pick<Db, "visibleOwnStations">) =>
-  [...db.visibleOwnStations.iter()].find(({ mine }) => mine);
+export const ownStationsHere = (db: Pick<Db, "visibleOwnStations">) =>
+  [...db.visibleOwnStations.iter()]
+    .filter(({ mine }) => mine)
+    .sort(
+      (a, b) =>
+        a.name.localeCompare(b.name) || a.shipId.localeCompare(b.shipId),
+    );
+export const ownStationHere = (
+  db: Pick<Db, "visibleOwnStations">,
+  shipId?: string,
+) => {
+  const all = ownStationsHere(db);
+  return shipId ? all.find((s) => s.shipId === shipId) : all[0];
+};
 /** Somebody who stands near, so that nobody has to spell a name. */
 function peopleNear(db: Db) {
   const self = new Set([...db.ownCharacters.iter()].map(({ name }) => name));
@@ -152,10 +165,13 @@ export function openOwnStationService(
   close: () => void,
   invalidate: () => void,
   build?: () => Promise<void>,
+  options?: { mode?: "place"; shipId?: string },
 ) {
   const { db } = connection;
   const ready = [...db.ownStationOffers.iter()].find((row) => !row.ownId);
-  if (ready) {
+  const wantPlace =
+    options?.mode === "place" || (!ownStationsHere(db).length && !!ready);
+  if (wantPlace && ready) {
     gameAudio.prepare("core-deploy");
     gameAudio.play("hologram-open", 0.44);
     let pending = false,
@@ -186,7 +202,7 @@ export function openOwnStationService(
     };
     const display = stationCoreWindow(
       () => {
-        const current = db.ownStationOffers.stationId.find(ready.stationId);
+        const current = db.ownStationOffers.id.find(ready.id);
         const valid =
           current && current.systemId === ready.systemId && !current.ownId;
         const site = valid ? current : ready;
@@ -209,7 +225,26 @@ export function openOwnStationService(
       },
     };
   }
-  let stationName = ownStationHere(db)?.name ?? "";
+  const initialActor = activeCharacter(db);
+  const initialStations = ownStationsHere(db);
+  let selectedId =
+    (options?.shipId &&
+      initialStations.find((s) => s.shipId === options.shipId)?.shipId) ||
+    (initialActor?.shipId &&
+      initialStations.find((s) => s.shipId === initialActor.shipId)?.shipId) ||
+    initialStations[0]?.shipId ||
+    "";
+  const currentStation = () => {
+    const stations = ownStationsHere(db);
+    const picked = stations.find((s) => s.shipId === selectedId) ?? stations[0];
+    if (picked && picked.shipId !== selectedId) {
+      selectedId = picked.shipId;
+      stationName = picked.name;
+    }
+    return { stations, own: picked };
+  };
+  let stationName =
+    initialStations.find((s) => s.shipId === selectedId)?.name ?? "";
   async function rename(shipId: string) {
     const ship = db.ownShips.id.find(shipId);
     if (!ship || pending || disposed) return;
@@ -237,7 +272,7 @@ export function openOwnStationService(
     /** The guest whose pass is about to be taken back. */
     ending = "";
   let loaded = false;
-  const metal = ownStationHere(db)
+  const metal = initialStations.length
     ? undefined
     : connection
         .subscriptionBuilder()
@@ -254,11 +289,12 @@ export function openOwnStationService(
     db.ownBuildingMetal.onUpdate(invalidate);
     db.ownBuildingMetal.onDelete(invalidate);
   }
-  const guests = () =>
-    [...db.ownStationGuests.iter()].sort((a, b) =>
-      a.name.localeCompare(b.name),
-    );
+  const guests = (shipId: string) =>
+    [...db.ownStationGuests.iter()]
+      .filter((g) => g.shipId === shipId)
+      .sort((a, b) => a.name.localeCompare(b.name));
   async function set(
+    shipId: string,
     guest: string,
     change: { allow: boolean; uses: boolean },
     done?: () => void,
@@ -268,7 +304,11 @@ export function openOwnStationService(
     error = ending = "";
     invalidate();
     try {
-      await connection.reducers.setStationGuest({ name: guest, ...change });
+      await connection.reducers.setStationGuest({
+        shipId,
+        name: guest,
+        ...change,
+      });
       done?.();
     } catch (e) {
       error = reason(e);
@@ -293,7 +333,7 @@ export function openOwnStationService(
     }
   }
   function rows(): ServiceRow[] {
-    const own = ownStationHere(db);
+    const { stations, own } = currentStation();
     if (!own) {
       const actor = activeCharacter(db);
       const ship = actor && db.visibleShipMotion.shipId.find(actor.shipId);
@@ -308,21 +348,58 @@ export function openOwnStationService(
           : undefined,
       );
     }
-    const aboard = [...db.ownCharacters.iter()].some(
-      (c) => c.shipId === own.shipId,
-    );
-    const list = guests(),
+    const actor = activeCharacter(db);
+    const aboard = actor?.shipId === own.shipId;
+    const many = stations.length > 1;
+    const list = guests(own.shipId),
       full = list.length >= OWN_STATION.guests,
       known = new Set(list.map((g) => g.name)),
       near = peopleNear(db)
         .filter((n) => !known.has(n))
         .slice(0, 4),
       wanted = name.trim();
+    const systemName = STAR_SYSTEMS.find((s) => s.id === own.systemId)?.name;
     return [
+      ...(many
+        ? [
+            {
+              kind: "heading" as const,
+              text: "Your stations",
+              icon: "home" as const,
+              trailing: `${stations.length}`,
+            },
+            ...stations.map((s): ServiceRow => ({
+              kind: "button",
+              id: `station-pick-${s.shipId}`,
+              text:
+                actor?.shipId === s.shipId
+                  ? `${nameText(s.name)} (here)`
+                  : nameText(s.name),
+              beside: true,
+              primary: s.shipId === own.shipId,
+              run: () => {
+                selectedId = s.shipId;
+                stationName = s.name;
+                ending = "";
+                error = "";
+                invalidate();
+              },
+            })),
+            ...(systemName
+              ? [
+                  {
+                    kind: "text" as const,
+                    tone: "muted" as const,
+                    text: `${nameText(own.name)} · ${systemName}`,
+                  },
+                ]
+              : []),
+          ]
+        : []),
       {
         kind: "button",
         id: "station-build",
-        text: "Build on this station",
+        text: many ? `Build on ${nameText(own.name)}` : "Build on this station",
         pending,
         disabled: !build || !aboard,
         run: () => void openStationBuilder(),
@@ -332,7 +409,7 @@ export function openOwnStationService(
         tone: "normal",
         text: aboard
           ? "Add hull tiles, then place a room. Use a cargo hold for machines. Build by hand while aboard, or fit a powered drone bay."
-          : "At the helm, select this station within 3 km. Once the core unfolds, choose Dock for me. Leave the helm and walk through the airlock.",
+          : `At the helm, select ${many ? nameText(own.name) : "this station"} within 3 km. Once the core unfolds, choose Dock for me. Leave the helm and walk through the airlock.`,
       },
       {
         kind: "text",
@@ -369,7 +446,11 @@ export function openOwnStationService(
         run: () => void rename(own.shipId),
       },
       {
-        ...{ kind: "heading", text: "Guests", icon: "users" },
+        ...{
+          kind: "heading",
+          text: many ? `Guests · ${nameText(own.name)}` : "Guests",
+          icon: "users",
+        },
         trailing: `${list.length} of ${OWN_STATION.guests}`,
       },
       ...(list.length
@@ -385,7 +466,10 @@ export function openOwnStationService(
         : []),
       ...list.flatMap((guest): ServiceRow[] => [
         {
-          ...{ kind: "switch", id: `station-uses-${guest.characterId}` },
+          ...{
+            kind: "switch",
+            id: `station-uses-${own.shipId}-${guest.characterId}`,
+          },
           label: guest.name,
           description: guest.uses
             ? "Uses your storages and machines"
@@ -393,23 +477,30 @@ export function openOwnStationService(
           on: guest.uses,
           disabled: pending,
           change: (uses: boolean) =>
-            void set(guest.name, { allow: true, uses }),
+            void set(own.shipId, guest.name, { allow: true, uses }),
         },
-        ending === guest.characterId
+        ending === `${own.shipId}:${guest.characterId}`
           ? {
-              ...{ kind: "button", id: `station-end-${guest.characterId}` },
+              ...{
+                kind: "button",
+                id: `station-end-${own.shipId}-${guest.characterId}`,
+              },
               ...{
                 text: `Yes, ${guest.name} stays out`,
                 danger: true,
                 pending,
               },
-              run: () => void set(guest.name, { allow: false, uses: false }),
+              run: () =>
+                void set(own.shipId, guest.name, { allow: false, uses: false }),
             }
           : {
-              ...{ kind: "button", id: `station-out-${guest.characterId}` },
+              ...{
+                kind: "button",
+                id: `station-out-${own.shipId}-${guest.characterId}`,
+              },
               text: "Take the pass back",
               run: () => {
-                ending = guest.characterId;
+                ending = `${own.shipId}:${guest.characterId}`;
                 invalidate();
               },
             },
@@ -435,17 +526,26 @@ export function openOwnStationService(
           ? `${OWN_STATION.guests} guests are the most`
           : "Write their name first",
         run: () =>
-          void set(wanted, { allow: true, uses: false }, () => (name = "")),
+          void set(
+            own.shipId,
+            wanted,
+            { allow: true, uses: false },
+            () => (name = ""),
+          ),
       },
       ...near.map((who): ServiceRow => ({
-        ...{ kind: "button", id: `station-near-${who}`, beside: true },
+        ...{
+          kind: "button",
+          id: `station-near-${own.shipId}-${who}`,
+          beside: true,
+        },
         ...{ text: `Pass for ${who}`, pending, disabled: full },
-        run: () => void set(who, { allow: true, uses: false }),
+        run: () => void set(own.shipId, who, { allow: true, uses: false }),
       })),
     ];
   }
   const display = createServiceWindow(() => {
-    const own = ownStationHere(db);
+    const { own } = currentStation();
     return {
       title: own ? nameText(own.name) : "How to build a station",
       ...{ icon: "home", rows: rows(), pending },

@@ -51,7 +51,7 @@ import { containerName, gridStorageOf, otherStorageOf } from "./grid-storage";
 import type world from "./index";
 import {
   ownStationKnownTo,
-  ownStationOf,
+  ownStationsOf,
   ownStationRadiusM,
   ownStationsIn,
 } from "./own-station";
@@ -200,7 +200,6 @@ export function placeStationCore(
     request = JSON.stringify([shipId, systemId, x, y, name]),
     receipt = checkStationReceipt(ctx, actor.id, operationId, request);
   if (receipt.replay) return;
-  if (ownStationOf(db, actor.id)) fail("You have a station already");
   const seat = db.station.shipId.find(shipId),
     host = shipMotionOf(db, shipId);
   if (
@@ -383,7 +382,12 @@ function oneOfAKind(
 
 /** Why the yard does not take the station back now. Undefined: it does. */
 function saleProblem(ctx: Reader, shipId: string): string | undefined {
-  const { db } = ctx;
+  const { db } = ctx,
+    owner = db.ownStation.shipId.find(shipId),
+    many = owner ? ownStationsOf(db, owner.characterId).length > 1 : false,
+    stationLabel = many
+      ? (db.ship.id.find(shipId)?.name ?? "that station")
+      : "your station";
   if (
     [...db.character.by_ship.filter(shipId)].length ||
     [...db.constructionLocation.by_instance.filter(shipId)].length ||
@@ -392,7 +396,7 @@ function saleProblem(ctx: Reader, shipId: string): string | undefined {
     [...db.evaAirlockCycle.by_ship.filter(shipId)].length ||
     [...db.constructionPassengerVisit.by_ship.filter(shipId)].length
   )
-    return "Somebody is still in your station";
+    return `Somebody is still in ${stationLabel}`;
   if (
     [...db.shipCargoContainer.by_ship.filter(shipId)].some(({ id }) =>
       crateSealed(db, id),
@@ -411,7 +415,6 @@ function saleProblem(ctx: Reader, shipId: string): string | undefined {
     )
       return "Empty the landing bay and hangar first";
   }
-  const owner = db.ownStation.shipId.find(shipId);
   if (
     db.shipBuildQueue?.shipId.find(shipId) ||
     (owner &&
@@ -438,16 +441,25 @@ function saleProblem(ctx: Reader, shipId: string): string | undefined {
 
 export function sellOwnStation(
   ctx: Context,
-  args: { expectedCredits: bigint; operationId: string },
+  args: { shipId: string; expectedCredits: bigint; operationId: string },
 ) {
   const { db } = ctx,
     actor = connectedActor(ctx),
-    own = ownStationOf(db, actor.id),
+    own = args.shipId ? db.ownStation.shipId.find(args.shipId) : undefined,
     operationId = `own-station-sell:${args.operationId}`,
-    request = JSON.stringify([args.expectedCredits.toString()]),
+    request = JSON.stringify([args.shipId, args.expectedCredits.toString()]),
     receipt = checkStationReceipt(ctx, actor.id, operationId, request);
   if (receipt.replay) return;
-  if (!own) fail("You have no station of your own");
+  if (
+    !own ||
+    own.characterId !== actor.id ||
+    !db.ship.id.find(own.shipId)?.owner.isEqual(actor.owner)
+  )
+    fail(
+      ownStationsOf(db, actor.id).length
+        ? "No such station of yours"
+        : "You have no station of your own",
+    );
   const { shipId } = own,
     { place, shop } = servedAt(ctx, actor, SHIP_BUILD_SHOP_ID),
     { stationId } = place;
@@ -551,28 +563,37 @@ function keepContents(
 
 // -------------------------------------------------------------------------- view
 
-/** What the counter of the yard says, for whoever stands there. */
+/** What the helm or yard counter says about placing a new core or selling owned stations. */
 export function ownStationOffers(ctx: ReadContext) {
   const { db } = ctx,
     actor = activeCharacterFor(db, ctx.sender);
   if (!actor) return [];
-  const own = ownStationOf(db, actor.id);
-  if (!own) {
-    const { shipId } = actor,
-      seat = shipId && db.station.shipId.find(shipId);
-    if (
-      !seat ||
-      !seat.operational ||
-      seat.occupantId !== actor.id ||
-      !canAccessShipCargo(ctx, shipId, actor) ||
-      !packedCore(ctx, shipId)
-    )
-      return [];
+  const offers: {
+    id: string;
+    stationId: string;
+    systemId: string;
+    x: number;
+    y: number;
+    blocksJson: string;
+    refusal: string;
+    ownId: string;
+    pays: bigint;
+    saleRefusal: string;
+  }[] = [];
+  const { shipId } = actor,
+    seat = shipId && db.station.shipId.find(shipId);
+  if (
+    seat &&
+    seat.operational &&
+    seat.occupantId === actor.id &&
+    canAccessShipCargo(ctx, shipId, actor) &&
+    packedCore(ctx, shipId)
+  ) {
     const host = shipMotionOf(db, shipId);
-    if (!host) return [];
-    const { systemId, x, y } = host;
-    return [
-      {
+    if (host) {
+      const { systemId, x, y } = host;
+      offers.push({
+        id: `place:${shipId}`,
         stationId: shipId,
         systemId,
         x,
@@ -585,24 +606,30 @@ export function ownStationOffers(ctx: ReadContext) {
         ownId: "",
         pays: 0n,
         saleRefusal: "",
-      },
-    ];
+      });
+    }
   }
-  const stationId = stationOfShopInView(ctx, SHIP_BUILD_SHOP_ID),
-    host = stationId && db.stationPlanHost.stationId.find(stationId);
-  if (!host) return [];
-  const its = used(ctx, own.shipId);
-  return [
-    {
-      stationId: host.stationId,
-      systemId: host.systemId,
-      x: host.x,
-      y: host.y,
-      blocksJson: "[]",
-      refusal: "",
-      ownId: own.shipId,
-      pays: its ? pays(ctx, host.stationId, its.ship.credits) : 0n,
-      saleRefusal: saleProblem(ctx, own.shipId) ?? "",
-    },
-  ];
+  const owned = ownStationsOf(db, actor.id);
+  if (owned.length) {
+    const stationId = stationOfShopInView(ctx, SHIP_BUILD_SHOP_ID),
+      host = stationId && db.stationPlanHost.stationId.find(stationId);
+    if (host) {
+      for (const own of owned) {
+        const its = used(ctx, own.shipId);
+        offers.push({
+          id: `sell:${host.stationId}:${own.shipId}`,
+          stationId: host.stationId,
+          systemId: host.systemId,
+          x: host.x,
+          y: host.y,
+          blocksJson: "[]",
+          refusal: "",
+          ownId: own.shipId,
+          pays: its ? pays(ctx, host.stationId, its.ship.credits) : 0n,
+          saleRefusal: saleProblem(ctx, own.shipId) ?? "",
+        });
+      }
+    }
+  }
+  return offers;
 }

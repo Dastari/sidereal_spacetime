@@ -19,6 +19,7 @@ const ICONS: Readonly<Record<string, KitIcon>> = {
   atmosphere: "life-support",
   "eva-links": "dock",
   "own-station": "home",
+  "place-station-core": "station",
 };
 /** These have a place of their own: the row of windows, the character and developer mode. */
 export const ELSEWHERE: ReadonlySet<string> = new Set([
@@ -27,7 +28,8 @@ export const ELSEWHERE: ReadonlySet<string> = new Set([
   "eva-suit",
   "developer",
 ]);
-const ofPlace = (id: string) => id === "own-station" || id.startsWith("shop:");
+const ofPlace = (id: string) =>
+  id === "own-station" || id === "place-station-core" || id.startsWith("shop:");
 
 export interface ShipPageProps {
   readonly services: readonly { id: string; label: string }[];

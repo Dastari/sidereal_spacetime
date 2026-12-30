@@ -19,32 +19,86 @@ import { clean } from "./plain-text";
 import { activeCharacterFor } from "./active-character";
 import { connectedActor } from "./cargo-containers";
 import { shipPrefabBinding } from "./ship-logic";
-import { shipMotionOf, shipMotionsIn, type ShipMotionRow } from "./ship-motion";
+import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import type { SpaceMover } from "./shared-world-physics";
 import { visibleShipIds } from "./shared-world-views";
 import { foundKey } from "./station-near";
+import { rowsOfStep } from "./step-memory";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 /** The small databases of older tests have no such table. */
 type StationDb = Partial<Pick<ReadContext["db"], "ownStation">>;
+type OwnStationRow = NonNullable<
+  ReturnType<ReadContext["db"]["ownStation"]["shipId"]["find"]>
+>;
+type OwnStationAt = OwnStationRow & { motion: ShipMotionRow };
+const OWN_STATIONS_STEP = Symbol("own stations by system");
 
 export const isOwnStation = (db: StationDb, shipId: string) =>
   !!db.ownStation?.shipId.find(shipId);
-export const ownStationOf = (db: StationDb, characterId: string) =>
-  db.ownStation?.characterId.find(characterId) ?? undefined;
+export const ownsStation = (
+  db: StationDb,
+  characterId: string,
+  shipId: string,
+) =>
+  !!shipId && db.ownStation?.shipId.find(shipId)?.characterId === characterId;
+export function ownStationsOf(
+  db: StationDb,
+  characterId: string,
+): OwnStationRow[] {
+  if (!characterId || !db.ownStation) return [];
+  const indexed = (
+    db.ownStation as {
+      characterId?: { filter?: (id: string) => Iterable<OwnStationRow> };
+      iter?: () => Iterable<OwnStationRow>;
+    }
+  ).characterId;
+  if (indexed?.filter) return [...indexed.filter(characterId)];
+  return [...(db.ownStation.iter?.() ?? [])].filter(
+    (row) => row.characterId === characterId,
+  );
+}
 export const STAYS_TEXT = "A station stays where it is";
 /** For every order that would move a vessel. */
 export function requireMovable(db: StationDb, shipId: string) {
   if (isOwnStation(db, shipId)) throw new SenderError(STAYS_TEXT);
 }
 
-/** Every station of a system with its place. There is one for each player at most, so all are read. */
+function readOwnStations(db: ReadContext["db"]) {
+  const all: OwnStationAt[] = [];
+  const bySystem = new Map<string, OwnStationAt[]>();
+  const count = (db.ownStation as { count?: () => bigint } | undefined)?.count;
+  if (count && !count.call(db.ownStation)) return { all, bySystem };
+  for (const row of db.ownStation?.iter() ?? []) {
+    const motion = shipMotionOf(db, row.shipId);
+    if (!motion) continue;
+    const entry: OwnStationAt = { ...row, motion };
+    all.push(entry);
+    const list = bySystem.get(motion.systemId);
+    if (list) list.push(entry);
+    else bySystem.set(motion.systemId, [entry]);
+  }
+  return { all, bySystem };
+}
+
+/** Every station of a system with its place. Cached per world step so repeated calls cost O(1). */
 export function* ownStationsIn(
   db: ReadContext["db"],
   systemId?: string,
   only: (shipId: string) => boolean = () => true,
 ) {
+  const cached = rowsOfStep(db, OWN_STATIONS_STEP, () => readOwnStations(db));
+  if (cached) {
+    const list =
+      systemId === undefined
+        ? cached.all
+        : (cached.bySystem.get(systemId) ?? []);
+    for (const entry of list) if (only(entry.shipId)) yield entry;
+    return;
+  }
+  const count = (db.ownStation as { count?: () => bigint } | undefined)?.count;
+  if (count && !count.call(db.ownStation)) return;
   for (const row of db.ownStation?.iter() ?? []) {
     if (!only(row.shipId)) continue;
     const motion = shipMotionOf(db, row.shipId);
@@ -65,11 +119,16 @@ export function ownStationBodies(
   systemId: string,
   movers: readonly SpaceMover[],
 ): RigidBody[] {
-  if (!db.ownStation?.count()) return [];
+  if (!movers.length || !db.ownStation?.count()) return [];
   const bodies: RigidBody[] = [];
   for (const { shipId, motion } of ownStationsIn(db, systemId)) {
     if (
-      !movers.some((m) => Math.hypot(m.x - motion.x, m.y - motion.y) < NEAR_M)
+      !movers.some(
+        (m) =>
+          Math.abs(m.x - motion.x) < NEAR_M &&
+          Math.abs(m.y - motion.y) < NEAR_M &&
+          Math.hypot(m.x - motion.x, m.y - motion.y) < NEAR_M,
+      )
     )
       continue;
     const model = shipPrefabBinding(db, shipId)?.eva,
@@ -118,13 +177,22 @@ export function* openStations(
   ctx: ReadContext,
   characterId: string,
 ): Generator<string> {
-  const own = ownStationOf(ctx.db, characterId);
-  if (own) yield own.shipId;
+  const seen = new Set<string>();
+  for (const own of ownStationsOf(ctx.db, characterId)) {
+    seen.add(own.shipId);
+    yield own.shipId;
+  }
   for (const grant of ctx.db.constructionPassengerGrant.by_grantee.filter(
     ctx.sender,
   ))
-    if (grant.granteeId === characterId && isOwnStation(ctx.db, grant.shipId))
+    if (
+      grant.granteeId === characterId &&
+      !seen.has(grant.shipId) &&
+      isOwnStation(ctx.db, grant.shipId)
+    ) {
+      seen.add(grant.shipId);
       yield grant.shipId;
+    }
 }
 export const unfoldingCore = (db: ReadContext["db"], shipId: string) =>
   db.shipBuildQueue?.shipId
@@ -161,12 +229,21 @@ const nameKey = (name: string) => clean(name).toLowerCase();
  * These are the same rows as the passes and the cargo right of ships, only without an end. */
 export function setStationGuest(
   ctx: Context,
-  args: { name: string; allow: boolean; uses: boolean },
+  args: { shipId: string; name: string; allow: boolean; uses: boolean },
 ) {
   const { db } = ctx,
     actor = connectedActor(ctx),
-    own = ownStationOf(db, actor.id);
-  if (!own) throw new SenderError("You have no station of your own");
+    own = args.shipId ? db.ownStation.shipId.find(args.shipId) : undefined;
+  if (
+    !own ||
+    own.characterId !== actor.id ||
+    !db.ship.id.find(own.shipId)?.owner.isEqual(actor.owner)
+  )
+    throw new SenderError(
+      ownStationsOf(db, actor.id).length
+        ? "No such station of yours"
+        : "You have no station of your own",
+    );
   const { shipId } = own,
     wanted = nameKey(args.name),
     found = wanted
@@ -245,31 +322,56 @@ export function ownStationKnownTo(
 /** World step, once a second: whoever has one in sight keeps it on their map. It never moves. */
 export function findOwnStations(ctx: Context) {
   const { db } = ctx;
-  for (const { shipId, motion } of ownStationsIn(db)) {
-    const near = new Map<string, Identity>();
-    const see = (person?: {
-      connected: boolean;
-      id: string;
-      owner: Identity;
-    }) => person?.connected && near.set(person.id, person.owner);
-    for (const ship of shipMotionsIn<ShipMotionRow>(db, motion.systemId))
-      if (withinSpaceDiscovery(ship, motion))
-        for (const person of db.character.by_ship.filter(ship.shipId))
-          see(person);
-    for (const body of db.evaBody.iter())
-      if (
-        body.systemId === motion.systemId &&
-        withinSpaceDiscovery(body, motion)
-      )
-        see(db.character.id.find(body.characterId) ?? undefined);
-    for (const owner of near.values()) {
-      if (db.ship.id.find(shipId)?.owner.isEqual(owner)) continue;
-      const key = foundKey(owner, shipId);
-      if (!db.stationFound.key.find(key))
-        db.stationFound.insert({
-          ...{ key, stationId: shipId },
-          foundMicros: ctx.timestamp.microsSinceUnixEpoch,
-        });
+  if (!db.ownStation.count()) return;
+  const cached = rowsOfStep(db, OWN_STATIONS_STEP, () => readOwnStations(db));
+  const bySystem = cached?.bySystem ?? readOwnStations(db).bySystem;
+  if (!bySystem.size) return;
+  // Check only connected observers (online characters in space or EVA), grouped by system,
+  // rather than scanning every ship in the world against every station.
+  const observers = new Map<
+    string,
+    { owner: Identity; x: number; y: number }[]
+  >();
+  const addObserver = (
+    systemId: string,
+    owner: Identity,
+    x: number,
+    y: number,
+  ) => {
+    if (!bySystem.has(systemId)) return;
+    const list = observers.get(systemId);
+    if (list) list.push({ owner, x, y });
+    else observers.set(systemId, [{ owner, x, y }]);
+  };
+  const seenChar = new Set<string>();
+  for (const body of db.evaBody.iter()) {
+    const person = db.character.id.find(body.characterId);
+    if (person?.connected) {
+      seenChar.add(person.id);
+      addObserver(body.systemId, person.owner, body.x, body.y);
+    }
+  }
+  for (const person of db.character.iter()) {
+    if (!person.connected || seenChar.has(person.id) || !person.shipId)
+      continue;
+    const motion = shipMotionOf(db, person.shipId);
+    if (motion) addObserver(motion.systemId, person.owner, motion.x, motion.y);
+  }
+  for (const [systemId, list] of observers) {
+    const stations = bySystem.get(systemId);
+    if (!stations?.length) continue;
+    for (const { shipId, motion } of stations) {
+      const stationOwner = db.ship.id.find(shipId)?.owner;
+      for (const observer of list) {
+        if (stationOwner?.isEqual(observer.owner)) continue;
+        if (!withinSpaceDiscovery(observer, motion)) continue;
+        const key = foundKey(observer.owner, shipId);
+        if (!db.stationFound.key.find(key))
+          db.stationFound.insert({
+            ...{ key, stationId: shipId },
+            foundMicros: ctx.timestamp.microsSinceUnixEpoch,
+          });
+      }
     }
   }
 }
@@ -283,34 +385,59 @@ export function visibleOwnStations(ctx: ReadContext) {
     actor = activeCharacterFor(db, ctx.sender);
   if (!actor || !db.ownStation.count()) return [];
   const inSight = new Set(visibleShipIds(ctx));
+  const myShips = new Set<string>();
+  for (const ship of db.ship.by_owner.filter(ctx.sender)) myShips.add(ship.id);
+  const passAll = new Set<string>();
+  const passActor = new Set<string>();
+  for (const grant of db.constructionPassengerGrant.by_grantee.filter(
+    ctx.sender,
+  )) {
+    passAll.add(grant.shipId);
+    if (grant.granteeId === actor.id) passActor.add(grant.shipId);
+  }
   return [
     ...ownStationsIn(
       db,
       undefined,
       (shipId) =>
-        inSight.has(shipId) || ownStationKnownTo(db, shipId, ctx.sender),
+        myShips.has(shipId) ||
+        passAll.has(shipId) ||
+        inSight.has(shipId) ||
+        !!db.stationFound?.key.find(foundKey(ctx.sender, shipId)),
     ),
   ].map(({ shipId, characterId, ownerName, motion }) => ({
     ...{ shipId, name: db.ship.id.find(shipId)?.name ?? "" },
     ownerName,
     ...{ systemId: motion.systemId, x: motion.x, y: motion.y },
     ...{ heading: motion.heading, mine: characterId === actor.id },
-    welcome: welcomeAt(db, shipId, actor),
+    welcome: myShips.has(shipId) || passActor.has(shipId),
   }));
 }
 export function ownStationGuests(ctx: ReadContext) {
   const { db } = ctx,
-    actor = activeCharacterFor(db, ctx.sender),
-    own = actor && ownStationOf(db, actor.id);
-  return own
-    ? [...db.constructionPassengerGrant.by_ship.filter(own.shipId)].map(
-        ({ granteeId }) => ({
-          characterId: granteeId,
-          name: db.character.id.find(granteeId)?.name ?? "",
-          uses: !!db.shipInventoryGrant.id.find(
-            cargoGrantId(own.shipId, granteeId),
-          ),
-        }),
-      )
-    : [];
+    actor = activeCharacterFor(db, ctx.sender);
+  if (!actor) return [];
+  const rows: {
+    id: string;
+    shipId: string;
+    characterId: string;
+    name: string;
+    uses: boolean;
+  }[] = [];
+  for (const own of ownStationsOf(db, actor.id)) {
+    for (const { granteeId } of db.constructionPassengerGrant.by_ship.filter(
+      own.shipId,
+    )) {
+      rows.push({
+        id: `${own.shipId}:${granteeId}`,
+        shipId: own.shipId,
+        characterId: granteeId,
+        name: db.character.id.find(granteeId)?.name ?? "",
+        uses: !!db.shipInventoryGrant.id.find(
+          cargoGrantId(own.shipId, granteeId),
+        ),
+      });
+    }
+  }
+  return rows;
 }

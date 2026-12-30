@@ -80,11 +80,11 @@ function deployCore() {
   expect(() => deploy("overlap", { x, y })).toThrow(/place/);
   deploy("place");
   deploy("place");
-  expect(() => deploy("another")).toThrow(/already/);
+  expect(() => deploy("another")).toThrow(/cargo grid/);
   expect(
     [...db.inventoryItem.iter()].some((i) => i.definitionId === "station-core"),
   ).toBe(false);
-  const home = db.ownStation.characterId.find(characterId)!.shipId;
+  const home = [...db.ownStation.characterId.filter(characterId)][0]!.shipId;
   expect(shipPrefabBinding(db, home)!.doc).toMatchObject({
     station: true,
     sizeClass: "S",
@@ -131,6 +131,60 @@ function deployCore() {
   expect(autopilot).not.toThrow();
   return { ...w, home };
 }
+
+it("places a second station core like the first, keeping clear of the first", () => {
+  const w = deployCore(),
+    { db, shipId, pilot, characterId, home } = w;
+  const { x, y, systemId } = w.motion();
+  // Load a second packed core on the cargo grid while already owning Station 01.
+  w.operator((ctx) => {
+    const { ops, fits } = gridRoomFor(ctx, shipId, { "station-core": 1 });
+    expect(fits["station-core"]).toBe(1);
+    putGoods(
+      ctx,
+      ctx.db.character.id.find(characterId)!,
+      shipId,
+      ops,
+      CRAFTED_ITEM_SOURCE,
+    );
+  });
+  const offers = ownStationOffers(w.harness.viewContext(pilot.auth));
+  const placeOffer = offers.find((o) => !o.ownId);
+  expect(placeOffer).toMatchObject({ stationId: shipId, systemId });
+  const blocks = JSON.parse(placeOffer!.blocksJson) as { name: string }[];
+  expect(blocks.some((b) => b.name === "Station 01")).toBe(true);
+  // Too close to Station 01 is refused.
+  expect(() =>
+    w.run(pilot.auth, (ctx) =>
+      placeStationCore(ctx, {
+        shipId,
+        systemId,
+        x: x + 300,
+        y,
+        name: "Station 02",
+        operationId: "too-close",
+      }),
+    ),
+  ).toThrow(/Station 01/);
+  // Clear of Station 01 succeeds.
+  w.run(pilot.auth, (ctx) =>
+    placeStationCore(ctx, {
+      shipId,
+      systemId,
+      x: x - 1_500,
+      y,
+      name: "Station 02",
+      operationId: "place-second",
+    }),
+  );
+  const owned = [...db.ownStation.characterId.filter(characterId)];
+  expect(owned).toHaveLength(2);
+  const second = owned.find((r) => r.shipId !== home)!.shipId;
+  expect(shipPrefabBinding(db, second)!.doc).toMatchObject({
+    station: true,
+    markings: { name: "STATION 02" },
+  });
+}, 120_000);
 function paintStation(w: ReturnType<typeof deployCore>, start: () => void) {
   const { db, characterId, home } = w;
   const queue = () => db.shipBuildQueue.shipId.find(home);

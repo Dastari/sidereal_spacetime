@@ -600,12 +600,23 @@ export const pages: readonly KitPage[] = [
         }),
         fleet: { owned: 2, building: 0, most: 3 },
       };
+      const ownStations = [
+        { id: "st-1", name: "Outpost Alpha", pays: 68_000, system: "Solstice" },
+        {
+          id: "st-2",
+          name: "Outpost Beta",
+          pays: 74_500,
+          system: "Bosona",
+          refusal: "A ship is still docked to it",
+        },
+      ];
       const window = createShopWindow(
-        () => ({ ...view(), yard, ownShips, hullPlans }),
+        () => ({ ...view(), yard, ownShips, ownStations, hullPlans }),
         {
           ...actions,
           buyShip: () => ui.invalidate(),
           sellShip: () => ui.invalidate(),
+          ownStation: { sell: () => ui.invalidate() },
         },
       );
       window.showShips();
