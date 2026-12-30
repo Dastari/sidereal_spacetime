@@ -386,6 +386,7 @@ function drawRows(
 export function createServiceWindow(
   read: () => ServiceState,
   close: () => void,
+  look?: "place",
 ): CanvasServiceView & { close: () => boolean } {
   let manager: ReturnType<typeof createWindowManager> | undefined;
   let owner: CanvasUI | undefined;
@@ -425,6 +426,7 @@ export function createServiceWindow(
         [
           {
             id: "service",
+            look,
             title: state.title,
             icon:
               state.icon &&
@@ -442,3 +444,8 @@ export function createServiceWindow(
     },
   };
 }
+/** The same window for a thing of the ship or station: it wears the colours of the place. */
+export const createPlaceWindow = (
+  read: () => ServiceState,
+  close: () => void,
+) => createServiceWindow(read, close, "place");

@@ -213,6 +213,7 @@ export function createLawWindow(read: () => LawView, actions: LawActions) {
         [
           {
             id: "law",
+            look: "place",
             title: LAW.name,
             icon: iconPainter(view.icon),
             rect,

@@ -106,8 +106,10 @@ const drawBuild: NonNullable<typeof builds.control> = (c, r, style, state) => {
     r.w > 24
   ) {
     const arm = 5,
-      top = r.y + r.h * 0.18,
-      foot = r.y + r.h * 0.82;
+      // Round a tile they hold all of it.
+      out = r.h > 60 ? 2 : r.h * 0.18,
+      top = r.y + out,
+      foot = r.y + r.h - out;
     c.strokeStyle = mark;
     c.lineWidth = 2;
     c.beginPath();

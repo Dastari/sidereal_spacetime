@@ -1,5 +1,5 @@
 import {
-  createServiceWindow,
+  createPlaceWindow,
   type ServiceRow,
 } from "@sidereal/canvas-ui/service-window";
 import {
@@ -42,7 +42,7 @@ export function openFurnishingConfirmation(
       if (!disposed) invalidate();
     }
   };
-  const display = createServiceWindow(() => {
+  const display = createPlaceWindow(() => {
     const rows: ServiceRow[] = [
       {
         kind: "text",

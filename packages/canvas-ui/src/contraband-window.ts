@@ -152,6 +152,7 @@ export function createContrabandWindow(
         [
           {
             id: "contraband",
+            look: "place",
             title: view.name,
             icon: iconPainter(view.icon),
             rect,

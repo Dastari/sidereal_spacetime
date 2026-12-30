@@ -1,7 +1,9 @@
+import { uiTheme } from "@sidereal/ui/theme";
 import { drawInventoryIcon } from "./inventory";
 import { drawButton } from "./kit/display/button";
 import { controlHeight } from "./kit/display/layout";
 import { drawText, nameLines, nameText } from "./kit/display/text";
+import { shapeRoom } from "./later-builds";
 import {
   buyBlock,
   creditText,
@@ -49,9 +51,10 @@ export function createKioskWindow(read: () => ShopView, actions: ShopActions) {
         description: `${d.name}, ${creditText(good.price)}${note ? ", " + note : ""}`,
         content: () => {
           const c = ui.ctx;
+          const { w } = shapeRoom(r, uiTheme.shape.action);
           c.save();
           if (!good.left) c.globalAlpha *= 0.45;
-          const { lines: text, size } = nameLines(ui, d.name, r.w - 12, 2, 14);
+          const { lines: text, size } = nameLines(ui, d.name, w - 12, 2, 14);
           const art = Math.max(20, r.h - 62);
           drawInventoryIcon(ui, d, {
             x: r.x + 8,
@@ -60,7 +63,7 @@ export function createKioskWindow(read: () => ShopView, actions: ShopActions) {
             h: art,
           });
           text.forEach((line, i) =>
-            drawText(ui, line, r.x + r.w / 2, r.y + art + 9 + i * 15, {
+            drawText(ui, line, r.x + w / 2, r.y + art + 9 + i * 15, {
               size,
               align: "center",
               color: palette.text,
@@ -69,13 +72,13 @@ export function createKioskWindow(read: () => ShopView, actions: ShopActions) {
           drawText(
             ui,
             note || creditText(good.price),
-            r.x + r.w / 2,
+            r.x + w / 2,
             r.y + r.h - 18,
             {
               size: 14,
               align: "center",
               color: note === "Sold out" ? palette.muted : palette.gold,
-              width: r.w - 10,
+              width: w - 10,
             },
           );
           c.restore();
@@ -189,6 +192,7 @@ export function createKioskWindow(read: () => ShopView, actions: ShopActions) {
         [
           {
             id: "kiosk",
+            look: "place",
             title: ui.phone ? view.name : "Shop",
             icon: iconPainter(view.icon),
             rect,

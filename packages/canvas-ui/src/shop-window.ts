@@ -1,3 +1,4 @@
+import { uiTheme } from "@sidereal/ui/theme";
 import { shipPart } from "@sidereal/content/ship-part-items";
 import { isDroneItemId } from "@sidereal/content/drone-rules";
 import { gradeMark } from "@sidereal/content/material-stock";
@@ -33,8 +34,10 @@ import {
   drawText,
   nameLines,
   nameText,
+  textWidth,
 } from "./kit/display/text";
 import { drawTabs } from "./kit/overlays/tabs";
+import { shapeRoom } from "./later-builds";
 import type { Rect } from "./layout";
 import {
   affordable,
@@ -246,35 +249,46 @@ export function createShopWindow(
               w: b.w - 20,
               h: 62,
             });
-            const { lines, size } = nameLines(ui, name, b.w - 14, 2, 14);
+            const { w } = shapeRoom(b, uiTheme.shape.action),
+              { lines, size } = nameLines(ui, name, w - 14, 2, 14);
             lines.forEach((line, n) =>
-              drawText(ui, line, b.x + b.w / 2, b.y + 74 + n * 16, {
+              drawText(ui, line, b.x + w / 2, b.y + 74 + n * 16, {
                 size,
                 align: "center",
                 color: palette.text,
               }),
             );
+            // The picture says what is paid with; the word goes where it would touch the note.
+            const beside = tile.note ? textWidth(ui, tile.note, 13) + 6 : 0,
+              short = tile.amount.toLocaleString("en-AU"),
+              words = moneyText(tile.currency, tile.amount),
+              fits = (text: string) =>
+                23 + textWidth(ui, text, 14) + beside <= w - 16,
+              text = tile.currency === CREDITS && fits(words) ? words : short;
             drawMoney(
               ui,
               tile.currency,
               tile.amount,
               b.x + 8,
               b.y + TILE_H - 21,
-              {
-                width: b.w - 16,
-                // The picture says which Chits; the word would push out the note.
-                ...(tile.currency === CREDITS
-                  ? {}
-                  : { text: tile.amount.toLocaleString("en-AU") }),
-              },
+              { width: b.w - 16, text },
             );
-            if (tile.note)
-              drawText(ui, tile.note, b.x + b.w - 8, b.y + TILE_H - 20, {
-                size: 13,
-                align: "right",
-                color: tile.noteColor ?? palette.muted,
-                width: Math.max(0, b.w - 70),
-              });
+            if (tile.note) {
+              // A very long price leaves only the upper corner.
+              const above = !fits(text);
+              drawText(
+                ui,
+                tile.note,
+                b.x + (above ? b.w : w) - 8,
+                b.y + (above ? 6 : TILE_H - 20),
+                {
+                  size: 13,
+                  align: "right",
+                  color: tile.noteColor ?? palette.muted,
+                  width: w - 16,
+                },
+              );
+            }
             ui.ctx.restore();
           },
         });
@@ -1347,6 +1361,7 @@ export function createShopWindow(
         [
           {
             id: "shop",
+            look: "place",
             headerAction:
               ui.phone && ui.height < 366 && !opened && mode !== "plans"
                 ? {

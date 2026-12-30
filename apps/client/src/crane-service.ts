@@ -1,5 +1,5 @@
 import {
-  createServiceWindow,
+  createPlaceWindow,
   type ServiceRow,
 } from "@sidereal/canvas-ui/service-window";
 import type { CraneOrder } from "@sidereal/content/gantry";
@@ -45,7 +45,7 @@ export function openCraneService(
   const orders = createOrders(connection, host);
   /** A new order: first where from, then where to. */
   let adding: { from?: string } | undefined;
-  const display = createServiceWindow(() => {
+  const display = createPlaceWindow(() => {
     const station = host.station(),
       craneId =
         station &&

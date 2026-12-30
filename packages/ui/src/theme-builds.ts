@@ -105,7 +105,9 @@ function builtPaint(
       return of({
         ...{ rest: "", hover: mix(surface.panel, rim, 0.3) },
         ...{ press: mix(surface.panel, rim, 0.12), chosen: rim },
-        ...{ ink: label, chosenInk: surface.inset, edge: rim, line: "" },
+        ink: label,
+        chosenInk: firstReadable([surface.inset, c.text], rim),
+        ...{ edge: rim, line: "" },
       });
     default:
       return of({

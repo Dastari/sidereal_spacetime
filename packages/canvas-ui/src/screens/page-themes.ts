@@ -712,6 +712,11 @@ export function windowSkin(theme: ScreenTheme): UiSkin | undefined {
       shield: readable(uiTheme.colors.shield, ground, 3),
       stamina: readable(uiTheme.colors.stamina, ground, 3),
       health: readable(uiTheme.colors.health, ground, 3),
+      accent: readable(
+        skin.colors!.accent ?? text,
+        mix(ground, border, 0.2),
+        4.5,
+      ),
     };
   return {
     ...{ ...skin, colors },

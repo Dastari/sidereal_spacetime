@@ -99,7 +99,10 @@ export function onDark<T>(paint: (to?: (color: string) => string) => T): T {
 }
 
 /** How far the end of a tail leans: as steep as a title plate, never a triangle. */
-export const leanOf = ({ w, h }: Rect) => Math.min(h * 0.55, w * 0.3);
+/** On a glass a tall tile leans as its title does. In a window it has small words down to its
+ * lower edge, so it leans no more than a key. */
+export const leanOf = ({ w, h }: Rect) =>
+  Math.min(h * 0.55, w * 0.3, uiTheme.panel.window ? 20 : Infinity);
 /** What the form of a control leaves for its words: they never reach its slope. */
 export const shapeRoom = (r: Rect, shape: ControlShape): Rect =>
   shape === "tail" ? { ...r, w: r.w - leanOf(r) * 0.72 } : r;
