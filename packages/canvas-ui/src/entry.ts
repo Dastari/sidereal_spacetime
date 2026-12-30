@@ -16,6 +16,7 @@ import {
 } from "@sidereal/render/character-stage-layout";
 import { type UiSkin, uiTheme, withSkin } from "@sidereal/ui/theme";
 import { createKitGalleryWindow } from "./kit/gallery-window";
+import { drawBrandMark } from "./brand-shade";
 import {
   clampLines,
   drawButton,
@@ -465,8 +466,7 @@ export function createCanvasEntryUI(
   function drawBrand(l: EntryLayout, title: string) {
     const { x, y, size, w } = l.brand;
     const width = Math.min(size * 5.18, w);
-    if (brand.naturalWidth)
-      ui.ctx.drawImage(brand, x, y, width, (width * 112) / 580);
+    if (brand.naturalWidth) drawBrandMark(ui.ctx, brand, x, y, width);
     else
       drawText(ui, "SIDEREAL", x, y, {
         size: size * 0.57,
