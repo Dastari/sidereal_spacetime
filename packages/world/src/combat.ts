@@ -1,4 +1,4 @@
-import { batchHullHits, deckHits } from "./surface-damage";
+import { batchHullHits, blastGlass, deckHits } from "./surface-damage";
 import { EXTINGUISHER, FIRE, SPRAY_MS } from "@sidereal/sim/ship-fire";
 import { houseShot } from "./port-house";
 import {
@@ -772,7 +772,7 @@ function executeShot(
         slope,
       ),
     );
-    if (!evaBody && mode !== "melee")
+    if (!evaBody)
       deckHits(
         ctx,
         actor,
@@ -780,7 +780,11 @@ function executeShot(
         item.definitionId,
         rays.hits,
         slope,
-        !!target && reach === horizontal && target.aimHeight < 0.02,
+        mode !== "melee" &&
+          !!target &&
+          reach === horizontal &&
+          target.aimHeight < 0.02,
+        { melee: mode === "melee" },
       );
     applied = rays.applied;
     countShot(
@@ -1362,6 +1366,15 @@ function detonate(ctx: Context, action: CombatActionRow) {
     },
   ))
     total = merge(total, hit);
+  blastGlass(ctx, {
+    shipId: action.shipId,
+    deckId: action.deckId,
+    x: action.landX,
+    y: action.landY,
+    radiusM: action.blastRadiusM,
+    weaponId: thrownId,
+    owner: thrower?.owner,
+  });
   // A shaped charge follows its last heading into the first solid face. Resolve
   // after checking cover for people and gear. Never cut station or hull panels.
   if (

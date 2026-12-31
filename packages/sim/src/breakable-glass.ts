@@ -781,6 +781,46 @@ export function stationGlassLookup(
     }
   }
 
+  // 5. Arena damage-board displays (rendered by createArenaBoard, outside stationPageScreens).
+  for (const f of station.plan.fixtures) {
+    if (f.kind !== "damage-board") continue;
+    const wing = wings.get(f.wing);
+    if (!wing) continue;
+    const [x, y] = wingToStation(wing, f.at);
+    const facingDeg = -(wing.angleDeg + f.rotationDeg);
+    const rad = (facingDeg * Math.PI) / 180;
+    const leanRad = 0.6;
+    const widthM = 4,
+      heightM = 1.8;
+    const pane = glassOfScreen({
+      id: f.id,
+      deck: f.deck,
+      room: f.room,
+      at: [
+        x + Math.sin(rad) * 0.1,
+        y + Math.cos(rad) * 0.1,
+        2.2 + (heightM / 2) * Math.cos(leanRad),
+      ],
+      facingDeg,
+      leanDeg: round4((leanRad * 180) / Math.PI),
+      widthM,
+      heightM,
+    });
+    register(pane);
+    const midX = (pane.a[0] + pane.b[0]) / 2;
+    const midY = (pane.a[1] + pane.b[1]) / 2;
+    const fx = Math.sin(rad),
+      fy = Math.cos(rad);
+    for (const w of deckWallsByRoom.get(f.room) ?? []) {
+      if (pointToSegmentDistSq(midX, midY, w.a, w.b) > 0.8 * 0.8) continue;
+      const wx = w.b[0] - w.a[0],
+        wy = w.b[1] - w.a[1],
+        wlen = Math.hypot(wx, wy) || 1;
+      if (Math.abs((-wy * fx + wx * fy) / wlen) > 0.85)
+        pushToMap(wallScreensByWall, w.id, pane);
+    }
+  }
+
   cached = {
     all,
     byId,
@@ -802,6 +842,198 @@ export function stationGlassPanes(
   station: CompiledStation,
 ): readonly BreakableGlass[] {
   return stationGlassLookup(station).all;
+}
+
+export interface UpperVoidRails {
+  readonly deck: number;
+  readonly room: string;
+  readonly railIds: ReadonlySet<string>;
+}
+
+const upperVoidRailsCache = new WeakMap<
+  CompiledStation,
+  ReadonlyMap<string, readonly UpperVoidRails[]>
+>();
+
+/**
+ * For each lower-floor room under a multi-storey void (or stair well), lists the upper-floor
+ * gallery rooms and the exact rail pane ids overlooking that void. Used by `visibleSurfaceDamage`
+ * so a player standing on the lower floor sees broken rails above without leaking anything else.
+ */
+export function upperVoidRailsOf(
+  station: CompiledStation,
+): ReadonlyMap<string, readonly UpperVoidRails[]> {
+  let cached = upperVoidRailsCache.get(station);
+  if (cached) return cached;
+
+  const lookup = stationGlassLookup(station);
+  const byLower = new Map<
+    string,
+    Map<string, { deck: number; room: string; railIds: Set<string> }>
+  >();
+
+  const add = (lowRoom: string, pane: BreakableGlass) => {
+    if (!lowRoom || !pane.room) return;
+    let map = byLower.get(lowRoom);
+    if (!map) {
+      map = new Map();
+      byLower.set(lowRoom, map);
+    }
+    const key = `${pane.deck}\0${pane.room}`;
+    let entry = map.get(key);
+    if (!entry) {
+      entry = { deck: pane.deck, room: pane.room, railIds: new Set() };
+      map.set(key, entry);
+    }
+    entry.railIds.add(pane.id);
+  };
+
+  // 1. Balcony rails overlooking a void room (including stacked multi-storey voids).
+  for (const room of station.rooms.values()) {
+    if (room.kind !== "void" || !room.below.length) continue;
+    const lowerRooms = new Set<string>();
+    const queue = [...room.below];
+    while (queue.length) {
+      const id = queue.pop()!;
+      if (lowerRooms.has(id)) continue;
+      lowerRooms.add(id);
+      const under = station.rooms.get(id);
+      if (under?.kind === "void") {
+        for (const next of under.below) queue.push(next);
+      }
+    }
+    const deck = station.decks.get(room.deck);
+    if (!deck) continue;
+    for (const wall of deck.walls) {
+      if (wall.kind !== "rail") continue;
+      if (wall.rooms[0] !== room.id && wall.rooms[1] !== room.id) continue;
+      const panes = lookup.byWall.get(wall.id);
+      if (!panes?.length) continue;
+      for (const lowId of lowerRooms) {
+        if (station.rooms.get(lowId)?.kind === "void") continue;
+        for (const pane of panes) add(lowId, pane);
+      }
+    }
+  }
+
+  // 2. Bare stair-well rails on the upper deck overlooking a stair rising from a lower room.
+  const ways = stationWaysOf(station);
+  for (const stair of ways.stairs.values()) {
+    const prefix = `rail:well:${stair.link.id}:`;
+    const upperPanes = (lookup.byDeck.get(stair.upper) ?? []).filter((p) =>
+      p.id.startsWith(prefix),
+    );
+    if (!upperPanes.length) continue;
+    const wing = station.plan.wings.find((w) => w.id === stair.link.wing);
+    if (!wing) continue;
+    const [x0, y0, x1, y1] = stair.link.rect;
+    const samples: StationPoint[] = [
+      wingToStation(wing, [(x0 + x1) / 2, (y0 + y1) / 2]),
+      wingToStation(wing, [x0 + 0.2, y0 + 0.2]),
+      wingToStation(wing, [x1 - 0.2, y1 - 0.2]),
+    ];
+    const lowerRooms = new Set<string>();
+    for (const pt of samples) {
+      const r = station.roomAt(stair.lower, pt[0], pt[1]);
+      if (r && r.kind !== "void") lowerRooms.add(r.id);
+    }
+    for (const lowId of lowerRooms) {
+      for (const pane of upperPanes) add(lowId, pane);
+    }
+  }
+
+  const out = new Map<string, readonly UpperVoidRails[]>();
+  for (const [lowId, map] of byLower) {
+    out.set(lowId, [...map.values()]);
+  }
+  upperVoidRailsCache.set(station, out);
+  return out;
+}
+
+/** Nearest point on a breakable glass pane to a 3D point (e.g. a blast), with normal facing the point. */
+export function nearestPointOnPane(
+  pane: Pick<
+    BreakableGlass,
+    "a" | "b" | "low" | "high" | "riseM" | "leanDeg" | "faces"
+  >,
+  x: number,
+  y: number,
+  z: number,
+): {
+  x: number;
+  y: number;
+  z: number;
+  nx: number;
+  ny: number;
+  nz: number;
+  distSq: number;
+} {
+  const sampleFace = (
+    a: readonly [number, number],
+    b: readonly [number, number],
+    low: number,
+    high: number,
+    riseM = 0,
+    leanDeg = 0,
+  ) => {
+    const dx = b[0] - a[0],
+      dy = b[1] - a[1],
+      lenSq = dx * dx + dy * dy,
+      len = Math.sqrt(lenSq) || 1;
+    const fx = dy / len,
+      fy = -dx / len;
+    const t =
+      lenSq > 1e-12
+        ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / lenSq))
+        : 0.5;
+    let px = a[0] + t * dx,
+      py = a[1] + t * dy;
+    const rise = riseM * t;
+    const zLo = low + rise,
+      zHi = high + rise;
+    const pz = Math.max(zLo, Math.min(zHi, z));
+    let nx: number, ny: number, nz: number;
+    if (Math.abs(leanDeg) >= 89.5) {
+      nx = 0;
+      ny = 0;
+      nz = z >= pz ? 1 : -1;
+    } else {
+      if (leanDeg) {
+        const back = (pz - zLo) * Math.tan((leanDeg * Math.PI) / 180);
+        px -= fx * back;
+        py -= fy * back;
+      }
+      const dot = (x - px) * fx + (y - py) * fy;
+      nx = dot >= 0 ? fx : -fx;
+      ny = dot >= 0 ? fy : -fy;
+      nz = 0;
+    }
+    const distSq = (x - px) ** 2 + (y - py) ** 2 + (z - pz) ** 2;
+    return { x: px, y: py, z: pz, nx, ny, nz, distSq };
+  };
+
+  if (pane.faces?.length) {
+    let best = sampleFace(
+      pane.faces[0]!.a,
+      pane.faces[0]!.b,
+      pane.faces[0]!.low,
+      pane.faces[0]!.high,
+    );
+    for (let i = 1; i < pane.faces.length; i++) {
+      const f = pane.faces[i]!;
+      const cand = sampleFace(f.a, f.b, f.low, f.high);
+      if (cand.distSq < best.distSq) best = cand;
+    }
+    return best;
+  }
+  return sampleFace(
+    pane.a,
+    pane.b,
+    pane.low,
+    pane.high,
+    pane.riseM ?? 0,
+    pane.leanDeg ?? 0,
+  );
 }
 
 export interface ShipGlassLookup {

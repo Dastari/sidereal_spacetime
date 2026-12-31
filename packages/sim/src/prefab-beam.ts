@@ -722,7 +722,7 @@ export function castPrefabBeam(
       let bestPaneT = Infinity;
       let bestPane:
         { id: string; normal: [number, number, number] } | undefined;
-      const maxAllowance = best.kind === "object" ? 0.18 : 0.2;
+      const maxAllowance = best.kind === "object" ? 0.65 : 0.2;
       for (let i = 0; i < mounted.length; i++) {
         const pane = mounted[i]!;
         if (hasBroken && broken.has(pane.id)) continue;
