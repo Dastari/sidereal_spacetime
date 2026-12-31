@@ -3,9 +3,11 @@ import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import { stationBeats } from "@sidereal/content/station-watch";
 import { DRONES, type DroneType } from "@sidereal/sim/drones";
 import { stationDeckId, wingToStation } from "@sidereal/sim/station-structure";
 import type { StationVessel } from "../station/vessel";
+import { buildWhenQuiet } from "../shader-keeping";
 import { createDroneHits, type DroneBreak } from "../weapon-feel/drone-effects";
 import { BOARD_H, createArenaBoard, type ArenaBoardState } from "./board";
 import { createArenaConsoles } from "./console";
@@ -82,6 +84,47 @@ export function createArenaDrones(
   const floorOf = () =>
     station()?.station.station.decks.get(deck)?.elevationM ?? 0;
   const inverse = new Matrix();
+  const drones = () =>
+    (view ??= createStationDrones(scene, shipRoot, {
+      modelUrl: droneModelUrl,
+      reach(x, y, aim) {
+        const world = shipRoot.computeWorldMatrix(true),
+          range = 60;
+        return (
+          station()?.beamClip(
+            shipRoot,
+            stationDeckId(station()!.station.input.id, deck),
+            Vector3.TransformCoordinates(
+              new Vector3(x, floorOf() + BEAM_M, -y),
+              world,
+            ),
+            Vector3.TransformNormal(
+              new Vector3(Math.sin(aim), 0, -Math.cos(aim)),
+              world,
+            ),
+            range,
+          ) ?? range
+        );
+      },
+      onMesh,
+    }));
+  /** The first robot of the Watch comes round a corner, those of the arena rise in the middle of a fight:
+   * all that they are drawn with, and the glow of their lamps, is prepared before. */
+  const forget = buildWhenQuiet(scene, () => {
+    const vessel = station();
+    if (!vessel || !shipRoot.isEnabled()) return [];
+    const watch = new Set(
+      stationBeats(vessel.station.station.plan).flatMap((beat) => beat.drones),
+    );
+    return [
+      ...[...watch].flatMap((type) =>
+        Object.hasOwn(DRONES, type)
+          ? drones().samples(type as DroneType, "security")
+          : [],
+      ),
+      ...(board?.mesh.isEnabled() ? drones().samples("scout") : []),
+    ];
+  });
   return {
     /** Says if other meshes are drawn than before. */
     update(
@@ -105,35 +148,12 @@ export function createArenaDrones(
       if (near) board?.update(numbers);
       if (!vessel || (!rows?.length && !view)) return others;
       deck = rows?.[0]?.deck ?? deck;
-      view ??= createStationDrones(scene, shipRoot, {
-        modelUrl: droneModelUrl,
-        reach(x, y, aim) {
-          const world = shipRoot.computeWorldMatrix(true),
-            range = 60;
-          return (
-            vessel.beamClip(
-              shipRoot,
-              stationDeckId(vessel.station.input.id, deck),
-              Vector3.TransformCoordinates(
-                new Vector3(x, floorOf() + BEAM_M, -y),
-                world,
-              ),
-              Vector3.TransformNormal(
-                new Vector3(Math.sin(aim), 0, -Math.cos(aim)),
-                world,
-              ),
-              range,
-            ) ?? range
-          );
-        },
-        onMesh,
-      });
-      const next = view.update(rows ?? [], now, dt, {
+      const next = drones().update(rows ?? [], now, dt, {
         floorM: floorOf(),
         far: halfExtentM > FAR_M,
         ...signals,
       });
-      hits.step(view.poses(), floorOf());
+      hits.step(drones().poses(), floorOf());
       const changed = others || next !== drawn;
       drawn = next;
       return changed;
@@ -176,6 +196,7 @@ export function createArenaDrones(
     /** What a shot that ended here struck of a drone, if one is there. */
     material: hits.material,
     dispose() {
+      forget();
       view?.dispose();
       view = undefined;
       board?.dispose();
