@@ -48,7 +48,8 @@ export function contactShadingCompatible(mode: string) {
 export interface ContactShading {
   /** Whether the SSAO pipeline is currently attached. */
   readonly active: boolean;
-  /** Whether SSAO is wanted (it still steps aside under TAA/SSAA). Applied on the next frame. */
+  /** Whether SSAO is wanted (it still steps aside under TAA/SSAA). Applied before the next picture. Inside it
+   * would be too late: that picture is then drawn without it to other targets, and all is built twice. */
   enabled: boolean;
   /** Attach or detach now, without drawing. While loading nothing is drawn, and with contact shading each
    * mesh is drawn to other targets with other shaders: what is prepared before this is prepared in vain. */
@@ -60,7 +61,10 @@ export function createContactShading(
   scene: Scene,
   camera: Camera,
   antialiasing: {
-    snapshot(): { effective: { mode: string; samples: number } };
+    snapshot(): {
+      effective: { mode: string; samples: number };
+      pending?: boolean;
+    };
   },
   enabled: boolean,
 ): ContactShading {
@@ -114,6 +118,7 @@ export function createContactShading(
     },
     set enabled(value: boolean) {
       wanted = value;
+      if (!antialiasing.snapshot().pending) prepare();
     },
     dispose() {
       scene.onBeforeRenderObservable.remove(frame);

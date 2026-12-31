@@ -1913,3 +1913,28 @@ it("gives a shader up that never gets ready: nobody waits longer and its glow is
     engine.dispose();
   }
 });
+
+it("still knows after a change of target what was prepared, one mesh for each shader first", () => {
+  const { engine, scene } = createMockWebGPUScene();
+  try {
+    const prewarm = createWebGPUPipelinePrewarm(scene),
+      meshes = [960, 960, 961].map((shader, i) => {
+        const mesh = CreateBox("room-" + i, {}, scene);
+        mesh.material = new StandardMaterial("paint", scene);
+        attachReadyEffect(mesh, shader);
+        return mesh;
+      });
+    CreateBox("unknown", {}, scene);
+    prewarm.enqueue(meshes, "scene");
+    prewarm.stepLoading();
+    prewarm.invalidateTarget();
+    expect(prewarm.known()).toEqual({
+      first: [meshes[0], meshes[2]],
+      rest: [meshes[1]],
+    });
+    prewarm.dispose();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});

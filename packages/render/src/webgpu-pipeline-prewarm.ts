@@ -1442,6 +1442,9 @@ export interface WebGPUPipelinePrewarmController {
   fallback(reason: string): void;
   targetSignature(): string | undefined;
   targetRevision(): number;
+  /** All that was prepared for the scene until now, for this target or an earlier one. `first`: one mesh for
+   * each shader. The `rest` can still need other pipelines, by the layout of their corners. */
+  known(): { first: AbstractMesh[]; rest: AbstractMesh[] };
   snapshot(): WebGPUPipelinePrewarmSnapshot;
   dispose(): void;
 }
@@ -1652,6 +1655,8 @@ export function createWebGPUPipelinePrewarm(
   const queuedMeshes = new Set<AbstractMesh>();
   let warmed = new WeakMap<AbstractMesh, string>();
   let settled = new WeakMap<AbstractMesh, string>();
+  /** The shaders that each mesh was prepared with last, whatever the target was. */
+  const known = new WeakMap<AbstractMesh, string>();
   let settleEpoch = 0;
   const blurPrepared = new WeakSet<GlowLayer>();
   /** The target that laying it over the picture is prepared for. */
@@ -2419,6 +2424,7 @@ export function createWebGPUPipelinePrewarm(
 
       cache.set(entry.mesh, warmKey);
       settledCache.delete(entry.mesh);
+      if (!pass) known.set(entry.mesh, built.effectSignature);
       meshesWarmed++;
       byTag[entry.tag].warmed++;
 
@@ -2918,6 +2924,19 @@ export function createWebGPUPipelinePrewarm(
     },
 
     fallback,
+
+    known() {
+      const shaders = new Set<string>(),
+        first: AbstractMesh[] = [],
+        rest: AbstractMesh[] = [];
+      for (const mesh of scene.meshes) {
+        const shader = known.get(mesh);
+        if (!shader) continue;
+        (shaders.has(shader) ? rest : first).push(mesh);
+        shaders.add(shader);
+      }
+      return { first, rest };
+    },
 
     targetSignature: () => lastTargetSignature,
     targetRevision: () => targetRevision,

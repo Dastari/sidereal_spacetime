@@ -9,7 +9,7 @@ import {
   resolveScenePassTarget,
 } from "./webgpu-pipeline-prewarm";
 
-it("knows its targets while loading, before any picture is drawn", () => {
+it("knows its targets while loading and after a change, before any picture is drawn", () => {
   // Otherwise all that is prepared under the cover is for the canvas, and the first pictures build it again.
   const engine = new NullEngine();
   engine.getCaps().drawBuffersExtension = true;
@@ -30,6 +30,11 @@ it("knows its targets while loading, before any picture is drawn", () => {
     shading.prepare();
     ensureScenePassTarget(scene);
     expect(scene.getFrameId()).toBe(0);
+    expect(resolveScenePassTarget(scene).mrt).toBe(true);
+    shading.enabled = false;
+    expect(shading.active).toBe(false);
+    shading.enabled = true;
+    ensureScenePassTarget(scene);
     expect(resolveScenePassTarget(scene).mrt).toBe(true);
   } finally {
     engine.dispose();
