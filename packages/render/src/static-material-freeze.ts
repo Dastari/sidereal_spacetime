@@ -169,6 +169,7 @@ type FastUbo = {
   _bufferData: Float32Array;
   _slotByOwner: WeakMap<object, number>;
   _slotFrameId: number[];
+  _slotGeneration: number[];
   _currentFrameId: number;
   _dataGeneration: number;
   _needSync: boolean;
@@ -580,6 +581,8 @@ function createWebGpuFrozenBinder(scene: Scene) {
           if (upload && shadow) {
             this._bufferUpdatedLastFrame = true;
             this._engine.updateUniformBuffer(slotBuf, shadow);
+            // It no longer holds what was written last.
+            this._slotGeneration[idx] = -1;
           }
           this._slotFrameId[idx] = this._currentFrameId;
           this._needSync = false;
@@ -1368,6 +1371,8 @@ function createWebGpuFrozenBinder(scene: Scene) {
         return;
       }
       matAny._afterBind(mesh, effect, subMesh);
+      // None of its numbers were written. The next piece of this paint must not count on them.
+      scene.resetCachedMaterial();
       const skip = ensureWrappedUbo(ubo);
       skip.owner = dc;
       skip.gen = ubo._dataGeneration;
@@ -1401,7 +1406,9 @@ function createWebGpuFrozenBinder(scene: Scene) {
     use() {
       const { ubo, dc, slot, uploadShadow } = found;
       ubo._markOwnerSlotUsed(dc);
-      if (uploadShadow) ubo._engine.updateUniformBuffer(slot[0], slot[1]!);
+      if (!uploadShadow) return;
+      ubo._engine.updateUniformBuffer(slot[0], slot[1]!);
+      ubo._slotGeneration[ubo._slotByOwner.get(dc)!] = -1;
     },
   };
   if (enabled) kept = createKeptDraws(scene, short);

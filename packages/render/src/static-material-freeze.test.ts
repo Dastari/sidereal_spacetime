@@ -693,6 +693,21 @@ test("WebGPU frozen PBR fast-bind skips leftOver writes, light rebinds, and _buf
   material.albedoColor.r = 0.3;
   expect(draw(45)).toBeGreaterThan(5);
   expect(draw(46)).toBe(0);
+  // A new piece of the same paint, right after a draw that sent no numbers, still sends all of its own.
+  const next = CreateBox("next", {}, scene),
+    part = next.subMeshes[0]!;
+  next.material = material;
+  part.setEffect(fakeEffect, defines);
+  Object.assign(part._drawWrapper, {
+    materialContext,
+    drawContext: { ...drawContext, buffers: {} },
+    _forceRebindOnNextCall: false,
+  });
+  const colours = vi.spyOn(fakeEffect, "setColor3");
+  material.bindForSubMesh(Matrix.Identity(), next, part);
+  expect(colours).toHaveBeenCalledWith("vEmissiveColor", expect.anything());
+  part.setEffect(null);
+  next.dispose();
 
   // Simulated device loss / buffer recreation invalidates cached slot immediately.
   scene.incrementRenderId();
