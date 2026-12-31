@@ -721,7 +721,14 @@ export function createStationWaysView(
           (!finiteBudget || !stepped || performance.now() < until)
         ) {
           const wasBusy = level.busy?.() ?? false;
-          if (level.step(until)) changed = stale = true;
+          if (
+            level.step(
+              (level.settled?.() ?? true)
+                ? until
+                : Math.max(until, performance.now() + 3),
+            )
+          )
+            changed = stale = true;
           if (wasBusy) stepped = true;
         }
         if (!(level.settled?.() ?? true) || level.busy?.()) activeMotion = true;
@@ -755,7 +762,7 @@ export function createStationWaysView(
             entry.doorNormal &&
             faces(entry.doorNormal, camera)
           )
-            goodsCamBits |= 1 << (i & 30);
+            goodsCamBits |= 1 << (i & 31);
         }
         const movingParts: string[] = [String(goodsCamBits)];
         for (let i = 0; i < doors.length; i++)

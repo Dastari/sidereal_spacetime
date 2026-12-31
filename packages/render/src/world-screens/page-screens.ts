@@ -112,8 +112,6 @@ const BEZEL_M = 0.025,
 /** Pages are painted for so long in one frame, ms; the others follow in the next ones.
  * All maps of a room change in the same moment, and all its screens are new at once. */
 const PAINT_MS = 2;
-/** Newly entering screens are created for at most this long in one frame, ms. */
-const CREATE_MS = 1;
 
 /** The glass with its canvas: a small one for the room, a larger one in use. There is
  * none before somebody can read the page. */
@@ -618,7 +616,6 @@ export function attachPageScreens(
       nowMs,
       inView,
     }: PageScreensFrame<T>) {
-      const frameStart = performance.now();
       const budget = screenCopies(scene);
       let changed = renewed;
       renewed = false;
@@ -668,18 +665,10 @@ export function attachPageScreens(
       const halfTanFov = 2 * Math.tan(camera.fov / 2);
       const layoutScale =
         renderHeight / (Math.max(0.01, camera.radius) * halfTanFov);
-      let created = 0;
       for (const screen of wanted.values()) {
         let own = shown.get(screen.id);
         if (!own) {
-          if (
-            screen.id !== used &&
-            created > 0 &&
-            performance.now() - frameStart >= CREATE_MS
-          )
-            continue;
           shown.set(screen.id, (own = create(screen)));
-          created++;
           changed = true;
         }
         const { kind } = screen.shows,
@@ -756,14 +745,12 @@ export function attachPageScreens(
             }
           } else readable.push(own);
       }
-      const first = turn;
+      const first = turn,
+        started = performance.now();
       turn = 0;
       for (let i = 0; i < readable.length; i++) {
         const at = (first + i) % readable.length;
-        if (
-          !budget.left ||
-          ((i || created > 1) && performance.now() - frameStart > PAINT_MS)
-        ) {
+        if (!budget.left || (i && performance.now() - started > PAINT_MS)) {
           turn = at;
           break;
         }

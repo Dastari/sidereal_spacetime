@@ -422,28 +422,6 @@ function wayPieces(kit: StationKit) {
       { layer, stretch: [portal.stretch, 1, 1] },
     );
   }
-  function buttonPosts(
-    sink: StationSink,
-    way: StationDoorway,
-    layer: "signal" | "solid",
-  ) {
-    const { axis, a, b } = way,
-      along = b[axis] + 0.95,
-      line = a[1 - axis]!;
-    for (const out of [-1, 1]) {
-      const at = [along, line + out * BUTTON_OUT_M] as const,
-        normal: StationPoint = axis === 0 ? [0, out] : [out, 0];
-      kit.stamp(
-        sink,
-        "button.post",
-        axis === 0 ? at[0] : at[1],
-        axis === 0 ? at[1] : at[0],
-        0,
-        turnTo(normal),
-        { layer },
-      );
-    }
-  }
   function airlock(
     sink: StationSink,
     way: StationDoorway,
@@ -664,21 +642,6 @@ function wayPieces(kit: StationKit) {
       );
       for (let at = 1; at < long; at += 2)
         own.lamp?.([at, -WALL_DEEP_M - 0.3, top - 0.3], PIT_WATTS, "emit_b");
-    }
-  }
-  /** A stair whose lower room is not drawn, seen from its top. */
-  function* stairPitSteps(
-    sink: StationSink,
-    stair: StationStair,
-    camera: TowardsCamera,
-    layer: StationKitLayer,
-    station: CompiledStation,
-  ) {
-    const falling = sinking(sink, pitLight(stair.rise));
-    yield* flightSteps(falling, stair, layer, station);
-    if (layer === "solid") {
-      yield;
-      pitWalls(falling, stair.link, stair.rise, camera, stair);
     }
   }
   /** A storey of a shaft below the deck one stands on. */
@@ -961,12 +924,10 @@ function wayPieces(kit: StationKit) {
   }
   return {
     portalHalf,
-    buttonPosts,
     airlock,
     flight,
     flightSteps,
     well,
-    stairPitSteps,
     pitWalls,
     shaftPit,
     landing,
@@ -1555,6 +1516,31 @@ export function stationWaysKit(
           if (!complete) for (const mesh of made) mesh.dispose();
         }
       }
+      const besideLamps = (
+        { id, rect: [x0, y0, x1, y1] }: StationShaft["link"],
+        own: "flight" | "well" | "landing",
+        painted: (row: number) => StationSink,
+      ) => {
+        const near = ({ rect: r }: StationShaft["link"]) =>
+          r[0] < x1 + 8 && r[2] > x0 - 8 && r[1] < y1 + 8 && r[3] > y0 - 8;
+        for (const s of ways.stairs.values()) {
+          if (!near(s.link)) continue;
+          const sink = lampsOnly(painted(stop(s)));
+          if (s.lower === deck && (s.link.id !== id || own !== "flight"))
+            pieces.flight(sink, s, "solid", station);
+          if (s.upper === deck && (s.link.id !== id || own !== "well"))
+            pieces.well(sink, s, "solid", station);
+        }
+        for (const s of ways.shafts.values())
+          if (s.doors.has(deck) && s.link.id !== id && near(s.link))
+            pieces.landingBase(
+              lampsOnly(painted(stop(s))),
+              s,
+              deck,
+              "solid",
+              station,
+            );
+      };
       const makeFlight = (stair: StationStair) => () =>
         buildItemSteps(
           `flight:${stair.link.id}`,
@@ -1566,6 +1552,7 @@ export function stationWaysKit(
               layer,
               station,
             );
+            if (layer === "solid") besideLamps(stair.link, "flight", painted);
             const [x0, y0, x1, y1] = stair.link.rect,
               up = stair.link.up!;
             for (const share of [0, 0.5]) {
@@ -1584,6 +1571,7 @@ export function stationWaysKit(
       const makeWell = (stair: StationStair) => () =>
         buildItemSteps(`well:${stair.link.id}`, LAYERS, (layer, painted) => {
           pieces.well(painted(stop(stair)), stair, layer, station);
+          if (layer === "solid") besideLamps(stair.link, "well", painted);
         });
       /** Camera-independent steps of a stair pit; built once per stair. */
       const makeStairPitFlight = (stair: StationStair) => () =>
@@ -1608,6 +1596,7 @@ export function stationWaysKit(
                 pitLight(stair.rise),
               );
               pieces.pitWalls(falling, stair.link, stair.rise, camera, stair);
+              pieces.flight(lampsOnly(falling), stair, "solid", station);
             },
           );
       const makeShaftPit = (shaft: StationShaft, camera: TowardsCamera) => () =>
@@ -1643,6 +1632,8 @@ export function stationWaysKit(
                 cut,
               );
               pieces.callButton(sink, shaft, deck, layer);
+              if (layer === "solid")
+                besideLamps(shaft.link, "landing", painted);
               yield;
             },
           );
@@ -1799,6 +1790,8 @@ export function stationWaysKit(
       const cancelWork = () => {
         if (!activeWork) return;
         activeWork.gen.return({ meshes: [], glow: [] });
+        // The item of a broken off warm-up has its turn again.
+        if (activeWork.prewarm) prewarmIdx--;
         activeWork = undefined;
       };
       const pickNextPending = () => {
@@ -2429,6 +2422,15 @@ function withRow(sink: StationSink, row: number): StationSink {
     at: (...place) => withRow(sink.at(...place), row),
   };
 }
+/** Only the lamps of what is drawn: its light on what stands beside it. */
+const lampsOnly = (sink: StationSink): StationSink => ({
+  ...sink,
+  mesh: () => {},
+  box: () => {},
+  plate: () => {},
+  glow: undefined,
+  at: (...place) => lampsOnly(sink.at(...place)),
+});
 /** The same sink with weaker lamps, too many and too close for a glow each. */
 function dimmed(sink: StationSink, share: number): StationSink {
   return {

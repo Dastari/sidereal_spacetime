@@ -60,7 +60,7 @@ it("warms rooms, lamps, glass and instanced doors in cabin light before any door
       station.materials.solid,
     ]);
     expect(probes.map((m) => m.hasThinInstances)).toEqual([
-      ...[false, false, false, false],
+      ...[true, false, false, false],
       ...[false, true, true],
       ...[true, false],
     ]);
