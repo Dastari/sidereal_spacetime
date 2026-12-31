@@ -142,14 +142,15 @@ export function takeStationMap(
       KIOSK_REACH_M + REACH_SLACK_M
   )
     throw new SenderError("Go closer to read the map");
-  const screenId =
-    fixture.kind === "map-kiosk"
-      ? `kiosk:${fixture.id}`
-      : fixture.kind === "power-console"
-        ? `console:${fixture.id}:map`
-        : fixture.id;
-  if (isScreenBroken(ctx.db, stationId, place.deckId, fixture.room, screenId))
-    throw new SenderError(SCREEN_BROKEN_NOTICE);
+  // A berth board has no glass that breaks.
+  if (fixture.kind !== "berth-board") {
+    const screenId =
+      fixture.kind === "map-kiosk"
+        ? `kiosk:${fixture.id}`
+        : `console:${fixture.id}:map`;
+    if (isScreenBroken(ctx.db, stationId, place.deckId, fixture.room, screenId))
+      throw new SenderError(SCREEN_BROKEN_NOTICE);
+  }
   learnStationRooms(ctx, actor.id, stationId, { all: scope });
 }
 

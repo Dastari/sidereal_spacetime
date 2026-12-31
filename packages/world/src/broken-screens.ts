@@ -5,9 +5,7 @@
  */
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import {
-  brokenScreensFromRows,
   isScreenIdBroken,
-  NO_BROKEN_SCREENS,
   panesHaveBrokenScreen,
   pieceScreenIds,
   SCREEN_BROKEN_NOTICE,
@@ -58,22 +56,6 @@ export function isScreenBroken(
     if (panesHaveBrokenScreen(row.panes, screenId)) return true;
   }
   return false;
-}
-
-/**
- * All broken screen ids at a ship/station (or one deck of it).
- * Returns `NO_BROKEN_SCREENS` without allocating when nothing is broken.
- */
-export function brokenScreensAt(
-  db: ReadDb,
-  shipId: string,
-  deckId?: string,
-): ReadonlySet<string> {
-  if (!db.surfaceDamage || !shipId) return NO_BROKEN_SCREENS;
-  return brokenScreensFromRows(damageRowsFor(db, shipId, deckId), {
-    shipId,
-    ...(deckId !== undefined && { deckId }),
-  });
 }
 
 /** Whether a furnished station piece (`<room>/<piece>-<n>`) has a broken screen. */

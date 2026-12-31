@@ -620,7 +620,7 @@ function createDeckImpactWriter(
   const atMs = nowMs(ctx);
   const shared = pending.get(ctx.db);
   const batch: Batch = shared ?? new Map();
-  const gapRows: SurfaceRow[] = [];
+  const gapRows = new Set<SurfaceRow>();
   let changed = false,
     brokenByDeck: Map<string, Set<string>> | undefined;
   const roomAt = (rx: number, ry: number) =>
@@ -714,29 +714,33 @@ function createDeckImpactWriter(
       ) {
         row.gaps.push(gap);
         changed = true;
-        gapRows.push(row);
+        gapRows.add(row);
       }
-      const screenId = inPane && screenIdFromPane(targetId);
+      const screenId = inPane ? screenIdFromPane(targetId) : undefined;
       if (
         screenId &&
         row.panes.some((p) => p.targetId === targetId && p.hits >= GLASS_BROKEN)
       ) {
         brokenByDeck ??= new Map();
-        const ids = brokenByDeck.get(targetDeckId);
-        if (ids) ids.add(screenId);
-        else brokenByDeck.set(targetDeckId, new Set([screenId]));
-        if (shared) gapRows.push(row);
+        let set = brokenByDeck.get(targetDeckId);
+        if (!set) {
+          set = new Set();
+          brokenByDeck.set(targetDeckId, set);
+        }
+        set.add(screenId);
+        if (shared) gapRows.add(row);
       }
     },
     commit() {
       if (!shared) {
         for (const row of batch.values()) save(ctx.db, row);
-      } else {
+      } else if (gapRows.size) {
         for (const row of gapRows) flushRow(ctx.db, row);
       }
-      if (brokenByDeck)
+      if (brokenByDeck) {
         for (const [targetDeckId, ids] of brokenByDeck)
           notifyScreensBroken(ctx, shipId, targetDeckId, ids);
+      }
       if (changed) {
         if (place) renewStationSights(ctx.db, shipId);
         else touchShipAtmosphere(ctx, shipId);
@@ -1282,6 +1286,19 @@ export function replacePane(
     marks: row.marks.filter(keep),
     gaps: row.gaps.filter(keep),
   });
+}
+
+/** What is taken away takes its broken glass along. */
+export function forgetPanes(
+  db: Context["db"],
+  shipId: string,
+  deckId: string,
+  prefix: string,
+) {
+  const keep = (p: { targetId: string }) => !p.targetId.startsWith(prefix);
+  for (const row of [...deckSurfaceRows(db, shipId, deckId)])
+    if (!row.panes.every(keep))
+      save(db, { ...row, panes: row.panes.filter(keep) });
 }
 
 /** Which screen ids (page or camera screen ids) are broken right now on this deck.

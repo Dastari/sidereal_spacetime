@@ -764,7 +764,11 @@ export function stationTips(
                   distanceM: middle,
                   reachM: POWER_CONSOLE_REACH_M,
                   blocked: elsewhere,
-                  run: { kind: "panel" as const, panel: "component-control" },
+                  run: {
+                    kind: "panel" as const,
+                    panel: "component-control",
+                    screenId: "console:" + fixture.id,
+                  },
                 },
               ]
             : []),
@@ -773,8 +777,7 @@ export function stationTips(
           ...(!mapBroken ? [map("Station map")] : []),
         ];
       }
-      case "berth-board": {
-        const showMap = !isBroken(fixture.id);
+      case "berth-board":
         return input.shuttle
           ? [
               {
@@ -785,12 +788,9 @@ export function stationTips(
                 reachM: SHUTTLE_REACH_M,
                 run: { kind: "shuttle" },
               },
-              ...(showMap ? [map("Station map")] : []),
+              map("Station map"),
             ]
-          : showMap
-            ? [map("Station map")]
-            : [];
-      }
+          : [map("Station map")];
       case "work-lift": {
         const call = fixture.connection && ways?.call(fixture.connection);
         return call
@@ -1242,17 +1242,6 @@ export function stationTips(
           y: spot.y,
         },
         input.lines,
-      ).map((machine) =>
-        isBroken(machine.id)
-          ? {
-              ...machine,
-              offers: machine.offers.filter(
-                (offer) =>
-                  offer.id !== "open" ||
-                  (offer.run.kind === "fixture" && !!offer.run.action.byHand),
-              ),
-            }
-          : machine,
       ),
       (input.machinePages ?? []).filter((p) => !isBroken(p.id)),
       glassUse,

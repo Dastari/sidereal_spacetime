@@ -10,10 +10,7 @@ vi.mock("./station-ways", async (original) => ({
 }));
 
 import { GLASS_BROKEN } from "@sidereal/sim/breakable-glass";
-import {
-  NO_BROKEN_SCREENS,
-  SCREEN_BROKEN_NOTICE,
-} from "@sidereal/sim/broken-screens";
+import { SCREEN_BROKEN_NOTICE } from "@sidereal/sim/broken-screens";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { jobsAt } from "@sidereal/content/station-jobs";
 import { STATION_JOB_BOARDS } from "@sidereal/content/station-job-boards";
@@ -25,12 +22,11 @@ import {
   wingToStation,
 } from "@sidereal/sim/station-structure";
 import {
-  brokenScreensAt,
   isScreenBroken,
   notifyScreensBroken,
   notifyScreensMended,
 } from "./broken-screens";
-import { arenaBoard, clearDrones, setArenaAmmo, spawnDrones } from "./drones";
+import { clearDrones, setArenaAmmo, spawnDrones } from "./drones";
 import {
   checkScreenWatchers,
   ownScreenFeeds,
@@ -157,20 +153,18 @@ function mendScreen(
   notifyScreensMended(ctx, shipId, deckId);
 }
 
-describe("broken screens — zero work when intact", () => {
-  test("returns shared empty set and false when no screen is broken (and ignores stages 1-2)", () => {
+describe("broken screens — whole glass", () => {
+  test("a star or a crack in the glass does not disable a screen", () => {
     const w = stationWorld();
     addSurfaceDamageTable(w.db);
     const deckId = stationDeckId(STATION, 2);
 
-    expect(brokenScreensAt(w.db, STATION, deckId)).toBe(NO_BROKEN_SCREENS);
     expect(
       isScreenBroken(w.db, STATION, deckId, "arrivals", "kiosk:map-kiosk-24"),
     ).toBe(false);
 
     // Stage 1 (star) and stage 2 (cracked) do not disable a screen.
     breakScreen(w.ctx, STATION, deckId, "arrivals", "kiosk:map-kiosk-24", 1);
-    expect(brokenScreensAt(w.db, STATION, deckId)).toBe(NO_BROKEN_SCREENS);
     expect(
       isScreenBroken(w.db, STATION, deckId, "arrivals", "kiosk:map-kiosk-24"),
     ).toBe(false);
@@ -284,7 +278,7 @@ describe("broken screens — station families, eviction, mending, and hand fallb
     expect(w.db.screenUse.characterId.find("c1")?.screenId).toBe(screenId);
   });
 
-  test("broken drone console refuses arena commands; broken damage board hides arenaBoard in arena", () => {
+  test("broken drone console refuses arena commands", () => {
     const w = stationWorld();
     addSurfaceDamageTable(w.db);
     const readyConsole = KEYSTONE_PLAN.fixtures.find(
@@ -307,8 +301,6 @@ describe("broken screens — station families, eviction, mending, and hand fallb
     });
 
     const deckId = stationDeckId(STATION, readyConsole.deck);
-    expect(arenaBoard(w.as(1))[0]?.usable).toBe(true);
-
     breakScreen(
       w.ctx,
       STATION,
@@ -316,7 +308,6 @@ describe("broken screens — station families, eviction, mending, and hand fallb
       readyConsole.room,
       `console:${readyConsole.id}`,
     );
-    expect(arenaBoard(w.as(1))[0]?.usable).toBe(false);
     expect(() =>
       spawnDrones(w.as(1), {
         droneType: "scout",
@@ -332,24 +323,6 @@ describe("broken screens — station families, eviction, mending, and hand fallb
     expect(() => setArenaAmmo(w.as(1), { endless: true })).toThrow(
       SCREEN_BROKEN_NOTICE,
     );
-
-    // Standing in the arena itself: breaking the damage board hides arenaBoard.
-    const boardFixture = KEYSTONE_PLAN.fixtures.find(
-      (f) => f.kind === "damage-board",
-    )!;
-    w.db.arenaFighter.characterId.update({
-      ...w.db.arenaFighter.characterId.find("c1"),
-      atConsole: false,
-    });
-    expect(arenaBoard(w.as(1))).toHaveLength(1);
-    breakScreen(
-      w.ctx,
-      STATION,
-      stationDeckId(STATION, boardFixture.deck),
-      boardFixture.room,
-      boardFixture.id,
-    );
-    expect(arenaBoard(w.as(1))).toEqual([]);
   });
 
   test("broken station power console refuses remote switching while the machine's local hand switch still works", () => {

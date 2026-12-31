@@ -565,7 +565,6 @@ import {
   SCREEN_BROKEN_NOTICE,
 } from "@sidereal/sim/broken-screens";
 import { readableOn } from "@sidereal/content/station-readables";
-import { stationThingId } from "@sidereal/content/station-things";
 import {
   machineScreens,
   type PageScreenPlace,
@@ -880,6 +879,8 @@ export default function App({
   /** On a hosted station: where the character stands, and what it opened. */
   /** The machine that the control window opens at. */
   const controlFocus = useRef("");
+  /** The screen glass that opened a fixture panel (e.g. a station power console). */
+  const panelScreen = useRef("");
   const dockFloor = useRef<DockFloor | undefined>(undefined);
   const stationSpot = useRef<StationSpot | undefined>(undefined),
     fixture = useRef<FixtureAction | undefined>(undefined);
@@ -901,6 +902,7 @@ export default function App({
   const closeServicePanel = useCallback(() => {
     supplyRequest.current = undefined;
     cargoDrag.current = undefined;
+    panelScreen.current = "";
     setServicePanel("");
   }, []);
   /** Pages of wall panels that no window has. */
@@ -981,6 +983,15 @@ export default function App({
         }
         dismissedScreenHere.current = "";
         keyboardGlass.current = undefined;
+      }
+      if (
+        name === "component-control" &&
+        panelScreen.current &&
+        isScreenIdBroken(brokenScreensRef.current, panelScreen.current)
+      ) {
+        panelScreen.current = "";
+        setError(SCREEN_BROKEN_NOTICE);
+        return;
       }
       supplyRequest.current = supplyId;
       cargoDrag.current = undefined;
@@ -3766,7 +3777,7 @@ export default function App({
             ? `kiosk:${f.id}`
             : f?.kind === "power-console"
               ? `console:${f.id}:map`
-              : f?.id;
+              : undefined;
         if (screenId && isScreenIdBroken(brokenScreens, screenId))
           brokenOpen = true;
       }
@@ -3811,13 +3822,11 @@ export default function App({
     }
     if (
       !brokenOpen &&
-      openPanel === "machine" &&
-      fixture.current?.service === "machine" &&
-      !fixture.current.byHand
-    ) {
-      const screenId = stationThingId("machine", fixture.current.id);
-      if (isScreenIdBroken(brokenScreens, screenId)) brokenOpen = true;
-    }
+      openPanel === "component-control" &&
+      panelScreen.current &&
+      isScreenIdBroken(brokenScreens, panelScreen.current)
+    )
+      brokenOpen = true;
     if (brokenOpen) {
       closeServicePanel();
       setError(SCREEN_BROKEN_NOTICE);
@@ -5808,20 +5817,7 @@ export default function App({
         ground,
         machines: deckHere
           ? withGlasses(
-              machineTips({ deckId: deckHere, ...at }, factoryLines ?? []).map(
-                (machine) =>
-                  isScreenIdBroken(brokenScreensRef.current, machine.id)
-                    ? {
-                        ...machine,
-                        offers: machine.offers.filter(
-                          (offer) =>
-                            offer.id !== "open" ||
-                            (offer.run.kind === "fixture" &&
-                              !!offer.run.action.byHand),
-                        ),
-                      }
-                    : machine,
-              ),
+              machineTips({ deckId: deckHere, ...at }, factoryLines ?? []),
               machinePages.filter(
                 (p) => !isScreenIdBroken(brokenScreensRef.current, p.id),
               ),
@@ -6616,6 +6612,7 @@ export default function App({
     }
     if (action === "component-control") {
       controlFocus.current = "";
+      panelScreen.current = "";
       openServicePanel("component-control");
       return;
     }
@@ -7234,6 +7231,7 @@ export default function App({
         );
       case "panel":
         controlFocus.current = command.focus ?? "";
+        panelScreen.current = command.screenId ?? "";
         return openServicePanel(command.panel);
       case "container":
         lookAtFactory(current);

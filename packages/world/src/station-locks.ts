@@ -462,10 +462,7 @@ export function operateLock(
   const lock =
     focus?.target === args.target && nearbyLock(ctx, actor, focus.localId);
   if (!lock || lock.target !== args.target) return deny("No such control here");
-  if (lock.broken) {
-    closePanel(ctx, actor.id);
-    return deny(SCREEN_BROKEN_NOTICE);
-  }
+  if (lock.broken) return deny(SCREEN_BROKEN_NOTICE);
   if (args.action === "Remove card") {
     if (!focus?.readerItemId || !focus.actions.includes("Remove card"))
       return deny("No card in the reader");
