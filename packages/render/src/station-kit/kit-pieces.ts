@@ -504,7 +504,8 @@ export function stationKitPieces(
         y + 0.01 < open[3],
       under = landing && landingTaken(landing),
       hall = divided && !open && !landing ? hallFloor(columns, rows) : null;
-    if (landing) landingFloor(kit, sink, landing, spec.far);
+    yield;
+    if (landing) yield* landingFloor(kit, sink, landing, spec.far);
     // Keep the kit and its lamp order intact across frame boundaries.
     let stamped = 0;
     for (const { id, at, y, length, stretch, turn } of border?.parts ?? []) {
@@ -555,6 +556,7 @@ export function stationKitPieces(
       );
       yield;
     }
+    yield;
     const tone = kitRandom(from + 23),
       // Whole plates on a floor of no whole metres: they fill it and end with
       // it, or they would lie on the floor beside it.
@@ -614,6 +616,7 @@ export function stationKitPieces(
         spec.planned && pattern(spec.planned),
         low ? [] : [...(spec.plain ?? []), ...(spec.behind ?? [])],
       );
+    yield;
     yield* facesSteps(sink, runs, 0, "solid", faction, far);
     if (!low) {
       if (stationHasBand(faction)) checks(sink, runs);

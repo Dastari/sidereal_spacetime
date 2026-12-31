@@ -677,7 +677,8 @@ export function* stationRoomSteps(
         const { landing } = padOfFloor(plan, roomId, a, b, d);
         if (landing) {
           landing.mark = markFloor(floor);
-          pieces.landing?.(sink, { landing, far });
+          if (pieces.landing) yield* pieces.landing(sink, { landing, far });
+          yield;
         }
         pieces.worn!.floor(sink, {
           ...size,
@@ -1064,12 +1065,7 @@ export function* stationRoomSteps(
           from: STATION_CUT_M,
           to: top,
         });
-      if (
-        pieces.wallSteps &&
-        ++opened % 4 === 0 &&
-        opened < side.openings.length
-      )
-        yield;
+      if (pieces.wallSteps && ++opened < side.openings.length) yield;
     }
     if (!low) {
       for (const { draw } of hung.get(side) ?? []) {

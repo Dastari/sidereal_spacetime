@@ -297,12 +297,12 @@ export const landingTaken =
     y + 0.01 < y1 + RING_M;
 
 /** The whole place of the plate, ring and paint. */
-export function landingFloor(
+export function* landingFloor(
   kit: StationKit,
   sink: StationSink,
   { rect, name, size, mark }: LandingFloor,
   far = false,
-) {
+): Generator<void, void> {
   const lod = far ? 1 : 0,
     [x0, y0, x1, y1] = rect,
     [w, d] = [x1 - x0, y1 - y0],
@@ -311,7 +311,8 @@ export function landingFloor(
   mark?.("casting", x0, y0, 0, w, d);
   // Heavy plates, darker than the floor for people round them.
   for (let i = 0; i < nx; i++)
-    for (let j = 0; j < ny; j++)
+    for (let j = 0; j < ny; j++) {
+      if ((i * ny + j) % 8 === 0) yield;
       kit.stamp(
         sink,
         "floor.hangar.4",
@@ -325,6 +326,7 @@ export function landingFloor(
           shade: (i + j) % 2 ? 0.62 : 0.74,
         },
       );
+    }
   // Round it lit glass over the service deck, and gratings between.
   for (const [x, y, turn, length] of [
     [x0, y0 - RING_M, 0, w],
@@ -332,6 +334,7 @@ export function landingFloor(
     [x1, y1 + RING_M, Math.PI, w],
     [x0 - RING_M, y1, -Math.PI / 2, d],
   ] as const) {
+    yield;
     const side = sink.at(x, y, 0, turn);
     litChannel(kit, side, length, LAMP_WATTS, 0, lod, (at, len, lit) =>
       mark?.(
@@ -342,6 +345,7 @@ export function landingFloor(
         len,
       ),
     );
+    yield;
     // The band that keeps feet off the plate, on its own edge. Each begins where
     // the one before it ends, so that no two cross in a corner.
     for (const { id, at, stretch } of plainRun(
@@ -371,6 +375,7 @@ export function landingFloor(
     kit.stamp(sink, "dock.pad.light", x + 0.5, y + 0.5, 0.006, 0, { lod });
     sink.lamp?.([x + 0.5, y + 0.5, 0.7], LAMP_WATTS * 1.5, "emit_b");
   }
+  yield;
   // Corners for each class that is smaller than the pad.
   const along = w >= d;
   for (const id of LANDING_PAD_CLASSES) {
@@ -384,7 +389,9 @@ export function landingFloor(
       kit.stamp(sink, id, x, y, z, turn, { lod, stretch, slot: "primary" }),
     radius = Math.min(5.4, Math.min(w, d) / 2 - 3),
     half = (along ? w : d) / 2;
+  yield;
   floorRing(paint, [cx, cy], radius, 0.42);
+  yield;
   for (let at = radius + 2; at + 2 < half - 1; at += 4)
     for (const side of [-1, 1]) {
       const [a, b] = [side * at, side * (at + 2)];

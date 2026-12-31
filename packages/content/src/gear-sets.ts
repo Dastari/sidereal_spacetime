@@ -7,7 +7,12 @@ import { FACTORY_GOODS_IDS } from "./factory-goods";
 import { CHARACTER_COMPONENT_SETS } from "./character-components";
 import { crewWardrobeItem, EVA_SUIT_SET } from "./crew-wardrobe";
 import { factionUnique, type UniqueFaction } from "./faction-uniques";
-import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
+import {
+  INVENTORY_DEFINITIONS,
+  inventoryDefinition,
+  isInventoryItem,
+  type InventoryDefinition,
+} from "./inventory";
 import { isContraband } from "./contraband";
 import { provision } from "./provisions";
 import { shipPart } from "./ship-part-items";
@@ -168,7 +173,9 @@ export function armouryLooks(
       same.entries.push(entry);
       continue;
     }
-    const first = INVENTORY_DEFINITIONS.find((d) => d.id === entry.items[0]);
+    const id0 = entry.items[0],
+      first =
+        id0 && isInventoryItem(id0) ? inventoryDefinition(id0) : undefined;
     const cells = first ? Math.max(first.width, first.height) : 1;
     looks.set(id, {
       id,

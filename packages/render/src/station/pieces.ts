@@ -785,10 +785,13 @@ export type StationPieceSet = typeof plain & {
   /** What stands round a station outside, in the frame of the station. */
   scenery?: (sink: StationSink, row: StationOutsideRow, far?: boolean) => void;
   /** The place where the plate with a ship comes down, by itself: rooms with a worn floor have it too. */
-  landing?: StationPiece<{
-    landing: NonNullable<StationFloorSpec["landing"]>;
-    far?: boolean;
-  }>;
+  landing?: (
+    sink: StationSink,
+    spec: {
+      landing: NonNullable<StationFloorSpec["landing"]>;
+      far?: boolean;
+    },
+  ) => Generator<void, void>;
   /** Walls and floors of rooms that nobody looks after (`StationRoom.mood`). */
   worn?: {
     /** Its pieces have come; until then such a room has clean walls. */
