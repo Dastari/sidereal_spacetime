@@ -1405,7 +1405,8 @@ export interface WebGPUPipelinePrewarmController {
   ): number;
   /** The local landing folds the body and its shadow along the vertical axis. */
   enqueueArrival(meshes: readonly AbstractMesh[]): number;
-  /** Enqueue a mesh with an alternate light list and compiled effects (e.g. outside-light crew). */
+  /** Enqueue a mesh with an alternate light list and compiled effects (e.g. outside-light crew), and its
+   * other passes. */
   enqueueOutsideVariant(
     mesh: AbstractMesh,
     tag: WebGPUPipelinePrewarmTag,
@@ -2605,7 +2606,8 @@ export function createWebGPUPipelinePrewarm(
 
     enqueueOutsideVariant(mesh, tag, effects, lights) {
       if (!supported || disposed || !prefs.prewarmEnabled) return 0;
-      if (!effects.length || !effects.some((e) => e?.isReady())) return 0;
+      const added = enqueueExtraPassesForMesh(mesh, tag);
+      if (!effects.length || !effects.some((e) => e?.isReady())) return added;
       ensurePassEpoch(variantPass);
       const pass: Extract<ExtraPass, { kind: "variant" }> = {
         kind: "variant",
@@ -2616,7 +2618,7 @@ export function createWebGPUPipelinePrewarm(
         settled: variantPass.settled,
         settledEpoch: variantPass.settledEpoch,
       };
-      return enqueueOne(mesh, tag, pass) ? 1 : 0;
+      return added + (enqueueOne(mesh, tag, pass) ? 1 : 0);
     },
 
     enqueueFirstView(tag = "first-view") {

@@ -1,13 +1,15 @@
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import type { Node } from "@babylonjs/core/node";
 import type { Scene } from "@babylonjs/core/scene";
 import type { ConstructionRenderInput } from "./construction-instance";
 import { framePassed } from "./mesh-readiness";
 import { GAME_PBR_LIGHT_LIMIT } from "./pbr-light-budget";
 import { shaderBudget } from "./shader-budget";
-import { enqueueWebGPUPipelinePrewarm } from "./webgpu-pipeline-prewarm";
+import {
+  enqueueWebGPUPipelinePrewarm,
+  getWebGPUPipelinePrewarm,
+} from "./webgpu-pipeline-prewarm";
 
 export interface EvaReturnTarget {
   source: ConstructionRenderInput;
@@ -267,40 +269,47 @@ export function createEvaReturn<T extends { dispose(): void }>(
   };
 }
 
+/** The lamps of a hidden ship are off with it. Asks for the shader that the mesh has with those that will
+ * reach it, and hands its pipeline over at once: back in the dark the mesh asks for the other one again. */
 function checkMeshWithRoomLights(
   mesh: AbstractMesh,
   roomLights: readonly PointLight[],
 ): boolean {
-  const base = mesh._lightSources;
-  const slots = Math.max(0, GAME_PBR_LIGHT_LIMIT - base.length);
-  const added: PointLight[] = [];
-  const parents: (Node | null)[] = [];
-  for (let i = 0; i < roomLights.length && added.length < slots; i++) {
-    const l = roomLights[i]!;
-    if (l.isDisposed() || base.includes(l)) continue;
-    added.push(l);
-    parents.push(l.parent);
-  }
-  const savedLen = base.length;
-  const mat = mesh.material;
-  const everyCall = mat?.checkReadyOnEveryCall;
-  try {
-    for (const l of added) {
-      l.parent = null;
+  const scene = mesh.getScene(),
+    base = mesh._lightSources,
+    savedLen = base.length,
+    mat = mesh.material,
+    everyCall = mat?.checkReadyOnEveryCall;
+  for (const l of roomLights)
+    if (
+      base.length < GAME_PBR_LIGHT_LIMIT &&
+      !l.isDisposed() &&
+      !base.includes(l) &&
+      l.canAffectMesh(mesh)
+    )
       base.push(l);
-    }
+  try {
     if (mat) mat.checkReadyOnEveryCall = true;
-    return mesh.isReady(true);
+    if (!mesh.isReady(true)) return false;
+    if (base.length === savedLen)
+      enqueueWebGPUPipelinePrewarm(scene, mesh, "eva");
+    else
+      getWebGPUPipelinePrewarm(scene)?.enqueueOutsideVariant(
+        mesh,
+        "eva",
+        mesh.subMeshes.map((sub) => sub.effect),
+        base.slice(),
+      );
+    return true;
   } finally {
     if (mat) mat.checkReadyOnEveryCall = everyCall!;
     base.length = savedLen;
-    for (let i = 0; i < added.length; i++) added[i]!.parent = parents[i]!;
   }
 }
 
 /** Progressively warm shaders and WebGPU pipelines of a hidden prepared ship
- * under the background shader budget, using the exact deck room-light count
- * that boarding will assign so stepping aboard needs no shader recompile. */
+ * in quiet pictures and before spare effects, using the exact deck room-light
+ * count that boarding will assign so stepping aboard needs no shader recompile. */
 export async function warmPreparedShip(
   scene: Scene,
   root: TransformNode,
@@ -329,7 +338,7 @@ export async function warmPreparedShip(
     if (!current() || scene.isDisposed || root.isDisposed()) return;
     const left: AbstractMesh[] = [];
     for (const mesh of waiting) {
-      while (current() && !scene.isDisposed && budget.due("background")) {
+      while (current() && !scene.isDisposed && budget.due("outside")) {
         const at = scene.getFrameId();
         await framePassed(scene);
         if (at === scene.getFrameId()) break;
@@ -340,7 +349,6 @@ export async function warmPreparedShip(
       const ready = checkMeshWithRoomLights(mesh, roomLights);
       budget.charge(started);
       if (!ready) left.push(mesh);
-      else enqueueWebGPUPipelinePrewarm(scene, mesh, "eva");
     }
     waiting = left;
   }

@@ -1,5 +1,14 @@
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
+import { PointLight } from "@babylonjs/core/Lights/pointLight";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Scene } from "@babylonjs/core/scene";
 import { afterEach, expect, it, vi } from "vitest";
-import { createEvaReturn } from "./eva-return";
+import { createEvaReturn, warmPreparedShip } from "./eva-return";
+import { notifyFramePassed } from "./mesh-readiness";
 
 const source = {
   instanceId: "owner",
@@ -109,4 +118,34 @@ it("keeps a parked own ship intact when claim is called for a station (no constr
   expect(slot.readyFor("owner")).toBe(true);
   expect(view.dispose).not.toHaveBeenCalled();
   expect(slot.claim(source, "owner")?.loaded).toBe(true);
+});
+
+it("warms a hidden ship with each of the lamps that will reach a mesh, and with each once", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    root = new TransformNode("ship", scene),
+    machine = CreateBox("machine", {}, scene);
+  machine.parent = root;
+  machine.material = new StandardMaterial("paint", scene);
+  new HemisphericLight("ceiling", Vector3.Up(), scene);
+  const lamp = (name: string) => {
+    const light = new PointLight(name, Vector3.Zero(), scene);
+    light.parent = root;
+    return light;
+  };
+  const near = lamp("near");
+  near.includedOnlyMeshes = [machine];
+  lamp("elsewhere").includedOnlyMeshes = [CreateBox("other", {}, scene)];
+  root.setEnabled(false);
+  const lit: string[][] = [];
+  vi.spyOn(machine, "isReady").mockImplementation(() => {
+    lit.push(machine.lightSources.map((light) => light.name));
+    return true;
+  });
+  const frames = setInterval(() => notifyFramePassed(scene), 1);
+  await warmPreparedShip(scene, root, () => true);
+  clearInterval(frames);
+  expect(lit).toEqual([["ceiling", "near"]]);
+  expect(machine.lightSources.map((light) => light.name)).toEqual(["ceiling"]);
+  engine.dispose();
 });
