@@ -1713,6 +1713,9 @@ export class CanvasUI {
   private disposed = false;
   private readonly surface?: ReturnType<CanvasSurface>;
   private rasterFrame = 0;
+  /** Without a scene it asks for its own pictures. Not while its canvas is hidden, as the sign-in is
+   * during the game: `invalidate` begins again. */
+  private nextRaster?: () => void;
   private defaultLabel: string;
   private lastAriaLabel?: string;
   private measureCache?: Map<string, number>;
@@ -1785,11 +1788,15 @@ export class CanvasUI {
         dispose: () => {},
       };
       const paint = () => {
-        if (this.disposed) return;
+        this.rasterFrame = 0;
+        if (this.disposed || canvas.hidden) return;
         if (!document.hidden) this.paint();
-        this.rasterFrame = requestAnimationFrame(paint);
+        this.nextRaster?.();
       };
-      this.rasterFrame = requestAnimationFrame(paint);
+      this.nextRaster = () => {
+        this.rasterFrame ||= requestAnimationFrame(paint);
+      };
+      this.nextRaster();
     }
     this.ctx = this.texture.getContext() as CanvasRenderingContext2D;
     if (surface) this.ink = measureInk(this.ctx);
@@ -1847,6 +1854,8 @@ export class CanvasUI {
   }
   invalidate() {
     this.dirty = true;
+    if (this.nextRaster && !this.rasterFrame && !this.canvas.hidden)
+      this.nextRaster();
   }
   /** Names what the next paint is for, for the F3 record. */
   because(cause: string) {
