@@ -126,6 +126,8 @@ export function createCombatAim(
   /** Surfaces known without their meshes: a station's walls and furniture, drones. */
   let surfaceAlong:
     ((origin: Vector3, direction: Vector3) => number | undefined) | undefined;
+  /** Rails and other glass to look through: meant only where nothing is hit behind it. */
+  let clearAlong: typeof surfaceAlong;
   const beam = CreateBox("rifle-laser-beam", { size: 1 }, scene);
   setMeshRole(beam, "effect");
   const dot = CreateSphere(
@@ -186,10 +188,17 @@ export function createCombatAim(
             known,
           )
         : undefined;
+    const pane =
+      known === undefined && !picked
+        ? clearAlong?.(ray.origin, ray.direction)
+        : undefined;
     const solid =
-      known !== undefined &&
-      (!picked || known <= Vector3.Distance(ray.origin, picked));
-    const hit = solid ? ray.origin.add(ray.direction.scale(known)) : picked;
+      pane !== undefined ||
+      (known !== undefined &&
+        (!picked || known <= Vector3.Distance(ray.origin, picked)));
+    const hit = solid
+      ? ray.origin.add(ray.direction.scale((pane ?? known)!))
+      : picked;
     const shipWorld = ship.computeWorldMatrix(true);
     const deckHeight = options.deckHeight ?? 0;
     const surface = !!hit;
@@ -219,6 +228,9 @@ export function createCombatAim(
     /** Distance along the cursor's ray to such a surface. */
     setSurface(next: typeof surfaceAlong) {
       surfaceAlong = next;
+    },
+    setClear(next: typeof clearAlong) {
+      clearAlong = next;
     },
     pointer(x: number, y: number) {
       pointer = Number.isFinite(x) && Number.isFinite(y) ? { x, y } : undefined;

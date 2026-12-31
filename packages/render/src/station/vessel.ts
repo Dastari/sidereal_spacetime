@@ -729,11 +729,19 @@ export function createStationVessel(
       deckId: string | undefined,
       origin: Vector3,
       direction: Vector3,
+      broken?: ReadonlySet<string>,
+      clear = false,
     ) {
       const deck = deckOf({ constructionDeckId: deckId });
       return deck === undefined
         ? undefined
-        : view.cursor(shipRoot, deck, origin, direction);
+        : view[clear ? "cursorClear" : "cursor"](
+            shipRoot,
+            deck,
+            origin,
+            direction,
+            broken,
+          );
     },
     /** What stands under the cursor, for a look at it. */
     thingAt(

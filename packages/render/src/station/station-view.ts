@@ -17,6 +17,7 @@ import type { StationPoint } from "@sidereal/content/station-plan";
 import {
   BEAM_HEIGHT_M,
   FLOOR_TOP_M,
+  castGlass,
   withStanding,
   type BeamObject,
 } from "@sidereal/sim/prefab-beam";
@@ -54,6 +55,8 @@ import {
   castStationCursor,
   standingCursorBodies,
   stationCursorBodies,
+  stationCursorGlass,
+  type CursorGlass,
 } from "./cursor";
 import { createStationThings, type StationThingLook } from "./things";
 import { stationWallIsLow, STATION_LEAF_KINDS } from "./layout";
@@ -754,6 +757,7 @@ export function createStationView(
         rooms: ReadonlySet<string>;
         things?: readonly BeamObject[];
         bodies: ReturnType<typeof stationCursorBodies>;
+        glass: CursorGlass;
       }
     | undefined;
   let looked:
@@ -775,6 +779,7 @@ export function createStationView(
           ...stationCursorBodies(station, deckNumber, passages, visible),
           ...standingCursorBodies(things, FLOOR_TOP_M),
         ],
+        glass: stationCursorGlass(station, deckNumber, visible),
       };
     return pointed;
   };
@@ -1162,18 +1167,34 @@ export function createStationView(
       deckNumber: number,
       origin: Vector3,
       direction: Vector3,
+      broken?: ReadonlySet<string>,
     ) {
       const elevation = station.decks.get(deckNumber)?.elevationM;
       if (elevation === undefined || !looked) return undefined;
-      const { bodies } = pointedAt(deckNumber),
-        ray = rayOnDeck(shipRoot, elevation, origin, direction);
-      return castStationCursor(
-        bodies,
-        ray.from,
-        ray.along,
-        looked.player,
-        looked.toCamera,
-      );
+      const { bodies, glass } = pointedAt(deckNumber),
+        { from, along } = rayOnDeck(shipRoot, elevation, origin, direction),
+        body = castStationCursor(
+          bodies,
+          from,
+          along,
+          looked.player,
+          looked.toCamera,
+        ),
+        pane = castGlass(glass.solid, from, along, broken);
+      return pane === undefined || pane >= (body ?? Infinity) ? body : pane;
+    },
+    /** The same to glass that the player looks through, for where nothing else is hit. */
+    cursorClear(
+      shipRoot: TransformNode,
+      deckNumber: number,
+      origin: Vector3,
+      direction: Vector3,
+      broken?: ReadonlySet<string>,
+    ) {
+      const elevation = station.decks.get(deckNumber)?.elevationM;
+      if (elevation === undefined || !looked) return undefined;
+      const { from, along } = rayOnDeck(shipRoot, elevation, origin, direction);
+      return castGlass(pointedAt(deckNumber).glass.clear, from, along, broken);
     },
     /** For a look at what stands under the cursor: the ray in the frame of the
      * deck, and two questions about it. `direction` of length one. */

@@ -2920,6 +2920,7 @@ async function buildWorld(
               state.constructionDeckId,
               origin,
               direction,
+              brokenGlassNow(),
             )
           : prefabBeamClip?.cursor(origin, direction),
         drone = stationVessel && arenaDrones.cursor(origin, direction)?.at,
@@ -2931,6 +2932,16 @@ async function buildWorld(
         );
       return first === Infinity ? undefined : first;
     });
+    aim.setClear((origin, direction) =>
+      stationVessel?.cursor(
+        shipRoot,
+        state.constructionDeckId,
+        origin,
+        direction,
+        brokenGlassNow(),
+        true,
+      ),
+    );
     return aim;
   }
   let combatAim = createVesselAim(imported.meshes);

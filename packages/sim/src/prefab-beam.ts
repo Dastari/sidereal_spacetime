@@ -526,6 +526,26 @@ function hitGlassPane(
   return { t, normal: [nx * sign, ny * sign, nz * sign] };
 }
 
+/** Way along a free ray to the first whole pane, in lengths of `along`: for a look, not for a shot.
+ * It ends at the floor, height 0. */
+export function castGlass(
+  panes: readonly BeamGlass[],
+  [x, y, z]: readonly [number, number, number],
+  [dx, dy, dz]: readonly [number, number, number],
+  broken?: ReadonlySet<string>,
+): number | undefined {
+  const flat = Math.hypot(dx, dy);
+  if (!panes.length || flat < 1e-6) return undefined;
+  const d: P2 = [dx / flat, dy / flat],
+    slope = dz / flat,
+    end = slope < 0 ? -z / slope : Infinity;
+  let first = end;
+  for (const pane of panes)
+    if (!broken?.has(pane.id))
+      first = hitGlassPane(pane, [x, y], d, z, slope, first)?.t ?? first;
+  return first < end ? first / flat : undefined;
+}
+
 /**
  * First hit of a beam with vertical rise per horizontal metre (default horizontal) from ship-local `origin` along `angle`, within `rangeM`.
  * `heightM` is above the deck floor top (default chest height).
