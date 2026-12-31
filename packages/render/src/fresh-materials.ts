@@ -1,5 +1,6 @@
 import { Material } from "@babylonjs/core/Materials/material";
 import { PBRBaseMaterial } from "@babylonjs/core/Materials/PBR/pbrBaseMaterial";
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 
 type Mark = (this: Internals, change: (defines: unknown) => void) => void;
@@ -17,7 +18,10 @@ let stock: Mark | undefined;
  *
  * PBR and standard materials build their buffer layout on the first check for a mesh, before any
  * mesh keeps shader settings for them; a plugin that asks for a new layout clears those settings.
- * Without a layout there is nothing to mark. Other kinds never build one and keep the full walk.
+ * Without a layout there is nothing to mark.
+ *
+ * Shader materials, like those of the station screens, are never marked at all: they put their
+ * settings together anew at each check and leave them as plain text. Other kinds keep the full walk.
  */
 export function quietFreshMaterials() {
   if (stock) return;
@@ -27,9 +31,10 @@ export function quietFreshMaterials() {
   const walk = (stock = proto._markAllSubMeshesAsDirty);
   proto._markAllSubMeshesAsDirty = function (change) {
     if (
-      this._uniformBufferLayoutBuilt === false &&
-      !this._activeEffect &&
-      (this instanceof PBRBaseMaterial || this instanceof StandardMaterial)
+      this instanceof ShaderMaterial ||
+      (this._uniformBufferLayoutBuilt === false &&
+        !this._activeEffect &&
+        (this instanceof PBRBaseMaterial || this instanceof StandardMaterial))
     )
       this._drawCacheVersion++;
     else walk.call(this, change);

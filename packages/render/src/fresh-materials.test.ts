@@ -1,6 +1,7 @@
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { SubMesh } from "@babylonjs/core/Meshes/subMesh";
@@ -65,3 +66,30 @@ test.each([PBRMaterial, StandardMaterial])(
     engine.dispose();
   },
 );
+
+test("a shader material looks at no mesh, and holds nothing that could be marked", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    screen = new ShaderMaterial("screen", scene, "color", {
+      attributes: ["position"],
+      uniforms: ["worldViewProjection"],
+      defines: ["#define LIT"],
+    }),
+    box = CreateBox("box", {}, scene),
+    looked = vi.spyOn(SubMesh.prototype, "_mayRenderWithMaterial"),
+    version = () =>
+      (screen as unknown as { _drawCacheVersion: number })._drawCacheVersion;
+  box.material = screen;
+  screen.isReadyForSubMesh(box, box.subMeshes[0]);
+  const wrapper = box.subMeshes[0]._drawWrapper,
+    before = version();
+  expect(wrapper.effect).toBeTruthy();
+  expect(wrapper.defines).toContain("LIT");
+  expect(wrapper.defines).not.toHaveProperty("markAllAsDirty");
+  screen.backFaceCulling = false;
+  screen.alphaMode = 1;
+  expect(looked).not.toHaveBeenCalled();
+  expect(version()).toBeGreaterThan(before);
+  scene.dispose();
+  engine.dispose();
+});
