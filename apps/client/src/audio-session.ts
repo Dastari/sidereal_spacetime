@@ -234,7 +234,8 @@ export function createEntryAudio(options: EntryAudioOptions = {}) {
       );
       window.addEventListener(
         "keydown",
-        () => {
+        (event) => {
+          if ((event as KeyboardEvent).repeat) return;
           touch = false;
           wake(true);
         },

@@ -50,6 +50,9 @@ export interface ContactShading {
   readonly active: boolean;
   /** Whether SSAO is wanted (it still steps aside under TAA/SSAA). Applied on the next frame. */
   enabled: boolean;
+  /** Attach or detach now, without drawing. While loading nothing is drawn, and with contact shading each
+   * mesh is drawn to other targets with other shaders: what is prepared before this is prepared in vain. */
+  prepare(): void;
   dispose(): void;
 }
 
@@ -87,21 +90,22 @@ export function createContactShading(
     // The pre-pass renderer disables itself once no effect needs it (TAA may still use it).
     samples = 0;
   };
-  const frame = supported
-    ? scene.onBeforeRenderObservable.add(() => {
-        const plan = antialiasing.snapshot().effective;
-        const want = wanted && contactShadingCompatible(plan.mode);
-        if (want && !pipeline) pipeline = attach();
-        else if (!want && pipeline) detach();
-        // MSAA coverage now lives on the pre-pass target.
-        const target = Math.max(1, plan.samples);
-        if (pipeline && samples !== target) {
-          pipeline.textureSamples = target;
-          samples = target;
-        }
-      })
-    : undefined;
+  const prepare = () => {
+    if (!supported) return;
+    const plan = antialiasing.snapshot().effective;
+    const want = wanted && contactShadingCompatible(plan.mode);
+    if (want && !pipeline) pipeline = attach();
+    else if (!want && pipeline) detach();
+    // MSAA coverage now lives on the pre-pass target.
+    const target = Math.max(1, plan.samples);
+    if (pipeline && samples !== target) {
+      pipeline.textureSamples = target;
+      samples = target;
+    }
+  };
+  const frame = scene.onBeforeRenderObservable.add(prepare);
   return {
+    prepare,
     get active() {
       return !!pipeline;
     },
@@ -112,7 +116,7 @@ export function createContactShading(
       wanted = value;
     },
     dispose() {
-      if (frame) scene.onBeforeRenderObservable.remove(frame);
+      scene.onBeforeRenderObservable.remove(frame);
       if (pipeline) detach();
     },
   };

@@ -67,9 +67,9 @@ export function painted(mesh: Mesh, data: VertexData, place: Matrix) {
     matrix: place.m,
   });
   const part = new VertexData();
-  part.positions = Array.from(built.positions);
-  part.normals = Array.from(built.normals);
-  part.indices = Array.from(built.indices);
+  part.positions = Float32Array.from(built.positions);
+  part.normals = Float32Array.from(built.normals);
+  part.indices = built.indices;
   part.colors = built.colors;
   return { kind: built.kind, part };
 }

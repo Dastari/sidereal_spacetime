@@ -5,6 +5,13 @@
 import type { Effect } from "@babylonjs/core/Materials/effect";
 import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
 import type { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
+import type { Scene } from "@babylonjs/core/scene";
+import { prepareJumpQuad } from "./environment/jump-quad";
+import {
+  getWebGPUPipelinePrewarm,
+  isWebGPUPipelineEngine,
+} from "./webgpu-pipeline-prewarm";
+import { canPrewarmIsolated } from "./webgpu-pipeline-prewarm-mrt";
 
 const optional = new WeakSet<Effect>();
 export const isOptionalEffect = (effect: Effect) => optional.has(effect);
@@ -67,5 +74,50 @@ export function optionalPass(pass: PostProcess) {
     settled() {
       return this.ready() || state === "refused";
     },
+  };
+}
+
+/** What stands around a full-screen pass that is on the camera only now and then. */
+export interface PassTargets {
+  /** The pass before it. */
+  readonly capture: PostProcess | undefined;
+  /** Another pass follows. */
+  readonly beforeFinalPass: boolean;
+}
+
+/** The pipelines for a pass that comes to the camera later: its own, and that of the pass before it, which then
+ * draws into another target. One in each call; true when there is nothing left. */
+export function createPassPreparation(scene: Scene, name: string) {
+  const engine = scene.getEngine();
+  let own = false,
+    before = false;
+  return (pass: PostProcess, targets?: PassTargets) => {
+    if (
+      own ||
+      !isWebGPUPipelineEngine(engine) ||
+      !canPrewarmIsolated(engine) ||
+      !getWebGPUPipelinePrewarm(scene)?.snapshot().prewarmEnabled
+    )
+      return true;
+    // Capture writes into the input of the pass. The pass writes into another
+    // RGBA8 input if scaling or FXAA follows.
+    const capture = before ? undefined : targets?.capture,
+      intermediate = !!capture || !!targets?.beforeFinalPass;
+    if (capture) before = true;
+    else own = true;
+    try {
+      prepareJumpQuad(
+        scene,
+        name,
+        (capture ?? pass).getEffect(),
+        intermediate
+          ? { colorFormat: "rgba8unorm", sampleCount: 1, invertY: true }
+          : { sampleCount: engine.currentSampleCount ?? 1, invertY: false },
+        intermediate,
+      );
+    } catch (error) {
+      console.warn(name + " will build on first use", error);
+    }
+    return false;
   };
 }

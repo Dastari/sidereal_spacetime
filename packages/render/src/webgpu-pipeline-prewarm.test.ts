@@ -1825,3 +1825,34 @@ it("prepares plain-instanced source meshes with useInstances=true instead of mes
     harness.dispose();
   }
 }, 60_000);
+
+it("warms a mesh whose shader was still compiling when its retries ran out", async () => {
+  const { engine, scene } = createMockWebGPUScene({
+    createRenderPipelineAsync: (entries) =>
+      entries.map(() => Promise.resolve({} as GPURenderPipeline)),
+  });
+  try {
+    const prewarm = createWebGPUPipelinePrewarm(scene, {
+      budget: { maxRetriesPerMesh: 2 },
+    });
+    // A mesh whose shader is still compiling exhausts retries, then compiles later:
+    // ensureMeshReady must warm it instead of treating retry-exhaustion as permanently settled.
+    const late = CreateBox("late-shader", {}, scene);
+    late.material = new StandardMaterial("late-mat", scene);
+    const isReadySpy = vi.spyOn(late, "isReady").mockReturnValue(false);
+    expect(prewarm.enqueue(late, "scene")).toBe(1);
+    for (let i = 0; i < 4; i++) prewarm.stepLoading({ maxRetriesPerMesh: 2 });
+    expect(prewarm.pendingForTag("scene").total).toBe(0);
+
+    isReadySpy.mockRestore();
+    attachReadyEffect(late, 941);
+    expect(prewarm.ensureMeshReady([late], "eva")).toBe(false);
+    expect(prewarm.stepLoading()).toBe(1);
+    await Promise.resolve();
+    expect(prewarm.ensureMeshReady([late], "eva")).toBe(true);
+    prewarm.dispose();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});

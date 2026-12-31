@@ -11,16 +11,16 @@ import {
   prepareDrawsAhead,
 } from "./webgpu-pipeline-prewarm";
 
-const later = new WeakMap<
-  Scene,
-  Map<() => readonly AbstractMesh[], "scene" | "jump">
->();
+type Use = "scene" | "jump" | "soon";
+const later = new WeakMap<Scene, Map<() => readonly AbstractMesh[], Use>>();
 /** Small things that show for the first time in the middle of the game: a flame, a wake. Some seconds after
- * the first picture their shaders are built; the meshes may be hidden. Returns what takes them off again. */
+ * the first picture their shaders are built; the meshes may be hidden. Returns what takes them off again.
+ * `soon`: a player who walks off at once meets it in the first seconds, such as the first sign and the first
+ * robot of a station. It does not wait for the quiet. Keep those few: there is one shader in a picture. */
 export function buildWhenQuiet(
   scene: Scene,
   meshes: () => readonly AbstractMesh[],
-  use: "scene" | "jump" = "scene",
+  use: Use = "scene",
 ) {
   const all = later.get(scene) ?? new Map();
   later.set(scene, all.set(meshes, use));
@@ -31,20 +31,21 @@ export const quietMeshes = (scene: Scene) =>
 
 /** So often it looks for new ones. */
 const LOOK_MS = 1000;
-/** Call in each picture once the game is quiet. What came after the first look, such as the signs of a
- * station that is built later, gets its shaders as well. */
+/** Call in each picture. What came after the first look, such as the signs of a station that is built later,
+ * gets its shaders as well. `quiet`: the first seconds after loading are over. */
 export function createQuietBuild(scene: Scene) {
   const asked = new WeakSet<AbstractMesh>();
   const promoted = new WeakSet<AbstractMesh>();
   let next = 0,
     near = false;
-  return (nowMs: number, jumpAhead = false) => {
+  return (nowMs: number, jumpAhead = false, quiet = true) => {
     const arriving = jumpAhead && !near;
     near = jumpAhead;
     if (nowMs < next && !arriving) return;
     next = nowMs + LOOK_MS;
     const fresh: AbstractMesh[] = [];
     for (const [meshes, use] of later.get(scene) ?? []) {
+      if (!quiet && use !== "soon") continue;
       for (const mesh of meshes()) {
         if (mesh.isDisposed()) continue;
         // A jump may become imminent after the quiet group was scheduled.
@@ -63,7 +64,7 @@ export function createQuietBuild(scene: Scene) {
       fresh,
       () => !scene.isDisposed,
       "scene",
-      "background",
+      quiet ? "background" : "next",
     );
   };
 }

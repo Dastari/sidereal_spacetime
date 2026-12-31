@@ -458,12 +458,20 @@ export function attachPageScreens(
   }
   /** Glass, light and housing of a page, for their shaders: the first screen may be a long way off. */
   let sample:
-    | { page: Glass["page"]; light: NonNullable<Shown["light"]>; stand: Mesh }
+    | {
+        page: Glass["page"];
+        /** Over the pictures of cameras. */
+        clear: Glass["page"];
+        light: NonNullable<Shown["light"]>;
+        stand: Mesh;
+      }
     | undefined;
   const forget = buildWhenQuiet(scene, () => {
     if (!sample) {
       const size = { widthM: 1, heightM: 1, shape: "flat" as const },
-        name = "page-screen sample";
+        name = "page-screen sample",
+        part = () =>
+          glassPart(scene, name, size, { x: 0, y: 0, w: 1, h: 1 }, LIFT_M);
       sample = {
         stand: setMeshRole(
           shaderSample(scene, "page-screen housing sample", housing, {
@@ -473,24 +481,23 @@ export function attachPageScreens(
           }),
           "equipment",
         ),
-        page: createScreenGlass(
-          scene,
-          glassPart(scene, name, size, { x: 0, y: 0, w: 1, h: 1 }, LIFT_M),
-          undefined,
-        ),
+        page: createScreenGlass(scene, part(), undefined),
+        clear: createPageGlass(scene, part()),
         light: createScreenLight(scene, name, { ...size, wallM: PANEL_M }),
       };
       sample.stand.parent = parent;
-      for (const { mesh } of [sample.page, sample.light]) {
+      for (const { mesh } of [sample.page, sample.clear, sample.light]) {
         mesh.parent = parent;
         mesh.setEnabled(false);
       }
     }
     // Keep the existing page warm-up. Leave the housing until
     // the player has entered, so a fly-by does not pay for the extra shader.
-    return parent.isEnabled()
-      ? [sample.page.mesh, sample.light.mesh, sample.stand]
-      : [sample.page.mesh, sample.light.mesh];
+    const { page, clear, light, stand } = sample;
+    return [
+      ...[page.mesh, clear.mesh, light.mesh],
+      ...(parent.isEnabled() ? [stand] : []),
+    ];
   });
   const middle = new Vector3(),
     front = new Vector3(),
@@ -849,6 +856,7 @@ export function attachPageScreens(
       for (const own of [...shown.values()]) remove(own);
       forget();
       sample?.page.dispose();
+      sample?.clear.dispose();
       sample?.light.dispose();
       sample?.stand.dispose();
       housing.dispose();

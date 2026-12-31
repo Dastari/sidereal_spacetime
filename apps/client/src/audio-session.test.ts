@@ -211,6 +211,12 @@ it("recovers from blocked autoplay on first pointer or key gesture without eager
     expect(loadEntrySound).not.toHaveBeenCalled();
     expect(env.fetched).toHaveLength(0);
 
+    // Held-key repeats do not spam resume/wake on every repeat event.
+    const repeatEvent = Object.assign(new Event("keydown"), { repeat: true });
+    const beforeRepeats = env.contexts[0]!.resumeCalls;
+    env.win.dispatchEvent(repeatEvent);
+    expect(env.contexts[0]!.resumeCalls).toBe(beforeRepeats);
+
     // User gesture synchronously calls ctx.resume() and starts intro playback.
     env.allowResume();
     env.win.dispatchEvent(new Event("keydown"));

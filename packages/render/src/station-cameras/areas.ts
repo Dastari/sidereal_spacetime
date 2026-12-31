@@ -12,6 +12,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { PrefabBeamModel } from "@sidereal/sim/prefab-beam";
 import { SIGHT, type SightProfile } from "@sidereal/sim/watch-sight";
 import { setMeshRole } from "../mesh-roles";
+import { buildWhenQuiet } from "../shader-keeping";
 import {
   FAN,
   fanLight,
@@ -103,6 +104,33 @@ export function createSeenAreas(scene: Scene, parent: TransformNode) {
       tint: "",
     };
   }
+  // A watcher that notices somebody, such as after a shot, shows its area at once.
+  let sample: Drawn | undefined;
+  const forget = buildWhenQuiet(scene, () => {
+    if (!sample) {
+      sample = make("sample");
+      for (const [kind, size] of [
+        [VertexBuffer.PositionKind, 3],
+        [VertexBuffer.NormalKind, 3],
+        [VertexBuffer.UVKind, 2],
+        [VertexBuffer.ColorKind, 4],
+      ] as const)
+        sample.mesh.setVerticesData(kind, new Float32Array(3 * size), false);
+      sample.mesh.setIndices([0, 1, 2]);
+      const texture = RawTexture.CreateRGBATexture(
+        new Uint8Array(4),
+        1,
+        1,
+        scene,
+        false,
+      );
+      texture.getAlphaFromRGB = true;
+      // A picture that lies elsewhere than its corners say has another shader.
+      texture.uOffset = 0.1;
+      sample.material.opacityTexture = sample.texture = texture;
+    }
+    return [sample.mesh];
+  });
   function drop(id: string, d: Drawn) {
     d.mesh.dispose();
     d.texture?.dispose();
@@ -281,6 +309,8 @@ export function createSeenAreas(scene: Scene, parent: TransformNode) {
       return changed;
     },
     dispose() {
+      forget();
+      if (sample) drop("sample", sample);
       for (const [id, d] of [...drawn]) drop(id, d);
     },
   };

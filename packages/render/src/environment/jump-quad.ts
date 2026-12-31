@@ -6,14 +6,14 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { WebGPUPipelineTargetDescriptor } from "../webgpu-pipeline-prewarm";
 import { createIsolatedPipelinesAsync } from "../webgpu-pipeline-prewarm-mrt";
 
-/** PostProcessManager and the glow merge both draw the same float2 quad. */
+/** PostProcessManager and the glow merge both draw the same float2 quad. Returns what is not built yet. */
 export function prepareJumpQuad(
   scene: Scene,
   name: string,
   effect: Effect,
   target: Pick<
     WebGPUPipelineTargetDescriptor,
-    "colorFormat" | "depthStencilFormat" | "sampleCount" | "invertY"
+    "colorFormat" | "depthStencilFormat" | "sampleCount" | "invertY" | "prepass"
   >,
   depthless: boolean,
   alphaMode = 0,
@@ -41,7 +41,7 @@ export function prepareJumpQuad(
       : engine;
     const jobs = createIsolatedPipelinesAsync(
       isolated as WebGPUEngine,
-      undefined,
+      depthless ? undefined : target.prepass,
       [
         {
           mesh: quad,
@@ -62,6 +62,7 @@ export function prepareJumpQuad(
       ],
     );
     void Promise.allSettled(jobs);
+    return jobs;
   } finally {
     quad.dispose();
   }

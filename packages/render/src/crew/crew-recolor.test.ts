@@ -209,4 +209,23 @@ describe("crew recolour", () => {
     scene.dispose();
     engine.dispose();
   });
+
+  it("finishes a material again that was painted again, and leaves it alone otherwise", () => {
+    const engine = new NullEngine(),
+      scene = new Scene(engine),
+      material = new PBRMaterial("crew.suit_primary", scene),
+      mesh = CreateBox("suit", {}, scene);
+    mesh.material = material;
+    const registry = studyMaterials([material], { suit_primary: "#ff2471" });
+    toneCrewEmissive([mesh]);
+    const { roughness, metadata } = material;
+    toneCrewEmissive([mesh]);
+    expect(material.metadata).toBe(metadata);
+    registry.setFamily("suit_primary", "metal");
+    expect(material.roughness).not.toBe(roughness);
+    toneCrewEmissive([mesh]);
+    expect(material.roughness).toBe(roughness);
+    scene.dispose();
+    engine.dispose();
+  });
 });

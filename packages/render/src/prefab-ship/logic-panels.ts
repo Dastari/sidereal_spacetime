@@ -35,6 +35,7 @@ import { plainHullButton } from "@sidereal/sim/structure/from-ship";
 import { slotMaterial, slotOfMaterialName } from "./materials";
 import { canAppear } from "../appear-fade";
 import { setMeshRole } from "../mesh-roles";
+import { buildWhenQuiet } from "../shader-keeping";
 import { loadGlbGeometry, type GlbGeometry } from "./glb-library";
 import { DOOR_FLOOR_M } from "./doors";
 
@@ -323,6 +324,13 @@ export function createLogicPanels(
 
   let hasInitialized = false;
   let lastFlashBucket = -1;
+  const meshes = () => [
+    ...bodies.map((b) => b.mesh),
+    ...lightMeshes.values(),
+    ...(housing ? [housing] : []),
+  ];
+  // They come later than the ship behind the hatch, whose shaders are ready by then.
+  const forget = buildWhenQuiet(scene, meshes);
   return {
     panels: () => panels,
     setView(next: "deck" | "flight") {
@@ -371,13 +379,10 @@ export function createLogicPanels(
       if (changed) lights = new Map(next ?? []);
       rebuild(nowMs);
     },
-    meshes: () => [
-      ...bodies.map((b) => b.mesh),
-      ...lightMeshes.values(),
-      ...(housing ? [housing] : []),
-    ],
+    meshes,
     dispose() {
       disposed = true;
+      forget();
       for (const b of bodies) b.mesh.dispose();
       housing?.dispose();
       for (const m of lightMeshes.values()) {
