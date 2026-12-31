@@ -2226,6 +2226,11 @@ export function createGameUI(
     m.label +
     (m.quiet ? "" : markRange(m)) +
     m.lines?.join();
+  /** What `drawMarker` writes: the name alone at a way point, no range beside a quiet one. */
+  const signLook = (m: BearingMarker) =>
+    m.waypoint && m.label
+      ? `${m.kind}:${m.alert}:to ${m.label}`
+      : `${m.kind}:${m.alert}:${m.label}:${m.quiet && m.kind !== "sensor" ? "" : markRange(m)}:${m.lines?.join()}`;
   /** On the deck a mark is a sign that goes along with the picture under it. In flight they turn, aim
    * and frame things, and are painted together. */
   const movingMarks = (): readonly MovingMark[] | undefined => {
@@ -2240,16 +2245,14 @@ export function createGameUI(
       room = frameMarks.length ? workRoom() : undefined;
     return [
       ...(tracked?.edge ?? []).map((m, i) => ({
-        ...{ id: `edge${i}`, look: markLook(m), x: m.x, y: m.y, whole: true },
+        ...{ id: `edge${i}`, look: signLook(m), x: m.x, y: m.y, whole: true },
         draw: () => drawMarker(ui, m, m.x, m.y),
       })),
       ...(guide
         ? [
             {
               ...{ id: "guide", x: guide.x, y: guide.y },
-              look: guide.marker.waypoint
-                ? `to ${guide.marker.label}`
-                : markLook(guide.marker),
+              look: signLook(guide.marker),
               draw: () => drawMarker(ui, guide.marker, guide.x, guide.y),
             },
           ]

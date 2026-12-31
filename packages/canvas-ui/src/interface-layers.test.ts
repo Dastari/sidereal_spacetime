@@ -158,6 +158,16 @@ test("a mark that goes fast is only placed, and painted where it is as soon as i
   expect(move(0.3, 0)).toBeGreaterThan(0);
   look = "70 m";
   expect(move(5, 0)).toBeGreaterThan(0);
+  // The zoom of the browser: as many pixels as before, but every place is another one.
+  Object.assign(ui.canvas, { clientWidth: W * 2, clientHeight: H * 2 });
+  window.devicePixelRatio = 1;
+  draw.mockClear();
+  move(0, 0);
+  expect(draw).toHaveBeenCalled();
+  expect(placed()).toBeUndefined();
+  Object.assign(ui.canvas, { clientWidth: W, clientHeight: H });
+  window.devicePixelRatio = 2;
+  frame();
   // Two that were painted over each other have no part of the canvas for themselves.
   at = [
     { x: 50, y: 50 },

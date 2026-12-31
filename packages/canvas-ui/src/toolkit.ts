@@ -2942,7 +2942,8 @@ export class CanvasUI {
       skin = this.looks?.own ?? this.skin;
     // A scene capture can restore the old layer after the last mark went away during its draw.
     if (!revision && layer.isEnabled) layer.isEnabled = false;
-    const size = `${this.backingWidth}:${this.backingHeight}:${this.scale}`;
+    // With the zoom of the browser as many pixels can belong to a smaller picture.
+    const size = `${this.backingWidth}:${this.backingHeight}:${this.scale}:${this.pixelRatio}`;
     const now = performance.now();
     if (
       revision === this.marksRevision &&
