@@ -505,12 +505,20 @@ export function createShopGoods(
           batch,
         );
       while (!gone && !root.isDisposed() && started === revision) {
-        const done = stepUntil(steps, performance.now() + 4);
+        const done = stepUntil(steps, performance.now() + 1.5);
         if (done) {
           batch = done.value;
           return;
         }
-        await new Promise<void>((next) => setTimeout(next));
+        // Yield at least one rendered frame between batch slices so shop joining
+        // never piles up back-to-back tasks in the gap between frames.
+        await new Promise<void>((next) => {
+          const fallback = setTimeout(next, 25);
+          void framePassed(scene).then(() => {
+            clearTimeout(fallback);
+            next();
+          });
+        });
       }
       // A sale replaced a source mid-build, or the room went away.
       steps.return(undefined);
@@ -531,6 +539,21 @@ export function createShopGoods(
         options.keeper && p.kind === "keeper" ? staff(p, options.keeper) : [],
       ),
     );
+    const shelves = layout.displays.filter(({ floor }) => !floor),
+      onFloor = layout.displays.filter(({ floor }) => floor);
+    let minX = Infinity,
+      minY = Infinity,
+      maxX = -Infinity,
+      maxY = -Infinity;
+    for (const d of layout.displays) {
+      if (d.at[0] < minX) minX = d.at[0];
+      if (d.at[0] > maxX) maxX = d.at[0];
+      if (d.at[1] < minY) minY = d.at[1];
+      if (d.at[1] > maxY) maxY = d.at[1];
+    }
+    let lastLookX = NaN,
+      lastLookY = NaN,
+      lastLookOwn = false;
     return {
       root,
       /** Who stands behind the counter, once dressed. */
@@ -541,24 +564,48 @@ export function createShopGoods(
        * the shop's own room. Goods follow the station's furniture: all of them
        * close by, only the nearest through a doorway or window. */
       look([x, y]: StationPoint, own: boolean) {
+        if (x === lastLookX && y === lastLookY && own === lastLookOwn) return;
+        lastLookX = x;
+        lastLookY = y;
+        lastLookOwn = own;
+        if (!layout.displays.length) return;
+        if (!own && near.size === 0) {
+          const dx = x < minX ? minX - x : x > maxX ? x - maxX : 0;
+          const dy = y < minY ? minY - y : y > maxY ? y - maxY : 0;
+          if (dx * dx + dy * dy >= GOODS_COME_M * GOODS_COME_M) return;
+        }
         const come: { display: ShopDisplay; distance: number }[] = [];
         let toggled = false;
-        const far = ({ at }: ShopDisplay) => Math.hypot(at[0] - x, at[1] - y),
-          shelves = layout.displays.filter(({ floor }) => !floor),
-          filled = shelves.some(({ id }) => near.has(id)),
-          fill =
-            Math.min(...shelves.map(far)) <
-            (filled ? GOODS_STAY_M : GOODS_COME_M),
-          // From the room beside it, a hall of stands comes and goes as one too.
-          onFloor = layout.displays.filter(({ floor }) => floor),
-          hall =
-            own ||
-            Math.min(...onFloor.map(far)) <
-              (onFloor.some(({ id }) => near.has(id))
-                ? GOODS_STAY_M
-                : GOODS_COME_M);
-        for (const display of layout.displays) {
-          const distance = far(display),
+        let filled = false,
+          minShelfSq = Infinity;
+        for (let i = 0; i < shelves.length; i++) {
+          const d = shelves[i]!;
+          if (!filled && near.has(d.id)) filled = true;
+          const dx = d.at[0] - x,
+            dy = d.at[1] - y,
+            sq = dx * dx + dy * dy;
+          if (sq < minShelfSq) minShelfSq = sq;
+        }
+        const shelfReach = filled ? GOODS_STAY_M : GOODS_COME_M;
+        const fill = minShelfSq < shelfReach * shelfReach;
+        let hall = own;
+        if (!hall && onFloor.length) {
+          let floorFilled = false,
+            minFloorSq = Infinity;
+          for (let i = 0; i < onFloor.length; i++) {
+            const d = onFloor[i]!;
+            if (!floorFilled && near.has(d.id)) floorFilled = true;
+            const dx = d.at[0] - x,
+              dy = d.at[1] - y,
+              sq = dx * dx + dy * dy;
+            if (sq < minFloorSq) minFloorSq = sq;
+          }
+          const floorReach = floorFilled ? GOODS_STAY_M : GOODS_COME_M;
+          hall = minFloorSq < floorReach * floorReach;
+        }
+        for (let i = 0; i < layout.displays.length; i++) {
+          const display = layout.displays[i]!;
+          const distance = Math.hypot(display.at[0] - x, display.at[1] - y),
             was = near.has(display.id),
             // An empty stand means sold out, so what stands on a floor shows
             // from anywhere in its own hall.
