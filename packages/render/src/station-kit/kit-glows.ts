@@ -43,7 +43,7 @@ export function stationKitGlows(parts: readonly GlowPart[]): StationKitGlow[] {
 type Triangle = [Point3, Point3, Point3];
 /** Triangles that touch belong to one lamp. */
 function surfaces({ positions, indices }: GlowPart): Triangle[][] {
-  const known = new Map<string, number>(),
+  const known = new Map<number, number>(),
     parent: number[] = [];
   const top = (i: number): number =>
     parent[i] === i ? i : (parent[i] = top(parent[i]!));
@@ -52,10 +52,11 @@ function surfaces({ positions, indices }: GlowPart): Triangle[][] {
     positions[i * 3 + 1]!,
     positions[i * 3 + 2]!,
   ];
+  /** 2 mm apart is the same, up to 130 m from the middle of the piece. */
+  const step = (at: number) => Math.round(positions[at]! * 500) + 0x10000;
   const place = (i: number) => {
-    const key = point(i)
-      .map((v) => Math.round(v * 500))
-      .join();
+    const key =
+      (step(i * 3) * 0x20000 + step(i * 3 + 1)) * 0x20000 + step(i * 3 + 2);
     let found = known.get(key);
     if (found === undefined) {
       known.set(key, (found = parent.length));
@@ -71,7 +72,9 @@ function surfaces({ positions, indices }: GlowPart): Triangle[][] {
   for (let i = 0; i < indices.length; i += 3) {
     const key = top(place(indices[i]!)),
       triangle = [0, 1, 2].map((j) => point(indices[i + j]!)) as Triangle;
-    out.set(key, [...(out.get(key) ?? []), triangle]);
+    const same = out.get(key);
+    if (same) same.push(triangle);
+    else out.set(key, [triangle]);
   }
   return [...out.values()];
 }
@@ -121,8 +124,13 @@ function cardOf(
     u = e1.map((v, k) => v * c + e2[k]! * s) as Point3,
     v = e2.map((w, k) => w * c - e1[k]! * s) as Point3,
     span = (axis: Point3) => {
-      const all = points.map((p) => dot(p, axis));
-      return [Math.min(...all), Math.max(...all)] as const;
+      let [least, most] = [Infinity, -Infinity];
+      for (const p of points) {
+        const m = dot(p, axis);
+        if (m < least) least = m;
+        if (m > most) most = m;
+      }
+      return [least, most] as const;
     },
     [u0, u1] = span(u),
     [v0, v1] = span(v),

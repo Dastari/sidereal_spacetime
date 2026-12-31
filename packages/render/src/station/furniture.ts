@@ -1,18 +1,13 @@
 /**
  * Fixtures and loose furniture of one room, near and far. The room is cut into
- * squares; each square has a far mesh from the start and gets its near mesh when
- * the player first comes close.
+ * squares; each square has a far drawing from the start and gets its near one
+ * when the player first comes close.
  */
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import { pausing } from "../steps";
-import { stationFoot, stationLegs, type StationFoot } from "./floor-shade";
-import {
-  createStationGeometry,
-  type StationGeometry,
-  type StationGeometryOptions,
-  type StationSink,
-} from "./geometry";
+import type { StationGeometryOptions, StationSink } from "./geometry-core";
+import { drawnPieces, type DrawnPiece } from "./room-batches";
+import { createStationDrawing, type StationDrawing } from "./room-drawing";
 
 /** Side of a square, metres. */
 const SQUARE_M = 12;
@@ -34,14 +29,12 @@ export interface StationFurnitureItem {
 export interface StationFurniture {
   /** Cards for the lamps of what is shown now, station frame. */
   glows(): readonly Float32Array[];
-  /** Where each thing stands, for the shade below it. */
-  feet: readonly StationFoot[];
-  /** All created furniture meshes (both far and materialized near squares). */
-  meshes(): readonly Mesh[];
+  /** All drawings, near and far, whether they are shown or not. */
+  pieces(): readonly DrawnPiece[];
   /** True while a square in reach has no full detail yet. */
   lacks(player: StationPoint, own: boolean): boolean;
-  /** Makes the full detail of those squares, hidden, in small steps. It is only
-   * shown after the caller has called what comes back. */
+  /** Draws the full detail of those squares in small steps. Nothing changes
+   * until the caller has made it into meshes and calls `add`. */
   make(
     player: StationPoint,
     own: boolean,
@@ -51,9 +44,10 @@ export interface StationFurniture {
   update(player: StationPoint, own: boolean): boolean;
 }
 export interface StationFurnitureAdded {
-  meshes: readonly Mesh[];
-  /** Whether a mesh will be shown after `add` and `update`. */
-  shown(mesh: Mesh): boolean;
+  pieces: readonly DrawnPiece[];
+  /** Whether a piece will be shown after `add`. */
+  shown(piece: DrawnPiece): boolean;
+  /** Shows the full detail instead of the far version. */
   add(): void;
 }
 type Box = [x0: number, y0: number, x1: number, y1: number];
@@ -90,145 +84,121 @@ export function stationFurnitureSquares(
   return [...squares.values()];
 }
 
-/**
- * Lays the far version out at once, so the room knows its lamps; `finish` makes
- * a mesh, solid or see-through, once all lamps are known.
- */
-export function* createStationFurniture<T>(
+type Laid = { solid: StationDrawing; clear: StationDrawing };
+interface Detail {
+  pieces: DrawnPiece[];
+  glow: Float32Array;
+}
+interface Square {
+  box: Box;
+  items: readonly StationFurnitureItem[];
+  name: string;
+  far: Detail;
+  near?: Detail;
+  isNear: boolean;
+}
+const wantsNear = (
+  { box: [x0, y0, x1, y1], isNear }: Square,
+  [x, y]: StationPoint,
+  own: boolean,
+) =>
+  stationFurnitureIsNear(
+    Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1)),
+    own,
+    isNear,
+  );
+
+/** Draws the far version of everything. */
+export function* layStationFurniture<T>(
   /** Handed out at each pause, for a caller that works in small steps. */
   pause: T,
+  prefix: string,
   items: readonly StationFurnitureItem[],
   row: number,
-  lampsOf: (geometry: StationGeometry) => void,
-  finish: (
-    geometry: StationGeometry,
-    name: string,
-    clear: boolean,
-    shown: boolean,
-  ) => Generator<void, Mesh[]>,
-  glowOf: (geometry: StationGeometry) => Float32Array,
+  lampsOf: (drawing: StationDrawing) => void,
+  glowOf: (drawing: StationDrawing) => Float32Array,
   solidOptions?: StationGeometryOptions,
-) {
-  const feet: StationFoot[] = [];
+): Generator<T, StationFurniture> {
   const lay = function* (
-    drawn: readonly StationFurnitureItem[],
+    items: readonly StationFurnitureItem[],
     far: boolean,
-  ): Generator<void, { solid: StationGeometry; clear: StationGeometry }> {
-    const solid = createStationGeometry(row, solidOptions),
-      clear = createStationGeometry(row);
-    const positions = far ? solid.raw().positions : undefined;
-    for (const item of drawn) {
-      const first = positions?.length ?? 0;
+  ): Generator<void, Laid> {
+    const solid = createStationDrawing(row, solidOptions),
+      clear = createStationDrawing(row);
+    for (const item of items) {
       item.draw(solid, clear, far);
+      if (far) solid.stands(item.turn, item.legs);
       yield;
-      if (!positions) continue;
-      if (item.legs) {
-        feet.push(...stationLegs(positions, first, item.turn));
-        continue;
-      }
-      const foot = stationFoot(positions, first, item.turn);
-      if (foot) feet.push(foot);
     }
     return { solid, clear };
   };
-  type Laid = { solid: StationGeometry; clear: StationGeometry };
-  type Built = { meshes: Mesh[]; glow: Float32Array };
-  const build = function* (
+  const detailOf = (
     { solid, clear }: Laid,
     name: string,
     shown: boolean,
-  ): Generator<void, Built> {
-    return {
-      meshes: [
-        ...(yield* finish(solid, name, false, shown)),
-        ...(yield* finish(clear, `${name}:glass`, true, shown)),
-      ],
-      glow: glowOf(solid),
-    };
-  };
-  const laid: {
-    box: Box;
-    items: StationFurnitureItem[];
-    far: Laid;
-  }[] = [];
-  for (const square of stationFurnitureSquares(items)) {
-    const far = yield* pausing(pause, lay(square.items, true));
+  ): Detail => ({
+    pieces: [
+      ...drawnPieces(name, solid, { shown }),
+      ...drawnPieces(`${name}:glass`, clear, { shown, clear: true }),
+    ],
+    glow: glowOf(solid),
+  });
+  const squares: Square[] = [];
+  for (const { box, items: drawn } of stationFurnitureSquares(items)) {
+    const far = yield* pausing(pause, lay(drawn, true)),
+      name = `${prefix}furniture:${squares.length}`;
     lampsOf(far.solid);
-    laid.push({ ...square, far });
+    squares.push({
+      ...{ box, items: drawn, name, isNear: false },
+      far: detailOf(far, `${name}:far`, true),
+    });
   }
-  return function* (): Generator<T, StationFurniture> {
-    const squares: {
-      box: Box;
-      drawn: StationFurnitureItem[];
-      name: string;
-      far: Built;
-      near?: Built;
-      isNear: boolean;
-    }[] = [];
-    for (const [i, { box, items: drawn, far }] of laid.entries()) {
-      squares.push({
-        box,
-        drawn,
-        name: `furniture:${i}`,
-        far: yield* pausing(pause, build(far, `furniture:${i}:far`, true)),
-        isNear: false,
-      });
-    }
-    type Square = (typeof squares)[number];
-    const wantsNear = (
-      { box: [x0, y0, x1, y1], isNear }: Square,
-      [x, y]: StationPoint,
-      own: boolean,
-    ) =>
-      stationFurnitureIsNear(
-        Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1)),
-        own,
-        isNear,
-      );
-    return {
-      feet,
-      glows: () =>
-        squares.map(({ far, near, isNear }) => (isNear ? near! : far).glow),
-      meshes: () =>
-        squares.flatMap(({ far, near }) => [
-          ...far.meshes,
-          ...(near?.meshes ?? []),
-        ]),
-      lacks: (player, own) =>
-        squares.some(
-          (square) => !square.near && wantsNear(square, player, own),
-        ),
-      *make(player, own) {
-        const made: [Square, Built][] = [];
-        for (const square of squares)
-          if (!square.near && wantsNear(square, player, own))
-            made.push([
-              square,
-              yield* build(yield* lay(square.drawn, false), square.name, false),
-            ]);
-        return {
-          meshes: made.flatMap(([, { meshes }]) => meshes),
-          shown: (mesh) =>
-            made.some(([, near]) => near.meshes.includes(mesh)) ||
-            (mesh.isEnabled(false) &&
-              !made.some(([{ far }]) => far.meshes.includes(mesh))),
-          add() {
-            for (const [square, near] of made) square.near = near;
-          },
-        };
-      },
-      update(player, own) {
-        let changed = false;
-        for (const square of squares) {
-          const near = wantsNear(square, player, own);
-          if (near === square.isNear || !square.near) continue;
-          square.isNear = near;
-          for (const mesh of square.near.meshes) mesh.setEnabled(near);
-          for (const mesh of square.far.meshes) mesh.setEnabled(!near);
-          changed = true;
-        }
-        return changed;
-      },
-    };
+  const showNear = (square: Square, near: boolean) => {
+    square.isNear = near;
+    for (const piece of square.near!.pieces) piece.setEnabled(near);
+    for (const piece of square.far.pieces) piece.setEnabled(!near);
+  };
+  return {
+    glows: () =>
+      squares.map(({ far, near, isNear }) => (isNear ? near! : far).glow),
+    pieces: () =>
+      squares.flatMap(({ far, near }) => [
+        ...far.pieces,
+        ...(near?.pieces ?? []),
+      ]),
+    lacks: (player, own) =>
+      squares.some((square) => !square.near && wantsNear(square, player, own)),
+    *make(player, own) {
+      const made: [Square, Detail][] = [];
+      for (const square of squares)
+        if (!square.near && wantsNear(square, player, own))
+          made.push([
+            square,
+            detailOf(yield* lay(square.items, false), square.name, false),
+          ]);
+      return {
+        pieces: made.flatMap(([, { pieces }]) => pieces),
+        shown: (piece) =>
+          made.some(([, near]) => near.pieces.includes(piece)) ||
+          (piece.isEnabled() &&
+            !made.some(([{ far }]) => far.pieces.includes(piece))),
+        add() {
+          for (const [square, near] of made) {
+            square.near = near;
+            showNear(square, true);
+          }
+        },
+      };
+    },
+    update(player, own) {
+      let changed = false;
+      for (const square of squares) {
+        const near = wantsNear(square, player, own);
+        if (near === square.isNear || !square.near) continue;
+        showNear(square, near);
+        changed = true;
+      }
+      return changed;
+    },
   };
 }

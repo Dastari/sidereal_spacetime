@@ -479,13 +479,27 @@ export function stationSigns(
   plan: StationPlan,
   ways = stationWays(plan),
 ): StationSign[] {
+  const work = stationSignSteps(plan, ways);
+  for (;;) {
+    const step = work.next();
+    if (step.done) return step.value;
+  }
+}
+/** The same in small steps, for a station that comes near while the game goes
+ * on: the ways to all rooms of a large one take a while. */
+export function* stationSignSteps(
+  plan: StationPlan,
+  ways = stationWays(plan),
+): Generator<void, StationSign[]> {
   const districts = new Map(plan.districts.map((d) => [d.id, d]));
   const tile = (d: StationDistrict): SignTile => ({
     district: d.id,
     letter: d.letter,
     color: d.color,
   });
-  const signOf = (fixture: StationFixture): StationSign => {
+  const signOf = function* (
+    fixture: StationFixture,
+  ): Generator<void, StationSign> {
     const place: WayPlace = fixture;
     const here = ways.rooms.get(fixture.room);
     const entries: (Draft & {
@@ -523,6 +537,7 @@ export function stationSigns(
       let nearest: { room: StationRoom; distance: number } | undefined;
       for (const room of ways.rooms.values()) {
         if (room.district !== district.id) continue;
+        yield;
         const step = ways.next(place, room.id);
         if (step && (!nearest || step.distance < nearest.distance))
           nearest = { room, distance: step.distance };
@@ -532,6 +547,7 @@ export function stationSigns(
     // This area: its rooms one by one, the near ones first.
     for (const room of ways.rooms.values())
       if (room.district === here?.district && room.id !== here.id) {
+        yield;
         const step = ways.next(place, room.id);
         if (step && step.rooms <= 3) add(room);
       }
@@ -615,9 +631,11 @@ export function stationSigns(
       faces: [face(0), face(1), face(2), face(3)],
     };
   };
-  return plan.fixtures.filter(isOverheadSign).map((fixture) => {
-    const sign = signOf(fixture);
-    if (!SECOND_BOARD_ROOMS.has(sign.room) || sign.across[0] !== 1) return sign;
+  const signs: StationSign[] = [];
+  for (const fixture of plan.fixtures.filter(isOverheadSign)) {
+    const sign = yield* signOf(fixture);
+    signs.push(sign);
+    if (!SECOND_BOARD_ROOMS.has(sign.room) || sign.across[0] !== 1) continue;
     const [x0, , x1] = ways.rooms.get(sign.room)!.rect,
       [x, y] = sign.at;
     // All on the same side, so those in one street stay as far apart as their
@@ -630,17 +648,15 @@ export function stationSigns(
         x - west >= secondBoardLeastM + half
           ? west
           : Math.min(hi, x + secondBoardM + half);
-    if (Math.abs(at - x) < secondBoardLeastM + half) return sign;
-    return {
-      ...sign,
-      second: signOf({
-        ...fixture,
-        id: `${sign.id}/second`,
-        at: [at, y],
-        rotationDeg: 0,
-      }),
-    };
-  });
+    if (Math.abs(at - x) < secondBoardLeastM + half) continue;
+    sign.second = yield* signOf({
+      ...fixture,
+      id: `${sign.id}/second`,
+      at: [at, y],
+      rotationDeg: 0,
+    });
+  }
+  return signs;
 }
 export const isOverheadSign = (f: StationFixture) => f.kind === "sign-hanging";
 

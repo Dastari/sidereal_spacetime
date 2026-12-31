@@ -78,13 +78,22 @@ import {
   stationWallGlows,
   type StationRoomView,
 } from "./room-mesh";
-import { stepUntil } from "../steps";
 import { markStationRoomBuilding } from "./build-budget";
+import { roomWorkerFor, type RoomPace } from "./room-worker-client";
 
 const COVERED = 0x10000000;
-/** Time in a frame for rooms out of view: this share of a frame, capped so a
- * slow frame does not trigger an oversized follow-up room-work spike. */
-const TEND = { share: 0.2, from: 3, to: 10 };
+/** Time in a frame for rooms out of view and for more detail, while a worker does
+ * the number work: what is left is to lay pieces out and to hand over buffers. */
+const TEND_MS = 1.2;
+/** The same, at least, for a room that is in view and not there yet. */
+const MISSING_MS = 6;
+/** The same where all of it is done here: this share of what the frame before
+ * took without it, so that slow frames do not make themselves slower. */
+const TEND_ALONE = { share: 0.2, from: 3, to: 10 };
+/** What the worker does first. */
+const RANK = { missing: 0, detail: 1, ahead: 2, detailAhead: 3, spare: 4 };
+/** Rooms out of view that wait for the worker at one time. */
+const AHEAD_AT_ONCE = 3;
 /** The same for the rooms of an overview, which come into view as they are built. */
 const OVERVIEW_SLICE_MS = 12;
 /** A room that is far away stays this much longer, seconds. */
@@ -491,6 +500,17 @@ export function createStationView(
       Math.max(z0 - eye.y, 0, eye.y - z1),
     );
   };
+  /** Whether a room will be near once the player comes to its door, the camera
+   * as far off as now. Then it is built like that at once and not twice. */
+  const structureWillBeNear = (id: string, [x, y]: StationPoint) => {
+    const box = roomBoxes.get(id);
+    if (!box || !scene.activeCamera) return false;
+    const [x0, y0, x1, y1, z0, z1] = box,
+      dx = Math.max(x0 - x, Math.min(0, x1 - x)),
+      dy = Math.max(y0 - y, Math.min(0, y1 - y)),
+      moved = [x0 - dx, y0 - dy, x1 - dx, y1 - dy, z0, z1] as typeof box;
+    return showsNear(dotsPerMetre(scene, awayFrom(moved)));
+  };
   /** Vertical metres from the camera to the room's floor..ceiling span. */
   const verticalAwayFrom = (
     box: NonNullable<ReturnType<(typeof roomBoxes)["get"]>>,
@@ -564,24 +584,50 @@ export function createStationView(
   };
   let lastBuildFocus:
     { player: StationPoint; own: string | undefined } | undefined;
-  /** The room out of view that is being built, a little in each frame. */
-  let started:
-    { id: string; steps: ReturnType<typeof stationRoomSteps> } | undefined;
-  let startedNode: TransformNode | undefined;
+  const worker = roomWorkerFor(scene);
+  /** Rooms that are being built, a little in each frame. */
+  const builds = new Map<
+    string,
+    {
+      steps: ReturnType<typeof stationRoomSteps>;
+      pace: RoomPace;
+      node?: TransformNode;
+    }
+  >();
   let roomWorkFrame = -1;
-  /** Goes on with a room until it stands or the time is up. True when it is done. */
-  function buildUntil(id: string, until: number, lenses?: readonly Point3[]) {
+  /** What rooms took of the frame before. */
+  let roomWorkMs = 0;
+  /** Whether room work goes on after this: not while it waits, or after `until`. */
+  const goesOn = ({ waits, helps }: RoomPace, until: number) =>
+    (!waits || helps) && performance.now() < until;
+  function markWork({ waits, helps }: RoomPace) {
     roomWorkFrame = scene.getFrameId();
-    markStationRoomBuilding(scene);
-    if (started?.id !== id) {
-      // Work needed in the picture takes priority over a hidden room.
-      if (started) giveUp();
+    // What only waits leaves its time to others.
+    if (!waits || helps) markStationRoomBuilding(scene);
+  }
+  /** Goes on with a room until it stands, waits for the worker or the time is up.
+   * Without an end it does not wait. */
+  function buildUntil(
+    id: string,
+    until: number,
+    rank: number,
+    lenses?: readonly Point3[],
+    /** Works on it as well while it waits for the worker. */
+    helps = false,
+  ): "done" | "waits" | "late" {
+    let build = builds.get(id);
+    if (!build) {
       if (lenses) remote.set(id, lenses);
       const farStructure =
-        !!lastBuildFocus &&
-        !structureIsNear(id, lastBuildFocus.player, lastBuildFocus.own);
-      started = {
-        id,
+          !!lastBuildFocus &&
+          !structureIsNear(id, lastBuildFocus.player, lastBuildFocus.own) &&
+          !(
+            rank === RANK.ahead &&
+            structureWillBeNear(id, lastBuildFocus.player)
+          ),
+        pace: RoomPace = { worker, rank };
+      build = {
+        pace,
         steps: stationRoomSteps(
           scene,
           parent,
@@ -592,37 +638,45 @@ export function createStationView(
           false,
           !!lenses || farStructure,
           lenses,
+          pace,
         ),
       };
+      builds.set(id, build);
     }
+    const { steps, pace } = build;
+    pace.now = until === Infinity;
+    pace.helps = helps;
     do {
-      const { done, value } = started.steps.next();
+      const { done, value } = steps.next();
       if (!done) {
-        if (!startedNode) (startedNode = value).setEnabled(false);
+        if (!build.node) (build.node = value).setEnabled(false);
         continue;
       }
+      builds.delete(id);
       tried.add(id);
       if (value) {
         rooms.set(id, value);
         shown.set(id, []);
       }
-      started = startedNode = undefined;
-      return true;
-    } while (performance.now() < until);
-    return false;
+      markWork(pace);
+      return "done";
+    } while (goesOn(pace, until));
+    markWork(pace);
+    return pace.waits && !helps ? "waits" : "late";
   }
-  function giveUp() {
-    if (started) {
-      remote.delete(started.id);
-      spare.delete(started.id);
-    }
-    startedNode?.dispose();
-    started = startedNode = undefined;
+  function giveUp(id: string) {
+    const build = builds.get(id);
+    build?.steps.return(undefined);
+    build?.node?.dispose();
+    builds.delete(id);
   }
   /** Rooms that get more or less detail, a little in each frame. */
-  const details = new Map<string, Generator<void, void>>();
-  /** Goes on with it until it is there or the time is up, at least one step.
-   * True when the picture of the room changed. */
+  const details = new Map<
+    string,
+    { steps: Generator<void, void>; pace: RoomPace }
+  >();
+  /** Goes on with it until it is there, waits or the time is up, at least one
+   * step. True when the picture of the room changed. */
   function detailUntil(
     id: string,
     view: StationRoomView,
@@ -630,18 +684,24 @@ export function createStationView(
     player: StationPoint,
     own: boolean,
     until: number,
+    rank: number,
   ) {
     let work = details.get(id);
     if (!work) {
-      work = view.detail(near, player, own);
-      if (!work) return false;
-      details.set(id, work);
+      const pace: RoomPace = { worker, rank },
+        steps = view.detail(near, player, own, pace);
+      if (!steps) return false;
+      details.set(id, (work = { steps, pace }));
     }
-    roomWorkFrame = scene.getFrameId();
-    markStationRoomBuilding(scene);
-    if (!stepUntil(work, until)) return false;
-    details.delete(id);
-    return true;
+    const { steps, pace } = work;
+    pace.rank = rank;
+    pace.now = until === Infinity;
+    let done: boolean | undefined;
+    do done = steps.next().done;
+    while (!done && goesOn(pace, until));
+    markWork(pace);
+    if (done) details.delete(id);
+    return !!done;
   }
   const canBuild = (id: string) =>
     tried.has(id) ||
@@ -866,9 +926,9 @@ export function createStationView(
     view.syncBatches();
   }
   function release(id: string) {
-    if (started?.id === id) giveUp();
+    giveUp(id);
     remote.delete(id);
-    details.get(id)?.return();
+    details.get(id)?.steps.return();
     details.delete(id);
     rooms.get(id)?.node.dispose();
     rooms.delete(id);
@@ -904,7 +964,15 @@ export function createStationView(
   /** Out of view: builds the rooms that come near, bit by bit, and releases the
    * far ones, one in a frame. */
   const tendMs = (dt: number) =>
-    Math.min(TEND.to, Math.max(TEND.from, dt * 1000 * TEND.share));
+    worker?.ready
+      ? TEND_MS
+      : Math.min(
+          TEND_ALONE.to,
+          Math.max(
+            TEND_ALONE.from,
+            (dt * 1000 - roomWorkMs) * TEND_ALONE.share,
+          ),
+        );
   let stillS = 0;
   const cameraAt = new Vector3();
   let cameraFov: number | undefined;
@@ -950,18 +1018,29 @@ export function createStationView(
     }
     for (const id of [...visible, ...ahead.keys(), ...beside])
       if (!remote.has(id)) wanted.set(id, clock);
-    for (;;) {
-      const next =
-        (started && !spare.has(started.id) ? started.id : undefined) ??
-        [...walking, ...onScreens.keys()].find(
-          (id) => !tried.has(id) && canBuild(id),
-        );
-      if (next === undefined) break;
-      const lenses = walking.has(next) ? undefined : onScreens.get(next);
-      if (!lenses) wanted.set(next, clock);
-      if (!buildUntil(next, until, lenses)) return;
-      rooms.get(next)?.node.setEnabled(false);
-      if (performance.now() > until) return;
+    // What was begun first, and while that waits for the worker the next ones. What
+    // was begun where the player no longer is, as after a lift or a teleporter, comes
+    // last, or is given up when it is far away.
+    const begun = [...builds.keys()].filter((id) => !spare.has(id)),
+      needed = new Set([...inView, ...walking, ...onScreens.keys()]);
+    for (const id of begun) if (!needed.has(id) && !ahead.has(id)) release(id);
+    let waiting = 0;
+    for (const id of new Set([
+      ...begun.filter((id) => needed.has(id)),
+      ...walking,
+      ...onScreens.keys(),
+      ...begun.filter((id) => builds.has(id)),
+    ])) {
+      if (!builds.has(id)) {
+        if (tried.has(id) || !canBuild(id)) continue;
+        if (waiting >= AHEAD_AT_ONCE) break;
+      }
+      const lenses = walking.has(id) ? undefined : onScreens.get(id);
+      if (!lenses) wanted.set(id, clock);
+      const state = buildUntil(id, until, RANK.ahead, lenses);
+      if (state === "done") rooms.get(id)?.node.setEnabled(false);
+      if (state === "waits") waiting++;
+      if (state === "late" || performance.now() > until) return;
     }
     // What the room next door will show at once is there when its door opens.
     const near = lastBuildFocus?.player;
@@ -970,7 +1049,9 @@ export function createStationView(
       if (!view || visible.has(id)) continue;
       const wanted =
         view.structureNear || structureIsNear(id, near!, undefined);
-      if (detailUntil(id, view, wanted, near!, false, until)) {
+      if (
+        detailUntil(id, view, wanted, near!, false, until, RANK.detailAhead)
+      ) {
         view.furniture.update(near!, false);
         view.syncBatches();
       }
@@ -981,7 +1062,11 @@ export function createStationView(
         return release(id);
     // Never delay a visible room, a neighbour or a camera. Keep a partly
     // built room paused during motion unless the ordinary queue needs it.
-    if (!idle || key !== aheadOf || (spare.size >= IDLE.rooms && !started))
+    if (
+      !idle ||
+      key !== aheadOf ||
+      (spare.size >= IDLE.rooms && ![...spare].some((id) => builds.has(id)))
+    )
       return;
     const now = performance.now();
     if (now >= until) return;
@@ -991,7 +1076,8 @@ export function createStationView(
       if (++count > IDLE.rooms) break;
       if (tried.has(id) || !canBuild(id)) continue;
       spare.add(id);
-      if (buildUntil(id, Math.min(until, now + IDLE.sliceMs)))
+      const end = Math.min(until, now + IDLE.sliceMs);
+      if (buildUntil(id, end, RANK.spare) === "done")
         rooms.get(id)?.node.setEnabled(false);
       break;
     }
@@ -1170,7 +1256,7 @@ export function createStationView(
             ? (frame.sliceMs ?? Infinity)
             : frame.overview
               ? OVERVIEW_SLICE_MS
-              : Math.max(share, 6)),
+              : Math.max(share, MISSING_MS)),
         cutFrom: StationPoint = frame.overview
           ? [
               frame.player[0] - frame.toCamera[0] * FAR_BEHIND_M,
@@ -1203,15 +1289,31 @@ export function createStationView(
         .sort(
           (a, b) =>
             Number(b === own) - Number(a === own) ||
-            Number(b === started?.id) - Number(a === started?.id),
+            Number(builds.has(b)) - Number(builds.has(a)),
         );
+      // Where the player was before does not go to the worker first.
+      for (const [id, { pace }] of builds)
+        pace.rank = inView.has(id)
+          ? RANK.missing
+          : spare.has(id)
+            ? RANK.spare
+            : RANK.ahead;
       const missingStart = performance.now();
-      for (const id of missing) {
-        if (
-          !buildUntil(id, id === own && !first && !delivered ? Infinity : until)
-        )
-          break;
-        if (first)
+      // Once all of them wait for the worker, the first ones are done here too.
+      const rounds = [false, true].flatMap((helps) =>
+        missing.map((id) => ({ id, helps })),
+      );
+      for (const { id, helps } of rounds) {
+        if (tried.has(id)) continue;
+        const state = buildUntil(
+          id,
+          id === own && !first && !delivered ? Infinity : until,
+          RANK.missing,
+          undefined,
+          helps,
+        );
+        if (state === "late") break;
+        if (first && state === "done")
           loadProgress.advance(
             "place",
             [...inView].filter((id) => tried.has(id)).length /
@@ -1265,6 +1367,7 @@ export function createStationView(
           frame.player,
           id === own,
           detailsUntil,
+          RANK.detail,
         );
         worked ||= done || details.has(id);
         if (first && details.has(id)) settled = false;
@@ -1308,6 +1411,7 @@ export function createStationView(
           Math.max(0, workUntil - performance.now()),
           !worked && stillS >= IDLE.afterS,
         );
+      roomWorkMs = performance.now() - begun;
       glowDeferred = !!frame.deferGlow;
       if (changed) {
         light();
@@ -1460,7 +1564,8 @@ export function createStationView(
       parent.onEnabledStateChangedObservable.remove(parking);
       seen.clear();
       cut.clear();
-      giveUp();
+      for (const id of [...builds.keys()]) giveUp(id);
+      for (const { steps } of details.values()) steps.return();
       fade.dispose();
       shade?.dispose();
       for (const { node } of rooms.values()) node.dispose();
