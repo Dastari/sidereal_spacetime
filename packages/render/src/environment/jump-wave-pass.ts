@@ -1,4 +1,3 @@
-import { prepareJumpQuad } from "./jump-quad";
 import { labelJumpShader } from "../jump-pipelines";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { useNativeShaders } from "../native-shaders";
@@ -9,17 +8,16 @@ import { useNativeShaders } from "../native-shaders";
  */
 import { Camera } from "@babylonjs/core/Cameras/camera";
 import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
-import {
-  getWebGPUPipelinePrewarm,
-  isWebGPUPipelineEngine,
-} from "../webgpu-pipeline-prewarm";
-import { canPrewarmIsolated } from "../webgpu-pipeline-prewarm-mrt";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
 import type { Scene } from "@babylonjs/core/scene";
 import { FREE_MS } from "@sidereal/sim/jump-gate";
-import { optionalPass } from "../optional-pass";
+import {
+  createPassPreparation,
+  optionalPass,
+  type PassTargets,
+} from "../optional-pass";
 import { jumpStretch } from "./jump-stretch";
 import { JUMP_LAND_S, type JumpWave } from "./jump-wave";
 import { jumpWaveLook, type JumpWaveLook } from "./jump-wave-look";
@@ -215,11 +213,6 @@ export function createViewAxes() {
   };
 }
 
-interface WaveTargets {
-  readonly capture: PostProcess | undefined;
-  readonly beforeFinalPass: boolean;
-}
-
 function createJumpWavePass(scene: Scene) {
   const engine = scene.getEngine(),
     axes = createViewAxes();
@@ -232,37 +225,7 @@ function createJumpWavePass(scene: Scene) {
     if (attached && pass) camera?.detachPostProcess(pass);
     attached = false;
   };
-  let wavePipeline = false,
-    capturePipeline = false;
-  function preparePipeline(targets?: WaveTargets) {
-    if (
-      wavePipeline ||
-      !isWebGPUPipelineEngine(engine) ||
-      !canPrewarmIsolated(engine) ||
-      !getWebGPUPipelinePrewarm(scene)?.snapshot().prewarmEnabled
-    )
-      return true;
-    // One pipeline per budget turn. Capture writes into the wave's input.
-    // The wave writes into another RGBA8 input if scaling or FXAA follows.
-    const capture = capturePipeline ? undefined : targets?.capture;
-    const intermediate = !!capture || !!targets?.beforeFinalPass;
-    if (capture) capturePipeline = true;
-    else wavePipeline = true;
-    try {
-      prepareJumpQuad(
-        scene,
-        "jump-wave",
-        (capture ?? pass!).getEffect(),
-        intermediate
-          ? { colorFormat: "rgba8unorm", sampleCount: 1, invertY: true }
-          : { sampleCount: engine.currentSampleCount ?? 1, invertY: false },
-        intermediate,
-      );
-    } catch (error) {
-      console.warn("Jump wave will build on first use", error);
-    }
-    return false;
-  }
+  const preparePipeline = createPassPreparation(scene, "jump-wave");
   function make() {
     const each = ["place", "ring", "pull", "ship", "hull"];
     pass = new PostProcess("jump-wave", "siderealJumpWave", {
@@ -346,9 +309,11 @@ function createJumpWavePass(scene: Scene) {
   });
   return {
     /** Compiled before it is needed: the first jump of all is seen too. True when there is nothing to wait for. */
-    prepare(targets?: WaveTargets): boolean {
+    prepare(targets?: PassTargets): boolean {
       if (usable)
-        return usable.ready() ? preparePipeline(targets) : usable.settled();
+        return usable.ready()
+          ? preparePipeline(pass!, targets)
+          : usable.settled();
       make();
       return false;
     },

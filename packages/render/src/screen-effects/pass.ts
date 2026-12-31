@@ -13,7 +13,11 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
 import type { Scene } from "@babylonjs/core/scene";
 import type { ScreenEffect } from "@sidereal/content/screen-effects";
-import { optionalPass } from "../optional-pass";
+import {
+  createPassPreparation,
+  optionalPass,
+  type PassTargets,
+} from "../optional-pass";
 import { createEffectMix, type EffectMixOptions } from "./mix";
 import { SCREEN_EFFECTS_UNIFORMS } from "./shader";
 
@@ -30,7 +34,8 @@ const TICKS_PER_S = 3;
 export function createScreenEffects(scene: Scene) {
   const engine = scene.getEngine(),
     mix = createEffectMix(),
-    side = new Vector2();
+    side = new Vector2(),
+    preparePipeline = createPassPreparation(scene, "screen-effects");
   let pass: PostProcess | undefined,
     optional: ReturnType<typeof optionalPass> | undefined,
     camera: Camera | null = null,
@@ -160,10 +165,12 @@ export function createScreenEffects(scene: Scene) {
     attached = true;
   });
   return {
-    /** Built before it is needed: nobody waits for a shader while the air runs out. */
-    prepare(): boolean {
+    /** Built before it is needed: nobody waits for a shader while the air runs out. True when nothing is left. */
+    prepare(targets?: PassTargets): boolean {
       if (!pass) make();
-      return optional!.settled();
+      return optional!.ready()
+        ? preparePipeline(pass!, targets)
+        : optional!.settled();
     },
     update(
       asked: readonly ScreenEffect[],

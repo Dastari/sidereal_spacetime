@@ -110,21 +110,27 @@ export function createArenaDrones(
     }));
   /** The first robot of the Watch comes round a corner, those of the arena rise in the middle of a fight:
    * all that they are drawn with, and the glow of their lamps, is prepared before. */
-  const forget = buildWhenQuiet(scene, () => {
-    const vessel = station();
-    if (!vessel || !shipRoot.isEnabled()) return [];
-    const watch = new Set(
-      stationBeats(vessel.station.station.plan).flatMap((beat) => beat.drones),
-    );
-    return [
-      ...[...watch].flatMap((type) =>
-        Object.hasOwn(DRONES, type)
-          ? drones().samples(type as DroneType, "security")
-          : [],
-      ),
-      ...(board?.mesh.isEnabled() ? drones().samples("scout") : []),
-    ];
-  });
+  const forget = buildWhenQuiet(
+    scene,
+    () => {
+      const vessel = station();
+      if (!vessel || !shipRoot.isEnabled()) return [];
+      const watch = new Set(
+        stationBeats(vessel.station.station.plan).flatMap(
+          (beat) => beat.drones,
+        ),
+      );
+      return [
+        ...[...watch].flatMap((type) =>
+          Object.hasOwn(DRONES, type)
+            ? drones().samples(type as DroneType, "security")
+            : [],
+        ),
+        ...(board?.mesh.isEnabled() ? drones().samples("scout") : []),
+      ];
+    },
+    "soon",
+  );
   return {
     /** Says if other meshes are drawn than before. */
     update(

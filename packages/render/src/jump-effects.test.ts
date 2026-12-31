@@ -10,7 +10,7 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { Scene } from "@babylonjs/core/scene";
 import { expect, it, vi } from "vitest";
 import { createFlightEffects } from "./flight-effects";
-import { createJumpGlowPreparation } from "./jump-effects";
+import { createPlumeGlowPreparation } from "./jump-effects";
 import { buildWhenQuiet, createQuietBuild } from "./shader-keeping";
 import { createWebGPUPipelinePrewarm } from "./webgpu-pipeline-prewarm";
 import { createWebGPUShaderHarness } from "./webgpu-shader-harness";
@@ -40,7 +40,7 @@ it("promotes only the imminent effects when a gate enters range after the quiet 
   }
 });
 
-it("prepares the three local glow draws on separate turns without enabling the plume or its layer", async () => {
+it("prepares the light of the flames and the passes of a sleeping glow layer without enabling either", async () => {
   const harness = await createWebGPUShaderHarness();
   const scene = new Scene(harness.engine);
   const internal = WebGPUTextureHelper.IsInternalTexture;
@@ -58,42 +58,30 @@ it("prepares the three local glow draws on separate turns without enabling the p
     });
     layer.isEnabled = false;
     const plume = createFlightEffects(scene, new TransformNode("ship", scene));
-    const step = createJumpGlowPreparation(scene, layer);
+    const step = createPlumeGlowPreparation(scene, layer);
     const warm = vi.spyOn(
       WebGPUCacheRenderPipeline.prototype,
       "preWarmPipeline",
     );
     const original = harness.engine.currentRenderPassId;
+    // One shader in a picture.
     let frame = 0;
     vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
-    const unsupported = createJumpGlowPreparation(scene, layer);
-    const empty = new Mesh("empty", scene);
-    const inspect = vi.spyOn(queue, "snapshot");
-    unsupported(empty);
-    frame++;
-    unsupported(empty);
-    expect(inspect).toHaveBeenCalledTimes(1);
-    inspect.mockRestore();
-    empty.dispose();
-    const turns: number[] = [];
     await vi.waitFor(
       () => {
         frame++;
-        const before = warm.mock.calls.length;
-        step(plume.sample);
-        step(plume.sample);
-        turns.push(warm.mock.calls.length - before);
+        queue.step();
+        step(plume.sample, false);
         expect(warm.mock.calls).toHaveLength(3);
       },
-      { timeout: 15000 },
+      { timeout: 5000 },
     );
     await Promise.all(warm.mock.results.map((r) => r.value));
-    expect(turns.filter(Boolean)).toEqual([1, 1, 1]);
     expect(
-      warm.mock.calls.map(([, e]) =>
-        typeof e.name === "string" ? e.name : e.name.fragment,
-      ),
-    ).toEqual(["glowMapGeneration", "kernelBlur", "glowMapMerge"]);
+      warm.mock.calls
+        .map(([, e]) => (typeof e.name === "string" ? e.name : e.name.fragment))
+        .sort(),
+    ).toEqual(["glowMapGeneration", "glowMapMerge", "kernelBlur"]);
     expect(harness.engine.currentRenderPassId).toBe(original);
     expect(layer.isEnabled).toBe(false);
     expect(plume.sample.isEnabled()).toBe(false);

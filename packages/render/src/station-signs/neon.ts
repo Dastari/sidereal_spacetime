@@ -191,7 +191,7 @@ export function createNeonMaterials(scene: Scene, glow: NeonGlow) {
       ...{ position: 3, uv: 2, color: 4 },
     }),
   ];
-  const forget = buildWhenQuiet(scene, () => samples);
+  const forget = buildWhenQuiet(scene, () => samples, "soon");
   return {
     tube,
     halo,
