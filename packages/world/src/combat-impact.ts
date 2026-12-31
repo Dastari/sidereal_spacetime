@@ -17,7 +17,6 @@ import type world from "./index";
 import { sharedShipPrefab } from "@sidereal/content/ship-prefab";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import {
-  beamGlassGroupOf,
   castBeamWithShips,
   castPrefabBeam,
   castSegmentBeam,
@@ -28,12 +27,9 @@ import {
   type BeamShipTarget,
   type PrefabBeamModel,
 } from "@sidereal/sim/prefab-beam";
-import {
-  askedLater,
-  brokenGlassIds,
-  glassOfScreen,
-} from "@sidereal/sim/breakable-glass";
+import { askedLater, brokenGlassIds } from "@sidereal/sim/breakable-glass";
 import { machineScreens } from "@sidereal/sim/machine-screens";
+import { withDisplays } from "@sidereal/sim/factory-line-designs";
 import { castStationBeam } from "@sidereal/sim/station-walk";
 import {
   constructionCollision,
@@ -268,22 +264,15 @@ export function resolveStructureImpact(
             brokenGlassIds(deckSurfaceRows(ctx.db, actor.shipId, deckId)),
           )
         : undefined;
-    if (deckId && ctx.db.factoryLine) {
-      const mScreens = machineScreens(
-        ctx.db.factoryLine.by_instance.filter(actor.shipId),
-        deckId,
-        0,
-      ).map((s) => glassOfScreen(s));
-      const mGroup = beamGlassGroupOf(mScreens, true);
-      if (mGroup) {
-        model = {
-          ...model,
-          glassGroups: model.glassGroups
-            ? [...model.glassGroups, mGroup]
-            : [mGroup],
-        };
-      }
-    }
+    if (deckId && ctx.db.factoryLine)
+      model = withDisplays(
+        model,
+        machineScreens(
+          ctx.db.factoryLine.by_instance.filter(actor.shipId),
+          deckId,
+          0,
+        ),
+      );
     const gaps = deckId ? openGaps(ctx.db, actor.shipId, deckId) : [];
     if (gaps.length)
       model = {

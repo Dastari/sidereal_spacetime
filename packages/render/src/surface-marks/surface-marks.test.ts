@@ -49,6 +49,7 @@ import { PLUGIN, takesMarks } from "./plugin";
 import { BEFORE_LIGHTS, markCode } from "./code";
 import {
   MARKED,
+  setOf,
   MARK_LAYERS,
   markFace,
   SINGLE,
@@ -62,8 +63,7 @@ describe("marks of hits", () => {
   it("knows an own set for every material, or says why there is none", () => {
     for (const { id } of SURFACE_MATERIALS) {
       const why = (WITHOUT_MARKS as Record<string, string>)[id];
-      if (why) expect(MARKED).not.toContain(id);
-      else expect(MARKED, id).toContain(id);
+      expect(setOf(id) < 0, id).toBe(!!why);
       expect(!!markFace({ material: id, hits: 1, seed: 1 }), id).toBe(!why);
     }
   });

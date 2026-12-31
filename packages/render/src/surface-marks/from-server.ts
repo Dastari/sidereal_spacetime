@@ -109,14 +109,19 @@ export function damageOf(
             (share(along / (2 * pane.half) + 0.5) - 0.5) * 2 * pane.half,
             pane.low + share((up - pane.low) / tall) * tall,
           ] as const;
-        screens.set(hit.targetId.slice("screen:".length), {
+        const hurt: ScreenHurt = {
           stage: stage === "broken" ? 3 : stage === "cracked" ? 2 : 1,
           u: at[0] / (2 * pane.half) + 0.5,
           v: 1 - (at[1] - pane.low) / tall,
           atMs: hit.atMs,
-        });
-        if (stage === "broken")
-          panes.push({ ...pane, stage, atMs: hit.atMs, hit: at, from: 1 });
+        };
+        if (!pane.paint)
+          screens.set(hit.targetId.slice("screen:".length), hurt);
+        if (stage === "broken" || pane.paint)
+          panes.push({
+            ...{ ...pane, stage, atMs: hit.atMs, hit: at, from: 1 },
+            ...(pane.paint && { painted: hurt }),
+          });
         continue;
       }
       // Without its place in the picture a pane is a mark as well.

@@ -11,6 +11,10 @@ import {
   type BreakableGlass,
   type GlassUse,
 } from "@sidereal/sim/breakable-glass";
+import {
+  MACHINE_DISPLAY,
+  machineOfDisplay,
+} from "@sidereal/sim/factory-line-designs";
 import { machineScreens } from "@sidereal/sim/machine-screens";
 import {
   castPrefabBeam,
@@ -284,9 +288,9 @@ function resolveStationGlass(
     !hangarId ||
     (!!owner && !!ctx.db.ship?.id.find(hangarId)?.owner.isEqual(owner));
 
-  if (targetId.startsWith("screen:station:machine:")) {
+  if (targetId.startsWith(MACHINE_DISPLAY)) {
     if (!ownsHangar) return undefined;
-    const raw = targetId.slice("screen:station:machine:".length);
+    const raw = targetId.slice(MACHINE_DISPLAY.length);
     const hash = raw.indexOf("#");
     const lineId = hash < 0 ? raw : raw.slice(0, hash);
     const line = ctx.db.factoryLine?.id.find(lineId);
@@ -329,8 +333,8 @@ function resolveShipGlass(
 ): ResolvedGlass | undefined {
   if (!owner || !ctx.db.ship.id.find(shipId)?.owner.isEqual(owner))
     return undefined;
-  if (targetId.startsWith("screen:station:machine:")) {
-    const raw = targetId.slice("screen:station:machine:".length);
+  if (targetId.startsWith(MACHINE_DISPLAY)) {
+    const raw = targetId.slice(MACHINE_DISPLAY.length);
     const hash = raw.indexOf("#");
     const lineId = hash < 0 ? raw : raw.slice(0, hash);
     const line = ctx.db.factoryLine?.id.find(lineId);
@@ -491,7 +495,7 @@ export function rebindSurfaces(
     const roomAt = (x: number, y: number) => roomIdsAtPoint(graph, x, y)[0];
     const liveMachinePanes =
       db.factoryLine &&
-      row.panes.some((p) => p.targetId.startsWith("screen:station:machine:"))
+      row.panes.some((p) => p.targetId.startsWith(MACHINE_DISPLAY))
         ? new Map(
             machineScreens(
               db.factoryLine.by_instance.filter(shipId),
@@ -1008,9 +1012,10 @@ export function blastGlass(
       if (hit.kind !== "none" && hit.distanceM < d2 - 0.06) {
         const ownBlocker =
           hit.kind === "object" &&
-          stationLookup?.byBlocker
-            .get(hit.targetId)
-            ?.some((p) => p.id === pane.id);
+          (hit.targetId === machineOfDisplay(pane.id) ||
+            stationLookup?.byBlocker
+              .get(hit.targetId)
+              ?.some((p) => p.id === pane.id));
         if (!ownBlocker) continue;
         // For recessed furniture cases inside their own cabinet, require the blast to be on the glass side.
         const ex = pane.b[0] - pane.a[0],

@@ -4,12 +4,21 @@
  * faces, so the laser, the shot and its mark meet under the cursor. Tested as
  * plain boxes, which costs far less than the triangles of the rooms in view.
  */
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import {
+  glassOfScreen,
   stationGlassLookup,
   type BreakableGlass,
 } from "@sidereal/sim/breakable-glass";
-import type { BeamGlass, BeamObject } from "@sidereal/sim/prefab-beam";
+import type { PageScreenPlace } from "@sidereal/sim/page-screens";
+import {
+  beamGlassGroupOf,
+  castGlass,
+  type BeamGlass,
+  type BeamObject,
+} from "@sidereal/sim/prefab-beam";
 import {
   STATION_WALL_HALF_M,
   type CompiledStation,
@@ -216,4 +225,45 @@ export function stationCursorGlass(
         if (p.use === "stair" && p.id.startsWith(`stair:${link.id}:`))
           add(p, rise);
   return glass;
+}
+
+/** The displays of the machines on the deck, in render-world. They are drawn up to so far inside of the looser box that
+ * a beam meets, and whoever points at one means the display (#3345). */
+const IN_ITS_BOX_M = 0.3;
+export function createDisplayCursor(root: TransformNode) {
+  let of: readonly PageScreenPlace[] | undefined,
+    panes: readonly BeamGlass[] = [];
+  const inverse = new Matrix(),
+    from = Vector3.Zero(),
+    along = Vector3.Zero();
+  return (
+    [origin, direction]: readonly [Vector3, Vector3],
+    /** Way to whatever else is there. */
+    first: number,
+    floorM: number,
+    screens?: readonly PageScreenPlace[],
+    broken?: ReadonlySet<string>,
+  ) => {
+    if (screens !== of) {
+      of = screens;
+      panes =
+        beamGlassGroupOf(
+          (screens ?? []).map((s) => glassOfScreen(s)),
+          true,
+        )?.panes ?? [];
+    }
+    if (!panes.length) return first;
+    root.computeWorldMatrix(true).invertToRef(inverse);
+    Vector3.TransformCoordinatesToRef(origin, inverse, from);
+    Vector3.TransformNormalToRef(direction, inverse, along);
+    const display = castGlass(
+      panes,
+      [from.x, -from.z, from.y - floorM],
+      [along.x, -along.z, along.y],
+      broken,
+    );
+    return display !== undefined && display < first + IN_ITS_BOX_M
+      ? display
+      : first;
+  };
 }

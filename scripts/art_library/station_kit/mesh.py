@@ -12,12 +12,13 @@ from random import Random
 
 import bmesh
 import bpy
+from glb import GLASS
 from mathutils import Matrix, Vector
 
-SLOTS = ("primary", "secondary", "accent", "trim", "metal", "dark", "emit_a", "emit_b", "glass", "emit_c")
+SLOTS = ("primary", "secondary", "accent", "trim", "metal", "dark", "emit_a", "emit_b", "glass", "emit_c", "glass.armoured", "glass.screen", "lens")
 # Some marks keep their colour in every faction: a slot of a fixed paint set (themes.FIXED).
 PINNED = {"yellow": ("accent", "safety"), "red": ("accent", "fire"), "amber": ("emit_b", "safety"), "mint": ("emit_a", "medical"),
-          "teal": ("accent", "medical"), "beam": ("emit_a", "tractor"), "beam_glass": ("glass", "tractor"),
+          "teal": ("accent", "medical"), "beam": ("emit_a", "tractor"), "beam_glass": ("lens", "tractor"),
           # What shows behind the glass of the outer walls, in the same warm colours for every faction.
           "in.wall": ("primary", "interior"), "in.dark": ("secondary", "interior"), "in.plant": ("accent", "interior"), "in.wood": ("trim", "interior"),
           "in.floor": ("metal", "interior"), "in.steel": ("dark", "interior"), "in.lamp": ("emit_b", "interior")}
@@ -344,7 +345,8 @@ class Piece:
         """Glass seen from its front, with a lit and blurred twin that code can show instead: a picture of a room in
         a few flat tones, bright low down, with a lamp and the dark shapes of furniture."""
         self.glazed.add(len(self.faces))
-        self.face("glass", points)
+        # Behind the outside of a station is space.
+        self.face("glass" if self.name.startswith("face.") else "glass.armoured", points)
         pts = [self.matrix @ Vector(p) for p in points]
         n = sum((p.cross(pts[(i + 1) % len(pts)]) for i, p in enumerate(pts)), Vector()).normalized()
         roof = n.z > 0.6
@@ -435,7 +437,7 @@ class Piece:
             self.matrix = at
         me = bpy.data.meshes.new(self.name)
         me.from_pydata(self.verts, [], self.faces)
-        named = [s + ("@" + k if k else "") for s, k in zip(self.slots, self.paints)]
+        named = [GLASS.get(s, s) + ("@" + k if k else "") for s, k in zip(self.slots, self.paints)]
         used = sorted(set(named), key=lambda s: (SLOTS.index(s.split("@")[0]), s))
         for s in used:
             me.materials.append(bpy.data.materials.get("slot." + s) or bpy.data.materials.new("slot." + s))

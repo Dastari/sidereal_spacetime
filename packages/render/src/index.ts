@@ -459,6 +459,7 @@ import type { BerthNow } from "@sidereal/content/station-berth-board";
 import type { SupplyNow } from "@sidereal/content/station-supply-board";
 import type { StationStateRow } from "./station-signs/attach";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
+import { createDisplayCursor } from "./station/cursor";
 import { bodiesFromStation } from "./station/space-openings";
 import { createStationSurround } from "./station/surround";
 import {
@@ -2874,6 +2875,7 @@ async function buildWorld(
     for (const mesh of aim.meshes) includeLocalGlowMesh(mesh);
     let lastDamageRows: readonly DamageRow[] | undefined;
     let lastBrokenGlass: ReadonlySet<string> | undefined;
+    const displayCursor = createDisplayCursor(shipRoot);
     const brokenGlassNow = () => {
       if (state.surfaceDamage !== lastDamageRows) {
         lastDamageRows = state.surfaceDamage;
@@ -2927,10 +2929,17 @@ async function buildWorld(
           : prefabBeamClip?.cursor(origin, direction),
         drone = stationVessel && arenaDrones.cursor(origin, direction)?.at,
         eye = stationVessel?.cameras.cursor(origin, direction),
-        first = Math.min(
-          built ?? Infinity,
-          drone ?? Infinity,
-          eye && !eye.broken ? eye.at : Infinity,
+        first = displayCursor(
+          [origin, direction],
+          Math.min(
+            built ?? Infinity,
+            drone ?? Infinity,
+            eye && !eye.broken ? eye.at : Infinity,
+          ),
+          stationVessel?.floorOf(state.constructionDeckId ?? "") ??
+            walkingElevation,
+          state.pageScreens?.machines,
+          brokenGlassNow(),
         );
       return first === Infinity ? undefined : first;
     });

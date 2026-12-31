@@ -29,12 +29,12 @@ import {
   type Strip,
   type TriGrid,
 } from "./cut";
-import { MARKED, VARIANTS, type MarkedMaterial } from "./looks";
+import { setOf, VARIANTS } from "./looks";
 import type { PaneNow } from "./panes";
 import { takesMarks, type Asked } from "./plugin";
 
 const OWN_SET_BY_ROW = Int16Array.from(SURFACE_MATERIALS, ({ id }) =>
-  MARKED.indexOf(id as MarkedMaterial),
+  setOf(id),
 );
 
 const baseDefinesCache = new WeakMap<Effect, string>();

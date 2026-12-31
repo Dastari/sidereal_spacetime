@@ -129,7 +129,7 @@ export interface PrefabBeamModel {
   /** Spatially grouped freestanding breakable glass panes (rails, stairs, lifts, dividers, screens). */
   glassGroups?: readonly BeamGlassGroup[];
   /** O(1) lookup from a hit wall/hull/object id to glass panes mounted on or recessed in its front face. */
-  surfacePanes?: ReadonlyMap<string, readonly BeamGlass[]>;
+  surfacePanes?: Pick<ReadonlyMap<string, readonly BeamGlass[]>, "get">;
   /** Default shattered pane ids when not overridden per cast. */
   brokenGlass?: BrokenGlass;
   bounds: [number, number, number, number];
@@ -317,7 +317,10 @@ export function prefabBeamModel(
     };
     screenPanes.push(bg);
     const pad = p.leanDeg
-      ? Math.max(0.25, (p.high - p.low) * Math.tan((p.leanDeg * Math.PI) / 180))
+      ? Math.max(
+          0.25,
+          (p.high - p.low) * Math.abs(Math.tan((p.leanDeg * Math.PI) / 180)),
+        )
       : 0;
     gx0 = Math.min(gx0, p.a[0] - pad, p.b[0] - pad);
     gy0 = Math.min(gy0, p.a[1] - pad, p.b[1] - pad);
