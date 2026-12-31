@@ -46,7 +46,9 @@ describe("breakable-glass catalog", () => {
       counts[p.use] = (counts[p.use] ?? 0) + 1;
       expect(glassUseOf(p.id)).toBe(p.use);
       expect(lookup.byId.get(p.id)).toBe(p);
-      expect(p.high).toBeGreaterThan(p.low);
+      // Flat 90 deg tablets have low === high; all other panes have high > low.
+      if (p.leanDeg === 90) expect(p.high).toBeCloseTo(p.low, 4);
+      else expect(p.high).toBeGreaterThan(p.low);
       expect(Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1])).toBeGreaterThan(
         0.05,
       );
@@ -62,13 +64,13 @@ describe("breakable-glass catalog", () => {
     expect(counts.case).toBeGreaterThan(20);
     expect(counts.screen).toBe(430);
 
-    // Balcony rails over voids carry a positive dropM on their void side.
+    // Balcony rails over voids always face into the void: dropM = [drop, 0].
     const balconyRails = panes.filter(
       (p) => p.use === "rail" && !p.id.startsWith("rail:well:"),
     );
     expect(balconyRails.length).toBeGreaterThan(0);
     expect(
-      balconyRails.every((p) => p.dropM && (p.dropM[0] > 0 || p.dropM[1] > 0)),
+      balconyRails.every((p) => p.dropM && p.dropM[0] > 0 && p.dropM[1] === 0),
     ).toBe(true);
 
     // Stair sides carry positive riseM.
@@ -162,10 +164,14 @@ describe("breakable-glass catalog", () => {
     expect(Object.keys(FURNITURE_GLASS).sort()).toEqual([
       "bar.case.1",
       "booth.guard",
+      "cabin.basin",
+      "cabin.locker.gun",
+      "cabin.shower",
       "cabinet.medical",
       "case.wall",
       "den.glass.2",
       "divider.2",
+      "gantry.cabin",
       "island",
       "shower.1",
       "vend.drink",
