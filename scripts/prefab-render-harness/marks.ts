@@ -22,6 +22,9 @@ import {
   type PaneNow,
   type SurfaceMark,
 } from "../../packages/render/src/surface-marks";
+import { stationGlassLookup } from "@sidereal/sim/breakable-glass";
+import type { CompiledStation } from "@sidereal/sim/station-structure-core";
+import { stationGlassOf } from "../../packages/render/src/surface-marks/breakable";
 import { MARKED } from "../../packages/render/src/surface-marks/looks";
 import { moldedLightRig } from "../../packages/render/src/molded-plastic";
 import { loadRelief } from "../../packages/render/src/surface/relief-file";
@@ -305,6 +308,39 @@ async function main() {
     ];
     page.__kitState = { ...page.__kitState, breakingPanes: panes };
   }
+  /** Any glass of the station by its id (#3338): hit in a share of its width and of its height. */
+  function glass(
+    id: string,
+    stage: PaneNow["stage"] | "gone",
+    [along, up]: [number, number] = [0.5, 0.5],
+    more: Partial<PaneNow> = {},
+  ) {
+    const found = stationGlassOf(
+      station as unknown as CompiledStation,
+      "review",
+      id,
+    );
+    if (!found) throw Error(`No glass ${id}`);
+    const { half, low, high, riseM = 0 } = found,
+      hit = [
+        (along * 2 - 1) * half,
+        low + (high - low) * up + (along - 0.5) * riseM,
+      ] as const;
+    panes = panes.filter((p) => p.id !== id);
+    if (stage !== "gone")
+      panes = [
+        ...panes,
+        { ...found, stage, hit, from: 1, atMs: Date.now(), ...more },
+      ];
+    page.__kitState = { ...page.__kitState, breakingPanes: panes };
+    return found;
+  }
+  const glassIds = (start: string) =>
+    [
+      ...stationGlassLookup(
+        station as unknown as CompiledStation,
+      ).byId.values(),
+    ].filter(({ id }) => id.startsWith(start));
   /** The pieces that carry marks; one that is always drawn only builds its program ahead. */
   const seen = () => {
     const parts = scene.meshes.filter((m) => m.metadata?.markPiece);
@@ -377,7 +413,7 @@ async function main() {
     };
   }
   page.__marks = {
-    pane,
+    ...{ pane, glass, glassIds },
     ...{ spread, again, frames, counts },
     compare: (at: [number, number, number]) =>
       compareWays(

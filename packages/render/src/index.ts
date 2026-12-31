@@ -3561,7 +3561,7 @@ async function buildWorld(
         stationVessel ? stationVessel.floorOf(deckId) : walkingElevation,
       paneOf: (deckId, on, id) =>
         stationVessel
-          ? stationVessel.windowOf(deckId, id)
+          ? stationVessel.paneOf(deckId, id)
           : prefabBinding &&
             shipPaneOf(prefabBinding, on, id, shipRoot, deckId),
       surface: (deckId, ...hit) =>
@@ -5452,7 +5452,7 @@ async function buildWorld(
       if (state.surfaceDamage) ensureShowDamage()(state.surfaceDamage);
       const nowMs = Date.now(),
         paneSeen = (pane: PaneNow) => {
-          if (stationVessel) return stationVessel.pane(pane.middle, pane.way);
+          if (stationVessel) return stationVessel.pane(pane);
           const x = pane.middle[0],
             y = -pane.middle[2],
             nx = pane.way[1],

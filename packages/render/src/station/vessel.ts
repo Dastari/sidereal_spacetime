@@ -29,7 +29,9 @@ import {
 import { seatSteps } from "@sidereal/sim/station-seats";
 import { stairLoadOf } from "@sidereal/sim/station-ways";
 import type { HitSurfaceQuery, WallQuery } from "../hit-surface";
+import { stationGlassOf } from "../surface-marks/breakable";
 import { stationPaneOf } from "../surface-marks/on-scene";
+import type { Pane, PaneSeen } from "../surface-marks/panes";
 import { doorsNearPeople } from "@sidereal/sim/station-walk";
 import {
   attachStationArmoury,
@@ -566,12 +568,13 @@ export function createStationVessel(
         (live && ways.visibleFlight(x, y, z))
       );
     },
-    /** A window of a deck by its id, for the glass that breaks in it. */
-    windowOf(deckId: string, id: string) {
+    /** Glass of a deck by its id, for its pieces when it breaks. */
+    paneOf(deckId: string, id: string) {
       const deck = deckOf({ constructionDeckId: deckId });
       return deck === undefined
         ? undefined
-        : stationPaneOf(view.station, deck, input.id, id);
+        : (stationPaneOf(view.station, deck, input.id, id) ??
+            stationGlassOf(view.station, input.id, id));
     },
     floorOf(deckId: string) {
       const deck = deckOf({ constructionDeckId: deckId });
@@ -579,29 +582,53 @@ export function createStationVessel(
         ? undefined
         : view.station.decks.get(deck)?.elevationM;
     },
-    /** How a pane in a wall is seen now: at all, how high the wall still stands, and by how much light. */
-    pane(middle: readonly number[], way: readonly number[]) {
-      const [x, z, y] = [middle[0]!, middle[1]!, -middle[2]!],
-        normal: [number, number] = [way[1]!, way[0]!],
+    /** How a pane is seen now: at all, how high the wall round it still stands, and by how much light. */
+    pane({ id, middle, way, dropM, use, onWall, opensM }: Pane): PaneSeen {
+      const [x, z, y] = [middle[0], middle[1], -middle[2]],
+        normal: [number, number] = [way[1], way[0]],
         { decks } = view.station,
-        deck = [...decks].find(
-          ([, d]) => Math.abs(d.elevationM - z) < 0.5,
-        )?.[0],
-        beside = [-0.4, 0.4].flatMap((off) => {
-          const room =
-            deck === undefined
-              ? undefined
-              : view.station.roomAt(
-                  deck,
-                  x + normal[0] * off,
-                  y + normal[1] * off,
-                );
-          return room ? [room.id] : [];
-        });
+        roomAt = (height: number, off: number) => {
+          for (const [deck, d] of decks)
+            if (Math.abs(d.elevationM - height) < 0.5)
+              return view.station.roomAt(
+                deck,
+                x + normal[0] * off,
+                y + normal[1] * off,
+              )?.id;
+          return undefined;
+        },
+        beside = [roomAt(z, -0.4), roomAt(z, 0.4)].filter(
+          (room) => room !== undefined,
+        ),
+        light = beside.length && beside.every((id) => dark.has(id)) ? 0.3 : 1,
+        inSight = (room: string | undefined) =>
+          room !== undefined && view.rooms.visible.has(room),
+        shown = beside.some(inSight);
+      if (!shown && dropM) {
+        // From the hall below one sees what comes down out of the ceiling.
+        const { deckPitchM, clearHeightM } = view.station.plan,
+          back = dropM[1] > 0;
+        return {
+          shown: inSight(roomAt(z - Math.max(...dropM), back ? 0.6 : -0.6)),
+          ...{ light, ceilingM: clearHeightM - deckPitchM },
+        };
+      }
+      if (opensM) {
+        const leaf = live ? ways.leaf(id.split(":")[1]!) : undefined;
+        // Cut low for the camera a leaf has no glass.
+        return {
+          ...{ shown, light, cutM: leaf?.low ? 0 : 99 },
+          slideM: (leaf?.open ?? 0) * opensM,
+        };
+      }
+      // Glass that one looks through stays whole from every side; a window ends with its wall, and what hangs on a
+      // wall goes with it.
+      const low =
+        (!use || use === "window" || !!onWall) &&
+        view.wallIsLow([x, y], normal);
       return {
-        shown: beside.some((id) => view.rooms.visible.has(id)),
-        cutM: view.wallIsLow([x, y], normal) ? STATION_CUT_M : 99,
-        light: beside.length && beside.every((id) => dark.has(id)) ? 0.3 : 1,
+        shown: shown && !(low && onWall),
+        ...{ light, cutM: low ? STATION_CUT_M : 99 },
       };
     },
     /** Room batches and nearby station meshes around a hit point (renderer coords `[x, up, -y]`), avoiding full-scene scans. */

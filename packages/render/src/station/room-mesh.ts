@@ -1414,10 +1414,7 @@ export function* stationRoomSteps(
       structure.walls = yield* batches(structure.node!, 1, 3);
     return { ...result, floor: yield* batches(node, 3, 5) };
   };
-  let active = yield* pausing(
-    node,
-    structureOf(initialFar, first, firstWalls),
-  );
+  let active = yield* pausing(node, structureOf(initialFar, first, firstWalls));
   active.node = makeStructureNode(initialFar);
   node.onDisposeObservable.addOnce(() => {
     active.walls?.dispose();

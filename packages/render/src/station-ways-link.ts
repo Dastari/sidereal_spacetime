@@ -436,6 +436,14 @@ export function createStationWaysLink(
       inView = rooms;
       return { deck, rooms };
     },
+    /** How far a door is open in the picture, and whether it is cut low. */
+    leaf(id: string) {
+      for (const view of views) {
+        const leaf = view.leaf(id);
+        if (leaf) return leaf;
+      }
+      return undefined;
+    },
     /** True when something drawn changed. */
     draw(
       displayed: At,

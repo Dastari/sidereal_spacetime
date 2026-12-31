@@ -11,6 +11,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
+import type { GlassUse } from "@sidereal/sim/breakable-glass";
 import { setMeshRole } from "../mesh-roles";
 import { useNativeShaders } from "../native-shaders";
 import { seePlayerUniforms } from "../see-player";
@@ -37,7 +38,13 @@ export interface Pane {
   low: number;
   high: number;
   kind: GlassKind;
-  /** (#3338) Its far end is so much higher: beside a stair. */
+  /** (#3338) What kind of thing it is in; a window when nothing is said. */
+  use?: GlassUse;
+  /** It hangs on a wall, and goes with that when it is cut low for the camera. */
+  onWall?: boolean;
+  /** In the leaf of a door: how far that goes along `way` until it is open. */
+  opensM?: number;
+  /** Its far end is so much higher: beside a stair. */
   riseM?: number;
   /** Tipped back over its lower edge, degrees. */
   leanDeg?: number;
@@ -51,8 +58,16 @@ export interface Pane {
   front?: boolean;
   /** Before it lies a desk or a counter, so high and so deep: about half of them stay on it. */
   ledge?: readonly [heightM: number, deepM: number];
-  /** Before it goes a stair up along `way`: how high each step is, how high they are at its middle, and at the top. */
-  steps?: { riserM: number; middleM: number; topM: number };
+  /** Beside it goes a stair, before it or behind it: how high each step is, how high they are at its middle and by how
+   * much they climb for each metre along it, and at the top. All of it so far below its floor. */
+  steps?: {
+    front: boolean;
+    riserM: number;
+    middleM: number;
+    slope: number;
+    topM: number;
+    belowM: number;
+  };
   /** How exactly a hole has to meet this glass and nothing beside it, metres across it. */
   exactM?: number;
 }
@@ -135,10 +150,11 @@ const VERTEX = `
       if (UNI(paneDesk).x*ahead>0.0) {
         if (desk>0.0) { ground=desk; } else { clear=max(clear,UNI(paneDesk).y); }
       }
-      F tread=UNI(paneSteps).x*ahead;
+      // Steps before it have a height above nothing, those behind it one below.
+      F tread=max(UNI(paneSteps).x*(2.0*ahead-1.0),0.0);
       if (tread>0.0) {
         F there=at.x+v.x*0.5;
-        ground=clamp(floor((UNI(paneSteps).y+UNI(paneSteps).z*there)/tread+0.001)*tread,0.0,UNI(paneSteps).w);
+        ground=clamp(floor((UNI(paneSteps).y+UNI(paneSteps).z*there)/tread+0.001)*tread,0.0,UNI(paneSteps).w)-UNI(paneDesk).z;
         v.x=v.x*0.5;
       }
       F tall=max(at.y-rest-ground,0.0);
@@ -414,7 +430,7 @@ export function createBreakingPanes(
     // Pieces fly further than the pane is large; keep bounding info synced so turning ships never drop the pane.
     mesh.alwaysSelectAsActiveMesh = false;
     const reach = 5,
-      deep = Math.max(0, ...(now.dropM ?? []));
+      deep = Math.max(now.steps?.belowM ?? 0, ...(now.dropM ?? []));
     mesh.buildBoundingInfo(
       new Vector3(-now.half - reach, -0.2 - deep, -reach),
       new Vector3(now.half + reach, now.high + 1, reach),
@@ -433,7 +449,7 @@ export function createBreakingPanes(
       set = (name: string, x = 0, y = 0, z = 0, w = 0) =>
         material.setVector4(name, new Vector4(x, y, z, w)),
       [past, over] = now.pastM ?? [-0.05, -0.05],
-      { riserM = 0, middleM = 0, topM = 0 } = now.steps ?? {};
+      { steps } = now;
     mesh.material = material;
     own.form.x = Math.sin(((now.leanDeg ?? 0) * Math.PI) / 180);
     own.form.y = now.low;
@@ -444,8 +460,14 @@ export function createBreakingPanes(
       ...(now.clearM ?? [WALL_HALF_M, WALL_HALF_M]),
     );
     set("paneLay", now.half + past, now.half + over, 0, now.front ? 1 : 0);
-    set("paneDesk", ...(now.ledge ?? [0, 0]));
-    set("paneSteps", riserM, middleM, glass.slope, topM);
+    set("paneDesk", ...(now.ledge ?? ([0, 0] as const)), steps?.belowM ?? 0);
+    if (steps)
+      set(
+        "paneSteps",
+        steps.front ? steps.riserM : -steps.riserM,
+        ...[steps.middleM, steps.slope, steps.topM],
+      );
+    else set("paneSteps");
     material.setVector4("paneTime", own.time);
     material.setVector4("paneHit", own.hit);
     material.setVector4("paneCut", own.cut);
@@ -593,8 +615,7 @@ export function createBreakingPanes(
     if (drawn.size <= PANES_LOOSE) return;
     const loose = [...drawn.values()]
       .filter(
-        (d) =>
-          d.now.stage === "broken" && (ms - d.now.atMs) / 1000 <= gone(d),
+        (d) => d.now.stage === "broken" && (ms - d.now.atMs) / 1000 <= gone(d),
       )
       .sort((a, b) => b.now.atMs - a.now.atMs);
     for (const entry of loose.slice(PANES_LOOSE))

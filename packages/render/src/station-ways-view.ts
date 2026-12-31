@@ -505,7 +505,9 @@ export function createStationWaysView(
       cards: [] as Float32Array[],
     };
   });
-  const cabins = paint.cabins(root);
+  const cabins = paint.cabins(root),
+    /** How the leaves of every door were drawn last. */
+    leaves = new Map<string, { open: number; low: boolean }>();
   let glows: readonly Float32Array[] = [],
     camera: TowardsCamera = [0, -1],
     cabinsKey = "",
@@ -549,6 +551,8 @@ export function createStationWaysView(
     },
     /** Glow cards of the lamps in view; the same array while nothing changes. */
     glows: () => glows,
+    /** How far a door is open in the picture, 0 to 1, and whether it is cut low for the camera. */
+    leaf: (id: string) => leaves.get(id),
     settled: () =>
       decks.every(
         (level) => !level.node.isEnabled(false) || (level.settled?.() ?? true),
@@ -773,6 +777,8 @@ export function createStationWaysView(
         if (movingKey !== level.movingKey) {
           level.movingKey = movingKey;
           changed = true;
+          for (let i = 0; i < doors.length; i++)
+            leaves.set(doors[i]!.id, { open: open[i]!, low: doorLow[i]! });
           level.moving({
             doors: doors.map((way, i) => ({
               way,
