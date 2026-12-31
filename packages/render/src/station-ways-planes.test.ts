@@ -328,7 +328,7 @@ it("keeps what stands still on show until its next look is complete", () => {
   look([0, 1], 0);
   expect(solids()).toEqual(before);
   let pictures = 1;
-  const sameSet = (a: Mesh[], b: Mesh[]) =>
+  const sameSet = (a: readonly unknown[], b: readonly unknown[]) =>
     a.length === b.length && a.every((m, i) => m === b[i]);
   for (; sameSet(solids(), before); pictures++) {
     look([0, 1], 0);

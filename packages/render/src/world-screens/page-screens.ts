@@ -113,7 +113,7 @@ const BEZEL_M = 0.025,
  * All maps of a room change in the same moment, and all its screens are new at once. */
 const PAINT_MS = 2;
 /** Newly entering screens are created for at most this long in one frame, ms. */
-const CREATE_MS = 1.5;
+const CREATE_MS = 1;
 
 /** The glass with its canvas: a small one for the room, a larger one in use. There is
  * none before somebody can read the page. */
@@ -760,7 +760,10 @@ export function attachPageScreens(
       turn = 0;
       for (let i = 0; i < readable.length; i++) {
         const at = (first + i) % readable.length;
-        if (!budget.left || (i && performance.now() - frameStart > PAINT_MS)) {
+        if (
+          !budget.left ||
+          ((i || created > 1) && performance.now() - frameStart > PAINT_MS)
+        ) {
           turn = at;
           break;
         }

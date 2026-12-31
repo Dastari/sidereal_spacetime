@@ -93,7 +93,7 @@ export function stationStairGround(ways: StationWays, linkId: string) {
 /** How far from its ends a stair already counts for feet: a long running step. */
 const STAIR_NEAR_M = 1.5;
 /** Milliseconds of one picture for a new look of what stands still. */
-const STEP_MS = 1.2;
+const STEP_MS = 0.35;
 const camMask = (camera: TowardsCamera) =>
   (faces([1, 0], camera) ? 1 : 0) |
   (faces([-1, 0], camera) ? 2 : 0) |
