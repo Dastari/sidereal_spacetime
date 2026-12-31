@@ -36,7 +36,12 @@ import {
 } from "@sidereal/sim/surface-damage";
 import type world from "./index";
 import type { ShotHit } from "./combat-impact";
+import {
+  GLASS_BROKEN,
+} from "@sidereal/sim/breakable-glass";
+import { screenIdFromPane } from "@sidereal/sim/broken-screens";
 import { activeCharacterFor } from "./active-character";
+import { notifyScreensBroken, notifyScreensMended } from "./broken-screens";
 import { touchShipAtmosphere } from "./airlock-field";
 import { deckVisibilityGraphFor, visitedDeck } from "./interior-visibility";
 import { visibleShipIds } from "./shared-world-views";
@@ -422,7 +427,8 @@ export function deckHits(
   if (!place && !graph) return;
   const atMs = nowMs(ctx),
     batch: Batch = new Map();
-  let changed = false;
+  let changed = false,
+    brokenScreens: Set<string> | undefined;
   const panes = new Map<string, PaneGap | undefined>();
   const roomAt = (x: number, y: number) =>
     place
@@ -502,8 +508,17 @@ export function deckHits(
       row.gaps.push(gap);
       changed = true;
     }
+    const screenId = screenIdFromPane(targetId);
+    if (
+      screenId &&
+      row.panes.some((p) => p.targetId === targetId && p.hits >= GLASS_BROKEN)
+    ) {
+      brokenScreens ??= new Set();
+      brokenScreens.add(screenId);
+    }
   }
   for (const row of batch.values()) save(ctx.db, row);
+  if (brokenScreens) notifyScreensBroken(ctx, shipId, deckId, brokenScreens);
   if (changed) {
     if (place) renewStationSights(ctx.db, shipId);
     else touchShipAtmosphere(ctx, shipId);
@@ -664,8 +679,14 @@ export function stepSurfaceDamage(ctx: Context) {
     const gaps = row.gaps.filter((g) =>
       next.panes.some((p) => p.targetId === g.targetId),
     );
+    const mendedScreen = row.panes.some(
+      (p) =>
+        !!screenIdFromPane(p.targetId) &&
+        !next.panes.some((n) => n.targetId === p.targetId),
+    );
     if (gaps.length !== row.gaps.length) changed.add(row.shipId);
     save(ctx.db, { ...row, ...next, gaps });
+    if (mendedScreen) notifyScreensMended(ctx, row.shipId, row.deckId);
   }
   for (const id of changed) renewStationSights(ctx.db, id);
 }
@@ -798,6 +819,8 @@ export function surfaceWork(db: ReadContext["db"], shipId: string, id: string) {
       if (pane) {
         replacePane(ctx.db, row, hit.targetId);
         if (gap) touchShipAtmosphere(ctx, shipId);
+        if (screenIdFromPane(hit.targetId))
+          notifyScreensMended(ctx, shipId, row.deckId);
       } else
         save(ctx.db, { ...row, marks: row.marks.filter((m) => m !== hit) });
     },

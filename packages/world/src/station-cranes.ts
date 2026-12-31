@@ -36,6 +36,7 @@ import { canReachStationFixture } from "@sidereal/sim/station-armoury";
 import { stationToWing } from "@sidereal/sim/station-structure";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
+import { isPieceScreenBroken, SCREEN_BROKEN_NOTICE } from "./broken-screens";
 import { checkReceipt, writeReceipt } from "./eva-docking";
 import { craneLoad, putLoad, takeLoad, type CraneLoad } from "./factory-lines";
 import { changeStationLoad, stationPower } from "./station-power";
@@ -317,6 +318,8 @@ export function setStationCrane(
     )
   )
     fail("Go to the desk of the crane first");
+  if (crane.desk && isPieceScreenBroken(ctx.db, place, crane.room, crane.desk))
+    fail(SCREEN_BROKEN_NOTICE);
   const orders = readOrders(args.ordersJson);
   for (const order of orders) {
     const fault = craneOrderFault(crane, order);

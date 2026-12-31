@@ -29,6 +29,7 @@ import { isShipPageScreen } from "@sidereal/sim/page-screens";
 import { currentShipPower } from "./ship-power";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
+import { isScreenBroken, SCREEN_BROKEN_NOTICE } from "./broken-screens";
 import { isDead, prefabBindingOf } from "./combat-damage";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { reachNow } from "./seat-reach";
@@ -119,6 +120,22 @@ function atGlass(
   return localX >= left && localX < right && localY >= bottom && localY < top;
 }
 
+/** Whether a ship screen page is currently broken for the caller. */
+export function isShipPageBroken(ctx: ReadContext, id: string): boolean {
+  const here = aboard(ctx);
+  if (!here) return false;
+  const desk = here.plan.desks.find((d) => d.id === id);
+  if (desk)
+    return isScreenBroken(ctx.db, here.shipId, here.deckId, desk.room, desk.id);
+  const screen = here.plan.screens.get(
+    id.startsWith("page:") ? id.slice(5) : id,
+  );
+  return (
+    !!screen &&
+    isScreenBroken(ctx.db, here.shipId, here.deckId, screen.room, screen.id)
+  );
+}
+
 /** A presence lamp grants no access to the page or the selected room. */
 export function shipPageInReach(ctx: ReadContext, id: string) {
   const here = aboard(ctx);
@@ -127,6 +144,7 @@ export function shipPageInReach(ctx: ReadContext, id: string) {
   if (desk)
     return (
       here.owns &&
+      !isScreenBroken(ctx.db, here.shipId, here.deckId, desk.room, desk.id) &&
       Math.hypot(
         here.actor.localX - desk.at[0],
         here.actor.localY - desk.at[1],
@@ -138,6 +156,7 @@ export function shipPageInReach(ctx: ReadContext, id: string) {
   );
   return (
     !!screen &&
+    !isScreenBroken(ctx.db, here.shipId, here.deckId, screen.room, screen.id) &&
     Math.hypot(
       here.actor.localX - screen.at[0],
       here.actor.localY - screen.at[1],
@@ -159,7 +178,12 @@ function watching(ctx: ReadContext, here: Aboard, panels: readonly Panel[]) {
   const seen = new Map<string, string>();
   if (here.owns || isDead(ctx, here.actor.id)) return seen;
   for (const screen of here.plan.screens.values()) {
-    if (isShipPageScreen(screen.id) || !atGlass(ctx, here, screen)) continue;
+    if (
+      isShipPageScreen(screen.id) ||
+      isScreenBroken(ctx.db, here.shipId, here.deckId, screen.room, screen.id) ||
+      !atGlass(ctx, here, screen)
+    )
+      continue;
     const panel = panels.find((p) => p.screenId === screen.id);
     const id = panel?.chosen || panel?.wired[0] || screen.slots[0]?.camera;
     if (!id || (screen.page === "cameras" && !panel?.wired.includes(id)))
@@ -206,6 +230,8 @@ function atScreen(ctx: Context, shipId: string, screenId: string) {
   if (!screen) throw new SenderError("There is no such screen");
   if (!atGlass(ctx, here, screen))
     throw new SenderError("Go to the screen first");
+  if (isScreenBroken(ctx.db, shipId, here.deckId, screen.room, screen.id))
+    throw new SenderError(SCREEN_BROKEN_NOTICE);
   return { ...here, screen };
 }
 function save(

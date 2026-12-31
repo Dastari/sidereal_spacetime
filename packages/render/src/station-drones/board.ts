@@ -93,7 +93,17 @@ export function createArenaBoard(
   material.backFaceCulling = false;
   mesh.material = material;
   let drawn = "";
-  const update = (board: ArenaBoardState | undefined) => {
+  const update = (board: ArenaBoardState | undefined, broken = false) => {
+    if (broken) {
+      if (drawn === "broken") return false;
+      drawn = "broken";
+      const g = texture.getContext() as CanvasRenderingContext2D,
+        { width: w, height: h } = texture.getSize();
+      g.fillStyle = "#080b12";
+      g.fillRect(0, 0, w, h);
+      texture.update();
+      return true;
+    }
     const lines = board ? boardLines(board) : [],
       note = board?.standing
         ? `${board.standing} STANDING${board.wave > 1 ? ` · WAVE ${board.wave}` : ""}`

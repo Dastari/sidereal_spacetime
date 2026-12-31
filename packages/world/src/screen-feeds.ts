@@ -20,11 +20,21 @@ import {
   stationScreens,
   type StationScreen,
 } from "@sidereal/content/station-screens";
+import { isScreenIdBroken } from "@sidereal/sim/broken-screens";
 import { stationAlertRooms } from "@sidereal/sim/station-escape";
 import { stationAlarmReach } from "@sidereal/sim/station-alarm-rooms";
 import { cameraEyes } from "@sidereal/sim/station-cameras";
-import type { CompiledStation } from "@sidereal/sim/station-structure";
+import {
+  stationDeckId,
+  type CompiledStation,
+} from "@sidereal/sim/station-structure";
 import { activeCharacterFor } from "./active-character";
+import {
+  isScreenBroken,
+  onScreensBroken,
+  onScreensMended,
+  SCREEN_BROKEN_NOTICE,
+} from "./broken-screens";
 import { isDead } from "./combat-damage";
 import { bodyPresentation } from "./crew-presentation";
 import { itemDefinitions } from "./item-definitions";
@@ -66,6 +76,35 @@ const nowMs = (ctx: Context) =>
   Number(ctx.timestamp.microsSinceUnixEpoch) / 1000;
 const pickKey = (stationId: string, screenId: string, slot: number) =>
   `${stationId}/${screenId}/${slot}`;
+const screenBroken = (
+  db: Context["db"],
+  stationId: string,
+  screen: Pick<StationScreen, "id" | "deck" | "room">,
+) =>
+  isScreenBroken(
+    db,
+    stationId,
+    stationDeckId(stationId, screen.deck),
+    screen.room,
+    screen.id,
+  );
+
+onScreensBroken((ctx, stationId, _deckId, brokenIds) => {
+  if (!ctx.db.stationScreenWatch) return;
+  let dropped = false;
+  for (const row of [...ctx.db.stationScreenWatch.iter()]) {
+    if (row.stationId !== stationId) continue;
+    const feeds = JSON.parse(row.feedsJson) as Feed[];
+    if (feeds.some((f) => isScreenIdBroken(brokenIds, f.screenId))) {
+      ctx.db.stationScreenWatch.characterId.delete(row.characterId);
+      dropped = true;
+    }
+  }
+  if (dropped) stepped.delete(stationId);
+});
+onScreensMended((_ctx, stationId) => {
+  stepped.delete(stationId);
+});
 
 /** The cameras a screen may show: all of them for security, those of public
  * rooms for everybody. */
@@ -230,6 +269,7 @@ export function stepScreenFeeds(ctx: Context, stationId: string) {
     if (room)
       for (const screen of screens) {
         if (!standsAt(screen, person, room) || isDead(ctx, body.id)) continue;
+        if (screenBroken(ctx.db, stationId, screen)) continue;
         if (warningOn(ctx, stationId, station, screen)) continue;
         power ??= stationPower(ctx, stationId);
         if (power.room(screen.room).level === "emergency") continue;
@@ -367,6 +407,7 @@ function stillWatches(ctx: Context, row: WatchRow) {
     (screen) =>
       !watched.has(screen.id) ||
       (standsAt(screen, place, place.room) &&
+        !screenBroken(ctx.db, row.stationId, screen) &&
         !warningOn(ctx, row.stationId, place.station, screen) &&
         power.room(screen.room).level !== "emergency"),
   );
@@ -396,6 +437,8 @@ export function switchScreenCamera(
     throw new SenderError("This screen cannot be switched");
   if (!standsAt(screen, place, place.room, SCREEN_REACH_M))
     throw new SenderError("Go to the screen first");
+  if (screenBroken(ctx.db, stationId, screen))
+    throw new SenderError(SCREEN_BROKEN_NOTICE);
   if (stationPower(ctx, stationId).room(screen.room).level === "emergency")
     throw new SenderError("The screen has no power");
   if (!mayShow(station, screen).has(cameraId))

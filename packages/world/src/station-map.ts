@@ -18,6 +18,7 @@ import {
   stationMapScope,
 } from "@sidereal/sim/station-map";
 import { activeCharacterFor } from "./active-character";
+import { isScreenBroken, SCREEN_BROKEN_NOTICE } from "./broken-screens";
 import type world from "./index";
 import {
   stationPeople,
@@ -141,6 +142,14 @@ export function takeStationMap(
       KIOSK_REACH_M + REACH_SLACK_M
   )
     throw new SenderError("Go closer to read the map");
+  const screenId =
+    fixture.kind === "map-kiosk"
+      ? `kiosk:${fixture.id}`
+      : fixture.kind === "power-console"
+        ? `console:${fixture.id}:map`
+        : fixture.id;
+  if (isScreenBroken(ctx.db, stationId, place.deckId, fixture.room, screenId))
+    throw new SenderError(SCREEN_BROKEN_NOTICE);
   learnStationRooms(ctx, actor.id, stationId, { all: scope });
 }
 

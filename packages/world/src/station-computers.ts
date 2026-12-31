@@ -19,6 +19,7 @@ import {
   type StationPlace,
 } from "./station-visit";
 import { stationPower } from "./station-power";
+import { isPieceScreenBroken, SCREEN_BROKEN_NOTICE } from "./broken-screens";
 import {
   areaRight,
   learnCode,
@@ -67,6 +68,7 @@ export function computerAt(
       grade: room.computers?.[id]?.grade ?? 2,
       property: false,
       powered: stationPower(ctx, stationId).room(room.id).level === "mains",
+      broken: isPieceScreenBroken(ctx.db, place, room.id, id),
       mode: "Locked",
     };
   }
@@ -105,7 +107,7 @@ function controls(place: StationPlace, lock: Lock) {
   return { actions, doors };
 }
 export function consolePanel(ctx: Read, actor: Actor, lock: Lock) {
-  if (!lock.powered || lock.kind !== "computer") return;
+  if (!lock.powered || lock.broken || lock.kind !== "computer") return;
   const session = ctx.db.lockSession?.characterId.find(actor.id);
   if (!session || session.target !== lock.target) return;
   const place = stationPlace(ctx, actor)!;
@@ -123,6 +125,7 @@ export function computerAction(
   lock: Lock,
   action: string,
 ) {
+  if (lock.broken) throw new SenderError(SCREEN_BROKEN_NOTICE);
   const place = stationPlace(ctx, actor)!;
   const { stationId, station } = place;
   const characterId = actor.id,
@@ -274,6 +277,7 @@ export function closeConsoles(ctx: Context, stationId: string) {
       !lock ||
       lock.target !== row.target ||
       !lock.powered ||
+      lock.broken ||
       row.until <= now
     )
       ctx.db.lockSession.characterId.delete(row.characterId);

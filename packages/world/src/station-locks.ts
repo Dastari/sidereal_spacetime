@@ -19,6 +19,7 @@ import {
   releaseTerminal,
 } from "./station-lock-work";
 import { computerAt, consolePanel, computerAction } from "./station-computers";
+import { onScreensBroken, SCREEN_BROKEN_NOTICE } from "./broken-screens";
 import { lockerAt, openLocker } from "./station-lockers";
 import { isDead } from "./combat-damage";
 import { activeCharacterFor, activeCharacterIdFor } from "./active-character";
@@ -52,6 +53,7 @@ export interface Lock {
   room: string;
   property: boolean;
   powered: boolean;
+  broken?: boolean;
   mode: string;
   kind: string;
   methods?: string;
@@ -396,10 +398,29 @@ export function stepLockPanels(ctx: Context) {
       actor?.connected &&
       !isDead(ctx, characterId) &&
       nearbyLock(ctx, actor, localId);
-    if (!actor || !lock || lock.target !== target) closePanel(ctx, characterId);
+    if (!actor || !lock || lock.broken || lock.target !== target)
+      closePanel(ctx, characterId);
     else showPanel(ctx, actor, lock);
   }
 }
+onScreensBroken((ctx, stationId) => {
+  if (ctx.db.lockFocus) {
+    for (const { characterId, localId } of [...ctx.db.lockFocus.iter()]) {
+      const actor = ctx.db.character.id.find(characterId);
+      if (!actor || actor.shipId !== stationId) continue;
+      const lock = nearbyLock(ctx, actor, localId);
+      if (lock?.broken) closePanel(ctx, characterId);
+    }
+  }
+  if (ctx.db.lockSession) {
+    for (const row of [...ctx.db.lockSession.by_station.filter(stationId)]) {
+      const actor = ctx.db.character.id.find(row.characterId);
+      const lock = actor?.connected && nearbyLock(ctx, actor);
+      if (!lock || lock.broken || lock.target !== row.target)
+        ctx.db.lockSession.characterId.delete(row.characterId);
+    }
+  }
+});
 
 /** The only fields accepted from the reader are the chosen inventory item or
  * the digits entered. Only explicitly entered digits can unlock a keypad. */
@@ -434,12 +455,17 @@ export function operateLock(
   if (args.action === "Inspect") {
     const selected = nearbyLock(ctx, actor, args.target);
     if (!selected) return deny("No lock in reach");
+    if (selected.broken) return deny(SCREEN_BROKEN_NOTICE);
     if (focus && focus.target !== selected.target) closePanel(ctx, actor.id);
     return showPanel(ctx, actor, selected);
   }
   const lock =
     focus?.target === args.target && nearbyLock(ctx, actor, focus.localId);
   if (!lock || lock.target !== args.target) return deny("No such control here");
+  if (lock.broken) {
+    closePanel(ctx, actor.id);
+    return deny(SCREEN_BROKEN_NOTICE);
+  }
   if (args.action === "Remove card") {
     if (!focus?.readerItemId || !focus.actions.includes("Remove card"))
       return deny("No card in the reader");

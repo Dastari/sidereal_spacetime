@@ -5110,7 +5110,11 @@ async function buildWorld(
       dt,
       camera.radius * Math.tan(camera.fov / 2),
       state.arenaBoard,
-      { serverMs: Date.now(), reducedFlash: state.reducedFlash },
+      {
+        serverMs: Date.now(),
+        reducedFlash: state.reducedFlash,
+        broken: state.pageScreens?.broken,
+      },
     );
     const watchChanged =
       vesselPresented &&

@@ -13,6 +13,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import { isScreenIdBroken } from "@sidereal/sim/broken-screens";
 import { wingToStation } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
 import type { StationVessel } from "../station/vessel";
@@ -108,6 +109,7 @@ export function createArenaConsoles(
     screen: ReturnType<typeof createConsoleScreen> | undefined,
     of: StationVessel | undefined;
   type Place = {
+    id: string;
     room: string;
     root: TransformNode;
     float: TransformNode;
@@ -213,7 +215,7 @@ export function createArenaConsoles(
       options.onMesh?.(glass);
       root.setEnabled(false);
       show(float);
-      places.push({ room: f.room, root, float, look: "off" });
+      places.push({ id: f.id, room: f.room, root, float, look: "off" });
     }
   }
   const clear = () => {
@@ -227,6 +229,7 @@ export function createArenaConsoles(
       vessel: StationVessel | undefined,
       numbers: { standing: number; wave: number } | undefined,
       dt: number,
+      broken?: ReadonlySet<string>,
     ): boolean {
       let changed = false;
       if (vessel !== of) {
@@ -243,7 +246,10 @@ export function createArenaConsoles(
       let shown: ConsoleLook = "off";
       for (const p of places) {
         const near = vessel.station.rooms.visible.has(p.room);
-        p.look = near ? consoleLook(!dark.has(p.room), standing) : "off";
+        p.look =
+          near && !isScreenIdBroken(broken, "console:" + p.id)
+            ? consoleLook(!dark.has(p.room), standing)
+            : "off";
         const on = p.look !== "off";
         if (p.root.isEnabled() !== on) {
           p.root.setEnabled(on);
