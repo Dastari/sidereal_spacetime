@@ -65,7 +65,6 @@ interface SceneTracker {
   onInheritVisibility(node: Node, value: boolean): void;
   onMeshVisibility(mesh: AbstractMesh): void;
   onMeshLayerMask(mesh: AbstractMesh): void;
-  onNodeDispose(node: Node): void;
   onMeshFreezeChanged(node: TransformNode): void;
   onMeshBoundsChanged(mesh: AbstractMesh): void;
   onMeshThinInstancesChanged(mesh: Mesh): void;
@@ -89,6 +88,7 @@ let restorePrototypeHooks: (() => void) | undefined;
 type NodeInternals = Node & {
   _scene?: Scene;
   _children?: Node[] | null;
+  _internalAbstractMeshDataInfo?: unknown;
   _syncParentEnabledState(): void;
 };
 
@@ -99,35 +99,30 @@ function installPrototypeHooks() {
   const origSyncParentEnabledState = nodeProto._syncParentEnabledState;
   nodeProto._syncParentEnabledState = function (this: NodeInternals) {
     origSyncParentEnabledState.call(this);
-    const scene = this._scene;
-    if (scene) sceneTrackers.get(scene)?.onNodeEnabledOrParent(this);
-  };
-
-  const origDispose = Node.prototype.dispose;
-  Node.prototype.dispose = function (
-    this: NodeInternals,
-    doNotRecurse?: boolean,
-    disposeMaterialAndTextures?: boolean,
-  ) {
-    origDispose.call(this, doNotRecurse, disposeMaterialAndTextures);
-    const scene = this._scene;
-    if (scene) sceneTrackers.get(scene)?.onNodeDispose(this);
+    if (this._internalAbstractMeshDataInfo) {
+      const scene = this._scene;
+      if (scene) sceneTrackers.get(scene)?.onNodeEnabledOrParent(this);
+    }
   };
 
   const isVisibleDesc = Object.getOwnPropertyDescriptor(
     Node.prototype,
     "isVisible",
   );
-  if (isVisibleDesc?.set) {
+  if (isVisibleDesc?.set && isVisibleDesc.get) {
+    const origGet = isVisibleDesc.get;
     const origSet = isVisibleDesc.set;
     Object.defineProperty(Node.prototype, "isVisible", {
       configurable: true,
       enumerable: isVisibleDesc.enumerable,
-      get: isVisibleDesc.get,
+      get: origGet,
       set(this: NodeInternals, value: boolean) {
+        const prev = origGet.call(this);
         origSet.call(this, value);
-        const scene = this._scene;
-        if (scene) sceneTrackers.get(scene)?.onNodeVisible(this);
+        if (prev !== value) {
+          const scene = this._scene;
+          if (scene) sceneTrackers.get(scene)?.onNodeVisible(this);
+        }
       },
     });
   }
@@ -136,16 +131,20 @@ function installPrototypeHooks() {
     Node.prototype,
     "inheritVisibility",
   );
-  if (inheritVisDesc?.set) {
+  if (inheritVisDesc?.set && inheritVisDesc.get) {
+    const origGet = inheritVisDesc.get;
     const origSet = inheritVisDesc.set;
     Object.defineProperty(Node.prototype, "inheritVisibility", {
       configurable: true,
       enumerable: inheritVisDesc.enumerable,
-      get: inheritVisDesc.get,
+      get: origGet,
       set(this: NodeInternals, value: boolean) {
+        const prev = origGet.call(this);
         origSet.call(this, value);
-        const scene = this._scene;
-        if (scene) sceneTrackers.get(scene)?.onInheritVisibility(this, value);
+        if (prev !== value) {
+          const scene = this._scene;
+          if (scene) sceneTrackers.get(scene)?.onInheritVisibility(this, value);
+        }
       },
     });
   }
@@ -154,16 +153,20 @@ function installPrototypeHooks() {
     AbstractMesh.prototype,
     "visibility",
   );
-  if (visibilityDesc?.set) {
+  if (visibilityDesc?.set && visibilityDesc.get) {
+    const origGet = visibilityDesc.get;
     const origSet = visibilityDesc.set;
     Object.defineProperty(AbstractMesh.prototype, "visibility", {
       configurable: true,
       enumerable: visibilityDesc.enumerable,
-      get: visibilityDesc.get,
+      get: origGet,
       set(this: AbstractMesh & NodeInternals, value: number) {
+        const prevPos = origGet.call(this) > 0;
         origSet.call(this, value);
-        const scene = this._scene;
-        if (scene) sceneTrackers.get(scene)?.onMeshVisibility(this);
+        if (prevPos !== value > 0) {
+          const scene = this._scene;
+          if (scene) sceneTrackers.get(scene)?.onMeshVisibility(this);
+        }
       },
     });
   }
@@ -172,16 +175,20 @@ function installPrototypeHooks() {
     AbstractMesh.prototype,
     "layerMask",
   );
-  if (layerMaskDesc?.set) {
+  if (layerMaskDesc?.set && layerMaskDesc.get) {
+    const origGet = layerMaskDesc.get;
     const origSet = layerMaskDesc.set;
     Object.defineProperty(AbstractMesh.prototype, "layerMask", {
       configurable: true,
       enumerable: layerMaskDesc.enumerable,
-      get: layerMaskDesc.get,
+      get: origGet,
       set(this: AbstractMesh & NodeInternals, value: number) {
+        const prev = origGet.call(this);
         origSet.call(this, value);
-        const scene = this._scene;
-        if (scene) sceneTrackers.get(scene)?.onMeshLayerMask(this);
+        if (prev !== value) {
+          const scene = this._scene;
+          if (scene) sceneTrackers.get(scene)?.onMeshLayerMask(this);
+        }
       },
     });
   }
@@ -193,8 +200,10 @@ function installPrototypeHooks() {
     decompose?: boolean,
   ) {
     const res = origFreeze.call(this, newWorldMatrix, decompose);
-    const scene = this._scene;
-    if (scene) sceneTrackers.get(scene)?.onMeshFreezeChanged(this);
+    if (this._internalAbstractMeshDataInfo) {
+      const scene = this._scene;
+      if (scene) sceneTrackers.get(scene)?.onMeshFreezeChanged(this);
+    }
     return res;
   };
 
@@ -203,8 +212,10 @@ function installPrototypeHooks() {
     this: TransformNode & NodeInternals,
   ) {
     const res = origUnfreeze.call(this);
-    const scene = this._scene;
-    if (scene) sceneTrackers.get(scene)?.onMeshFreezeChanged(this);
+    if (this._internalAbstractMeshDataInfo) {
+      const scene = this._scene;
+      if (scene) sceneTrackers.get(scene)?.onMeshFreezeChanged(this);
+    }
     return res;
   };
 
@@ -214,8 +225,10 @@ function installPrototypeHooks() {
     boundingInfo,
   ) {
     const res = origSetBoundingInfo.call(this, boundingInfo);
-    const scene = this._scene;
-    if (scene) sceneTrackers.get(scene)?.onMeshBoundsChanged(this);
+    if (this.isWorldMatrixFrozen) {
+      const scene = this._scene;
+      if (scene) sceneTrackers.get(scene)?.onMeshBoundsChanged(this);
+    }
     return res;
   };
 
@@ -230,8 +243,10 @@ function installPrototypeHooks() {
         ...a: unknown[]
       ) => AbstractMesh
     ).apply(this, args);
-    const scene = this._scene;
-    if (scene) sceneTrackers.get(scene)?.onMeshBoundsChanged(this);
+    if (this.isWorldMatrixFrozen) {
+      const scene = this._scene;
+      if (scene) sceneTrackers.get(scene)?.onMeshBoundsChanged(this);
+    }
     return res;
   } as typeof origRefreshBoundingInfo;
 
@@ -240,9 +255,13 @@ function installPrototypeHooks() {
     this: Mesh & NodeInternals,
     instance: InstancedMesh,
   ) {
+    const wasEmpty = this.instances.length === 0;
     origAddInstance.call(this, instance);
-    const scene = this._scene;
-    if (scene) sceneTrackers.get(scene)?.onMeshInstancesChanged(this, instance);
+    if (wasEmpty || this.visibility <= 0) {
+      const scene = this._scene;
+      if (scene)
+        sceneTrackers.get(scene)?.onMeshInstancesChanged(this, instance);
+    }
   };
 
   const origRemoveInstance = Mesh.prototype.removeInstance;
@@ -251,8 +270,10 @@ function installPrototypeHooks() {
     instance: InstancedMesh,
   ) {
     origRemoveInstance.call(this, instance);
-    const scene = this._scene;
-    if (scene) sceneTrackers.get(scene)?.onMeshInstancesChanged(this);
+    if (this.instances.length === 0) {
+      const scene = this._scene;
+      if (scene) sceneTrackers.get(scene)?.onMeshInstancesChanged(this);
+    }
   };
 
   const origThinSetBuffer = Mesh.prototype.thinInstanceSetBuffer;
@@ -264,9 +285,12 @@ function installPrototypeHooks() {
       stride,
       staticBuffer,
     ) {
+      const had = this.hasThinInstances;
       origThinSetBuffer.call(this, kind, buffer, stride, staticBuffer);
-      const scene = this._scene;
-      if (scene) sceneTrackers.get(scene)?.onMeshThinInstancesChanged(this);
+      if (this.hasThinInstances !== had) {
+        const scene = this._scene;
+        if (scene) sceneTrackers.get(scene)?.onMeshThinInstancesChanged(this);
+      }
     };
   }
 
@@ -277,9 +301,12 @@ function installPrototypeHooks() {
       matrix,
       refresh,
     ) {
+      const had = this.hasThinInstances;
       const res = origThinAdd.call(this, matrix, refresh);
-      const scene = this._scene;
-      if (scene) sceneTrackers.get(scene)?.onMeshThinInstancesChanged(this);
+      if (this.hasThinInstances !== had) {
+        const scene = this._scene;
+        if (scene) sceneTrackers.get(scene)?.onMeshThinInstancesChanged(this);
+      }
       return res;
     };
   }
@@ -295,9 +322,12 @@ function installPrototypeHooks() {
       enumerable: thinCountDesc.enumerable,
       get: thinCountDesc.get,
       set(this: Mesh & NodeInternals, value: number) {
+        const had = this.hasThinInstances;
         origSet.call(this, value);
-        const scene = this._scene;
-        if (scene) sceneTrackers.get(scene)?.onMeshThinInstancesChanged(this);
+        if (this.hasThinInstances !== had) {
+          const scene = this._scene;
+          if (scene) sceneTrackers.get(scene)?.onMeshThinInstancesChanged(this);
+        }
       },
     });
   }
@@ -313,16 +343,18 @@ function installPrototypeHooks() {
       enumerable: forcedCountDesc.enumerable,
       get: forcedCountDesc.get,
       set(this: Mesh & NodeInternals, value: number) {
+        const had = this.hasThinInstances;
         origSet.call(this, value);
-        const scene = this._scene;
-        if (scene) sceneTrackers.get(scene)?.onMeshThinInstancesChanged(this);
+        if (this.hasThinInstances !== had) {
+          const scene = this._scene;
+          if (scene) sceneTrackers.get(scene)?.onMeshThinInstancesChanged(this);
+        }
       },
     });
   }
 
   restorePrototypeHooks = () => {
     nodeProto._syncParentEnabledState = origSyncParentEnabledState;
-    Node.prototype.dispose = origDispose;
     if (isVisibleDesc)
       Object.defineProperty(Node.prototype, "isVisible", isVisibleDesc);
     if (inheritVisDesc)
@@ -363,19 +395,6 @@ function installPrototypeHooks() {
 function releasePrototypeHooks() {
   if (activeHookRefs <= 0) return;
   if (--activeHookRefs === 0) restorePrototypeHooks?.();
-}
-
-function hasVisibleInstances(mesh: AbstractMesh): boolean {
-  const storage = (
-    mesh as unknown as { _instanceDataStorage?: MeshInstanceStorage }
-  )._instanceDataStorage;
-  if (!storage) return false;
-  if (storage.useMonoDataStorageRenderPass) {
-    return storage.dataStorageRenderPass?.visibleInstances != null;
-  }
-  const passId = storage.engine?.currentRenderPassId;
-  if (passId === undefined) return true;
-  return storage.renderPasses?.[passId]?.visibleInstances != null;
 }
 
 function swapRemove<T>(list: T[], idxMap: Map<T, number>, item: T): boolean {
@@ -468,15 +487,19 @@ export function createDrawMeshCandidates(
   const metAt: AbstractMesh[] = [];
   /** Meshes that are prepared even when hidden, nearly all for their instances. */
   const owners = new Map<AbstractMesh, number>();
-  const ownerNeedsReset = new Set<AbstractMesh>();
-  const ownerList: AbstractMesh[] = [];
+  const activeResetOwners: AbstractMesh[] = [];
+  const activeResetSet = new Set<AbstractMesh>();
+  // Cached mesh bucket state: 0=untracked, 1=hidden, 2=hiddenOwner, 3=drawnDynamic, 4=drawnStatic
+  const meshBucket = new Map<AbstractMesh, number>();
 
   const prepare = (owner: AbstractMesh) => {
     const prev = owners.get(owner);
     if (prev === turn) return;
-    if (prev === undefined) ownerList.push(owner);
     owners.set(owner, turn);
-    if (owner.hasInstances) ownerNeedsReset.add(owner);
+    if (owner.hasInstances && !activeResetSet.has(owner)) {
+      activeResetSet.add(owner);
+      activeResetOwners.push(owner);
+    }
     result.data[result.length++] = owner;
   };
 
@@ -611,18 +634,11 @@ export function createDrawMeshCandidates(
     return true;
   };
 
-  const syncHiddenOwner = (mesh: AbstractMesh, isDrawn: boolean) => {
-    if (!isDrawn && (mesh.hasInstances || mesh.hasThinInstances)) {
-      swapAdd(hiddenOwnerList, hiddenOwnerIdx, mesh);
-    } else {
-      swapRemove(hiddenOwnerList, hiddenOwnerIdx, mesh);
-    }
-  };
-
   const syncMesh = (
     mesh: AbstractMesh,
     bumpRevOnSameDrawable = false,
     sourceOverride?: Mesh,
+    forceStaticRecheck = false,
   ) => {
     if (!tracked.has(mesh)) return;
     const isDrawable = drawable(mesh, sourceOverride);
@@ -639,20 +655,44 @@ export function createDrawMeshCandidates(
       rev++;
     }
 
+    const prevBucket = meshBucket.get(mesh) ?? 0;
     const isDrawn = isDrawable && mesh.layerMask !== 0;
     if (isDrawn) {
-      swapRemove(hiddenList, hiddenIdx, mesh);
-      swapRemove(hiddenOwnerList, hiddenOwnerIdx, mesh);
+      if (
+        prevBucket === 3 &&
+        !forceStaticRecheck &&
+        !mesh.isWorldMatrixFrozen
+      ) {
+        return;
+      }
+      if (prevBucket === 4 && !forceStaticRecheck) {
+        return;
+      }
+      if (prevBucket === 1 || prevBucket === 2) {
+        swapRemove(hiddenList, hiddenIdx, mesh);
+        if (prevBucket === 2) swapRemove(hiddenOwnerList, hiddenOwnerIdx, mesh);
+      }
       if (placeStaticEntry(mesh)) {
-        swapRemove(drawnDynamicList, drawnDynamicIdx, mesh);
+        if (prevBucket === 3)
+          swapRemove(drawnDynamicList, drawnDynamicIdx, mesh);
+        meshBucket.set(mesh, 4);
       } else {
-        swapAdd(drawnDynamicList, drawnDynamicIdx, mesh);
+        if (prevBucket !== 3) swapAdd(drawnDynamicList, drawnDynamicIdx, mesh);
+        meshBucket.set(mesh, 3);
       }
     } else {
-      removeStaticEntry(mesh);
-      swapRemove(drawnDynamicList, drawnDynamicIdx, mesh);
-      swapAdd(hiddenList, hiddenIdx, mesh);
-      syncHiddenOwner(mesh, false);
+      const isOwner = mesh.hasInstances || mesh.hasThinInstances;
+      const nextBucket = isOwner ? 2 : 1;
+      if (prevBucket === nextBucket) return;
+      if (prevBucket === 4) removeStaticEntry(mesh);
+      else if (prevBucket === 3)
+        swapRemove(drawnDynamicList, drawnDynamicIdx, mesh);
+      if (prevBucket !== 1 && prevBucket !== 2)
+        swapAdd(hiddenList, hiddenIdx, mesh);
+      if (isOwner) swapAdd(hiddenOwnerList, hiddenOwnerIdx, mesh);
+      else if (prevBucket === 2)
+        swapRemove(hiddenOwnerList, hiddenOwnerIdx, mesh);
+      meshBucket.set(mesh, nextBucket);
     }
   };
 
@@ -674,12 +714,17 @@ export function createDrawMeshCandidates(
   const removeTrackedMesh = (mesh: AbstractMesh) => {
     if (!tracked.delete(mesh)) return;
     if (swapRemove(drawableList, drawableIdx, mesh)) rev++;
-    removeStaticEntry(mesh);
-    swapRemove(drawnDynamicList, drawnDynamicIdx, mesh);
-    swapRemove(hiddenList, hiddenIdx, mesh);
-    swapRemove(hiddenOwnerList, hiddenOwnerIdx, mesh);
+    const bucket = meshBucket.get(mesh) ?? 0;
+    meshBucket.delete(mesh);
+    if (bucket === 4) removeStaticEntry(mesh);
+    else if (bucket === 3) swapRemove(drawnDynamicList, drawnDynamicIdx, mesh);
+    else if (bucket === 1 || bucket === 2) {
+      swapRemove(hiddenList, hiddenIdx, mesh);
+      if (bucket === 2) swapRemove(hiddenOwnerList, hiddenOwnerIdx, mesh);
+    }
     seenWarmupOwners.delete(mesh);
-    ownerNeedsReset.delete(mesh);
+    owners.delete(mesh);
+    activeResetSet.delete(mesh);
   };
 
   const resyncFromSceneMeshes = () => {
@@ -734,25 +779,23 @@ export function createDrawMeshCandidates(
     onMeshLayerMask(mesh: AbstractMesh) {
       if (tracked.has(mesh)) syncMesh(mesh, true);
     },
-    onNodeDispose(node: Node) {
-      if (tracked.has(node as AbstractMesh))
-        removeTrackedMesh(node as AbstractMesh);
-    },
     onMeshFreezeChanged(node: TransformNode) {
-      if (tracked.has(node as AbstractMesh)) syncMesh(node as AbstractMesh);
+      if (tracked.has(node as AbstractMesh))
+        syncMesh(node as AbstractMesh, false, undefined, true);
     },
     onMeshBoundsChanged(mesh: AbstractMesh) {
       if (tracked.has(mesh) && staticEntries.has(mesh)) {
         if (!placeStaticEntry(mesh)) {
           swapAdd(drawnDynamicList, drawnDynamicIdx, mesh);
+          meshBucket.set(mesh, 3);
         }
       }
     },
     onMeshThinInstancesChanged(mesh: Mesh) {
-      if (tracked.has(mesh)) syncMesh(mesh);
+      if (tracked.has(mesh)) syncMesh(mesh, false, undefined, true);
     },
     onMeshInstancesChanged(source: Mesh, added?: InstancedMesh) {
-      if (tracked.has(source)) syncMesh(source);
+      if (tracked.has(source)) syncMesh(source, false, undefined, true);
       if (added && tracked.has(added)) syncMesh(added, false, source);
     },
   };
@@ -808,26 +851,23 @@ export function createDrawMeshCandidates(
 
   const cleanupOwners = () => {
     // Else the glow or a shadow would still find the instances of the last picture that showed them.
-    // Only reset regular instance owners on their transition to hidden (or if a pass populated visibleInstances).
+    // Only visit regular instance owners prepared recently; once reset they leave the active reset list.
     let write = 0;
-    for (let i = 0; i < ownerList.length; i++) {
-      const owner = ownerList[i]!;
+    for (let i = 0; i < activeResetOwners.length; i++) {
+      const owner = activeResetOwners[i]!;
       if (owner.isDisposed()) {
         owners.delete(owner);
-        ownerNeedsReset.delete(owner);
+        activeResetSet.delete(owner);
         continue;
       }
-      if (owners.get(owner) !== turn) {
-        if (ownerNeedsReset.has(owner)) {
-          owner._preActivate();
-          ownerNeedsReset.delete(owner);
-        } else if (owner.hasInstances && hasVisibleInstances(owner)) {
-          owner._preActivate();
-        }
+      if (owners.get(owner) === turn) {
+        activeResetOwners[write++] = owner;
+        continue;
       }
-      ownerList[write++] = owner;
+      owner._preActivate();
+      activeResetSet.delete(owner);
     }
-    ownerList.length = write;
+    activeResetOwners.length = write;
   };
 
   const candidates: Scene["getActiveMeshCandidates"] = function () {
@@ -1176,8 +1216,9 @@ export function createDrawMeshCandidates(
       result.data.length = result.length = 0;
       emitters.clear();
       owners.clear();
-      ownerNeedsReset.clear();
-      ownerList.length = 0;
+      activeResetSet.clear();
+      activeResetOwners.length = 0;
+      meshBucket.clear();
       tracked.clear();
       drawableList.length = 0;
       drawableIdx.clear();

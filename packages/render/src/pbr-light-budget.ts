@@ -298,6 +298,7 @@ function materialContributionCap(
 type SteadyOwnerRecord = {
   mesh: AbstractMesh;
   material: Material | null;
+  subMaterials: (Material | null)[] | undefined;
   layerMask: number;
   overflows: boolean;
   lights: Light[];
@@ -342,7 +343,6 @@ type UpdateScratch = {
   steadyUsesRef: readonly AbstractMesh[] | undefined;
   steadyUsesRev: number;
   steadyRegistryVer: number;
-  steadyHasMultiMaterial: boolean;
   steadyHasOverflow: boolean;
   steadyFx: number;
   steadyFy: number;
@@ -409,7 +409,6 @@ function createUpdateScratch(): UpdateScratch {
     steadyUsesRef: undefined,
     steadyUsesRev: -1,
     steadyRegistryVer: -1,
-    steadyHasMultiMaterial: false,
     steadyHasOverflow: false,
     steadyFx: Number.NaN,
     steadyFy: Number.NaN,
@@ -909,7 +908,6 @@ export function createPbrLightBudget(
         if (
           !reentrant &&
           s.steadyValid &&
-          !s.steadyHasMultiMaterial &&
           pendingCaps.size === 0 &&
           !nonPbrCapDirty &&
           !needsFullMaterialScan &&
@@ -958,12 +956,25 @@ export function createPbrLightBudget(
             for (let i = 0; i < list.length; i++) {
               const rec = list[i]!;
               const mesh = rec.mesh;
-              if (
-                mesh.material !== rec.material ||
-                mesh.layerMask !== rec.layerMask
-              ) {
+              const mat = mesh.material;
+              if (mat !== rec.material || mesh.layerMask !== rec.layerMask) {
                 ownersClean = false;
                 break;
+              }
+              const subsSnap = rec.subMaterials;
+              if (subsSnap) {
+                const subs = (mat as MultiMaterial).subMaterials;
+                if (subs.length !== subsSnap.length) {
+                  ownersClean = false;
+                  break;
+                }
+                for (let j = 0; j < subs.length; j++) {
+                  if (subs[j] !== subsSnap[j]) {
+                    ownersClean = false;
+                    break;
+                  }
+                }
+                if (!ownersClean) break;
               }
               const ls = mesh.lightSources;
               const prev = rec.lights;
@@ -1628,12 +1639,14 @@ export function createPbrLightBudget(
           if (statesOk) {
             const list = s.steadyOwners;
             let len = 0;
-            let hasMulti = false;
             let hasOverflow = false;
             let allHaveSteady = true;
             for (const mesh of owners) {
               const mat = mesh.material;
-              if (mat instanceof MultiMaterial) hasMulti = true;
+              const subsSnap =
+                mat instanceof MultiMaterial
+                  ? mat.subMaterials.slice()
+                  : undefined;
               const st = s.meshSteady.get(mesh);
               if (!st || st.topologyVer !== curTopologyVer) {
                 allHaveSteady = false;
@@ -1645,6 +1658,7 @@ export function createPbrLightBudget(
                 rec = {
                   mesh,
                   material: mat,
+                  subMaterials: subsSnap,
                   layerMask: mesh.layerMask,
                   overflows: st.overflows,
                   lights: st.lights,
@@ -1653,6 +1667,7 @@ export function createPbrLightBudget(
               } else {
                 rec.mesh = mesh;
                 rec.material = mat;
+                rec.subMaterials = subsSnap;
                 rec.layerMask = mesh.layerMask;
                 rec.overflows = st.overflows;
                 rec.lights = st.lights;
@@ -1665,7 +1680,6 @@ export function createPbrLightBudget(
               s.steadyUsesRef = uses;
               s.steadyUsesRev = usesRev;
               s.steadyRegistryVer = r.registryVersion;
-              s.steadyHasMultiMaterial = hasMulti;
               s.steadyHasOverflow = hasOverflow;
               s.steadyFx = fx;
               s.steadyFy = fy;
