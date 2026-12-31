@@ -1,4 +1,5 @@
 import type { Layer } from "@babylonjs/core/Layers/layer";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Viewport } from "@babylonjs/core/Maths/math.viewport";
 import type { Scene } from "@babylonjs/core/scene";
 import { CanvasTexture } from "@sidereal/render/canvas-texture";
@@ -32,6 +33,8 @@ export const sceneSurface =
     const layerOf = (name: string) => {
       const texture = new CanvasTexture(name, backing(), scene, false);
       texture.hasAlpha = true;
+      // A part at the edge must not read the pixels of the other edge.
+      texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
       const layer = new BandLayer(name, scene);
       layer.texture = texture;
       layer.applyPostProcess = false;

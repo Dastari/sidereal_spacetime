@@ -33,6 +33,7 @@ import {
   airlockSides,
   doorLeaves,
   doorPortal,
+  faces,
   liftCabin,
   liftLanding,
   liftLandingDoors,
@@ -92,7 +93,12 @@ export function stationStairGround(ways: StationWays, linkId: string) {
 /** How far from its ends a stair already counts for feet: a long running step. */
 const STAIR_NEAR_M = 1.5;
 /** Milliseconds of one picture for a new look of what stands still. */
-const STEP_MS = 3;
+const STEP_MS = 0.35;
+const camMask = (camera: TowardsCamera) =>
+  (faces([1, 0], camera) ? 1 : 0) |
+  (faces([-1, 0], camera) ? 2 : 0) |
+  (faces([0, 1], camera) ? 4 : 0) |
+  (faces([0, -1], camera) ? 8 : 0);
 /** `stationStairGround` of the stair that somebody at this point (station frame,
  * metres above the dock deck) stands on or is about to step on, in line with it.
  * Beside a stair, or on the other deck at its end, the floor is level. */
@@ -406,7 +412,8 @@ export function createStationWaysView(
 
   const paint = kit ?? stationWayBoxes(scene, plan.deckPitchM),
     roomsById = new Map(plan.rooms.map((room) => [room.id, room])),
-    fixturesById = new Map(plan.fixtures.map((f) => [f.id, f]));
+    fixturesById = new Map(plan.fixtures.map((f) => [f.id, f])),
+    wingsById = new Map(plan.wings.map((w) => [w.id, w]));
 
   const doorways = [...ways.doorways.values()].filter(
       (w) => w.door.wing === wingId,
@@ -414,13 +421,84 @@ export function createStationWaysView(
     stairs = [...ways.stairs.values()].filter((s) => s.link.wing === wingId),
     shafts = [...ways.shafts.values()].filter((s) => s.link.wing === wingId),
     gates = [...ways.gates.values()].filter((g) => g.wing === wingId);
+  const stopOf = (
+    link: { stops: { deck: number; room: string }[] },
+    deck: number,
+  ) => link.stops.find((s) => s.deck === deck)?.room;
+  const rootLocal = Matrix.RotationY(root.rotation.y).multiply(
+    Matrix.Translation(root.position.x, 0, root.position.z),
+  );
+  const shaftMeta = shafts.map((shaft) => ({
+    shaft,
+    stopRooms: shaft.link.stops.map((s) => s.room),
+    roomByDeck: new Map(shaft.link.stops.map((s) => [s.deck, s.room])),
+  }));
   const decks = wing.decks.map((deck) => {
     const node = new TransformNode(`station ways deck ${deck}`, scene);
     node.parent = root;
     node.position.y = (deck - ways.zeroDeck) * plan.deckPitchM;
+    const place = Matrix.Translation(0, node.position.y, 0).multiply(rootLocal);
     return {
       deck,
       node,
+      place,
+      doorways: doorways.filter((w) => w.door.deck === deck),
+      landings: shafts
+        .filter((s) => s.doors.has(deck))
+        .map((shaft) => {
+          const room = stopOf(shaft.link, deck),
+            rect = room ? roomsById.get(room)?.rect : undefined,
+            door = shaft.doors.get(deck),
+            doorNormal =
+              door &&
+              sidesOf(shaft.link.rect).find(
+                ([side]) => side === door.side,
+              )?.[5];
+          const wallSides = rect
+            ? sidesOf(shaft.link.rect)
+                .filter(
+                  ([, axis, line]) =>
+                    rect[1 - axis] === line || rect[3 - axis] === line,
+                )
+                .map(([side, axis, line, from, , normal]) => ({
+                  side,
+                  at: (axis === 0
+                    ? [from, line]
+                    : [line, from]) as StationPoint,
+                  normal,
+                }))
+            : [];
+          return {
+            shaft,
+            room,
+            wallSides,
+            goodsLift: shaft.link.kind === "goods-lift",
+            doorNormal,
+          };
+        }),
+      flights: stairs
+        .filter((s) => s.lower === deck)
+        .map((stair) => ({ stair, room: stopOf(stair.link, deck) })),
+      wells: stairs
+        .filter((s) => s.upper === deck)
+        .map((stair) => ({ stair, room: stopOf(stair.link, deck) })),
+      stairPits: stairs
+        .filter((s) => s.lower === deck)
+        .map((stair) => ({
+          stair,
+          lowerRoom: stopOf(stair.link, deck),
+          upperRoom: stopOf(stair.link, deck + 1),
+        })),
+      shaftPits: shafts
+        .filter((s) => s.spec.decks.includes(deck))
+        .map((shaft) => ({
+          shaft,
+          room: stopOf(shaft.link, deck),
+          aboveRoom: stopOf(shaft.link, deck + 1),
+        })),
+      gates: gates
+        .filter((g) => g.deck === deck)
+        .map((gate) => ({ gate, room: fixturesById.get(gate.id)?.room })),
       ...paint.deck(node, deck),
       stillKey: "",
       movingKey: "",
@@ -461,21 +539,7 @@ export function createStationWaysView(
       player,
       exact,
     );
-  /** The sides of a lift where a wall of its room may stand that is cut now. */
-  const cutSides = ({ link }: StationShaft, deck: number) => {
-    const stop = link.stops.find((s) => s.deck === deck),
-      rect = stop?.room ? roomsById.get(stop.room)?.rect : undefined;
-    return sidesOf(link.rect).flatMap(([side, axis, line, from, , normal]) =>
-      (rect?.[1 - axis] === line || rect?.[3 - axis] === line) &&
-      stationWallIsLow(
-        { at: axis === 0 ? [from, line] : [line, from], normal },
-        player,
-        exact,
-      )
-        ? [side]
-        : [],
-    );
-  };
+  const EMPTY_SIDES: readonly StationSide[] = [];
 
   return {
     root,
@@ -503,21 +567,22 @@ export function createStationWaysView(
         turn = (wing.angleDeg * Math.PI) / 180,
         direction = Math.atan2(cy, cx) - turn;
       exact = [Math.cos(direction), Math.sin(direction)];
-      const other = plan.wings.find((w) => w.id === focus.wing) ?? wing;
+      const other = wingsById.get(focus.wing) ?? wing;
       player = stationToWing(wing, wingToStation(other, [focus.x, focus.y]));
       let changed = false,
         relit = false;
       const way = (Math.round((direction * 8) / Math.PI) * Math.PI) / 8;
       camera = [Math.cos(way), Math.sin(way)];
       const from = way.toFixed(2);
+      const mask = camMask(camera);
+      const roomsSet = focus.rooms;
       const sameRooms =
-        focus.rooms === steadyRooms ||
-        (!!focus.rooms &&
+        roomsSet === steadyRooms ||
+        (!!roomsSet &&
           !!steadyRooms &&
-          focus.rooms.size === steadyRooms.size &&
+          roomsSet.size === steadyRooms.size &&
           (() => {
-            for (const id of focus.rooms!)
-              if (!steadyRooms!.has(id)) return false;
+            for (const id of roomsSet) if (!steadyRooms!.has(id)) return false;
             return true;
           })());
       const liveRevision = live.revision;
@@ -539,19 +604,12 @@ export function createStationWaysView(
       let activeMotion = false,
         stepped = false;
       const finiteBudget = Number.isFinite(ms);
-      const seen = (...rooms: (string | undefined)[]) =>
-        !focus.rooms || rooms.some((r) => r && focus.rooms!.has(r));
-      const stop = (
-        link: { stops: { deck: number; room: string }[] },
-        deck: number,
-      ) => link.stops.find((s) => s.deck === deck)?.room;
-      /** Does one look down on this deck of a stair or shaft, from the deck above
-       * through the hole in its floor, without its own room in view? */
-      const fromAbove = (
-        link: { stops: { deck: number; room: string }[] },
-        deck: number,
-      ) =>
-        deck < shown! && !seen(stop(link, deck)) && seen(stop(link, deck + 1));
+      const hasRoom = (room: string | undefined) =>
+        !roomsSet || (room !== undefined && roomsSet.has(room));
+      const seenTwo = (a: string | undefined, b: string | undefined) =>
+        !roomsSet ||
+        (a !== undefined && roomsSet.has(a)) ||
+        (b !== undefined && roomsSet.has(b));
       // Process the active top deck first so lower pit decks cannot starve the
       // stairs, lifts and airlocks on the deck the player is currently walking on.
       for (let di = decks.length - 1; di >= 0; di--) {
@@ -562,70 +620,89 @@ export function createStationWaysView(
           changed = relit = true;
         }
         if (deck > shown) continue;
-        const doors = doorways.filter(
-          (w) => w.door.deck === deck && seen(w.door.a, w.door.b),
-        );
-        const landings = shafts.filter(
-          (s) => s.doors.has(deck) && seen(stop(s.link, deck)),
-        );
-        const flights = stairs.filter(
-            (s) => s.lower === deck && seen(stop(s.link, deck)),
-          ),
-          wells = stairs.filter(
-            (s) => s.upper === deck && seen(stop(s.link, deck)),
-          ),
-          pits: StationPits = {
-            stairs: stairs.filter(
-              (s) => s.lower === deck && fromAbove(s.link, deck),
-            ),
-            shafts: shafts.filter(
-              (s) => s.spec.decks.includes(deck) && fromAbove(s.link, deck),
-            ),
-          },
-          scanners = gates.filter(
-            (g) => g.deck === deck && seen(fixturesById.get(g.id)?.room),
-          );
+        const doors: StationDoorway[] = [];
+        const doorLow: boolean[] = [];
+        for (const w of level.doorways) {
+          if (seenTwo(w.door.a, w.door.b)) {
+            doors.push(w);
+            doorLow.push(inFront(w));
+          }
+        }
+        const landings: typeof level.landings = [];
+        const landingCuts: (readonly StationSide[])[] = [];
+        for (const entry of level.landings) {
+          if (!hasRoom(entry.room)) continue;
+          landings.push(entry);
+          let cut: StationSide[] | undefined;
+          for (const ws of entry.wallSides) {
+            if (stationWallIsLow(ws, player, exact)) {
+              if (!cut) cut = [];
+              cut.push(ws.side);
+            }
+          }
+          landingCuts.push(cut ?? EMPTY_SIDES);
+        }
+        const flights: StationStair[] = [];
+        for (const f of level.flights)
+          if (hasRoom(f.room)) flights.push(f.stair);
+        const wells: StationStair[] = [];
+        for (const w of level.wells) if (hasRoom(w.room)) wells.push(w.stair);
+        const pitStairs: StationStair[] = [];
+        const pitShafts: StationShaft[] = [];
+        if (deck < shown) {
+          for (const p of level.stairPits)
+            if (!hasRoom(p.lowerRoom) && hasRoom(p.upperRoom))
+              pitStairs.push(p.stair);
+          for (const p of level.shaftPits)
+            if (!hasRoom(p.room) && hasRoom(p.aboveRoom))
+              pitShafts.push(p.shaft);
+        }
+        const pits: StationPits = { stairs: pitStairs, shafts: pitShafts };
+        const scanners: StationGate[] = [];
+        for (const g of level.gates) if (hasRoom(g.room)) scanners.push(g.gate);
+
         const lit = (id: string) => {
           const lift = live.lift(id);
           return !!lift && (lift.calls & (1 << deck)) !== 0;
         };
-        const stillKey = [
-          from,
-          ...doors.map(
-            (w) =>
-              w.id +
-              lampOf(w, live) +
-              inFront(w) +
-              seen(w.door.a) +
-              seen(w.door.b),
-          ),
-          ...landings.map(
-            (s) => s.link.id + lit(s.link.id) + cutSides(s, deck),
-          ),
-          ...flights.map((s) => s.link.id),
-          "^",
-          ...wells.map((s) => s.link.id),
-          "v",
-          ...[...pits.stairs, ...pits.shafts].map((s) => s.link.id),
-          ...scanners.map((g) => {
-            const state = live.gate(g.id);
-            return `${g.id}${state?.shows}${state?.closed}`;
-          }),
-        ].join();
+        const stillParts: string[] = [String(mask)];
+        for (let i = 0; i < doors.length; i++) {
+          const w = doors[i]!;
+          stillParts.push(
+            `${w.id}${lampOf(w, live)}${doorLow[i]}${hasRoom(w.door.a)}${hasRoom(w.door.b)}`,
+          );
+        }
+        for (let i = 0; i < landings.length; i++) {
+          const s = landings[i]!.shaft;
+          stillParts.push(
+            `${s.link.id}${lit(s.link.id)}${landingCuts[i]!.join("")}`,
+          );
+        }
+        for (const s of flights) stillParts.push(s.link.id);
+        stillParts.push("^");
+        for (const s of wells) stillParts.push(s.link.id);
+        stillParts.push("v");
+        for (const s of pitStairs) stillParts.push(s.link.id);
+        for (const s of pitShafts) stillParts.push(s.link.id);
+        for (const g of scanners) {
+          const state = live.gate(g.id);
+          stillParts.push(`${g.id}${state?.shows}${state?.closed}`);
+        }
+        const stillKey = stillParts.join();
         let stale = false;
         if (stillKey !== level.stillKey) {
           level.stillKey = stillKey;
           changed = true;
           level.still({
-            doors: doors.map((way) => ({
+            doors: doors.map((way, i) => ({
               way,
               lamp: lampOf(way, live),
-              low: inFront(way),
+              low: doorLow[i]!,
             })),
-            landings: landings.map((shaft) => ({
+            landings: landings.map(({ shaft }, i) => ({
               shaft,
               called: lit(shaft.link.id),
-              cut: cutSides(shaft, deck),
+              cut: landingCuts[i]!,
             })),
             flights,
             wells,
@@ -635,7 +712,7 @@ export function createStationWaysView(
               state: live.gate(gate.id),
             })),
             camera,
-            rooms: focus.rooms,
+            rooms: roomsSet,
           });
           stale = true;
         }
@@ -644,41 +721,55 @@ export function createStationWaysView(
           (!finiteBudget || !stepped || performance.now() < until)
         ) {
           const wasBusy = level.busy?.() ?? false;
-          if (level.step(until)) changed = stale = true;
+          if (
+            level.step(
+              (level.settled?.() ?? true)
+                ? until
+                : Math.max(until, performance.now() + 3),
+            )
+          )
+            changed = stale = true;
           if (wasBusy) stepped = true;
         }
         if (!(level.settled?.() ?? true) || level.busy?.()) activeMotion = true;
         if (stale) {
-          level.cards =
-            level.glow?.(
-              level.node
-                .computeWorldMatrix(true)
-                .multiply(parent.computeWorldMatrix(true).clone().invert()),
-            ) ?? [];
+          level.cards = level.glow?.(level.place) ?? [];
           relit = true;
         }
-        const open = doors.map((w) => {
+        const open = new Array<number>(doors.length);
+        for (let i = 0; i < doors.length; i++) {
+          const w = doors[i]!;
           const d = live.door(w.id);
           const frac = stationDoorFraction(d, w.timing, now);
           if (d && (d.open ? frac < 1 : frac > 0)) activeMotion = true;
-          return frac;
-        });
-        const landed = landings.map((s) => {
-          const l = liftOf(s, live);
-          const frac = stationLiftDoor(s.spec, l, deck, now);
+          open[i] = frac;
+        }
+        const landed = new Array<number>(landings.length);
+        let goodsCamBits = 0;
+        for (let i = 0; i < landings.length; i++) {
+          const entry = landings[i]!;
+          const l = liftOf(entry.shaft, live);
+          const frac = stationLiftDoor(entry.shaft.spec, l, deck, now);
           if (
             l.phase === "opening" ||
             l.phase === "closing" ||
             l.phase === "moving"
           )
             activeMotion = true;
-          return frac;
-        });
-        const movingKey = [
-          from,
-          ...doors.map((w, i) => `${w.id}${open[i]}${inFront(w)}`),
-          ...landings.map((s, i) => s.link.id + landed[i]),
-        ].join();
+          landed[i] = frac;
+          if (
+            entry.goodsLift &&
+            entry.doorNormal &&
+            faces(entry.doorNormal, camera)
+          )
+            goodsCamBits |= 1 << (i & 31);
+        }
+        const movingParts: string[] = [String(goodsCamBits)];
+        for (let i = 0; i < doors.length; i++)
+          movingParts.push(`${doors[i]!.id}${open[i]}${doorLow[i]}`);
+        for (let i = 0; i < landings.length; i++)
+          movingParts.push(`${landings[i]!.shaft.link.id}${landed[i]}`);
+        const movingKey = movingParts.join();
         if (movingKey !== level.movingKey) {
           level.movingKey = movingKey;
           changed = true;
@@ -686,9 +777,9 @@ export function createStationWaysView(
             doors: doors.map((way, i) => ({
               way,
               open: open[i]!,
-              low: inFront(way),
+              low: doorLow[i]!,
             })),
-            landings: landings.map((shaft, i) => ({
+            landings: landings.map(({ shaft }, i) => ({
               shaft,
               open: landed[i]!,
             })),
@@ -700,7 +791,19 @@ export function createStationWaysView(
         glows = decks.flatMap(({ node, cards }) =>
           node.isEnabled(false) ? cards : [],
         );
-      const stand = shafts.map((s) => {
+      const rides = ({ rect: [x0, y0, x1, y1] }: StationShaft["link"]) =>
+        player[0] >= x0 &&
+        player[0] <= x1 &&
+        player[1] >= y0 &&
+        player[1] <= y1;
+      // The cabin the person rides in always passes, by the same rule as the decks.
+      const drawn: {
+        s: StationShaft;
+        lift: ReturnType<typeof liftOf>;
+        z: number;
+      }[] = [];
+      for (const meta of shaftMeta) {
+        const s = meta.shaft;
         const lift = liftOf(s, live);
         if (
           lift.phase === "moving" ||
@@ -708,25 +811,21 @@ export function createStationWaysView(
           lift.phase === "closing"
         )
           activeMotion = true;
-        return { s, lift, z: stationLiftHeight(s.spec, lift, now) };
-      });
-      const rides = ({ rect: [x0, y0, x1, y1] }: StationShaft["link"]) =>
-        player[0] >= x0 &&
-        player[0] <= x1 &&
-        player[1] >= y0 &&
-        player[1] <= y1;
-      // The cabin the person rides in always passes, by the same rule as the decks.
-      const drawn = stand.filter(
-        ({ s, z, lift }) =>
+        const z = stationLiftHeight(s.spec, lift, now);
+        const visible =
           (stationShownDeck(ways, z) <= shown! &&
             (lift.phase === "moving"
-              ? seen(...s.link.stops.map(({ room }) => room))
-              : seen(stop(s.link, lift.to)) || fromAbove(s.link, lift.to))) ||
-          (rides(s.link) && Math.abs(z - focus.height) < 0.5),
-      );
+              ? !roomsSet || meta.stopRooms.some((r) => roomsSet.has(r))
+              : hasRoom(meta.roomByDeck.get(lift.to)) ||
+                (lift.to < shown! &&
+                  !hasRoom(meta.roomByDeck.get(lift.to)) &&
+                  hasRoom(meta.roomByDeck.get(lift.to + 1))))) ||
+          (rides(s.link) && Math.abs(z - focus.height) < 0.5);
+        if (visible) drawn.push({ s, lift, z });
+      }
       const key = drawn
         .map(({ s, z, lift }) => `${s.link.id}${z}${lift.phase === "moving"}`)
-        .concat(from)
+        .concat(String(mask))
         .join();
       if (key !== cabinsKey) {
         cabinsKey = key;
@@ -743,7 +842,7 @@ export function createStationWaysView(
       }
       steadyLive = live;
       steadyLiveRevision = liveRevision;
-      steadyRooms = focus.rooms ? new Set(focus.rooms) : undefined;
+      steadyRooms = roomsSet ? new Set(roomsSet) : undefined;
       steadyShown = shown;
       steadyHeight = focus.height;
       steadyFrom = from;

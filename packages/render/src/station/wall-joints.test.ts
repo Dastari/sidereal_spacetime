@@ -3,7 +3,6 @@
  * This looks at what the game draws, from the kit, with the walls whole, cut low and mixed.
  */
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import {
@@ -19,10 +18,17 @@ import { stationWornPieces } from "../station-furnish/worn";
 import { STATION_KIT_URLS } from "../station-kit/game-kit";
 import { createStationKit } from "../station-kit/kit-file";
 import { stationKitPieces } from "../station-kit/kit-pieces";
-import { flatOverlaps, meshFaces } from "./flat-overlaps";
+import { finishSteps } from "../steps";
+import { flatOverlaps, meshFaces, type FlatFaces } from "./flat-overlaps";
 import { stationRoomLayout } from "./layout";
 import { createStationMaterials } from "./materials";
 import { createStationPieces } from "./pieces";
+import {
+  roomBatchSteps,
+  type DrawnPiece,
+  type RoomPiece,
+} from "./room-batches";
+import { createRoomStore, roomJobSteps } from "./room-job";
 import { createStationRoom, type StationRoomView } from "./room-mesh";
 
 const scene = new Scene(new NullEngine());
@@ -49,7 +55,47 @@ const STATES: Record<string, (side: number) => boolean> = {
   "every other one low": (side) => side % 2 === 0,
   "the others low": (side) => side % 2 === 1,
 };
-function shared({ sides, corners }: StationRoomView) {
+const facesOfPieces = new WeakMap<RoomPiece, FlatFaces[]>();
+/** What the game draws of a wall or a post, without its glass. */
+const facesIn = (node: TransformNode) => (piece: RoomPiece) => {
+  const { name, part, clear } = piece as DrawnPiece;
+  if (clear) return [];
+  let faces = facesOfPieces.get(piece);
+  if (!faces) {
+    const { groups } = finishSteps(
+        roomJobSteps(
+          {
+            lighting: {
+              ...{ id: 0, lamps: new Float64Array(), walls: [] },
+              ...{ ambient: 1, dirty: false },
+            },
+            ...{ turn: 0, tileM: 0, parts: [part] },
+            groups: [{ parts: [{ part: 0, shown: true }] }],
+          },
+          createRoomStore(),
+        ),
+      ),
+      { meshes, dispose } = finishSteps(
+        roomBatchSteps(
+          node,
+          name,
+          [
+            {
+              meshes: groups[0]!,
+              material: scene.defaultMaterial,
+              role: "wall",
+            },
+          ],
+          [piece as DrawnPiece],
+          () => true,
+        ),
+      );
+    facesOfPieces.set(piece, (faces = meshes.flatMap(meshFaces)));
+    dispose();
+  }
+  return faces;
+};
+function shared({ sides, corners, node }: StationRoomView) {
   const things = [
     ...sides.map((side, i) => ({ ...side, name: `wall ${i}`, on: [i] })),
     ...corners.map((post, i) => ({
@@ -62,8 +108,7 @@ function shared({ sides, corners }: StationRoomView) {
     flatOverlaps(
       things.flatMap(({ name, on, ...thing }) =>
         (on.every(low) ? thing.low : thing.full)
-          .filter((mesh: Mesh) => !mesh.name.includes("glass"))
-          .flatMap(meshFaces)
+          .flatMap(facesIn(node))
           // One paint is no excuse: their patterns do not match.
           .map((faces) => ({ ...faces, name, paint: () => name })),
       ),
@@ -79,7 +124,7 @@ function shared({ sides, corners }: StationRoomView) {
 /** Gaps in the backs of low walls, posts and door frames, through which one looks inside. */
 function holes({ sides, corners, node }: StationRoomView) {
   const drawn = [...sides, ...corners].flatMap(({ low }) =>
-      low.filter((mesh) => !mesh.name.includes("glass")).flatMap(meshFaces),
+      low.flatMap(facesIn(node)),
     ),
     floor = node.getAbsolutePosition().y;
   return sides.flatMap(({ side: { normal, turn, walls } }, i) => {

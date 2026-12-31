@@ -111,6 +111,7 @@ import { createFlightActiveSet } from "./flight-active-set";
 import { guardFrames } from "./frame-guard";
 import { createDrawMeshCandidates } from "./draw-mesh-candidates";
 import { createFastSnapshot } from "./fast-snapshot";
+import { skipSearchForFreshPaint } from "./fresh-paint";
 import {
   createStaticMaterialFreeze,
   invalidateStaticMaterials,
@@ -547,7 +548,7 @@ import {
 } from "./jump-gate";
 import { fogHull, type FogHull } from "./environment/fog-stir";
 import type { StarHeard } from "./environment/stellar-sound";
-import { createJumpGlowPreparation } from "./jump-effects";
+import { createPlumeGlowPreparation } from "./jump-effects";
 import { createJumpPreparation } from "./environment/jump-preparation";
 import { createJumpWaves } from "./environment/jump-wave-pass";
 import { createSensorPings, type SensorPing } from "./sensor-ping";
@@ -1359,6 +1360,7 @@ async function buildWorld(
   configureShipBatches(scene, pageUrl?.searchParams);
   configureStructuralDetail(scene, pageUrl?.searchParams);
   configureShipStructure(scene, pageUrl?.searchParams);
+  skipSearchForFreshPaint();
   const pbrLights = createPbrLightBudget(
     scene,
     () => drawMeshCandidates.receivers(),
@@ -1498,9 +1500,11 @@ async function buildWorld(
     scene,
     () => environment.prepareJump(),
     () => jumpWaves.prepare(antialiasing.waveTargets()),
+    () => worldPipelinePrewarm.targetRevision(),
   );
   let quietAt = Infinity,
-    quietBuilt = false;
+    /** For which target. */
+    quietBuilt = -1;
   /** A gate in range or the start of charging gives the next draw priority. */
   const jumpAhead = () =>
     performance.now() >= quietAt &&
@@ -1560,14 +1564,18 @@ async function buildWorld(
       receivingRooms,
       docksNow?.viewer?.phase,
     );
-    if (nowMs >= quietAt) {
-      if (!quietBuilt && !shaderBudget(scene).due("background")) {
-        quietBuilt = true;
-        screenEffects.prepare();
-      }
-      quietBuild(nowMs, preparedEarly);
-      if (preparedEarly && glowOn() && "sample" in flightEffects)
-        prepareJumpGlow(flightEffects.sample);
+    const quiet = nowMs >= quietAt;
+    if (!firstFrame) quietBuild(nowMs, preparedEarly, quiet);
+    if (quiet) {
+      const target = worldPipelinePrewarm.targetRevision();
+      if (
+        quietBuilt !== target &&
+        !shaderBudget(scene).due("background") &&
+        screenEffects.prepare(antialiasing.waveTargets())
+      )
+        quietBuilt = target;
+      if (glowOn() && "sample" in flightEffects)
+        preparePlumeGlow(flightEffects.sample, preparedEarly);
     }
     // On a visit, outdoor clothing shaders can wait for the room behind
     // the door. Keep their normal priority during loading and on EVA.
@@ -2060,7 +2068,7 @@ async function buildWorld(
     blurKernelSize: 24,
   });
   glow.intensity = 0.4;
-  const prepareJumpGlow = createJumpGlowPreparation(scene, glow);
+  const preparePlumeGlow = createPlumeGlowPreparation(scene, glow);
   const localGlow = createLocalGlowController(
     glow,
     () => debugFeatures.snapshot().glow,
@@ -3423,12 +3431,7 @@ async function buildWorld(
     scene,
     options.undrawnMeshWorkEnabled,
   );
-  const staticMaterials = createStaticMaterialFreeze(
-    scene,
-    options.undrawnMeshWorkEnabled,
-    () => drawMeshCandidates.materialUses(),
-    (hidden) => drawMeshCandidates.materialUseScan(hidden),
-  );
+  const staticMaterials = createStaticMaterialFreeze(scene);
   const opaqueDrawOrder = installOpaqueDrawOrder(scene);
   const flightActiveSet = createFlightActiveSet(scene);
   const fastSnapshot = engine.isWebGPU ? createFastSnapshot(scene) : undefined;
@@ -5768,6 +5771,7 @@ async function buildWorld(
       camera.update();
       antialiasing.stepPending();
       const pendingAA = antialiasing.snapshot().pending;
+      if (!pendingAA) contactShading.prepare();
       if (!pendingAA && ensureScenePassTarget(scene)) {
         const sceneAssembled =
           initialStateApplied &&

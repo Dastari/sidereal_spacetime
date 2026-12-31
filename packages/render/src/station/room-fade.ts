@@ -15,6 +15,8 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
+import { buildWhenQuiet } from "../shader-keeping";
+import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { stationSpaceRooms } from "./space-openings";
 
 export const ROOM_FADE_S = 0.25;
@@ -61,8 +63,24 @@ export function createRoomFade(
     boxes.push(mesh);
     return mesh;
   };
-  // Made at once, so that no fade waits for the shader.
-  for (const material of [past, before]) material.isReady(box());
+  // Made at once on dedicated probes (never reused by update), so neither
+  // fade variant is overwritten before WebGPU MRT re-prewarm runs.
+  const probes = [past, before].map((material) => {
+    const probe = setMeshRole(
+      CreateBox("station-room-fade-probe", {}, scene),
+      "effect",
+    );
+    probe.parent = parent;
+    probe.material = material;
+    probe.isPickable = false;
+    probe.alphaIndex = Infinity;
+    probe.setEnabled(false);
+    material.isReady(probe);
+    enqueueWebGPUPipelinePrewarm(scene, probe, "first-view");
+    return probe;
+  });
+  // And again when the smoothing is changed on the way.
+  const forget = buildWhenQuiet(scene, () => probes, "soon");
   type Place = ReturnType<typeof stationSpaceRooms>[number];
   /** The room of the player begins farther from the camera than the middle of this one. */
   function hidesPlayer({ center: [x, y], from }: Place, own?: Place) {
@@ -171,6 +189,8 @@ export function createRoomFade(
       return visible;
     },
     dispose() {
+      forget();
+      for (const probe of probes) probe.dispose();
       for (const mesh of boxes) mesh.dispose();
       past.dispose();
       before.dispose();

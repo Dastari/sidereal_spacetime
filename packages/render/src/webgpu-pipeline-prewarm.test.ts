@@ -1825,3 +1825,116 @@ it("prepares plain-instanced source meshes with useInstances=true instead of mes
     harness.dispose();
   }
 }, 60_000);
+
+it("warms a mesh whose shader was still compiling when its retries ran out", async () => {
+  const { engine, scene } = createMockWebGPUScene({
+    createRenderPipelineAsync: (entries) =>
+      entries.map(() => Promise.resolve({} as GPURenderPipeline)),
+  });
+  try {
+    const prewarm = createWebGPUPipelinePrewarm(scene, {
+      budget: { maxRetriesPerMesh: 2 },
+    });
+    // A mesh whose shader is still compiling exhausts retries, then compiles later:
+    // ensureMeshReady must warm it instead of treating retry-exhaustion as permanently settled.
+    const late = CreateBox("late-shader", {}, scene);
+    late.material = new StandardMaterial("late-mat", scene);
+    const isReadySpy = vi.spyOn(late, "isReady").mockReturnValue(false);
+    expect(prewarm.enqueue(late, "scene")).toBe(1);
+    for (let i = 0; i < 4; i++) prewarm.stepLoading({ maxRetriesPerMesh: 2 });
+    expect(prewarm.pendingForTag("scene").total).toBe(0);
+
+    isReadySpy.mockRestore();
+    attachReadyEffect(late, 941);
+    expect(prewarm.ensureMeshReady([late], "eva")).toBe(false);
+    expect(prewarm.stepLoading()).toBe(1);
+    await Promise.resolve();
+    expect(prewarm.ensureMeshReady([late], "eva")).toBe(true);
+    prewarm.dispose();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("gives a shader up that never gets ready: nobody waits longer and its glow is not tried for ever", () => {
+  const { engine, scene } = createMockWebGPUScene();
+  try {
+    const prewarm = createWebGPUPipelinePrewarm(scene, {
+        budget: { maxRetriesPerMesh: 2 },
+      }),
+      steps = (count: number) => {
+        for (let i = 0; i < count; i++)
+          prewarm.stepLoading({ maxRetriesPerMesh: 2 });
+      };
+    const never = CreateBox("never", {}, scene);
+    never.material = new StandardMaterial("never-mat", scene);
+    attachReadyEffect(never, 949).isReady = () => false;
+    vi.spyOn(never, "isReady").mockReturnValue(false);
+    expect(prewarm.ensureMeshReady([never])).toBe(false);
+    steps(4);
+    expect(prewarm.ensureMeshReady([never])).toBe(true);
+    // The body is ready, its glow never.
+    const lamp = CreateBox("lamp", {}, scene);
+    lamp.material = new StandardMaterial("lamp-mat", scene);
+    attachReadyEffect(lamp, 950);
+    const asked = vi.fn(() => false);
+    scene.effectLayers.push({
+      isEnabled: true,
+      hasMesh: (mesh: unknown) => mesh === lamp,
+      mainTexture: {
+        renderPassId: 57,
+        renderTarget: {
+          isMulti: false,
+          samples: 1,
+          _disableEngineYFlip: false,
+          texture: { _hardwareTexture: { format: "rgba8unorm" } },
+          depthStencilTexture: {
+            format: Constants.TEXTUREFORMAT_DEPTH32_FLOAT,
+            _hardwareTexture: { format: "depth32float" },
+          },
+        },
+      },
+      _thinEffectLayer: {
+        _isSubMeshReady: asked,
+        _effectLayerMapGenerationOptions: {},
+      },
+    } as never);
+    for (let i = 0; i < 10; i++) {
+      prewarm.enqueueFirstView("first-view");
+      steps(4);
+    }
+    // One turn, and one more in case it comes late.
+    expect(asked).toHaveBeenCalledTimes(6);
+    prewarm.dispose();
+  } finally {
+    scene.effectLayers.length = 0;
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("still knows after a change of target what was prepared, one mesh for each shader first", () => {
+  const { engine, scene } = createMockWebGPUScene();
+  try {
+    const prewarm = createWebGPUPipelinePrewarm(scene),
+      meshes = [960, 960, 961].map((shader, i) => {
+        const mesh = CreateBox("room-" + i, {}, scene);
+        mesh.material = new StandardMaterial("paint", scene);
+        attachReadyEffect(mesh, shader);
+        return mesh;
+      });
+    CreateBox("unknown", {}, scene);
+    prewarm.enqueue(meshes, "scene");
+    prewarm.stepLoading();
+    prewarm.invalidateTarget();
+    expect(prewarm.known()).toEqual({
+      first: [meshes[0], meshes[2]],
+      rest: [meshes[1]],
+    });
+    prewarm.dispose();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});

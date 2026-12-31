@@ -53,8 +53,12 @@ import {
 } from "../station/inspect-model";
 import { stationFurnitureIsNear } from "../station/furniture";
 import { framePassed } from "../mesh-readiness";
-import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
-import { prepareShopPaints } from "./prepare";
+import {
+  getWebGPUPipelinePrewarm,
+  prepareDrawsAhead,
+} from "../webgpu-pipeline-prewarm";
+import { buildWhenQuiet } from "../shader-keeping";
+import { shopPaintSamples } from "./prepare";
 import { bake, dress, type Finishes, type GoodsBox, type Model } from "./bake";
 import { soldOutSign } from "./sold-out";
 import { createShopKeepers } from "./keeper";
@@ -220,6 +224,15 @@ const FAR_GOOD = { share: 1 / 3, least: 150 };
 /** How many models are read at the same time. */
 const LOADS_AT_ONCE = 3;
 
+const shopPaints = (scene: Scene, name: string): Finishes => {
+  const lit = readsPackedLight(new PBRMaterial(name, scene)),
+    glow = readsPackedLight(new PBRMaterial(`${name}-glow`, scene));
+  lit.metallic = 0.25;
+  lit.roughness = 0.55;
+  glow.unlit = true;
+  return { lit, glow };
+};
+
 export function createShopGoods(
   scene: Scene,
   lookOf = (shop: StationShop): NpcLook =>
@@ -227,14 +240,15 @@ export function createShopGoods(
 ) {
   const models = new Map<string, Promise<Model | undefined>>();
   let grey: StandardMaterial | undefined;
-  const finishes: Finishes = {
-    lit: readsPackedLight(new PBRMaterial("shop-goods", scene)),
-    glow: readsPackedLight(new PBRMaterial("shop-goods-glow", scene)),
-  };
-  finishes.lit.metallic = 0.25;
-  finishes.lit.roughness = 0.55;
-  finishes.glow.unlit = true;
-  const keepers = createShopKeepers(scene, finishes);
+  const finishes = shopPaints(scene, "shop-goods"),
+    // Bones come as a picture of their own with the paint of each draw. In the paint of the goods they
+    // would make every shelf be prepared anew in every picture.
+    moving = shopPaints(scene, "shop-person");
+  const keepers = createShopKeepers(scene, finishes, moving);
+  let samples: Mesh[] | undefined;
+  // The first shop may be the one the player walks to right after loading.
+  const paints = () => (samples ??= shopPaintSamples(scene, finishes)),
+    forgetPaints = buildWhenQuiet(scene, paints);
   let empty: Model | undefined;
   let disposed = false;
   const plain = () => {
@@ -288,7 +302,13 @@ export function createShopGoods(
   ) {
     if (!preparing && layout.displays.length) {
       preparing = true;
-      void prepareShopPaints(scene, finishes, () => !disposed);
+      void prepareDrawsAhead(
+        scene,
+        paints(),
+        () => !disposed,
+        "scene",
+        "background",
+      );
     }
     const root = new TransformNode(`shop:${layout.rooms[0]}`, scene);
     root.parent = parent;
@@ -339,6 +359,10 @@ export function createShopGoods(
       figure.parent = groups.get(display.piece)!.node;
       seatNode(figure, display.at, display.rotationDeg, display.heightM);
       figure.scaling.setAll(FIGURE_SCALE);
+      for (const part of figure.getChildMeshes(false)) {
+        part.computeWorldMatrix(true);
+        part.freezeWorldMatrix();
+      }
       drawn.set(display.id, { count: 1, node: figure });
       figure.setEnabled(stands());
       arrived();
@@ -387,6 +411,8 @@ export function createShopGoods(
           seat.matrix
             .multiply(Matrix.Translation(x, 0, z))
             .decompose(copy.scaling, copy.rotationQuaternion, copy.position);
+          copy.computeWorldMatrix(true);
+          copy.freezeWorldMatrix();
         }
       // An empty stand says why it is empty.
       if (!spots.length && display.floor)
@@ -398,6 +424,8 @@ export function createShopGoods(
             Math.min(2.4, Math.max(1, display.box[0] * 0.75)),
           );
           dress(sign);
+          sign.computeWorldMatrix(true);
+          sign.freezeWorldMatrix();
         }
       const parts = node.getChildMeshes(false);
       const deadline = startedAt + 500;
@@ -453,6 +481,10 @@ export function createShopGoods(
       if (gone) return person.dispose();
       person.parent = groups.get(piece.id)!.node;
       seatNode(person, piece.at, piece.rotationDeg);
+      for (const part of person.getChildMeshes(false)) {
+        part.computeWorldMatrix(true);
+        part.freezeWorldMatrix();
+      }
       keeper = person;
     }
     let work: Promise<unknown> = Promise.resolve();
@@ -505,12 +537,26 @@ export function createShopGoods(
           batch,
         );
       while (!gone && !root.isDisposed() && started === revision) {
-        const done = stepUntil(steps, performance.now() + 4);
+        const done = stepUntil(steps, performance.now() + 1.5);
         if (done) {
           batch = done.value;
+          if (batch) {
+            for (const mesh of batch.meshes) {
+              mesh.computeWorldMatrix(true);
+              mesh.freezeWorldMatrix();
+            }
+          }
           return;
         }
-        await new Promise<void>((next) => setTimeout(next));
+        // Yield at least one rendered frame between batch slices so shop joining
+        // never piles up back-to-back tasks in the gap between frames.
+        await new Promise<void>((next) => {
+          const fallback = setTimeout(next, 25);
+          void framePassed(scene).then(() => {
+            clearTimeout(fallback);
+            next();
+          });
+        });
       }
       // A sale replaced a source mid-build, or the room went away.
       steps.return(undefined);
@@ -531,6 +577,21 @@ export function createShopGoods(
         options.keeper && p.kind === "keeper" ? staff(p, options.keeper) : [],
       ),
     );
+    const shelves = layout.displays.filter(({ floor }) => !floor),
+      onFloor = layout.displays.filter(({ floor }) => floor);
+    let minX = Infinity,
+      minY = Infinity,
+      maxX = -Infinity,
+      maxY = -Infinity;
+    for (const d of layout.displays) {
+      if (d.at[0] < minX) minX = d.at[0];
+      if (d.at[0] > maxX) maxX = d.at[0];
+      if (d.at[1] < minY) minY = d.at[1];
+      if (d.at[1] > maxY) maxY = d.at[1];
+    }
+    let lastLookX = NaN,
+      lastLookY = NaN,
+      lastLookOwn = false;
     return {
       root,
       /** Who stands behind the counter, once dressed. */
@@ -541,24 +602,48 @@ export function createShopGoods(
        * the shop's own room. Goods follow the station's furniture: all of them
        * close by, only the nearest through a doorway or window. */
       look([x, y]: StationPoint, own: boolean) {
+        if (x === lastLookX && y === lastLookY && own === lastLookOwn) return;
+        lastLookX = x;
+        lastLookY = y;
+        lastLookOwn = own;
+        if (!layout.displays.length) return;
+        if (!own && near.size === 0) {
+          const dx = x < minX ? minX - x : x > maxX ? x - maxX : 0;
+          const dy = y < minY ? minY - y : y > maxY ? y - maxY : 0;
+          if (dx * dx + dy * dy >= GOODS_COME_M * GOODS_COME_M) return;
+        }
         const come: { display: ShopDisplay; distance: number }[] = [];
         let toggled = false;
-        const far = ({ at }: ShopDisplay) => Math.hypot(at[0] - x, at[1] - y),
-          shelves = layout.displays.filter(({ floor }) => !floor),
-          filled = shelves.some(({ id }) => near.has(id)),
-          fill =
-            Math.min(...shelves.map(far)) <
-            (filled ? GOODS_STAY_M : GOODS_COME_M),
-          // From the room beside it, a hall of stands comes and goes as one too.
-          onFloor = layout.displays.filter(({ floor }) => floor),
-          hall =
-            own ||
-            Math.min(...onFloor.map(far)) <
-              (onFloor.some(({ id }) => near.has(id))
-                ? GOODS_STAY_M
-                : GOODS_COME_M);
-        for (const display of layout.displays) {
-          const distance = far(display),
+        let filled = false,
+          minShelfSq = Infinity;
+        for (let i = 0; i < shelves.length; i++) {
+          const d = shelves[i]!;
+          if (!filled && near.has(d.id)) filled = true;
+          const dx = d.at[0] - x,
+            dy = d.at[1] - y,
+            sq = dx * dx + dy * dy;
+          if (sq < minShelfSq) minShelfSq = sq;
+        }
+        const shelfReach = filled ? GOODS_STAY_M : GOODS_COME_M;
+        const fill = minShelfSq < shelfReach * shelfReach;
+        let hall = own;
+        if (!hall && onFloor.length) {
+          let floorFilled = false,
+            minFloorSq = Infinity;
+          for (let i = 0; i < onFloor.length; i++) {
+            const d = onFloor[i]!;
+            if (!floorFilled && near.has(d.id)) floorFilled = true;
+            const dx = d.at[0] - x,
+              dy = d.at[1] - y,
+              sq = dx * dx + dy * dy;
+            if (sq < minFloorSq) minFloorSq = sq;
+          }
+          const floorReach = floorFilled ? GOODS_STAY_M : GOODS_COME_M;
+          hall = minFloorSq < floorReach * floorReach;
+        }
+        for (let i = 0; i < layout.displays.length; i++) {
+          const display = layout.displays[i]!;
+          const distance = Math.hypot(display.at[0] - x, display.at[1] - y),
             was = near.has(display.id),
             // An empty stand means sold out, so what stands on a floor shows
             // from anywhere in its own hall.
@@ -701,14 +786,18 @@ export function createShopGoods(
     keepers,
     dispose() {
       disposed = true;
+      forgetPaints();
+      for (const mesh of samples ?? []) mesh.dispose();
       for (const loading of models.values())
         void loading.then((m) => m?.parts.forEach((part) => part.dispose()));
       models.clear();
       empty?.parts.forEach((part) => part.dispose());
       keepers.dispose();
       grey?.dispose();
-      finishes.lit.dispose();
-      finishes.glow.dispose();
+      for (const { lit, glow } of [finishes, moving]) {
+        lit.dispose();
+        glow.dispose();
+      }
     },
   };
 }

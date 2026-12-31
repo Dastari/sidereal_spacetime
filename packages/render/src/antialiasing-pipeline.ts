@@ -701,8 +701,12 @@ function install(
     /** With a wave attached the combined scale pass splits back into capture
      * and scale. The camera's current pass list may still show the shortcut. */
     waveTargets() {
+      const others = camera._postProcesses.filter(
+        (pass) => pass && active && !isOwnedPass(pass, active),
+      );
       return {
-        capture: active?.first.at(-1),
+        // Contact shading and the like stand behind the capture.
+        capture: others.at(-1) ?? active?.first.at(-1),
         beforeFinalPass: !!active?.last.length,
       };
     },

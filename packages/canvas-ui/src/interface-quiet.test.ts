@@ -5,7 +5,7 @@ import {
   fixtureActions,
   states,
 } from "../../../scripts/game-ui-review/fixtures";
-import { createGameUI, type GameUIState } from "./index";
+import { createGameUI, type GameUIActions, type GameUIState } from "./index";
 import { inkContext } from "./kit/test-context";
 import { kitFixture } from "./kit/test-fixture";
 import type { Rect } from "./layout";
@@ -49,6 +49,7 @@ function play(
   name: string,
   change: Partial<GameUIState> = {},
   service?: CanvasServiceView,
+  more: Partial<GameUIActions> = {},
 ) {
   vi.stubGlobal(
     "Image",
@@ -71,6 +72,7 @@ function play(
     ),
     scene = {};
   if (service) actions.readService = () => service;
+  Object.assign(actions, more);
   const game = createGameUI(f.ui.canvas, scene as never, state, actions);
   /** Frames of the picture, and what the server says twenty times a second. */
   const run = (ms: number, next: (t: number) => Partial<GameUIState>) => {
@@ -119,6 +121,34 @@ it.each(["helm", "foot", "trouble", "station", "autopilot", "chart"])(
 it("a walk paints nothing: the place alone stands nowhere on the picture", () => {
   const { run } = play("foot");
   expect(run(1000, (t) => ({ x: t / 100, y: t / 300 }))).toEqual(NOTHING);
+});
+
+it("on the way to a job the distance and the key to climb over things paint only their lines", () => {
+  let left = 100;
+  const { run } = play("foot", { vaultPrompt: false }, undefined, {
+    questTracker: { follow() {}, choose() {} },
+    quests: () => [
+      {
+        ...{ id: "job", name: "Night shift", level: 1, giver: "Ade" },
+        ...{ place: "Keystone", parts: [] },
+        steps: [
+          { text: "Find Ade Okonkwo behind the freight lift", done: false },
+        ],
+        ...{ reward: { money: [], items: [] }, ready: false, way: true },
+        ...{ tracked: true, leads: true },
+        routeLength: `${left} m`,
+      },
+    ],
+  });
+  const way = run(3000, (t) => {
+    left = 100 - 10 * Math.floor(t / 500);
+    return {};
+  });
+  expect(way).toMatchObject({ whole: 0, pieces: 5 });
+  for (const { w, h } of way.sent) expect(w * h).toBeLessThan(200 * 40);
+  expect(run(1000, (t) => ({ vaultPrompt: t < 500 }))).toMatchObject({
+    ...{ whole: 0, pieces: 2 },
+  });
 });
 
 it("a speed that runs paints its own field alone, ten times a second at most", () => {

@@ -26,6 +26,8 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Material } from "@babylonjs/core/Materials/material";
 import { Constants } from "@babylonjs/core/Engines/constants";
+import { prepareJumpQuad } from "./environment/jump-quad";
+import { glowCanWake } from "./glow-switch";
 import { rigWorld } from "./shadow-transform-refresh";
 import {
   canPrewarmIsolated,
@@ -95,7 +97,7 @@ export const DEFAULT_WEBGPU_PREWARM_BUDGET: Readonly<WebGPUPipelinePrewarmBudget
     maxPipelinesPerFrame: 2,
     maxCpuMsPerFrame: 2.0,
     maxInFlight: 6,
-    maxRetriesPerMesh: 3,
+    maxRetriesPerMesh: 16,
     maxQueueSize: 1024,
   });
 
@@ -344,6 +346,14 @@ type ThinEffectLayerInternals = {
   _useMeshMaterial?: (mesh: AbstractMesh) => boolean;
 };
 
+interface GlowLayerPasses {
+  _postProcesses?: PostProcess[];
+  _thinEffectLayer?: {
+    _mergeDrawWrapper?: { effect?: Effect | null }[];
+    _options?: { alphaBlendingMode?: number };
+  };
+}
+
 type GlowLayerInternals = GlowLayer & {
   _thinEffectLayer?: ThinEffectLayerInternals;
 };
@@ -465,10 +475,9 @@ function sameSingleTarget(
 export function ensureScenePassTarget(scene: Scene): boolean {
   if (scene.isDisposed) return false;
   const prepass = scene.prePassRenderer;
-  if (prepass?.enabled) {
-    prepass.update();
-    return resolveScenePassTarget(scene).ready;
-  }
+  // One that was only just attached is switched on by its first update.
+  prepass?.update();
+  if (prepass?.enabled) return resolveScenePassTarget(scene).ready;
   const camera = scene.activeCamera;
   const firstPass = camera?._postProcesses?.find(
     (pass): pass is PostProcess => !!pass,
@@ -1101,7 +1110,7 @@ export function buildGlowPipelineOptions(
   if (
     mesh.isDisposed() ||
     scene.isDisposed ||
-    (!hiddenSample && !layer.isEnabled)
+    (!hiddenSample && !layer.isEnabled && !glowCanWake(scene))
   )
     return { result: { status: "skip", reason: "disposed" } };
   if (mesh instanceof InstancedMesh)
@@ -1396,7 +1405,8 @@ export interface WebGPUPipelinePrewarmController {
   ): number;
   /** The local landing folds the body and its shadow along the vertical axis. */
   enqueueArrival(meshes: readonly AbstractMesh[]): number;
-  /** Enqueue a mesh with an alternate light list and compiled effects (e.g. outside-light crew). */
+  /** Enqueue a mesh with an alternate light list and compiled effects (e.g. outside-light crew), and its
+   * other passes. */
   enqueueOutsideVariant(
     mesh: AbstractMesh,
     tag: WebGPUPipelinePrewarmTag,
@@ -1432,6 +1442,9 @@ export interface WebGPUPipelinePrewarmController {
   fallback(reason: string): void;
   targetSignature(): string | undefined;
   targetRevision(): number;
+  /** All that was prepared for the scene until now, for this target or an earlier one. `first`: one mesh for
+   * each shader. The `rest` can still need other pipelines, by the layout of their corners. */
+  known(): { first: AbstractMesh[]; rest: AbstractMesh[] };
   snapshot(): WebGPUPipelinePrewarmSnapshot;
   dispose(): void;
 }
@@ -1642,7 +1655,13 @@ export function createWebGPUPipelinePrewarm(
   const queuedMeshes = new Set<AbstractMesh>();
   let warmed = new WeakMap<AbstractMesh, string>();
   let settled = new WeakMap<AbstractMesh, string>();
+  /** The shaders that each mesh was prepared with last, whatever the target was. */
+  const known = new WeakMap<AbstractMesh, string>();
   let settleEpoch = 0;
+  const blurPrepared = new WeakSet<GlowLayer>();
+  /** The target that laying it over the picture is prepared for. */
+  const mergePrepared = new WeakMap<GlowLayer, string>();
+  const NOT_READY_SUFFIX = "|not-ready";
   const byTag = emptyTagStats();
   const inFlightByTag = emptyTagCounts();
   interface InFlightItem {
@@ -1880,6 +1899,178 @@ export function createWebGPUPipelinePrewarm(
     return mesh;
   };
 
+  const hasReadyEffectOnMesh = (mesh: AbstractMesh): boolean => {
+    const subs = mesh.subMeshes;
+    if (!subs?.length) return false;
+    for (let i = 0; i < subs.length; i++) {
+      const sub = subs[i]!;
+      const mat = sub.getMaterial();
+      if (!mat) continue;
+      const eff = sub.effect ?? mat.getEffect();
+      if (!eff || !eff.isReady()) return false;
+    }
+    return true;
+  };
+
+  /** In the variant that is drawn now. This asks for it as well. */
+  const hasReadyShader = (mesh: AbstractMesh, isolated: boolean): boolean => {
+    const usePlainInstances =
+      isolated &&
+      !mesh.hasThinInstances &&
+      !!engine.getCaps().instancedArrays &&
+      hasPlainInstances(scene, mesh) &&
+      ((mesh as { instances?: AbstractMesh[] }).instances?.length ?? 0) > 0;
+    if (!usePlainInstances) return mesh.isReady(true);
+    return (
+      !mesh.isDisposed() &&
+      mesh.subMeshes.every((sub) => {
+        const mat = sub.getMaterial();
+        return !mat || mat.isReadyForSubMesh(mesh, sub, true);
+      })
+    );
+  };
+
+  const isSettledForMain = (
+    mesh: AbstractMesh,
+    prevSettled: string | undefined,
+    targetSignature: string,
+  ): boolean => {
+    if (!prevSettled) return false;
+    if (prevSettled === targetSignature + NOT_READY_SUFFIX) {
+      // A prior retry-exhaustion while shaders were still compiling only stays settled
+      // while the mesh's shaders remain unready; once effects compile, allow prewarming.
+      return !hasReadyEffectOnMesh(mesh);
+    }
+    return (
+      prevSettled === targetSignature ||
+      matchesWarmedEffects(mesh, prevSettled, targetSignature)
+    );
+  };
+
+  const mayGlow = (layer: GlowLayer) =>
+    !!layer.mainTexture && (layer.isEnabled || glowCanWake(scene));
+
+  /** The passes of a glow layer that draw no mesh: its blur, and laying the light over the picture.
+   * A layer sleeps while nothing in view glows. The first lamp then wakes all its passes in one picture. */
+  const prepareGlowLayers = (
+    target: WebGPUPipelineTargetDescriptor,
+    tag: WebGPUPipelinePrewarmTag,
+  ) => {
+    if (!webgpuEngine || !canPrewarmIsolated(webgpuEngine)) return 0;
+    let started = 0;
+    const prepare = (
+      name: string,
+      effect: Effect,
+      into: Parameters<typeof prepareJumpQuad>[3],
+      alphaMode = 0,
+    ) => {
+      let jobs: Promise<GPURenderPipeline>[];
+      try {
+        jobs = prepareJumpQuad(
+          scene,
+          name,
+          effect,
+          into,
+          into !== target,
+          alphaMode,
+        );
+      } catch {
+        // Then it is built when the layer wakes up.
+        pipelinesFailed++;
+        return;
+      }
+      started += jobs.length;
+      pipelinesCreated += jobs.length;
+      if (into.prepass) mrtPipelinesCreated += jobs.length;
+      byTag[tag].created += jobs.length;
+      inFlight += jobs.length;
+      inFlightByTag[tag] += jobs.length;
+      for (const job of jobs) {
+        const done = () => {
+          inFlight = Math.max(0, inFlight - 1);
+          inFlightByTag[tag] = Math.max(0, inFlightByTag[tag] - 1);
+        };
+        job.then(done, () => {
+          done();
+          if (!disposed) pipelinesFailed++;
+        });
+      }
+    };
+    for (const layer of (scene.effectLayers ?? []) as GlowLayer[]) {
+      // The first picture only needs those that are awake.
+      if (firstFrameReady ? !mayGlow(layer) : !layer.isEnabled) continue;
+      const { _postProcesses: passes, _thinEffectLayer: thin } =
+        layer as unknown as GlowLayerPasses;
+      const blur = passes?.[0];
+      if (!blurPrepared.has(layer) && blur?.isReady()) {
+        blurPrepared.add(layer);
+        prepare("glow-blur", blur.getEffect(), {
+          sampleCount: 1,
+          invertY: true,
+          colorFormat: webgpuEngine.getCaps().textureHalfFloatRender
+            ? "rgba16float"
+            : "rgba8unorm",
+        });
+      }
+      if (mergePrepared.get(layer) === target.signature) continue;
+      // Also asks for the shader.
+      layer.isLayerReady();
+      const merge = thin?._mergeDrawWrapper?.[0]?.effect;
+      if (!merge?.isReady()) continue;
+      mergePrepared.set(layer, target.signature);
+      prepare(
+        "glow-merge",
+        merge,
+        target,
+        thin?._options?.alphaBlendingMode ?? Constants.ALPHA_ADD,
+      );
+      // What stands in front of the lamps, such as the player, is drawn into the layer as well.
+      if (!layer.isEnabled)
+        for (const mesh of scene.meshes)
+          if (mesh.isEnabled() && mesh.isVisible && layer.hasMesh(mesh))
+            enqueueOne(mesh, tag, getGlowPass(layer));
+    }
+    return started;
+  };
+
+  const enqueueExtraPassesForMesh = (
+    mesh: AbstractMesh,
+    tag: WebGPUPipelinePrewarmTag,
+  ): number => {
+    let added = 0;
+    const layers = scene.effectLayers;
+    if (layers?.length) {
+      for (let i = 0; i < layers.length; i++) {
+        const layer = layers[i] as GlowLayer | undefined;
+        if (!layer || !mayGlow(layer) || !layer.hasMesh(mesh)) continue;
+        const pass = getGlowPass(layer);
+        if (matchesGlowWarmedEffects(mesh, layer, pass.warmed.get(mesh))) {
+          promoteInFlight(mesh, tag, pass);
+          continue;
+        }
+        if (pass.warmed.has(mesh)) pass.settled.delete(mesh);
+        if (enqueueOne(mesh, tag, pass)) added++;
+      }
+    }
+    if (scene.shadowsEnabled && scene.lights?.length) {
+      for (let i = 0; i < scene.lights.length; i++) {
+        const light = scene.lights[i]!;
+        if (!light.isEnabled() || !light.shadowEnabled) continue;
+        const sg = light.getShadowGenerator() as ShadowGenerator | null;
+        const casters = (sg?.getShadowMapForRendering?.() ?? sg?.getShadowMap())
+          ?.renderList;
+        if (!sg || !casters?.length || !casters.includes(mesh)) continue;
+        const pass = getShadowPass(sg);
+        if (pass.warmed.has(mesh)) {
+          promoteInFlight(mesh, tag, pass);
+          continue;
+        }
+        if (enqueueOne(mesh, tag, pass)) added++;
+      }
+    }
+    return added;
+  };
+
   const enqueueOne = (
     candidate: AbstractMesh,
     tag: WebGPUPipelinePrewarmTag,
@@ -1926,11 +2117,7 @@ export function createWebGPUPipelinePrewarm(
     if (queue.length >= baseBudget.maxQueueSize) return false;
     // Skip re-queueing meshes that already failed, skipped, or exhausted retries for this target/effect.
     if (!pass && lastTargetSignature) {
-      const prevSettled = settled.get(mesh);
-      if (
-        prevSettled === lastTargetSignature ||
-        matchesWarmedEffects(mesh, prevSettled, lastTargetSignature)
-      ) {
+      if (isSettledForMain(mesh, settled.get(mesh), lastTargetSignature)) {
         return false;
       }
       // Skip re-queueing only if already warmed for the latest target signature AND
@@ -1941,7 +2128,15 @@ export function createWebGPUPipelinePrewarm(
         return false;
       }
     } else if (pass) {
-      if (pass.settled.has(mesh)) return false;
+      const prevPassSettled = pass.settled.get(mesh);
+      if (
+        prevPassSettled &&
+        !(
+          prevPassSettled.endsWith(NOT_READY_SUFFIX) &&
+          hasReadyEffectOnMesh(mesh)
+        )
+      )
+        return false;
     }
     if (promoteInFlight(mesh, tag, pass)) return false;
     queued.add(mesh);
@@ -2012,17 +2207,21 @@ export function createWebGPUPipelinePrewarm(
       variantPass.settledEpoch = settleEpoch;
     }
     prePassSeen ||= target.mrt;
-    if (idle) return 0;
+    const glowStarted = prepareGlowLayers(
+      target,
+      allowBeforeFirstFrame ? "first-view" : "scene",
+    );
+    if (queue.length === 0) return glowStarted;
     const isolated = canPrewarmIsolated(webgpuEngine);
     // A single-target pipeline is never the one a pre-pass draw uses, so do not pretend.
     if (target.mrt && !isolated) {
       skippedMrt++;
-      return 0;
+      return glowStarted;
     }
 
     const stepStart = now();
     let inspected = 0;
-    let startedPipelines = 0;
+    let startedPipelines = glowStarted;
     const deferred: QueueEntry[] = [];
 
     while (
@@ -2129,23 +2328,7 @@ export function createWebGPUPipelinePrewarm(
         const hasPassOverride =
           copyPassId !== undefined &&
           !!entry.mesh.getMaterialForRenderPass?.(copyPassId);
-        const isMeshReady = () => {
-          const usePlainInstances =
-            isolated &&
-            !entry.mesh.hasThinInstances &&
-            !!webgpuEngine.getCaps().instancedArrays &&
-            hasPlainInstances(scene, entry.mesh) &&
-            ((entry.mesh as { instances?: AbstractMesh[] }).instances?.length ??
-              0) > 0;
-          if (!usePlainInstances) return entry.mesh.isReady(true);
-          return (
-            !entry.mesh.isDisposed() &&
-            entry.mesh.subMeshes.every((sub) => {
-              const mat = sub.getMaterial();
-              return !mat || mat.isReadyForSubMesh(entry.mesh, sub, true);
-            })
-          );
-        };
+        const isMeshReady = () => hasReadyShader(entry.mesh, isolated);
         // The pre-pass has its own shader variants. Hidden meshes keep the previous variant until
         // asked again, and warming that one would be useless, so refresh the effect first.
         built =
@@ -2189,7 +2372,15 @@ export function createWebGPUPipelinePrewarm(
           entry.attempts++;
           deferred.push(entry);
         } else {
-          settledCache.set(entry.mesh, drawTarget.signature);
+          // It gets one more turn when its shader comes. After that it is
+          // given up for this target, or it would be tried for ever.
+          const again = drawTarget.signature + NOT_READY_SUFFIX;
+          settledCache.set(
+            entry.mesh,
+            settledCache.get(entry.mesh) === again
+              ? drawTarget.signature
+              : again,
+          );
         }
         continue;
       }
@@ -2232,6 +2423,8 @@ export function createWebGPUPipelinePrewarm(
       }
 
       cache.set(entry.mesh, warmKey);
+      settledCache.delete(entry.mesh);
+      if (!pass) known.set(entry.mesh, built.effectSignature);
       meshesWarmed++;
       byTag[entry.tag].warmed++;
 
@@ -2326,11 +2519,22 @@ export function createWebGPUPipelinePrewarm(
         if (copyEffect) return 0;
         let added = 0;
         for (let i = 0; i < meshes.length; i++) {
-          if (enqueueOne(meshes[i]!, tag, pass)) added++;
+          const item = meshes[i]!;
+          if (enqueueOne(item, tag, pass)) added++;
+          if (!pass) {
+            const resolved = resolveCandidateMesh(item);
+            if (resolved) added += enqueueExtraPassesForMesh(resolved, tag);
+          }
         }
         return added;
       }
-      return enqueueOne(meshes as AbstractMesh, tag, pass, copyEffect) ? 1 : 0;
+      const single = meshes as AbstractMesh;
+      let added = enqueueOne(single, tag, pass, copyEffect) ? 1 : 0;
+      if (!pass && !copyEffect) {
+        const resolved = resolveCandidateMesh(single);
+        if (resolved) added += enqueueExtraPassesForMesh(resolved, tag);
+      }
+      return added;
     },
 
     enqueueRoot(root, tag, filter) {
@@ -2419,7 +2623,8 @@ export function createWebGPUPipelinePrewarm(
 
     enqueueOutsideVariant(mesh, tag, effects, lights) {
       if (!supported || disposed || !prefs.prewarmEnabled) return 0;
-      if (!effects.length || !effects.some((e) => e?.isReady())) return 0;
+      const added = enqueueExtraPassesForMesh(mesh, tag);
+      if (!effects.length || !effects.some((e) => e?.isReady())) return added;
       ensurePassEpoch(variantPass);
       const pass: Extract<ExtraPass, { kind: "variant" }> = {
         kind: "variant",
@@ -2430,7 +2635,7 @@ export function createWebGPUPipelinePrewarm(
         settled: variantPass.settled,
         settledEpoch: variantPass.settledEpoch,
       };
-      return enqueueOne(mesh, tag, pass) ? 1 : 0;
+      return added + (enqueueOne(mesh, tag, pass) ? 1 : 0);
     },
 
     enqueueFirstView(tag = "first-view") {
@@ -2605,6 +2810,13 @@ export function createWebGPUPipelinePrewarm(
         ) {
           continue;
         }
+        // All its tries are used up and the shader is still not there: nobody
+        // waits for it any longer.
+        if (
+          prevSettled === drawTarget.signature + NOT_READY_SUFFIX &&
+          !hasReadyShader(mesh, isolated)
+        )
+          continue;
         const built = buildMeshPipelineOptions(
           scene,
           mesh,
@@ -2626,7 +2838,8 @@ export function createWebGPUPipelinePrewarm(
           }
           continue;
         }
-        enqueueOne(mesh, effectiveTag);
+        if (enqueueOne(mesh, effectiveTag))
+          enqueueExtraPassesForMesh(mesh, effectiveTag);
         allReady = false;
       }
       return allReady;
@@ -2711,6 +2924,19 @@ export function createWebGPUPipelinePrewarm(
     },
 
     fallback,
+
+    known() {
+      const shaders = new Set<string>(),
+        first: AbstractMesh[] = [],
+        rest: AbstractMesh[] = [];
+      for (const mesh of scene.meshes) {
+        const shader = known.get(mesh);
+        if (!shader) continue;
+        (shaders.has(shader) ? rest : first).push(mesh);
+        shaders.add(shader);
+      }
+      return { first, rest };
+    },
 
     targetSignature: () => lastTargetSignature,
     targetRevision: () => targetRevision,

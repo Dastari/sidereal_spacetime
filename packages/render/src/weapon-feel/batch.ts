@@ -8,6 +8,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { setMeshRole } from "../mesh-roles";
+import { buildWhenQuiet } from "../shader-keeping";
 
 /**
  * Two instanced draws carry every weapon effect in a scene, however many people fire: soft shapes
@@ -486,8 +487,9 @@ export function createInstanced(
     mesh.setVerticesBuffer(buffer.createVertexBuffer(kind, i * 4, 4)),
   );
   mesh.setEnabled(false);
-  // Compile now, before the first shot.
-  material.isReady(mesh);
+  // Compile now, before the first shot. A mesh without copies would ask for another shader.
+  mesh.forcedInstanceCount = 1;
+  material.isReady(mesh, true);
   let count = 0;
   return {
     mesh,
@@ -578,8 +580,10 @@ export function createFeelBatch(
     ["fxPlace", "fxAxis", "fxTint"],
     capacity.solid,
   );
+  const meshes = [soft.mesh, solid.mesh] as const,
+    forget = buildWhenQuiet(scene, () => meshes);
   return {
-    meshes: [soft.mesh, solid.mesh] as const,
+    meshes,
     /** `hot` is how white the middle is, 0..1. */
     soft(
       shape: Shape,
@@ -691,6 +695,7 @@ export function createFeelBatch(
       return drawn;
     },
     dispose() {
+      forget();
       soft.dispose();
       solid.dispose();
     },

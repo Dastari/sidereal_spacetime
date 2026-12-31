@@ -11,8 +11,9 @@ import {
 import {
   isOverheadSign,
   shortCode,
-  stationSigns,
+  stationSignSteps,
   type StationFacing,
+  type StationSign,
 } from "@sidereal/content/station-wayfinding";
 import { signTextWidth } from "@sidereal/content/station-sign-text";
 import { FACING_DIR } from "./station-floor-signs";
@@ -227,7 +228,7 @@ export const stationWallPrints = (
 
 interface PrintLayout {
   rooms: Map<string, WallPrint[]>;
-  signs?: ReturnType<typeof stationSigns>;
+  signs?: StationSign[];
   all?: WallPrint[];
 }
 function* printSteps(
@@ -251,7 +252,7 @@ function* printSteps(
     const signs = plan.fixtures.some(
       (f) => f.room === room.id && isOverheadSign(f),
     )
-      ? (layout.signs ??= stationSigns(plan))
+      ? (layout.signs ??= yield* stationSignSteps(plan))
       : [];
     const own = {
       kind: "room",
@@ -267,12 +268,14 @@ function* printSteps(
       eyes = printEyes(plan, room),
       covered = (p: WallPrint) => printCovered(p, printRows(p), covers, eyes),
       first = out.length;
+    yield;
     const seen = ([0, 1, 2, 3] as const).some((facing) =>
       freeWall(plan, room, facing, PRINT_FOOT_M, furnish).spans.some(
         ([a, b]) => b - a >= wallPrintWidth(own) + 0.4,
       ),
     );
     for (const facing of [0, 1, 2, 3] as const) {
+      yield;
       // A pad or a cargo bay is open to space on the side its ships come in.
       const [fx, fy] = FACING_DIR[facing];
       if (
@@ -362,9 +365,11 @@ function* printSteps(
           );
     }
     // What is still covered goes, if the room says its name on another wall.
-    const shown = out
-      .splice(first)
-      .map((print) => ({ print, clear: covered(print) <= COVERED.most }));
+    const shown: { print: WallPrint; clear: boolean }[] = [];
+    for (const print of out.splice(first)) {
+      yield;
+      shown.push({ print, clear: covered(print) <= COVERED.most });
+    }
     const enough = shown.some((p) => p.clear && p.print.kind === "room");
     const prints = shown
       .filter((p) => p.clear || (p.print.kind === "room" && !enough))

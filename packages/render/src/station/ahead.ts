@@ -62,7 +62,7 @@ function passageProbes(station: StationVessel["station"], root: TransformNode) {
   // Panes of lifts are stamped, windows are not. Leaves stay solid in front of the player: those of
   // the lifts and the wide ways are stamped too, those between two rooms are ordinary copies.
   const kinds = [
-    ["signal", "single", false],
+    ["signal", "stamped", false],
     // Walls and floors of the hangar share the paint and differ only in
     // the opening around the player. Furniture glass has no opening.
     ["solid", "single", true],
@@ -117,24 +117,17 @@ function passageProbes(station: StationVessel["station"], root: TransformNode) {
 // prepared on approach has already claimed the same probes. On WebGPU, also
 // feed newly built room/equipment meshes under `root` through the bounded
 // quiet prewarm pass so cold pipelines compile asynchronously ahead of view (#3266).
+// All of them each time: which are new, or needed again, createQuietBuild knows.
 export function preparePassageWhenQuiet(
   station: StationVessel["station"],
   root: TransformNode,
 ) {
-  const seen = new WeakSet<ReturnType<typeof renderRootMeshes>[number]>();
   const scene = root.getScene();
   return buildWhenQuiet(scene, () => {
     if (!root.isEnabled() || root.isDisposed()) return [];
     const probes = passageProbes(station, root);
-    for (const probe of probes) seen.add(probe);
     if (!scene.getEngine().isWebGPU) return probes;
-    const fresh: ReturnType<typeof renderRootMeshes> = [...probes];
-    for (const mesh of renderRootMeshes(root, true)) {
-      if (seen.has(mesh)) continue;
-      seen.add(mesh);
-      fresh.push(mesh);
-    }
-    return fresh;
+    return [...probes, ...renderRootMeshes(root, true)];
   });
 }
 

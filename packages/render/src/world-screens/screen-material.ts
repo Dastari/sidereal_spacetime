@@ -299,6 +299,19 @@ export interface ScreenMaterialOptions {
    * or 180. */
   rows?: number;
 }
+/** Sets properties on a brand-new material without scanning every mesh in the scene. */
+function configureQuietly(material: ShaderMaterial, apply: () => void) {
+  // Not `blockDirtyMechanism`: its setter marks everything when it is let go.
+  const raw = material as unknown as { _blockDirtyMechanism: boolean };
+  const before = raw._blockDirtyMechanism;
+  raw._blockDirtyMechanism = true;
+  try {
+    apply();
+  } finally {
+    raw._blockDirtyMechanism = before;
+  }
+}
+
 export function createScreenMaterial(
   scene: Scene,
   name: string,
@@ -342,7 +355,9 @@ export function createScreenMaterial(
   let shown: BaseTexture | undefined,
     strength = 0,
     plain = false;
-  material.backFaceCulling = false;
+  configureQuietly(material, () => {
+    material.backFaceCulling = false;
+  });
   material.setVector4("state", state);
   material.setVector4("look", look);
   material.setVector4("cells", cells);
@@ -399,7 +414,8 @@ export function createScreenMaterial(
     brightness(value: number) {
       state.w = value;
     },
-    dispose: () => material.dispose(),
+    dispose: (notBoundToMesh = false) =>
+      material.dispose(false, false, notBoundToMesh),
   };
 }
 export type ScreenMaterial = ReturnType<typeof createScreenMaterial>;
@@ -569,9 +585,11 @@ export function createScreenLight(
     glow = new Vector4(...(colour ?? [0.35, 0.6, 1]), 0.3);
   // Light on a white frame comes closer to white but never past it, so the frame keeps
   // its colour and its edges.
-  material.alphaMode = Constants.ALPHA_SCREENMODE;
-  material.backFaceCulling = false;
-  material.disableDepthWrite = true;
+  configureQuietly(material, () => {
+    material.alphaMode = Constants.ALPHA_SCREENMODE;
+    material.backFaceCulling = false;
+    material.disableDepthWrite = true;
+  });
   material.setVector4("glow", glow);
   mesh.material = material;
   let mode: ScreenMode = "on",
@@ -596,7 +614,7 @@ export function createScreenLight(
     },
     dispose() {
       mesh.dispose();
-      material.dispose();
+      material.dispose(false, false, true);
     },
   };
 }
@@ -633,7 +651,7 @@ export function screenFace(
     },
     dispose() {
       mesh.dispose();
-      glass.dispose();
+      glass.dispose(true);
       light.dispose();
       root.dispose();
     },

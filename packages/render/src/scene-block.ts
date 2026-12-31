@@ -90,11 +90,38 @@ function sendChangesOnly(engine: AbstractEngine): WeakSet<object> {
   return blocks;
 }
 
+interface Written {
+  readonly at: Vector3;
+  readonly steps: number[];
+  /** The view its values were last sent for. */
+  readonly seen: unknown[];
+}
+type View = {
+  readonly [name in "_viewMatrix" | "_transformMatrix"]?: {
+    readonly updateFlag: number;
+  };
+} & {
+  readonly [
+    name in
+      | "_activeCamera"
+      | "_forcedViewPosition"
+      | "_mirroredCameraPosition"
+      | "_viewPassId"
+  ]?: unknown;
+};
+
 function install(scene: Scene, parts: ScenePart[]) {
-  const changing = sendChangesOnly(scene.getEngine()),
+  const engine = scene.getEngine(),
+    changing = sendChangesOnly(engine),
     use = scene.setSceneUniformBuffer,
     finish = scene.finalizeSceneUbo,
-    written = new WeakMap<UniformBuffer, { at: Vector3; steps: number[] }>();
+    written = new WeakMap<UniformBuffer, Written>(),
+    view = scene as unknown as View,
+    unchanged = (steps: readonly number[]) => {
+      for (let i = 0; i < parts.length; i++)
+        if (steps[i] !== parts[i]!.step()) return false;
+      return true;
+    };
   // Every view passes here with its own block, before anything is written to it.
   scene.setSceneUniformBuffer = (block) => {
     if (!block.getBuffer())
@@ -104,12 +131,36 @@ function install(scene: Scene, parts: ScenePart[]) {
     use.call(scene, block);
   };
   scene.finalizeSceneUbo = () => {
-    const block = scene.getSceneUniformBuffer(),
-      eye = scene.floatingOriginOffset;
+    const block = scene.getSceneUniformBuffer();
     let last = written.get(block);
-    if (!last) written.set(block, (last = { at: new Vector3(NaN), steps: [] }));
-    const moved = !last.at.equals(eye);
-    // Asked for again by every material.
+    if (!last)
+      written.set(
+        block,
+        (last = { at: new Vector3(NaN), steps: [], seen: [] }),
+      );
+    // Asked for again by every material that is bound, some hundred times in a picture. All that Babylon
+    // writes here belongs to the view, so in the same view the block only has to be tied to the next shader.
+    const { seen } = last,
+      frame = engine.frameId,
+      eye = scene.floatingOriginOffset,
+      moved = !last.at.equals(eye);
+    if (
+      !moved &&
+      (block as unknown as { _needSync?: boolean })._needSync === false &&
+      seen[0] === frame &&
+      seen[1] === view._viewMatrix?.updateFlag &&
+      seen[2] === view._transformMatrix?.updateFlag &&
+      seen[3] === view._viewMatrix &&
+      seen[4] === view._activeCamera &&
+      seen[5] === view._viewPassId &&
+      // An eye that is not the camera's own may move in place.
+      !view._forcedViewPosition &&
+      !view._mirroredCameraPosition &&
+      unchanged(last.steps)
+    ) {
+      block.bindUniformBuffer();
+      return block;
+    }
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i]!,
         step = part.step();
@@ -119,7 +170,14 @@ function install(scene: Scene, parts: ScenePart[]) {
     }
     if (moved) last.at.copyFrom(eye);
     changing.add(block.getData());
-    return finish.call(scene);
+    finish.call(scene);
+    seen[0] = frame;
+    seen[1] = view._viewMatrix?.updateFlag;
+    seen[2] = view._transformMatrix?.updateFlag;
+    seen[3] = view._viewMatrix;
+    seen[4] = view._activeCamera;
+    seen[5] = view._viewPassId;
+    return block;
   };
 }
 

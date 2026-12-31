@@ -10,7 +10,10 @@ import {
   CREW_EMISSIVE_INTENSITY,
   type createVoxelCrewVisual,
 } from "./voxel-crew";
-import { applyMoldedFinishToMeshes } from "../molded-plastic";
+import {
+  applyMoldedFinishToMeshes,
+  moldedFinishEnabled,
+} from "../molded-plastic";
 import type { VisorEvent } from "./crew-visor";
 import { createStudyCrewOutfit } from "./crew-study-outfit";
 
@@ -26,14 +29,30 @@ type VoxelCrew = Awaited<ReturnType<typeof createVoxelCrewVisual>>;
  * Idempotent.
  */
 export const CREW_MAX_LIGHTS = GAME_PBR_LIGHT_LIMIT;
+/** What a material was like when it was done. Whoever paints it again leaves other values or another note. */
+const toned = new WeakMap<PBRMaterial, readonly unknown[]>();
+const paintOf = (m: PBRMaterial) => [
+  moldedFinishEnabled(),
+  m.metadata,
+  m.metallic,
+  m.roughness,
+  m.emissiveIntensity,
+  m.maxSimultaneousLights,
+];
 export function toneCrewEmissive(meshes: readonly AbstractMesh[]) {
   const materials = new Set<PBRMaterial>();
   for (const mesh of meshes) {
     const material = mesh.material;
     const list =
       material instanceof MultiMaterial ? material.subMaterials : [material];
-    for (const m of list) if (m instanceof PBRMaterial) materials.add(m);
+    for (const m of list) {
+      if (!(m instanceof PBRMaterial) || materials.has(m)) continue;
+      const before = toned.get(m);
+      if (!before || paintOf(m).some((value, i) => value !== before[i]))
+        materials.add(m);
+    }
   }
+  if (!materials.size) return;
   setupCrewMaterials(materials, () => {
     applyMoldedFinishToMeshes(meshes);
     for (const m of materials) {
@@ -42,6 +61,7 @@ export function toneCrewEmissive(meshes: readonly AbstractMesh[]) {
       else if (m.emissiveIntensity > CREW_EMISSIVE_INTENSITY)
         m.emissiveIntensity = CREW_EMISSIVE_INTENSITY;
       setPbrLightBudget(m, CREW_MAX_LIGHTS);
+      toned.set(m, paintOf(m));
     }
   });
 }
@@ -57,6 +77,8 @@ export function createVoxelCrewOutfit(
     onChange?: () => void;
     onFrame?: () => void;
     onVisor?: (event: VisorEvent) => void;
+    /** Skip WebGPU prewarm and readiness probes for hidden temporary fitting rigs. */
+    skipPrewarm?: boolean;
   } = {},
 ) {
   return createStudyCrewOutfit(scene, crew, options);

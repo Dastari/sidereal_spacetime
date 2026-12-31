@@ -404,6 +404,19 @@ export function createStationVessel(
       elevationM: (deck) => view.station.decks.get(deck)!.elevationM,
       drawing: options.pageDrawing,
     });
+  const allPageScreens = stationPageScreens(view.station);
+  const pageScreensByDeck = new Map<
+    number,
+    ReturnType<typeof stationPageScreens>[number][]
+  >();
+  for (const place of allPageScreens) {
+    let list = pageScreensByDeck.get(place.deck);
+    if (!list) pageScreensByDeck.set(place.deck, (list = []));
+    list.push(place);
+  }
+  const visiblePageScreens: ReturnType<typeof stationPageScreens>[number][] =
+    [];
+  const stationOwner = { kind: "station", id: input.id } as const;
   let signs: AttachedStationSigns | undefined,
     guide: StationGuide | undefined,
     signsLeft = !globalThis.document?.fonts,
@@ -957,39 +970,54 @@ export function createStationVessel(
     },
     /** Last of all, with the camera where it stays: the pictures on screens. */
     drawScreens(state: StationSceneState, camera: ArcRotateCamera, dt: number) {
-      const deck = state.overview ? undefined : deckOf(state),
-        owner = { kind: "station", id: input.id } as const;
-      const drawn = pages?.frame({
-        list:
-          deck === undefined
-            ? []
-            : [
-                ...stationPageScreens(view.station),
-                ...(state.pageScreens?.machines ?? []),
-              ].filter(
-                (place) =>
-                  place.deck === deck && view.rooms.visible.has(place.room),
-              ),
-        screen: (place) =>
-          pageScreen(
-            place,
-            owner,
-            state.pageScreens,
-            signs?.panels().warning(place),
-            signs?.panels().why(place.room) ??
-              (view.station.rooms.get(place.room)?.access === "staff"
-                ? "staff"
-                : undefined),
-          ),
-        ...{ used: state.pageScreens?.used, camera },
-        nowMs: performance.now(),
-        inView: ({ id, room, mount, facingDeg }) =>
-          (mount !== "wall" && mount !== "panel") ||
-          id === state.pageScreens?.used ||
-          !screens.onLowWall({ room, facingDeg }),
-      });
+      const deck = state.overview ? undefined : deckOf(state);
+      let drawn = false;
+      if (pages) {
+        visiblePageScreens.length = 0;
+        if (deck !== undefined) {
+          const visible = view.rooms.visible;
+          const fixed = pageScreensByDeck.get(deck);
+          if (fixed) {
+            for (let i = 0; i < fixed.length; i++) {
+              const place = fixed[i]!;
+              if (visible.has(place.room)) visiblePageScreens.push(place);
+            }
+          }
+          const machines = state.pageScreens?.machines;
+          if (machines) {
+            for (let i = 0; i < machines.length; i++) {
+              const place = machines[i]!;
+              if (place.deck === deck && visible.has(place.room))
+                visiblePageScreens.push(place);
+            }
+          }
+        }
+        const panels = signs?.panels();
+        const usedId = state.pageScreens?.used;
+        drawn = pages.frame({
+          list: visiblePageScreens,
+          screen: (place) =>
+            pageScreen(
+              place,
+              stationOwner,
+              state.pageScreens,
+              panels?.warning(place),
+              panels?.why(place.room) ??
+                (view.station.rooms.get(place.room)?.access === "staff"
+                  ? "staff"
+                  : undefined),
+            ),
+          used: usedId,
+          camera,
+          nowMs: performance.now(),
+          inView: ({ id, room, mount, facingDeg }) =>
+            (mount !== "wall" && mount !== "panel") ||
+            id === usedId ||
+            !screens.onLowWall({ room, facingDeg }),
+        });
+      }
       const pictures = screens.frame({
-        deck: state.overview ? undefined : deckOf(state),
+        deck,
         camera,
         feeds: state.stationScreens?.feeds,
         inUse: state.pageScreens?.used,
@@ -999,7 +1027,7 @@ export function createStationVessel(
         reducedMotion: state.reducedMotion,
         reducedFlash: state.reducedFlash,
       });
-      return pictures || !!drawn;
+      return pictures || drawn;
     },
     pages,
     dispose() {

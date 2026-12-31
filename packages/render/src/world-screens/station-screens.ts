@@ -117,20 +117,42 @@ export function attachStationScreens(
     }
   }
   // Glass on a wall goes with the wall.
-  const low = new Set<string>(),
-    wallOf = (room: string, x: number, y: number) =>
-      `${room}:${Math.round(x)}:${Math.round(y)}`,
+  const low = new Map<string, number>(),
+    wallBit = (x: number, y: number) => {
+      const rx = Math.round(x),
+        ry = Math.round(y);
+      return (rx > 0 ? 1 : rx < 0 ? 2 : 0) | (ry > 0 ? 4 : ry < 0 ? 8 : 0);
+    },
     stopCut = view.rooms.onCut((room, [x, y], isLow) => {
-      if (isLow) low.add(wallOf(room, x, y));
-      else low.delete(wallOf(room, x, y));
+      const bit = wallBit(x, y);
+      if (!bit) return;
+      const cur = low.get(room) ?? 0;
+      const next = isLow ? cur | bit : cur & ~bit;
+      if (next) low.set(room, next);
+      else low.delete(room);
     });
   /** The normal of a wall looks into the room, as the glass does. */
   const wallIsLow = ({
     room,
     facingDeg,
   }: Pick<StationScreen, "room" | "facingDeg">) => {
-    const a = (facingDeg * Math.PI) / 180;
-    return low.has(wallOf(room, Math.sin(a), Math.cos(a)));
+    const mask = low.get(room);
+    if (!mask) return false;
+    const deg = ((facingDeg % 360) + 360) % 360;
+    const bit =
+      deg === 0
+        ? 4
+        : deg === 90
+          ? 1
+          : deg === 180
+            ? 8
+            : deg === 270
+              ? 2
+              : wallBit(
+                  Math.sin((facingDeg * Math.PI) / 180),
+                  Math.cos((facingDeg * Math.PI) / 180),
+                );
+    return (mask & bit) === bit && bit !== 0;
   };
   let watchedRooms: ReadonlySet<string> = new Set();
   const invStation = new Matrix();

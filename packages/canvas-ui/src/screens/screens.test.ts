@@ -10,13 +10,16 @@ import {
   briefingFaults,
   type BriefingReading,
 } from "@sidereal/content/screen-briefings";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { signFontMetrics } from "@sidereal/content/station-sign-text";
+import { stationWays } from "@sidereal/content/station-wayfinding";
 import type { ScreenTheme, WorldScreen } from "@sidereal/content/world-screens";
 import { wornSkin } from "@sidereal/ui/theme";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { PadCommand } from "../gamepad";
 import { createScreenPage, type ScreenKey, type ScreenView } from "./glass";
 import { createBriefingSource } from "./pages/briefing";
+import { createMapSource } from "./pages/map";
 import { createPowerSource } from "./pages/power";
 import type { ShipSystemsState } from "../ship-systems";
 import {
@@ -662,6 +665,25 @@ test("the bedside page never puts readings on the room or busy picture", () => {
     expect(other.makeView).not.toHaveBeenCalled();
     expect(other.said.join(" ")).not.toMatch(/78|16%/);
   }
+});
+
+test("a map looks for the ways to all rooms only once somebody uses it", () => {
+  const ways = stationWays(KEYSTONE_PLAN),
+    next = vi.fn(ways.next),
+    map = createMapSource(
+      { ...ways, next },
+      { wing: "main", deck: 2, room: "arrivals", at: [130, 123] },
+      () => {},
+      { change() {} },
+    );
+  map.room();
+  expect(next).not.toHaveBeenCalled();
+  const { extra } = map.sheet();
+  expect(extra).toHaveLength(3);
+  const asked = next.mock.calls.length;
+  expect(asked).toBeGreaterThan(3);
+  map.sheet();
+  expect(next).toHaveBeenCalledTimes(asked);
 });
 
 test("a room pressed on the map leads back to the map, by its key and by Escape", () => {

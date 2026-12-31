@@ -68,7 +68,16 @@ export const lessonKeys = (at: {
             ],
           ];
 
-/** Changes when the tracker or the notice has to be painted again, also while nothing else happens. */
+/** The numbers of the followed quests that run while nothing else happens: the way and the time left. */
+export const questNumbers = (quests: readonly QuestView[]) =>
+  quests
+    .filter((q) => q.tracked)
+    .map(
+      ({ routeLength, leftS }) =>
+        `${routeLength}:${leftS !== undefined && Math.floor(leftS)}`,
+    )
+    .join("|");
+/** Changes when the tracker or the notice has to be painted again for more than `questNumbers`. */
 export const questRevision = (
   quests: readonly QuestView[],
   notice?: QuestNoticeView,
@@ -80,12 +89,12 @@ export const questRevision = (
       .map(({ id, steps, ready, failed, leftS, idea, leads, routeLength }) =>
         [
           leads,
-          routeLength,
+          !!routeLength,
           idea ? steps[0]?.text : id,
           steps.map((s) => `${s.done}${s.have}`).join(),
           ready,
           failed,
-          leftS !== undefined && Math.floor(leftS),
+          leftS !== undefined,
         ].join(":"),
       ),
     // Those without a card are counted and named under the others.

@@ -1,6 +1,7 @@
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { BoundingInfo } from "@babylonjs/core/Culling/boundingInfo";
 import { Constants } from "@babylonjs/core/Engines/constants";
+import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Geometry } from "@babylonjs/core/Meshes/geometry";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
@@ -294,15 +295,21 @@ export function pointChannel(
     ].join(),
   };
 }
-/** A still mesh of numbers that are in their buffers' form already. It has no corners yet. */
+/** A still mesh of numbers that are in their buffers' form already. It has no corners yet.
+ * `extent`: its lowest and highest corner, for a caller that knows them. */
 export function meshOfChannels(
   name: string,
   scene: Scene,
   channels: readonly PointChannel[],
   vertices: number,
+  extent?: readonly [min: Vector3, max: Vector3],
 ) {
   const mesh = new Mesh(name, scene),
     geometry = new Geometry(Geometry.RandomId(), scene);
+  if (extent) {
+    geometry.useBoundingInfoFromGeometry = true;
+    geometry._boundingInfo = new BoundingInfo(...extent);
+  }
   for (const { kind, data, stride, format } of channels) {
     const [size, type, normalized] = format.split(",").map(Number) as [
       number,

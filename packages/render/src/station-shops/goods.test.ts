@@ -14,7 +14,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Skeleton } from "@babylonjs/core/Bones/skeleton";
 import { createWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
-import { prepareShopPaints } from "./prepare";
+import { preparePersonPaints, shopPaintSamples } from "./prepare";
 import { expect, it, vi } from "vitest";
 import { createShopGoods, seatGood } from "./goods";
 
@@ -55,50 +55,44 @@ it("takes the goods away with a shelf that hangs on a low wall", () => {
   scene.dispose();
 });
 
-it("prepares both shop paints alone, in copies and on a real skeleton, then releases the samples", async () => {
+it("samples both shop paints alone and in copies, and on a real skeleton only for as long as needed", async () => {
   const engine = new NullEngine(),
     scene = new Scene(engine),
     paints = {
       lit: new PBRMaterial("lit", scene),
       glow: new PBRMaterial("glow", scene),
     },
-    rig = new Skeleton("person", "person", scene);
+    rig = new Skeleton("person", "person", scene),
+    kinds = (samples: Mesh[]) =>
+      samples.map((m) => [m.material?.name, m.instances.length]);
   try {
-    for (const skeleton of [undefined, rig]) {
-      const done = prepareShopPaints(scene, paints, () => true, skeleton);
-      const samples = scene.meshes.filter(
-        (mesh): mesh is Mesh => mesh instanceof Mesh,
-      );
-      expect(
-        samples.map((m) => [m.material?.name, m.instances.length]),
-      ).toEqual(
-        skeleton
-          ? [
-              ["lit", 0],
-              ["glow", 0],
-            ]
-          : [
-              ["lit", 1],
-              ["lit", 0],
-              ["glow", 1],
-              ["glow", 0],
-            ],
-      );
-      expect(scene.meshes.every((m) => !m.isEnabled())).toBe(true);
-      for (const mesh of samples) {
-        expect(mesh.skeleton).toBe(skeleton ?? null);
-        expect(mesh.isVerticesDataPresent("matricesWeights")).toBe(!!skeleton);
-        vi.spyOn(mesh, "isReady").mockReturnValue(true);
-      }
-      for (let i = 0; i <= samples.length; i++) {
-        scene.onAfterRenderObservable.notifyObservers(scene);
-        await Promise.resolve();
-      }
-      await done;
-      for (const mesh of samples)
-        expect(mesh.isReady).toHaveBeenCalledWith(true);
-      expect(scene.meshes).toHaveLength(0);
+    const goods = shopPaintSamples(scene, paints);
+    expect(kinds(goods)).toEqual([
+      ["lit", 1],
+      ["lit", 0],
+      ["glow", 1],
+      ["glow", 0],
+    ]);
+    expect(scene.meshes.every((m) => !m.isEnabled())).toBe(true);
+    for (const mesh of goods) mesh.dispose();
+
+    const done = preparePersonPaints(scene, paints, () => true, rig);
+    const samples = scene.meshes as Mesh[];
+    expect(kinds(samples)).toEqual([
+      ["lit", 0],
+      ["glow", 0],
+    ]);
+    for (const mesh of samples) {
+      expect(mesh.skeleton).toBe(rig);
+      expect(mesh.isEnabled()).toBe(false);
+      vi.spyOn(mesh, "isReady").mockReturnValue(true);
     }
+    for (let i = 0; i <= 2; i++) {
+      scene.onAfterRenderObservable.notifyObservers(scene);
+      await Promise.resolve();
+    }
+    await done;
+    expect(scene.meshes).toHaveLength(0);
   } finally {
     engine.dispose();
   }

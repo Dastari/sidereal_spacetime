@@ -104,8 +104,10 @@ export function joinDrone(
         }
       }
       if (moved) {
-        mesh.updateVerticesData(VertexBuffer.PositionKind, positions);
-        mesh.updateVerticesData(VertexBuffer.NormalKind, normals);
+        // Not over the mesh: it has every draw prepared anew, as if it now had other kinds of numbers. Nobody
+        // points at a drone by its triangles, and its bounds are kept by whoever flies it.
+        mesh.getVertexBuffer(VertexBuffer.PositionKind)!.update(positions);
+        mesh.getVertexBuffer(VertexBuffer.NormalKind)!.update(normals);
       }
       return moved;
     },

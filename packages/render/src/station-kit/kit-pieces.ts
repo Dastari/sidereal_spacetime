@@ -17,6 +17,7 @@ import { finishSteps } from "../steps";
 import { cargoBay } from "./cargo-bay";
 import { stampFacade, stampFacadeCorner } from "./facade-pieces";
 import { litChannel, landingFloor, landingTaken } from "./hangar-floor";
+import { arrayNumber, keptFor } from "./kept";
 import { stampSteps, type StationKit, type StationKitLayer } from "./kit-file";
 import {
   STATION_FIXED_PAINT_ROW,
@@ -181,6 +182,7 @@ function split({ indices, positions }: Part) {
   }
   return found;
 }
+const plates = keptFor<Omit<Part, "slot">>(48);
 /** Paints the lower plates of what is stamped into it. */
 const lowerPainted = (sink: StationSink): StationSink => ({
   ...sink,
@@ -189,40 +191,43 @@ const lowerPainted = (sink: StationSink): StationSink => ({
     if (part.slot !== "metal" || part.palette !== undefined)
       return sink.mesh(part);
     const [lower, rest] = split(part),
-      srcPos = part.positions,
-      srcNorm = part.normals,
-      srcShades = part.shades,
-      piece = (slot: Part["slot"], partSplit: LowerSplit, light: number) => {
-        const used = partSplit.used,
-          count = used.length;
+      { positions, normals, shades, indices } = part,
+      piece = (
+        slot: Part["slot"],
+        { used, indices: corners }: LowerSplit,
+        light: number,
+      ) => {
+        const count = used.length;
         if (!count) return;
-        const positions = new Float32Array(count * 3),
-          normals = new Float32Array(count * 3),
-          shades = new Float32Array(count);
-        for (let i = 0, dst = 0; i < count; i++, dst += 3) {
-          const corner = used[i]!,
-            src = corner * 3;
-          positions[dst] = srcPos[src]!;
-          positions[dst + 1] = srcPos[src + 1]!;
-          positions[dst + 2] = srcPos[src + 2]!;
-          normals[dst] = srcNorm[src]!;
-          normals[dst + 1] = srcNorm[src + 1]!;
-          normals[dst + 2] = srcNorm[src + 2]!;
-          shades[i] = (srcShades?.[corner] ?? 1) * light;
-        }
-        sink.mesh({
-          slot,
+        const shape = plates(
           positions,
-          normals,
-          shades,
-          indices: partSplit.indices,
-        });
+          [light, ...[normals, shades, indices].map(arrayNumber)].join(),
+          () => {
+            const made = {
+              positions: new Float32Array(count * 3),
+              normals: new Float32Array(count * 3),
+              shades: new Float32Array(count),
+              indices: corners,
+            };
+            for (let i = 0, to = 0; i < count; i++) {
+              const corner = used[i]!;
+              for (let k = 0; k < 3; k++, to++) {
+                made.positions[to] = positions[corner * 3 + k]!;
+                made.normals[to] = normals[corner * 3 + k]!;
+              }
+              made.shades[i] = (shades?.[corner] ?? 1) * light;
+            }
+            return made;
+          },
+        );
+        sink.mesh({ slot, ...shape });
       };
     piece("metal", rest, 1);
     piece("secondary", lower, LOWER_SHADE);
   },
 });
 
+const backs = keptFor<[kept: number[], back: number[]]>(4);
 /** A corner post whose back is all of one paint. In the kit file the backs of its plates lie
  * in one plane with the back of the post itself; a low post has nothing else there. */
 const withOneBack = (sink: StationSink, low: boolean): StationSink => ({
@@ -231,21 +236,25 @@ const withOneBack = (sink: StationSink, low: boolean): StationSink => ({
   mesh(part) {
     if (part.slot === "secondary") return sink.mesh(part);
     const { indices, positions } = part,
-      kept: number[] = [],
-      back: number[] = [];
-    for (let i = 0; i < indices.length; i += 3) {
-      const corners = [indices[i]!, indices[i + 1]!, indices[i + 2]!],
-        behind = [0, 1].some((axis) =>
-          corners.every((c) => Math.abs(positions[c * 3 + axis]!) < 1e-4),
-        );
-      (behind ? back : kept).push(...corners);
-    }
+      [kept, back] = backs(positions, arrayNumber(indices), () => {
+        const kept: number[] = [],
+          back: number[] = [];
+        for (let i = 0; i < indices.length; i += 3) {
+          const corners = [indices[i]!, indices[i + 1]!, indices[i + 2]!],
+            behind = [0, 1].some((axis) =>
+              corners.every((c) => Math.abs(positions[c * 3 + axis]!) < 1e-4),
+            );
+          (behind ? back : kept).push(...corners);
+        }
+        return [kept, back];
+      });
     sink.mesh({ ...part, indices: kept });
     if (low && back.length)
       sink.mesh({ ...part, slot: "secondary", indices: back });
   },
 });
 
+const leant = keptFor<number[]>(8);
 /** Leans what is made for a right corner into one of another angle, so that each of its
  * legs lies along a wall. */
 function leaning(sink: StationSink, angle: number): StationSink {
@@ -257,9 +266,11 @@ function leaning(sink: StationSink, angle: number): StationSink {
       return [v[0] / long, v[1] / long, v[2] / long];
     },
     all = (from: ArrayLike<number>, to: (p: Point3) => Point3) =>
-      Array.from({ length: from.length / 3 }, (_, i) =>
-        to([from[i * 3]!, from[i * 3 + 1]!, from[i * 3 + 2]!]),
-      ).flat();
+      leant(from, angle, () =>
+        Array.from({ length: from.length / 3 }, (_, i) =>
+          to([from[i * 3]!, from[i * 3 + 1]!, from[i * 3 + 2]!]),
+        ).flat(),
+      );
   return {
     ...sink,
     at: (...move) => leaning(sink.at(...move), angle),
@@ -286,6 +297,36 @@ function leaning(sink: StationSink, angle: number): StationSink {
           row,
         )),
   };
+}
+
+const checkShapes = keptFor<ReturnType<typeof checkShape>[]>(64);
+/** All dark or all light squares of a band in one. */
+function checkShape(
+  band: ReturnType<typeof checkerBand>,
+  stretch: number,
+  dark: boolean,
+) {
+  const positions: number[] = [],
+    normals: number[] = [],
+    indices: number[] = [];
+  for (const check of band) {
+    if (check.dark !== dark) continue;
+    const n = positions.length / 3,
+      [x0, x1] = [check.x * stretch, (check.x + check.w) * stretch],
+      z0 = CHECKER_BAND.from + check.row * CHECKER_BAND.cell,
+      z1 = z0 + CHECKER_BAND.cell;
+    for (const [x, z] of [
+      [x0, z0],
+      [x1, z0],
+      [x1, z1],
+      [x0, z1],
+    ] as const) {
+      positions.push(x, BAND_Y, z);
+      normals.push(0, -1, 0);
+    }
+    indices.push(n, n + 1, n + 2, n, n + 2, n + 3);
+  }
+  return { positions, normals, indices };
 }
 
 export function stationKitPieces(
@@ -367,38 +408,20 @@ export function stationKitPieces(
     let column = 0;
     for (const { id, at, length, stretch } of runs) {
       const band = checkerBand(id, column),
-        plate = sink.at(at + length, 0, 0, Math.PI);
+        plate = sink.at(at + length, 0, 0, Math.PI),
+        // Every second column begins alike.
+        key = `${id}:${column % 2}:${stretch}`,
+        shapes = checkShapes(CHECKER_BAND, key, () =>
+          [false, true].map((dark) => checkShape(band, stretch, dark)),
+        );
       column += band.length / CHECKER_BAND.rows;
-      for (const dark of [false, true]) {
-        const positions: number[] = [],
-          normals: number[] = [],
-          indices: number[] = [];
-        for (const check of band) {
-          if (check.dark !== dark) continue;
-          const n = positions.length / 3,
-            [x0, x1] = [check.x * stretch, (check.x + check.w) * stretch],
-            z0 = CHECKER_BAND.from + check.row * CHECKER_BAND.cell,
-            z1 = z0 + CHECKER_BAND.cell;
-          for (const [x, z] of [
-            [x0, z0],
-            [x1, z0],
-            [x1, z1],
-            [x0, z1],
-          ] as const) {
-            positions.push(x, BAND_Y, z);
-            normals.push(0, -1, 0);
-          }
-          indices.push(n, n + 1, n + 2, n, n + 2, n + 3);
-        }
-        if (indices.length)
+      for (const [dark, shape] of shapes.entries())
+        if (shape.indices.length)
           plate.mesh({
             slot: dark ? "secondary" : "primary",
             palette: STATION_FIXED_PAINT_ROW.checker,
-            positions,
-            normals,
-            indices,
+            ...shape,
           });
-      }
     }
   };
   /** Letters up to 3.1 m high, their middle at the origin of the sink. */
@@ -481,7 +504,8 @@ export function stationKitPieces(
         y + 0.01 < open[3],
       under = landing && landingTaken(landing),
       hall = divided && !open && !landing ? hallFloor(columns, rows) : null;
-    if (landing) landingFloor(kit, sink, landing, spec.far);
+    yield;
+    if (landing) yield* landingFloor(kit, sink, landing, spec.far);
     // Keep the kit and its lamp order intact across frame boundaries.
     let stamped = 0;
     for (const { id, at, y, length, stretch, turn } of border?.parts ?? []) {
@@ -532,6 +556,7 @@ export function stationKitPieces(
       );
       yield;
     }
+    yield;
     const tone = kitRandom(from + 23),
       // Whole plates on a floor of no whole metres: they fill it and end with
       // it, or they would lie on the floor beside it.
@@ -591,6 +616,7 @@ export function stationKitPieces(
         spec.planned && pattern(spec.planned),
         low ? [] : [...(spec.plain ?? []), ...(spec.behind ?? [])],
       );
+    yield;
     yield* facesSteps(sink, runs, 0, "solid", faction, far);
     if (!low) {
       if (stationHasBand(faction)) checks(sink, runs);

@@ -176,21 +176,37 @@ export function createMapSource(
   guide: (room: string | undefined) => void,
   options: { readonly change: () => void },
 ): ScreenSource {
-  const places = mapPlaces(ways, here).filter(
-      ({ room, distance }) =>
-        distance !== undefined &&
-        distance > 0 &&
-        ways.rooms.get(room)?.access === "public",
-    ),
-    areas = ways.plan.districts
-      .map(({ id, name, color }) => ({
-        ...{ id, name, color },
-        places: places
-          .filter(({ district }) => district === id)
-          .sort((a, b) => a.distance! - b.distance!),
-      }))
-      .filter((area) => area.places.length),
-    shape = shapeOf(deckScene(ways.plan, here.wing, here.deck).bounds),
+  type Area = {
+    readonly id: string;
+    readonly name: string;
+    readonly color: string;
+    readonly places: readonly MapPlace[];
+  };
+  let known:
+    { places: readonly MapPlace[]; areas: readonly Area[] } | undefined;
+  /** The way to every room takes a large station longer than a picture may take. Only whoever uses the
+   * map needs them: for people who pass by it shows no more than the deck. */
+  const all = () => {
+    if (known) return known;
+    const places = mapPlaces(ways, here)
+      .filter(
+        ({ room, distance }) =>
+          distance !== undefined &&
+          distance > 0 &&
+          ways.rooms.get(room)?.access === "public",
+      )
+      .sort((a, b) => a.distance! - b.distance!);
+    return (known = {
+      places,
+      areas: ways.plan.districts
+        .map(({ id, name, color }) => ({
+          ...{ id, name, color },
+          places: places.filter(({ district }) => district === id),
+        }))
+        .filter((area) => area.places.length),
+    });
+  };
+  const shape = shapeOf(deckScene(ways.plan, here.wing, here.deck).bounds),
     quiet = deckPicture(ways, here, undefined, undefined, true),
     placed = placePicture(
       nameText(ways.rooms.get(here.room)?.name ?? "Map"),
@@ -198,7 +214,7 @@ export function createMapSource(
     ),
     pressed = deckPicture(ways, here, undefined, {
       press(room) {
-        const place = places.find((it) => it.room === room);
+        const place = all().places.find((it) => it.room === room);
         if (place) choose(place)();
       },
       over(room) {
@@ -208,7 +224,7 @@ export function createMapSource(
       },
     });
   let over: string | undefined;
-  let area: (typeof areas)[number] | undefined,
+  let area: Area | undefined,
     finding = false,
     chosen: { place: MapPlace; picture: IdlePicture } | undefined;
   const go = (change: () => void) => () => {
@@ -224,13 +240,13 @@ export function createMapSource(
       guide(place.room);
     });
   /** Beside the map on a wide glass: one press, and the way is lit. */
-  const nearest = [...places]
-    .sort((a, b) => a.distance! - b.distance!)
-    .slice(0, 3)
-    .map((place) => ({
-      ...{ id: place.room, label: nameText(place.name) },
-      ...{ value: walkingDistance(place.distance!), run: choose(place) },
-    }));
+  const nearest = () =>
+    all()
+      .places.slice(0, 3)
+      .map((place) => ({
+        ...{ id: place.room, label: nameText(place.name) },
+        ...{ value: walkingDistance(place.distance!), run: choose(place) },
+      }));
   const back = () => {
     // A room pressed on the map itself has its way back too.
     if (!finding && !chosen) return false;
@@ -278,19 +294,20 @@ export function createMapSource(
       if (finding)
         return {
           ...{ id: "areas", title: "Where to?", icon: "map-pin", back },
-          tiles: areas.map((it) => ({
+          tiles: all().areas.map((it) => ({
             ...{ id: it.id, label: nameText(it.name) },
             ...{ art: "map-pin", color: it.color },
             run: go(() => (area = it)),
           })),
         };
-      const place = places.find(({ room }) => room === over),
+      const { places, areas } = all(),
+        place = places.find(({ room }) => room === over),
         room = ways.rooms.get(over ?? here.room);
       return {
         ...{ id: "map", title: "Map", icon: "map-pin" },
         picture: (ui, r) => pressed(ui, r, 0),
         pictureShape: shape,
-        extra: nearest,
+        extra: nearest(),
         // The name goes into the strip, and the map has the rest.
         small: {
           title: nameText(room?.name ?? "Station"),

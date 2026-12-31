@@ -460,8 +460,16 @@ export function createStationDrones(
     if (p.line) aimLine(p, node.muzzle);
     if (!p.wreck && POOL[p.light]) lightPool(p);
   }
-  /** Light falling on the floor under a drone, in the colour of its lamps. */
-  function lightPool(p: DronePose) {
+  /** The lamps on the backs of all drones that show a signal. */
+  function allLamps() {
+    if (!lamps) {
+      lamps = createSignalBars(scene, WATCH_LAMPS);
+      lamps.mesh.parent = parent;
+      options.onMesh?.(lamps.mesh, "light");
+    }
+    return lamps;
+  }
+  function poolBatch() {
     if (!pool) {
       const size = 64,
         data = new Uint8Array(size * size * 4);
@@ -496,24 +504,28 @@ export function createStationDrones(
         "pool",
       );
     }
+    return pool;
+  }
+  /** Light falling on the floor under a drone, in the colour of its lamps. */
+  function lightPool(p: DronePose) {
     const wide = DRONES[p.type].radiusM * POOL_WIDE,
       bright = POOL[p.light] * p.glow,
       c = lights[p.light];
     Matrix.ScalingToRef(wide, 1, wide, root);
     root.setTranslationFromFloats(p.x, floorM + 0.03, -p.y);
-    put(pool, root, c[0] * bright, c[1] * bright, c[2] * bright);
+    put(poolBatch(), root, c[0] * bright, c[1] * bright, c[2] * bright);
+  }
+  function lineBatch() {
+    beam ??= plain("station-drone-line", 0.55);
+    return (line ??= batch(
+      "station-drone:line",
+      CreateBox("line", { size: 1 }, scene),
+      beam,
+      "line",
+    ));
   }
   /** The sniper's warning: thin and yellow, then red once the aim is locked. */
   function aimLine(p: DronePose, from: Matrix) {
-    if (!line) {
-      beam = plain("station-drone-line", 0.55);
-      line = batch(
-        "station-drone:line",
-        CreateBox("line", { size: 1 }, scene),
-        beam,
-        "line",
-      );
-    }
     const aim = motion.aim(p.id) ?? p.yaw,
       m = from.m,
       long = options.reach?.(p.x, p.y, aim) ?? DRONES.sniper.rangeM,
@@ -529,7 +541,7 @@ export function createStationDrones(
       m[14]! - (cos * long) / 2,
     );
     const c = lights[p.light];
-    put(line, root, c[0], c[1], c[2]);
+    put(lineBatch(), root, c[0], c[1], c[2]);
   }
   const batches = function* () {
     for (const kit of kits.values()) {
@@ -579,11 +591,7 @@ export function createStationDrones(
       }
       for (const p of poses)
         place(p, far && many.get(kitOf(p.type, p.paint))! <= WHOLE);
-      if (bars.length && !lamps) {
-        lamps = createSignalBars(scene, WATCH_LAMPS);
-        lamps.mesh.parent = parent;
-        options.onMesh?.(lamps.mesh, "light");
-      }
+      if (bars.length) allLamps();
       lamps?.set(bars);
       lamps?.update(view.serverMs ?? now, !!view.reducedFlash);
       if (bars.length) drawn += `lamps x${bars.length} `;
@@ -697,6 +705,19 @@ export function createStationDrones(
       return seen?.kit && shown.some((p) => p.id === id)
         ? seen.parts
         : undefined;
+    },
+    /** Hidden meshes, one of each sort that a drone of this type and paint is drawn with, near and far.
+     * They are for the shaders and pipelines, before the first drone comes into view. */
+    samples(type: DroneType, paint = ""): readonly Mesh[] {
+      const kit = kitOf(type, paint),
+        [body, light] = [kit.bodies, kit.lights].map(
+          (shapes) => shapes.find((shape) => shape)?.near.mesh,
+        ),
+        whole = kit.whole(0);
+      return [
+        ...[body, light, whole.body?.batch.mesh, whole.light?.batch.mesh],
+        ...[allLamps().mesh, poolBatch().mesh, lineBatch().mesh],
+      ].flatMap((mesh) => mesh ?? []);
     },
     /** Load every type now, for a loading screen or a review. */
     prepare: () => {

@@ -63,10 +63,13 @@ function setup(paint: (id: string) => void) {
   return {
     scene,
     asked,
-    frame: (list: PageScreen[]) => {
+    frame: (
+      list: PageScreen[],
+      inView: (at: PageScreen) => boolean = () => true,
+    ) => {
       frameId++;
       return pages.frame({
-        ...{ list, screen: now, camera, nowMs: 0, inView: () => true },
+        ...{ list, screen: now, camera, nowMs: 0, inView },
       });
     },
   };
@@ -192,4 +195,43 @@ test("a disabled room takes no turns and its pages catch up two at a time", () =
   expect(painted).toEqual(["a", "b"]);
   frame(list);
   expect(painted).toEqual(["a", "b", "c", "a"]);
+});
+
+test("a screen on a cut wall hides without destroying its canvas and skips full-scene dirty scans", () => {
+  const painted: string[] = [];
+  const { scene, frame } = setup((id) => painted.push(id));
+  const panel = screen("cut-panel", { mount: "wall" });
+  // Spy on scene.meshes reads during screen material creation/disposal via ShaderMaterial.
+  let dirtyScans = 0;
+  frame([panel]);
+  expect(painted).toEqual(["cut-panel"]);
+  const canvasBefore = canvases(scene);
+  const pageMeshBefore = scene.getMeshByName("page-screen:cut-panel:page")!;
+  expect(pageMeshBefore.isEnabled()).toBe(true);
+  // Hide behind a cut wall: stays alive and disabled without destroying canvas.
+  frame([panel], () => false);
+  expect(pageMeshBefore.isDisposed()).toBe(false);
+  expect(pageMeshBefore.isEnabled()).toBe(false);
+  expect(canvases(scene)).toEqual(canvasBefore);
+  // Wall rises again: re-enables the exact same mesh without re-creating.
+  frame([panel], () => true);
+  expect(pageMeshBefore.isDisposed()).toBe(false);
+  expect(pageMeshBefore.isEnabled()).toBe(true);
+  expect(scene.getMeshByName("page-screen:cut-panel:page")).toBe(
+    pageMeshBefore,
+  );
+  // Adding a second screen must not trigger _markAllSubMeshesAsDirty across scene meshes.
+  const panel2 = screen("cut-panel-2", { mount: "wall", at: [2, 0, 1] });
+  const origForEach = Array.prototype[Symbol.iterator];
+  const meshesRef = scene.meshes;
+  const spy = vi.spyOn(meshesRef, Symbol.iterator).mockImplementation(function (
+    this: typeof meshesRef,
+  ) {
+    dirtyScans++;
+    return origForEach.call(this);
+  });
+  frame([panel, panel2], () => true);
+  // Only our own setup/babylon internal hooks, never material setup scans.
+  spy.mockRestore();
+  expect(dirtyScans).toBeLessThanOrEqual(1);
 });

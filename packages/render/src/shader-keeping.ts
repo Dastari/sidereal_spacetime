@@ -8,19 +8,20 @@ import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { createDefineCache, pbrWGSLDefines } from "./shader-defines";
 import {
   enqueueWebGPUPipelinePrewarm,
+  getWebGPUPipelinePrewarm,
   prepareDrawsAhead,
 } from "./webgpu-pipeline-prewarm";
 
-const later = new WeakMap<
-  Scene,
-  Map<() => readonly AbstractMesh[], "scene" | "jump">
->();
+type Use = "scene" | "jump" | "soon";
+const later = new WeakMap<Scene, Map<() => readonly AbstractMesh[], Use>>();
 /** Small things that show for the first time in the middle of the game: a flame, a wake. Some seconds after
- * the first picture their shaders are built; the meshes may be hidden. Returns what takes them off again. */
+ * the first picture their shaders are built; the meshes may be hidden. Returns what takes them off again.
+ * `soon`: a player who walks off at once meets it in the first seconds, such as the first sign and the first
+ * robot of a station. It does not wait for the quiet. Keep those few: there is one shader in a picture. */
 export function buildWhenQuiet(
   scene: Scene,
   meshes: () => readonly AbstractMesh[],
-  use: "scene" | "jump" = "scene",
+  use: Use = "scene",
 ) {
   const all = later.get(scene) ?? new Map();
   later.set(scene, all.set(meshes, use));
@@ -31,20 +32,48 @@ export const quietMeshes = (scene: Scene) =>
 
 /** So often it looks for new ones. */
 const LOOK_MS = 1000;
-/** Call in each picture once the game is quiet. What came after the first look, such as the signs of a
- * station that is built later, gets its shaders as well. */
+/** Call in each picture. What came after the first look, such as the signs of a station that is built later,
+ * gets its shaders as well. `quiet`: the first seconds after loading are over. Other smoothing or contact
+ * shading needs other pipelines for everything: then all is asked for once more, under the same budget. */
 export function createQuietBuild(scene: Scene) {
-  const asked = new WeakSet<AbstractMesh>();
-  const promoted = new WeakSet<AbstractMesh>();
-  let next = 0,
-    near = false;
-  return (nowMs: number, jumpAhead = false) => {
+  let asked = new WeakSet<AbstractMesh>(),
+    promoted = new WeakSet<AbstractMesh>(),
+    next = 0,
+    near = false,
+    /** All were asked for, for this target. */
+    whole = false,
+    target: number | undefined;
+  const targetNow = () => getWebGPUPipelinePrewarm(scene)?.targetRevision();
+  return (nowMs: number, jumpAhead = false, quiet = true) => {
     const arriving = jumpAhead && !near;
     near = jumpAhead;
-    if (nowMs < next && !arriving) return;
+    const since = targetNow(),
+      again = whole && since !== target;
+    if (nowMs < next && !arriving && !again) return;
     next = nowMs + LOOK_MS;
-    const fresh: AbstractMesh[] = [];
+    if (since !== target) {
+      asked = new WeakSet();
+      promoted = new WeakSet();
+      whole = false;
+    }
+    target = since;
+    whole ||= quiet;
+    const soon: AbstractMesh[] = [],
+      others: AbstractMesh[] = [],
+      ask = (mesh: AbstractMesh, list: AbstractMesh[]) => {
+        if (asked.has(mesh)) return;
+        asked.add(mesh);
+        list.push(mesh);
+      };
+    // The rooms and ships that were prepared behind the loading screen or on
+    // the way. What is in the picture now is built with it.
+    const known = again && getWebGPUPipelinePrewarm(scene)?.known();
+    if (known) {
+      const { data, length } = scene.getActiveMeshes();
+      for (let i = 0; i < length; i++) asked.add(data[i]!);
+    }
     for (const [meshes, use] of later.get(scene) ?? []) {
+      if (!quiet && use !== "soon") continue;
       for (const mesh of meshes()) {
         if (mesh.isDisposed()) continue;
         // A jump may become imminent after the quiet group was scheduled.
@@ -53,18 +82,20 @@ export function createQuietBuild(scene: Scene) {
           promoted.add(mesh);
           enqueueWebGPUPipelinePrewarm(scene, mesh, "jump");
         }
-        if (!asked.has(mesh)) fresh.push(mesh);
+        ask(mesh, use === "soon" ? soon : others);
       }
     }
-    if (!fresh.length) return;
-    for (const mesh of fresh) asked.add(mesh);
-    void prepareDrawsAhead(
-      scene,
-      fresh,
-      () => !scene.isDisposed,
-      "scene",
-      "background",
-    );
+    if (known) {
+      for (const mesh of known.first) ask(mesh, soon);
+      for (const mesh of known.rest) ask(mesh, others);
+    }
+    const current = () => !scene.isDisposed && targetNow() === since,
+      [tag, rank] = again
+        ? (["first-view", "next"] as const)
+        : (["scene", "background"] as const);
+    if (soon.length) void prepareDrawsAhead(scene, soon, current, tag, "next");
+    if (others.length)
+      void prepareDrawsAhead(scene, others, current, "scene", rank);
   };
 }
 
@@ -122,7 +153,12 @@ export function keepShaders(engine: AbstractEngine, most = UNUSED_KEPT) {
             : definesThatMatter(options.defines),
       } as (typeof args)[1];
     const effect = create(...args);
-    if (!kept.delete(effect)) effect._refCount++;
+    // Asked for again by everything that is prepared. Only a new one can make them too many.
+    if (kept.delete(effect)) {
+      kept.add(effect);
+      return effect;
+    }
+    effect._refCount++;
     kept.add(effect);
     let unused = 0;
     for (const other of kept)
