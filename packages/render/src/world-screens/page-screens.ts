@@ -12,6 +12,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import {
@@ -134,6 +135,9 @@ interface Shown {
   light?: ReturnType<typeof createScreenLight>;
   glass: Glass;
   drawing: ScreenDrawing;
+  worldFlag: number;
+  worldPos: Vector3;
+  worldFront: Vector3;
 }
 export const pageScreen = (
   place: PageScreenPlace,
@@ -225,8 +229,18 @@ export function attachPageScreens(
     asked = false,
     renewed = false,
     gone = false;
+  const housingCache = new Map<string, VertexData>();
   /** Housing, and what holds it, as one mesh. */
   function standOf({ widthM, heightM, mount, leanDeg, theme }: PageScreen) {
+    const cacheKey = `${theme}|${mount}|${widthM}|${heightM}|${leanDeg}|${frames ? 1 : 0}`;
+    const cached = housingCache.get(cacheKey);
+    if (cached) {
+      const mesh = new Mesh("page-screen housing", scene);
+      cached.applyToMesh(mesh);
+      mesh.material = housing;
+      mesh.isPickable = false;
+      return setMeshRole(mesh, "equipment");
+    }
     const { shell, patches = [] } = HOUSINGS[theme] ?? PLAIN_HOUSING;
     const box = (
       w: number,
@@ -295,6 +309,7 @@ export function attachPageScreens(
       parts.push(foot, neck);
     }
     const mesh = Mesh.MergeMeshes(parts.map(withoutPicture), true)!;
+    housingCache.set(cacheKey, VertexData.ExtractFromMesh(mesh));
     mesh.name = "page-screen housing";
     mesh.material = housing;
     mesh.isPickable = false;
@@ -389,6 +404,7 @@ export function attachPageScreens(
     void loadScreenFrames(scene).then((parts) => {
       if (!parts || gone) return;
       frames = parts;
+      housingCache.clear();
       for (const own of shown.values())
         if (own.stand && hasFrame(own.screen.theme)) {
           own.stand.dispose();
@@ -423,6 +439,9 @@ export function attachPageScreens(
       ...{ screen, root, stand, light },
       glass: glassOf(screen, root, "room"),
       drawing: options.drawing(screen),
+      worldFlag: -2,
+      worldPos: new Vector3(),
+      worldFront: new Vector3(),
     };
   }
   function remove(own: Shown) {
@@ -603,28 +622,49 @@ export function attachPageScreens(
       used = inUse;
       player = camera;
       lightUp(way);
+      const parentWorldFlag = parent.computeWorldMatrix().updateFlag;
       const page = range(camera, LEAST_PX),
         housing = range(camera, HOUSING_PX),
         near = (screen: StandingScreen, now: boolean) =>
           (hasHousing(screen) ? housing : page)(screen, now),
         wanted = new Map<string, PageScreen>(),
+        keptHidden = new Set<string>(),
         readable: Shown[] = [];
       for (const place of list) {
-        if (
-          place.id === used ||
-          (near(place, shown.has(place.id)) && inView(place))
-        )
+        if (place.id === used) {
           wanted.set(place.id, screenOf(place));
+          continue;
+        }
+        const already = shown.has(place.id);
+        if (!near(place, already)) continue;
+        if (inView(place)) wanted.set(place.id, screenOf(place));
+        else if (already) keptHidden.add(place.id);
       }
       for (const own of [...shown.values()]) {
         const next = wanted.get(own.screen.id);
         if (next && samePlace(next, own.screen)) {
           own.screen = next;
+          if (!own.root.isEnabled(false)) {
+            own.root.setEnabled(true);
+            changed = true;
+          }
+          continue;
+        }
+        if (!next && keptHidden.has(own.screen.id)) {
+          // Wall cut low: hide without destroying mesh, shaders, canvas or drawing.
+          if (own.root.isEnabled(false)) {
+            own.root.setEnabled(false);
+            changed = true;
+          }
           continue;
         }
         remove(own);
         changed = true;
       }
+      const renderHeight = scene.getEngine().getRenderHeight();
+      const halfTanFov = 2 * Math.tan(camera.fov / 2);
+      const layoutScale =
+        renderHeight / (Math.max(0.01, camera.radius) * halfTanFov);
       for (const screen of wanted.values()) {
         let own = shown.get(screen.id);
         if (!own) {
@@ -662,14 +702,26 @@ export function attachPageScreens(
           screen.brightness * (own === glideTo ? 1 - 0.7 * way : 1),
         );
         // The distance alone gives a full-size picture even on the back of a wall.
-        const world = own.root.computeWorldMatrix();
-        Vector3.TransformNormalFromFloatsToRef(0, 0, 1, world, front);
-        camera.globalPosition.subtractToRef(
-          own.root.getAbsolutePosition(),
-          offset,
-        );
-        const facing = Vector3.Dot(front.normalize(), offset.normalize());
-        const high = heightPx(own, camera),
+        if (own.worldFlag !== parentWorldFlag) {
+          const world = own.root.computeWorldMatrix(true);
+          own.worldPos.copyFrom(own.root.getAbsolutePosition());
+          Vector3.TransformNormalFromFloatsToRef(
+            0,
+            0,
+            1,
+            world,
+            own.worldFront,
+          );
+          own.worldFront.normalize();
+          own.worldFlag = parentWorldFlag;
+        }
+        camera.globalPosition.subtractToRef(own.worldPos, offset);
+        const dist = offset.length();
+        const facing =
+          dist > 1e-6 ? Vector3.Dot(own.worldFront, offset) / dist : 0;
+        const high =
+            (screen.heightM * renderHeight) /
+            (Math.max(0.01, dist) * halfTanFov),
           least = hasHousing(screen) ? LIT_PX : LEAST_PX;
         if (
           facing <= 0 ||
@@ -677,8 +729,7 @@ export function attachPageScreens(
         )
           continue;
         if (screen.viewer !== "own")
-          screen.highPx =
-            layoutHeight(screen, camera) * scene.getEngine().getRenderHeight();
+          screen.highPx = screen.heightM * layoutScale;
         if (
           mode === "on" &&
           high >= least &&
@@ -694,8 +745,8 @@ export function attachPageScreens(
             }
           } else readable.push(own);
       }
-      const started = performance.now(),
-        first = turn;
+      const first = turn,
+        started = performance.now();
       turn = 0;
       for (let i = 0; i < readable.length; i++) {
         const at = (first + i) % readable.length;
@@ -722,6 +773,7 @@ export function attachPageScreens(
       let nearest:
         { id: string; x: number; y: number; distance: number } | undefined;
       for (const { screen, root, glass } of shown.values()) {
+        if (!root.isEnabled(false)) continue;
         if (id !== undefined && screen.id !== id) continue;
         root.getWorldMatrix().invertToRef(back);
         const hit = glassHit(
@@ -754,7 +806,13 @@ export function attachPageScreens(
     /** So high is a glass in the picture, as a part of it. */
     high(id: string) {
       const it = shown.get(id);
-      if (!it || !player || !player.isInFrustum(it.glass.page.mesh)) return 0;
+      if (
+        !it ||
+        !it.root.isEnabled(false) ||
+        !player ||
+        !player.isInFrustum(it.glass.page.mesh)
+      )
+        return 0;
       // A nearby edge or the rear of a panel must never take the pointer.
       Vector3.TransformNormalFromFloatsToRef(
         0,
@@ -773,12 +831,18 @@ export function attachPageScreens(
     drawing: (id: string) => shown.get(id)?.drawing,
     /** For the pointer, as things of the room. */
     things: () =>
-      [...shown.values()].map(({ screen, stand, glass }) => ({
-        id: screen.id,
-        meshes: [...(stand ? [stand] : []), glass.page.mesh],
-      })),
+      [...shown.values()]
+        .filter(({ root }) => root.isEnabled(false))
+        .map(({ screen, stand, glass }) => ({
+          id: screen.id,
+          meshes: [...(stand ? [stand] : []), glass.page.mesh],
+        })),
     /** For measuring. */
-    stats: () => ({ screens: shown.size, uploads, bytes, way }),
+    stats: () => {
+      let active = 0;
+      for (const own of shown.values()) if (own.root.isEnabled(false)) active++;
+      return { screens: active, uploads, bytes, way };
+    },
     dispose() {
       gone = true;
       scene.onAfterRenderCameraObservable.remove(watch);

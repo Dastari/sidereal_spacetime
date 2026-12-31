@@ -62,7 +62,7 @@ function passageProbes(station: StationVessel["station"], root: TransformNode) {
   // Panes of lifts are stamped, windows are not. Leaves stay solid in front of the player: those of
   // the lifts and the wide ways are stamped too, those between two rooms are ordinary copies.
   const kinds = [
-    ["signal", "single", false],
+    ["signal", "stamped", false],
     // Walls and floors of the hangar share the paint and differ only in
     // the opening around the player. Furniture glass has no opening.
     ["solid", "single", true],
