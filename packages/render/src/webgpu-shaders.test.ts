@@ -798,7 +798,9 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     // The generic probe box can also compile a default material. Count only
     // the two weapon batches, including any stages compiled during creation.
     for (const mesh of scene.meshes)
-      await mesh.material!.forceCompilationAsync(mesh);
+      await mesh.material!.forceCompilationAsync(mesh, {
+        useInstances: true,
+      });
     expectClean(harness.failures.slice(failed), "weapon feel shaders");
     expect(stagesCompiled() - stages).toBe(4);
     feel.dispose();
@@ -1348,7 +1350,10 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
           8,
         );
         for (const mesh of [combat.mesh, ...feel.meshes, fires.mesh])
-          await mesh.material!.forceCompilationAsync(mesh);
+          await mesh.material!.forceCompilationAsync(mesh, {
+            // Only the shots of a ship are not drawn in copies.
+            useInstances: mesh !== combat.mesh,
+          });
         expect(native.modules.length - beforeWeapons).toBe(8);
         const beforeWorld = native.modules.length;
         openRoomSample(scene).isVisible = true;
