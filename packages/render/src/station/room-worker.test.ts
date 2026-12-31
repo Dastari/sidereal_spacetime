@@ -5,6 +5,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
+import type { RoomWorkerRequest } from "./room-worker";
 import { createRoomWorkerClient, setRoomWorker } from "./room-worker-client";
 import { createStationView } from "./station-view";
 
@@ -37,8 +38,15 @@ afterEach(() => void vi.restoreAllMocks());
 /** A worker in this thread. It answers when `turn` is called. */
 function fakeWorker() {
   let waiting: unknown[] = [];
+  /** What it keeps for later jobs: drawings and lightings. */
+  const kept = new Set<number>();
   const worker = {
-    postMessage(data: unknown, options?: StructuredSerializeOptions) {
+    postMessage(data: RoomWorkerRequest, options?: StructuredSerializeOptions) {
+      if (data.kind === "job") {
+        kept.add(data.lighting.id);
+        for (const { id, once } of data.parts) if (!once) kept.add(id);
+      } else if (data.kind === "forget")
+        for (const id of [...data.parts, ...data.lightings]) kept.delete(id);
       waiting.push(structuredClone(data, options));
     },
     terminate: vi.fn(),
@@ -46,7 +54,7 @@ function fakeWorker() {
   const answer = (data: unknown) =>
     worker.onmessage!({ data } as MessageEvent<unknown>);
   return {
-    ...{ worker, answer },
+    ...{ worker, answer, kept },
     turn() {
       inside.postMessage = (data, options) =>
         answer(structuredClone(data, options));
@@ -126,6 +134,19 @@ it("does not wait for the worker with the room the player stands in", () => {
   view.update({ ...HALL, dt: 0.016 });
   expect(view.rooms.visible.has("hall")).toBe(true);
   expect(view.rooms.node("hall")!.isEnabled()).toBe(true);
+  engine.dispose();
+});
+
+it("leaves nothing in the worker of rooms that are given up", () => {
+  const { engine, view, fake } = setup();
+  view.update({ ...WHARF, dt: Infinity, sliceMs: 5 });
+  // More rooms are begun than the worker takes at once.
+  for (let i = 0; i < 200; i++) view.update({ ...WHARF, dt: 0.016 });
+  expect(fake.kept.size).toBeGreaterThan(0);
+  view.dispose();
+  // It goes on with what it has, and is sent what still waits.
+  while (fake.jobs.length) fake.turn();
+  expect([...fake.kept]).toEqual([]);
   engine.dispose();
 });
 

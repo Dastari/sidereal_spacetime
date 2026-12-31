@@ -1377,9 +1377,11 @@ export function* stationRoomSteps(
         })),
       },
       pace,
-      // The worker keeps what is used again.
-      pace.worker?.alive ? createRoomStore() : store,
+      store,
     );
+    // The worker keeps what is used again.
+    if (pace.worker?.ready)
+      for (const known of [store.parts, store.grids]) known.clear();
     cut?.();
     const batches = (
       parent: TransformNode,
@@ -1413,7 +1415,9 @@ export function* stationRoomSteps(
   });
   const { triangles, feet, floor } = yield* pausing(
     node,
-    build(active, pace, { curtains: piecesOf("curtain", first.curtains!) }),
+    build(active, pace, {
+      curtains: piecesOf("curtain", first.curtains!, { once: true }),
+    }),
   );
   floorBatch = floor;
   const view: StationRoomView = {

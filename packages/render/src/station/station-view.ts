@@ -600,10 +600,10 @@ export function createStationView(
   /** Whether room work goes on after this: not while it waits, or after `until`. */
   const goesOn = ({ waits, helps }: RoomPace, until: number) =>
     (!waits || helps) && performance.now() < until;
-  function markWork({ waits }: RoomPace) {
+  function markWork({ waits, helps }: RoomPace) {
     roomWorkFrame = scene.getFrameId();
     // What only waits leaves its time to others.
-    if (!waits) markStationRoomBuilding(scene);
+    if (!waits || helps) markStationRoomBuilding(scene);
   }
   /** Goes on with a room until it stands, waits for the worker or the time is up.
    * Without an end it does not wait. */
@@ -644,7 +644,6 @@ export function createStationView(
       builds.set(id, build);
     }
     const { steps, pace } = build;
-    pace.rank = Math.min(pace.rank, rank);
     pace.now = until === Infinity;
     pace.helps = helps;
     do {
@@ -663,7 +662,7 @@ export function createStationView(
       return "done";
     } while (goesOn(pace, until));
     markWork(pace);
-    return pace.waits ? "waits" : "late";
+    return pace.waits && !helps ? "waits" : "late";
   }
   function giveUp(id: string) {
     const build = builds.get(id);
@@ -1019,10 +1018,19 @@ export function createStationView(
     }
     for (const id of [...visible, ...ahead.keys(), ...beside])
       if (!remote.has(id)) wanted.set(id, clock);
-    // What was begun first, and while that waits for the worker the next ones.
-    const begun = [...builds.keys()].filter((id) => !spare.has(id));
+    // What was begun first, and while that waits for the worker the next ones. What
+    // was begun where the player no longer is, as after a lift or a teleporter, comes
+    // last, or is given up when it is far away.
+    const begun = [...builds.keys()].filter((id) => !spare.has(id)),
+      needed = new Set([...inView, ...walking, ...onScreens.keys()]);
+    for (const id of begun) if (!needed.has(id) && !ahead.has(id)) release(id);
     let waiting = 0;
-    for (const id of new Set([...begun, ...walking, ...onScreens.keys()])) {
+    for (const id of new Set([
+      ...begun.filter((id) => needed.has(id)),
+      ...walking,
+      ...onScreens.keys(),
+      ...begun.filter((id) => builds.has(id)),
+    ])) {
       if (!builds.has(id)) {
         if (tried.has(id) || !canBuild(id)) continue;
         if (waiting >= AHEAD_AT_ONCE) break;
@@ -1283,6 +1291,13 @@ export function createStationView(
             Number(b === own) - Number(a === own) ||
             Number(builds.has(b)) - Number(builds.has(a)),
         );
+      // Where the player was before does not go to the worker first.
+      for (const [id, { pace }] of builds)
+        pace.rank = inView.has(id)
+          ? RANK.missing
+          : spare.has(id)
+            ? RANK.spare
+            : RANK.ahead;
       const missingStart = performance.now();
       // Once all of them wait for the worker, the first ones are done here too.
       const rounds = [false, true].flatMap((helps) =>
@@ -1297,9 +1312,8 @@ export function createStationView(
           undefined,
           helps,
         );
-        if (state === "waits") continue;
         if (state === "late") break;
-        if (first)
+        if (first && state === "done")
           loadProgress.advance(
             "place",
             [...inView].filter((id) => tried.has(id)).length /
