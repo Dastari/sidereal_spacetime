@@ -312,3 +312,23 @@ export const HIT_MATERIAL: Readonly<
   ...{ floor: "deckplate", crate: "shell", machine: "casting", soft: "cloth" },
   ...{ body: "skin", armor: "composite", drone: "alloy", shield: undefined },
 };
+
+/**
+ * (#3345) The three kinds of glass. A pane is painted with one of them and nothing else is written for it: the export
+ * finds the panes (`model-glass.ts`), and rules, picture and sounds take them from there.
+ */
+export type GlassId = "glass" | "glass.armoured" | "glass.screen";
+/** What models from before those names call it. New ones use the names. */
+const OLD_GLASS: Readonly<Record<string, GlassId>> = {
+  ...{ glass_cab: "glass", "Sea glass": "glass" },
+  ...{ glass_canopy: "glass.armoured", glass_dark: "glass.armoured" },
+  ...{ "access.glass": "glass.armoured", x_bridge_navyblue: "glass.screen" },
+};
+/** Which glass a material is, by the name that it has in a file: Blender numbers a second one of a name, and exports
+ * put its slot before it and what moves it or whose colours it has behind it. */
+export function glassOf(name: string): GlassId | undefined {
+  const plain = name.replace(/^slot\d*[:_]/, "").replace(/([@~]|\.\d+$).*$/, "");
+  return /^glass(\.armoured|\.screen)?$/.test(plain)
+    ? (plain as GlassId)
+    : OLD_GLASS[plain];
+}
