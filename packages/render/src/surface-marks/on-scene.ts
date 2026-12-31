@@ -136,6 +136,8 @@ export interface PaneMoment {
   y: number;
   /** Height of that deck. */
   elevationM: number;
+  /** So far below that deck the pieces come to lie: beside a void. */
+  fallsM?: number;
   atMs: number;
 }
 export interface DamageHere {
@@ -173,7 +175,7 @@ export function createDamageOnScene(marks: SurfaceMarks, here: DamageHere) {
   const listen = (rows: readonly DamageRow[]) => {
     const gone = new Set(stages.keys()),
       nowTime = clock();
-    for (const { id: row, deckId, panes } of rows) {
+    for (const { id: row, shipId, deckId, panes } of rows) {
       gone.delete(row);
       const before = stages.get(row),
         now = new Map(panes.map((p) => [p.targetId, p.hits]));
@@ -197,6 +199,10 @@ export function createDamageOnScene(marks: SurfaceMarks, here: DamageHere) {
           sound: hits > 2 ? burst : "pane-crack",
           ...{ id, deckId, x, y, atMs },
           elevationM: here.floorOf(deckId) ?? 0,
+          fallsM: Math.max(
+            0,
+            ...(here.paneOf(deckId, shipId, id)?.dropM ?? []),
+          ),
         });
       }
     }

@@ -1634,11 +1634,13 @@ export function createWorldSound(audio: Audio = gameAudio) {
     weaponEvent,
     mountAudio,
     /** Glass gives way before the eyes of the player. The hit itself is heard from its weapon. */
-    paneMoment({ sound, x, y, elevationM }: PaneMoment) {
+    paneMoment({ sound, x, y, elevationM, fallsM }: PaneMoment) {
       const s = previous;
       if (!s || s.dead || !s.interior) return;
       const p = placeOf(s, x, y, {
-        deck: s.stationWays ? onStation.deckAt(elevationM) : undefined,
+        deck: s.stationWays
+          ? onStation.glassDeck(elevationM, fallsM)
+          : undefined,
         ...ON_WALL,
       });
       play(

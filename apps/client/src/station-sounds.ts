@@ -509,6 +509,11 @@ export function createStationSounds(
         }
       return best;
     },
+    /** The deck that glass is heard on: pieces that fall to the floor of the player are heard there. */
+    glassDeck(elevationM: number, fallsM = 0): number | undefined {
+      const below = fallsM ? this.deckAt(elevationM - fallsM) : undefined;
+      return below === floorDeck ? below : this.deckAt(elevationM);
+    },
     wet: (x: number, y: number, deck = floorDeck) =>
       wetFloor(wear?.get(deck), x, y),
     surface: (x: number, y: number, deck = floorDeck, wall = false) =>
