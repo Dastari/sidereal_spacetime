@@ -10,6 +10,7 @@ import {
   type StationSink,
   type StationSlot,
 } from "../station/geometry-core";
+import { keptFor } from "./kept";
 import { stationKitGlows, type StationKitGlow } from "./kit-glows";
 
 /**
@@ -106,6 +107,9 @@ export interface StationKit {
     options?: StampOptions,
   ): void;
 }
+
+const stretched = keptFor<Float64Array>(24),
+  shaded = keptFor<Float64Array>(8);
 
 /** Record lightweight placement instructions first. Apply one piece, including
  * its lamps, before starting the next. No extra submeshes in the result.
@@ -383,14 +387,21 @@ export function createStationKit(
             shades:
               shade === undefined
                 ? part.shades
-                : part.shades.map((v) => v * shade),
+                : shaded(part.shades, shade, () =>
+                    Float64Array.from(part.shades, (v) => v * shade),
+                  ),
             palette:
               part.paint === undefined || options.slot
                 ? undefined
                 : paintRow(part.paint),
             ...(options.slot && { slot: options.slot }),
             positions: stretch
-              ? part.positions.map((v, i) => v * stretch[i % 3]!)
+              ? stretched(part.positions, stretch.join(), () =>
+                  Float64Array.from(
+                    part.positions,
+                    (v, i) => v * stretch[i % 3]!,
+                  ),
+                )
               : part.positions,
           },
           options.steps,

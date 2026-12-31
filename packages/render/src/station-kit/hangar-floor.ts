@@ -9,6 +9,7 @@ import {
   LANDING_PAD_CLASSES,
 } from "@sidereal/content/landing-pads";
 import type { StationSink } from "../station/geometry";
+import { arrayNumber, keptFor } from "./kept";
 import type { StationKit } from "./kit-file";
 import { plainRun } from "./runs";
 
@@ -234,6 +235,7 @@ function corners(
     }
 }
 
+const withoutEndFaces = keptFor<number[]>(8);
 /** A piece without the faces at its two ends. In a grating two of them lie in one
  * plane, and through the slots of the next grating one sees them flicker. */
 const withoutEnds = (sink: StationSink, length: number): StationSink => ({
@@ -241,16 +243,20 @@ const withoutEnds = (sink: StationSink, length: number): StationSink => ({
   at: (...move) => withoutEnds(sink.at(...move), length),
   mesh(part) {
     const { indices, positions } = part,
-      kept: number[] = [];
-    for (let i = 0; i < indices.length; i += 3) {
-      const corners = [indices[i]!, indices[i + 1]!, indices[i + 2]!];
-      if (
-        ![0, length].some((end) =>
-          corners.every((c) => Math.abs(positions[c * 3]! - end) < 1e-3),
-        )
-      )
-        kept.push(...corners);
-    }
+      key = `${length}:${arrayNumber(indices)}`,
+      kept = withoutEndFaces(positions, key, () => {
+        const kept: number[] = [];
+        for (let i = 0; i < indices.length; i += 3) {
+          const corners = [indices[i]!, indices[i + 1]!, indices[i + 2]!];
+          if (
+            ![0, length].some((end) =>
+              corners.every((c) => Math.abs(positions[c * 3]! - end) < 1e-3),
+            )
+          )
+            kept.push(...corners);
+        }
+        return kept;
+      });
     sink.mesh({ ...part, indices: kept });
   },
 });

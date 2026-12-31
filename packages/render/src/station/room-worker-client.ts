@@ -28,9 +28,13 @@ export interface RoomTicket {
 export interface RoomWorkerClient {
   /** False once it is of no use any more. */
   readonly alive: boolean;
-  /** What has a lower `rank` is sent first. Undefined: there is no worker, or
-   * it is not loaded yet. */
-  start(job: RoomJob, rank: number): RoomTicket | undefined;
+  /** Loaded and at work. */
+  readonly ready: boolean;
+  /** Sends the shapes of a job in small steps, before it. */
+  share(job: RoomJob): Generator<void, void>;
+  /** What has a lower rank is sent first; that may still change while it waits.
+   * Undefined: there is no worker, or it is not loaded yet. */
+  start(job: RoomJob, pace: Pick<RoomPace, "rank">): RoomTicket | undefined;
   /** Drawings and lightings that no job will use again. */
   forget(parts: readonly number[], lightings: readonly number[]): void;
   dispose(): void;
@@ -40,6 +44,9 @@ export interface RoomWorkerClient {
 const AT_ONCE = 2;
 /** Shapes kept in the worker, bytes. Beyond that it starts anew. */
 const SHAPE_BYTES = 48 * 1024 * 1024;
+/** Sent in one step, arrays and bytes. */
+const PARCEL = 64,
+  PARCEL_BYTES = 128 * 1024;
 /** Silent for this long while somebody asks in every frame: it is broken. */
 const SILENT_MS = 8_000;
 /** One frame counts for no more than this: a page that slept did not wait. */
@@ -48,7 +55,7 @@ const FRAME_MS = 100;
 interface Entry extends RoomTicket {
   id: number;
   job: RoomJob;
-  rank: number;
+  pace: Pick<RoomPace, "rank">;
   done: boolean;
   result?: RoomResult;
 }
@@ -106,80 +113,76 @@ export function createRoomWorkerClient(
     worker.onerror = worker.onmessageerror = close;
   }
 
-  /** Numbers of shapes, and those that the worker has not seen. */
-  function shapeSender() {
-    const fresh = shapeBytes > SHAPE_BYTES;
-    if (fresh) {
-      shapes = new WeakMap();
-      shapeBytes = 0;
-    }
-    const sent: [number, StationShape][] = [],
-      transfer: Transferable[] = [];
-    const copy = (values: ArrayLike<number>) => {
-      const data = Float64Array.from(values as number[]);
-      transfer.push(data.buffer);
-      shapeBytes += data.byteLength;
-      return data;
-    };
-    return {
-      ...{ fresh, sent, transfer },
-      numberOf(shape: StationShape) {
-        const { positions, normals, shades, tints, indices } = shape;
-        let same = shapes.get(positions);
-        if (!same) shapes.set(positions, (same = []));
-        for (const [other, id] of same)
-          if (
-            other.indices === indices &&
-            other.shades === shades &&
-            other.normals === normals &&
-            other.tints === tints
-          )
-            return id;
-        const id = ++shapeCount,
-          corners = Uint32Array.from(indices as number[]);
-        same.push([shape, id]);
-        transfer.push(corners.buffer);
-        shapeBytes += corners.byteLength;
-        sent.push([
-          id,
-          {
-            positions: copy(positions),
-            normals: copy(normals),
-            shades: shades && copy(shades),
-            tints: tints && copy(tints),
-            indices: corners,
-          },
-        ]);
+  const post = (message: RoomWorkerRequest, transfer: Transferable[] = []) =>
+    worker?.postMessage(message, { transfer });
+  /** Shapes that the worker has not seen, on their way to it. */
+  let parcel: [number, StationShape][] = [],
+    parcelBuffers: ArrayBuffer[] = [],
+    fresh = false;
+  const parcelBytes = () =>
+    parcelBuffers.reduce((sum, { byteLength }) => sum + byteLength, 0);
+  function postShapes() {
+    if (!parcel.length) return;
+    shapeBytes += parcelBytes();
+    post({ kind: "shapes", shapes: parcel, fresh }, parcelBuffers);
+    [parcel, parcelBuffers, fresh] = [[], [], false];
+  }
+  function numberOf(shape: StationShape) {
+    const { positions, normals, shades, tints, indices } = shape;
+    let same = shapes.get(positions);
+    if (!same) shapes.set(positions, (same = []));
+    for (const [other, id] of same)
+      if (
+        other.indices === indices &&
+        other.shades === shades &&
+        other.normals === normals &&
+        other.tints === tints
+      )
         return id;
+    const id = ++shapeCount,
+      copy = <T extends Float64Array | Uint32Array>(data: T) => {
+        parcelBuffers.push(data.buffer as ArrayBuffer);
+        return data;
+      };
+    same.push([shape, id]);
+    parcel.push([
+      id,
+      {
+        positions: copy(new Float64Array(positions)),
+        normals: copy(new Float64Array(normals)),
+        shades: shades && copy(new Float64Array(shades)),
+        tints: tints && copy(new Float64Array(tints)),
+        indices: copy(new Uint32Array(indices)),
       },
-    };
+    ]);
+    return id;
   }
   function send({ id, job }: Entry) {
-    const { fresh, sent, transfer, numberOf } = shapeSender();
     const message: RoomWorkerJob = {
-      kind: "job",
-      ...{ id, fresh, shapes: sent },
+      ...{ kind: "job", id },
       turn: job.turn,
       tileM: job.tileM,
       groups: job.groups,
       lighting: lightings.has(job.lighting.id)
-        ? { id: job.lighting.id }
+        ? { ...job.lighting, lamps: new Float64Array(), walls: [] }
         : job.lighting,
       parts: job.parts.map(({ id, said, shapes, once }) =>
         parts.has(id)
           ? { id, once }
-          : { id, once, said, shapes: shapes.map(numberOf) },
+          : { id, once, said, shapes: Uint32Array.from(shapes, numberOf) },
       ),
     };
     lightings.add(job.lighting.id);
     for (const { id, once } of job.parts)
       if (once) parts.delete(id);
       else parts.add(id);
-    worker!.postMessage(message satisfies RoomWorkerRequest, { transfer });
+    postShapes();
+    post(message);
   }
   function pump() {
     while (worker && flying.size < AT_ONCE && queue.length) {
-      const entry = queue.shift()!;
+      const first = queue.reduce((a, b) => (b.pace.rank < a.pace.rank ? b : a)),
+        [entry] = queue.splice(queue.indexOf(first), 1) as [Entry];
       flying.set(entry.id, entry);
       try {
         send(entry);
@@ -199,7 +202,31 @@ export function createRoomWorkerClient(
     get alive() {
       return !!worker;
     },
-    start(job, rank) {
+    get ready() {
+      return !!worker && ready;
+    },
+    *share(job) {
+      if (!worker || !ready) return;
+      if (shapeBytes > SHAPE_BYTES) {
+        shapes = new WeakMap();
+        shapeBytes = 0;
+        parcel = [];
+        parcelBuffers = [];
+        fresh = true;
+      }
+      for (const part of job.parts) {
+        if (parts.has(part.id)) continue;
+        for (const shape of part.shapes) {
+          numberOf(shape);
+          if (parcelBuffers.length < PARCEL && parcelBytes() < PARCEL_BYTES)
+            continue;
+          postShapes();
+          yield;
+        }
+      }
+      postShapes();
+    },
+    start(job, pace) {
       if (!worker || !ready) return undefined;
       if (!flying.size) {
         silentMs = 0;
@@ -207,7 +234,7 @@ export function createRoomWorkerClient(
       }
       let done = false;
       const entry: Entry = {
-        ...{ id: ++sequence, job, rank },
+        ...{ id: ++sequence, job, pace },
         get done() {
           if (!done) waitMore();
           return done;
@@ -221,19 +248,17 @@ export function createRoomWorkerClient(
           if (at >= 0) queue.splice(at, 1);
         },
       };
-      const later = queue.findIndex((other) => other.rank > rank);
-      queue.splice(later < 0 ? queue.length : later, 0, entry);
+      queue.push(entry);
       pump();
       return entry;
     },
     forget(oldParts, oldLightings) {
       const message = {
-        kind: "forget",
+        kind: "forget" as const,
         parts: oldParts.filter((id) => parts.delete(id)),
         lightings: oldLightings.filter((id) => lightings.delete(id)),
-      } satisfies RoomWorkerRequest;
-      if (message.parts.length || message.lightings.length)
-        worker?.postMessage(message);
+      };
+      if (message.parts.length || message.lightings.length) post(message);
     },
     dispose: close,
   };
@@ -255,7 +280,12 @@ export function* roomNumbers(
   pace: RoomPace,
   store: RoomStore,
 ): Generator<void, RoomResult> {
-  const ticket = pace.now ? undefined : pace.worker?.start(job, pace.rank);
+  const { worker } = pace;
+  let ticket: RoomTicket | undefined;
+  if (worker && !pace.now) {
+    yield* worker.share(job);
+    ticket = worker.start(job, pace);
+  }
   if (ticket) {
     try {
       pace.waits = true;

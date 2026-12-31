@@ -936,6 +936,26 @@ export function* stationRoomSteps(
     if (b - a > 0.01)
       own.box("secondary", [a, 0.004, 0], [b, 0.008, top], { skip: "tdblr" });
   };
+  const sideParts = new Map<StationSide, ReturnType<typeof stationSideParts>>();
+  const partsOfSide = (side: StationSide) => {
+    let parts = sideParts.get(side);
+    if (!parts) sideParts.set(side, (parts = stationSideParts(layout, side)));
+    return parts;
+  };
+  const stretches = new Map<string, ReturnType<typeof stretchOf>>(),
+    stretchOf = (side: StationSide, from: StationPoint, length: number) => ({
+      length,
+      plain: flatOnWall(obstacleCache(), side, from, length),
+      behind: behindFurniture(obstacleCache(), side, from, length),
+    });
+  /** What a wall that starts here has before it, metres along it. Whole and cut,
+   * near and far are alike in that. */
+  const before = (side: StationSide, from: StationPoint, length: number) => {
+    const key = [side.turn, ...from, length].join();
+    let found = stretches.get(key);
+    if (!found) stretches.set(key, (found = stretchOf(side, from, length)));
+    return found;
+  };
   const drawSide = function* (
     side: StationSide,
     low: boolean,
@@ -944,18 +964,9 @@ export function* stationRoomSteps(
   ): Generator<void, Drawn> {
     const solid = sheet(interiorSolidOpts),
       clear = sheet();
-    for (const part of stationSideParts(layout, side)) {
+    for (const part of partsOfSide(side)) {
       const { from, length, metres } = part,
-        { from: planned, wall, length: plannedM } = side.walls[part.wall]!,
-        /** What a wall that starts here has before it, metres along it. */
-        before = (from: StationPoint, length: number) => {
-          const cache = obstacleCache();
-          return {
-            length,
-            plain: flatOnWall(cache, side, from, length),
-            behind: behindFurniture(cache, side, from, length),
-          };
-        };
+        { from: planned, wall, length: plannedM } = side.walls[part.wall]!;
       yield;
       if (wall.glass) {
         pieces.windowWall(solid.at(from[0], from[1], 0, side.turn), {
@@ -985,8 +996,8 @@ export function* stationRoomSteps(
         });
       else if (wall.kind === "wall" || wall.kind === "hull") {
         const wallSpec = {
-          ...before(from, length),
-          planned: before(planned, plannedM),
+          ...before(side, from, length),
+          planned: before(side, planned, plannedM),
           metres,
           height,
           low,
@@ -1279,7 +1290,7 @@ export function* stationRoomSteps(
   ): Generator<void, Structure> {
     const shell = yield* shellOf(
       walls,
-      // eslint-disable-next-line require-yield
+
       function* ({ name, low, solid, clear }): Generator<void, DrawnPiece[]> {
         const known = { shown: !low, once: true };
         return [

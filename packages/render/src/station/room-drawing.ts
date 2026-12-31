@@ -138,7 +138,7 @@ export function createStationDrawing(
 }
 
 /** Points that one step lays out, about. */
-const STEP_POINTS = 400;
+const STEP_POINTS = 1_500;
 /** The points of a drawing, not yet lit, and where things stand on the floor. */
 export function* drawOrders(
   { palette, options, orders }: StationOrders,

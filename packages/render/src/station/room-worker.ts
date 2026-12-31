@@ -6,25 +6,27 @@ import {
   createRoomStore,
   roomJobSteps,
   type RoomJob,
-  type RoomLighting,
   type RoomPart,
   type RoomResult,
 } from "./room-job";
 
-export interface RoomWorkerJob extends Omit<RoomJob, "parts" | "lighting"> {
+export interface RoomWorkerJob extends Omit<RoomJob, "parts"> {
   kind: "job";
   id: number;
-  /** New shapes, by their numbers. */
-  shapes: readonly (readonly [number, StationShape])[];
-  /** All shapes of before are not needed any more. */
-  fresh: boolean;
-  /** Without what is known here already. */
-  lighting: { id: number } & Partial<RoomLighting>;
+  /** Those that are known here come without their drawing. The lamps and walls
+   * of a lighting that is known are left out as well. */
   parts: readonly (Pick<RoomPart, "id" | "once"> &
-    Partial<Pick<RoomPart, "said">> & { shapes?: readonly number[] })[];
+    Partial<Pick<RoomPart, "said">> & { shapes?: Uint32Array })[];
 }
 export type RoomWorkerRequest =
   | RoomWorkerJob
+  | {
+      kind: "shapes";
+      /** By their numbers. */
+      shapes: readonly (readonly [number, StationShape])[];
+      /** All of before are not needed any more. */
+      fresh: boolean;
+    }
   | {
       kind: "forget";
       parts: readonly number[];
@@ -39,16 +41,13 @@ const store = createRoomStore(),
   shapes = new Map<number, StationShape>();
 
 function work({ parts, ...job }: RoomWorkerJob) {
-  if (job.fresh) shapes.clear();
-  for (const [id, shape] of job.shapes) shapes.set(id, shape);
   return finishSteps(
     roomJobSteps(
       {
         ...job,
-        lighting: job.lighting as RoomJob["lighting"],
         parts: parts.map(({ shapes: used = [], ...part }) => ({
           ...(part as Pick<RoomPart, "id" | "once" | "said">),
-          shapes: used.map((id) => shapes.get(id)!),
+          shapes: Array.from(used, (id) => shapes.get(id)!),
         })),
       },
       store,
@@ -57,6 +56,11 @@ function work({ parts, ...job }: RoomWorkerJob) {
 }
 
 self.onmessage = ({ data }: MessageEvent<RoomWorkerRequest>) => {
+  if (data.kind === "shapes") {
+    if (data.fresh) shapes.clear();
+    for (const [id, shape] of data.shapes) shapes.set(id, shape);
+    return;
+  }
   if (data.kind === "forget") {
     for (const id of data.parts) store.parts.delete(id);
     for (const id of data.lightings) store.grids.delete(id);
