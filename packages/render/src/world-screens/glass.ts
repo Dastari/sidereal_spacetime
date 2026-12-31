@@ -88,7 +88,7 @@ export function createFeedGlass(
     },
     dispose() {
       mesh.dispose();
-      glass.dispose();
+      glass.dispose(true);
     },
   };
 }
@@ -126,7 +126,7 @@ export function createScreenGlass(
     sharp: glass.sharp,
     dispose() {
       mesh.dispose();
-      glass.dispose();
+      glass.dispose(true);
     },
   };
 }

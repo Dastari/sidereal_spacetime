@@ -143,6 +143,8 @@ export function createCameraModels(
       mesh.hasVertexAlpha = false;
       mesh.alwaysSelectAsActiveMesh = true;
       mesh.layerMask |= COVERED;
+      mesh.computeWorldMatrix(true);
+      mesh.freezeWorldMatrix();
       b = { mesh, matrices: new Float32Array(FULL * 16), count: 0 };
       mesh.thinInstanceSetBuffer("matrix", b.matrices, 16, false);
       if (part === "lamp") {

@@ -23,20 +23,17 @@ import {
 it("lays out only the open cargo room on approach without caching a partial station", () => {
   const { plan, furnish } = stationStructure("keystone", 3)!;
   const cold = { ...furnish! };
-  const signs = vi.spyOn(wayfinding, "stationSigns");
+  const signs = vi.spyOn(wayfinding, "stationSignSteps");
   try {
     const steps = wallPrintSteps(plan, cold, "cargo");
     expect(steps.next().done).toBe(false);
-    const cargo = steps.next();
-    expect(cargo.done).toBe(true);
+    const cargo = finishSteps(steps);
     expect(signs).not.toHaveBeenCalled();
     const all = wallPrintsOf(plan, cold);
     expect(signs).toHaveBeenCalledTimes(1);
     expect(all).toEqual(stationWallPrints(plan, furnish));
-    expect(cargo.value).toEqual(all.filter((p) => p.room === "cargo"));
-    expect(finishSteps(wallPrintSteps(plan, cold, "cargo"))).toEqual(
-      cargo.value,
-    );
+    expect(cargo).toEqual(all.filter((p) => p.room === "cargo"));
+    expect(finishSteps(wallPrintSteps(plan, cold, "cargo"))).toEqual(cargo);
   } finally {
     signs.mockRestore();
   }

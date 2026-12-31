@@ -10,6 +10,7 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { canAppear } from "../appear-fade";
+import { buildWhenQuiet } from "../shader-keeping";
 import {
   createSignalBars,
   WATCH_LAMPS,
@@ -49,6 +50,16 @@ export function createShipLightBars(
 ) {
   let lamps: ReturnType<typeof createSignalBars> | undefined,
     shown = 0;
+  const made = () => {
+    if (!lamps) {
+      lamps = createSignalBars(scene, WATCH_LAMPS);
+      canAppear(lamps.mesh).alwaysSelectAsActiveMesh = true;
+      onMesh?.(lamps.mesh);
+    }
+    return lamps;
+  };
+  // Before the first ship that has some comes by.
+  const forget = buildWhenQuiet(scene, () => [made().mesh]);
   return {
     /** Once a frame. Says if more or fewer bars are drawn than before. */
     update(ships: Iterable<LitShip>, serverMs: number, reducedFlash: boolean) {
@@ -61,19 +72,14 @@ export function createShipLightBars(
             state,
           });
       }
-      if (!lamps) {
-        if (!bars.length) return false;
-        lamps = createSignalBars(scene, WATCH_LAMPS);
-        canAppear(lamps.mesh).alwaysSelectAsActiveMesh = true;
-        onMesh?.(lamps.mesh);
-      }
-      if (bars.length || shown) lamps.set(bars);
-      if (bars.length) lamps.update(serverMs, reducedFlash);
+      if (bars.length || shown) made().set(bars);
+      if (bars.length) made().update(serverMs, reducedFlash);
       const changed = bars.length !== shown;
       shown = bars.length;
       return changed;
     },
     dispose() {
+      forget();
       lamps?.dispose();
       lamps = undefined;
       shown = 0;

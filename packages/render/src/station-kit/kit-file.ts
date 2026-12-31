@@ -10,6 +10,7 @@ import {
   type StationSink,
   type StationSlot,
 } from "../station/geometry-core";
+import { keptFor } from "./kept";
 import { stationKitGlows, type StationKitGlow } from "./kit-glows";
 
 /**
@@ -105,6 +106,18 @@ export interface StationKit {
     turn?: number,
     options?: StampOptions,
   ): void;
+}
+
+const stretched = keptFor<Float64Array>(24),
+  shaded = keptFor<Float64Array>(8);
+/** `values` times `by`, one number of it after the other. */
+function times(values: readonly number[], by: readonly number[]) {
+  const out = new Float64Array(values.length);
+  for (let i = 0, k = 0; i < out.length; i++) {
+    out[i] = values[i]! * by[k]!;
+    if (++k === by.length) k = 0;
+  }
+  return out;
 }
 
 /** Record lightweight placement instructions first. Apply one piece, including
@@ -258,47 +271,36 @@ function split(
   pinned: readonly string[],
   shadeScale: number,
 ): Part[] {
-  const parts = new Map<string, Part>(),
-    placed = new Map<number, number>();
+  const parts = new Map<number, Part>(),
+    /** Place of each point in its part, counted from 1. A point has one paint. */
+    placed = new Uint32Array(positions.length / 3);
+  let part: Part | undefined,
+    partKey = -1;
   for (const at of indices) {
-    const slot =
-        STATION_SLOTS[Math.floor(columns[at * 2]! * STATION_PALETTE_COLUMNS)],
+    const column = Math.floor(columns[at * 2]! * STATION_PALETTE_COLUMNS),
       row = Math.floor(columns[at * 2 + 1]! * PAINT_ROWS),
-      paint = row ? pinned[row - 1] : undefined;
-    if (!slot || (row && !paint))
-      throw new Error("Station kit file has an unknown paint");
-    const key = `${slot}:${row}`;
-    let part = parts.get(key);
-    if (!part)
-      parts.set(
-        key,
-        (part = {
-          slot,
-          paint,
-          positions: [],
-          normals: [],
-          shades: [],
-          indices: [],
-        }),
-      );
-    let index = placed.get(at);
-    if (index === undefined) {
-      placed.set(at, (index = part.shades.length));
-      const [x, y, z] = [
-          positions[at * 3]!,
-          -positions[at * 3 + 2]!,
-          positions[at * 3 + 1]!,
-        ],
-        [nx, ny, nz] = [
-          normals[at * 3]!,
-          -normals[at * 3 + 2]!,
-          normals[at * 3 + 1]!,
-        ];
-      part.positions.push(x, y, z);
-      part.normals.push(nx, ny, nz);
+      key = column * PAINT_ROWS + row;
+    if (!part || key !== partKey) {
+      const slot = STATION_SLOTS[column],
+        paint = row ? pinned[row - 1] : undefined;
+      if (!slot || (row && !paint))
+        throw new Error("Station kit file has an unknown paint");
+      part = parts.get(key);
+      if (!part) {
+        const empty = { positions: [], normals: [], shades: [], indices: [] };
+        parts.set(key, (part = { slot, paint, ...empty }));
+      }
+      partKey = key;
+    }
+    let index = placed[at]!;
+    if (!index) {
+      const p = at * 3;
+      placed[at] = index = part.shades.length + 1;
+      part.positions.push(positions[p]!, -positions[p + 2]!, positions[p + 1]!);
+      part.normals.push(normals[p]!, -normals[p + 2]!, normals[p + 1]!);
       part.shades.push(colors[at * 4]! * shadeScale);
     }
-    part.indices.push(index);
+    part.indices.push(index - 1);
   }
   return [...parts.values()];
 }
@@ -383,14 +385,16 @@ export function createStationKit(
             shades:
               shade === undefined
                 ? part.shades
-                : part.shades.map((v) => v * shade),
+                : shaded(part.shades, shade, () => times(part.shades, [shade])),
             palette:
               part.paint === undefined || options.slot
                 ? undefined
                 : paintRow(part.paint),
             ...(options.slot && { slot: options.slot }),
             positions: stretch
-              ? part.positions.map((v, i) => v * stretch[i % 3]!)
+              ? stretched(part.positions, stretch.join(), () =>
+                  times(part.positions, stretch),
+                )
               : part.positions,
           },
           options.steps,

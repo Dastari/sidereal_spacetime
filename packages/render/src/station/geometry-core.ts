@@ -109,6 +109,44 @@ export interface StationLamp {
   slot: StationSlot;
   row: number;
 }
+/** Where a sink stands: its origin with Z up, and how far it is turned about Z. */
+export interface StationPlace {
+  x: number;
+  y: number;
+  z: number;
+  cos: number;
+  sin: number;
+}
+export const placedLamp = (
+  { x: ox, y: oy, z: oz, cos: c, sin: s }: StationPlace,
+  [x, y, z]: Point3,
+  watts: number,
+  slot: StationSlot,
+  row: number,
+): StationLamp => ({
+  at: [ox + x * c - y * s, oz + z, -(oy + x * s + y * c)],
+  watts,
+  slot,
+  row,
+});
+export function placedGlow(
+  { x: ox, y: oy, z: oz, cos: c, sin: s }: StationPlace,
+  { at: [x, y, z], u, v, ...rest }: Omit<StationGlow, "row">,
+  row: number,
+): StationGlow {
+  const arrow = ([a, b, up]: Point3): Point3 => [
+    a * c - b * s,
+    up,
+    -(a * s + b * c),
+  ];
+  return {
+    ...rest,
+    at: [ox + x * c - y * s, oz + z, -(oy + x * s + y * c)],
+    u: arrow(u),
+    v: arrow(v),
+    row,
+  };
+}
 export type StationLight = Omit<StationLamp, "slot" | "row"> & {
   shadow?: LampShadow;
   /** Linear, the strongest part 1. */
@@ -178,7 +216,7 @@ interface IndexedLamp {
   shadow?: LampShadow;
 }
 
-interface StationLightGrid {
+export interface StationLightGrid {
   cellM: number;
   columns: Map<number, Map<number, IndexedLamp[]>>;
 }
@@ -303,14 +341,19 @@ export interface StationGeometryCore extends StationGeometryBase {
   ): Generator<void, { index: number; part: PackedStationMesh }[]>;
 }
 
+/** Other paints are taken from the block of `palette`, so they go dark with the same power. */
+export function stationBlockRow(palette: number) {
+  const block = palette - (palette % STATION_PALETTE_ROWS);
+  return (row: number) => (row < STATION_PALETTE_ROWS ? block + row : row);
+}
+
 /** Pure Babylon-free station geometry accumulator and packer. */
 export function createStationGeometryCore(
   palette: number,
   options: StationGeometryOptions = {},
 ): StationGeometryCore {
   const { cullDownward = false, wallBackCull, lenses } = options;
-  const block = palette - (palette % STATION_PALETTE_ROWS),
-    inBlock = (row: number) => (row < STATION_PALETTE_ROWS ? block + row : row);
+  const inBlock = stationBlockRow(palette);
   const indices: number[] = [],
     lamps: StationLamp[] = [],
     glows: StationGlow[] = [];
@@ -638,7 +681,8 @@ export function createStationGeometryCore(
 
   function sink(ox: number, oy: number, oz: number, turn: number): StationSink {
     const c = Math.cos(turn),
-      s = Math.sin(turn);
+      s = Math.sin(turn),
+      place: StationPlace = { x: ox, y: oy, z: oz, cos: c, sin: s };
     const vertex = (
       slot: StationSlot,
       x: number,
@@ -957,27 +1001,11 @@ export function createStationGeometryCore(
           appendTriangles(part.indices, first, 0, part.indices.length);
         }
       },
-      lamp([x, y, z], watts, slot, row = palette) {
-        lamps.push({
-          at: [ox + x * c - y * s, oz + z, -(oy + x * s + y * c)],
-          watts,
-          slot,
-          row: inBlock(row),
-        });
+      lamp(at, watts, slot, row = palette) {
+        lamps.push(placedLamp(place, at, watts, slot, inBlock(row)));
       },
-      glow({ at: [x, y, z], u, v, ...rest }, row = palette) {
-        const arrow = ([a, b, up]: Point3): Point3 => [
-          a * c - b * s,
-          up,
-          -(a * s + b * c),
-        ];
-        glows.push({
-          ...rest,
-          at: [ox + x * c - y * s, oz + z, -(oy + x * s + y * c)],
-          u: arrow(u),
-          v: arrow(v),
-          row: inBlock(row),
-        });
+      glow(surface, row = palette) {
+        glows.push(placedGlow(place, surface, inBlock(row)));
       },
       at: (x, y, z = 0, by = 0) =>
         sink(ox + x * c - y * s, oy + x * s + y * c, oz + z, turn + by),

@@ -68,6 +68,9 @@ export function attachStationSigns(
   let visible: ReadonlySet<string> = new Set(),
     known: StationSignNews = {};
   const ways = stationWaysOf(view.station);
+  const doorAById = new Map(
+    view.station.plan.doors.map((door) => [door.id, door.a]),
+  );
   const stop = [
     view.rooms.onVisible((next) => {
       for (const id of visible)
@@ -109,11 +112,7 @@ export function attachStationSigns(
           // The lock stands in the second room of its door: `~b` are the leaves on that side.
           doorWaits: (id, from) =>
             ways.doorways.has(`${id}~b`) &&
-            !!live.door(
-              view.station.plan.doors.find((door) => door.id === id)?.a === from
-                ? `${id}~b`
-                : id,
-            )?.open,
+            !!live.door(doorAById.get(id) === from ? `${id}~b` : id)?.open,
           gateShut: (id) => stationGateRed(live.gate(id)),
         });
       }

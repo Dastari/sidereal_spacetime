@@ -198,11 +198,15 @@ const plainer = new WeakMap<Mesh, VertexData>();
 /** The far version of a thing that is joined with others into one mesh: that mesh shows it, see
  * `createInsetNativeBatches`. By itself the thing stays as it is. */
 export const farOfJoined = (mesh: Mesh) => plainer.get(mesh);
+/** Attaches a precomputed far version (e.g. from the people worker) for joining. */
+export function attachFarForJoining(mesh: Mesh, far: VertexData) {
+  if (far.indices && far.indices.length * 1.5 < mesh.getTotalIndices())
+    plainer.set(mesh, far);
+}
 export async function makeFarForJoining(mesh: Mesh, triangles: number) {
   const far = await plainerVersion(pointsOf(mesh), triangles);
   // Less than a third saved is not worth a second version.
-  if (far && far.indices!.length * 1.5 < mesh.getTotalIndices())
-    plainer.set(mesh, far);
+  if (far) attachFarForJoining(mesh, far);
 }
 
 /** A far version made on the spot, for things that are put together in the game.

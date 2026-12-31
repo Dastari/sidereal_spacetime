@@ -8,6 +8,7 @@ import {
   stationStructure,
 } from "@sidereal/sim/station-structure";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { quietMeshes } from "../shader-keeping";
 import { createRoomFade, ROOM_FADE_S } from "./room-fade";
 
 const station = stationStructure("keystone", 3)!;
@@ -99,4 +100,13 @@ it("darkens no room of the player that lies behind the one that goes", () => {
   // From the south the camera looks at the ring through the gallery, from the north past the ring.
   expect(covers(Math.PI / 2)).toBe("station-room-fade-before");
   expect(covers(-Math.PI / 2)).toBe("station-room-fade");
+});
+it("has its shaders prepared again after another choice of smoothing, until it goes", () => {
+  const probes = quietMeshes(scene);
+  expect(probes.length).toBeGreaterThan(1);
+  expect(probes.every(({ name }) => name.startsWith("station-room-fade"))).toBe(
+    true,
+  );
+  fade.dispose();
+  expect(quietMeshes(scene)).toEqual([]);
 });

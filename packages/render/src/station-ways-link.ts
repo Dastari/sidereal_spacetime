@@ -167,7 +167,8 @@ export function createStationWaysLink(
   painters?: StationWaysPainters,
 ) {
   const ways = stationWaysOf(station),
-    { plan } = station;
+    { plan } = station,
+    wingsById = new Map(plan.wings.map((w) => [w.id, w]));
   const views = plan.wings.map((wing) =>
     createStationWaysView(scene, ways, wing.id, parent, painters),
   );
@@ -446,20 +447,29 @@ export function createStationWaysLink(
       const wing =
         station.roomAt(feet.deck, displayed.x, displayed.y)?.wing ??
         plan.wings[0]!.id;
-      const [x, y] = stationToWing(
-        plan.wings.find(({ id }) => id === wing)!,
-        [displayed.x, displayed.y],
-      );
-      for (const view of views)
+      const [x, y] = stationToWing(wingsById.get(wing)!, [
+        displayed.x,
+        displayed.y,
+      ]);
+      const sharedUntil =
+        ms !== undefined && Number.isFinite(ms)
+          ? performance.now() + ms
+          : undefined;
+      for (const view of views) {
+        const left =
+          sharedUntil !== undefined
+            ? Math.max(0, sharedUntil - performance.now())
+            : ms;
         if (
           view.update(
             live,
             now,
             { wing, x, y, height: feet.z, camera: toCamera, rooms },
-            ms,
+            left,
           )
         )
           changed = true;
+      }
       return changed;
     },
     /** Doors, stairs and lifts behind the hatch of a docked ship, before their
@@ -472,18 +482,21 @@ export function createStationWaysLink(
       ms: number,
     ) {
       const wing = station.roomAt(deck, at.x, at.y)?.wing ?? plan.wings[0]!.id,
-        [x, y] = stationToWing(
-          plan.wings.find(({ id }) => id === wing)!,
-          [at.x, at.y],
-        ),
-        height = (deck - ways.zeroDeck) * plan.deckPitchM;
-      for (const view of views)
+        [x, y] = stationToWing(wingsById.get(wing)!, [at.x, at.y]),
+        height = (deck - ways.zeroDeck) * plan.deckPitchM,
+        sharedUntil = Number.isFinite(ms) ? performance.now() + ms : undefined;
+      for (const view of views) {
+        const left =
+          sharedUntil !== undefined
+            ? Math.max(0, sharedUntil - performance.now())
+            : ms;
         view.update(
           live,
           now,
           { wing, x, y, height, camera: toCamera, rooms },
-          ms,
+          left,
         );
+      }
     },
     settled: () => views.every((view) => view.settled()),
     /** Glow cards of the lamps in view; the same array while nothing changes. */

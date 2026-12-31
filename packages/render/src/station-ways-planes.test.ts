@@ -323,16 +323,27 @@ it("keeps what stands still on show until its next look is complete", () => {
   look([0, -1]);
   const before = solids();
   expect(before.length).toBeGreaterThan(0);
-  // From the other side it is another one, made in several pictures.
+  // From the other side camera-dependent pieces are built in several pictures
+  // while keeping the previous look enabled; unchanged pieces stay cached.
   look([0, 1], 0);
   expect(solids()).toEqual(before);
   let pictures = 1;
-  for (; before.some((mesh) => !mesh.isDisposed()); pictures++) {
+  const sameSet = (a: readonly unknown[], b: readonly unknown[]) =>
+    a.length === b.length && a.every((m, i) => m === b[i]);
+  for (; sameSet(solids(), before); pictures++) {
+    look([0, 1], 0);
+    expect(solids().length).toBeGreaterThan(0);
+    expect(pictures).toBeLessThan(5000);
+  }
+  // Finish remaining camera-dependent items, then verify flipping back hits cache immediately.
+  for (; !made.settled(); pictures++) {
     look([0, 1], 0);
     expect(solids().length).toBeGreaterThan(0);
     expect(pictures).toBeLessThan(5000);
   }
   expect(pictures).toBeGreaterThan(10);
+  look([0, -1], 0);
+  expect(solids()).toEqual(before);
   made.dispose();
   scene.dispose();
 });

@@ -512,6 +512,23 @@ const hatchesOf = (db: Db, stationId: string) =>
     (row) => row.stationId === stationId,
   );
 
+const entries = new WeakMap<
+  ShipDockProfile,
+  { plan: StationPlan; at: Map<string, string> }
+>();
+/** The door of the ship that stands at this berth. Asked in every picture, and it never changes for the
+ * same ship and the same station. */
+function entryAt(plan: StationPlan, berthId: string, profile: ShipDockProfile) {
+  let known = entries.get(profile);
+  if (known?.plan !== plan)
+    entries.set(profile, (known = { plan, at: new Map() }));
+  let id = known.at.get(berthId);
+  if (id === undefined) {
+    const fit = fitBerth(plan, berthId, profile);
+    known.at.set(berthId, (id = fit.ok ? fit.fit.entryId : ""));
+  }
+  return id;
+}
 let walked: { key: string; berths: BerthPassages } | undefined;
 /** Collars and the ship in their hangar for the player's own steps, by the rule the server walks by. */
 function berthsForWalker(
@@ -549,8 +566,7 @@ function berthsForWalker(
     // Up in the bay nobody walks beside a ship on its pad.
     if (kind === "pad" && row.shipId !== below?.shipId) continue;
     // The collar's door, as the server chose it for this berth.
-    const fit = fitBerth(plan, row.berthId, profile);
-    const entryId = fit.ok ? fit.fit.entryId : "";
+    const entryId = entryAt(plan, row.berthId, profile);
     // Out long enough for people, or the ship's door would still be shut.
     const open = row.state === "docked" && openEntries.has(entryId);
     keys.push(row.key, String(row.revision), String(open), ...openEntries);

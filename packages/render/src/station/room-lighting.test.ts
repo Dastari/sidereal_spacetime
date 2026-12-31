@@ -52,12 +52,12 @@ it.each([
     scene.useRightHandedSystem = true;
     try {
       const materials = createStationMaterials(scene, plan);
-      const make = geometry.createStationGeometry;
+      const make = core.createStationGeometryCore;
       const grid = core.stationLightGridSteps;
       const index = vi.spyOn(core, "stationLightGridSteps");
       // Compare every channel before packing, including the inactive wall cuts.
       const colors: Buffer[] = [];
-      vi.spyOn(geometry, "createStationGeometry").mockImplementation(
+      vi.spyOn(core, "createStationGeometryCore").mockImplementation(
         (...args) => {
           const part = make(...args),
             bake = part.lightSteps;

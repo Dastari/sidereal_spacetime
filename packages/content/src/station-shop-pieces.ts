@@ -267,6 +267,7 @@ export function placedShopPieces(furnish: StationFurnish, room: string) {
   const places: ShopPlace[] = [];
   const count = new Map<string, number>();
   const walls = stationFurnishWalls(furnish, room);
+  const dressing = rows.filter(([name]) => /^(fill|good)\./.test(name));
   for (const [row, [name, x, y, z, turnDeg]] of rows.entries()) {
     const known = PLACED_SHOP_PIECES[name];
     if (!known) continue;
@@ -286,9 +287,8 @@ export function placedShopPieces(furnish: StationFurnish, room: string) {
     places.push(
       ...placesOn(piece, known.slots, z).filter(
         (place) =>
-          !rows.some(
-            ([other, a, b, height]) =>
-              /^(fill|good)\./.test(other) &&
+          !dressing.some(
+            ([, a, b, height]) =>
               Math.abs(height - place.heightM) < 0.15 &&
               Math.hypot(a - x, b - y) < 0.3,
           ),

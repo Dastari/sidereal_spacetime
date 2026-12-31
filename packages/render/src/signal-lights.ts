@@ -3,7 +3,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import type { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
-import type { Matrix } from "@babylonjs/core/Maths/math.vector";
+import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { Constants } from "@babylonjs/core/Engines/constants";
@@ -195,17 +195,19 @@ export function createSignalBars(scene: Scene, colours: SignalColours) {
   mesh.metadata = { role: "effect", signalLamps: true };
   const paint = new SignalPaint(material, colours);
 
-  let matrices = new Float32Array(0),
-    states = new Float32Array(0);
+  // One bar from the start, still hidden: its shader and pipelines are those of the copies, and they can be
+  // prepared before the first bar shows.
+  let matrices = Float32Array.from(Matrix.IdentityReadOnly.asArray()),
+    states = new Float32Array(1);
+  mesh.thinInstanceSetBuffer("matrix", matrices, 16, false);
+  mesh.thinInstanceSetBuffer("signalState", states, 1, false);
+  mesh.thinInstanceCount = 1;
   const glows = new Set<GlowLayer>();
   return {
     mesh,
     set(bars: readonly SignalBar[]) {
       mesh.isVisible = bars.length > 0;
-      if (!bars.length) {
-        mesh.thinInstanceCount = 0;
-        return;
-      }
+      if (!bars.length) return;
       const grown = matrices.length < 16 * bars.length;
       if (grown) {
         matrices = new Float32Array(16 * bars.length);

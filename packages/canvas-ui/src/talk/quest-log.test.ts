@@ -4,7 +4,12 @@ import { kitFixture, touchScreen } from "../kit/test-fixture";
 import type { LeadView } from "./knowledge";
 import { createQuestLog, type QuestLogView, type QuestView } from "./quest-log";
 import { drawNextStep } from "./next-step";
-import { drawQuestTracker, lessonKeys, questRevision } from "./quest-tracker";
+import {
+  drawQuestTracker,
+  lessonKeys,
+  questNumbers,
+  questRevision,
+} from "./quest-tracker";
 
 const quest = (id: string, more: Partial<QuestView> = {}): QuestView => ({
   id,
@@ -211,18 +216,26 @@ it("is painted again for a new quest, a step, a clock and a notice, and for noth
     questRevision([
       quest("a", { ...step(1), leads: true, routeLength: "50 m" }),
     ]),
-    questRevision([
-      quest("a", { ...step(1), leads: true, routeLength: "40 m" }),
-    ]),
     questRevision([quest("a", { ...step(1), leftS: 9.5 })]),
-    questRevision([quest("a", { ...step(1), leftS: 8.5 })]),
     questRevision([quest("a", step(1))], {
       title: "New quest",
       detail: "Walk",
       until: 1,
     }),
   ];
-  expect(new Set([a, ...others]).size).toBe(9);
+  expect(new Set([a, ...others]).size).toBe(7);
+  // The way and the clock run: they change their own line, not the whole picture.
+  const running = (of: { routeLength?: string; leftS?: number }) => {
+      const all = [quest("a", { ...step(1), leads: true, ...of })];
+      return [questRevision(all), questNumbers(all)];
+    },
+    ways = [running({ routeLength: "50 m" }), running({ routeLength: "40 m" })],
+    clocks = [9.5, 9.1, 8.9].map((leftS) => running({ leftS }));
+  expect(ways[0]![0]).toBe(ways[1]![0]);
+  expect(ways[0]![1]).not.toBe(ways[1]![1]);
+  expect(new Set(clocks.map(([whole]) => whole)).size).toBe(1);
+  expect(clocks[0]![1]).toBe(clocks[1]![1]);
+  expect(clocks[1]![1]).not.toBe(clocks[2]![1]);
 });
 it("shows who has work here, also without a quest, and leads there", () => {
   const visit = vi.fn();

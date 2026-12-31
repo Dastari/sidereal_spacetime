@@ -70,15 +70,14 @@ describe("per-room station render batches (#493 Stage A)", () => {
       const wallBatch = drawnSolid.find((m) => m.metadata?.role === "wall");
       expect(floorBatch).toBeDefined();
       expect(wallBatch).toBeDefined();
-      // The pieces behind the batches take no room on the graphics card, and
-      // all that is drawn is there. Its material can read its colours.
+      // There is no other mesh behind the batches, and all that is drawn is on
+      // the graphics card. Its material can read its colours.
       const pieces = hallNode
         .getChildMeshes()
         .filter((m): m is Mesh => m instanceof Mesh && !!m.geometry);
       const onCard = (m: Mesh) => !!m.geometry!.getIndexBuffer();
-      expect(pieces.filter((m) => m.isVisible && !onCard(m))).toEqual([]);
-      expect(pieces.filter((m) => !m.isVisible && onCard(m))).toEqual([]);
-      expect(pieces.filter((m) => !m.isVisible).length).toBeGreaterThan(5);
+      expect(pieces.length).toBeGreaterThan(0);
+      expect(pieces.filter((m) => !m.isVisible || !onCard(m))).toEqual([]);
       for (const m of scene.meshes)
         if (m instanceof Mesh && hasPackedLight(m))
           expect(canReadPackedLight(m.material!), m.name).toBe(true);

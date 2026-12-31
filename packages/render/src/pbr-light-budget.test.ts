@@ -301,8 +301,8 @@ test("pre-filtered receivers fast path skips duplicate visibility checks and fal
   const budget = createPbrLightBudget(scene, () => uses.receivers(), true);
   const visSpy = vi.spyOn(visible, "isVisible", "get");
   budget.update(focus);
-  // Only drawMeshCandidates.receivers() checks visible.isVisible, not pbr-light-budget again.
-  expect(visSpy).toHaveBeenCalledTimes(1);
+  // Maintained drawMeshCandidates.receivers() avoids per-frame isVisible reads altogether.
+  expect(visSpy).toHaveBeenCalledTimes(0);
   // Disabling drawMeshCandidates returns scene.meshes, triggering fallback visibility filtering.
   filterEnabled = false;
   visSpy.mockClear();
@@ -1109,4 +1109,53 @@ test("under-budget steady receivers skip local selection yet observe resyncs and
   expect(mesh.lightSources).not.toContain(lamps[0]);
   select.mockRestore();
   budget.dispose();
+});
+
+test("change-driven fast path skips steady work across focus motion and reacts immediately to mesh, material and light changes", () => {
+  const { scene, budget: original } = setup();
+  original.dispose();
+  const uses = createDrawMeshCandidates(scene);
+  const budget = createPbrLightBudget(scene, () => uses.receivers(), true);
+  const sun = new PointLight("sun", new Vector3(0, 10, 0), scene);
+  protectPbrLight(sun, 0);
+  const mesh = CreateBox("steady-box", {}, scene);
+  const matA = new PBRMaterial("steady-mat-a", scene);
+  const matB = new PBRMaterial("steady-mat-b", scene);
+  mesh.material = matA;
+
+  // Prime steady state (initial commit + confirmation frame).
+  budget.update({ x: 0, y: 0, z: 0 });
+  budget.update({ x: 0, y: 0, z: 0 });
+
+  // Moving focus with no overflowing receivers stays clean and returns false.
+  expect(budget.update({ x: 50, y: 0, z: -30 })).toBe(false);
+  expect(mesh.lightSources).toEqual([sun]);
+
+  // Adding a new local light immediately updates the receiver; out-of-order lightSources is restored.
+  const lamp = local(scene, "steady-lamp", 50);
+  budget.update({ x: 50, y: 0, z: -30 });
+  expect(mesh.lightSources).toEqual([sun, lamp]);
+  mesh.lightSources.reverse();
+  expect(budget.update({ x: 50, y: 0, z: -30 })).toBe(true);
+  expect(mesh.lightSources).toEqual([sun, lamp]);
+
+  // Switching material or disabling a light immediately propagates.
+  mesh.material = matB;
+  lamp.setEnabled(false);
+  budget.update({ x: 50, y: 0, z: -30 });
+  expect(mesh.lightSources).toEqual([sun]);
+
+  // Revealing a newly shown room mesh immediately assigns its lights.
+  const hidden = CreateBox("steady-hidden", {}, scene);
+  hidden.material = matA;
+  hidden.setEnabled(false);
+  hidden.lightSources.length = 0;
+  budget.update({ x: 50, y: 0, z: -30 });
+  expect(hidden.lightSources).toEqual([]);
+  hidden.setEnabled(true);
+  budget.update({ x: 50, y: 0, z: -30 });
+  expect(hidden.lightSources).toEqual([sun]);
+
+  budget.dispose();
+  uses.dispose();
 });

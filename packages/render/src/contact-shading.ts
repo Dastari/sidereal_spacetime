@@ -48,8 +48,12 @@ export function contactShadingCompatible(mode: string) {
 export interface ContactShading {
   /** Whether the SSAO pipeline is currently attached. */
   readonly active: boolean;
-  /** Whether SSAO is wanted (it still steps aside under TAA/SSAA). Applied on the next frame. */
+  /** Whether SSAO is wanted (it still steps aside under TAA/SSAA). Applied before the next picture. Inside it
+   * would be too late: that picture is then drawn without it to other targets, and all is built twice. */
   enabled: boolean;
+  /** Attach or detach now, without drawing. While loading nothing is drawn, and with contact shading each
+   * mesh is drawn to other targets with other shaders: what is prepared before this is prepared in vain. */
+  prepare(): void;
   dispose(): void;
 }
 
@@ -57,7 +61,10 @@ export function createContactShading(
   scene: Scene,
   camera: Camera,
   antialiasing: {
-    snapshot(): { effective: { mode: string; samples: number } };
+    snapshot(): {
+      effective: { mode: string; samples: number };
+      pending?: boolean;
+    };
   },
   enabled: boolean,
 ): ContactShading {
@@ -87,21 +94,22 @@ export function createContactShading(
     // The pre-pass renderer disables itself once no effect needs it (TAA may still use it).
     samples = 0;
   };
-  const frame = supported
-    ? scene.onBeforeRenderObservable.add(() => {
-        const plan = antialiasing.snapshot().effective;
-        const want = wanted && contactShadingCompatible(plan.mode);
-        if (want && !pipeline) pipeline = attach();
-        else if (!want && pipeline) detach();
-        // MSAA coverage now lives on the pre-pass target.
-        const target = Math.max(1, plan.samples);
-        if (pipeline && samples !== target) {
-          pipeline.textureSamples = target;
-          samples = target;
-        }
-      })
-    : undefined;
+  const prepare = () => {
+    if (!supported) return;
+    const plan = antialiasing.snapshot().effective;
+    const want = wanted && contactShadingCompatible(plan.mode);
+    if (want && !pipeline) pipeline = attach();
+    else if (!want && pipeline) detach();
+    // MSAA coverage now lives on the pre-pass target.
+    const target = Math.max(1, plan.samples);
+    if (pipeline && samples !== target) {
+      pipeline.textureSamples = target;
+      samples = target;
+    }
+  };
+  const frame = scene.onBeforeRenderObservable.add(prepare);
   return {
+    prepare,
     get active() {
       return !!pipeline;
     },
@@ -110,9 +118,10 @@ export function createContactShading(
     },
     set enabled(value: boolean) {
       wanted = value;
+      if (!antialiasing.snapshot().pending) prepare();
     },
     dispose() {
-      if (frame) scene.onBeforeRenderObservable.remove(frame);
+      scene.onBeforeRenderObservable.remove(frame);
       if (pipeline) detach();
     },
   };

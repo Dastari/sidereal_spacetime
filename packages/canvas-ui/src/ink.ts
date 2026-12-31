@@ -22,6 +22,16 @@ const PIECES = 4,
   SMALL = 16_384;
 /** How far to look for the next call that both pictures share. */
 const AHEAD = 6 * 64;
+/** Added to the first hash of a call that lies behind all others: see `ground`. */
+const BEHIND = 2 ** 33;
+/** Ink behind all that stands at its place, painted by one `draw` from its own settings. */
+type Ground = {
+  /** The call it was. */
+  i: number;
+  /** Its settings, without which it cannot be painted a second time. */
+  begin: Settings & { at: Matrix };
+  draw(): void;
+};
 
 const shapes = new WeakMap<object, Rect>();
 /** A `Path2D` that never changes, with the area of its lines. */
@@ -384,6 +394,10 @@ export function measureInk(c: CanvasRenderingContext2D) {
   let verifyAt = 0;
   let verifyFailed = false;
   let loose: Rect | undefined;
+  /** The grounds of the picture before, and those met since the last start. */
+  let grounds: Ground[] = [],
+    met: Ground[] = [];
+  let behind = false;
 
   const place = () => {
     for (let i = 0; i < 6; i++) number(at[i]!);
@@ -449,10 +463,11 @@ export function measureInk(c: CanvasRenderingContext2D) {
       box[2] = box[2]! + Math.max(0, spread + shadowOffsetX);
       box[3] = box[3]! + Math.max(0, spread + shadowOffsetY);
     }
+    const h1 = behind ? hash[0]! + BEHIND : hash[0]!;
     if (verifying) {
       if (
         verifyAt + 6 > now.length ||
-        now.data[verifyAt] !== hash[0]! ||
+        now.data[verifyAt] !== h1 ||
         now.data[verifyAt + 1] !== hash[1]!
       )
         verifyFailed = true;
@@ -465,7 +480,7 @@ export function measureInk(c: CanvasRenderingContext2D) {
       now.data = more;
     }
     const { data, length } = now;
-    data[length] = hash[0]!;
+    data[length] = h1;
     data[length + 1] = hash[1]!;
     data[length + 2] = box[0]!;
     data[length + 3] = box[1]!;
@@ -817,6 +832,7 @@ export function measureInk(c: CanvasRenderingContext2D) {
   };
   const forget = (emptied = false) => {
     before = undefined;
+    grounds = [];
     widths = new Map();
     settings.refresh();
     if (!emptied) return;
@@ -828,10 +844,13 @@ export function measureInk(c: CanvasRenderingContext2D) {
   // A browser that lost its graphics gives the canvas back empty.
   c.canvas?.addEventListener?.("contextrestored", () => forget(true));
   return {
+    /** Whose calls are measured. */
+    of: c,
     /** The canvas is clean, and a new picture begins. */
     start(partial = false) {
       clipped = partial;
       now.length = 0;
+      met = [];
       empty(all);
       whole = false;
     },
@@ -853,14 +872,58 @@ export function measureInk(c: CanvasRenderingContext2D) {
       const bands = whole ? undefined : bandsOf(now, width, height);
       const last = now;
       before = whole ? undefined : last;
+      grounds = met;
+      met = [];
       now = old ??
         spare ?? { data: new Float64Array(now.data.length), length: 0 };
       spare = whole ? last : undefined;
       loose = undefined;
       return { ink: area, changed, bands };
     },
+    /** One filled shape behind all that stands there already (`destination-over`). A piece that
+     * reaches over it can still be painted alone, as `draw` fills it in again; so `draw` must do
+     * the same each time. */
+    ground(draw: () => void) {
+      // Under a clip it would come back in another shape.
+      if (clipped || verifying || behind || state.some(Boolean)) {
+        const was = behind;
+        behind = !clipped && !state.some(Boolean);
+        try {
+          return draw();
+        } finally {
+          behind = was;
+        }
+      }
+      const i = now.length,
+        begin = {
+          ...settings.now,
+          at: [at[0]!, at[1]!, at[2]!, at[3]!, at[4]!, at[5]!] as Matrix,
+        };
+      behind = true;
+      try {
+        draw();
+      } finally {
+        behind = false;
+      }
+      if (now.length > i) met.push({ i, begin, draw });
+    },
     /** How many calls the picture has so far, to name a piece of it. */
     at: () => now.length,
+    /** The last picture is still on the canvas, and what it is made of is known. */
+    get known() {
+      return !!before;
+    },
+    /** The area of the calls `from` to `to` of the last whole picture, also where it reaches over the
+     * edge. Nothing when that is not known. */
+    areaOf: (from: number, to: number): Rect | undefined => {
+      if (!before || from >= to || to > before.length) return;
+      const edges = areaOf(before, from, to),
+        x = Math.floor(edges[0]!),
+        y = Math.floor(edges[1]!),
+        w = Math.ceil(edges[2]!) - x,
+        h = Math.ceil(edges[3]!) - y;
+      return w > 0 && h > 0 ? { x, y, w, h } : undefined;
+    },
     /** The settings a piece begins with, or nothing where it stands in a clip or moved. */
     setting: (inset?: Rect) => {
       if (clipped) return;
@@ -919,6 +982,7 @@ export function measureInk(c: CanvasRenderingContext2D) {
         for (let i = 0; i < length; i += 6)
           if (
             ((!begin.opaque && i < from) || i >= to) &&
+            data[i]! < BEHIND / 2 &&
             data[i + 2]! < right &&
             data[i + 4]! > area.x &&
             data[i + 3]! < bottom &&
@@ -940,7 +1004,32 @@ export function measureInk(c: CanvasRenderingContext2D) {
         empty(path);
         draw(dry ? undefined : opaque);
       };
+      /** The grounds of the rest that reach into the emptied places, in the order in which they
+       * were painted: the result is the same as of the whole picture. */
+      const fill = (first: number, last: number) => {
+        for (const { i, begin, draw } of grounds) {
+          if (i < first || i >= last) continue;
+          const { data } = old;
+          if (
+            !changed.some(
+              ({ x, y, w, h }) =>
+                data[i + 2]! < x + w &&
+                data[i + 4]! > x &&
+                data[i + 3]! < y + h &&
+                data[i + 5]! > y,
+            )
+          )
+            continue;
+          const { at, ...set } = begin;
+          c.save();
+          c.setTransform(...at);
+          Object.assign(c, set);
+          draw();
+          c.restore();
+        }
+      };
       now.length = 0;
+      met = [];
       whole = false;
       // A fixed inset occupies the same place on every frame. Its
       // previous footprint remains valid without measuring a second time.
@@ -974,14 +1063,23 @@ export function measureInk(c: CanvasRenderingContext2D) {
           if (opaque) {
             run();
           } else {
+            fill(0, from);
             clipped = false;
-            if (state[2] || state[3]) c.setLineDash([]);
-            state.fill(0);
-            verifying = true;
-            verifyAt = 0;
-            verifyFailed = false;
-            whole = false;
-            run();
+            c.save();
+            try {
+              if (state[2] || state[3]) c.setLineDash([]);
+              state.fill(0);
+              verifying = true;
+              verifyAt = 0;
+              verifyFailed = false;
+              whole = false;
+              run();
+            } finally {
+              verifying = false;
+              c.restore();
+            }
+            clipped = true;
+            fill(to, Infinity);
           }
         } finally {
           verifying = false;
@@ -1009,6 +1107,14 @@ export function measureInk(c: CanvasRenderingContext2D) {
       old.data.copyWithin(to + grew, to, old.length);
       old.data.set(now.data.subarray(0, now.length), from);
       old.length = length;
+      grounds = [
+        ...grounds.filter(({ i }) => i < from),
+        ...met.map((ground) => ({ ...ground, i: ground.i + from })),
+        ...grounds
+          .filter(({ i }) => i >= to)
+          .map((ground) => ({ ...ground, i: ground.i + grew })),
+      ];
+      met = [];
       return {
         ...{ changed, grew },
         ink: pixels(areaOf(now, 0, now.length), width, height),

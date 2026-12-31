@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { stationStructure } from "@sidereal/sim/station-structure";
-import { stationFloorShade, stationFoot, stationLegs } from "./floor-shade";
+import { stationFoot, stationLegs } from "./floor-feet";
+import { stationFloorShade } from "./floor-shade";
 import { stationRoomLayout } from "./layout";
 
 it("measures what stands on the floor, and passes by mats and lamps", () => {

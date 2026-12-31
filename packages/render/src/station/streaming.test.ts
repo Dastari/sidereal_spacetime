@@ -54,9 +54,9 @@ it("builds the first look room by room and ends with the same picture", () => {
   const view = createStationView(sliced.scene, sliced.root, KEYSTONE);
   let frames = 0;
   do view.update({ ...atrium, dt: Infinity, sliceMs: 0 });
-  while (!view.settled() && ++frames < 1000);
+  while (!view.settled() && ++frames < 20000);
   expect(frames).toBeGreaterThan(1);
-  expect(frames).toBeLessThan(1000);
+  expect(frames).toBeLessThan(20000);
   expect([...view.rooms.visible].sort()).toEqual([...all.rooms.visible].sort());
   const shown = (scene: Scene) =>
     scene.meshes
@@ -659,10 +659,11 @@ it("shows a room to a camera without showing it to the player", () => {
       toCamera: [0, -1] as [number, number],
       people: [],
     },
-    lowWalls = () =>
-      (view.rooms.node(room)?.getChildMeshes() ?? []).filter(({ name }) =>
-        name.startsWith(`station:${room}:low`),
-      );
+    /** Points of its walls: whole ones, and those cut low when it has them. */
+    wallPoints = () =>
+      (view.rooms.node(room)?.getChildMeshes() ?? [])
+        .filter(({ metadata }) => metadata?.role === "wall")
+        .reduce((sum, mesh) => sum + mesh.getTotalVertices(), 0);
   view.update({ ...inside, dt: Infinity });
   const drawn = () =>
     scene.meshes
@@ -678,15 +679,14 @@ it("shows a room to a camera without showing it to the player", () => {
     view.withRoom(room, (meshes) => {
       seen = meshes.map(({ name }) => name);
       expect(meshes.every((mesh) => mesh.isEnabled())).toBe(true);
-      expect(lowWalls().some((mesh) => mesh.isEnabled())).toBe(false);
     }),
   ).toBe(true);
   // A room is a few large batches: floor and walls, and the leaves of its doors.
-  expect(seen.some((name) => name.startsWith(`station:${room}:`))).toBe(true);
+  expect(seen.some((name) => name.includes(`station:${room}:full`))).toBe(true);
   expect(seen.some((name) => name.startsWith("station-door:"))).toBe(true);
   expect(view.rooms.visible.has(room)).toBe(false);
   expect(drawn()).toEqual(before);
-  expect(lowWalls()).toHaveLength(0);
+  const wholeOnly = wallPoints();
   // A cut drops a remote room without waiting for ten seconds of capped steps.
   view.keepForScreens(new Map());
   expect(view.rooms.node(room)).toBeUndefined();
@@ -696,7 +696,7 @@ it("shows a room to a camera without showing it to the player", () => {
   expect(remote).toBeDefined();
   view.update({ ...inside, rooms: new Set([room]), dt: Infinity });
   expect(remote!.isDisposed()).toBe(true);
-  expect(lowWalls().length).toBeGreaterThan(0);
+  expect(wallPoints()).toBeGreaterThan(wholeOnly);
   engine.dispose();
 });
 

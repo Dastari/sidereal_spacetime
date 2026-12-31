@@ -202,6 +202,8 @@ export function createStudyCrewOutfit(
     onFrame?: () => void;
     /** A visor starts to open or close. The sound follows this. */
     onVisor?: (event: VisorEvent) => void;
+    /** Skip WebGPU prewarm and readiness probes for hidden temporary fitting rigs. */
+    skipPrewarm?: boolean;
   } = {},
 ) {
   let disposed = false;
@@ -405,7 +407,9 @@ export function createStudyCrewOutfit(
           covers.push(...(part.covers_by_mode?.[request.mode ?? "full"] ?? []));
           // Staged crew can be hidden until entry completes. Preserve only each part’s own flag.
           const enabled = meshes.map((mesh) => mesh.isEnabled(false));
-          const prewarm = getWebGPUPipelinePrewarm(scene);
+          const prewarm = options.skipPrewarm
+            ? undefined
+            : getWebGPUPipelinePrewarm(scene);
           if (prewarm?.supported && scene.getFrameId() > 0) {
             // Keep the previous part visible while WebGPU compiles the new part's
             // main-pass and shadow-map pipelines asynchronously (e.g. @seated hair at helm).
