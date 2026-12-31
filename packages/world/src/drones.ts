@@ -68,6 +68,7 @@ import {
 } from "@sidereal/sim/station-structure";
 import { activeCharacterFor } from "./active-character";
 import { winArenaPrize } from "./arena-prizes";
+import { isScreenBroken, SCREEN_BROKEN_NOTICE } from "./broken-screens";
 import { bodyInStance } from "./crew-stance";
 import { sharedCrew } from "./crew-passes";
 import { damageCharacter, isDead } from "./combat-damage";
@@ -303,6 +304,29 @@ export function droneArmour(armourId: string): number | undefined {
   );
 }
 
+function droneConsoleBroken(
+  db: ReadContext["db"],
+  place: NonNullable<ReturnType<typeof stationPlaceOf>>,
+): boolean {
+  const consoles = place.station.plan.fixtures.filter(
+    (f) =>
+      f.kind === "drone-console" &&
+      f.deck === place.deck &&
+      f.room === place.room,
+  );
+  return (
+    consoles.length > 0 &&
+    consoles.every((f) =>
+      isScreenBroken(
+        db,
+        place.stationId,
+        place.deckId,
+        f.room,
+        "console:" + f.id,
+      ),
+    )
+  );
+}
 export function consoleOf(ctx: Context) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) fail("Character unavailable");
@@ -310,6 +334,8 @@ export function consoleOf(ctx: Context) {
     arena = place && arenaOf(place.station);
   if (!place || !arena || !CONSOLE_ROOMS.includes(place.room ?? ""))
     throw new SenderError("Use the drone console in the ready room");
+  if (droneConsoleBroken(ctx.db, place))
+    throw new SenderError(SCREEN_BROKEN_NOTICE);
   return {
     actor: actor!,
     place,
@@ -1171,12 +1197,29 @@ export function visibleDrones(ctx: ReadContext) {
 export function arenaBoard(ctx: ReadContext) {
   const v = viewer(ctx);
   if (!v) return [];
+  const place = stationPlaceOf(ctx, v.characterId);
+  let usable = v.atConsole;
+  if (place) {
+    if (v.atConsole && droneConsoleBroken(ctx.db, place)) usable = false;
+    else if (!v.atConsole) {
+      const boards = place.station.plan.fixtures.filter(
+        (f) => f.kind === "damage-board" && f.deck === place.deck,
+      );
+      if (
+        boards.length > 0 &&
+        boards.every((f) =>
+          isScreenBroken(ctx.db, place.stationId, place.deckId, f.room, f.id),
+        )
+      )
+        return [];
+    }
+  }
   const board = ctx.db.droneBoard.arenaId.find(v.arenaId),
     standing = board?.standing ?? 0;
   return [
     {
       arenaId: v.arenaId,
-      usable: v.atConsole,
+      usable,
       endlessAmmo: v.endlessAmmo,
       standing,
       room: MAX_DRONES - standing,

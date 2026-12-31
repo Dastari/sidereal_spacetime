@@ -1048,6 +1048,7 @@ export function createStationVessel(
         camera,
         feeds: state.stationScreens?.feeds,
         inUse: state.pageScreens?.used,
+        broken: state.pageScreens?.broken,
         people: state.screenPeople,
         nowMs: live ? ways.nowMs() : (options.localMs ?? Date.now)(),
         dt: Number.isFinite(dt) ? Math.min(dt, 0.1) : 0,

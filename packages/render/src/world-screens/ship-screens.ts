@@ -15,6 +15,7 @@ import type {
   ScreenFeedRow,
   WorldScreen,
 } from "@sidereal/content/world-screens";
+import { isScreenIdBroken } from "@sidereal/sim/broken-screens";
 import { isShipPageScreen, shipPageScreens } from "@sidereal/sim/page-screens";
 import {
   cameraYaw,
@@ -159,10 +160,12 @@ export function createShipScreens(
       }
       if (root !== parent || documentJson !== made) build(root, documentJson);
       now = f.nowMs;
+      const broken = f.pages?.broken;
       // Only who has the ship reads its figures. Without power every glass is dark.
       const drawn = pages?.frame({
         list: [...places, ...(f.pages?.machines ?? [])].filter(
-          ({ page }) =>
+          ({ id, page }) =>
+            isScreenIdBroken(broken, id) ||
             page === "machine" ||
             (page === "cameras"
               ? state.outside !== "no-signal"
@@ -175,8 +178,11 @@ export function createShipScreens(
       const pictures = screens?.frame({
         deck: 0,
         inUse: f.pages?.used,
+        broken,
         feeds: screens.list.flatMap((screen) =>
-          screen.slots.flatMap(({ camera }, slot) => {
+          isScreenIdBroken(broken, screen.id)
+            ? []
+            : screen.slots.flatMap(({ camera }, slot) => {
             const cameraId = state.picks?.get(`${screen.id}:${slot}`) ?? camera,
               c = cameras.get(cameraId);
             // Nothing is connected to it.

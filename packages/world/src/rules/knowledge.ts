@@ -30,6 +30,11 @@ import { canReadAt, readablePlaces } from "@sidereal/sim/station-readables";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
 import { stationRoomsInEarshot } from "@sidereal/sim/station-visibility";
 import { activeCharacterFor, activeCharacterIdFor } from "../active-character";
+import {
+  isPieceScreenBroken,
+  onScreensBroken,
+  SCREEN_BROKEN_NOTICE,
+} from "../broken-screens";
 import { isDead } from "../combat-damage";
 import { learnCode, rememberTerminal } from "../station-lock-rights";
 import { lastingSecret } from "../lasting-secret";
@@ -280,10 +285,31 @@ function ownBody(ctx: Context) {
   if (!own) throw new SenderError("No active character");
   return own;
 }
+function readableBroken(
+  ctx: Context,
+  place: NonNullable<ReturnType<typeof stationPlaceOf>>,
+  thing: NonNullable<ReturnType<ReturnType<typeof readablePlaces>["get"]>>,
+  piece: string,
+): boolean {
+  return (
+    thing.readable.kind !== "note" &&
+    isPieceScreenBroken(ctx.db, place, thing.room, piece)
+  );
+}
+onScreensBroken((ctx, stationId) => {
+  if (!ctx.db.activeReading) return;
+  for (const row of [...ctx.db.activeReading.by_station.filter(stationId)]) {
+    const place = stationPlaceOf(ctx, row.characterId);
+    const thing = place && readablePlaces(place.station).get(row.piece);
+    if (place && thing && readableBroken(ctx, place, thing, row.piece))
+      ctx.db.activeReading.characterId.delete(row.characterId);
+  }
+});
 /** Where they stand and what is in front of them, if they can read it now. */
 function readingPlace(ctx: Context, characterId: string, piece: string) {
   const place = stationPlaceOf(ctx, characterId),
     thing = place && readablePlaces(place.station).get(piece);
+  if (place && thing && readableBroken(ctx, place, thing, piece)) return;
   if (place && thing?.readable.kind === "terminal" && ctx.db.lockSession) {
     const session = ctx.db.lockSession.characterId.find(characterId);
     if (
@@ -303,7 +329,13 @@ function readingPlace(ctx: Context, characterId: string, piece: string) {
 export function readThing(ctx: Context, { piece }: { piece: string }) {
   const own = ownBody(ctx),
     at = readingPlace(ctx, own.id, piece);
-  if (!at) throw new SenderError("Stand in front of it to read");
+  if (!at) {
+    const place = stationPlaceOf(ctx, own.id),
+      thing = place && readablePlaces(place.station).get(piece);
+    if (place && thing && readableBroken(ctx, place, thing, piece))
+      throw new SenderError(SCREEN_BROKEN_NOTICE);
+    throw new SenderError("Stand in front of it to read");
+  }
   const { stationId } = at.place,
     startedMicros = ctx.timestamp.microsSinceUnixEpoch,
     old = ctx.db.activeReading.characterId.find(own.id);

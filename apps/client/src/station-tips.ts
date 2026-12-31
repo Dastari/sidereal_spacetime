@@ -96,6 +96,10 @@ import { lineStores, machineTips } from "./station-factory";
 import { lineStoreTips } from "./ship-tips";
 import { pageScreenThing, pageScreenTip, withGlasses } from "./page-screens";
 import {
+  isScreenIdBroken,
+  pieceScreenIds,
+} from "@sidereal/sim/broken-screens";
+import {
   type PageScreenPlace,
   stationPageScreens,
 } from "@sidereal/sim/page-screens";
@@ -148,6 +152,8 @@ export interface StationTipsInput {
   evacuated?: boolean;
   /** What the screens near the player show now. */
   feeds?: readonly { screenId: string; slot: number; cameraId: string }[];
+  /** Screens whose glass is broken now (`screen:<id>` stage 3). */
+  brokenScreens?: ReadonlySet<string>;
   /** Staff may open and switch the equipment (#337). */
   staff?: boolean;
   /** The own ship here with damage: a workbench of the own hangar mends it. */
@@ -551,6 +557,10 @@ export function stationTips(
   const { spot, shops, ways } = input,
     { stationId } = spot.station;
   const room = station.roomAt(spot.deck, spot.x, spot.y)?.id;
+  const isBroken = (id: string) => isScreenIdBroken(input.brokenScreens, id);
+  const pieceBroken = (roomId: string, pieceId: string) =>
+    !!input.brokenScreens?.size &&
+    pieceScreenIds(station, roomId, pieceId).some(isBroken);
   const opening = (id: string) =>
     station.decks.get(spot.deck)?.openings.find((o) => o.id === id);
   const useLock = (
@@ -732,32 +742,42 @@ export function stationTips(
     });
     switch (fixture.kind) {
       case "map-kiosk": {
+        if (isBroken(`kiosk:${fixture.id}`)) return [];
         const place = stationPageScreens(station).find(
           (p) => p.id === `kiosk:${fixture.id}`,
         );
         return [map("Open the map"), ...(place ? pageThing(place).offers : [])];
       }
       case "power-console": {
-        const screen = stationPageScreens(station).find(
-          (s) => s.id === "console:" + fixture.id,
-        );
+        const switchesBroken = isBroken("console:" + fixture.id),
+          mapBroken = isBroken("console:" + fixture.id + ":map"),
+          screen = switchesBroken
+            ? undefined
+            : stationPageScreens(station).find(
+                (s) => s.id === "console:" + fixture.id,
+              );
         return [
-          {
-            id: "power",
-            verb: "screen",
-            label: "Open",
-            object: name,
-            distanceM: middle,
-            reachM: POWER_CONSOLE_REACH_M,
-            blocked: elsewhere,
-            run: { kind: "panel", panel: "component-control" },
-          },
+          ...(!switchesBroken
+            ? [
+                {
+                  id: "power",
+                  verb: "screen" as const,
+                  label: "Open",
+                  object: name,
+                  distanceM: middle,
+                  reachM: POWER_CONSOLE_REACH_M,
+                  blocked: elsewhere,
+                  run: { kind: "panel" as const, panel: "component-control" },
+                },
+              ]
+            : []),
           // Before the map, which has a glass and a key of its own.
           ...(screen ? pageThing(screen).offers : []),
-          map("Station map"),
+          ...(!mapBroken ? [map("Station map")] : []),
         ];
       }
-      case "berth-board":
+      case "berth-board": {
+        const showMap = !isBroken(fixture.id);
         return input.shuttle
           ? [
               {
@@ -768,9 +788,12 @@ export function stationTips(
                 reachM: SHUTTLE_REACH_M,
                 run: { kind: "shuttle" },
               },
-              map("Station map"),
+              ...(showMap ? [map("Station map")] : []),
             ]
-          : [map("Station map")];
+          : showMap
+            ? [map("Station map")]
+            : [];
+      }
       case "work-lift": {
         const call = fixture.connection && ways?.call(fixture.connection);
         return call
@@ -816,8 +839,8 @@ export function stationTips(
       now = input.feeds?.find(
         (feed) => feed.screenId === screen?.id && feed.slot === slot,
       )?.cameraId;
-    // Dark or too far away: there is nothing to switch.
-    if (!screen || !now) return [];
+    // Dark, broken or too far away: there is nothing to switch.
+    if (!screen || !now || isBroken(screen.id)) return [];
     const { plan } = station,
       cameras = screenCameras(
         plan.id,
@@ -905,7 +928,9 @@ export function stationTips(
     };
   }
   const pageOffers = ({ page, name }: Thing): TipOffer[] =>
-    page
+    page &&
+    (page.readable.kind === "note" ||
+      !pieceBroken(page.room, page.readable.piece))
       ? [
           {
             id: "read",
@@ -959,13 +984,22 @@ export function stationTips(
           if (aBlocked !== bBlocked) return bBlocked ? a : b;
           return b.offer.distanceM < a.offer.distanceM ? b : a;
         });
-      offers.push(...rackOffers(offer.crate.id, offer.offer));
-      if (offer.crate.kind === "drone-console") {
-        const screen = stationPageScreens(station).find(
-          (s) => s.id === "console:" + offer.crate.id,
-        );
-        if (screen) offers.push(...pageThing(screen).offers);
-      } else if (glass) offers.push(...pageThing(glass).offers);
+      const crateBroken =
+        (offer.crate.kind === "drone-console" &&
+          isBroken("console:" + offer.crate.id)) ||
+        (offer.crate.kind === "damage-board" && isBroken(offer.crate.id)) ||
+        (offer.crate.kind === "crane-desk" &&
+          pieceBroken(offer.crate.room, offer.crate.id));
+      if (!crateBroken) {
+        offers.push(...rackOffers(offer.crate.id, offer.offer));
+        if (offer.crate.kind === "drone-console") {
+          const screen = stationPageScreens(station).find(
+            (s) => s.id === "console:" + offer.crate.id,
+          );
+          if (screen && !isBroken(screen.id))
+            offers.push(...pageThing(screen).offers);
+        } else if (glass) offers.push(...pageThing(glass).offers);
+      }
       if (offer.offer.run.kind === "fixture")
         name = offer.offer.run.action.label;
       if (crates.length > 1) {
@@ -994,7 +1028,11 @@ export function stationTips(
     if (
       thing.lock &&
       room === thing.room &&
-      away(thing.lock) <= thing.lock.reachM
+      away(thing.lock) <= thing.lock.reachM &&
+      !(
+        thing.lock.label === "Use Terminal" &&
+        pieceBroken(thing.room, thing.lock.id)
+      )
     )
       offers.push(
         useLock(
@@ -1207,8 +1245,19 @@ export function stationTips(
           y: spot.y,
         },
         input.lines,
+      ).map((machine) =>
+        isBroken(machine.id)
+          ? {
+              ...machine,
+              offers: machine.offers.filter(
+                (offer) =>
+                  offer.id !== "open" ||
+                  (offer.run.kind === "fixture" && !!offer.run.action.byHand),
+              ),
+            }
+          : machine,
       ),
-      input.machinePages ?? [],
+      (input.machinePages ?? []).filter((p) => !isBroken(p.id)),
       glassUse,
     ));
   let stores: TipObject[] | undefined;
@@ -1245,10 +1294,13 @@ export function stationTips(
   }
   /** Of an island with two of them, that on this side. */
   function nearGlass({ glasses = [] }: Thing) {
+    const intact = input.brokenScreens?.size
+      ? glasses.filter((g) => !isBroken(g.id))
+      : glasses;
     const far = ({ at: [x, y] }: PageScreenPlace) => away({ x, y });
-    return glasses.length > 1
-      ? glasses.reduce((a, b) => (far(b) < far(a) ? b : a))
-      : glasses[0];
+    return intact.length > 1
+      ? intact.reduce((a, b) => (far(b) < far(a) ? b : a))
+      : intact[0];
   }
   /** A glass in a monitor, a desk or a wall panel is that thing, by its own id. */
   function glassThing(place: PageScreenPlace): TipObject {
@@ -1260,7 +1312,10 @@ export function stationTips(
   const pageThings = [
     ...stationPageScreens(station),
     ...(input.machinePages ?? []),
-  ].filter(({ deck, reachM }) => deck === spot.deck && reachM > 0);
+  ].filter(
+    ({ id, deck, reachM }) =>
+      deck === spot.deck && reachM > 0 && !isBroken(id),
+  );
 
   const here = (box: TipBox) => boxGapM(box, spot.x, spot.y);
   return {
