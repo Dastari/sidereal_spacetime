@@ -1,5 +1,7 @@
 import { it, expect } from "vitest";
-import { acousticPlan } from "./room-acoustics";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { hostedStation } from "@sidereal/sim/station-structure";
+import { acousticPlan, stationAcoustics } from "./room-acoustics";
 
 it("only blends an open neighbour, equally at the sill, and loses it on exit", () => {
   const plan = acousticPlan();
@@ -27,4 +29,17 @@ it("only blends an open neighbour, equally at the sill, and loses it on exit", (
   expect(at("far", 0, 0)).toMatchObject({ open: 0.5, through: { soft: 0.7 } });
   expect(at("far", 6, 0).through).toBeUndefined();
   expect(at(undefined, 0, 0).room).toBeUndefined();
+});
+
+it("knows a hall full of things from a bare one, and hears it the same from its gallery", () => {
+  const station = hostedStation({
+      stationId: "x",
+      planId: KEYSTONE_PLAN.id,
+      planRevision: KEYSTONE_PLAN.revision,
+    })!,
+    plan = stationAcoustics(station, []),
+    room = (id: string) => plan.hear(id, 0, 0, 0, () => 0).room!;
+  expect(room("atrium").filled).toBeGreaterThan(0.1);
+  expect(room("pad-bay-P1").filled).toBeLessThan(0.05);
+  expect(room("v-atrium")).toEqual(room("atrium"));
 });
