@@ -66,7 +66,7 @@ export function glassAlong(
   const out: (ModelPane & { from: number; to: number })[] = [],
     whole = Math.max(sizes.at(-1)!, Math.round(length)),
     stretch = length / whole;
-  for (let at = 0; at < whole; ) {
+  for (let at = 0; at < whole;) {
     const size = sizes.find((n) => n <= whole - at)!;
     for (const pane of MODEL_GLASS[`${prefix}.${size}`] ?? []) {
       const from = (at + pane.a[0]) * stretch,

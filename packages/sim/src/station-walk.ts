@@ -461,7 +461,7 @@ interface StaticDeckBeam {
   objects: BeamObject[];
   groups?: FlightGroups;
   glassGroups?: readonly BeamGlassGroup[];
-  surfacePanes?: ReadonlyMap<string, readonly BeamGlass[]>;
+  surfacePanes?: PrefabBeamModel["surfacePanes"];
   /** Prebuilt door-leaf segments per glass opening id. */
   glassDoorSegments: ReadonlyMap<string, readonly BeamSegment[]>;
 }

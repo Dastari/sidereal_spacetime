@@ -100,24 +100,28 @@ function matrixOf({ matrix, translation, rotation, scale }: Node): number[] {
 }
 const times = (a: number[], b: number[]) =>
   Array.from({ length: 16 }, (_, i) =>
-    [0, 1, 2, 3].reduce((n, k) => n + a[k * 4 + (i % 4)]! * b[(i & 12) + k]!, 0),
+    [0, 1, 2, 3].reduce(
+      (n, k) => n + a[k * 4 + (i % 4)]! * b[(i & 12) + k]!,
+      0,
+    ),
   );
 
 export interface Part {
   node: string;
   glass: GlassId | undefined;
-  triangles: Triangle[];
+  triangles: readonly Triangle[];
 }
 /** The triangles of a file in the frame of its models: Z up, metres, the front looks to -y. */
-export function partsOf({
-  gltf,
-  binary,
-}: ReturnType<typeof readGlb>): Part[] {
+export function partsOf({ gltf, binary }: ReturnType<typeof readGlb>): Part[] {
   const parts: Part[] = [],
     nodes = gltf.nodes ?? [];
   const read = (index: number, width: number) => {
-    const { bufferView, byteOffset = 0, componentType, count } =
-        gltf.accessors[index]!,
+    const {
+        bufferView,
+        byteOffset = 0,
+        componentType,
+        count,
+      } = gltf.accessors[index]!,
       view = gltf.bufferViews[bufferView]!,
       size = componentType === 5123 ? 2 : componentType === 5121 ? 1 : 4,
       step = view.byteStride ?? size * width,
@@ -184,7 +188,8 @@ function flats(triangles: readonly Triangle[]): Flat[] {
         (f) =>
           dot(f.normal, normal) > 0.999 && t.some((p) => f.corners.has(key(p))),
       );
-    for (const f of same) for (const [k, p] of f.corners) mine.corners.set(k, p);
+    for (const f of same)
+      for (const [k, p] of f.corners) mine.corners.set(k, p);
     out = [...out.filter((f) => !same.includes(f)), mine];
   }
   return out;
@@ -216,7 +221,11 @@ function faceOf({ normal, corners }: Flat): Face {
 const size = ({ a, b, low, high, back }: Face) =>
   [Math.hypot(b[0] - a[0], b[1] - a[1]), Math.hypot(high - low, back)] as const;
 /** A point of a face: `u` along it, `v` up it. */
-const pointOf = ({ a, b, low, high, back, way }: Face, u: number, v: number): P3 => [
+const pointOf = (
+  { a, b, low, high, back, way }: Face,
+  u: number,
+  v: number,
+): P3 => [
   a[0] + (b[0] - a[0]) * u - way[1] * back * v,
   a[1] + (b[1] - a[1]) * u + way[0] * back * v,
   low + (high - low) * v,
@@ -238,7 +247,12 @@ function meets(from: P3, way: P3, [a, b, c]: Triangle): number | undefined {
   return along < 0 || up < 0 || along + up > 1 ? undefined : dot(v, q) / d;
 }
 /** Does something of the model stand close behind most of this face (`side` 1: before it)? */
-function near(face: Face, all: readonly Triangle[], side: 1 | -1, from: number) {
+function near(
+  face: Face,
+  all: readonly Triangle[],
+  side: 1 | -1,
+  from: number,
+) {
   const [x, y, z] = face.normal,
     way: P3 = [x * side, y * side, z * side],
     spots = [0.2, 0.5, 0.8].flatMap((u) =>
@@ -321,7 +335,10 @@ export function panesOf(parts: readonly Part[]): ModelPane[] {
         high = Math.max(...sheet.map((f) => f.high)),
         back = sheet.reduce((n, f) => n + (f.high > f.low ? f.back : 0), 0),
         lean = (Math.atan2(back, high - low) * 180) / Math.PI;
-      if (Math.max(Math.hypot(b[0] - a[0], b[1] - a[1]), high - low) < LEAST_LONG_M)
+      if (
+        Math.max(Math.hypot(b[0] - a[0], b[1] - a[1]), high - low) <
+        LEAST_LONG_M
+      )
         return [];
       return [
         {

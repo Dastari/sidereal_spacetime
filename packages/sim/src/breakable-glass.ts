@@ -12,11 +12,10 @@ import {
   type GlassFace,
   type ModelPane,
 } from "@sidereal/content/model-glass";
-import { G } from "@sidereal/content/construction-grammar";
+import { G, insidePolygon } from "@sidereal/content/construction-grammar";
 import {
   deriveInterior,
   fixtureSize,
-  insidePolygon,
   PILOT_CHAIR,
   placeMount,
   type PrefabComponentCatalog,
@@ -253,7 +252,9 @@ function glassOfModel(
     ...{ id: `${use}:${room}:${thing}:${n}`, use, deck, room },
     ...{ a: to(a), b: to(b), low: round4(low), high: round4(high) },
     ...(leanDeg && { leanDeg }),
-    ...(faces && { faces: faces.map((f) => ({ ...f, a: to(f.a), b: to(f.b) })) }),
+    ...(faces && {
+      faces: faces.map((f) => ({ ...f, a: to(f.a), b: to(f.b) })),
+    }),
   };
 }
 

@@ -11,7 +11,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
-import type { GlassFace } from "@sidereal/content/furniture-glass";
+import type { GlassFace } from "@sidereal/content/model-glass";
 import type { GlassUse } from "@sidereal/sim/breakable-glass";
 import { setMeshRole } from "../mesh-roles";
 import { useNativeShaders } from "../native-shaders";

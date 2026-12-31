@@ -129,7 +129,7 @@ export interface PrefabBeamModel {
   /** Spatially grouped freestanding breakable glass panes (rails, stairs, lifts, dividers, screens). */
   glassGroups?: readonly BeamGlassGroup[];
   /** O(1) lookup from a hit wall/hull/object id to glass panes mounted on or recessed in its front face. */
-  surfacePanes?: ReadonlyMap<string, readonly BeamGlass[]>;
+  surfacePanes?: Pick<ReadonlyMap<string, readonly BeamGlass[]>, "get">;
   /** Default shattered pane ids when not overridden per cast. */
   brokenGlass?: BrokenGlass;
   bounds: [number, number, number, number];

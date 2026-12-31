@@ -18,14 +18,10 @@ import {
   stationBeamModel,
   stationDeckFrame,
 } from "@sidereal/sim/station-walk";
-import {
-  askedLater,
-  brokenGlassIds,
-  glassOfScreen,
-  type BreakableGlass,
-} from "@sidereal/sim/breakable-glass";
+import { askedLater, brokenGlassIds } from "@sidereal/sim/breakable-glass";
 import { machineScreens } from "@sidereal/sim/machine-screens";
-import { beamGlassGroupOf, withStanding } from "@sidereal/sim/prefab-beam";
+import { withDisplays } from "@sidereal/sim/factory-line-designs";
+import { withStanding } from "@sidereal/sim/prefab-beam";
 import { factoryCover } from "./factory-floor-space";
 import { stationGantries } from "@sidereal/sim/gantry";
 import { CLOSED_PASSAGES } from "@sidereal/sim/station-structure";
@@ -429,23 +425,16 @@ export function stationShotModel(
   const deckId = visitDeckId(visit);
   const lines = factoryCover(ctx, visit.stationId, deckId);
   let model = withStanding(baseModel, () => lines);
-  if (lines.length && ctx.db.factoryLine) {
-    const screens: BreakableGlass[] = machineScreens(
-      ctx.db.factoryLine.by_instance.filter(visit.stationId),
-      deckId,
-      visit.deck,
-      station,
-    ).map((s) => glassOfScreen(s));
-    const mGroup = beamGlassGroupOf(screens, true);
-    if (mGroup) {
-      model = {
-        ...model,
-        glassGroups: model.glassGroups
-          ? [...model.glassGroups, mGroup]
-          : [mGroup],
-      };
-    }
-  }
+  if (lines.length && ctx.db.factoryLine)
+    model = withDisplays(
+      model,
+      machineScreens(
+        ctx.db.factoryLine.by_instance.filter(visit.stationId),
+        deckId,
+        visit.deck,
+        station,
+      ),
+    );
   return {
     model,
     feetZ: deckElevationM + offset,

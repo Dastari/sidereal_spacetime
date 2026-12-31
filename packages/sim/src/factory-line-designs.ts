@@ -19,6 +19,7 @@ import { machineLayout } from "@sidereal/content/factory";
 import type { Facility } from "@sidereal/content/industry-core";
 import { machineNumbers } from "@sidereal/content/machine-numbers";
 import type { StationPoint } from "@sidereal/content/station-plan";
+import { stationThingId } from "@sidereal/content/station-things";
 import type {
   DeckCollisionFrame,
   DeckObstacle,
@@ -42,7 +43,14 @@ import {
 } from "./factory-floor-demo";
 import { laneIds } from "./factory";
 import { handDesign } from "./hand-machines";
-import { beamHeightBand, type BeamObject } from "./prefab-beam";
+import { glassOfScreen } from "./breakable-glass";
+import type { PageScreenPlace } from "./page-screens";
+import {
+  beamGlassGroupOf,
+  beamHeightBand,
+  type BeamObject,
+  type PrefabBeamModel,
+} from "./prefab-beam";
 
 export type LineCrate = {
   /** The store of the layout that this crate stands in. */
@@ -992,6 +1000,37 @@ export function parseFactoryMachineBeamId(
   return {
     lineId: rest.slice(0, sep),
     machineId: rest.slice(sep + FACTORY_MACHINE_BEAM_MARKER.length),
+  };
+}
+
+/** Id of a display among the glass, and the body it is built into as a beam knows that. */
+export const MACHINE_DISPLAY = `screen:${stationThingId("machine", "")}`;
+export function machineOfDisplay(id: string) {
+  const [line, machine] = id.slice(MACHINE_DISPLAY.length).split("#");
+  return id.startsWith(MACHINE_DISPLAY) && machine
+    ? factoryMachineBeamId(line!, machine)
+    : undefined;
+}
+/** A model for beams with these displays. The box that stands for a machine is looser than what is drawn, so a shot
+ * at the display meets that first: the display goes before its own machine (#3345). */
+export function withDisplays(
+  model: PrefabBeamModel,
+  screens: readonly PageScreenPlace[],
+): PrefabBeamModel {
+  const all = beamGlassGroupOf(
+    screens.map((s) => glassOfScreen(s)),
+    true,
+  );
+  if (!all) return model;
+  return {
+    ...model,
+    glassGroups: [...(model.glassGroups ?? []), all],
+    surfacePanes: {
+      get: (body) => {
+        const own = all.panes.filter((p) => machineOfDisplay(p.id) === body);
+        return own.length ? own : model.surfacePanes?.get(body);
+      },
+    },
   };
 }
 

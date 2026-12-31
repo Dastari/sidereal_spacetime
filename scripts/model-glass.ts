@@ -61,7 +61,7 @@ const drawn = new Map(
 /** The packs of the ships are models one after the other. */
 function* packed(path: string): Generator<Uint8Array> {
   const all = gunzipSync(readFileSync(path));
-  for (let at = 0; (at = all.indexOf("glTF\u0002\0\0\0", at)) >= 0; ) {
+  for (let at = 0; (at = all.indexOf("glTF\u0002\0\0\0", at)) >= 0;) {
     const end = at + all.readUInt32LE(at + 8);
     yield all.subarray(at, end);
     at = end;
