@@ -66,6 +66,12 @@ export function paneOfGlass(
       high: glass.high + riseM / 2,
     }),
     ...{ use: glass.use, exactM: EXACT_M, riseM, leanDeg, dropM, faces },
+    ...(glass.use === "screen" &&
+      !glass.shows && {
+        paint: true,
+        tallM:
+          (glass.high - glass.low) / Math.cos(((leanDeg ?? 0) * Math.PI) / 180),
+      }),
     ...more,
   };
 }

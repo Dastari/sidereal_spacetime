@@ -18,7 +18,9 @@ import { useNativeShaders } from "../native-shaders";
 import { seePlayerUniforms } from "../see-player";
 import { shaderBudget } from "../shader-budget";
 import { surfaceCode } from "../surface/surface-code";
+import type { ScreenHurt } from "../world-screens/screen-hurt";
 import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
+import { createPaintedScreens } from "../world-screens/painted-screens";
 import { panePieces, type GlassKind } from "./pane-pieces";
 import { LIE_S, SWEEP_S } from "./shards";
 
@@ -51,6 +53,8 @@ export interface Pane {
   leanDeg?: number;
   /** How high a screen is, measured on its glass: one that lies flat has only this. */
   tallM?: number;
+  /** A screen that is part of a model: it has no glass of its own to show cracks. */
+  paint?: boolean;
   /** So far below the floor its pieces fall, before and behind it: beside a void. */
   dropM?: readonly [front: number, back: number];
   /** No piece lies nearer to it than this, before and behind it: what it stands in or on is as deep. */
@@ -150,6 +154,8 @@ export interface PaneNow extends Pane {
   atMs: number;
   /** Nothing falls here. */
   weightless?: boolean;
+  /** A screen that is part of a model, and what was done to it (#3345). */
+  painted?: ScreenHurt;
 }
 export interface PaneSeen {
   shown?: boolean;
@@ -452,6 +458,7 @@ export function createBreakingPanes(
     structureDirty = false,
     anyMoving = false;
   const native = useNativeShaders(scene),
+    painted = createPaintedScreens(scene),
     drawn = new Map<string, Drawn>(),
     /** Newest first: what is still to be cut into pieces. */
     waiting = new Map<string, { now: PaneNow; node: TransformNode }>(),
@@ -757,13 +764,16 @@ export function createBreakingPanes(
       const left = new Set(drawn.keys()),
         // A screen leaves no hole and no teeth, so it takes no place from glass that does.
         wanted = list
-          .filter(({ stage }) => stage !== "star")
+          .filter(({ stage, kind }) =>
+            kind === "screen" ? stage === "broken" : stage !== "star",
+          )
           .sort((a, b) => b.atMs - a.atMs)
           .filter((pane) =>
             pane.kind === "screen"
               ? splinters-- > 0
               : (places -= paneHoles(pane).length) >= 0,
           );
+      painted.show(list, nodeOf);
       waiting.clear();
       for (const now of wanted) {
         const node = nodeOf(now.on);
@@ -816,7 +826,8 @@ export function createBreakingPanes(
       warmRoot?: TransformNode,
     ): boolean {
       stepWarm(warmRoot);
-      if (!drawn.size && !waiting.size && !structureDirty) return false;
+      const screens = painted.update(ms, (pane) => seen?.(pane));
+      if (!drawn.size && !waiting.size && !structureDirty) return screens;
       buildWaiting();
       const seeStrength = seePlayerUniforms(scene, see, dots),
         camera = scene.activeCamera?.globalPosition,
@@ -826,7 +837,7 @@ export function createBreakingPanes(
           ...([camera.x - origin.x, camera.y - origin.y] as const),
           ...([camera.z - origin.z, 0] as const),
         );
-      let changed = structureDirty;
+      let changed = structureDirty || screens;
       structureDirty = false;
       anyMoving = false;
       hurry(ms);
@@ -884,6 +895,7 @@ export function createBreakingPanes(
       for (const { mesh } of drawn.values()) mesh.dispose(false, true);
       drawn.clear();
       waiting.clear();
+      painted.dispose();
     },
   };
 }

@@ -3,6 +3,7 @@
  * depth, rim and colours (owner, 29 Dec 2026); the weapon gives size, soot and heat. Presentation only.
  */
 import {
+  glassOf,
   SURFACE_MATERIALS,
   surfaceRow,
   type SurfaceMaterialId,
@@ -189,6 +190,9 @@ export const MARK_SETS = {
 } as const satisfies Record<string, MarkSet>;
 export type MarkedMaterial = keyof typeof MARK_SETS;
 export const MARKED = Object.keys(MARK_SETS) as MarkedMaterial[];
+/** Its place among them, or -1. Every glass breaks alike. */
+export const setOf = (material: string) =>
+  MARKED.indexOf((glassOf(material) ? "glass" : material) as MarkedMaterial);
 export const markSet = (id: MarkedMaterial): MarkSet => MARK_SETS[id];
 
 /** Of each material: single holes, places torn by several hits, and one burnt by light or plasma. */
@@ -254,9 +258,9 @@ export function markFace({
   hits,
   seed,
 }: MarkInput): MarkFace | undefined {
-  const set = MARKED.indexOf(material as MarkedMaterial);
+  const set = setOf(material);
   if (set < 0) return undefined;
-  const { size, depth, turn } = markSet(material as MarkedMaterial),
+  const { size, depth, turn } = markSet(MARKED[set]!),
     { damage, markM } = weaponOf(weaponId),
     burnt = damage !== "ballistic",
     many = Math.max(1, hits),

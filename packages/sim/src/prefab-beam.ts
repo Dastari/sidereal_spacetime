@@ -317,7 +317,10 @@ export function prefabBeamModel(
     };
     screenPanes.push(bg);
     const pad = p.leanDeg
-      ? Math.max(0.25, (p.high - p.low) * Math.tan((p.leanDeg * Math.PI) / 180))
+      ? Math.max(
+          0.25,
+          (p.high - p.low) * Math.abs(Math.tan((p.leanDeg * Math.PI) / 180)),
+        )
       : 0;
     gx0 = Math.min(gx0, p.a[0] - pad, p.b[0] - pad);
     gy0 = Math.min(gy0, p.a[1] - pad, p.b[1] - pad);
