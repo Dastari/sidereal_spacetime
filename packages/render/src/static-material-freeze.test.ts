@@ -10,6 +10,8 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
+import type { PrePassRenderer } from "@babylonjs/core/Rendering/prePassRenderer";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import "@babylonjs/core/Meshes/instancedMesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -26,6 +28,7 @@ import {
   verifyBabylon940FrozenBindContract,
 } from "./static-material-freeze";
 import { bindCabinBounce } from "./prefab-ship/orbital-bounce";
+import { SurfaceMarksPlugin } from "./surface-marks/plugin";
 
 /** A room of boxes in front of a camera, drawn for real by an engine without a screen. */
 async function room(names: readonly string[], role = "wall") {
@@ -310,6 +313,12 @@ test("WebGPU frozen PBR fast-bind skips leftOver writes, light rebinds, and _buf
   box.metadata = { role: "hull" };
   box.material = material;
   bindCabinBounce(box, material, playback, [0.4, 0.3, 0.2], [0.2, 0.3, 0.4]);
+  // Every solid paint of the game carries it. In 0.91 it was not known here, and nothing went the short way.
+  new SurfaceMarksPlugin(material, {
+    data: new RawTexture(null, 1, 1, 5, scene),
+    deep: false,
+    asked: new WeakMap(),
+  });
 
   // Build a real UniformBuffer acting as WebGPU's per-effect leftOver UBO
   const leftOver = new UniformBuffer(
@@ -631,6 +640,34 @@ test("WebGPU frozen PBR fast-bind skips leftOver writes, light rebinds, and _buf
   material.bindForSubMesh(Matrix.Identity(), box, sub);
   leftOverAny._updateOwnerKeyed(drawContext);
   expect(leftOverWrites).toBe(0);
+
+  // The colours of a pre-pass (contact shadows) change nothing about the numbers of a paint. The way things
+  // moved, and a piece that shows bullet marks, need the whole way.
+  const draw = (id: number) => {
+    scene.incrementRenderId();
+    setFrame(id);
+    (light as unknown as { _renderId: number })._renderId = scene.getRenderId();
+    leftOverWrites = 0;
+    material.bindForSubMesh(Matrix.Identity(), box, sub);
+    leftOverAny._updateOwnerKeyed(drawContext);
+    return leftOverWrites;
+  };
+  let motion = -1;
+  scene.prePassRenderer = {
+    enabled: true,
+    getIndex: () => motion,
+    bindAttachmentsForEffect: () => {},
+    dispose: () => {},
+  } as unknown as PrePassRenderer;
+  expect(draw(30)).toBe(0);
+  motion = 2;
+  expect(draw(31)).toBeGreaterThan(5);
+  scene.prePassRenderer = null;
+  draw(32);
+  expect(draw(33)).toBe(0);
+  defines.SURFACE_MARKS = true;
+  expect(draw(34)).toBeGreaterThan(5);
+  defines.SURFACE_MARKS = false;
 
   // Simulated device loss / buffer recreation invalidates cached slot immediately.
   scene.incrementRenderId();

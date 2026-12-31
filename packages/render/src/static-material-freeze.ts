@@ -4,6 +4,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Observable } from "@babylonjs/core/Misc/observable";
 import type { Scene } from "@babylonjs/core/scene";
 import { Material } from "@babylonjs/core/Materials/material";
+import { Constants } from "@babylonjs/core/Engines/constants";
 import { MaterialFlags } from "@babylonjs/core/Materials/materialFlags";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
 import { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
@@ -89,6 +90,8 @@ const SAFE_STATIC_PLUGINS = new Set([
   "ShipFinishes",
   "ShipSkin",
   "Surface",
+  // It sends its pictures to a piece that shows marks only, and those go the whole way below.
+  "SurfaceMarks",
 ]);
 
 /** URL switch (?frozenBinds=0) to compare WebGPU frozen-bind fast path off vs on. */
@@ -418,6 +421,17 @@ function inspectPbrPlugins(material: PBRBaseMaterial): LivePlugins | null {
     } else return null;
   }
   return { cb, pc, pp, len: plugins.length };
+}
+
+/** Babylon's pre-pass adds colours to a draw, which its attachments and shader carry. Only for the way a thing
+ * moved does it send numbers of each mesh with the paint. */
+function sendsMotion(scene: Scene): boolean {
+  const pre = scene.prePassRenderer;
+  return (
+    !!pre?.enabled &&
+    (pre.getIndex(Constants.PREPASS_VELOCITY_TEXTURE_TYPE) !== -1 ||
+      pre.getIndex(Constants.PREPASS_VELOCITY_LINEAR_TEXTURE_TYPE) !== -1)
+  );
 }
 
 function materialFlagsMask(): number {
@@ -1032,7 +1046,8 @@ function createWebGpuFrozenPbrBinder(scene: Scene) {
         !camera ||
         engine._snapshotRendering?.record ||
         engine.currentRenderPassId !== mainPassId() ||
-        scene.prePassRenderer?.enabled ||
+        defines.SURFACE_MARKS ||
+        sendsMotion(scene) ||
         scene.useOrderIndependentTransparency ||
         matAny._vertexPullingMetadata ||
         matAny._onBindObservable?.hasObservers() ||
