@@ -5,16 +5,24 @@
 import { FURNITURE_GLASS } from "@sidereal/content/furniture-glass";
 import { stationFurnishWalls } from "@sidereal/content/station-furnish";
 import {
+  glassOfScreen,
+  shipGlassLookup,
   stationGlassLookup,
   type BreakableGlass,
   type GlassUse,
 } from "@sidereal/sim/breakable-glass";
-import { stationPageScreens } from "@sidereal/sim/page-screens";
+import {
+  shipPageScreens,
+  stationPageScreens,
+  type PageScreenPlace,
+} from "@sidereal/sim/page-screens";
+import { FLOOR_TOP_M } from "@sidereal/sim/prefab-beam";
 import type { CompiledStation } from "@sidereal/sim/station-structure-core";
 import { stationToWing } from "@sidereal/sim/station-structure";
 import { stairCount, type StationStair } from "@sidereal/sim/station-ways";
 import { stationWaysOf } from "@sidereal/sim/station-ways-passages";
 import { paneBetween } from "./from-server";
+import type { ShipPlan } from "./on-scene";
 import type { Pane } from "./panes";
 
 type Place = Omit<
@@ -143,39 +151,67 @@ function placeInStation(
         ? { ledge: [low - BAR, 0.24], clearM: [0.04, 0] }
         : {}),
     };
-  if (use === "screen") {
-    const place = stationPageScreens(station).find(
-      (s) => `screen:${s.id}` === id,
-    );
-    return {
-      onWall: place?.mount === "wall" || place?.mount === "panel",
-      // On a desk or a counter some splinters stay lying before it.
-      ...(place?.mount === "desk" && { ledge: [low - 0.09, 0.2] }),
-    };
-  }
   return {};
 }
+/** The glass of a screen, wherever it is: on a station, a ship or a machine. */
+export function screenPane(
+  place: PageScreenPlace,
+  at: { on: string; floor: number },
+): Pane | undefined {
+  const glass = glassOfScreen(place);
+  return paneOfGlass(glass, at, {
+    tallM: place.heightM,
+    onWall: place.mount === "wall" || place.mount === "panel",
+    // On a desk or a counter some splinters stay lying before it.
+    ...(place.mount === "desk" && { ledge: [glass.low - 0.09, 0.2] }),
+  });
+}
+const screenOf = (list: readonly PageScreenPlace[], id: string) =>
+  list.find((s) => id === `screen:${s.id}`);
 
-const known = new WeakMap<CompiledStation, Map<string, Pane | undefined>>();
+type Panes = Map<string, Pane | undefined>;
+const known = new WeakMap<object, Panes>();
+const panesOf = (place: object) => {
+  const of: Panes = known.get(place) ?? new Map();
+  known.set(place, of);
+  return of;
+};
 /** A pane of a station by its id, or nothing when the picture has no such glass. */
 export function stationGlassOf(
   station: CompiledStation,
   on: string,
   id: string,
 ): Pane | undefined {
-  let of = known.get(station);
-  if (!of) known.set(station, (of = new Map()));
+  const of = panesOf(station);
   if (of.has(id)) return of.get(id);
   const glass = stationGlassLookup(station).byId.get(id),
     deck = glass && station.decks.get(glass.deck),
-    pane =
-      glass && deck
-        ? paneOfGlass(
-            glass,
-            { on, floor: deck.elevationM },
-            placeInStation(station, glass),
-          )
-        : undefined;
+    at = { on, floor: deck?.elevationM ?? 0 },
+    screen =
+      glass?.use === "screen"
+        ? screenOf(stationPageScreens(station), id)
+        : undefined,
+    pane = screen
+      ? screenPane(screen, at)
+      : glass && paneOfGlass(glass, at, placeInStation(station, glass));
+  of.set(id, pane);
+  return pane;
+}
+/** The same for what is not a window aboard a ship. */
+export function shipGlassOf(
+  { doc, catalog }: ShipPlan,
+  on: string,
+  id: string,
+  room: string,
+): Pane | undefined {
+  const of = panesOf(doc);
+  if (of.has(id)) return of.get(id);
+  const glass = shipGlassLookup(doc, catalog).byId.get(id),
+    at = { on, floor: FLOOR_TOP_M },
+    screen =
+      glass?.use === "screen" ? screenOf(shipPageScreens(doc), id) : undefined,
+    pane = screen ? screenPane(screen, at) : glass && paneOfGlass(glass, at);
+  if (pane) pane.room = room;
   of.set(id, pane);
   return pane;
 }

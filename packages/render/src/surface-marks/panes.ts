@@ -48,6 +48,8 @@ export interface Pane {
   riseM?: number;
   /** Tipped back over its lower edge, degrees. */
   leanDeg?: number;
+  /** How high a screen is, measured on its glass: one that lies flat has only this. */
+  tallM?: number;
   /** So far below the floor its pieces fall, before and behind it: beside a void. */
   dropM?: readonly [front: number, back: number];
   /** No piece lies nearer to it than this, before and behind it: what it stands in or on is as deep. */
@@ -74,7 +76,8 @@ export interface Pane {
 export type PaneStage = "star" | "cracked" | "broken";
 export interface PaneNow extends Pane {
   stage: PaneStage;
-  /** The last hit, along the pane and over the floor, and the side it came from: 1 the front, -1 the back. */
+  /** The last hit, along the pane and over the floor, or as high up its glass when it leans, and the side it came from:
+   * 1 the front, -1 the back. */
   hit: readonly [along: number, up: number];
   from: 1 | -1;
   atMs: number;
@@ -326,13 +329,14 @@ const paneCacheId = (now: PaneNow) =>
 const paneGeomKey = (now: PaneNow, node: TransformNode, most: number) =>
   `${paneCacheId(now)}|${node.uniqueId}|${now.middle.map((v) => v.toFixed(2)).join(",")}|${now.way.map((v) => v.toFixed(3)).join(",")}|${now.half.toFixed(2)}|${now.low.toFixed(2)}|${now.high.toFixed(2)}|${now.riseM ?? 0}|${now.leanDeg ?? 0}|${now.hit.map((v) => v.toFixed(2)).join(",")}|${most}`;
 /** The upper edge of the glass and the hit, measured in the glass itself: it leans or climbs. */
-function inTheGlass({ low, high, hit, half, riseM = 0, leanDeg = 0 }: PaneNow) {
-  const slope = riseM / (half * 2),
+function inTheGlass(now: PaneNow) {
+  const { low, high, tallM, hit, half, riseM = 0, leanDeg = 0 } = now,
+    slope = riseM / (half * 2),
     flat = Math.cos((leanDeg * Math.PI) / 180);
   return {
     slope,
-    high: low + (high - low) / flat,
-    hit: [hit[0], low + (hit[1] - slope * hit[0] - low) / flat] as const,
+    high: low + (tallM ?? (high - low) / flat),
+    hit: [hit[0], hit[1] - slope * hit[0]] as const,
   };
 }
 

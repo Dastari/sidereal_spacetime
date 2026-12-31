@@ -33,6 +33,7 @@ import { buildWhenQuiet, shaderSample } from "../shader-keeping";
 import { readingDistance } from "./reading-distance";
 import { screenCopies, type ScreenDrawing } from "./drawing";
 import { createPageGlass, createScreenGlass, glassPart } from "./glass";
+import { isDying, screenHurt, type ScreenHurt } from "./screen-hurt";
 import {
   createScreenLight,
   glassHit,
@@ -138,6 +139,7 @@ interface Shown {
   light?: ReturnType<typeof createScreenLight>;
   glass: Glass;
   drawing: ScreenDrawing;
+  hurt?: ScreenHurt;
   worldFlag: number;
   worldPos: Vector3;
   worldFront: Vector3;
@@ -708,8 +710,11 @@ export function attachPageScreens(
           }
           changed = true;
         }
-        page.state(mode);
-        own.light?.show(mode);
+        const hurt = screenHurt(scene, screen.id);
+        if (own.hurt !== hurt || isDying(hurt, nowMs)) changed = true;
+        own.hurt = hurt;
+        page.state(mode, hurt);
+        own.light?.show(mode, hurt);
         page.brightness(screen.brightness);
         page.mesh.material!.zOffsetUnits =
           own === glideTo && way === 1 ? WINS : 0;

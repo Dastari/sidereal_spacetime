@@ -39,6 +39,7 @@ import {
   FEED_LOOKS,
   glassPart,
 } from "./glass";
+import { isDying, screenHurt, type ScreenHurt } from "./screen-hurt";
 import { createScreenLight, keepScreensStill } from "./screen-material";
 
 export interface ScreensFrame {
@@ -116,6 +117,7 @@ interface Shown {
   names: CameraPageFeed[];
   /** A metre of the glass on the player's screen, pixels. */
   pxPerM: number;
+  hurt?: ScreenHurt;
 }
 
 export function attachScreens(
@@ -286,20 +288,28 @@ export function attachScreens(
         const visible =
           !hidden &&
           f.camera.isInFrustum(own.page?.mesh ?? own.slots[0]!.glass.mesh);
-        const broken = isScreenIdBroken(f.broken, screen.id);
+        const broken = isScreenIdBroken(f.broken, screen.id),
+          hurt = screenHurt(scene, screen.id),
+          dying = isDying(hurt);
+        if (own.hurt !== hurt || dying) changed = true;
+        own.hurt = hurt;
         if (broken) {
           const light = { dt: f.dt, brightness: own.world.brightness };
-          for (const slot of own.slots) {
-            slot.displayed = "";
-            slot.state = "no-signal";
-            slot.glass.update(undefined, "no-signal", light, true);
+          for (const [i, slot] of own.slots.entries()) {
+            const last = dying
+              ? feeds.picture(slot.displayed, shapeOf(screen, i))
+              : undefined;
+            if (last) held.add(last);
+            else slot.displayed = "";
+            slot.state = last ? "live" : "no-signal";
+            slot.glass.update(last, slot.state, light, true, hurt);
           }
-          own.light?.show("broken");
-          own.page?.state("broken");
+          own.light?.show("broken", hurt);
+          own.page?.state("broken", hurt);
           continue;
         }
         own.light?.show("on");
-        own.page?.state("on");
+        own.page?.state("on", hurt);
         own.pxPerM = pxPerM(own, f.camera);
         const large =
           f.inUse === screen.id || own.pxPerM * screen.heightM >= LEAST_PX;

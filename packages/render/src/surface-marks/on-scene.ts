@@ -21,6 +21,7 @@ import type { HitSurfaceQuery } from "../hit-surface";
 import { damageOf, paneBetween, type DamageRow } from "./from-server";
 import type { SurfaceMark, SurfaceMarks } from "./index";
 import { drawnGlass } from "./drawn-glass";
+import type { ScreenHurt } from "../world-screens/screen-hurt";
 import type { Pane } from "./panes";
 
 type Point = readonly [number, number];
@@ -129,6 +130,8 @@ export interface PaneMoment {
   atMs: number;
 }
 export interface DamageHere {
+  /** Where screens were hit, by their id. */
+  screens?(hurts: ReadonlyMap<string, ScreenHurt>): void;
   onPane?(moment: PaneMoment): void;
   /** Height of a deck of the place the player is in. */
   floorOf(deckId: string): number | undefined;
@@ -213,7 +216,11 @@ export function createDamageOnScene(marks: SurfaceMarks, here: DamageHere) {
     const decks = new Map(rows.map((r) => [r.id, r.deckId])),
       last = known;
     known = new Map();
-    const { marks: list, panes } = damageOf(rows, {
+    const {
+      marks: list,
+      panes,
+      screens,
+    } = damageOf(rows, {
       floorOf: (_, deckId) => (deckId ? here.floorOf(deckId) : FLOOR_TOP_M),
       paneOf: (row, id) =>
         row.deckId ? here.paneOf(row.deckId, row.shipId, id) : undefined,
@@ -230,6 +237,7 @@ export function createDamageOnScene(marks: SurfaceMarks, here: DamageHere) {
         return material;
       },
     });
+    here.screens?.(screens);
     marks.show(
       list,
       (id) => nodes[ids.findIndex((known) => known.id === id)],

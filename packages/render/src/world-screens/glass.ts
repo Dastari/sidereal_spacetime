@@ -11,6 +11,7 @@ import {
   type ScreenMode,
   type ScreenTone,
 } from "./screen-material";
+import type { ScreenHurt } from "./screen-hurt";
 
 export { glassPart } from "./screen-material";
 
@@ -79,10 +80,12 @@ export function createFeedGlass(
       signal: ScreenFeedState,
       frame: { dt: number; brightness: number },
       broken?: boolean,
+      /** While it goes out, the last picture is torn as well. */
+      where?: ScreenHurt,
     ) {
-      const live = !broken && signal === "live" && !!picture;
+      const live = signal === "live" && !!picture;
       glass.picture(live ? picture : undefined);
-      glass.show(broken ? "broken" : live ? "on" : "no-signal");
+      glass.show(broken ? "broken" : live ? "on" : "no-signal", where);
       broke = broken ? 0 : Math.max(0, broke - frame.dt / SWITCH_S);
       glass.tear(broke);
       glass.brightness(frame.brightness);

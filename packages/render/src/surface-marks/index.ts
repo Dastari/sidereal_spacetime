@@ -54,6 +54,7 @@ export {
   shipPaneOf,
   type PaneMoment,
 } from "./on-scene";
+export { screenPane, shipGlassOf } from "./breakable";
 export { PANE_PIECES, type PaneNow } from "./panes";
 
 /** A hit as the server keeps it, on what it was found to be made of. */

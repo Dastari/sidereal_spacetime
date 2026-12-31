@@ -274,7 +274,9 @@ import {
   burstWindows,
   createDamageOnScene,
   PANE_PIECES,
+  screenPane,
   SHIP_PANE,
+  shipGlassOf,
   shipPaneOf,
   type DamageRow,
   type PaneMoment,
@@ -484,6 +486,7 @@ import type { CameraFault, StationWatchState } from "./station-cameras";
 import type { StationScreensState } from "./world-screens/station-screens";
 import type { WorldScreen } from "@sidereal/content/world-screens";
 import type { ScreenDrawing } from "./world-screens/drawing";
+import { showScreenHurts } from "./world-screens/screen-hurt";
 import type { PageScreensState } from "./world-screens/page-screens";
 import {
   createShipScreens,
@@ -3580,11 +3583,26 @@ async function buildWorld(
       onPane: (moment) => state.paneAudio?.(moment),
       floorOf: (deckId) =>
         stationVessel ? stationVessel.floorOf(deckId) : walkingElevation,
-      paneOf: (deckId, on, id) =>
-        stationVessel
+      screens: (hurts) => showScreenHurts(scene, hurts),
+      paneOf(deckId, on, id) {
+        const pane = stationVessel
           ? stationVessel.paneOf(deckId, id)
           : prefabBinding &&
-            shipPaneOf(prefabBinding, on, id, shipRoot, deckId),
+            (shipPaneOf(prefabBinding, on, id, shipRoot, deckId) ??
+              shipGlassOf(prefabBinding, on, id, deckId));
+        if (pane || !id.startsWith("screen:")) return pane;
+        // The hatch of a machine is in no plan.
+        const machine = state.pageScreens?.machines?.find(
+          (screen) => id === `screen:${screen.id}`,
+        );
+        return (
+          machine &&
+          screenPane(machine, {
+            on,
+            floor: stationVessel?.floorOf(deckId) ?? walkingElevation,
+          })
+        );
+      },
       surface: (deckId, ...hit) =>
         stationVessel
           ? stationVessel.surface(deckId, ...hit)
