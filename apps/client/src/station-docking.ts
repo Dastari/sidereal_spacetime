@@ -390,6 +390,69 @@ function landings(
 type Near = NonNullable<ReturnType<typeof around>>;
 /** The berth of the last visit, for the gate by which docking control still flies the ship out. */
 let last: { shipId: string; stationId: string; berthId: string } | undefined;
+const fitBerthCache = new WeakMap<
+  StationPlan,
+  WeakMap<ShipDockProfile, Map<string, ReturnType<typeof fitBerth>>>
+>();
+function cachedFitBerth(
+  plan: StationPlan,
+  berthId: string,
+  profile: ShipDockProfile,
+) {
+  let byProfile = fitBerthCache.get(plan);
+  if (!byProfile) {
+    byProfile = new WeakMap();
+    fitBerthCache.set(plan, byProfile);
+  }
+  let byBerth = byProfile.get(profile);
+  if (!byBerth) {
+    byBerth = new Map();
+    byProfile.set(profile, byBerth);
+  }
+  let res = byBerth.get(berthId);
+  if (!res) {
+    res = fitBerth(plan, berthId, profile);
+    byBerth.set(berthId, res);
+  }
+  return res;
+}
+
+const gateForCache = new WeakMap<
+  StationPlan,
+  WeakMap<ShipDockProfile, Map<string, ReturnType<typeof gateFor>>>
+>();
+function cachedGateFor(
+  plan: StationPlan,
+  berthId: string,
+  profile: ShipDockProfile,
+) {
+  let byProfile = gateForCache.get(plan);
+  if (!byProfile) {
+    byProfile = new WeakMap();
+    gateForCache.set(plan, byProfile);
+  }
+  let byBerth = byProfile.get(profile);
+  if (!byBerth) {
+    byBerth = new Map();
+    byProfile.set(profile, byBerth);
+  }
+  if (byBerth.has(berthId)) return byBerth.get(berthId);
+  const res = gateFor(plan, berthId, profile);
+  byBerth.set(berthId, res);
+  return res;
+}
+
+const planBerthKinds = new WeakMap<StationPlan, Map<string, string>>();
+function berthKindOf(plan: StationPlan, berthId: string) {
+  let map = planBerthKinds.get(plan);
+  if (!map) {
+    map = new Map();
+    for (const b of plan.berths) map.set(b.id, b.kind);
+    planBerthKinds.set(plan, map);
+  }
+  return map.get(berthId);
+}
+
 /** What the ship is doing here, and whether it fits through the gate of its lane. */
 function viewerOf(
   db: Db,
@@ -408,7 +471,7 @@ function viewerOf(
   return {
     phase,
     berthId,
-    wide: !!profile && !gateFor(plan, berthId, profile),
+    wide: !!profile && !cachedGateFor(plan, berthId, profile),
   };
 }
 
@@ -450,19 +513,54 @@ export function stationDockingScene(
   const near = around(db, true);
   if (!near) return;
   const { host, plan, shipId, visit } = near;
-  const ships = [...db.visibleStationBerths.iter()].filter(
-    (row) =>
-      row.stationId === host.stationId &&
+  const taken = new Set<string>(),
+    closed = new Set<string>();
+  const berthRows: (ReturnType<
+    Db["visibleStationBerths"]["iter"]
+  > extends Iterable<infer T>
+    ? T
+    : never)[] = [];
+  const ships: {
+    berthId: string;
+    phase: string;
+    collarM: number;
+    shiftM: number;
+  }[] = [];
+  const revParts: (string | boolean | undefined)[] = [];
+  for (const row of db.visibleStationBerths.iter()) {
+    revParts.push(row.key + row.state + row.revision);
+    if (row.stationId !== host.stationId) continue;
+    berthRows.push(row);
+    if (row.state === "closed") closed.add(row.berthId);
+    else if (row.shipId !== shipId || !shipId) taken.add(row.berthId);
+    if (
       row.state !== "closed" &&
       row.state !== "assigned" &&
-      row.state !== "returning",
-  );
+      row.state !== "returning"
+    ) {
+      ships.push({
+        berthId: row.berthId,
+        phase: row.state,
+        collarM: row.collarM,
+        shiftM: row.shiftM,
+      });
+    }
+  }
   const deliveries = deliveriesAtDock(db, host.stationId);
-  const status = traffic(db, host.stationId, shipId);
+  const status: BerthTraffic = { taken, closed };
   const within = inside || !!visit,
     hatches = hatchesOf(db, host.stationId),
     viewer = viewerOf(db, near),
     broken = brokenEquipment(db, host.stationId);
+  let gunsPowered = true;
+  for (const row of db.ownStationWarnings.iter()) {
+    if (row.stationId === host.stationId && !row.armed) {
+      gunsPowered = false;
+      break;
+    }
+  }
+  for (let i = 0; i < deliveries.ships.length; i++)
+    ships.push(deliveries.ships[i]!);
   return {
     brokenEquipment: broken,
     revision: [
@@ -472,9 +570,7 @@ export function stationDockingScene(
       viewer?.phase,
       viewer?.berthId,
       viewer?.wide,
-      ...[...db.visibleStationBerths.iter()].map(
-        (row) => row.key + row.state + row.revision,
-      ),
+      ...revParts,
       ...hatches.map((row) => row.berthId + row.phase + row.revision),
       ...deliveries.ships.map(({ berthId, phase }) => berthId + phase),
     ].join("|"),
@@ -482,35 +578,38 @@ export function stationDockingScene(
     plan,
     factionId: host.paint ?? host.factionId,
     // Only who is marked by the station hears of its guns.
-    gunsPowered: ![...db.ownStationWarnings.iter()].some(
-      (row) => row.stationId === host.stationId && !row.armed,
-    ),
+    gunsPowered,
     pose: { x: host.x, y: host.y, heading: host.heading },
     traffic: status,
     viewer,
-    ships: [
-      ...ships.map(({ berthId, state, collarM, shiftM }) => ({
-        berthId,
-        phase: state,
-        collarM,
-        shiftM,
-      })),
-      ...deliveries.ships,
-    ],
+    ships,
     hatches: hatches.map(({ berthId, phase }) => ({ berthId, phase })),
     cargo: cargoOf(db, host.stationId, deliveries.cargo),
     inside: within,
     ...landings(db, near),
     berths: visit
-      ? berthsForWalker(db, host, plan, hangarsBelow(db, near)[0])
+      ? berthsForWalker(
+          db,
+          host,
+          plan,
+          hangarsBelow(db, near)[0],
+          berthRows,
+          hatches,
+        )
       : undefined,
   };
 }
 
-const hatchesOf = (db: Db, stationId: string) =>
-  [...db.visibleStationHatches.iter()].filter(
-    (row) => row.stationId === stationId,
-  );
+const hatchesOf = (db: Db, stationId: string) => {
+  const out: (ReturnType<Db["visibleStationHatches"]["iter"]> extends Iterable<
+    infer T
+  >
+    ? T
+    : never)[] = [];
+  for (const row of db.visibleStationHatches.iter())
+    if (row.stationId === stationId) out.push(row);
+  return out;
+};
 
 let walked: { key: string; berths: BerthPassages } | undefined;
 /** Collars and the ship in their hangar for the player's own steps, by the rule the server walks by. */
@@ -520,36 +619,101 @@ function berthsForWalker(
   plan: StationPlan,
   /** The ship in whose hangar they walk. */
   below: ReturnType<typeof hangarsBelow>[number] | undefined,
+  stationBerths?: readonly (ReturnType<
+    Db["visibleStationBerths"]["iter"]
+  > extends Iterable<infer T>
+    ? T
+    : never)[],
+  stationHatches?: ReturnType<typeof hatchesOf>,
 ) {
-  const held: BerthedShip[] = [],
-    keys: string[] = [host.stationId, String(host.revision)];
-  for (const row of [
-    ...db.visibleStationBerths.iter(),
-    ...(below
-      ? [{ ...below, key: `below/${below.shipId}`, state: below.phase }]
-      : []),
-  ]) {
+  const candidates: {
+    key: string;
+    revision: number | bigint;
+    shipId: string;
+    berthId: string;
+    state: string;
+    collarM: number;
+    shiftM: number;
+    kind: string;
+  }[] = [];
+  const heldShipIds = new Set<string>();
+  const berthSource = stationBerths ?? db.visibleStationBerths.iter();
+  for (const row of berthSource) {
     if (row.stationId !== host.stationId || !berthHoldsShip(row.state))
       continue;
+    const kind = berthKindOf(plan, row.berthId);
+    if (!kind || kind === "cargo") continue;
+    if (kind === "pad" && row.shipId !== below?.shipId) continue;
+    candidates.push({
+      key: row.key,
+      revision: row.revision,
+      shipId: row.shipId,
+      berthId: row.berthId,
+      state: row.state,
+      collarM: row.collarM,
+      shiftM: row.shiftM,
+      kind,
+    });
+    heldShipIds.add(row.shipId);
+  }
+  if (
+    below &&
+    below.stationId === host.stationId &&
+    berthHoldsShip(below.phase)
+  ) {
+    const kind = berthKindOf(plan, below.berthId);
+    if (kind && kind !== "cargo") {
+      candidates.push({
+        key: `below/${below.shipId}`,
+        revision: below.revision,
+        shipId: below.shipId,
+        berthId: below.berthId,
+        state: below.phase,
+        collarM: below.collarM,
+        shiftM: below.shiftM,
+        kind,
+      });
+      heldShipIds.add(below.shipId);
+    }
+  }
+  let logicByShip:
+    | Map<
+        string,
+        (ReturnType<Db["visibleShipLogic"]["iter"]> extends Iterable<infer T>
+          ? T
+          : never)[]
+      >
+    | undefined;
+  if (heldShipIds.size > 0) {
+    logicByShip = new Map();
+    for (const r of db.visibleShipLogic.iter()) {
+      if (!heldShipIds.has(r.shipId)) continue;
+      let list = logicByShip.get(r.shipId);
+      if (!list) {
+        list = [];
+        logicByShip.set(r.shipId, list);
+      }
+      list.push(r);
+    }
+  }
+  const held: BerthedShip[] = [],
+    keys: string[] = [host.stationId, String(host.revision)];
+  for (let i = 0; i < candidates.length; i++) {
+    const row = candidates[i]!;
     const motion = db.visibleShipMotion.shipId.find(row.shipId),
       profile = profileOf(db, row.shipId),
       models = shipModels(db, row.shipId);
     if (!motion || !models?.logic || !profile) continue;
     const { doors } = logicDoorStates(
-      [...db.visibleShipLogic.iter()].filter((r) => r.shipId === row.shipId),
+      logicByShip?.get(row.shipId) ?? [],
       row.shipId,
       models.logic,
       true,
     );
-    const openEntries = new Set(
-      [...doors].filter(([, open]) => open).map(([id]) => id),
-    );
-    const kind = plan.berths.find(({ id }) => id === row.berthId)?.kind;
-    if (!kind || kind === "cargo") continue;
-    // Up in the bay nobody walks beside a ship on its pad.
-    if (kind === "pad" && row.shipId !== below?.shipId) continue;
+    const openEntries = new Set<string>();
+    for (const [id, isOpen] of doors) if (isOpen) openEntries.add(id);
     // The collar's door, as the server chose it for this berth.
-    const fit = fitBerth(plan, row.berthId, profile);
+    const fit = cachedFitBerth(plan, row.berthId, profile);
     const entryId = fit.ok ? fit.fit.entryId : "";
     // Out long enough for people, or the ship's door would still be shut.
     const open = row.state === "docked" && openEntries.has(entryId);
@@ -557,7 +721,7 @@ function berthsForWalker(
     held.push({
       shipId: row.shipId,
       berthId: row.berthId,
-      kind: kind === "pad" ? "pad" : "collar",
+      kind: row.kind === "pad" ? "pad" : "collar",
       collarM: row.collarM,
       shiftM: row.shiftM,
       pose: motionInStation(host, motion),
@@ -567,11 +731,12 @@ function berthsForWalker(
       open,
     });
   }
-  const airlocks = new Set(
-    hatchesOf(db, host.stationId)
-      .filter(({ phase }) => phase === "open")
-      .map(({ berthId }) => berthId),
-  );
+  const airlocks = new Set<string>();
+  const hatches = stationHatches ?? hatchesOf(db, host.stationId);
+  for (let i = 0; i < hatches.length; i++) {
+    const h = hatches[i]!;
+    if (h.phase === "open") airlocks.add(h.berthId);
+  }
   const key = [...keys, "/", ...[...airlocks].sort()].join("|");
   if (walked?.key !== key)
     walked = { key, berths: berthPassages(plan, held, airlocks) };

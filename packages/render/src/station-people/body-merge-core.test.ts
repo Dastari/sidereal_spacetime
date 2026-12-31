@@ -421,3 +421,48 @@ it("pauses worker timeout while the document is hidden and prioritizes upcoming 
     vi.useRealTimers();
   }
 });
+
+it("keeps separate simplified far mesh for shop figures and goods when separateFar is enabled", () => {
+  // Build a simple multi-triangle strip so simplification target is smaller than near mesh.
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (let i = 0; i <= 12; i++) {
+    positions.push(i, 0, 0, i, 1, 0);
+  }
+  for (let i = 0; i < 12; i++) {
+    const a = i * 2;
+    indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+  const merged = mergeStillPartsCore(
+    {
+      parts: [
+        {
+          kind: "lit",
+          tint: [0.6, 0.7, 0.8],
+          glows: false,
+          positions: new Float32Array(positions),
+          normals: null,
+          colors: null,
+          indices: new Uint16Array(indices),
+        },
+      ],
+      facePlates: [],
+      farTriangles: 0,
+      farShare: 1 / 3,
+      farMinTriangles: 2,
+      separateFar: true,
+    },
+    (idx, pos, norm, col, wanted) => ({
+      positions: pos.slice(0, 12),
+      normals: norm.slice(0, 12),
+      colors: col.slice(0, 16),
+      indices: new Uint16Array(idx.slice(0, Math.min(wanted, 6))),
+    }),
+  );
+  expect(merged.parts).toHaveLength(1);
+  const part = merged.parts[0]!;
+  expect(part.hasFar).toBe(false);
+  expect(part.mesh.indices.length).toBe(indices.length);
+  expect(part.farMesh).toBeDefined();
+  expect(part.farMesh!.indices.length).toBeLessThan(part.mesh.indices.length);
+});

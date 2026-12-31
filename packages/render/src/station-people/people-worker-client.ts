@@ -247,10 +247,11 @@ export function createPeopleWorkerClient(
       const w = ensureWorker();
       if (!w) {
         return (async () => {
-          const simplify =
-            input.farTriangles > 0
-              ? await createMainThreadSimplify()
-              : undefined;
+          const needsSimplify =
+            input.farTriangles > 0 || (input.farShare ?? 0) > 0;
+          const simplify = needsSimplify
+            ? await createMainThreadSimplify()
+            : undefined;
           return mergeStillPartsCore(input, simplify);
         })();
       }

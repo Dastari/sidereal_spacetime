@@ -15,8 +15,9 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { Matrix, Quaternion } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Scene } from "@babylonjs/core/scene";
 import {
   type InventoryDefinition,
@@ -44,8 +45,22 @@ import {
   type InsetNativeBatches,
 } from "../inset-native-batches";
 import { stepUntil } from "../steps";
-import { readsPackedLight } from "../packed-light";
-import { makeFarForJoining } from "../screen-detail";
+import { createCompactMesh } from "../compact-geometry";
+import { canReadPackedLight, readsPackedLight } from "../packed-light";
+import { attachFarForJoining, makeFarForJoining } from "../screen-detail";
+import { extractMaterialPaint } from "../station-people/body";
+import {
+  cloneStillMergeJob,
+  mergeStillPartsCore,
+  type RawPartInput,
+  type StillMergeJobInput,
+} from "../station-people/body-merge-core";
+import { packFloat32, packIndices } from "../station-people/outfit-cache";
+import { waitPeopleTurn } from "../station-people/people-budget";
+import {
+  createMainThreadSimplify,
+  peopleWorkerFor,
+} from "../station-people/people-worker-client";
 import {
   inspectModelFromMeshes,
   rayHitsTransformedBox,
@@ -55,7 +70,14 @@ import { stationFurnitureIsNear } from "../station/furniture";
 import { framePassed } from "../mesh-readiness";
 import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { prepareShopPaints } from "./prepare";
-import { bake, dress, type Finishes, type GoodsBox, type Model } from "./bake";
+import {
+  bake,
+  dress,
+  type Finishes,
+  type GoodsBox,
+  type Model,
+  still,
+} from "./bake";
 import { soldOutSign } from "./sold-out";
 import { createShopKeepers } from "./keeper";
 
@@ -180,6 +202,7 @@ export async function loadGood(
   d: InventoryDefinition,
   finishes: Finishes,
   stopped: () => boolean,
+  farOptions?: { share: number; least: number },
 ): Promise<Model | undefined> {
   const worn = wornModel(d);
   const name = `shop-model:${d.id}`;
@@ -201,13 +224,109 @@ export async function loadGood(
       for (const material of asset.materials)
         if (material instanceof PBRMaterial)
           repaintPlasmaLamp(part.id, material);
-    const baked = stopped()
-      ? undefined
-      : bake(name, meshes, finishes, scene, {
-          profile: !worn && !d.wardrobeId && !provision(d.id),
-          turned: !!worn || !!d.wardrobeId,
+    if (stopped()) {
+      asset.dispose();
+      return undefined;
+    }
+    const profile = !worn && !d.wardrobeId && !provision(d.id);
+    const turned = !!worn || !!d.wardrobeId;
+    const worker = peopleWorkerFor(scene);
+    if (worker?.usesWorker && meshes.length) {
+      const min = new Vector3(Infinity, Infinity, Infinity),
+        max = min.scale(-1);
+      for (const mesh of meshes) {
+        mesh.computeWorldMatrix(true);
+        const b = mesh.getBoundingInfo().boundingBox;
+        min.minimizeInPlace(b.minimumWorld);
+        max.maximizeInPlace(b.maximumWorld);
+      }
+      const size = max.subtract(min);
+      const side = profile && size.z > size.x;
+      const home = Matrix.Translation(
+        -(min.x + max.x) / 2,
+        -(min.y + max.y) / 2,
+        -(min.z + max.z) / 2,
+      ).multiply(Matrix.RotationY(side ? Math.PI / 2 : turned ? Math.PI : 0));
+      const rawParts: RawPartInput[] = [];
+      for (const mesh of meshes) {
+        const data = still(mesh);
+        if (!data.positions || !data.indices) continue;
+        const paint = extractMaterialPaint(mesh, !!data.colors);
+        rawParts.push({
+          ...paint,
+          positions: packFloat32(data.positions),
+          normals: data.normals ? packFloat32(data.normals) : null,
+          colors: data.colors ? packFloat32(data.colors) : null,
+          indices: packIndices(data.indices, data.positions.length / 3),
+          matrix: Float32Array.from(mesh.getWorldMatrix().multiply(home).m),
         });
+      }
+      asset.dispose();
+      const job: StillMergeJobInput = {
+        parts: rawParts,
+        facePlates: [],
+        farTriangles: 0,
+        ...(farOptions
+          ? {
+              farShare: farOptions.share,
+              farMinTriangles: farOptions.least,
+              separateFar: true,
+            }
+          : {}),
+      };
+      const backup = cloneStillMergeJob(job);
+      let merged = await worker.mergeStill(job);
+      if (stopped() || scene.isDisposed) return undefined;
+      if (!merged) {
+        const simplify = farOptions
+          ? await createMainThreadSimplify()
+          : undefined;
+        if (stopped() || scene.isDisposed) return undefined;
+        merged = mergeStillPartsCore(backup, simplify);
+      }
+      const builtParts = merged.parts.map((entry) => {
+        const finish = finishes[entry.kind];
+        const nearData = new VertexData();
+        nearData.positions = entry.mesh.positions;
+        nearData.normals = entry.mesh.normals;
+        nearData.colors = entry.mesh.colors;
+        nearData.indices = entry.mesh.indices;
+        const mesh = createCompactMesh(
+          `${name}:${entry.kind}`,
+          scene,
+          nearData,
+          { light: canReadPackedLight(finish) ? "pack" : undefined },
+        );
+        mesh.material = finish;
+        mesh.isVisible = false;
+        dress(mesh);
+        if (entry.farMesh) {
+          const farData = new VertexData();
+          farData.positions = entry.farMesh.positions;
+          farData.normals = entry.farMesh.normals;
+          farData.colors = entry.farMesh.colors;
+          farData.indices = entry.farMesh.indices;
+          attachFarForJoining(mesh, farData);
+        }
+        return mesh;
+      });
+      return {
+        parts: builtParts,
+        size: side ? [size.z, size.y, size.x] : [size.x, size.y, size.z],
+      };
+    }
+    const baked = bake(name, meshes, finishes, scene, { profile, turned });
     asset.dispose();
+    if (farOptions) {
+      for (const bakedPart of baked.parts)
+        await makeFarForJoining(
+          bakedPart,
+          Math.max(
+            farOptions.least,
+            (bakedPart.getTotalIndices() / 3) * farOptions.share,
+          ),
+        );
+    }
     return baked;
   } catch {
     // A good without its model stays for sale; only its picture is missing.
@@ -270,13 +389,7 @@ export function createShopGoods(
     }
   }
   async function load(d: InventoryDefinition) {
-    const goods = await loadGood(scene, d, finishes, () => disposed);
-    for (const part of goods?.parts ?? [])
-      await makeFarForJoining(
-        part,
-        Math.max(FAR_GOOD.least, (part.getTotalIndices() / 3) * FAR_GOOD.share),
-      );
-    return goods;
+    return loadGood(scene, d, finishes, () => disposed, FAR_GOOD);
   }
 
   let preparing = false;
@@ -505,12 +618,21 @@ export function createShopGoods(
           batch,
         );
       while (!gone && !root.isDisposed() && started === revision) {
-        const done = stepUntil(steps, performance.now() + 4);
+        const done = stepUntil(steps, performance.now() + 2.5);
         if (done) {
           batch = done.value;
           return;
         }
-        await new Promise<void>((next) => setTimeout(next));
+        if (scene.getFrameId() > 0) {
+          const ok = await waitPeopleTurn(
+            scene,
+            () => gone || root.isDisposed() || started !== revision,
+            true,
+          );
+          if (!ok) break;
+        } else {
+          await new Promise<void>((next) => setTimeout(next));
+        }
       }
       // A sale replaced a source mid-build, or the room went away.
       steps.return(undefined);

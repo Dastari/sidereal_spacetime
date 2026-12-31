@@ -49,6 +49,11 @@ export interface StillMergeJobInput {
     readonly lighter: number;
   };
   readonly farTriangles: number;
+  /** Optional relative far-LOD target (`Math.max(farMinTriangles, tris * farShare)`). */
+  readonly farShare?: number;
+  readonly farMinTriangles?: number;
+  /** Keep simplified far mesh separate (`farMesh`) instead of concatenating into `mesh`. */
+  readonly separateFar?: boolean;
 }
 
 export type SimplifyFn = (
@@ -457,10 +462,24 @@ export function buildStillPartCache(
   kind: "lit" | "glow",
   finalNear: StaticMeshDataCache,
   finalFar?: StaticMeshDataCache,
+  separateFar = false,
 ): StillPartCache {
   const { min, max } = computeBounds(finalNear.positions);
   const nearVertices = finalNear.positions.length / 3;
   const nearIndices = finalNear.indices.length;
+  if (finalFar && separateFar) {
+    const keepFar = finalFar.indices.length * 1.5 < nearIndices;
+    return {
+      kind,
+      mesh: finalNear,
+      hasFar: false,
+      ...(keepFar ? { farMesh: finalFar } : {}),
+      nearVertices,
+      nearIndices,
+      nearMin: min,
+      nearMax: max,
+    };
+  }
   if (finalFar) {
     return {
       kind,
@@ -553,13 +572,20 @@ export function mergeStillPartsCore(
   }
 
   const outParts: StillPartCache[] = [];
-  const targetIndices = Math.round(input.farTriangles) * 3;
   for (const [kind, list] of [
     ["lit", lit],
     ["glow", glow],
   ] as const) {
     const merged = mergeStaticBuffers(list);
     if (!merged) continue;
+    const targetTriangles =
+      input.farShare !== undefined
+        ? Math.max(
+            input.farMinTriangles ?? 0,
+            (merged.indices.length / 3) * input.farShare,
+          )
+        : input.farTriangles;
+    const targetIndices = Math.round(targetTriangles) * 3;
     let far: StaticMeshDataCache | undefined;
     if (
       simplify &&
@@ -578,7 +604,9 @@ export function mergeStillPartsCore(
       kind === "lit" && faceMerged ? concatStatic(merged, faceMerged) : merged;
     const finalFar =
       kind === "lit" && faceMerged && far ? concatStatic(far, faceMerged) : far;
-    outParts.push(buildStillPartCache(kind, finalNear, finalFar));
+    outParts.push(
+      buildStillPartCache(kind, finalNear, finalFar, !!input.separateFar),
+    );
   }
   return { parts: outParts };
 }
@@ -658,6 +686,12 @@ export function collectStillOutputTransfers(
     add(part.mesh.normals.buffer);
     add(part.mesh.colors.buffer);
     add(part.mesh.indices.buffer);
+    if (part.farMesh) {
+      add(part.farMesh.positions.buffer);
+      add(part.farMesh.normals.buffer);
+      add(part.farMesh.colors.buffer);
+      add(part.farMesh.indices.buffer);
+    }
   }
   return out;
 }
@@ -711,5 +745,10 @@ export function cloneStillMergeJob(
         }
       : {}),
     farTriangles: input.farTriangles,
+    ...(input.farShare !== undefined ? { farShare: input.farShare } : {}),
+    ...(input.farMinTriangles !== undefined
+      ? { farMinTriangles: input.farMinTriangles }
+      : {}),
+    ...(input.separateFar ? { separateFar: true } : {}),
   };
 }

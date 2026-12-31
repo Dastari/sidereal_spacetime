@@ -1422,6 +1422,16 @@ export function createMovementSync(
         const nextRoom = stationRoomHere(spot);
         if (nextRoom !== ctx.stationRoom) return false;
 
+        let isStaff = false;
+        for (const row of db.ownStationRole.iter()) {
+          if (
+            row.stationId === stationHereNow.stationId &&
+            row.role === "staff"
+          ) {
+            isStaff = true;
+            break;
+          }
+        }
         const nextWays = stationWaysView({
           characterId: nextActor.id,
           station: stationHereNow,
@@ -1430,11 +1440,7 @@ export function createMovementSync(
           doors: db.visibleStationDoors.iter(),
           lifts: db.visibleStationLifts.iter(),
           gates: db.visibleStationGates.iter(),
-          staff: [...db.ownStationRole.iter()].some(
-            (row) =>
-              row.stationId === stationHereNow.stationId &&
-              row.role === "staff",
-          ),
+          staff: isStaff,
           hangar: opensHangar(db, stationHereNow.stationId),
           sections: db.visibleStationSections.iter(),
           batteries: db.visibleStationBatteries.iter(),
@@ -1464,12 +1470,23 @@ export function createMovementSync(
 
         let ownWork = nextScene.work;
         if (actorMoved || actorSprintChanged) {
+          let firstLock:
+            | (ReturnType<
+                DbConnection["db"]["ownLockPanel"]["iter"]
+              > extends Iterable<infer T>
+                ? T
+                : never)
+            | undefined;
+          for (const row of db.ownLockPanel.iter()) {
+            firstLock = row;
+            break;
+          }
           ownWork = ctx.handsBusy.read(
             ctx.deckHere
               ? { x: nextActor.localX, y: nextActor.localY }
               : undefined,
             !!ctx.servicePanel || ctx.isGuiBlocked(),
-            lockWorkOf([...db.ownLockPanel.iter()][0]),
+            lockWorkOf(firstLock),
             ctx.works.get(nextActor.id) as Parameters<
               ReturnType<typeof createCrewWork>["read"]
             >[3],
@@ -1561,12 +1578,23 @@ export function createMovementSync(
 
         let ownWork = nextScene.work;
         if (actorMoved || actorSprintChanged) {
+          let firstLock:
+            | (ReturnType<
+                DbConnection["db"]["ownLockPanel"]["iter"]
+              > extends Iterable<infer T>
+                ? T
+                : never)
+            | undefined;
+          for (const row of db.ownLockPanel.iter()) {
+            firstLock = row;
+            break;
+          }
           ownWork = ctx.handsBusy.read(
             ctx.deckHere
               ? { x: nextActor.localX, y: nextActor.localY }
               : undefined,
             !!ctx.servicePanel || ctx.isGuiBlocked(),
-            lockWorkOf([...db.ownLockPanel.iter()][0]),
+            lockWorkOf(firstLock),
             ctx.works.get(nextActor.id) as Parameters<
               ReturnType<typeof createCrewWork>["read"]
             >[3],
@@ -1594,12 +1622,18 @@ export function createMovementSync(
     // 7. Other interior crew movement (same crewmatesFromViews / seat / medkit helpers)
     if (crewChanged) {
       if (!ctx.stationHere && ctx.stationRows.length) {
+        const outsideCrew: (ReturnType<
+          DbConnection["db"]["currentInteriorCrew"]["iter"]
+        > extends Iterable<infer T>
+          ? T
+          : never)[] = [];
+        for (const row of db.currentInteriorCrew.iter()) {
+          if (row.shipId !== nextActor.shipId) outsideCrew.push(row);
+        }
         nextScene = {
           ...nextScene,
           stationPeople: crewmatesFromViews(
-            [...db.currentInteriorCrew.iter()].filter(
-              (row) => row.shipId !== nextActor.shipId,
-            ),
+            outsideCrew,
             db.visibleCrewPresentation.iter(),
             nextActor.id,
           ).map(({ shipId, ...mate }) => {
@@ -1626,12 +1660,18 @@ export function createMovementSync(
         sceneDirty = true;
       }
       if (ctx.deliverInterior) {
+        const sameCrew: (ReturnType<
+          DbConnection["db"]["currentInteriorCrew"]["iter"]
+        > extends Iterable<infer T>
+          ? T
+          : never)[] = [];
+        for (const row of db.currentInteriorCrew.iter()) {
+          if (row.shipId === nextActor.shipId) sameCrew.push(row);
+        }
         nextScene = {
           ...nextScene,
           crewmates: crewmatesFromViews(
-            [...db.currentInteriorCrew.iter()].filter(
-              (row) => row.shipId === nextActor.shipId,
-            ),
+            sameCrew,
             db.visibleCrewPresentation.iter(),
             nextActor.id,
           ).map((mate) => {

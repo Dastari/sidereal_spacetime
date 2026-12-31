@@ -61,6 +61,8 @@ export interface StillPartCache {
   /** Combined `[near..., far...]` buffers when `hasFar` is true, else `near` only. */
   readonly mesh: StaticMeshDataCache;
   readonly hasFar: boolean;
+  /** Separate simplified far mesh for joined meshes (shop figures / goods). */
+  readonly farMesh?: StaticMeshDataCache;
   readonly nearVertices: number;
   readonly nearIndices: number;
   readonly nearMin: readonly [number, number, number];
@@ -323,7 +325,7 @@ function staticBytes(data: StaticMeshDataCache | undefined): number {
 function stillBytes(entry: StillBodyCacheEntry): number {
   let bytes = 0;
   for (const part of entry.parts) {
-    bytes += staticBytes(part.mesh);
+    bytes += staticBytes(part.mesh) + staticBytes(part.farMesh);
   }
   return bytes;
 }

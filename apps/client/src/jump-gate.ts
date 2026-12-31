@@ -479,10 +479,24 @@ export function jumpGateScene(db: Db):
       beyond?: ArrivalAhead;
     }
   | undefined {
-  const rows = [...(db.visibleTransitGates?.iter() ?? [])].filter(
-    ({ look }) => look,
-  );
-  const drives = [...(db.visibleShipJumpDrives?.iter() ?? [])];
+  const rows: (ReturnType<
+    NonNullable<Db["visibleTransitGates"]>["iter"]
+  > extends Iterable<infer T>
+    ? T
+    : never)[] = [];
+  if (db.visibleTransitGates) {
+    for (const row of db.visibleTransitGates.iter()) {
+      if (row.look) rows.push(row);
+    }
+  }
+  const drives: (ReturnType<
+    NonNullable<Db["visibleShipJumpDrives"]>["iter"]
+  > extends Iterable<infer T>
+    ? T
+    : never)[] = [];
+  if (db.visibleShipJumpDrives) {
+    for (const d of db.visibleShipJumpDrives.iter()) drives.push(d);
+  }
   if (!rows.length && !drives.length) return;
   const aboard = activeCharacter(db)?.shipId,
     now = clockOf(

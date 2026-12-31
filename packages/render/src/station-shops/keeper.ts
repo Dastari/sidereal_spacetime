@@ -60,6 +60,7 @@ import {
 import { canReadPackedLight } from "../packed-light";
 import {
   addFarVersion,
+  attachFarForJoining,
   attachPrebuiltFarVersion,
   makeFarForJoining,
   plainerVersion,
@@ -529,7 +530,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         crew.skeleton,
       );
     }
-    const outfit = createVoxelCrewOutfit(scene, crew);
+    const outfit = createVoxelCrewOutfit(scene, crew, { skipPrewarm: true });
     const leave = () => {
       outfit.dispose();
       // A scene that went away took the body and its clothes with it.
@@ -603,16 +604,18 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
   async function waitPipelinesReady(
     meshes: readonly Mesh[],
     stopEarly: () => boolean,
+    maxWaitMs = 2000,
   ) {
     const prewarm = getWebGPUPipelinePrewarm(scene);
     if (!prewarm?.supported || !meshes.length) return;
-    const deadline = performance.now() + 2000;
+    const deadline = performance.now() + maxWaitMs;
     for (let waited = 0; waited < 60; waited++) {
       if (disposed || scene.isDisposed || isTabHidden() || stopEarly()) return;
       if (prewarm.ensureMeshReady(meshes, "scene")) return;
-      if (performance.now() >= deadline) return;
+      const leftMs = deadline - performance.now();
+      if (leftMs <= 0) return;
       await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, 100);
+        const timer = setTimeout(resolve, Math.min(100, leftMs));
         void framePassed(scene).then(() => {
           clearTimeout(timer);
           resolve();
@@ -659,6 +662,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     if (isStopped()) return undefined;
     const node = new TransformNode(name, scene);
     node.setEnabled(false);
+    const builtMeshes: Mesh[] = [];
     try {
       for (let i = 0; i < cached.parts.length; i++) {
         if (i > 0 && peopleBudgetRemainingMs(scene) <= 0.25) {
@@ -692,8 +696,16 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
             new Vector3(part.nearMin[0], part.nearMin[1], part.nearMin[2]),
             new Vector3(part.nearMax[0], part.nearMax[1], part.nearMax[2]),
           );
+        } else if (part.farMesh) {
+          attachFarForJoining(mesh, toVertexData(part.farMesh));
         }
+        builtMeshes.push(mesh);
         chargePeopleBudget(scene, startPart);
+      }
+      await waitPipelinesReady(builtMeshes, isStopped, 500);
+      if (isStopped()) {
+        if (!node.isDisposed()) node.dispose();
+        return undefined;
       }
       node.setEnabled(true);
       return node;
@@ -734,6 +746,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     ready: () => boolean,
     facePicture: FacePicture | undefined,
     stopEarly: () => boolean,
+    isFigure = false,
   ): Promise<StillMergeJobInput | undefined> {
     const isStopped = () =>
       disposed || scene.isDisposed || isTabHidden() || stopEarly();
@@ -762,18 +775,20 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
           mesh.computeWorldMatrix(true).multiply(FACING).m,
         );
         if (textureOf(mesh)) {
-          const data = still(mesh);
-          if (data.positions && data.normals && data.uvs && data.indices) {
-            const paint = extractMaterialPaint(mesh, !!data.colors);
-            facePlates.push({
-              positions: packFloat32(data.positions),
-              normals: packFloat32(data.normals),
-              uvs: packFloat32(data.uvs),
-              indices: packIndices(data.indices, data.positions.length / 3),
-              tint: paint.tint,
-              glows: paint.glows,
-              matrix,
-            });
+          if (!isFigure) {
+            const data = still(mesh);
+            if (data.positions && data.normals && data.uvs && data.indices) {
+              const paint = extractMaterialPaint(mesh, !!data.colors);
+              facePlates.push({
+                positions: packFloat32(data.positions),
+                normals: packFloat32(data.normals),
+                uvs: packFloat32(data.uvs),
+                indices: packIndices(data.indices, data.positions.length / 3),
+                tint: paint.tint,
+                glows: paint.glows,
+                matrix,
+              });
+            }
           }
         } else {
           const data = still(mesh);
@@ -795,14 +810,16 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         return {
           parts,
           facePlates,
-          facePicture: facePicture
-            ? {
-                size: facePicture.size,
-                rgba: new Uint8Array(facePicture.rgba),
-                lighter: FACE_LIGHTER,
-              }
-            : undefined,
+          facePicture:
+            !isFigure && facePicture
+              ? {
+                  size: facePicture.size,
+                  rgba: new Uint8Array(facePicture.rgba),
+                  lighter: FACE_LIGHTER,
+                }
+              : undefined,
           farTriangles: FAR_TRIANGLES,
+          ...(isFigure ? { separateFar: true } : {}),
         };
       }
       // Seated hair mesh swapped across a slice yield: wait for it to finish and re-read live meshes.
@@ -958,6 +975,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
               fitted.ready,
               features.pixels,
               stopStep,
+              !!look.figure,
             );
             if (!job || stopStep() || isTabHidden()) {
               return decideInterrupt();
@@ -1160,6 +1178,8 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         key && cachedParts.length ? { parts: cachedParts } : undefined;
       if (key && entry) cache?.setStill(key, entry);
       if (cacheOnly) return { entry };
+      await waitPipelinesReady(parts, isStopped, 500);
+      if (isStopped()) return { entry };
       pending = undefined;
       node.setEnabled(true);
       return { node, entry };
@@ -1292,6 +1312,48 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     });
   }
 
+  function buildStillOrFigure(
+    name: string,
+    look: Look,
+    seat: VoxelCrewUse | undefined,
+    asleep: boolean | undefined,
+    priority: number,
+    wanted: (() => boolean) | undefined,
+  ): Promise<TransformNode | undefined> {
+    const stillWanted = () =>
+      !disposed && !scene.isDisposed && (!wanted || wanted());
+    if (!stillWanted()) return Promise.resolve(undefined);
+    const stillKey = stillBodyKey(look, seat, asleep);
+    const cached = outfitCacheFor(scene)?.getStill(stillKey);
+    if (cached) {
+      return enqueueCachedBuild(name, cached, priority, wanted);
+    }
+    const pending = inFlightStill.get(stillKey);
+    if (pending) {
+      pending.visibleWanted.push(wanted ?? (() => true));
+      if (pending.item) {
+        pending.item.kind = "visible";
+        if (priority < pending.item.priority) pending.item.priority = priority;
+      }
+      return (async () => {
+        const entry = await pending.promise;
+        if (!entry || !stillWanted()) return undefined;
+        return enqueueCachedBuild(name, entry, priority, wanted);
+      })();
+    }
+    return startStillBuild(
+      name,
+      look,
+      seat,
+      asleep,
+      "visible",
+      priority,
+      wanted,
+      stillKey,
+      false,
+    );
+  }
+
   return {
     /** True while any person is currently being dressed or queued. */
     isBusy: () => busy || line.length > 0,
@@ -1304,45 +1366,25 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       asleep?: boolean,
       options?: { priority?: number; wanted?: () => boolean },
     ) => {
-      const stillWanted = () =>
-        !disposed &&
-        !scene.isDisposed &&
-        (!options?.wanted || options.wanted());
-      if (!stillWanted()) return undefined;
       const priority = options?.priority ?? 0;
-      const stillKey = !look.figure
-        ? stillBodyKey(look, seat, asleep)
-        : undefined;
-      if (stillKey) {
-        const cached = outfitCacheFor(scene)?.getStill(stillKey);
-        if (cached) {
-          return enqueueCachedBuild(name, cached, priority, options?.wanted);
-        }
-        const pending = inFlightStill.get(stillKey);
-        if (pending) {
-          pending.visibleWanted.push(options?.wanted ?? (() => true));
-          if (pending.item) {
-            pending.item.kind = "visible";
-            if (priority < pending.item.priority)
-              pending.item.priority = priority;
-          }
-          const entry = await pending.promise;
-          if (!entry || !stillWanted()) return undefined;
-          return enqueueCachedBuild(name, entry, priority, options?.wanted);
-        }
-        return startStillBuild(
+      if (look.figure && !peopleWorkerFor(scene)?.usesWorker) {
+        return enqueueFigure(
           name,
           look,
           seat,
           asleep,
-          "visible",
           priority,
           options?.wanted,
-          stillKey,
-          false,
         );
       }
-      return enqueueFigure(name, look, seat, asleep, priority, options?.wanted);
+      return buildStillOrFigure(
+        name,
+        look,
+        seat,
+        asleep,
+        priority,
+        options?.wanted,
+      );
     },
     /** Pre-warms a still person into the outfit/still cache ahead of their door opening. */
     prewarm: (
@@ -1376,15 +1418,21 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
      * `wanted` any more by the time it is their turn. */
     wake: (look: Look, wanted: () => boolean) => awake(look, wanted),
     /** A shop figure in clothes that are for sale. */
-    wear: (definitionIds: readonly string[]) =>
-      enqueueFigure(
-        `shop-figure:${definitionIds[0]}`,
-        shopFigureLook(definitionIds),
-        undefined,
-        undefined,
-        10,
-        undefined,
-      ),
+    wear: (definitionIds: readonly string[]) => {
+      const name = `shop-figure:${definitionIds[0]}`;
+      const look = shopFigureLook(definitionIds);
+      if (peopleWorkerFor(scene)?.usesWorker) {
+        return buildStillOrFigure(
+          name,
+          look,
+          undefined,
+          undefined,
+          10,
+          undefined,
+        );
+      }
+      return enqueueFigure(name, look, undefined, undefined, 10, undefined);
+    },
     dispose() {
       if (disposed) return;
       disposed = true;

@@ -2,6 +2,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { Skeleton } from "@babylonjs/core/Bones/skeleton";
 import { buildShadersAhead, framePassed } from "../mesh-readiness";
 import { shaderSample } from "../shader-keeping";
+import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { dress, type Finishes } from "./bake";
 
 /** The same two paints cover the things on the shelves and the people.
@@ -43,6 +44,14 @@ export async function prepareShopPaints(
       false,
       "background",
     );
+    const prewarm = getWebGPUPipelinePrewarm(scene);
+    if (prewarm?.supported && current() && !scene.isDisposed) {
+      for (let waited = 0; waited < 6; waited++) {
+        if (!current() || scene.isDisposed) break;
+        if (prewarm.ensureMeshReady(samples, "scene")) break;
+        await framePassed(scene);
+      }
+    }
   } finally {
     for (const mesh of samples) mesh.dispose();
   }

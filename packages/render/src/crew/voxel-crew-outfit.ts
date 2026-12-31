@@ -10,7 +10,10 @@ import {
   CREW_EMISSIVE_INTENSITY,
   type createVoxelCrewVisual,
 } from "./voxel-crew";
-import { applyMoldedFinishToMeshes } from "../molded-plastic";
+import {
+  applyMoldedFinishToMeshes,
+  moldedFinishEnabled,
+} from "../molded-plastic";
 import type { VisorEvent } from "./crew-visor";
 import { createStudyCrewOutfit } from "./crew-study-outfit";
 
@@ -26,22 +29,34 @@ type VoxelCrew = Awaited<ReturnType<typeof createVoxelCrewVisual>>;
  * Idempotent.
  */
 export const CREW_MAX_LIGHTS = GAME_PBR_LIGHT_LIMIT;
+const tonedMaterials = new WeakMap<PBRMaterial, boolean>();
 export function toneCrewEmissive(meshes: readonly AbstractMesh[]) {
+  const finishOn = moldedFinishEnabled();
   const materials = new Set<PBRMaterial>();
+  const pendingMeshes: AbstractMesh[] = [];
   for (const mesh of meshes) {
     const material = mesh.material;
     const list =
       material instanceof MultiMaterial ? material.subMaterials : [material];
-    for (const m of list) if (m instanceof PBRMaterial) materials.add(m);
+    let needs = false;
+    for (const m of list) {
+      if (m instanceof PBRMaterial && tonedMaterials.get(m) !== finishOn) {
+        materials.add(m);
+        needs = true;
+      }
+    }
+    if (needs) pendingMeshes.push(mesh);
   }
+  if (!materials.size) return;
   setupCrewMaterials(materials, () => {
-    applyMoldedFinishToMeshes(meshes);
+    applyMoldedFinishToMeshes(pendingMeshes);
     for (const m of materials) {
       if (m.metadata?.studyExportedEmissiveStrength !== undefined)
         scaleCrewEmission(m, STUDY_EMISSIVE_SCALE);
       else if (m.emissiveIntensity > CREW_EMISSIVE_INTENSITY)
         m.emissiveIntensity = CREW_EMISSIVE_INTENSITY;
       setPbrLightBudget(m, CREW_MAX_LIGHTS);
+      tonedMaterials.set(m, finishOn);
     }
   });
 }
@@ -57,6 +72,8 @@ export function createVoxelCrewOutfit(
     onChange?: () => void;
     onFrame?: () => void;
     onVisor?: (event: VisorEvent) => void;
+    /** Skip WebGPU prewarm and readiness probes for hidden temporary fitting rigs. */
+    skipPrewarm?: boolean;
   } = {},
 ) {
   return createStudyCrewOutfit(scene, crew, options);
