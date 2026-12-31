@@ -5768,6 +5768,7 @@ async function buildWorld(
       camera.update();
       antialiasing.stepPending();
       const pendingAA = antialiasing.snapshot().pending;
+      if (!pendingAA) contactShading.prepare();
       if (!pendingAA && ensureScenePassTarget(scene)) {
         const sceneAssembled =
           initialStateApplied &&

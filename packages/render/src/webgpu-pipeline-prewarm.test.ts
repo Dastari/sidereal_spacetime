@@ -1826,8 +1826,8 @@ it("prepares plain-instanced source meshes with useInstances=true instead of mes
   }
 }, 60_000);
 
-it("re-enqueues tracked meshes across invalidateTarget and unblocks not-ready meshes once their effect compiles", async () => {
-  const { engine, scene, calls } = createMockWebGPUScene({
+it("warms a mesh whose shader was still compiling when its retries ran out", async () => {
+  const { engine, scene } = createMockWebGPUScene({
     createRenderPipelineAsync: (entries) =>
       entries.map(() => Promise.resolve({} as GPURenderPipeline)),
   });
@@ -1835,26 +1835,6 @@ it("re-enqueues tracked meshes across invalidateTarget and unblocks not-ready me
     const prewarm = createWebGPUPipelinePrewarm(scene, {
       budget: { maxRetriesPerMesh: 2 },
     });
-    const probe = CreateBox("early-probe", {}, scene);
-    probe.material = new StandardMaterial("early-mat", scene);
-    attachReadyEffect(probe, 940);
-
-    expect(prewarm.enqueue(probe, "first-view")).toBe(1);
-    expect(prewarm.stepLoading()).toBe(1);
-    await Promise.resolve();
-    expect(calls).toHaveLength(1);
-
-    // Simulates MRT / MSAA allocation calling invalidateTarget() after early boot warming.
-    prewarm.invalidateTarget();
-    Object.defineProperty(engine, "currentSampleCount", {
-      value: 4,
-      configurable: true,
-    });
-    expect(prewarm.stepLoading()).toBe(1);
-    await Promise.resolve();
-    expect(calls).toHaveLength(2);
-    expect(calls[1]![0]!.sampleCount).toBe(4);
-
     // A mesh whose shader is still compiling exhausts retries, then compiles later:
     // ensureMeshReady must warm it instead of treating retry-exhaustion as permanently settled.
     const late = CreateBox("late-shader", {}, scene);

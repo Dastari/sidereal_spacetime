@@ -19,6 +19,9 @@ export function setGlowLayerEnabled(
   return true;
 }
 
+/** Whether a layer that sleeps now can wake up while the settings stay as they are. */
+export const glowCanWake = (scene: Scene) => !suppressed.has(scene);
+
 export function applyGlowSwitch(scene: Scene, enabled: boolean) {
   let saved = suppressed.get(scene);
   if (enabled) {
