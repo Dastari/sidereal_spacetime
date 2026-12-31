@@ -112,6 +112,8 @@ const WINS = -20_000;
 const PANEL_M = 0.19;
 const BEZEL_M = 0.025,
   DEPTH_M = 0.05;
+/** The dark inside of a broken screen that is painted on its device: over the paint, and round its edges. */
+const INSIDE = { rimM: 0.002, frontM: LIFT_M - 0.002, depthM: 0.03 };
 
 /** Pages are painted for so long in one frame, ms; the others follow in the next ones.
  * All maps of a room change in the same moment, and all its screens are new at once. */
@@ -241,7 +243,7 @@ export function attachPageScreens(
     renewed = false,
     gone = false;
   const housingCache = new Map<string, VertexData>();
-  /** Housing, and what holds it, as one mesh. */
+  /** Housing, and what holds it, as one mesh. Glass that is part of a device has none, only its dark inside. */
   function standOf({ widthM, heightM, mount, leanDeg, theme }: PageScreen) {
     const cacheKey = `${theme}|${mount}|${widthM}|${heightM}|${leanDeg}|${frames ? 1 : 0}`;
     const cached = housingCache.get(cacheKey);
@@ -275,38 +277,49 @@ export function attachPageScreens(
       );
       return part;
     };
-    const around = frames && frameData(frames, theme, widthM, heightM),
+    const inside = !hasHousing({ mount }),
+      around = !inside && frames && frameData(frames, theme, widthM, heightM),
       frame = around && new Mesh("page-screen frame", scene);
     if (frame) around.applyToMesh(frame);
     const rim = frame ? 0.005 : BEZEL_M,
-      parts = [
-        // Behind a frame of its own there is only a dark back.
-        box(
-          widthM + 2 * rim,
-          heightM + 2 * rim,
-          DEPTH_M - (frame ? 0.002 : 0),
-          [0, 0, -DEPTH_M / 2 - (frame ? 0.006 : 0.004)],
-          frame ? "#14171c" : shell,
-        ),
-        ...(frame ? [frame] : []),
-        // Plates of other devices over the worn corners, in front of the rim only.
-        ...(frame ? [] : patches).map((color, i) => {
-          const side = i % 2 ? 1 : -1,
-            up = i % 3 ? -1 : 1,
-            w = Math.min(0.16, widthM * 0.22) * (i ? 0.8 : 1);
-          return box(
-            w,
-            BEZEL_M * 1.1,
-            0.012,
-            [
-              side * (widthM / 2 - w * 0.55),
-              up * (heightM / 2 + BEZEL_M * 0.5),
-              0.004,
-            ],
-            color,
-          );
-        }),
-      ];
+      parts = inside
+        ? [
+            box(
+              widthM + 2 * INSIDE.rimM,
+              heightM + 2 * INSIDE.rimM,
+              INSIDE.depthM,
+              [0, 0, INSIDE.frontM - INSIDE.depthM / 2],
+              "#14171c",
+            ),
+          ]
+        : [
+            // Behind a frame of its own there is only a dark back.
+            box(
+              widthM + 2 * rim,
+              heightM + 2 * rim,
+              DEPTH_M - (frame ? 0.002 : 0),
+              [0, 0, -DEPTH_M / 2 - (frame ? 0.006 : 0.004)],
+              frame ? "#14171c" : shell,
+            ),
+            ...(frame ? [frame] : []),
+            // Plates of other devices over the worn corners, in front of the rim only.
+            ...(frame ? [] : patches).map((color, i) => {
+              const side = i % 2 ? 1 : -1,
+                up = i % 3 ? -1 : 1,
+                w = Math.min(0.16, widthM * 0.22) * (i ? 0.8 : 1);
+              return box(
+                w,
+                BEZEL_M * 1.1,
+                0.012,
+                [
+                  side * (widthM / 2 - w * 0.55),
+                  up * (heightM / 2 + BEZEL_M * 0.5),
+                  0.004,
+                ],
+                color,
+              );
+            }),
+          ];
     if (mount === "desk") {
       const lean = (leanDeg * Math.PI) / 180,
         down = heightM / 2 + 0.05,
@@ -417,7 +430,7 @@ export function attachPageScreens(
       frames = parts;
       housingCache.clear();
       for (const own of shown.values())
-        if (own.stand && hasFrame(own.screen.theme)) {
+        if (own.stand && hasHousing(own.screen) && hasFrame(own.screen.theme)) {
           own.stand.dispose();
           own.stand = standOf(own.screen);
           own.stand.parent = own.root;
@@ -643,8 +656,11 @@ export function attachPageScreens(
       const parentWorldFlag = parent.computeWorldMatrix().updateFlag;
       const page = range(camera, LEAST_PX),
         housing = range(camera, HOUSING_PX),
+        // A broken one is dark for as far as somebody sees the light painted behind it.
         near = (screen: StandingScreen, now: boolean) =>
-          (hasHousing(screen) ? housing : page)(screen, now),
+          (hasHousing(screen) || screenHurt(scene, screen.id)?.stage === 3
+            ? housing
+            : page)(screen, now),
         wanted = new Map<string, PageScreen>(),
         keptHidden = new Set<string>(),
         readable: Shown[] = [];
@@ -711,9 +727,20 @@ export function attachPageScreens(
           changed = true;
         }
         const hurt = screenHurt(scene, screen.id);
-        if (own.hurt !== hurt || isDying(hurt, nowMs)) changed = true;
+        // By the clock of the server, as its glass does it: `nowMs` only counts from the start of the page.
+        const dying = isDying(hurt);
+        if (own.hurt !== hurt || dying) changed = true;
         own.hurt = hurt;
         page.state(mode, hurt);
+        if (!hasHousing(screen)) {
+          const dark = hurt?.stage === 3 && !dying;
+          if (dark !== !!own.stand) {
+            own.stand?.dispose();
+            own.stand = dark ? standOf(screen) : undefined;
+            if (own.stand) own.stand.parent = own.root;
+            changed = true;
+          }
+        }
         own.light?.show(mode, hurt);
         page.brightness(screen.brightness);
         page.mesh.material!.zOffsetUnits =

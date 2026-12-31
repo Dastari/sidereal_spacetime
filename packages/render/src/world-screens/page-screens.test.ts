@@ -7,6 +7,7 @@ import { canvasPixels } from "@sidereal/content/screen-fit";
 import { afterEach, expect, test, vi } from "vitest";
 import { SCREEN_GLASS } from "@sidereal/content/station-screen-glass";
 import { attachPageScreens, type PageScreen } from "./page-screens";
+import { showScreenHurts } from "./screen-hurt";
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -189,3 +190,43 @@ test.each(["station", "ship"] as const)(
     }
   },
 );
+
+test("a broken display is dark from as far as its painted light is seen, and only while it is broken", () => {
+  // The display of a machine, 0.1 m high.
+  const own = screen({ mount: "built", widthM: 0.29, heightM: 0.1 }),
+    { pages, camera } = setup(own, 1),
+    scene = camera.getScene(),
+    look = (radius: number, stage?: 2 | 3) => {
+      showScreenHurts(
+        scene,
+        new Map(
+          stage
+            ? [["a", { stage, u: 0.5, v: 0.5, atMs: Date.now() - 5000 }]]
+            : [],
+        ),
+      );
+      camera.radius = radius;
+      camera.getViewMatrix(true);
+      const frame = () =>
+        pages.frame({
+          ...{ list: [own], screen: (at: PageScreen) => at, camera },
+          ...{ nowMs: 100, inView: () => true },
+        });
+      frame();
+      // It went out long ago: the picture rests.
+      if (stage === 3) expect(frame()).toBe(false);
+      return scene.meshes
+        .filter(({ parent }) => parent?.name === "page-screen:a")
+        .map(({ name }) => name)
+        .filter((name) => /page$|housing/.test(name));
+    };
+  const page = "page-screen:a:page",
+    inside = "page-screen housing";
+  expect(look(5)).toEqual([page]);
+  // Too small to read there: only the paint of the machine is left.
+  expect(look(25)).toEqual([]);
+  expect(look(25, 2)).toEqual([]);
+  expect(look(25, 3).sort()).toEqual([inside, page].sort());
+  expect(look(5, 3).sort()).toEqual([inside, page].sort());
+  expect(look(5)).toEqual([page]);
+});
