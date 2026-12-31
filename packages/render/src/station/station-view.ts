@@ -1128,6 +1128,7 @@ export function createStationView(
       origin: Vector3,
       direction: Vector3,
       range: number,
+      brokenGlass?: ReadonlySet<string>,
     ) {
       const elevation = station.decks.get(deckNumber)?.elevationM;
       if (elevation === undefined) return undefined;
@@ -1149,6 +1150,8 @@ export function createStationView(
         from.y - BEAM_HEIGHT_M,
         elevation,
         along.y / flat,
+        undefined,
+        brokenGlass ? { brokenGlass } : undefined,
       );
       return hit.kind === "none" ? undefined : hit.distanceM / flat;
     },

@@ -688,11 +688,12 @@ export function createStationVessel(
       origin: Vector3,
       direction: Vector3,
       range: number,
+      brokenGlass?: ReadonlySet<string>,
     ) {
       const deck = deckOf({ constructionDeckId: deckId });
       return deck === undefined
         ? undefined
-        : view.beamClip(shipRoot, deck, origin, direction, range);
+        : view.beamClip(shipRoot, deck, origin, direction, range, brokenGlass);
     },
     /** Distance along the cursor's ray to what is drawn there and stops a shot. */
     cursor(

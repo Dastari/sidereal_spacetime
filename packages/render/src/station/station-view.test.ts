@@ -787,6 +787,12 @@ it("knows the face and material of an accepted hit on every deck", () => {
         const height = 1.3 + slope * hit.distanceM;
         if (hit.kind === "none" || hit.distanceM < 0.4 || height < 0.05)
           continue;
+        // StationView alone mounts walls, doors and blocker boxes (not ways-kit stairs/lifts or furnish glass).
+        if (
+          hit.kind === "glass" &&
+          /^(rail|stair|lift|case|divider|screen):/.test(hit.targetId)
+        )
+          continue;
         hits++;
         // Loose pieces stop no later than a shot at a wall does.
         if (wanted.has(hit.targetId))
@@ -803,7 +809,13 @@ it("knows the face and material of an accepted hit on every deck", () => {
         seen.add(face.material);
         const want =
           wanted.get(hit.targetId) ??
-          (crates.has(hit.targetId) ? "crate" : "machine");
+          (hit.kind === "glass"
+            ? hit.targetId.startsWith("screen:")
+              ? face.material
+              : "glass"
+            : crates.has(hit.targetId)
+              ? "crate"
+              : "machine");
         if (face.material === want) agreed++;
       }
   }

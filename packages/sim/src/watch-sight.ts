@@ -162,6 +162,7 @@ export function clearLine(
       Math.max(d, 1e-6),
       eyeM,
       (bodyM - eyeM) / Math.max(d, 1e-6),
+      { ignoreGlass: true },
     ).kind === "none"
   );
 }
@@ -386,6 +387,7 @@ export function seenFan(
         rangeM,
         eye.eyeM,
         0,
+        { ignoreGlass: true },
       ).distanceM;
     for (let s = 0; s < steps; s++) {
       const d = ((s + 0.5) * rangeM) / steps;
@@ -397,6 +399,7 @@ export function seenFan(
         d,
         eye.eyeM,
         (bodyM - eye.eyeM) / d,
+        { ignoreGlass: true },
       );
       if (hit.kind === "none") out[r * steps + s] = 1;
     }
