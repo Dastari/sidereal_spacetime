@@ -4,6 +4,8 @@ export interface RoomShape {
   height: number;
   /** Fraction of the reflective surface softened by carpet or foliage. */
   soft: number;
+  /** Fraction of the floor under counters, seats, shelves and machines. */
+  filled?: number;
 }
 export interface Surroundings {
   room?: RoomShape;
@@ -19,20 +21,25 @@ export function roomResponse(r: RoomShape) {
     Math.max(r.width, r.length) / Math.max(1, Math.min(r.width, r.length));
   const passage = Math.min(1, Math.max(0, (aspect - 3) / 5));
   const hard = 1 - 0.76 * r.soft;
-  const decay =
+  const bare =
     Math.min(3, Math.max(0.32, 0.145 * scale + 0.1 * passage)) * hard;
+  // Whatever stands about scatters and swallows sound: a tenth of the floor halves the ring of a hall.
+  const filled = Math.min(0.4, r.filled ?? 0),
+    left = 1 / (1 + 9 * filled),
+    decay = Math.max(Math.min(bare, 0.32), bare * left);
   return {
     decay,
-    damping: Math.min(0.65, 0.08 + 0.108 * decay + 0.52 * r.soft),
-    flutter: 0.12 * passage,
+    damping: Math.min(0.65, 0.08 + 0.108 * decay + 0.52 * r.soft + filled),
+    flutter: 0.12 * passage * left,
     level:
-      decay < 0.55
+      left ** 0.7 *
+      (bare < 0.55
         ? 0.42
-        : decay < 1.2
+        : bare < 1.2
           ? 0.29 + 0.33 * passage
-          : decay < 2.6
+          : bare < 2.6
             ? 0.58
-            : 0.68,
+            : 0.68),
   };
 }
 
