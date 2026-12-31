@@ -169,7 +169,10 @@ const VERTEX = `
       F way=land+drag;
       if (tread>0.0) { v.x=v.x/way; }
       F to=at.x+v.x*way;
-      F side2=max(mix(UNI(paneLay).x,UNI(paneLay).y,step(0.0,to))+more.y,0.06); F past=max(abs(to)-side2,0.0);
+      F side2=max(mix(UNI(paneLay).x,UNI(paneLay).y,step(0.0,to))+more.y,0.06);
+      // Beside what stands on it a desk may end.
+      if (desk>0.0) { side2=min(side2,UNI(paneDesk).w); }
+      F past=max(abs(to)-side2,0.0);
       // Those lie anywhere in its width, or there would be a heap at each end.
       if (past>0.0) { v.x=(sign(to)*side2*(1.0-min(past*3.0,1.0)*1.1*fract(two*7.3+one*3.1))-at.x)/way; }
       F least=(clear+0.05+0.16*one+max(-more.y-0.12,0.0)-at.z*(2.0*ahead-1.0))/way;
@@ -464,7 +467,11 @@ export function createBreakingPanes(
       ...(now.clearM ?? [WALL_HALF_M, WALL_HALF_M]),
     );
     set("paneLay", now.half + past, now.half + over, 0, now.front ? 1 : 0);
-    set("paneDesk", ...(now.ledge ?? ([0, 0] as const)), steps?.belowM ?? 0);
+    set(
+      "paneDesk",
+      ...(now.ledge ?? ([0, 0] as const)),
+      ...([steps?.belowM ?? 0, Math.max(0.06, now.half - 0.03)] as const),
+    );
     if (steps)
       set(
         "paneSteps",
