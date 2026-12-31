@@ -92,6 +92,10 @@ type NodeInternals = Node & {
   _syncParentEnabledState(): void;
 };
 
+/** Babylon keeps it to itself: something about the place of this mesh was changed. */
+const isDirty = (mesh: AbstractMesh) =>
+  (mesh as unknown as { _isDirty: boolean })._isDirty;
+
 function installPrototypeHooks() {
   if (++activeHookRefs > 1) return;
 
@@ -232,23 +236,21 @@ function installPrototypeHooks() {
     return res;
   };
 
-  const origRefreshBoundingInfo = AbstractMesh.prototype.refreshBoundingInfo;
-  AbstractMesh.prototype.refreshBoundingInfo = function (
-    this: AbstractMesh & NodeInternals,
-    ...args: unknown[]
-  ) {
-    const res = (
-      origRefreshBoundingInfo as (
-        this: AbstractMesh,
-        ...a: unknown[]
-      ) => AbstractMesh
-    ).apply(this, args);
-    if (this.isWorldMatrixFrozen) {
-      const scene = this._scene;
-      if (scene) sceneTrackers.get(scene)?.onMeshBoundsChanged(this);
-    }
+  // Mesh has its own refreshBoundingInfo; AbstractMesh only declares it.
+  const origRefreshBoundingInfo = Mesh.prototype.refreshBoundingInfo;
+  Mesh.prototype.refreshBoundingInfo = function (this: Mesh, ...args) {
+    const res = origRefreshBoundingInfo.apply(this, args);
+    if (this.isWorldMatrixFrozen)
+      sceneTrackers.get(this.getScene())?.onMeshBoundsChanged(this);
     return res;
-  } as typeof origRefreshBoundingInfo;
+  };
+  const origBuildBoundingInfo = AbstractMesh.prototype.buildBoundingInfo;
+  AbstractMesh.prototype.buildBoundingInfo = function (...args) {
+    const res = origBuildBoundingInfo.apply(this, args);
+    if (this.isWorldMatrixFrozen)
+      sceneTrackers.get(this.getScene())?.onMeshBoundsChanged(this);
+    return res;
+  };
 
   const origAddInstance = Mesh.prototype.addInstance;
   Mesh.prototype.addInstance = function (
@@ -374,7 +376,8 @@ function installPrototypeHooks() {
     TransformNode.prototype.freezeWorldMatrix = origFreeze;
     TransformNode.prototype.unfreezeWorldMatrix = origUnfreeze;
     AbstractMesh.prototype.setBoundingInfo = origSetBoundingInfo;
-    AbstractMesh.prototype.refreshBoundingInfo = origRefreshBoundingInfo;
+    Mesh.prototype.refreshBoundingInfo = origRefreshBoundingInfo;
+    AbstractMesh.prototype.buildBoundingInfo = origBuildBoundingInfo;
     Mesh.prototype.addInstance = origAddInstance;
     Mesh.prototype.removeInstance = origRemoveInstance;
     if (origThinSetBuffer)
@@ -535,6 +538,7 @@ export function createDrawMeshCandidates(
 
   const canCellCull = (mesh: AbstractMesh): boolean =>
     mesh.isWorldMatrixFrozen &&
+    !isDirty(mesh) &&
     !mesh.alwaysSelectAsActiveMesh &&
     !mesh.infiniteDistance &&
     mesh.billboardMode === 0 &&
@@ -914,6 +918,11 @@ export function createDrawMeshCandidates(
     }
 
     ensureSynced();
+    // Babylon computes a frozen mesh anew once it is dirty (new parent, new position vector).
+    // It leaves its cell before the lists are read, or it would miss this picture.
+    for (const mesh of staticEntries.keys())
+      if (isDirty(mesh) || mesh.alwaysSelectAsActiveMesh)
+        syncMesh(mesh, false, undefined, true);
 
     // 1. Dynamic / instanced / un-celled drawn meshes.
     for (let i = 0; i < drawnDynamicList.length; i++) {
