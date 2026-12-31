@@ -1,15 +1,19 @@
 /**
- * (#3028) Most of what a station shows stands still and has a resting paint. Babylon goes through everything around
- * each of these draws in every picture, only to find that the command it once recorded for the graphics card is
- * right as it is. Here such a draw is asked whether anything about it changed. If not, its place against the eye is
- * sent and the recorded command goes out again.
+ * (#3028) Most of what a station shows stands still. Babylon goes through everything around each draw in every
+ * picture, only to find that the command it once recorded for the graphics card is right as it is. Here a draw is
+ * asked whether anything about its command changed. If not, its numbers are sent and the command goes out again.
+ *
+ * What rests and went the short way of `static-material-freeze.ts` has its numbers on the card already: only its
+ * place against the eye is sent. Any other paint is bound as a whole first.
  *
  * Babylon has the same for its snapshots ("recorded draws"), but not where the eye is the middle of the world, and a
  * snapshot ends with every piece that comes. Its list of what has to be the same is the one used here
- * (`Mesh._isRecordedDrawUnchanged`), together with the numbers of the paint, which the short way in
- * `static-material-freeze.ts` compares.
+ * (`Mesh._isRecordedDrawUnchanged`).
  */
 import type { Material } from "@babylonjs/core/Materials/material";
+import { PBRBaseMaterial } from "@babylonjs/core/Materials/PBR/pbrBaseMaterial";
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { SubMesh } from "@babylonjs/core/Meshes/subMesh";
@@ -28,8 +32,18 @@ export interface ShortWay {
 interface Buffers {
   readonly [name: string]: unknown;
 }
+interface Block {
+  getBuffer(): unknown;
+  _updateOwnerKeyed(owner: object): void;
+}
 interface Pass {
-  readonly effect: object | null;
+  readonly effect:
+    | (object & {
+        readonly onBind?: unknown;
+        readonly _onBindObservable?: { hasObservers(): boolean } | null;
+        readonly _pipelineContext?: { readonly uniformBuffer?: Block };
+      })
+    | null;
   readonly drawContext?: {
     readonly fastBundle?: object;
     readonly buffers: Buffers;
@@ -51,8 +65,10 @@ interface Engine {
   readonly _currentRenderTarget?: { _disableEngineYFlip?: boolean } | null;
   readonly _depthTextureFormat?: string;
   readonly _cacheRenderPipeline: { readonly colorFormats: readonly unknown[] };
+  readonly _useOwnerKeyedUniformBufferSlots?: boolean;
   readonly _bundleList: { addBundle(bundle: object): void };
   readonly _counters: { numBundleReuseNonCompatMode: number };
+  enableEffect(pass: Pass): void;
   _getCurrentRenderPass(): unknown;
   _applyRenderPassChanges(list: unknown): void;
   _reportDrawCall(): void;
@@ -73,6 +89,7 @@ interface InnerMesh {
   readonly _occlusionDataStorage?: unknown;
   readonly _userInstancedBuffersStorage?: unknown;
   _runsCodeOnDraw(): boolean;
+  _getRenderingFillMode(fillMode: number): number;
   _getDrawnInstanceCount(): number;
   _getDrawSideOrientation(material: Material): number;
   _setAlphaModes(engine: Engine, material: Material): void;
@@ -82,72 +99,91 @@ type InnerPaint = Material & {
   readonly _drawCacheVersion: number;
   _getPipelineStateKey(): number;
 };
-interface Lamp {
+export interface Lamp {
+  readonly shadowEnabled: boolean;
   readonly projectionTexture?: unknown;
   readonly iesProfileTexture?: unknown;
-  getTypeID(): number;
   readonly _renderId: number;
+  readonly _lastUseSpecular?: boolean;
   readonly _uniformBuffer: UniformBuffer;
+  getTypeID(): number;
+  needCube?(): boolean;
+  getShadowGenerator(camera?: unknown): unknown;
   _bindLight(
     index: number,
     scene: Scene,
-    effect: null,
+    effect: unknown,
     specular: boolean,
     shadows: boolean,
   ): void;
 }
 
+/** What a draw found in the engine and does not set itself. */
+interface State {
+  readonly colours: boolean;
+  readonly depth: boolean;
+  readonly depthWrite: boolean;
+  readonly depthFunction: number | null;
+  readonly stencil: boolean;
+  readonly alphaMode: number;
+}
+/** A draw, and everything that has to be the same for its command to go out again. */
 interface Kept {
+  /** It went the short way last time, and may go it again. */
+  short: boolean;
   readonly pass: Pass;
   readonly effect: object;
   readonly bundle: object;
-  readonly material: Material;
-  /** Everything else that has to be the same, one after the other. */
-  readonly same: readonly unknown[];
-  readonly thin: boolean;
+  readonly state: State;
+  readonly target: number;
   readonly transparent: boolean;
+  readonly thin: boolean;
   readonly specular: boolean;
+  readonly instances: number;
+  readonly material: InnerPaint;
+  readonly paintVersion: number;
+  readonly paintState: number;
+  /** A piece that is mirrored now shows its other side. */
+  readonly side: number;
+  readonly zOffset: number;
+  readonly zOffsetUnits: number;
+  readonly defines: unknown;
+  readonly visibility: number;
+  readonly geometry: Mesh["geometry"];
+  readonly indices: unknown;
+  readonly fill: number;
+  readonly indexStart: number;
+  readonly indexCount: number;
+  readonly verticesStart: number;
+  readonly verticesCount: number;
+  /** The blocks of numbers its command reads: of the scene, of the mesh, of each lamp and of the paint. */
+  readonly sceneBlock: unknown;
+  readonly meshBlock: unknown;
+  readonly lampBlocks: readonly unknown[];
+  readonly paintBlock: unknown;
 }
 type Part = SubMesh & { _kept?: Kept };
+
+/** The pass that draws what the player sees. */
+export const mainPassId = (scene: Scene): number => {
+  const camera = scene.activeCamera,
+    { _getCameraRenderPassId } = scene as unknown as {
+      _getCameraRenderPassId?(camera: unknown): number;
+    };
+  return camera && _getCameraRenderPassId
+    ? _getCameraRenderPassId.call(scene, camera)
+    : 0;
+};
 
 /** URL switch (?keptDraws=0) to compare. */
 export const keptDrawsEnabled = (
   search: string | undefined = globalThis.location?.search,
 ) => !search || new URLSearchParams(search).get("keptDraws") !== "0";
 
-/** What is asked of a mesh, its part and its paint. Numbers of the paint and the lamps are asked for elsewhere. */
-function ask(into: unknown[], part: SubMesh, mesh: Mesh, paint: InnerPaint) {
-  into[0] = paint._drawCacheVersion;
-  into[1] = paint._getPipelineStateKey();
-  // Its place is sent with every draw. Only a piece that is mirrored now shows its other side.
-  into[2] = inner(mesh)._getDrawSideOrientation(paint);
-  into[3] = paint.zOffset;
-  into[4] = paint.zOffsetUnits;
-  into[5] = part.materialDefines;
-  into[6] = mesh.visibility;
-  into[7] = mesh.geometry;
-  into[8] = part.indexStart;
-  into[9] = part.indexCount;
-  into[10] = part.verticesStart;
-  into[11] = part.verticesCount;
-  into[12] = inner(mesh)._getDrawnInstanceCount();
-}
-/** What a draw finds in the engine and does not set itself. */
-function askEngine(into: unknown[], engine: Engine, transparent: boolean) {
-  into[13] = engine.getColorWrite();
-  into[14] = engine.getDepthBuffer();
-  into[15] = engine.getDepthWrite();
-  into[16] = engine.getDepthFunction();
-  into[17] = engine.getStencilBuffer();
-  into[18] = transparent || engine.getAlphaMode();
-}
-const ASKED = 19;
-
 /** Drawn with nothing of its own around it. */
 const plain = (part: SubMesh, mesh: Mesh, paint: Material) =>
   part.getMesh() === mesh &&
   !mesh.hasInstances &&
-  !mesh.skeleton &&
   !mesh.morphTargetManager &&
   !mesh.bakedVertexAnimationManager &&
   !mesh.ignoreCameraMaxZ &&
@@ -163,8 +199,14 @@ const plain = (part: SubMesh, mesh: Mesh, paint: Material) =>
   !paint.needDepthPrePass &&
   !(paint.separateCullingPass && !paint.backFaceCulling);
 
+/** The blocks and the textures of a draw are the ones its command was made with. */
+const clean = ({ drawContext: draw, materialContext: paint }: Pass) =>
+  !draw!.isDirty(paint!.updateId) &&
+  !paint!.isDirty &&
+  !paint!.forceBindGroupCreation;
+
 export interface KeptDraws {
-  /** From now on this part may be drawn again as it was. */
+  /** From now on this part may be drawn again as it was. For all that is in view. */
   watch(part: SubMesh): void;
   dispose(): void;
 }
@@ -177,15 +219,15 @@ export function createKeptDraws(
   if (
     !keptDrawsEnabled() ||
     engine.compatibilityMode !== false ||
+    !engine._useOwnerKeyedUniformBufferSlots ||
     typeof engine._getCurrentRenderPass !== "function" ||
     typeof engine._applyRenderPassChanges !== "function"
   )
     return;
-  const stock = SubMesh.prototype.render,
-    now: unknown[] = new Array(ASKED);
+  const stock = SubMesh.prototype.render;
 
   /** Counts the changes of what the pictures are drawn into. */
-  let into = 0,
+  let targets = 0,
     picture = -1,
     seenPass = -1;
   const target: unknown[] = [];
@@ -206,7 +248,7 @@ export function createKeptDraws(
       next.length !== target.length ||
       next.some((value, i) => value !== target[i])
     ) {
-      into++;
+      targets++;
       target.length = 0;
       target.push(...next);
     }
@@ -215,30 +257,55 @@ export function createKeptDraws(
     scene.finalizeSceneUbo();
   };
 
-  const tryAgain = (part: Part, kept: Kept, transparent: boolean): boolean => {
-    const pass = part._drawWrapper as unknown as Pass,
-      { material, same, effect } = kept;
-    if (
-      pass !== kept.pass ||
-      transparent !== kept.transparent ||
-      pass.effect !== effect ||
-      !pass._wasPreviouslyReady ||
-      pass._forceRebindOnNextCall ||
-      !material.isFrozen ||
-      part.getMaterial() !== material
-    )
+  // Bones send numbers of their own.
+  const wentShort = (mesh: Mesh, draw: object) =>
+    short.taken() === draw && !mesh.skeleton;
+  /** Sends the place of a resting piece and of its lamps. All other numbers of it are on the card. */
+  const sendPlace = (part: SubMesh, mesh: Mesh, kept: Kept): boolean => {
+    const { lampBlocks } = kept,
+      lamps = mesh.lightSources as unknown as readonly Lamp[];
+    if (scene.getSceneUniformBuffer().getBuffer() !== kept.sceneBlock)
       return false;
-    const draw = pass.drawContext!,
-      paint = pass.materialContext!,
+    for (let i = 0; i < lampBlocks.length; i++) {
+      const lamp = lamps[i];
+      if (!lamp) return false;
+      // Only the first draw of a lamp in a picture sends it.
+      if (lamp._renderId !== picture) {
+        if (!simpleLamp(lamp)) return false;
+        lamp._bindLight(i, scene, null, kept.specular, false);
+      }
+      if (lamp._uniformBuffer.getBuffer() !== lampBlocks[i]) return false;
+    }
+    const block = mesh.getMeshUniformBuffer();
+    block.unbindEffect();
+    mesh.transferToEffect(mesh.getWorldMatrix());
+    if (block.getBuffer() !== kept.meshBlock) return false;
+    if (!short.still(kept.material, mesh, part)) return false;
+    short.use();
+    return true;
+  };
+  /** Sends all numbers of a piece, as a whole draw does. Its command is right as long as they went to the same
+   * blocks, with the same textures. */
+  const sendAll = (part: SubMesh, mesh: Mesh, kept: Kept) => {
+    const { pass, material } = kept,
+      draw = pass.drawContext!,
+      block = pass.effect!._pipelineContext?.uniformBuffer;
+    short.taken();
+    engine.enableEffect(pass);
+    material.bindForSubMesh(mesh.getWorldMatrix(), mesh, part);
+    if (clean(pass)) block?._updateOwnerKeyed(draw);
+    material.unbind();
+    kept.short = wentShort(mesh, draw);
+    return clean(pass) && block?.getBuffer() === kept.paintBlock;
+  };
+
+  const tryAgain = (part: Part, kept: Kept, transparent: boolean): boolean => {
+    const { pass, material, bundle, state } = kept,
       mesh = part.getRenderingMesh();
     if (
-      draw.fastBundle !== kept.bundle ||
-      draw.isDirty(paint.updateId) ||
-      paint.isDirty ||
-      paint.forceBindGroupCreation ||
+      transparent !== kept.transparent ||
+      (part.getMaterial() as Material | null) !== material ||
       engine.snapshotRendering ||
-      !mesh.isVisible ||
-      !mesh.isEnabled() ||
       !plain(part, mesh, material)
     )
       return false;
@@ -247,73 +314,98 @@ export function createKeptDraws(
       seenPass !== engine.currentRenderPassId
     )
       lookAtTarget();
-    if (into !== same[ASKED]) return false;
-    ask(now, part, mesh, material as InnerPaint);
-    askEngine(now, engine, transparent);
-    for (let i = 0; i < ASKED; i++) if (now[i] !== same[i]) return false;
-    // The watch over resting paints. It says no by asking for all numbers of this draw again.
     if (
+      targets !== kept.target ||
+      // The watch over resting paints, or a paint itself, looks after its shader.
       !material.isReadyForSubMesh(mesh, part, kept.thin) ||
-      pass._forceRebindOnNextCall
+      pass.effect !== kept.effect ||
+      pass.drawContext!.fastBundle !== bundle ||
+      !clean(pass) ||
+      material._drawCacheVersion !== kept.paintVersion ||
+      material._getPipelineStateKey() !== kept.paintState ||
+      material.zOffset !== kept.zOffset ||
+      material.zOffsetUnits !== kept.zOffsetUnits ||
+      part.materialDefines !== kept.defines ||
+      part.indexStart !== kept.indexStart ||
+      part.indexCount !== kept.indexCount ||
+      part.verticesStart !== kept.verticesStart ||
+      part.verticesCount !== kept.verticesCount ||
+      mesh.visibility !== kept.visibility ||
+      mesh.geometry !== kept.geometry ||
+      // Babylon itself forgets a command when a buffer of points is another one.
+      mesh.geometry?.getIndexBuffer() !== kept.indices ||
+      inner(mesh)._getRenderingFillMode(material.fillMode) !== kept.fill ||
+      inner(mesh)._getDrawSideOrientation(material) !== kept.side ||
+      inner(mesh)._getDrawnInstanceCount() !== kept.instances ||
+      engine.getColorWrite() !== state.colours ||
+      engine.getDepthBuffer() !== state.depth ||
+      engine.getDepthWrite() !== state.depthWrite ||
+      engine.getDepthFunction() !== state.depthFunction ||
+      engine.getStencilBuffer() !== state.stencil ||
+      (!transparent && engine.getAlphaMode() !== state.alphaMode)
     )
       return false;
-    const { buffers } = draw,
-      lamps = mesh.lightSources as unknown as readonly Lamp[];
-    if (buffers.Scene !== scene.getSceneUniformBuffer().getBuffer())
-      return false;
-    for (let i = 0; i < lamps.length; i++) {
-      const name = LAMPS[i];
-      if (!name || !(name in buffers)) break;
-      const lamp = lamps[i]!;
-      // The first draw of a lamp in a picture sends its place against the eye.
-      if (lamp._renderId !== picture) {
-        if (!simpleLamp(lamp)) return false;
-        lamp._bindLight(i, scene, null, kept.specular, false);
-      }
-      if (buffers[name] !== lamp._uniformBuffer.getBuffer()) return false;
-    }
-    const block = mesh.getMeshUniformBuffer();
-    block.unbindEffect();
-    mesh.transferToEffect(mesh.getWorldMatrix());
-    if (buffers.Mesh !== block.getBuffer()) return false;
-    if (!short.still(material, mesh, part)) return false;
-    short.use();
-    const state = inner(mesh)._internalAbstractMeshDataInfo;
-    if (state._isActiveIntermediate) state._isActiveIntermediate = false;
-    else state._isActive = false;
     if (transparent) inner(mesh)._setAlphaModes(engine, material);
+    const quick =
+      kept.short && !pass._forceRebindOnNextCall && sendPlace(part, mesh, kept);
+    if (!quick && !sendAll(part, mesh, kept)) return false;
+    const active = inner(mesh)._internalAbstractMeshDataInfo;
+    if (active._isActiveIntermediate) active._isActiveIntermediate = false;
+    else active._isActive = false;
     engine._getCurrentRenderPass();
     engine._applyRenderPassChanges(engine._bundleList);
-    engine._bundleList.addBundle(kept.bundle);
+    engine._bundleList.addBundle(bundle);
     engine._counters.numBundleReuseNonCompatMode++;
     engine._reportDrawCall();
     scene._activeIndices.addCount(
-      part.indexCount * (kept.thin ? (now[12] as number) : 1),
+      part.indexCount * (kept.thin ? kept.instances : 1),
       false,
     );
     const counts = materialScanWork.get(scene);
-    if (counts) counts.keptDraws++;
+    if (counts) {
+      if (quick) counts.keptDraws++;
+      else counts.boundDraws++;
+    }
     return true;
   };
 
   const render = function (this: Part, transparent: boolean): SubMesh {
-    if (this._kept && tryAgain(this, this._kept, transparent)) return this;
+    // The view of a mirror or a camera on a wall has draws of its own.
+    if (engine.currentRenderPassId !== mainPassId(scene))
+      return stock.call(this, transparent);
+    if (
+      this._kept?.pass === (this._drawWrapper as unknown as Pass) &&
+      tryAgain(this, this._kept, transparent)
+    )
+      return this;
     this._kept = undefined;
-    const found: unknown[] = new Array(ASKED + 1);
-    askEngine(found, engine, transparent);
+    const state: State = {
+      colours: engine.getColorWrite(),
+      depth: engine.getDepthBuffer(),
+      depthWrite: engine.getDepthWrite(),
+      depthFunction: engine.getDepthFunction(),
+      stencil: engine.getStencilBuffer(),
+      alphaMode: engine.getAlphaMode(),
+    };
     short.taken();
     stock.call(this, transparent);
     const pass = this._drawWrapper as unknown as Pass,
-      draw = pass.drawContext,
-      material = this.getMaterial(),
+      { effect, drawContext: draw } = pass,
+      material = this.getMaterial() as InnerPaint | null,
       mesh = this.getRenderingMesh();
-    // Only what went the short way: then the numbers of its paint are known.
     if (
-      !draw ||
-      short.taken() !== draw ||
-      !draw.fastBundle ||
-      !pass.effect ||
+      !draw?.fastBundle ||
+      !effect ||
+      effect.onBind ||
+      effect._onBindObservable?.hasObservers() ||
       !material ||
+      !(
+        material instanceof PBRBaseMaterial ||
+        material instanceof StandardMaterial ||
+        material instanceof ShaderMaterial
+      ) ||
+      !material._storeEffectOnSubMeshes ||
+      (mesh.hasThinInstances && scene.needsPreviousWorldMatrices) ||
       !plain(this, mesh, material)
     )
       return this;
@@ -322,18 +414,41 @@ export function createKeptDraws(
       seenPass !== engine.currentRenderPassId
     )
       lookAtTarget();
-    ask(found, this, mesh, material as InnerPaint);
-    found[ASKED] = into;
+    const { buffers } = draw,
+      lampBlocks: unknown[] = [];
+    for (let i = 0; `Light${i}` in buffers; i++)
+      lampBlocks.push(buffers[`Light${i}`]);
     this._kept = {
+      short: wentShort(mesh, draw),
       pass,
-      effect: pass.effect,
+      effect,
       bundle: draw.fastBundle,
-      material,
-      same: found,
-      thin: mesh.hasThinInstances,
+      state,
+      target: targets,
       transparent,
+      thin: mesh.hasThinInstances,
       specular: !!(this.materialDefines as { SPECULARTERM?: boolean } | null)
         ?.SPECULARTERM,
+      instances: inner(mesh)._getDrawnInstanceCount(),
+      material,
+      paintVersion: material._drawCacheVersion,
+      paintState: material._getPipelineStateKey(),
+      side: inner(mesh)._getDrawSideOrientation(material),
+      zOffset: material.zOffset,
+      zOffsetUnits: material.zOffsetUnits,
+      defines: this.materialDefines,
+      visibility: mesh.visibility,
+      geometry: mesh.geometry,
+      indices: mesh.geometry?.getIndexBuffer(),
+      fill: inner(mesh)._getRenderingFillMode(material.fillMode),
+      indexStart: this.indexStart,
+      indexCount: this.indexCount,
+      verticesStart: this.verticesStart,
+      verticesCount: this.verticesCount,
+      sceneBlock: buffers.Scene,
+      meshBlock: buffers.Mesh,
+      lampBlocks,
+      paintBlock: buffers.LeftOver,
     };
     return this;
   };
@@ -353,11 +468,13 @@ export function createKeptDraws(
 }
 
 /** Point, sun, spot or sky, without a picture of its own that every draw would have to bind. */
-const simpleLamp = (lamp: Lamp) =>
+export const simpleLamp = (
+  lamp: Pick<
+    Lamp,
+    "getTypeID" | "_uniformBuffer" | "projectionTexture" | "iesProfileTexture"
+  >,
+) =>
   lamp.getTypeID() <= 3 &&
   lamp._uniformBuffer.useUbo &&
   !lamp.projectionTexture &&
   !lamp.iesProfileTexture;
-
-/** The names of the lamps' blocks in a shader. */
-const LAMPS = Array.from({ length: 16 }, (_, i) => `Light${i}`);

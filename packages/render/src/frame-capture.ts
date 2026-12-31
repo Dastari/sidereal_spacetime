@@ -422,6 +422,7 @@ export function createFrameCapture(
         hiddenAudits: 0,
         shortDraws: 0,
         keptDraws: 0,
+        boundDraws: 0,
         reasons: {},
       });
       parts = watchFrameParts(scene);

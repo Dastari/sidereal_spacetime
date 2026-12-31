@@ -37,9 +37,11 @@ export const materialScanWork = new WeakMap<
     steady: number;
     rescans: number;
     hiddenAudits: number;
-    /** Draws without the numbers of their paint, and those whose recorded command went out as it was. */
+    /** Draws without the numbers of their paint; those whose recorded command went out again too; and those whose
+     * command went out again after all of their numbers. */
     shortDraws: number;
     keptDraws: number;
+    boundDraws: number;
     reasons: Record<string, number>;
   }
 >();

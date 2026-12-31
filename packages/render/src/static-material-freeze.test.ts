@@ -634,6 +634,12 @@ test("WebGPU frozen PBR fast-bind skips leftOver writes, light rebinds, and _buf
   leftOverAny._updateOwnerKeyed(drawContext);
   expect(leftOverWrites).toBeGreaterThan(5);
 
+  // Babylon works their numbers out in that picture.
+  scene.incrementRenderId();
+  setFrame(10.5);
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+
   scene.incrementRenderId();
   setFrame(11);
   (light as unknown as { _renderId: number })._renderId = scene.getRenderId();
@@ -666,8 +672,12 @@ test("WebGPU frozen PBR fast-bind skips leftOver writes, light rebinds, and _buf
   scene.prePassRenderer = null;
   draw(32);
   expect(draw(33)).toBe(0);
+  // Marks come with another shader.
   defines.SURFACE_MARKS = true;
+  owner.invalidate();
+  material.freeze();
   expect(draw(34)).toBeGreaterThan(5);
+  expect(draw(34.5)).toBeGreaterThan(5);
   defines.SURFACE_MARKS = false;
   draw(35);
   expect(draw(36)).toBe(0);
