@@ -55,13 +55,6 @@ export interface InsetNativeBatchOptions {
    * frame. They stay below their parent, for picking, outlines and disposal.
    */
   leaveScene?: boolean;
-  /**
-   * Pieces of this one see-through material are merged too. Only for a thin
-   * even glass, where it does not show which pane is drawn first.
-   */
-  seeThrough?: Material;
-  /** Whether a piece will be shown once these batches are, for the choice of tiles. */
-  shown?: (mesh: AbstractMesh) => boolean;
 }
 
 export interface InsetNativeBatches {
@@ -270,8 +263,7 @@ export function* insetNativeBatchSteps(
       mesh.metadata?.hullDecal ||
       mesh.metadata?.decal ||
       mesh.alphaIndex !== Number.MAX_VALUE ||
-      (material !== options.seeThrough &&
-        material.needAlphaBlendingForMesh(geom)) ||
+      material.needAlphaBlendingForMesh(geom) ||
       material.needAlphaTestingForMesh(geom) ||
       material.zOffset !== 0 ||
       material.zOffsetUnits !== 0 ||
@@ -361,7 +353,6 @@ export function* insetNativeBatchSteps(
   try {
     parent.computeWorldMatrix(true);
     const inverse = Matrix.Invert(parent.getWorldMatrix());
-    const isShown = options.shown ?? ((mesh) => mesh.isEnabled(false));
     const tileSizeM =
       options.tileSizeM && options.tileSizeM > 0 ? options.tileSizeM : 0;
     const emitBatch = function* (
@@ -531,7 +522,7 @@ export function* insetNativeBatchSteps(
       }
       const tiles = yield* tilePoints(
         extracted,
-        ({ mesh }) => isShown(mesh),
+        ({ mesh }) => mesh.isEnabled(false),
         tileSizeM,
       );
       if (tiles.length > 1) {

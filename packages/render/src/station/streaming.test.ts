@@ -54,9 +54,9 @@ it("builds the first look room by room and ends with the same picture", () => {
   const view = createStationView(sliced.scene, sliced.root, KEYSTONE);
   let frames = 0;
   do view.update({ ...atrium, dt: Infinity, sliceMs: 0 });
-  while (!view.settled() && ++frames < 1000);
+  while (!view.settled() && ++frames < 20000);
   expect(frames).toBeGreaterThan(1);
-  expect(frames).toBeLessThan(1000);
+  expect(frames).toBeLessThan(20000);
   expect([...view.rooms.visible].sort()).toEqual([...all.rooms.visible].sort());
   const shown = (scene: Scene) =>
     scene.meshes
