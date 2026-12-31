@@ -11,7 +11,7 @@ import { isDying } from "./screen-hurt";
 import { WHOLE } from "./screen-material";
 
 /** In front of the painted lines, which stand up to 8 mm out of the screen, and behind its frame. */
-const LIFT_M = 0.01;
+const LIFT_M = 0.013;
 
 export function createPaintedScreens(scene: Scene) {
   const drawn = new Map<

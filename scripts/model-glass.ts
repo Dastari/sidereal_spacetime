@@ -9,7 +9,6 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { format } from "prettier";
 import {
   panesOf,
   partsOf,
@@ -116,17 +115,11 @@ const said = (id: string) => {
   const plain = plainPartId(id.replace(/^module\./, ""));
   return panes.get(id)!.length || panes.get("module." + plain)?.length;
 };
-const text = await format(
-  JSON.stringify(
-    Object.fromEntries(
-      [...panes.keys()]
-        .filter(said)
-        .sort()
-        .map((id) => [id, panes.get(id)]),
-    ),
-  ),
-  { parser: "json" },
-);
+const text = `{\n${[...panes.keys()]
+  .filter(said)
+  .sort()
+  .map((id) => `  ${JSON.stringify(id)}: ${JSON.stringify(panes.get(id))}`)
+  .join(",\n")}\n}\n`;
 
 if (process.argv.includes("--check")) {
   const wrong = unnamed();
