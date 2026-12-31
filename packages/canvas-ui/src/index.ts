@@ -287,6 +287,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import {
   CanvasUI,
   type InputNear,
+  type MovingMark,
   palette,
   visualStateEqual,
   type CanvasUIPaintMetrics,
@@ -300,6 +301,8 @@ import {
   lessonKeys,
   drawWarning,
   drawWorkMark,
+  workMarkRect,
+  questNumbers,
   questRevision,
   type QuestNoticeView,
   type QuestView,
@@ -554,7 +557,9 @@ const READINGS = "readings",
   GROUND = "ground",
   BESIDE = "beside",
   WATCHED = "watched",
-  ALARM = "alarm";
+  ALARM = "alarm",
+  /** What the player has to do next, with its way and its time. */
+  JOB = "job";
 /** Nobody reads a number faster than ten times a second. */
 const READABLE_MS = 100;
 /** Map distances and ETA update about once a second when nothing on the chart moved a pixel. */
@@ -2197,6 +2202,68 @@ export function createGameUI(
   let frameGround: readonly GroundItemLabel[] = [];
   let frameTipValid = false;
   let frameGroundValid = false;
+  /** The marks over the heads, with the room that they have. */
+  const workRoom = () => {
+    const guide = tracked?.guide;
+    return {
+      bounds: {
+        x: 0,
+        y: workMarkTop,
+        w: ui.width,
+        h: ui.height - workMarkTop,
+      },
+      avoid: [
+        ...(tipBox ? [tipBox] : []),
+        ...words,
+        // The star of the followed quest already stands over them.
+        ...(guide ? [markerBounds({ ...guide.marker, ...guide })] : []),
+      ],
+    };
+  };
+  const markLook = (m: BearingMarker) =>
+    m.kind +
+    m.alert +
+    m.label +
+    (m.quiet ? "" : markRange(m)) +
+    m.lines?.join();
+  /** On the deck a mark is a sign that goes along with the picture under it. In flight they turn, aim
+   * and frame things, and are painted together. */
+  const movingMarks = (): readonly MovingMark[] | undefined => {
+    if (
+      overlay ||
+      tracked?.framed.length ||
+      showHatches() ||
+      pickupControls.revision()
+    )
+      return;
+    const guide = tracked?.guide,
+      room = frameMarks.length ? workRoom() : undefined;
+    return [
+      ...(tracked?.edge ?? []).map((m, i) => ({
+        ...{ id: `edge${i}`, look: markLook(m), x: m.x, y: m.y, whole: true },
+        draw: () => drawMarker(ui, m, m.x, m.y),
+      })),
+      ...(guide
+        ? [
+            {
+              ...{ id: "guide", x: guide.x, y: guide.y },
+              look: guide.marker.waypoint
+                ? `to ${guide.marker.label}`
+                : markLook(guide.marker),
+              draw: () => drawMarker(ui, guide.marker, guide.x, guide.y),
+            },
+          ]
+        : []),
+      ...(room
+        ? frameMarks
+            .filter((mark) => workMarkRect(mark, room))
+            .map((mark) => ({
+              ...{ id: mark.id, look: `${mark.ready}`, x: mark.x, y: mark.y },
+              draw: () => void drawWorkMark(ui, mark, room),
+            }))
+        : []),
+    ];
+  };
   const marksRevision = () => {
     const work = frameMarks;
     if (!tracked && !work.length) return "";
@@ -2225,15 +2292,7 @@ export function createGameUI(
       reticleRevision(framed, ui.width, ui.height),
       framed.length && tipRects.map(roundRect).join(),
       ...[...framed, ...edge].map(
-        (m) =>
-          m.kind +
-          m.alert +
-          m.label +
-          (m.quiet ? "" : markRange(m)) +
-          m.lines?.join() +
-          m.vitals?.hull +
-          "," +
-          m.vitals?.shield,
+        (m) => markLook(m) + m.vitals?.hull + "," + m.vitals?.shield,
       ),
       edge.map((p) => Math.round(p.x) + "," + Math.round(p.y)).join("|"),
       guide &&
@@ -2263,6 +2322,7 @@ export function createGameUI(
   };
   ui.marks = {
     revision: () => marksRevision() + pickupControls.revision(),
+    moving: movingMarks,
     lines: {
       revision: () =>
         tracked && overlay
@@ -2311,25 +2371,14 @@ export function createGameUI(
           );
       }
       if (frameMarks.length) {
-        const avoid: Rect[] = [
-          ...(tipBox ? [tipBox] : []),
-          ...words,
-          // The star of the followed quest already stands over them.
-          ...(guide ? [markerBounds({ ...guide.marker, ...guide })] : []),
-        ];
-        const bounds = {
-          x: 0,
-          y: workMarkTop,
-          w: ui.width,
-          h: ui.height - workMarkTop,
-        };
-        for (const mark of frameMarks)
-          drawWorkMark(ui, mark, { bounds, avoid });
+        const room = workRoom();
+        for (const mark of frameMarks) drawWorkMark(ui, mark, room);
       }
     },
   };
   ui.near = actions.nearPage;
   let slow = { at: -Infinity, text: "" },
+    jobNumbers = "",
     lastLevel = -1,
     lastBeat = true;
   /** The slow beat of an alarm, brighter and darker; it stands still for whoever wants that. */
@@ -2435,21 +2484,27 @@ export function createGameUI(
     const hint = targetHint();
     // Words that change now and then: a reader sees no difference to every frame.
     const now = performance.now();
-    if (now - slow.at >= READABLE_MS)
+    if (now - slow.at >= READABLE_MS) {
+      const quests =
+          state.hasActor && !menu ? (currentActions.quests?.() ?? []) : [],
+        numbers = questNumbers(quests);
       slow = {
         at: now,
         text:
           dockingRevision(dockingState()) +
           warningRevision(warned()) +
           (state.hasActor && !menu
-            ? questRevision(
-                currentActions.quests?.() ?? [],
-                currentActions.questNotice?.(),
-              )
+            ? questRevision(quests, currentActions.questNotice?.())
             : "") +
           // The seconds of a station's warning, and before radiation wears the ship.
           wayRevision(ui, state.stationNotice),
       };
+      // The way there and the time left run all the time. Only their own lines change with them.
+      if (numbers !== jobNumbers) {
+        jobNumbers = numbers;
+        ui.repaint(JOB);
+      }
+    }
     const noticed = noticedState(),
       level = noticeMeterLevel(noticed);
     // Its words change the picture, its time only the ring around the eye.
@@ -2777,7 +2832,7 @@ export function createGameUI(
       : undefined;
   /** It follows its object, so it is painted again only when its text, state,
    * or stabilized screen place changed past the drift dead-band. */
-  const tipRevision = (tip = tipNow()) => {
+  const tipRevision = (tip: ReturnType<typeof tipNow>) => {
     if (!tip) return "";
     const { uiAnchor, id, name, note, accent, named, rows, brief, leave } = tip;
     const at = uiAnchor
@@ -3042,9 +3097,30 @@ export function createGameUI(
     const jobs = (currentActions.quests?.() ?? []).filter((q) => q.tracked),
       at = { x: ui.width - 276, y: 66, w: 260, h: 0 },
       h = jobs.length
-        ? (showsRings(ui) ? drawNextStep : drawQuestTracker)(ui, at, jobs, 1)
+        ? jobPiece((again) =>
+            (showsRings(ui) ? drawNextStep : drawQuestTracker)(
+              ui,
+              at,
+              again?.filter((q) => q.tracked) ?? jobs,
+              1,
+            ),
+          )
         : 0;
     return h ? { ...at, h: h - 8 } : undefined;
+  };
+  /** The followed jobs as a part of their own. `draw` gets them anew when it alone is painted again,
+   * and tells the height. */
+  const jobPiece = (draw: (again?: readonly QuestView[]) => number) => {
+    let height: number | undefined;
+    ui.piece(JOB, () => {
+      const now = draw(
+        height === undefined ? undefined : currentActions.quests?.(),
+      );
+      // What stands under it moves too.
+      if (height !== undefined && now !== height) ui.invalidate();
+      height = now;
+    });
+    return height ?? 0;
   };
   /** On a wide screen the column has all that the game says, also beside a window. */
   const columnSays = () =>
@@ -3655,15 +3731,19 @@ export function createGameUI(
             return said.length > 0;
           },
           goal: (area) => {
-            const goal = ui.phone!.goalOf(currentActions.quests?.()),
-              open = actions.openService;
-            if (goal)
-              ui.phone!.goalLine(
-                ui,
-                area,
-                goal,
-                open && (() => open("quests")),
-              );
+            const open = actions.openService;
+            ui.piece(JOB, () => {
+              const goal = ui.phone?.goalOf(currentActions.quests?.());
+              if (goal)
+                onPicture(ui, undefined, () =>
+                  ui.phone!.goalLine(
+                    ui,
+                    area,
+                    goal,
+                    open && (() => open("quests")),
+                  ),
+                );
+            });
           },
           quick: (i) =>
             state.inventory && inventory?.quickItem(i, state.inventory),
@@ -4252,11 +4332,7 @@ export function createGameUI(
             w: questX + questW - x,
             h: 0,
           },
-          used = (open ? drawNextStep : drawQuestTracker)(
-            ui,
-            rect,
-            quests,
-            small ? 1 : 3,
+          keys =
             // A finger has no keys.
             ui.pointerType === "touch"
               ? []
@@ -4276,7 +4352,15 @@ export function createGameUI(
                       ? "offered"
                       : undefined,
                 }),
-            questTracker,
+          used = jobPiece((again) =>
+            (open ? drawNextStep : drawQuestTracker)(
+              ui,
+              rect,
+              again ?? quests,
+              small ? 1 : 3,
+              keys,
+              questTracker,
+            ),
           );
         if (used > 0) questPanel = { ...rect, h: used };
       }

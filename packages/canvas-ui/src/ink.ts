@@ -861,6 +861,21 @@ export function measureInk(c: CanvasRenderingContext2D) {
     },
     /** How many calls the picture has so far, to name a piece of it. */
     at: () => now.length,
+    /** The last picture is still on the canvas, and what it is made of is known. */
+    get known() {
+      return !!before;
+    },
+    /** The area of the calls `from` to `to` of the last whole picture, also where it reaches over the
+     * edge. Nothing when that is not known. */
+    areaOf: (from: number, to: number): Rect | undefined => {
+      if (!before || from >= to || to > before.length) return;
+      const edges = areaOf(before, from, to),
+        x = Math.floor(edges[0]!),
+        y = Math.floor(edges[1]!),
+        w = Math.ceil(edges[2]!) - x,
+        h = Math.ceil(edges[3]!) - y;
+      return w > 0 && h > 0 ? { x, y, w, h } : undefined;
+    },
     /** The settings a piece begins with, or nothing where it stands in a clip or moved. */
     setting: (inset?: Rect) => {
       if (clipped) return;

@@ -7,7 +7,8 @@ import {
   type CanvasTypeface,
 } from "./typography";
 import type { Layer } from "@babylonjs/core/Layers/layer";
-import { contains, type Rect } from "./layout";
+import type { PlacedPart } from "./band-layer";
+import { contains, overlaps, type Rect } from "./layout";
 import { screenPixels } from "@sidereal/render/screen-pixels";
 import { measureInk, unite, widenBands } from "./ink";
 import {
@@ -587,8 +588,8 @@ interface SurfaceTexture {
 }
 interface SurfaceLayer {
   texture: SurfaceTexture;
-  /** Only its bands are drawn. */
-  layer: Layer & { bands?: readonly Rect[] };
+  /** Only its bands are drawn, or instead of them some parts at another place. */
+  layer: Layer & { bands?: readonly Rect[]; placed?: readonly PlacedPart[] };
 }
 /** What the interface needs of the place it is on: the canvas of the page, or
  * the glass of a screen in the world, which has no element of its own. */
@@ -637,9 +638,38 @@ export interface CanvasMarks {
   /** Changes when the marks must be painted again; empty for no marks. */
   revision(): string;
   draw(): void;
+  /** All marks of now, while each of them stays as it is and only goes along with the world. Then
+   * each is painted once and put at its places by the graphics card. Nothing: use `revision`. */
+  moving?(): readonly MovingMark[] | undefined;
   /** Lines and areas under the marks that reach over the view and turn with the
    * ship. A scene draws them itself, so a turn sends no part of a canvas. */
   lines?: { revision(): string; draw(pen: LinePen): void };
+}
+
+/** A mark that is painted alone, with its middle in interface pixels. */
+export interface MovingMark {
+  readonly id: string;
+  /** Changes when it looks different, wherever it stands. */
+  readonly look: string;
+  readonly x: number;
+  readonly y: number;
+  /** It goes in whole pixels of the screen. Others go in between them, and are painted at their exact
+   * place as soon as they are slow enough for the eye to see a difference. */
+  readonly whole?: boolean;
+  draw(): void;
+}
+/** So far does a mark move from one picture to the next, in pixels of the screen, when nobody can see
+ * that its edges lie between two of them. */
+const FAST = 0.75;
+/** What a mark was painted as, and its part of the canvas. */
+interface PaintedMark {
+  readonly x: number;
+  readonly y: number;
+  /** Left out where it has none for itself: then it is painted again when it moves. */
+  readonly from?: Rect;
+  /** In the last picture. */
+  lastX: number;
+  lastY: number;
 }
 
 /** Takes the input of whoever uses a thing in the world through the interface. */
@@ -1654,6 +1684,9 @@ export class CanvasUI {
   private marksSize = "";
   private marksAt = 0;
   private marksPanels: Rect[] = [];
+  /** The moving marks of the last painting, and the look of the interface then. */
+  private paintedMarks?: PaintedMark[];
+  private marksSkin?: UiSkin;
   private markPaintCount = 0;
   private uploadedBytes = 0;
   private panelPixels = 0;
@@ -1801,6 +1834,7 @@ export class CanvasUI {
       this.ink?.forget();
       this.marksInk?.forget();
       this.invalidate();
+      this.invalidateMarks();
     });
   }
   invalidate() {
@@ -2850,8 +2884,45 @@ export class CanvasUI {
     if (this.looks) withSkin(this.looks.own ?? this.skin, marks.draw);
     else marks.draw();
   }
+  /** Puts the painted marks where they are now. False: they have to be painted. */
+  private placeMarks(
+    moving: readonly MovingMark[],
+    layer: SurfaceLayer["layer"],
+  ) {
+    const painted = this.paintedMarks,
+      zoom = this.pixelRatio * this.scale;
+    let apart = false,
+      exact = true;
+    const placed: PlacedPart[] = [];
+    // The canvas was emptied since then, or its letters are others now.
+    if (!painted || (painted.some((at) => at.from) && !this.marksInk?.known))
+      return false;
+    moving.forEach((mark, i) => {
+      const at = painted[i]!;
+      const x = (mark.x - at.x) * zoom,
+        y = (mark.y - at.y) * zoom,
+        step = Math.hypot(mark.x - at.lastX, mark.y - at.lastY) * zoom;
+      at.lastX = mark.x;
+      at.lastY = mark.y;
+      // The same quarter of a pixel: nothing moved.
+      const still = Math.max(Math.abs(x), Math.abs(y)) < 0.125,
+        dx = still ? 0 : mark.whole ? Math.round(x) : x,
+        dy = still ? 0 : mark.whole ? Math.round(y) : y;
+      if (!still && (!at.from || (!mark.whole && step < FAST))) exact = false;
+      if (dx || dy) apart = true;
+      if (at.from) placed.push({ from: at.from, dx, dy });
+    });
+    // One that has no part for itself cannot stand beside others that are put elsewhere.
+    if (!exact || (apart && placed.length < moving.length)) return false;
+    layer.placed = apart ? placed : undefined;
+    return true;
+  }
   private paintMarks(marks: CanvasMarks, { texture, layer }: SurfaceLayer) {
-    const revision = this.marksNow(marks);
+    const moving = marks.moving?.(),
+      revision = moving
+        ? moving.map(({ id, look }) => `${id}:${look}`).join("|")
+        : this.marksNow(marks),
+      skin = this.looks?.own ?? this.skin;
     // A scene capture can restore the old layer after the last mark went away during its draw.
     if (!revision && layer.isEnabled) layer.isEnabled = false;
     const size = `${this.backingWidth}:${this.backingHeight}:${this.scale}`;
@@ -2860,9 +2931,14 @@ export class CanvasUI {
       revision === this.marksRevision &&
       (!revision ||
         (size === this.marksSize &&
-          !(this.marksDirty && now - this.marksAt >= 33)))
+          skin === this.marksSkin &&
+          !(this.marksDirty && now - this.marksAt >= 33) &&
+          (!moving || this.placeMarks(moving, layer))))
     )
       return;
+    layer.placed = undefined;
+    this.paintedMarks = undefined;
+    this.marksSkin = skin;
     this.marksRevision = revision;
     this.marksDirty = false;
     this.marksAt = now;
@@ -2891,8 +2967,16 @@ export class CanvasUI {
     const { ctx, panels } = this;
     this.ctx = c;
     this.panels = [];
+    const ends: number[] = [];
     try {
-      this.drawMarks(marks);
+      if (moving)
+        withSkin(skin, () => {
+          for (const mark of moving) {
+            mark.draw();
+            ends.push(this.marksInk!.at());
+          }
+        });
+      else this.drawMarks(marks);
     } finally {
       this.marksPanels = this.panels;
       this.ctx = ctx;
@@ -2906,10 +2990,34 @@ export class CanvasUI {
       resized,
     );
     this.marksArea = ink;
+    if (moving) this.paintedMarks = this.apartMarks(moving, ends);
     layer.bands = bands?.length ? bands : ink && [ink];
     layer.isEnabled = this.visible && !!this.marksArea;
     this.markPaintCount++;
     for (const part of changed) this.send(texture, part);
+  }
+  /** The painted marks, each with the part of the canvas that it has for itself, where nothing of
+   * it was cut off. */
+  private apartMarks(
+    moving: readonly MovingMark[],
+    ends: readonly number[],
+  ): PaintedMark[] {
+    const parts = moving.map((_, i) => {
+      const ink = this.marksInk!.areaOf(i ? ends[i - 1]! : 0, ends[i]!);
+      // Between two pixels it also reads the empty ones around it.
+      return ink && { x: ink.x - 1, y: ink.y - 1, w: ink.w + 2, h: ink.h + 2 };
+    });
+    return moving.map(({ x, y }, i) => {
+      const from = parts[i],
+        alone =
+          from &&
+          from.x >= 0 &&
+          from.y >= 0 &&
+          from.x + from.w <= this.backingWidth &&
+          from.y + from.h <= this.backingHeight &&
+          !parts.some((other, n) => n !== i && other && overlaps(other, from));
+      return { ...{ x, y, lastX: x, lastY: y }, ...(alone && { from }) };
+    });
   }
   private send(
     texture: SurfaceTexture,

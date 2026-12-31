@@ -30,17 +30,13 @@ export const workMarkRevision = (all: readonly WorkMark[], pixel = 1) => {
     .join("|");
 };
 
-/** Gold: work. Green: they wait for a report. It has no control: clicks go to the person. */
-export function drawWorkMark(
-  ui: CanvasUI,
-  mark: WorkMark,
-  options: { bounds: Rect; avoid?: readonly Rect[] },
+/** Where it stands, or nothing where it has no room. */
+export function workMarkRect(
+  { x, y }: WorkMark,
+  { bounds, avoid = [] }: { bounds: Rect; avoid?: readonly Rect[] },
 ): Rect | undefined {
-  const { x, y } = mark,
-    r = { x: x - SIZE / 2, y: y - TAIL - SIZE, w: SIZE, h: SIZE },
-    { bounds, avoid = [] } = options;
-  if (
-    !Number.isFinite(x + y) ||
+  const r = { x: x - SIZE / 2, y: y - TAIL - SIZE, w: SIZE, h: SIZE };
+  return !Number.isFinite(x + y) ||
     r.x < bounds.x ||
     r.x + r.w > bounds.x + bounds.w ||
     r.y < bounds.y ||
@@ -52,8 +48,18 @@ export function drawWorkMark(
         r.y < o.y + o.h &&
         o.y < r.y + r.h,
     )
-  )
-    return undefined;
+    ? undefined
+    : r;
+}
+/** Gold: work. Green: they wait for a report. It has no control: clicks go to the person. */
+export function drawWorkMark(
+  ui: CanvasUI,
+  mark: WorkMark,
+  options: { bounds: Rect; avoid?: readonly Rect[] },
+): Rect | undefined {
+  const { x, y } = mark,
+    r = workMarkRect(mark, options);
+  if (!r) return;
   // Translate once so badge frame, inner icon and tail stay rigidly locked at sub-pixel positions.
   const c = ui.ctx;
   c.save();
