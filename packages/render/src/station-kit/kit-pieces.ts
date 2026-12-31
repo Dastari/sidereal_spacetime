@@ -750,9 +750,10 @@ export function stationKitPieces(
           stretch: [panel.width / kit.piece(panel.id)!.cells[0], 1, 1],
         });
     },
-    railing(sink, { length }) {
+    railing(sink, { length, clear }) {
+      const layer = clear ? "clear" : "solid";
       for (const { id, at, stretch } of plainRun("rail", length))
-        kit.stamp(sink, id, at, 0, 0, 0, { stretch: [stretch, 1, 1] });
+        kit.stamp(sink, id, at, 0, 0, 0, { layer, stretch: [stretch, 1, 1] });
     },
     /** Hull pieces look to -Y like core's hull: outside is outside. */
     hull(sink, spec) {

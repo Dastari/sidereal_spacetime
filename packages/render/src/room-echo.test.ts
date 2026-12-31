@@ -31,14 +31,15 @@ it("diffuses one impulse and decays at the room rate without generating a sustai
       },
     },
   );
-  for (const [width, length, height, soft, target] of [
+  for (const [width, length, height, soft, target, filled] of [
     [2, 2.8, 2.5, 0, 0.35],
     [2.5, 23, 3, 0, 0.9],
     [12, 20, 5, 0, 1.5],
     [42, 76, 17, 0, 3],
     [30, 36, 24, 0.44, 2],
+    [44, 46, 10, 0.07, 1.3, 0.13],
   ]) {
-    const r = roomResponse({ width, length, height, soft });
+    const r = roomResponse({ width, length, height, soft, filled });
     expect(r.decay).toBeCloseTo(target, 0);
     const processor = new Room(),
       input = new Float32Array(sampleRate * 4),

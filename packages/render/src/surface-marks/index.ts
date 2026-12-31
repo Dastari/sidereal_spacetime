@@ -38,8 +38,10 @@ import {
 } from "./grid";
 import {
   createBreakingPanes,
+  paneHoles,
   PANE_PIECES,
   PANES_DRAWN,
+  type Hole,
   type PaneNow,
 } from "./panes";
 import { MARK_LAYERS, markFace, NOISE_LAYER, VARIANTS } from "./looks";
@@ -54,6 +56,7 @@ export {
   shipPaneOf,
   type PaneMoment,
 } from "./on-scene";
+export { screenPane, shipGlassOf } from "./breakable";
 export { PANE_PIECES, type PaneNow } from "./panes";
 
 /** A hit as the server keeps it, on what it was found to be made of. */
@@ -281,7 +284,33 @@ export function createSurfaceMarks(
     busyUntil = 0,
     from = Infinity,
     shown: { id: string; node: TransformNode }[] = [],
-    holes: { pane: PaneNow; frame: number }[] = [];
+    holes: { pane: PaneNow; frame: number }[] = [],
+    /** What is cut out for them: bent glass has more than one. */
+    cuts: { hole: Hole; frame: number; slideM: number }[] = [],
+    holesTold = 0,
+    /** Where each ship or station hangs, as the last list said. */
+    nodeFor: (id: string) => TransformNode | undefined = () => undefined;
+  const frameOf = (id: string) => {
+      const known = shown.findIndex((f) => f.id === id);
+      if (known >= 0) return known;
+      const node = nodeFor(id);
+      return !node || shown.length === FRAMES
+        ? undefined
+        : shown.push({ id, node }) - 1;
+    },
+    /** Glass is cut out of its frame once its pieces are there, and wherever its door takes it. */
+    findHoles = () => {
+      holesTold = panes.holesRev;
+      holes = [];
+      cuts = [];
+      for (const { pane, slideM } of panes.holes()) {
+        const frame = frameOf(pane.on);
+        if (frame === undefined) continue;
+        holes.push({ pane, frame });
+        for (const hole of paneHoles(pane)) cuts.push({ hole, frame, slideM });
+      }
+      step++;
+    };
 
   const flushUploads = () => {
     if (!realAtlas || !uploadQueue.length) return false;
@@ -470,17 +499,17 @@ export function createSurfaceMarks(
 
   // Pre-allocated Scene UBO scratch buffers (zero per-frame allocations).
   const frameBuf = new Float32Array(FRAMES * 20),
-    paneBuf = new Float32Array(PANES_DRAWN * 8);
+    paneBuf = new Float32Array(PANES_DRAWN * 12);
 
   shareWithScene(scene, {
     fields: [
       ["markState"],
       ["markFrames", FRAMES * 5],
-      ["markPanes", PANES_DRAWN * 2],
+      ["markPanes", PANES_DRAWN * 3],
     ],
     write(block, eye) {
       const count = shown.length;
-      block.updateFloat4("markState", count, now, count && holes.length, 0);
+      block.updateFloat4("markState", count, now, count && cuts.length, 0);
       frameBuf.fill(0);
       const boxes = gridStore.boxes;
       for (let i = 0; i < count; i++) {
@@ -514,18 +543,19 @@ export function createSurfaceMarks(
       }
       block.updateFloatArray("markFrames", frameBuf);
       paneBuf.fill(0);
-      for (let i = 0; i < holes.length; i++) {
-        const { pane, frame } = holes[i]!,
-          [x, floor, z] = pane.middle,
-          off = i * 8;
-        paneBuf[off] = x;
-        paneBuf[off + 1] = floor + (pane.low + pane.high) / 2;
-        paneBuf[off + 2] = z;
-        paneBuf[off + 3] = frame;
-        paneBuf[off + 4] = pane.way[0];
-        paneBuf[off + 5] = pane.way[1];
-        paneBuf[off + 6] = pane.half + 0.02;
-        paneBuf[off + 7] = (pane.high - pane.low) / 2 + 0.02;
+      // `show` keeps no more panes than there are places for their holes.
+      for (let i = 0; i < Math.min(cuts.length, PANES_DRAWN); i++) {
+        const { hole, frame, slideM } = cuts[i]!,
+          { middle, way, half, tall, slope, sin, cos, exactM } = hole;
+        paneBuf.set(
+          [
+            middle[0] + way[0] * slideM,
+            middle[1],
+            middle[2] + way[1] * slideM,
+            ...[frame, way[0], way[1], half, tall, slope, sin, cos, exactM],
+          ],
+          i * 12,
+        );
       }
       block.updateFloatArray("markPanes", paneBuf);
     },
@@ -612,16 +642,9 @@ export function createSurfaceMarks(
       from = Infinity;
       busyUntil = 0;
       placed = [];
+      nodeFor = nodeOf;
       const list: GridMark[] = [],
-        activeLayers = new Set<number>(),
-        frameOf = (id: string) => {
-          const known = shown.findIndex((f) => f.id === id);
-          if (known >= 0) return known;
-          const node = nodeOf(id);
-          return !node || shown.length === FRAMES
-            ? undefined
-            : shown.push({ id, node }) - 1;
-        };
+        activeLayers = new Set<number>();
       for (const mark of byAge) {
         const frame = frameOf(mark.on);
         if (frame === undefined) continue;
@@ -656,14 +679,7 @@ export function createSurfaceMarks(
       }
       gridStore.sync(list);
       panes.show(glass, paneNodeOf);
-      holes = glass
-        .filter(({ stage }) => stage !== "star")
-        .sort((a, b) => b.atMs - a.atMs)
-        .slice(0, PANES_DRAWN)
-        .flatMap((pane) => {
-          const frame = frameOf(pane.on);
-          return frame === undefined ? [] : [{ pane, frame }];
-        });
+      findHoles();
       gridStore.flush(scene, data);
       if (placed.length) {
         pieces.warmFallback();
@@ -698,6 +714,10 @@ export function createSurfaceMarks(
         if (last && last.every((v, i) => v === m[i])) continue;
         places.set(node, Float32Array.from(m));
         step++;
+      }
+      if (holesTold !== panes.holesRev) {
+        findHoles();
+        carry();
       }
       const changed = pieces.step(rehearseOn) || uploaded || step !== told;
       told = step;

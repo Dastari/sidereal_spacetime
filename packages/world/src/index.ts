@@ -1,4 +1,5 @@
 import { stepSalvageDoors } from "./salvage-intake";
+import { stationStructureFor } from "./station-plans";
 import { mayAboard } from "./ship-crew-access";
 import {
   hullMarksShown,
@@ -2005,12 +2006,15 @@ export const enterLab = db.reducer({ name: t.string() }, (ctx, { name }) => {
 export const connectSession = db.clientConnected((ctx) => {
   componentCatalog.syncComponentSnapshots(ctx.db);
   gatherMarkChance(ctx);
-  if (nobodyOnline(ctx.db))
+  if (nobodyOnline(ctx.db)) {
+    for (const host of ctx.db.stationPlanHost?.iter() ?? [])
+      stationStructureFor(ctx.db, host);
     runWorldSteps(
       ctx,
       wakingSteps(lastStepMicros(ctx.db), ctx.timestamp.microsSinceUnixEpoch),
       false,
     );
+  }
   connected(ctx);
 });
 export const bindGameSession = db.reducer(

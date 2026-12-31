@@ -271,7 +271,11 @@ async function main() {
         equippedComponents: characterEquipmentFromInventory(clothes as never),
       },
       factoryLines: lines,
-      pageScreens: pages.state,
+      pageScreens: {
+        ...pages.state,
+        broken: (window as unknown as { __kitBroken?: ReadonlySet<string> })
+          .__kitBroken,
+      },
       stationScreens: { feeds: feedsNear(deck, at) },
       screenPeople: [],
       stationState: STATION_AT_REST,

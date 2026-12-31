@@ -634,8 +634,11 @@ it("shares the first minute download allowance across scenes and resumes nearby 
     expect(bytes(0)).toBeLessThanOrEqual(715_103);
     expect(bytes(1)).toBeLessThanOrEqual(867_780);
     const deferred = all.find((cue) => !asked.has(shipUrl(cue)))!;
-    // A private berth has a deadline, even on the first flight.
-    const bridge = ["collar-out", "collar-seal", "collar-in"] as const;
+    // A private berth has a deadline, even on the first flight, and glass under fire breaks at once.
+    const bridge = [
+      ...(["collar-out", "collar-seal", "collar-in"] as const),
+      ...(["pane-crack", "pane-burst-tempered", "screen-broken"] as const),
+    ];
     files.preload.mockClear();
     sound.update({
       scene: "helm",

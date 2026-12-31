@@ -29,6 +29,7 @@ import { isShipPageScreen } from "@sidereal/sim/page-screens";
 import { currentShipPower } from "./ship-power";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
+import { isScreenBroken, SCREEN_BROKEN_NOTICE } from "./broken-screens";
 import { isDead, prefabBindingOf } from "./combat-damage";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { reachNow } from "./seat-reach";
@@ -119,6 +120,13 @@ function atGlass(
   return localX >= left && localX < right && localY >= bottom && localY < top;
 }
 
+/** Asked of the whole deck: the damage of a ship knows its rooms by other ids than the plan. */
+const glassBroken = (
+  { db }: ReadContext,
+  { shipId, deckId }: Aboard,
+  { id }: StationScreen,
+) => isScreenBroken(db, shipId, deckId, undefined, id);
+
 /** A presence lamp grants no access to the page or the selected room. */
 export function shipPageInReach(ctx: ReadContext, id: string) {
   const here = aboard(ctx);
@@ -159,7 +167,12 @@ function watching(ctx: ReadContext, here: Aboard, panels: readonly Panel[]) {
   const seen = new Map<string, string>();
   if (here.owns || isDead(ctx, here.actor.id)) return seen;
   for (const screen of here.plan.screens.values()) {
-    if (isShipPageScreen(screen.id) || !atGlass(ctx, here, screen)) continue;
+    if (
+      isShipPageScreen(screen.id) ||
+      !atGlass(ctx, here, screen) ||
+      glassBroken(ctx, here, screen)
+    )
+      continue;
     const panel = panels.find((p) => p.screenId === screen.id);
     const id = panel?.chosen || panel?.wired[0] || screen.slots[0]?.camera;
     if (!id || (screen.page === "cameras" && !panel?.wired.includes(id)))
@@ -206,6 +219,8 @@ function atScreen(ctx: Context, shipId: string, screenId: string) {
   if (!screen) throw new SenderError("There is no such screen");
   if (!atGlass(ctx, here, screen))
     throw new SenderError("Go to the screen first");
+  if (glassBroken(ctx, here, screen))
+    throw new SenderError(SCREEN_BROKEN_NOTICE);
   return { ...here, screen };
 }
 function save(

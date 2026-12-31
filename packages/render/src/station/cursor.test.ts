@@ -1,6 +1,8 @@
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { castPrefabBeam } from "@sidereal/sim/prefab-beam";
@@ -67,10 +69,17 @@ function stand(
       height: 900,
     }),
   } as HTMLCanvasElement;
-  const aim = createCombatAim(scene, canvas, ship, []);
+  const people: AbstractMesh[] = [],
+    broken = new Set<string>(),
+    aim = createCombatAim(scene, canvas, ship, [], (mesh) =>
+      people.includes(mesh),
+    );
   const surface = (origin: Vector3, direction: Vector3) =>
-    view.cursor(ship, 2, origin, direction);
+    view.cursor(ship, 2, origin, direction, broken);
   aim.setSurface(surface);
+  aim.setClear((origin, direction) =>
+    view.cursorClear(ship, 2, origin, direction, broken),
+  );
   /** The cursor on a place in the station, x east, y north, z up. */
   const at = (px: number, py: number, pz: number) => {
     const p = Vector3.Project(
@@ -93,6 +102,7 @@ function stand(
         aimDistance,
         undefined,
         slope,
+        { brokenGlass: broken },
       );
     return { ...hit, height: 1.3 + slope * hit.distanceM };
   };
@@ -102,7 +112,7 @@ function stand(
     scene.dispose();
     engine.dispose();
   });
-  return { scene, ship, view, camera, aim, at, shot, surface };
+  return { scene, ship, view, camera, aim, at, shot, surface, people, broken };
 }
 
 describe("the cursor on a station", () => {
@@ -176,8 +186,8 @@ describe("the cursor on a station", () => {
   });
   it("hits a wall that the shot only grazes", () => {
     const { at, shot } = stand(118.4, 7);
-    const cursor = at(131, 7.875, 2.4);
-    expect(cursor.height).toBeCloseTo(2.4, 2);
+    const cursor = at(131, 7.875, 2.75);
+    expect(cursor.height).toBeCloseTo(2.75, 2);
     expect(shot(cursor).kind).toBe("wall");
   });
   it("looks through what is cut away and still finds the open floor", () => {
@@ -286,4 +296,41 @@ it("aims at the drone under the cursor, at its height", () => {
   expect(beam(0)).toBeCloseTo(flat - radiusM, 1);
   expect(beam(0.3)).toBeUndefined();
   drones.dispose();
+});
+
+it("aims at the glass of a rail, but at whoever is seen through it", () => {
+  // Beside the stair well of the atrium; its west rail lies along x 143.
+  const { scene, at, shot, people, broken } = stand(141.5, 96);
+  const glass = at(143, 96, 0.5),
+    hit = { kind: "glass", targetId: "rail:well:l1-stair-4:w:2" };
+  expect(glass).toMatchObject({ surface: true, solid: true });
+  expect(glass.height).toBeCloseTo(0.5, 2);
+  expect(shot(glass)).toMatchObject(hit);
+  // Over the handrail there is only floor.
+  expect(at(143, 96, 1.3).surface).toBe(false);
+  // Somebody behind the glass: the shot is meant for them, not for the rail.
+  const body = CreateBox(
+    "body",
+    { width: 0.6, height: 1.8, depth: 0.1 },
+    scene,
+  );
+  body.position.set(144, 0.9, -99.4);
+  body.computeWorldMatrix(true);
+  people.push(body);
+  expect(at(144, 99, 0.6).target.z).toBeCloseTo(-99.35, 2);
+  people.pop();
+  // Once it is broken it is no longer in the way.
+  broken.add(hit.targetId);
+  expect(at(143, 96, 0.5).surface).toBe(false);
+  expect(shot(glass)).not.toMatchObject(hit);
+});
+
+it("aims at the screen on a desk, not at the floor behind it", () => {
+  const { at, shot } = stand(201, 95);
+  const cursor = at(201, 96.74, 1.17);
+  expect(cursor.solid).toBe(true);
+  expect(shot(cursor)).toMatchObject({
+    kind: "glass",
+    targetId: "screen:page:ship-hall",
+  });
 });

@@ -18,7 +18,14 @@ import {
   stationBeamModel,
   stationDeckFrame,
 } from "@sidereal/sim/station-walk";
-import { withStanding } from "@sidereal/sim/prefab-beam";
+import {
+  askedLater,
+  brokenGlassIds,
+  glassOfScreen,
+  type BreakableGlass,
+} from "@sidereal/sim/breakable-glass";
+import { machineScreens } from "@sidereal/sim/machine-screens";
+import { beamGlassGroupOf, withStanding } from "@sidereal/sim/prefab-beam";
 import { factoryCover } from "./factory-floor-space";
 import { stationGantries } from "@sidereal/sim/gantry";
 import { CLOSED_PASSAGES } from "@sidereal/sim/station-structure";
@@ -36,6 +43,7 @@ import {
   stationSeenAt,
 } from "./station-ways";
 import { stationStructureFor } from "./station-plans";
+import { deckSurfaceRows } from "./surface-damage-tables";
 
 type Db = ViewCtx<InferSchema<typeof world>>["db"];
 export type StationReadContext = {
@@ -339,7 +347,59 @@ export function stationCargo(
     },
   };
 }
-/** Walls, shut doors, tall cover and production lines for a shot fired on a station deck. */
+const lowerStairDecksCache = new WeakMap<
+  CompiledStation,
+  ReadonlyMap<number, readonly number[]>
+>();
+function lowerStairDecksOf(station: CompiledStation, deck: number) {
+  let byUpper = lowerStairDecksCache.get(station);
+  if (!byUpper) {
+    const sets = new Map<number, Set<number>>();
+    for (const stair of stationWaysOf(station).stairs.values()) {
+      if (stair.upper === stair.lower) continue;
+      let s = sets.get(stair.upper);
+      if (!s) {
+        s = new Set();
+        sets.set(stair.upper, s);
+      }
+      s.add(stair.lower);
+    }
+    byUpper = new Map([...sets].map(([u, s]) => [u, [...s]]));
+    lowerStairDecksCache.set(station, byUpper);
+  }
+  return byUpper.get(deck);
+}
+
+/** Shattered glass pane ids on this station deck (plus stair lower deck when a stair arrives here).
+ * Returns `undefined` with zero allocations when nothing is broken. */
+function brokenStationGlass(
+  db: StationReadContext["db"],
+  station: CompiledStation,
+  stationId: string,
+  deck: number,
+  hangarId = "",
+): ReadonlySet<string> | undefined {
+  if (!db.surfaceDamage) return undefined;
+  const deckId = stationDeckId(stationId, deck, hangarId);
+  const here = brokenGlassIds(deckSurfaceRows(db, stationId, deckId));
+  // Stairs arriving on `deck` store their pane damage on `stair.lower`.
+  const lowerDecks = lowerStairDecksOf(station, deck);
+  if (!lowerDecks) return here;
+  let merged: Set<string> | undefined;
+  for (const low of lowerDecks) {
+    const lowId = stationDeckId(stationId, low, hangarId);
+    for (const row of deckSurfaceRows(db, stationId, lowId)) {
+      for (const p of row.panes) {
+        if (p.hits < 3 || !p.targetId.startsWith("stair:")) continue;
+        if (!merged) merged = new Set(here);
+        merged.add(p.targetId);
+      }
+    }
+  }
+  return merged ?? here;
+}
+
+/** Walls, shut doors, tall cover, breakable glass and production lines for a shot fired on a station deck. */
 export function stationShotModel(
   ctx: StationReadContext,
   actor: Pick<Actor, "id" | "shipId">,
@@ -349,19 +409,48 @@ export function stationShotModel(
   if (!visit || !station || visit.stationId !== actor.shipId) return undefined;
   const deckElevationM = stationDeckElevation(station.plan, visit.deck);
   const offset = Math.max(0, upOnGantryM({ station, deck: visit.deck, visit }));
-  const model = stationBeamModel(
+  const broken = askedLater(() =>
+    brokenStationGlass(
+      ctx.db,
+      station,
+      visit.stationId,
+      visit.deck,
+      visit.hangarId,
+    ),
+  );
+  const baseModel = stationBeamModel(
     station,
     visit.deck,
     stationPassages(ctx, visit.stationId, visit.hangarId),
+    0,
+    broken,
   );
-  const lines = factoryCover(ctx, visit.stationId, visitDeckId(visit));
-  return (
-    model && {
-      model: withStanding(model, () => lines),
-      feetZ: deckElevationM + offset,
-      deckElevationM,
+  if (!baseModel) return undefined;
+  const deckId = visitDeckId(visit);
+  const lines = factoryCover(ctx, visit.stationId, deckId);
+  let model = withStanding(baseModel, () => lines);
+  if (lines.length && ctx.db.factoryLine) {
+    const screens: BreakableGlass[] = machineScreens(
+      ctx.db.factoryLine.by_instance.filter(visit.stationId),
+      deckId,
+      visit.deck,
+      station,
+    ).map((s) => glassOfScreen(s));
+    const mGroup = beamGlassGroupOf(screens, true);
+    if (mGroup) {
+      model = {
+        ...model,
+        glassGroups: model.glassGroups
+          ? [...model.glassGroups, mGroup]
+          : [mGroup],
+      };
     }
-  );
+  }
+  return {
+    model,
+    feetZ: deckElevationM + offset,
+    deckElevationM,
+  };
 }
 /** The deck collision around a place, with the doors as they are now. */
 export const stationFrame = (

@@ -98,6 +98,8 @@ import {
   isInventoryItem,
   inventoryDefinition,
 } from "@sidereal/content/inventory";
+import { stationThingId } from "@sidereal/content/station-things";
+import { isScreenBroken, SCREEN_BROKEN_NOTICE } from "./broken-screens";
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
 import { CARGO_STANDING_OFFSET_M } from "@sidereal/sim/cargo-containers";
 import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
@@ -170,6 +172,8 @@ import { isOwnStation } from "./own-station";
 import { keepFreight } from "./station-freight";
 import { changeStationLoad, stepStationPower } from "./station-power";
 import { shotAtStationProperty } from "./station-watch";
+import { forgetPanes } from "./surface-damage";
+import { screenPaneId } from "@sidereal/sim/broken-screens";
 import {
   stationPeople,
   stationPlace,
@@ -1239,6 +1243,16 @@ export function commanded(
     fail("Only the owner can give this machine orders");
   if (!machineWithin(ctx, line, machineOfLane(machineId), actor))
     fail("Go to the machine first");
+  if (!hands) {
+    const screenId = stationThingId(
+      "machine",
+      line.id + "#" + machineOfLane(machineId),
+    );
+    if (
+      isScreenBroken(ctx.db, line.instanceId, line.deckId, undefined, screenId)
+    )
+      fail(SCREEN_BROKEN_NOTICE);
+  }
   freeMachines(ctx, line);
   if (isPublic(line)) checkTurn(ctx, { lineId, machineId }, actor, hands);
   return { actor, line };
@@ -1754,6 +1768,12 @@ export function dropLine(ctx: Context, line: LineRow) {
     markShipFlightDirty(ctx, line.instanceId);
     wakeShipPower(db, line.instanceId);
   }
+  forgetPanes(
+    db,
+    line.instanceId,
+    line.deckId,
+    screenPaneId(stationThingId("machine", line.id + "#")),
+  );
   db.factoryLine.id.delete(line.id);
 }
 

@@ -16,11 +16,22 @@ import { gantryPace, stationGantries, type GantryModel } from "./gantry";
 import {
   BEAM_HEIGHT_M,
   FLOOR_TOP_M,
+  type BeamGlass,
+  type BeamGlassGroup,
   type BeamObject,
+  type BeamSegment,
+  type BrokenGlass,
   beamHeightBand,
   castPrefabBeam,
+  type CastBeamOptions,
   type PrefabBeamModel,
 } from "./prefab-beam";
+import {
+  GLASS_DOOR_PANE,
+  stationGlassLookup,
+  type BreakableGlass,
+} from "./breakable-glass";
+import { stationPageScreens } from "./page-screens";
 import {
   STATION_BODY_RADIUS_M,
   STATION_WALL_HALF_M,
@@ -421,7 +432,7 @@ export function stationBeamStartM(
   return muzzleHeightM + Math.max(0, shooterFeetZ - deckElevationM);
 }
 
-/** Cast a handheld shot against a station deck's walls, doors, blockers and lower-deck stairs.
+/** Cast a handheld shot against a station deck's walls, doors, blockers, lower-deck stairs and breakable glass.
  * Shared by server impact resolution and client laser clipping. */
 export function castStationBeam(
   model: PrefabBeamModel,
@@ -432,6 +443,7 @@ export function castStationBeam(
   deckElevationM: number,
   slope = 0,
   muzzleHeightM = BEAM_HEIGHT_M,
+  options?: CastBeamOptions,
 ) {
   return castPrefabBeam(
     model,
@@ -440,57 +452,302 @@ export function castStationBeam(
     rangeM,
     stationBeamStartM(shooterFeetZ, deckElevationM, muzzleHeightM),
     slope,
+    options,
   );
 }
 
-/** Handheld shots stop at full-height walls and closed doors, and at fixtures
- * tall enough to reach the ray. Rails and holes let them through. */
+interface StaticDeckBeam {
+  walls: BeamSegment[];
+  objects: BeamObject[];
+  groups?: FlightGroups;
+  glassGroups?: readonly BeamGlassGroup[];
+  surfacePanes?: ReadonlyMap<string, readonly BeamGlass[]>;
+  /** Prebuilt door-leaf segments per glass opening id. */
+  glassDoorSegments: ReadonlyMap<string, readonly BeamSegment[]>;
+}
+const staticBeamCache = new WeakMap<CompiledStationDeck, StaticDeckBeam>();
+
+function staticDeckBeam(
+  station: CompiledStation,
+  deck: CompiledStationDeck,
+): StaticDeckBeam {
+  let cached = staticBeamCache.get(deck);
+  if (cached) return cached;
+
+  const lookup = stationGlassLookup(station);
+  const walls: BeamSegment[] = deck.walls
+    .filter(({ kind }) => kind !== "rail")
+    .map(({ id, a, b, glass }) => ({
+      id,
+      kind: glass ? ("glass" as const) : ("wall" as const),
+      a,
+      b,
+      halfM: STATION_WALL_HALF_M,
+    }));
+
+  // Apply solid beam height caps for open-top glass furniture (divider.2, booth.guard, shower.1)
+  // without altering walking collision.
+  const objects: BeamObject[] = [];
+  for (const b of deck.blockers) {
+    if (b.heightM <= 0) continue;
+    const cap = lookup.blockerBeamCapM.get(b.id);
+    const heightM = cap !== undefined ? Math.min(b.heightM, cap) : b.heightM;
+    if (heightM <= 0) continue;
+    objects.push({
+      id: b.id,
+      polygon: b.polygon,
+      z: beamHeightBand(heightM),
+    });
+  }
+
+  // Prebuild glass door leaf + stile segments for closed glass doors.
+  const glassDoorSegments = new Map<string, BeamSegment[]>();
+  for (const o of deck.openings) {
+    if (o.kind !== "glass") continue;
+    const leaves = lookup.byOpening.get(o.id);
+    if (!leaves?.length) continue;
+    const segs: BeamSegment[] = [];
+    for (const leaf of leaves) {
+      segs.push({
+        id: leaf.id,
+        frameId: o.id,
+        kind: "glass",
+        a: [leaf.a[0], leaf.a[1]],
+        b: [leaf.b[0], leaf.b[1]],
+        halfM: 0.04,
+        sillM: GLASS_DOOR_PANE.low,
+        topM: GLASS_DOOR_PANE.high,
+      });
+    }
+    // Keep metal stiles at the outer ends and meeting edge solid.
+    const [l0, l1] = leaves;
+    if (l0) {
+      segs.push({
+        id: o.id,
+        kind: "wall",
+        a: o.a,
+        b: [l0.a[0], l0.a[1]],
+        halfM: 0.04,
+      });
+    }
+    if (l0 && l1) {
+      segs.push({
+        id: o.id,
+        kind: "wall",
+        a: [l0.b[0], l0.b[1]],
+        b: [l1.a[0], l1.a[1]],
+        halfM: 0.04,
+      });
+      segs.push({
+        id: o.id,
+        kind: "wall",
+        a: [l1.b[0], l1.b[1]],
+        b: o.b,
+        halfM: 0.04,
+      });
+    }
+    glassDoorSegments.set(o.id, segs);
+  }
+
+  // Partition breakable glass into O(1) surfacePanes (mounted on solid walls or recessed in blockers)
+  // and room-culled freestanding glassGroups (rails, stairs, lifts, dividers, open cases, desk screens).
+  const surfacePanes = new Map<string, BeamGlass[]>();
+  const mountedIds = new Set<string>();
+  const addSurface = (key: string, pane: BeamGlass) => {
+    const list = surfacePanes.get(key);
+    if (list) list.push(pane);
+    else surfacePanes.set(key, [pane]);
+  };
+  const toBeamGlass = (p: BreakableGlass, oneSided = false): BeamGlass => ({
+    id: p.id,
+    a: p.a,
+    b: p.b,
+    low: p.low,
+    high: p.high,
+    ...(p.riseM ? { riseM: p.riseM } : {}),
+    ...(p.leanDeg ? { leanDeg: p.leanDeg } : {}),
+    ...(oneSided ? { oneSided: true } : {}),
+  });
+
+  // Wall-mounted screens -> O(1) by wall id.
+  for (const w of deck.walls) {
+    if (w.kind === "rail") continue;
+    const screens = lookup.wallScreensByWall.get(w.id);
+    if (!screens) continue;
+    for (const s of screens) {
+      addSurface(w.id, toBeamGlass(s, true));
+      mountedIds.add(s.id);
+    }
+  }
+
+  // Furniture cases/screens recessed inside a solid (uncapped) blocker -> O(1) by blocker id.
+  for (const b of deck.blockers) {
+    if (b.heightM <= 0 || lookup.blockerBeamCapM.has(b.id)) continue;
+    const attached = lookup.byBlocker.get(b.id);
+    if (!attached) continue;
+    for (const p of attached) {
+      if (p.use === "case" || p.use === "screen") {
+        // Only treat as surface-mounted when the pane lies within the blocker's height;
+        // screens/cases standing ON TOP of a counter (e.g. bar.case.1, top.monitor) stay freestanding!
+        if (p.high <= b.heightM + 0.05) {
+          addSurface(b.id, toBeamGlass(p, true));
+          mountedIds.add(p.id);
+        }
+      }
+    }
+  }
+
+  // Freestanding panes grouped by room for fast AABB culling.
+  const byGroup = new Map<
+    string,
+    { bounds: [number, number, number, number]; panes: BeamGlass[] }
+  >();
+  const addFree = (groupKey: string, bg: BeamGlass) => {
+    let g = byGroup.get(groupKey);
+    if (!g) {
+      g = { bounds: [Infinity, Infinity, -Infinity, -Infinity], panes: [] };
+      byGroup.set(groupKey, g);
+    }
+    const pad = bg.leanDeg ? (bg.high - bg.low) * 0.5 : 0;
+    g.bounds[0] = Math.min(g.bounds[0], bg.a[0] - pad, bg.b[0] - pad);
+    g.bounds[1] = Math.min(g.bounds[1], bg.a[1] - pad, bg.b[1] - pad);
+    g.bounds[2] = Math.max(g.bounds[2], bg.a[0] + pad, bg.b[0] + pad);
+    g.bounds[3] = Math.max(g.bounds[3], bg.a[1] + pad, bg.b[1] + pad);
+    g.panes.push(bg);
+  };
+
+  for (const p of lookup.byDeck.get(deck.deck) ?? []) {
+    if (p.use === "window" || p.use === "door") continue;
+    if (mountedIds.has(p.id)) continue;
+    addFree(p.room || "_", toBeamGlass(p, p.use === "screen"));
+  }
+
+  // Also include the upper half of stairs arriving on this deck, shifted into this deck's height frame.
+  const ways = stationWaysOf(station);
+  for (const stair of ways.stairs.values()) {
+    if (stair.upper !== deck.deck) continue;
+    const upperRoom =
+      stair.link.stops.find((s) => s.deck === deck.deck)?.room ?? "_";
+    const prefix = `stair:${stair.link.id}:`;
+    for (const p of lookup.byDeck.get(stair.lower) ?? []) {
+      if (p.use !== "stair" || !p.id.startsWith(prefix)) continue;
+      const topAtB = p.high + (p.riseM ?? 0) - stair.rise;
+      if (topAtB <= 0) continue;
+      addFree(upperRoom, {
+        id: p.id,
+        a: p.a,
+        b: p.b,
+        low: p.low - stair.rise,
+        high: p.high - stair.rise,
+        ...(p.riseM ? { riseM: p.riseM } : {}),
+      });
+    }
+  }
+
+  cached = {
+    walls,
+    objects,
+    groups: stairCover(station, deck),
+    glassGroups: byGroup.size ? [...byGroup.values()] : undefined,
+    surfacePanes: surfacePanes.size ? surfacePanes : undefined,
+    glassDoorSegments,
+  };
+  staticBeamCache.set(deck, cached);
+  return cached;
+}
+
+const warmedStationBeams = new WeakSet<CompiledStation>();
+
+/** Pre-build the cached glass lookup and static deck beam geometry for a station before any shot or aim. */
+export function warmStationBeam(station: CompiledStation): void {
+  if (warmedStationBeams.has(station)) return;
+  stationGlassLookup(station);
+  for (const deck of station.decks.values()) staticDeckBeam(station, deck);
+  warmedStationBeams.add(station);
+}
+
+/** Step-wise version of `warmStationBeam` for browser loading/idle slices so no frame hitches. */
+export function* warmStationBeamSteps(
+  station: CompiledStation,
+): Generator<void> {
+  if (warmedStationBeams.has(station)) return;
+  stationWaysOf(station);
+  yield;
+  stationPageScreens(station);
+  yield;
+  stationGlassLookup(station);
+  yield;
+  for (const deck of station.decks.values()) {
+    staticDeckBeam(station, deck);
+    yield;
+  }
+  warmedStationBeams.add(station);
+}
+
+/** Handheld shots stop at full-height walls, closed doors, breakable glass at matching heights,
+ * and fixtures tall enough to reach the ray. Broken glass lets shots pass through. */
 export function stationBeamModel(
   station: CompiledStation,
   deckNumber: number,
   passages: StationPassages,
   /** How high over the floor of the deck the shot begins: what is lower does not stop it. */
   fromM = 0,
+  /** Shattered pane ids (`hits >= 3`) on this deck. */
+  brokenGlass?: BrokenGlass,
 ): PrefabBeamModel | undefined {
   const deck = station.decks.get(deckNumber);
   if (!deck) return undefined;
-  const segment = (id: string, a: StationPoint, b: StationPoint) => ({
-    id,
-    kind: "wall" as const,
-    a,
-    b,
-    halfM: STATION_WALL_HALF_M,
-  });
+  const base = staticDeckBeam(station, deck);
+  const openingSegs: BeamSegment[] = [];
+  for (const o of deck.openings) {
+    if (stationOpeningOpen(o, passages)) continue;
+    if (o.kind === "window") {
+      openingSegs.push({
+        id: o.id,
+        kind: "glass",
+        a: o.a,
+        b: o.b,
+        halfM: STATION_WALL_HALF_M,
+        brokenWindow: passages.doors.has(o.id),
+      });
+    } else if (o.kind === "glass") {
+      const leaves = base.glassDoorSegments.get(o.id);
+      if (leaves) {
+        for (let i = 0; i < leaves.length; i++) openingSegs.push(leaves[i]!);
+      } else {
+        openingSegs.push({
+          id: o.id,
+          kind: "wall",
+          a: o.a,
+          b: o.b,
+          halfM: STATION_WALL_HALF_M,
+        });
+      }
+    } else {
+      openingSegs.push({
+        id: o.id,
+        kind: "wall",
+        a: o.a,
+        b: o.b,
+        halfM: STATION_WALL_HALF_M,
+      });
+    }
+  }
+  const segments = openingSegs.length
+    ? base.walls.concat(openingSegs)
+    : base.walls;
+  const objects =
+    fromM > 0
+      ? base.objects.filter(({ z }) => z[1] > FLOOR_TOP_M + fromM)
+      : base.objects;
   return {
     prefabId: station.plan.id,
-    segments: [
-      ...deck.walls
-        .filter(({ kind }) => kind !== "rail")
-        .map(({ id, a, b, glass }) =>
-          glass
-            ? { ...segment(id, a, b), kind: "glass" as const }
-            : segment(id, a, b),
-        ),
-      ...deck.openings
-        .filter((o) => !stationOpeningOpen(o, passages))
-        .map(({ id, a, b, kind }) =>
-          kind === "window"
-            ? {
-                ...segment(id, a, b),
-                kind: "glass" as const,
-                brokenWindow: passages.doors.has(id),
-              }
-            : segment(id, a, b),
-        ),
-    ],
-    objects: deck.blockers
-      .filter(({ heightM }) => heightM > fromM)
-      .map(({ id, polygon, heightM }) => ({
-        id,
-        polygon,
-        z: beamHeightBand(heightM),
-      })),
-    groups: stairCover(station, deck),
+    segments,
+    objects,
+    groups: base.groups,
+    glassGroups: base.glassGroups,
+    surfacePanes: base.surfacePanes,
+    ...(brokenGlass && { brokenGlass }),
     hull: [],
     bow: [],
     bounds: [-512, -512, 512, 512],

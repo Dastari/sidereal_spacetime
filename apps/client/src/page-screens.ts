@@ -23,6 +23,7 @@ import {
 import { jobsAt } from "@sidereal/content/station-jobs";
 import { stationThingId } from "@sidereal/content/station-things";
 import type { WorldScreen } from "@sidereal/content/world-screens";
+import { NO_BROKEN_SCREENS } from "@sidereal/sim/broken-screens";
 import type { PageKind, PageScreenPlace } from "@sidereal/sim/page-screens";
 import type { TipBox, TipObject, TipOffer } from "./object-tip";
 import { shopOfPanel, shopPanel } from "./station-shop-service";
@@ -462,6 +463,7 @@ export function createPageScreens(options: PageScreenOptions) {
     /** Read by the renderer in every frame. */
     state: {
       busy: new Set<string>(),
+      broken: NO_BROKEN_SCREENS,
       machines: [] as readonly PageScreenPlace[],
       get used() {
         return stand === "used" ? now?.id : undefined;

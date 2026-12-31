@@ -25,6 +25,7 @@ import {
   type ScreenTheme,
   type WorldScreen,
 } from "@sidereal/content/world-screens";
+import { isScreenIdBroken } from "@sidereal/sim/broken-screens";
 import type { PageScreenPlace } from "@sidereal/sim/page-screens";
 import { CanvasTexture } from "../canvas-texture";
 import { setMeshRole } from "../mesh-roles";
@@ -32,6 +33,7 @@ import { buildWhenQuiet, shaderSample } from "../shader-keeping";
 import { readingDistance } from "./reading-distance";
 import { screenCopies, type ScreenDrawing } from "./drawing";
 import { createPageGlass, createScreenGlass, glassPart } from "./glass";
+import { isDying, screenHurt, type ScreenHurt } from "./screen-hurt";
 import {
   createScreenLight,
   glassHit,
@@ -61,6 +63,8 @@ export interface PageScreensState {
   foot?: number;
   /** Those that somebody else uses. */
   busy?: ReadonlySet<string>;
+  /** Screens whose glass is broken now (`screen:<id>` stage 3). */
+  broken?: ReadonlySet<string>;
   /** Only displays on the lines the server shows on this deck. */
   machines?: readonly PageScreenPlace[];
 }
@@ -135,6 +139,7 @@ interface Shown {
   light?: ReturnType<typeof createScreenLight>;
   glass: Glass;
   drawing: ScreenDrawing;
+  hurt?: ScreenHurt;
   worldFlag: number;
   worldPos: Vector3;
   worldFront: Vector3;
@@ -145,25 +150,31 @@ export const pageScreen = (
   now: PageScreensState | undefined,
   warning?: WorldScreen["warning"],
   placeState?: WorldScreen["placeState"],
-): PageScreen => ({
-  ...{ ...place, placeState, owner, pixelsWide: 0, brightness: 1 },
-  ...(warning && { alert: true, warning }),
-  ...{ shape: "flat", readM: place.reachM },
-  shows:
-    place.page === "cameras"
-      ? // Those that it shows now are known to the pictures behind the page.
-        { kind: "page-with-feeds", page: place.page, feeds: [] }
-      : { kind: "page", page: place.page, about: place.about },
-  ...(now?.live?.id === place.id &&
-    now.used !== place.id && { highPx: now.live.highPx }),
-  viewer:
-    now?.used === place.id ||
-    (now?.live?.id === place.id && !now.busy?.has(place.id))
-      ? "own"
-      : now?.busy?.has(place.id)
-        ? "busy"
-        : "nobody",
-});
+): PageScreen => {
+  const broken = isScreenIdBroken(now?.broken, place.id);
+  return {
+    ...{ ...place, placeState, owner, pixelsWide: 0, brightness: 1 },
+    ...(!broken && warning && { alert: true, warning }),
+    ...{ shape: "flat", readM: place.reachM },
+    shows: broken
+      ? { kind: "broken" }
+      : place.page === "cameras"
+        ? // Those that it shows now are known to the pictures behind the page.
+          { kind: "page-with-feeds", page: place.page, feeds: [] }
+        : { kind: "page", page: place.page, about: place.about },
+    ...(!broken &&
+      now?.live?.id === place.id &&
+      now.used !== place.id && { highPx: now.live.highPx }),
+    viewer: broken
+      ? "nobody"
+      : now?.used === place.id ||
+          (now?.live?.id === place.id && !now.busy?.has(place.id))
+        ? "own"
+        : now?.busy?.has(place.id)
+          ? "busy"
+          : "nobody",
+  };
+};
 /** A camera picture shines through the page, and gives the light of the glass. */
 const pictureBehind = ({ shows }: PageScreen) =>
   shows.kind === "page-with-feeds";
@@ -699,8 +710,11 @@ export function attachPageScreens(
           }
           changed = true;
         }
-        page.state(mode);
-        own.light?.show(mode);
+        const hurt = screenHurt(scene, screen.id);
+        if (own.hurt !== hurt || isDying(hurt, nowMs)) changed = true;
+        own.hurt = hurt;
+        page.state(mode, hurt);
+        own.light?.show(mode, hurt);
         page.brightness(screen.brightness);
         page.mesh.material!.zOffsetUnits =
           own === glideTo && way === 1 ? WINS : 0;
@@ -839,7 +853,10 @@ export function attachPageScreens(
     /** For the pointer, as things of the room. */
     things: () =>
       [...shown.values()]
-        .filter(({ root }) => root.isEnabled(false))
+        .filter(
+          ({ root, screen }) =>
+            root.isEnabled(false) && screen.shows.kind !== "broken",
+        )
         .map(({ screen, stand, glass }) => ({
           id: screen.id,
           meshes: [...(stand ? [stand] : []), glass.page.mesh],

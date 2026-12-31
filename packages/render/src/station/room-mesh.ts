@@ -641,12 +641,14 @@ export function* stationRoomSteps(
   const layBase = function* (
     far: boolean,
     collectLights: boolean,
-  ): Generator<void, { base: Sheet; curtains?: Sheet }> {
+  ): Generator<void, { base: Sheet; curtains?: Sheet; railGlass?: Sheet }> {
     const base = sheet({
       ...interiorSolidOpts,
       floorBackingLast: !fromSpace,
     });
-    const curtains = collectLights ? sheet() : undefined;
+    const curtains = collectLights ? sheet() : undefined,
+      // Through the windows of the hull nobody sees thin glass far inside.
+      railGlass = fromSpace ? undefined : sheet();
     for (const floor of layout.room.drawnFloors) {
       yield;
       // Floors are rectangles of the wing grid, or a joint's own small shape.
@@ -740,12 +742,13 @@ export function* stationRoomSteps(
         if (wall.kind === "rail" && room.kind !== "void") {
           // The lip lies over the edge of the floor, never in the floor's plane,
           // and where two of them cross at a corner one is on top.
-          const edge = sink.at(
-            0,
-            0,
-            Math.abs(Math.cos(side.turn)) > 0.7 ? 0.004 : 0.007,
-          );
+          const over = Math.abs(Math.cos(side.turn)) > 0.7 ? 0.004 : 0.007,
+            edge = sink.at(0, 0, over);
           pieces.railing(edge, { length });
+          if (railGlass)
+            pieces.railing(railGlass.at(from[0], from[1], over, side.turn), {
+              ...{ length, clear: true },
+            });
           pieces.voidEdge(edge, { length });
         }
         // Walls are lower than a deck is high: below the wall over a hall one looked past the beam.
@@ -791,7 +794,7 @@ export function* stationRoomSteps(
         },
       );
     }
-    return { base, curtains };
+    return { base, curtains, railGlass };
   };
   const initialFar = !fromSpace && farStructure;
   const first = yield* pausing(node, layBase(initialFar, true));
@@ -1281,7 +1284,7 @@ export function* stationRoomSteps(
   }
   const structureOf = function* (
     far: boolean,
-    base: Sheet,
+    { base, railGlass }: { base: Sheet; railGlass?: Sheet },
     walls: Walls,
   ): Generator<void, Structure> {
     const shell = yield* shellOf(
@@ -1297,7 +1300,15 @@ export function* stationRoomSteps(
         ];
       },
     );
-    return { ...shell, far, floor: piecesOf("floor", base) };
+    return {
+      ...{ ...shell, far },
+      floor: [
+        ...piecesOf("floor", base),
+        ...(railGlass
+          ? piecesOf("floor:glass", railGlass, { clear: true })
+          : []),
+      ],
+    };
   };
   const piecesOf = (
     name: string,
@@ -1403,10 +1414,7 @@ export function* stationRoomSteps(
       structure.walls = yield* batches(structure.node!, 1, 3);
     return { ...result, floor: yield* batches(node, 3, 5) };
   };
-  let active = yield* pausing(
-    node,
-    structureOf(initialFar, first.base, firstWalls),
-  );
+  let active = yield* pausing(node, structureOf(initialFar, first, firstWalls));
   active.node = makeStructureNode(initialFar);
   node.onDisposeObservable.addOnce(() => {
     active.walls?.dispose();
@@ -1437,10 +1445,10 @@ export function* stationRoomSteps(
         const before = active;
         let next = before;
         if (near === before.far) {
-          const { base } = yield* layBase(!near, false);
+          const laid = yield* layBase(!near, false);
           next = yield* structureOf(
             !near,
-            base,
+            laid,
             yield* drawWalls(!near, false),
           );
         }

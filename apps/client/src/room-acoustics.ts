@@ -1,3 +1,4 @@
+import { polygonArea } from "@sidereal/sim/system-map";
 import type { SoundGap } from "@sidereal/sim/sound-path";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
 import type { RoomShape } from "@sidereal/render/game-sound";
@@ -15,8 +16,9 @@ export function acousticPlan() {
     length: number,
     height: number,
     soft = 0,
+    filled = 0,
   ) {
-    rooms.set(id, { width, length, height, soft, links: [] });
+    rooms.set(id, { width, length, height, soft, filled, links: [] });
   }
   function connect(gaps: readonly SoundGap[]) {
     for (const gap of gaps) {
@@ -65,16 +67,28 @@ export function acousticPlan() {
   return { add, connect, hear };
 }
 
+const areaOf = (polygon: readonly (readonly [x: number, y: number])[]) =>
+  polygonArea(polygon.map(([x, y]) => ({ x, y })));
 export function stationAcoustics(
   station: CompiledStation,
   gaps: readonly SoundGap[],
 ) {
-  const plan = acousticPlan();
-  for (const { id, rect, storeys } of station.rooms.values()) {
-    const width = rect[2] - rect[0],
-      length = rect[3] - rect[1];
+  const plan = acousticPlan(),
+    covered = new Map<string, number>();
+  for (const { blockers } of station.decks.values())
+    for (const { room, polygon, heightM } of blockers)
+      if (heightM > 0)
+        covered.set(room, (covered.get(room) ?? 0) + areaOf(polygon));
+  for (const { id, below, ...own } of station.rooms.values()) {
+    // Over the edge of a gallery one hears the hall that is down there.
+    const heard = below[0] ?? id,
+      { rect, storeys, floors } = station.rooms.get(heard) ?? own,
+      width = rect[2] - rect[0],
+      length = rect[3] - rect[1],
+      // Without the hole that a gallery runs round.
+      floor = floors.reduce((sum, f) => sum + areaOf(f), 0) || width * length;
     let leaves = 0;
-    for (const [piece] of station.furnish?.rooms[id] ?? []) {
+    for (const [piece] of station.furnish?.rooms[heard] ?? []) {
       if (piece.startsWith("plant") || piece.startsWith("tree.")) leaves++;
     }
     plan.add(
@@ -82,7 +96,8 @@ export function stationAcoustics(
       width,
       length,
       storeys * station.plan.deckPitchM,
-      Math.min(0.72, (leaves * 3) / (width * length)),
+      Math.min(0.72, (leaves * 3) / floor),
+      (covered.get(heard) ?? 0) / floor,
     );
   }
   plan.connect(gaps);
