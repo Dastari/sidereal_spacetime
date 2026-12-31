@@ -73,7 +73,11 @@ function atCounter(ctx: Context, jobId: string) {
       undefined,
       // The board on the wall shows the same jobs (#1775).
       ({ stationId, plan, visitor, spot }) => {
-        if (!visitor || !spot || !atJobBoard(plan.id, job.shopId, visitor.room, spot))
+        if (
+          !visitor ||
+          !spot ||
+          !atJobBoard(plan.id, job.shopId, visitor.room, spot)
+        )
           return false;
         const deck = plan.rooms.find((r) => r.id === visitor.room)?.deck ?? 0;
         if (

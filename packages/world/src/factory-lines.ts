@@ -1246,7 +1246,9 @@ export function commanded(
       "machine",
       line.id + "#" + machineOfLane(machineId),
     );
-    if (isScreenBroken(ctx.db, line.instanceId, line.deckId, undefined, screenId))
+    if (
+      isScreenBroken(ctx.db, line.instanceId, line.deckId, undefined, screenId)
+    )
       fail(SCREEN_BROKEN_NOTICE);
   }
   freeMachines(ctx, line);

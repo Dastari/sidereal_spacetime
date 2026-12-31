@@ -157,7 +157,8 @@ export function createArenaDrones(
       const near = !!vessel?.station.rooms.visible.has(boardRoom),
         turned = !!board && board.mesh.isEnabled() !== near;
       if (turned) board!.mesh.setEnabled(near);
-      const others = consoles.update(vessel, numbers, dt, signals.broken) || turned;
+      const others =
+        consoles.update(vessel, numbers, dt, signals.broken) || turned;
       if (near)
         board?.update(numbers, isScreenIdBroken(signals.broken, boardId));
       if (!vessel || (!rows?.length && !view)) return others;

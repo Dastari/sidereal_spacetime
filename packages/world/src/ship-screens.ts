@@ -180,7 +180,13 @@ function watching(ctx: ReadContext, here: Aboard, panels: readonly Panel[]) {
   for (const screen of here.plan.screens.values()) {
     if (
       isShipPageScreen(screen.id) ||
-      isScreenBroken(ctx.db, here.shipId, here.deckId, screen.room, screen.id) ||
+      isScreenBroken(
+        ctx.db,
+        here.shipId,
+        here.deckId,
+        screen.room,
+        screen.id,
+      ) ||
       !atGlass(ctx, here, screen)
     )
       continue;
