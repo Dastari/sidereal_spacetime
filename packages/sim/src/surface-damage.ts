@@ -35,8 +35,9 @@ export function addImpact(
   if (pane) {
     const index = patch.panes.findIndex((p) => p.targetId === hit.targetId);
     const old = patch.panes[index];
-    if (!old) patch.panes.push(hit);
-    else if (old.hits < 3) patch.panes[index] = { ...hit, hits: old.hits + 1 };
+    const next = Math.min(3, Math.max(hit.hits, (old?.hits ?? 0) + 1));
+    if (!old) patch.panes.push({ ...hit, hits: next });
+    else if (old.hits < 3) patch.panes[index] = { ...hit, hits: next };
     return;
   }
   const marks = patch.marks;

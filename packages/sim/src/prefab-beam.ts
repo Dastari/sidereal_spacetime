@@ -36,6 +36,7 @@ import {
   WINDOW_SILL_M,
   WINDOW_TOP_M,
 } from "./surface-damage";
+import { shipGlassLookup, type BreakableGlass } from "./breakable-glass";
 import { leftByDoor, prefabShipObjects } from "./prefab-deck-objects";
 
 /** Beam height above the deck floor top (the handheld muzzle at a raised aim). */
@@ -70,6 +71,34 @@ export interface BeamSegment {
   /** Broken windows still stop low shots on their sill. */
   brokenWindow?: boolean;
   sillM?: number;
+  /** Upper edge of the glass band when different from `WINDOW_TOP_M` (e.g. glass door leaves). */
+  topM?: number;
+  /** Target id reported when hitting the solid sill/header frame outside `[sillM, topM]`. */
+  frameId?: string;
+}
+/** A breakable glass pane tested directly by shots (rails, stairs, lifts, dividers, cases, screens). */
+export interface BeamGlass {
+  readonly id: string;
+  readonly a: readonly [number, number];
+  readonly b: readonly [number, number];
+  readonly low: number;
+  readonly high: number;
+  readonly riseM?: number;
+  readonly leanDeg?: number;
+  /** True for screens and one-sided display cases whose back is opaque housing or wall. */
+  readonly oneSided?: boolean;
+}
+export interface BeamGlassGroup {
+  readonly bounds: readonly [number, number, number, number];
+  readonly panes: readonly BeamGlass[];
+}
+/** Asked only for glass that a ray has met. */
+export type BrokenGlass = Pick<ReadonlySet<string>, "has">;
+export interface CastBeamOptions {
+  /** Shattered pane ids (`hits >= 3`) that shots now pass through. */
+  brokenGlass?: BrokenGlass;
+  /** Skip `glassGroups` and `surfacePanes` (used for camera/guard sight lines through rails/glass). */
+  ignoreGlass?: boolean;
 }
 /** Something that stops a beam between two heights. */
 export interface BeamObject {
@@ -97,6 +126,12 @@ export interface PrefabBeamModel {
     bounds: [number, number, number, number];
     objects: BeamObject[];
   }[];
+  /** Spatially grouped freestanding breakable glass panes (rails, stairs, lifts, dividers, screens). */
+  glassGroups?: readonly BeamGlassGroup[];
+  /** O(1) lookup from a hit wall/hull/object id to glass panes mounted on or recessed in its front face. */
+  surfacePanes?: ReadonlyMap<string, readonly BeamGlass[]>;
+  /** Default shattered pane ids when not overridden per cast. */
+  brokenGlass?: BrokenGlass;
   bounds: [number, number, number, number];
 }
 export interface BeamHit {
@@ -257,6 +292,84 @@ export function prefabBeamModel(
         z: [o.min[2], o.max[2]] as [number, number],
       }));
     });
+  const shipGlass = shipGlassLookup(doc, catalog);
+  const screenPanes: BeamGlass[] = [];
+  const surfacePanes = new Map<string, BeamGlass[]>();
+  const addSurface = (key: string, pane: BeamGlass) => {
+    const list = surfacePanes.get(key);
+    if (list) list.push(pane);
+    else surfacePanes.set(key, [pane]);
+  };
+  let gx0 = Infinity,
+    gy0 = Infinity,
+    gx1 = -Infinity,
+    gy1 = -Infinity;
+  for (const p of shipGlass.all) {
+    if (p.use === "window") continue;
+    const bg: BeamGlass = {
+      id: p.id,
+      a: p.a,
+      b: p.b,
+      low: p.low,
+      high: p.high,
+      ...(p.leanDeg ? { leanDeg: p.leanDeg } : {}),
+      oneSided: p.use === "screen" || p.use === "case",
+    };
+    screenPanes.push(bg);
+    const pad = p.leanDeg
+      ? Math.max(0.25, (p.high - p.low) * Math.tan((p.leanDeg * Math.PI) / 180))
+      : 0;
+    gx0 = Math.min(gx0, p.a[0] - pad, p.b[0] - pad);
+    gy0 = Math.min(gy0, p.a[1] - pad, p.b[1] - pad);
+    gx1 = Math.max(gx1, p.a[0] + pad, p.b[0] + pad);
+    gy1 = Math.max(gy1, p.a[1] + pad, p.b[1] + pad);
+    // Also map to any ship wall/hull segment or furniture object directly behind this pane.
+    const mx = (p.a[0] + p.b[0]) / 2,
+      my = (p.a[1] + p.b[1]) / 2;
+    if (p.use === "screen") {
+      for (const seg of segments) {
+        const ex = seg.b[0] - seg.a[0],
+          ey = seg.b[1] - seg.a[1],
+          lenSq = ex * ex + ey * ey;
+        const u =
+          lenSq > 1e-12
+            ? Math.max(
+                0,
+                Math.min(
+                  1,
+                  ((mx - seg.a[0]) * ex + (my - seg.a[1]) * ey) / lenSq,
+                ),
+              )
+            : 0;
+        const dx = seg.a[0] + u * ex - mx,
+          dy = seg.a[1] + u * ey - my;
+        if (dx * dx + dy * dy <= 0.45 * 0.45) addSurface(seg.id, bg);
+      }
+    }
+    for (const obj of objects) {
+      let ox0 = Infinity,
+        oy0 = Infinity,
+        ox1 = -Infinity,
+        oy1 = -Infinity;
+      for (const [px, py] of obj.polygon) {
+        if (px < ox0) ox0 = px;
+        if (py < oy0) oy0 = py;
+        if (px > ox1) ox1 = px;
+        if (py > oy1) oy1 = py;
+      }
+      if (
+        mx >= ox0 - 0.25 &&
+        mx <= ox1 + 0.25 &&
+        my >= oy0 - 0.25 &&
+        my <= oy1 + 0.25
+      ) {
+        addSurface(obj.id, bg);
+      }
+    }
+  }
+  const glassGroups: BeamGlassGroup[] | undefined = screenPanes.length
+    ? [{ bounds: [gx0, gy0, gx1, gy1], panes: screenPanes }]
+    : undefined;
   const pts = segments.flatMap((s) => [s.a, s.b]);
   const model: PrefabBeamModel = {
     prefabId: doc.id,
@@ -265,6 +378,8 @@ export function prefabBeamModel(
     hull,
     bow,
     objects,
+    ...(glassGroups && { glassGroups }),
+    ...(surfacePanes.size && { surfacePanes }),
     bounds: [
       Math.min(...pts.map((p) => p[0])),
       Math.min(...pts.map((p) => p[1])),
@@ -319,6 +434,100 @@ export const beamDirection = (angle: number): P2 => [
   Math.cos(angle),
 ];
 
+/** Build a spatially bounded BeamGlassGroup from BreakableGlass items (e.g. live machine hatch screens). */
+export function beamGlassGroupOf(
+  panes: readonly BreakableGlass[],
+  oneSided = false,
+): BeamGlassGroup | undefined {
+  if (!panes.length) return undefined;
+  let x0 = Infinity,
+    y0 = Infinity,
+    x1 = -Infinity,
+    y1 = -Infinity;
+  const list: BeamGlass[] = [];
+  for (const p of panes) {
+    const pad = p.leanDeg ? (p.high - p.low) * 0.5 : 0;
+    x0 = Math.min(x0, p.a[0] - pad, p.b[0] - pad);
+    y0 = Math.min(y0, p.a[1] - pad, p.b[1] - pad);
+    x1 = Math.max(x1, p.a[0] + pad, p.b[0] + pad);
+    y1 = Math.max(y1, p.a[1] + pad, p.b[1] + pad);
+    list.push({
+      id: p.id,
+      a: p.a,
+      b: p.b,
+      low: p.low,
+      high: p.high,
+      ...(p.riseM ? { riseM: p.riseM } : {}),
+      ...(p.leanDeg ? { leanDeg: p.leanDeg } : {}),
+      ...(oneSided ? { oneSided: true } : {}),
+    });
+  }
+  return { bounds: [x0, y0, x1, y1], panes: list };
+}
+
+/** Ray-vs-glass pane intersection in deck-floor coordinates (`heightM`, `slope`). */
+function hitGlassPane(
+  pane: BeamGlass,
+  o: P2,
+  d: P2,
+  heightM: number,
+  slope: number,
+  maxT: number,
+): { t: number; normal: [number, number, number] } | undefined {
+  const ex = pane.b[0] - pane.a[0],
+    ey = pane.b[1] - pane.a[1],
+    width = Math.hypot(ex, ey);
+  if (width < 1e-9) return undefined;
+  const ux = ex / width,
+    uy = ey / width;
+  // Front normal lies to the right of a->b: (uy, -ux).
+  const fx = uy,
+    fy = -ux;
+  if (!pane.leanDeg) {
+    const dot = d[0] * fx + d[1] * fy;
+    if (pane.oneSided && dot >= -1e-9) return undefined;
+    const den = d[0] * ey - d[1] * ex;
+    if (Math.abs(den) < 1e-12) return undefined;
+    const wx = pane.a[0] - o[0],
+      wy = pane.a[1] - o[1];
+    const t = (wx * ey - wy * ex) / den;
+    if (t <= 1e-9 || t >= maxT) return undefined;
+    const u = (wx * d[1] - wy * d[0]) / den;
+    if (u < -1e-9 || u > 1 + 1e-9) return undefined;
+    const h = heightM + t * slope;
+    const rise = pane.riseM ? u * pane.riseM : 0;
+    if (h < pane.low + rise || h > pane.high + rise) return undefined;
+    const sign = dot > 0 ? -1 : 1;
+    return { t, normal: [fx * sign, fy * sign, 0] };
+  }
+  const lean = (pane.leanDeg * Math.PI) / 180,
+    cl = Math.cos(lean),
+    sl = Math.sin(lean);
+  // `low` and `high` are vertical heights over the floor; `a`, `b` are the lower corners leaning back by `leanDeg`.
+  const vertH = pane.high - pane.low;
+  const physH = cl > 0.05 ? vertH / cl : 0.16;
+  if (physH < 1e-9) return undefined;
+  const nx = fx * cl,
+    ny = fy * cl,
+    nz = sl;
+  const denom = d[0] * nx + d[1] * ny + slope * nz;
+  if (pane.oneSided ? denom >= -1e-9 : Math.abs(denom) < 1e-9) return undefined;
+  const halfBack = (physH / 2) * sl;
+  const cx = (pane.a[0] + pane.b[0]) / 2 - fx * halfBack,
+    cy = (pane.a[1] + pane.b[1]) / 2 - fy * halfBack,
+    cz = (pane.low + pane.high) / 2;
+  const t = ((cx - o[0]) * nx + (cy - o[1]) * ny + (cz - heightM) * nz) / denom;
+  if (t <= 1e-9 || t >= maxT) return undefined;
+  const rx = o[0] + d[0] * t - cx,
+    ry = o[1] + d[1] * t - cy,
+    rz = heightM + slope * t - cz;
+  if (Math.abs(rx * ux + ry * uy) > width / 2 + 1e-6) return undefined;
+  const up = -rx * fx * sl - ry * fy * sl + rz * cl;
+  if (Math.abs(up) > physH / 2 + 1e-6) return undefined;
+  const sign = denom > 0 ? -1 : 1;
+  return { t, normal: [nx * sign, ny * sign, nz * sign] };
+}
+
 /**
  * First hit of a beam with vertical rise per horizontal metre (default horizontal) from ship-local `origin` along `angle`, within `rangeM`.
  * `heightM` is above the deck floor top (default chest height).
@@ -330,6 +539,7 @@ export function castPrefabBeam(
   rangeM: number,
   heightM = BEAM_HEIGHT_M,
   slope = 0,
+  options?: CastBeamOptions,
 ): BeamHit {
   if (
     ![origin[0], origin[1], angle, rangeM, heightM, slope].every(
@@ -341,12 +551,14 @@ export function castPrefabBeam(
   const o: P2 = [origin[0], origin[1]];
   const d = beamDirection(angle);
   const z = FLOOR_TOP_M + heightM;
+  const broken = options?.brokenGlass ?? model.brokenGlass;
   let best: { t: number; kind: BeamHitKind; id: string; halfM: number } = {
     t: rangeM,
     kind: "none",
     id: "",
     halfM: 0,
   };
+  let bestSeg: BeamSegment | undefined;
   let normal: BeamHit["normal"];
   const face = (a: P2, b: P2): BeamHit["normal"] => {
     const x = a[1] - b[1],
@@ -360,15 +572,24 @@ export function castPrefabBeam(
     const t = raySegment(o, d, s.a, s.b);
     if (t !== undefined && t < best.t) {
       const height = heightM + t * slope;
+      const top = s.topM ?? WINDOW_TOP_M;
       const glass =
         height >= (s.sillM ?? WINDOW_SILL_M) &&
-        (s.sillM === SHIP_WINDOW_SILL_M || height < WINDOW_TOP_M);
-      if (s.brokenWindow && glass) continue;
+        ((s.sillM === SHIP_WINDOW_SILL_M && s.topM === undefined) ||
+          height < top);
+      if (
+        glass &&
+        (s.brokenWindow || (s.kind === "glass" && broken?.has(s.id)))
+      )
+        continue;
       normal = face(s.a, s.b);
       const kind = s.sillM !== undefined && !glass ? "wall" : s.kind;
-      best = { t, kind, id: s.id, halfM: s.halfM };
+      const id = kind === "wall" && s.frameId ? s.frameId : s.id;
+      best = { t, kind, id, halfM: s.halfM };
+      bestSeg = s;
     }
   }
+  const wallT = best.t;
   const groups = model.groups;
   const groupCount = groups?.length ?? 0;
   for (let i = -1; i < groupCount; i++) {
@@ -414,6 +635,7 @@ export function castPrefabBeam(
             normal = [-u * scale, -v * scale, scale];
           } else normal = [0, 0, up];
           best = { t, kind: "object", id: obj.id, halfM: 0 };
+          bestSeg = undefined;
         }
       }
       for (let i = 0; i < obj.polygon.length; i++) {
@@ -434,6 +656,7 @@ export function castPrefabBeam(
             obj.polygon[(i + 1) % obj.polygon.length],
           );
           best = { t, kind: "object", id: obj.id, halfM: 0 };
+          bestSeg = undefined;
         }
       }
     }
@@ -448,17 +671,92 @@ export function castPrefabBeam(
       if (z + t * slope >= hi || z + t * slope <= lo) {
         normal = undefined;
         best = { t, kind: "hull", id: tile.id, halfM: 0 };
+        bestSeg = undefined;
         break;
       }
     }
+  // Freestanding breakable glass panes (rails, stairs, lifts, dividers, booth, standing screens).
+  if (!options?.ignoreGlass && model.glassGroups) {
+    const gGroups = model.glassGroups;
+    for (let gi = 0; gi < gGroups.length; gi++) {
+      const {
+        bounds: [x, y, X, Y],
+        panes,
+      } = gGroups[gi]!;
+      const endX = o[0] + d[0] * best.t,
+        endY = o[1] + d[1] * best.t;
+      if (
+        Math.max(o[0], endX) < x ||
+        Math.min(o[0], endX) > X ||
+        Math.max(o[1], endY) < y ||
+        Math.min(o[1], endY) > Y
+      )
+        continue;
+      for (let pi = 0; pi < panes.length; pi++) {
+        const pane = panes[pi]!;
+        const hit = hitGlassPane(pane, o, d, heightM, slope, best.t);
+        if (hit && !broken?.has(pane.id)) {
+          best = { t: hit.t, kind: "glass", id: pane.id, halfM: 0 };
+          bestSeg = undefined;
+          normal = hit.normal;
+        }
+      }
+    }
+  }
   // Pull the end back to the visible face of a thick partition (not past the origin).
   let t = best.t;
-  if (best.halfM > 0) {
-    const s = model.segments.find((x) => x.id === best.id)!;
-    const e: P2 = [s.b[0] - s.a[0], s.b[1] - s.a[1]];
+  if (best.halfM > 0 && bestSeg) {
+    const e: P2 = [bestSeg.b[0] - bestSeg.a[0], bestSeg.b[1] - bestSeg.a[1]];
     const len = Math.hypot(e[0], e[1]);
     const cos = Math.abs((d[0] * -e[1] + d[1] * e[0]) / len);
     t = Math.max(0, t - Math.min(0.3, best.halfM / Math.max(cos, 0.2)));
+  }
+  // O(1) check for wall-mounted screens or recessed furniture display cases on the hit target.
+  if (
+    !options?.ignoreGlass &&
+    model.surfacePanes &&
+    (best.kind === "wall" || best.kind === "hull" || best.kind === "object")
+  ) {
+    const mounted = model.surfacePanes.get(best.id);
+    if (mounted) {
+      let bestPaneT = Infinity;
+      let bestPane:
+        { id: string; normal: [number, number, number] } | undefined;
+      const maxAllowance = best.kind === "object" ? 0.65 : 0.2;
+      for (let i = 0; i < mounted.length; i++) {
+        const pane = mounted[i]!;
+        const hit = hitGlassPane(
+          pane,
+          o,
+          d,
+          heightM,
+          slope,
+          Math.min(
+            rangeM,
+            best.t + maxAllowance,
+            best.kind === "object" ? wallT : Infinity,
+          ),
+        );
+        if (!hit) continue;
+        // Must lie near the struck face of this wall or furniture blocker.
+        const dot = Math.abs(
+          d[0] * hit.normal[0] + d[1] * hit.normal[1] + slope * hit.normal[2],
+        );
+        const minT =
+          best.kind === "object"
+            ? best.t - 0.15
+            : t - Math.min(0.6, 0.35 / Math.max(dot, 0.15));
+        if (hit.t >= minT && hit.t < bestPaneT && !broken?.has(pane.id)) {
+          bestPaneT = hit.t;
+          bestPane = { id: pane.id, normal: hit.normal };
+        }
+      }
+      if (bestPane) {
+        t = bestPaneT;
+        best = { t: bestPaneT, kind: "glass", id: bestPane.id, halfM: 0 };
+        normal = bestPane.normal;
+      }
+    }
   }
   const r = (n: number) => Math.round(n * 1e6) / 1e6 + 0;
   return {
@@ -491,6 +789,7 @@ export function castBeamWithShips(
   others: readonly BeamShipTarget[],
   heightM = BEAM_HEIGHT_M,
   slope = 0,
+  options?: CastBeamOptions,
 ): BeamHit {
   const first = castPrefabBeam(
     own.model,
@@ -499,6 +798,7 @@ export function castBeamWithShips(
     rangeM,
     heightM,
     slope,
+    options,
   );
   if (first.kind !== "none" || !others.length) return first;
   const c = Math.cos(own.heading);
