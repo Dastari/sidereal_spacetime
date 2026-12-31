@@ -702,7 +702,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         builtMeshes.push(mesh);
         chargePeopleBudget(scene, startPart);
       }
-      await waitPipelinesReady(builtMeshes, isStopped, 500);
+      await waitPipelinesReady(builtMeshes, isStopped, 2000);
       if (isStopped()) {
         if (!node.isDisposed()) node.dispose();
         return undefined;
@@ -1178,7 +1178,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         key && cachedParts.length ? { parts: cachedParts } : undefined;
       if (key && entry) cache?.setStill(key, entry);
       if (cacheOnly) return { entry };
-      await waitPipelinesReady(parts, isStopped, 500);
+      await waitPipelinesReady(parts, isStopped, 2000);
       if (isStopped()) return { entry };
       pending = undefined;
       node.setEnabled(true);

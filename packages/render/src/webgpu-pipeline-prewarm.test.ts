@@ -1825,3 +1825,54 @@ it("prepares plain-instanced source meshes with useInstances=true instead of mes
     harness.dispose();
   }
 }, 60_000);
+
+it("re-enqueues tracked meshes across invalidateTarget and unblocks not-ready meshes once their effect compiles", async () => {
+  const { engine, scene, calls } = createMockWebGPUScene({
+    createRenderPipelineAsync: (entries) =>
+      entries.map(() => Promise.resolve({} as GPURenderPipeline)),
+  });
+  try {
+    const prewarm = createWebGPUPipelinePrewarm(scene, {
+      budget: { maxRetriesPerMesh: 2 },
+    });
+    const probe = CreateBox("early-probe", {}, scene);
+    probe.material = new StandardMaterial("early-mat", scene);
+    attachReadyEffect(probe, 940);
+
+    expect(prewarm.enqueue(probe, "first-view")).toBe(1);
+    expect(prewarm.stepLoading()).toBe(1);
+    await Promise.resolve();
+    expect(calls).toHaveLength(1);
+
+    // Simulates MRT / MSAA allocation calling invalidateTarget() after early boot warming.
+    prewarm.invalidateTarget();
+    Object.defineProperty(engine, "currentSampleCount", {
+      value: 4,
+      configurable: true,
+    });
+    expect(prewarm.stepLoading()).toBe(1);
+    await Promise.resolve();
+    expect(calls).toHaveLength(2);
+    expect(calls[1]![0]!.sampleCount).toBe(4);
+
+    // A mesh whose shader is still compiling exhausts retries, then compiles later:
+    // ensureMeshReady must warm it instead of treating retry-exhaustion as permanently settled.
+    const late = CreateBox("late-shader", {}, scene);
+    late.material = new StandardMaterial("late-mat", scene);
+    const isReadySpy = vi.spyOn(late, "isReady").mockReturnValue(false);
+    expect(prewarm.enqueue(late, "scene")).toBe(1);
+    for (let i = 0; i < 4; i++) prewarm.stepLoading({ maxRetriesPerMesh: 2 });
+    expect(prewarm.pendingForTag("scene").total).toBe(0);
+
+    isReadySpy.mockRestore();
+    attachReadyEffect(late, 941);
+    expect(prewarm.ensureMeshReady([late], "eva")).toBe(false);
+    expect(prewarm.stepLoading()).toBe(1);
+    await Promise.resolve();
+    expect(prewarm.ensureMeshReady([late], "eva")).toBe(true);
+    prewarm.dispose();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});

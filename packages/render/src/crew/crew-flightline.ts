@@ -14,36 +14,8 @@ export {
 } from "@sidereal/content/crew-study";
 
 // The same uniform can supply two disjoint owned regions, and NPC outfits
-// frequently become visible together. Share in-flight work and keep a bounded
-// cache of unpacked GLB bytes so repeated station fittings do not re-fetch or
-// re-decompress the same garment archive.
+// frequently become visible together. Share in-flight work, never mutable skins.
 const loading = new Map<string, Promise<Uint8Array>>();
-const unpackedCache = new Map<string, Uint8Array>();
-let unpackedCacheBytes = 0;
-const MAX_UNPACKED_CACHE_BYTES = 24 * 1024 * 1024;
-
-function rememberUnpacked(url: string, bytes: Uint8Array) {
-  const size = bytes.byteLength;
-  if (size <= 0 || size > MAX_UNPACKED_CACHE_BYTES) return;
-  const prev = unpackedCache.get(url);
-  if (prev) {
-    unpackedCache.delete(url);
-    unpackedCacheBytes -= prev.byteLength;
-  }
-  while (
-    unpackedCacheBytes + size > MAX_UNPACKED_CACHE_BYTES &&
-    unpackedCache.size > 0
-  ) {
-    const oldest = unpackedCache.keys().next().value;
-    if (oldest === undefined) break;
-    const evicted = unpackedCache.get(oldest)!;
-    unpackedCache.delete(oldest);
-    unpackedCacheBytes -= evicted.byteLength;
-  }
-  unpackedCache.set(url, bytes);
-  unpackedCacheBytes += size;
-}
-
 async function inflate(url: string) {
   const response = await fetch(url);
   if (!response.ok || !response.body)
@@ -69,20 +41,9 @@ async function inflate(url: string) {
 
 /** The unpacked bytes. Parts asked for at the same time share one request. */
 function unpacked(url: string) {
-  const cached = unpackedCache.get(url);
-  if (cached) {
-    unpackedCache.delete(url);
-    unpackedCache.set(url, cached);
-    return Promise.resolve(cached);
-  }
   let pending = loading.get(url);
   if (!pending) {
-    pending = inflate(url)
-      .then((bytes) => {
-        rememberUnpacked(url, bytes);
-        return bytes;
-      })
-      .finally(() => loading.delete(url));
+    pending = inflate(url).finally(() => loading.delete(url));
     loading.set(url, pending);
   }
   return pending;

@@ -19,7 +19,8 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Matrix } from "@babylonjs/core/Maths/math.vector";
 import type { Node } from "@babylonjs/core/node";
 import type { Scene } from "@babylonjs/core/scene";
-import { renderRootReady } from "./mesh-readiness";
+import { renderRootMeshes, renderRootReady } from "./mesh-readiness";
+import { getWebGPUPipelinePrewarm } from "./webgpu-pipeline-prewarm";
 
 /** From nothing to all of it, by the real clock. */
 export const APPEAR_MS = 500;
@@ -198,6 +199,8 @@ interface Fading {
   sign: 1 | -1;
   /** Until it can be drawn. The model that it takes the place of waits for the same. */
   waits?: Wait;
+  /** Visible meshes temporarily hidden via `isVisible = false` while `waits` holds a share-0 WebGPU node off draw (preserves `layerMask` so lights stay bound during prewarm). */
+  heldVisible?: Set<AbstractMesh>;
   /** One of two models that take turns. */
   turns?: boolean;
   /** Runs once when nothing is left of it. */
@@ -208,11 +211,48 @@ const all = new WeakMap<Scene, AppearFades>();
 /** The fades of a scene. A scene without them, such as an editor, shows and hides everything at once. */
 export const appearFades = (scene: Scene) => all.get(scene);
 
-const drawable = (node: TransformNode) =>
-  renderRootReady(node, false, true) &&
-  (!(node instanceof AbstractMesh) ||
-    !node.getTotalVertices() ||
-    node.isReady(true));
+const drawable = (
+  node: TransformNode,
+  heldVisible?: ReadonlySet<AbstractMesh>,
+) => {
+  const meshes = renderRootMeshes(node, false);
+  if (heldVisible?.size) {
+    for (const mesh of heldVisible) {
+      if (
+        !mesh.isDisposed() &&
+        mesh.visibility > 0 &&
+        mesh.getTotalVertices() > 0 &&
+        !meshes.includes(mesh)
+      ) {
+        meshes.push(mesh);
+      }
+    }
+  }
+  if (
+    node instanceof AbstractMesh &&
+    (node.isVisible || heldVisible?.has(node)) &&
+    node.visibility > 0 &&
+    node.getTotalVertices() > 0 &&
+    !meshes.includes(node)
+  ) {
+    meshes.push(node);
+  }
+  if (heldVisible?.size) {
+    for (let i = 0; i < meshes.length; i++) {
+      if (!meshes[i]!.isReady(true)) return false;
+    }
+  } else if (
+    !renderRootReady(node, false, true) ||
+    (node instanceof AbstractMesh &&
+      node.getTotalVertices() > 0 &&
+      !node.isReady(true))
+  ) {
+    return false;
+  }
+  const prewarm = getWebGPUPipelinePrewarm(node.getScene());
+  if (!prewarm?.supported) return true;
+  return !meshes.length || prewarm.ensureMeshReady(meshes, "eva");
+};
 
 /** Call before the scene's first material is made. Until some time after `start` all is there at once. */
 export function createAppearFades(scene: Scene) {
@@ -241,17 +281,48 @@ export function createAppearFades(scene: Scene) {
       );
     if (matrix.m[15] !== now) matrix.addAtIndex(15, now - matrix.m[15]!);
   };
+  const holdWaitingDraw = (node: TransformNode, own: Fading) => {
+    if (
+      own.share !== 0 ||
+      !own.waits ||
+      own.waits.over ||
+      !getWebGPUPipelinePrewarm(scene)?.supported
+    ) {
+      return;
+    }
+    const held = (own.heldVisible ??= new Set());
+    const hide = (mesh: AbstractMesh) => {
+      if (mesh.isDisposed() || !mesh.isVisible || held.has(mesh)) return;
+      held.add(mesh);
+      mesh.isVisible = false;
+    };
+    if (node instanceof AbstractMesh) hide(node);
+    const children = node.getChildMeshes();
+    for (let i = 0; i < children.length; i++) hide(children[i]!);
+  };
+  const releaseWaitingDraw = (own: Fading) => {
+    const held = own.heldVisible;
+    if (!held) return;
+    own.heldVisible = undefined;
+    for (const mesh of held) {
+      if (!mesh.isDisposed()) mesh.isVisible = true;
+    }
+  };
   const watch = (node: TransformNode, own: Fading) => {
     fading.set(node, own);
     if (!limits.has(node)) node.onAfterWorldMatrixUpdateObservable.add(write);
     node.onDisposeObservable.addOnce(forget);
+    holdWaitingDraw(node, own);
     // At once: its lamps and shadow are read before the picture is drawn.
     node.computeWorldMatrix(true);
     node.markAsDirty();
   };
   function forget(node: Node) {
     const own = node as TransformNode;
-    if (!fading.delete(own)) return;
+    const prev = fading.get(own);
+    if (!prev) return;
+    fading.delete(own);
+    releaseWaitingDraw(prev);
     if (!limits.has(own))
       own.onAfterWorldMatrixUpdateObservable.removeCallback(write);
     own.onDisposeObservable.removeCallback(forget);
@@ -266,14 +337,26 @@ export function createAppearFades(scene: Scene) {
   const fades = {
     /** It comes into view, as soon as it can be drawn; until then nothing of it shows. One that was leaving
      * turns round where it is. */
-    arrive(node: TransformNode, ready = () => drawable(node)) {
+    arrive(node: TransformNode, ready?: () => boolean) {
       const own = fading.get(node);
       if (own) {
         own.to = 1;
         own.gone = undefined;
-        if (own.share) own.waits = undefined;
-      } else if (!still)
-        watch(node, { share: 0, to: 1, sign: 1, waits: { ready } });
+        if (own.share) {
+          own.waits = undefined;
+          releaseWaitingDraw(own);
+        }
+      } else if (!still) {
+        const entry: Fading = {
+          share: 0,
+          to: 1,
+          sign: 1,
+          waits: {
+            ready: ready ?? (() => drawable(node, entry.heldVisible)),
+          },
+        };
+        watch(node, entry);
+      }
     },
     /** It goes out of view. `gone` runs once, when nothing of it is left. */
     leave(node: TransformNode, gone: () => void) {
@@ -284,6 +367,7 @@ export function createAppearFades(scene: Scene) {
       } else if (own) {
         own.to = 0;
         own.waits = undefined;
+        releaseWaitingDraw(own);
         own.gone = gone;
       } else watch(node, { share: 1, to: 0, sign: 1, gone });
     },
@@ -293,7 +377,7 @@ export function createAppearFades(scene: Scene) {
       from: TransformNode,
       to: TransformNode,
       gone: () => void,
-      ready = () => drawable(to),
+      ready?: () => boolean,
       keepPartial = false,
     ) {
       const old = fading.get(from),
@@ -313,9 +397,11 @@ export function createAppearFades(scene: Scene) {
         gone();
       } else {
         // A change inside of them comes to its end first.
+        let toEntry: Fading | undefined;
+        const checkReady = ready ?? (() => drawable(to, toEntry?.heldVisible));
         const waits: Wait = {
           ready: () =>
-            ready() &&
+            checkReady() &&
             ![...fading].some(
               ([node, own]) =>
                 own.turns &&
@@ -324,13 +410,14 @@ export function createAppearFades(scene: Scene) {
         };
         // A rock can change shape while it is still coming into view. Keep
         // the dots it already has, and give the new shape the opposite set.
-        watch(to, {
+        toEntry = {
           share: 0,
           to: 1,
           sign: old?.sign === 1 ? -1 : 1,
           turns: true,
           waits,
-        });
+        };
+        watch(to, toEntry);
         if (old) Object.assign(old, { to: 0, turns: true, waits, gone });
         else
           watch(from, { share: 1, to: 0, sign: -1, turns: true, waits, gone });
@@ -383,7 +470,11 @@ export function createAppearFades(scene: Scene) {
         if (waits) {
           waits.until ??= nowMs + PATIENCE_MS;
           waits.over ||= way === 1 || nowMs >= waits.until || waits.ready();
-          if (!waits.over) continue;
+          if (!waits.over) {
+            holdWaitingDraw(node, own);
+            continue;
+          }
+          releaseWaitingDraw(own);
           // The dots of a thing that only begins to show hide the change to its better model.
           step = waits.first ??= own.turns && faint(node) ? 1 : way;
           own.waits = undefined;

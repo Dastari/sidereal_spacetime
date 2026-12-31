@@ -146,8 +146,10 @@ function buildLivingFromParts(
     drawn.push(mesh);
   }
   for (const mesh of drawn) {
-    mesh.layerMask = options?.hidden ? 0 : 0x0fffffff;
+    mesh.layerMask = 0x0fffffff;
+    if (options?.hidden) mesh.isVisible = false;
     dress(mesh);
+    mesh._resyncLightSources();
   }
   return attachLivingControls(
     scene,
@@ -356,8 +358,10 @@ export function livingBody(
     cache?.setLiving(cacheKey, entry as LivingBodyCacheEntry);
   }
   for (const mesh of drawn) {
-    mesh.layerMask = options?.hidden ? 0 : 0x0fffffff;
+    mesh.layerMask = 0x0fffffff;
+    if (options?.hidden) mesh.isVisible = false;
     dress(mesh);
+    mesh._resyncLightSources();
   }
   return attachLivingControls(
     scene,
@@ -457,8 +461,11 @@ function attachLivingControls(
     talk,
     meshes: drawn as readonly Mesh[],
     show() {
-      for (const mesh of drawn)
-        if (!mesh.isDisposed()) mesh.layerMask |= 0x0fffffff;
+      for (const mesh of drawn) {
+        if (mesh.isDisposed()) continue;
+        mesh.layerMask |= 0x0fffffff;
+        mesh.isVisible = true;
+      }
     },
     /** Above the head, in the world. */
     crown: (to: Vector3) =>

@@ -457,8 +457,8 @@ export function createStationDrones(
       );
       if (canPrewarm()) {
         const meshes = [...shared.values()].map((b) => b.mesh);
-        const deadline = performance.now() + 500;
-        for (let i = 0; i < 20; i++) {
+        const deadline = performance.now() + 2500;
+        for (let i = 0; i < 60; i++) {
           if (isStopped()) {
             kit.dispose();
             return undefined;
@@ -775,7 +775,7 @@ export function createStationDrones(
         lamps.set(bars);
         lamps.update(view.serverMs ?? now, !!view.reducedFlash);
         if (bars.length && !lampsWarmed && canPrewarm()) {
-          lampsWarmDeadline ??= now + 500;
+          lampsWarmDeadline ??= now + 2500;
           if (
             prewarm!.ensureMeshReady([lamps.mesh], "scene") ||
             now >= lampsWarmDeadline
@@ -794,7 +794,7 @@ export function createStationDrones(
           return;
         }
         if (!b.warmed && warmActive) {
-          b.warmDeadline ??= now + 500;
+          b.warmDeadline ??= now + 2500;
           if (
             prewarm!.ensureMeshReady([b.mesh], "scene") ||
             now >= b.warmDeadline

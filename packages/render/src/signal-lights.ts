@@ -3,13 +3,17 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import type { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
-import type { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import type { Scene } from "@babylonjs/core/scene";
+import { Matrix } from "@babylonjs/core/Maths/math.vector";
+import {
+  enqueueWebGPUPipelinePrewarm,
+  getWebGPUPipelinePrewarm,
+} from "./webgpu-pipeline-prewarm";
 import bar from "./signal-light-bar.json";
 
 /**
@@ -195,14 +199,22 @@ export function createSignalBars(scene: Scene, colours: SignalColours) {
   mesh.metadata = { role: "effect", signalLamps: true };
   const paint = new SignalPaint(material, colours);
 
-  let matrices = new Float32Array(0),
-    states = new Float32Array(0);
+  // Seed a 1-slot thin-instance buffer while hidden so WebGPU can prewarm
+  // both main and glow pipelines during first-view before any lamp turns on.
+  let matrices = Float32Array.from(Matrix.IdentityReadOnly.asArray()),
+    states = new Float32Array(1);
+  mesh.thinInstanceSetBuffer("matrix", matrices, 16, false);
+  mesh.thinInstanceSetBuffer("signalState", states, 1, false);
+  mesh.thinInstanceCount = 1;
+  enqueueWebGPUPipelinePrewarm(scene, mesh, "first-view");
+  let warmStartedMs: number | undefined;
+  let warmDone = false;
   const glows = new Set<GlowLayer>();
   return {
     mesh,
     set(bars: readonly SignalBar[]) {
-      mesh.isVisible = bars.length > 0;
       if (!bars.length) {
+        mesh.isVisible = false;
         mesh.thinInstanceCount = 0;
         return;
       }
@@ -224,6 +236,21 @@ export function createSignalBars(scene: Scene, colours: SignalColours) {
       }
       mesh.thinInstanceCount = bars.length;
       mesh.thinInstanceRefreshBoundingInfo(false);
+      if (!warmDone) {
+        const prewarm = getWebGPUPipelinePrewarm(scene);
+        if (prewarm?.supported) {
+          warmStartedMs ??= performance.now();
+          if (
+            !prewarm.ensureMeshReady([mesh], "scene") &&
+            performance.now() - warmStartedMs < 1500
+          ) {
+            mesh.isVisible = false;
+            return;
+          }
+        }
+        warmDone = true;
+      }
+      mesh.isVisible = true;
     },
     update(serverMs: number, reduced: boolean) {
       paint.levels = ROWS.map((s) => signalLevels(s, serverMs, reduced));
@@ -234,6 +261,7 @@ export function createSignalBars(scene: Scene, colours: SignalColours) {
       glows.add(layer);
       layer.addIncludedOnlyMesh(mesh);
       layer.referenceMeshToUseItsOwnMaterial(mesh);
+      enqueueWebGPUPipelinePrewarm(scene, mesh, "first-view");
     },
     dispose() {
       for (const layer of glows) {
