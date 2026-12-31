@@ -3986,7 +3986,8 @@ export function createGameUI(
       medkit ||
       (showStatus && !talking() && !!state.combat?.enabled && !shipContext);
     const talk = talking();
-    const vaulting =
+    /** Read anew each time: `update` paints the part beside the things alone when only this changed. */
+    const vaulting = () =>
       showStatus &&
       !talk &&
       state.vitals?.state !== "dead" &&
@@ -4474,7 +4475,7 @@ export function createGameUI(
             vault = { ...vault, y: at.y - vault.h - 6 };
           }
         }
-        if (vaulting) {
+        if (vaulting()) {
           const wide = buttonWidth(ui, "Climb over", {
             hint: { action: "climb" },
           });
@@ -4502,7 +4503,7 @@ export function createGameUI(
           offered = {
             ...vault,
             x: vault.x + vault.w - wide,
-            y: vault.y - (vaulting || tip ? vault.h + 6 : 0),
+            y: vault.y - (vaulting() || tip ? vault.h + 6 : 0),
             w: wide,
           };
           drawButton(
@@ -4532,7 +4533,7 @@ export function createGameUI(
             bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
             avoid: [
               ...(tipAt ? [tipAt] : []),
-              ...(vaulting ? [vault] : []),
+              ...(vaulting() ? [vault] : []),
               ...(offered ? [offered] : []),
               ...(details ? [details] : []),
               ...faceRects,
@@ -5925,6 +5926,18 @@ export function createGameUI(
         if (readings.helm) ui.repaint(HELM, READABLE_MS);
         return;
       }
+      // Beside something to climb over, a key appears or goes. Thumbs have a ring for it.
+      if (
+        prev.vaultPrompt !== next.vaultPrompt &&
+        prev.windowLooks === next.windowLooks &&
+        actionsEqual &&
+        !serviceChanged &&
+        !graphicsExternalChanged &&
+        !ui.phone &&
+        !touchNow() &&
+        visualStateEqual(prev, { ...next, vaultPrompt: prev.vaultPrompt })
+      )
+        return ui.repaint(BESIDE, 0);
       if (
         onChart?.differs === "words" &&
         prev.windowLooks === next.windowLooks &&

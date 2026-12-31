@@ -17,7 +17,7 @@ export function drawShade(
   r: Rect,
   strength: number = uiTheme.open.strength,
 ) {
-  const c = ui.ctx,
+  const { ground } = uiTheme.open,
     /** Middle and radius along one side of the screen. */
     along = (from: number, long: number, screen: number, more: number) =>
       from < NEAR
@@ -27,22 +27,24 @@ export function drawShade(
           : [from + long / 2, long * 0.7 + more],
     [x = 0, rx = 1] = along(r.x, r.w, ui.width, 24),
     [y = 0, ry = 1] = along(r.y, r.h, ui.height, 18);
-  c.save();
-  c.translate(x, y);
-  c.scale(1, ry / rx);
-  const fill = c.createRadialGradient(0, 0, 0, 0, 0, rx);
-  for (const [at, part] of [
-    [0, 1],
-    [0.5, 0.82],
-    [0.78, 0.3],
-    [1, 0],
-  ] as const)
-    fill.addColorStop(at, alpha(uiTheme.open.ground, strength * part));
   // Behind all that stands there: the ground of one readout never dims the words of another.
-  c.globalCompositeOperation = "destination-over";
-  c.fillStyle = fill;
-  c.fillRect(-rx, -rx, 2 * rx, 2 * rx);
-  c.restore();
+  ui.ground((c) => {
+    c.save();
+    c.translate(x, y);
+    c.scale(1, ry / rx);
+    const fill = c.createRadialGradient(0, 0, 0, 0, 0, rx);
+    for (const [at, part] of [
+      [0, 1],
+      [0.5, 0.82],
+      [0.78, 0.3],
+      [1, 0],
+    ] as const)
+      fill.addColorStop(at, alpha(ground, strength * part));
+    c.globalCompositeOperation = "destination-over";
+    c.fillStyle = fill;
+    c.fillRect(-rx, -rx, 2 * rx, 2 * rx);
+    c.restore();
+  });
 }
 /** So close, it belongs to the edge of the screen. */
 const NEAR = 34;

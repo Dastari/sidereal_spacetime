@@ -1440,6 +1440,14 @@ export class CanvasUI {
     // What it hangs over the picture belongs to the whole of it.
     if (this.overlayQueue.length > queued) this.widgets.delete(id);
   }
+  /** Paints one soft fill behind all that stands there already. Parts beside it can still be
+   * painted alone. `draw` may only use what it was given: it is run again without the rest. */
+  ground(draw: (c: CanvasRenderingContext2D) => void) {
+    const { ctx, ink } = this;
+    // A copy in memory is not measured.
+    if (!ink || ctx !== ink.of) draw(ctx);
+    else ink.ground(() => draw(ctx));
+  }
   /** Something in this part changed. It alone is painted again, or everything where that is not
    * possible: it is not in the picture, or something else stands at its place. `every` is the
    * least time between two pictures of it, in ms: nobody reads a number faster than ten times a
