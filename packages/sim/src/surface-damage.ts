@@ -31,12 +31,16 @@ export function addImpact(
   pane: boolean,
   limit: number,
   mergeM: number,
+  paneStep = 1,
 ) {
   if (pane) {
     const index = patch.panes.findIndex((p) => p.targetId === hit.targetId);
     const old = patch.panes[index];
-    if (!old) patch.panes.push(hit);
-    else if (old.hits < 3) patch.panes[index] = { ...hit, hits: old.hits + 1 };
+    const step = Math.max(1, paneStep);
+    const next = Math.min(3, (old?.hits ?? 0) + step);
+    if (!old) patch.panes.push({ ...hit, hits: Math.max(hit.hits, next) });
+    else if (old.hits < 3)
+      patch.panes[index] = { ...hit, hits: Math.max(hit.hits, next) };
     return;
   }
   const marks = patch.marks;
