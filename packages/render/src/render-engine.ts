@@ -2,6 +2,7 @@ import { Engine } from "@babylonjs/core/Engines/engine";
 import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
 import { Effect } from "@babylonjs/core/Materials/effect";
 import { guardLightFilter, quietWhenEnded } from "./ended-engine";
+import { quietFreshMaterials } from "./fresh-materials";
 import type { RenderBackend } from "./render-backend";
 import type { WebGPUFailureHandler } from "./webgpu-backend";
 
@@ -61,6 +62,7 @@ export function createRenderEngine(
   options?: RenderEngineOptions,
 ) {
   guardLightFilter();
+  quietFreshMaterials();
   const preserveDrawingBuffer = options?.preserveDrawingBuffer ?? false;
   return chooseRenderEngine(requested, {
     webgl: () =>
