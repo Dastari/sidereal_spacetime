@@ -24,6 +24,8 @@ def surface(p, i):
     slot, shade, pin = p.slots[i], p.shades[i], p.pins[i]
     if i in p.breath:
         return p.breath[i]
+    if slot == "glass.screen":  # The game knows the screens of ship furniture by the dimmest light.
+        slot, shade = "emit_a", 0.10
     if slot.startswith("emit"):
         if name := PINNED_LAMPS.get((pin, slot)):
             return "emit_c@low-cab-" + name

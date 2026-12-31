@@ -7,9 +7,10 @@ import { glassOf, type GlassId } from "./surface-materials";
 
 type P3 = readonly [number, number, number];
 type Triangle = readonly [P3, P3, P3];
-/** Smaller things are left whole: drinking glasses, bulbs, a window for a finger. */
+/** Smaller things are left whole: drinking glasses, bulbs, a window for a finger. A screen that small is still one. */
 const LEAST_M = 0.12,
-  LEAST_LONG_M = 0.2;
+  LEAST_LONG_M = 0.2,
+  LEAST_LONG_SCREEN_M = 0.18;
 /** Two faces so near to each other are one sheet, seen from both sides; and so deep is the housing of a screen. */
 const THICK_M = 0.07,
   HOUSING_M = 0.15,
@@ -39,10 +40,10 @@ interface Node {
 }
 interface Gltf {
   nodes?: Node[];
-  scenes?: { nodes?: number[] }[];
+  scenes?: { extras?: { pinned?: string[]; slots?: string[] } }[];
   meshes?: {
     primitives: {
-      attributes: { POSITION: number };
+      attributes: { POSITION: number; TEXCOORD_0?: number };
       indices?: number;
       material?: number;
     }[];
@@ -74,6 +75,9 @@ const paintOf = (gltf: Gltf, node: Node, material?: number) =>
       ? "glass"
       : ""
     : (gltf.materials?.[material]?.name ?? "");
+/** The older models of the station kit have no material on their screens, but a set of paints for just that. */
+const SCREEN_PAINT = /^(den:)?screen$/,
+  SCREEN_SLOT = "emit_a_low";
 /** What is too small or too round for a pane, light, pictures, and a frame without its screen. */
 const NO_PANE = /^(lens$|fx:|SR_(decal|tex)_|screen-frame$)/;
 /** See-through parts and screens of a model whose material does not say which glass they are. */
@@ -114,7 +118,13 @@ export interface Part {
 /** The triangles of a file in the frame of its models: Z up, metres, the front looks to -y. */
 export function partsOf({ gltf, binary }: ReturnType<typeof readGlb>): Part[] {
   const parts: Part[] = [],
-    nodes = gltf.nodes ?? [];
+    nodes = gltf.nodes ?? [],
+    { pinned = [], slots = [] } = gltf.scenes?.[0]?.extras ?? {},
+    screenSlot = slots.indexOf(SCREEN_SLOT),
+    // The first row is the paint of the place where it stands.
+    screenRows = pinned.flatMap((n, i) =>
+      SCREEN_PAINT.test(n) ? [i + 1] : [],
+    );
   const read = (index: number, width: number) => {
     const {
         bufferView,
@@ -153,16 +163,37 @@ export function partsOf({ gltf, binary }: ReturnType<typeof readGlb>): Part[] {
               m[k]! * x + m[4 + k]! * y + m[8 + k]! * z + m[12 + k]!;
           return [at(0), -at(2), at(1)];
         }),
-        order = p.indices === undefined ? points.keys() : read(p.indices, 1),
-        corners = [...order].map((i) => points[i]!);
-      parts.push({
-        node: node.name ?? "",
-        glass: glassOf(paintOf(gltf, node, p.material)),
-        triangles: Array.from(
-          { length: Math.floor(corners.length / 3) },
-          (_, i) => corners.slice(i * 3, i * 3 + 3) as unknown as Triangle,
+        order = [
+          ...(p.indices === undefined ? points.keys() : read(p.indices, 1)),
+        ],
+        triangles = Array.from(
+          { length: Math.floor(order.length / 3) },
+          (_, i) => order.slice(i * 3, i * 3 + 3),
         ),
-      });
+        uv =
+          p.material === undefined && screenRows.length
+            ? read(p.attributes.TEXCOORD_0!, 2)
+            : undefined,
+        cell = (at: number, cells: number) =>
+          Math.floor((uv![at]! / 65535) * cells),
+        isScreen = ([at]: number[]) =>
+          !!uv &&
+          cell(2 * at!, 16) === screenSlot &&
+          screenRows.includes(cell(2 * at! + 1, 32)),
+        add = (glass: GlassId | undefined, some: number[][]) => {
+          if (some.length)
+            parts.push({
+              ...{ node: node.name ?? "", glass },
+              triangles: some.map(
+                (t) => t.map((i) => points[i]!) as unknown as Triangle,
+              ),
+            });
+        };
+      add(
+        glassOf(paintOf(gltf, node, p.material)),
+        triangles.filter((t) => !isScreen(t)),
+      );
+      add("glass.screen", triangles.filter(isScreen));
     }
     for (const child of node.children ?? []) walk(child, m);
   };
@@ -174,6 +205,7 @@ export function partsOf({ gltf, binary }: ReturnType<typeof readGlb>): Part[] {
 interface Flat {
   normal: P3;
   corners: Map<string, P3>;
+  areaM2: number;
 }
 /** Triangles that touch and lie in one plane. */
 function flats(triangles: readonly Triangle[]): Flat[] {
@@ -183,13 +215,19 @@ function flats(triangles: readonly Triangle[]): Flat[] {
       long = Math.hypot(...n);
     if (long < 1e-7) continue;
     const normal: P3 = [n[0] / long, n[1] / long, n[2] / long],
-      mine: Flat = { normal, corners: new Map(t.map((p) => [key(p), p])) },
+      mine: Flat = {
+        normal,
+        corners: new Map(t.map((p) => [key(p), p])),
+        areaM2: long / 2,
+      },
       same = out.filter(
         (f) =>
           dot(f.normal, normal) > 0.999 && t.some((p) => f.corners.has(key(p))),
       );
-    for (const f of same)
+    for (const f of same) {
       for (const [k, p] of f.corners) mine.corners.set(k, p);
+      mine.areaM2 += f.areaM2;
+    }
     out = [...out.filter((f) => !same.includes(f)), mine];
   }
   return out;
@@ -197,9 +235,10 @@ function flats(triangles: readonly Triangle[]): Flat[] {
 interface Face extends Required<GlassFace> {
   normal: P3;
   corners: ReadonlySet<string>;
+  areaM2: number;
   way: readonly [number, number];
 }
-function faceOf({ normal, corners }: Flat): Face {
+function faceOf({ normal, corners, areaM2 }: Flat): Face {
   const [nx, ny, nz] = normal,
     level = Math.hypot(nx, ny),
     // What lies flat goes on from the pane before it: its width runs along x.
@@ -213,7 +252,7 @@ function faceOf({ normal, corners }: Flat): Face {
     [low, back] = nz < -0.02 ? [far, far - near] : [near, near - far],
     at = (s: number) => [mm(x * low - y * s), mm(x * s + y * low)] as const;
   return {
-    ...{ normal, way: [-y, x], corners: new Set(corners.keys()) },
+    ...{ normal, areaM2, way: [-y, x], corners: new Set(corners.keys()) },
     ...{ a: at(Math.min(...along)), b: at(Math.max(...along)) },
     ...{ low: mm(Math.min(...up)), high: mm(Math.max(...up)), back: mm(back) },
   };
@@ -230,6 +269,11 @@ const pointOf = (
   a[1] + (b[1] - a[1]) * u + way[0] * back * v,
   low + (high - low) * v,
 ];
+/** Arrows and letters on a sign are painted like a screen, but fill only a part of their width and height. */
+const filled = (face: Face) => {
+  const [wide, tall] = size(face);
+  return face.areaM2 > 0.6 * wide * tall;
+};
 const tipped = ({ normal }: Face) => Math.round(normal[2] * 3);
 const lies = ({ normal }: Face) => Math.abs(normal[2]) > 0.95;
 
@@ -280,7 +324,10 @@ function sheetsOf(
     thick = screen ? HOUSING_M : THICK_M;
   for (const face of flats(triangles)
     .map(faceOf)
-    .filter((f) => size(f).every((m) => m > LEAST_M))) {
+    .filter((f) => size(f).every((m) => m > LEAST_M))
+    .filter((f) => !screen || filled(f))
+    // What lies flat goes on from what stands, so that comes first.
+    .sort((f, g) => +lies(f) - +lies(g))) {
     const at = pointOf(face, 0.5, 0.5),
       twin = sheets.find(
         ([f]) =>
@@ -337,7 +384,7 @@ export function panesOf(parts: readonly Part[]): ModelPane[] {
         lean = (Math.atan2(back, high - low) * 180) / Math.PI;
       if (
         Math.max(Math.hypot(b[0] - a[0], b[1] - a[1]), high - low) <
-        LEAST_LONG_M
+        (screen ? LEAST_LONG_SCREEN_M : LEAST_LONG_M)
       )
         return [];
       return [

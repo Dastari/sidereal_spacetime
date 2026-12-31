@@ -18,7 +18,7 @@ from mathutils.geometry import tessellate_polygon
 SLOTS = ("primary", "secondary", "accent", "trim", "metal", "dark", "emit_a", "emit_b", "glass",
          "emit_a_mid", "emit_a_low", "emit_b_mid", "emit_b_low", "emit_c")
 # Kinds of glass: painted like one of the slots, and a primitive of their own with this name as its material.
-GLASS = {"glass.armoured": "glass", "lens": "glass", "glass.screen": "dark"}
+GLASS = {"glass.armoured": "glass", "lens": "glass", "glass.screen": "emit_a_low"}
 CLEAR = ("glass", "glass.armoured", "lens")
 ROWS = 32  # paint rows a file can name in TEXCOORD_0.y; row 0 is the paint of the placement
 FLOAT, UBYTE, BYTE, USHORT, UINT = 5126, 5121, 5120, 5123, 5125
@@ -30,7 +30,7 @@ def column(slot, shade, scale=1.0):
         slot, shade = ("emit_a" if shade > 0.6 else "emit_a_mid" if shade > 0.2 else "emit_a_low"), scale
     elif slot == "emit_b":
         slot, shade = ("emit_b" if shade > 0.6 else "emit_b_mid" if shade > 0.25 else "emit_b_low"), scale
-    return SLOTS.index(GLASS.get(slot, slot)), min(255, round(shade / scale * 255))
+    return SLOTS.index(GLASS.get(slot, slot)), 255 if slot == "glass.screen" else min(255, round(shade / scale * 255))
 
 
 def slots(pieces):

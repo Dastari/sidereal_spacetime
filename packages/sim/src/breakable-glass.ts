@@ -258,6 +258,30 @@ function glassOfModel(
   };
 }
 
+/** Does a page or a camera lie on this painted screen? Then that is what breaks. */
+const underPage = (
+  { use, a, b, low, high }: BreakableGlass,
+  room: readonly BreakableGlass[] = [],
+) =>
+  use === "screen" &&
+  room.some((page) => {
+    const [x, y] = [
+        (a[0] + b[0]) / 2 - page.a[0],
+        (a[1] + b[1]) / 2 - page.a[1],
+      ],
+      [u, v] = direction(page.a, page.b),
+      along = x * u + y * v,
+      up = (low + high) / 2;
+    return (
+      !!page.shows &&
+      along > 0 &&
+      along < Math.hypot(page.b[0] - page.a[0], page.b[1] - page.a[1]) &&
+      Math.abs(x * v - y * u) < 0.15 &&
+      up > page.low &&
+      up < page.high
+    );
+  });
+
 function pushToMap<K, V>(map: Map<K, V[]>, key: K, value: V) {
   const list = map.get(key);
   if (list) list.push(value);
@@ -650,7 +674,58 @@ export function stationGlassLookup(
     }
   };
 
-  // 3. Furniture dividers and display cases
+  // 3. Station screens (page screens + camera panels)
+  const deckAllBlockersByRoom = new Map<
+    string,
+    CompiledStationDeck["blockers"]
+  >();
+  for (const deck of station.decks.values()) {
+    for (const b of deck.blockers) {
+      if (b.heightM > 0) pushToMap(deckAllBlockersByRoom, b.room, b);
+    }
+  }
+
+  for (const s of stationPageScreens(station)) {
+    const pane = glassOfScreen(s);
+    register(pane);
+    if (s.mount === "wall" || s.mount === "panel") hang(pane, 0.45);
+    for (const blocker of deckAllBlockersByRoom.get(s.room) ?? []) {
+      if (paneTouchesPolygon(pane, blocker.polygon, 0.25)) {
+        pushToMap(byBlocker, blocker.id, pane);
+      }
+    }
+  }
+
+  // 4. Arena damage-board displays (rendered by createArenaBoard, outside stationPageScreens).
+  for (const f of station.plan.fixtures) {
+    if (f.kind !== "damage-board") continue;
+    const wing = wings.get(f.wing);
+    if (!wing) continue;
+    const [x, y] = wingToStation(wing, f.at);
+    const facingDeg = -(wing.angleDeg + f.rotationDeg);
+    const rad = (facingDeg * Math.PI) / 180;
+    const leanRad = 0.6;
+    const widthM = 4,
+      heightM = 1.8;
+    const pane = glassOfScreen({
+      id: f.id,
+      deck: f.deck,
+      room: f.room,
+      at: [
+        x + Math.sin(rad) * 0.1,
+        y + Math.cos(rad) * 0.1,
+        2.2 + (heightM / 2) * Math.cos(leanRad),
+      ],
+      facingDeg,
+      leanDeg: round4((leanRad * 180) / Math.PI),
+      widthM,
+      heightM,
+    });
+    register(pane);
+    hang(pane, 0.8);
+  }
+
+  // 5. Glass and painted screens of the furniture, each where its model stands.
   if (station.furnish) {
     const deckBlockersByRoom = new Map<
       string,
@@ -683,6 +758,7 @@ export function stationGlassLookup(
             n,
             toStation,
           );
+          if (underPage(pane, byRoom.get(room.id))) return;
           register(pane);
           if (p.use === "screen") hang(pane, 0.45);
           created.push(pane);
@@ -708,57 +784,6 @@ export function stationGlassLookup(
           }
       });
     }
-  }
-
-  // 4. Station screens (page screens + camera panels)
-  const deckAllBlockersByRoom = new Map<
-    string,
-    CompiledStationDeck["blockers"]
-  >();
-  for (const deck of station.decks.values()) {
-    for (const b of deck.blockers) {
-      if (b.heightM > 0) pushToMap(deckAllBlockersByRoom, b.room, b);
-    }
-  }
-
-  for (const s of stationPageScreens(station)) {
-    const pane = glassOfScreen(s);
-    register(pane);
-    if (s.mount === "wall" || s.mount === "panel") hang(pane, 0.45);
-    for (const blocker of deckAllBlockersByRoom.get(s.room) ?? []) {
-      if (paneTouchesPolygon(pane, blocker.polygon, 0.25)) {
-        pushToMap(byBlocker, blocker.id, pane);
-      }
-    }
-  }
-
-  // 5. Arena damage-board displays (rendered by createArenaBoard, outside stationPageScreens).
-  for (const f of station.plan.fixtures) {
-    if (f.kind !== "damage-board") continue;
-    const wing = wings.get(f.wing);
-    if (!wing) continue;
-    const [x, y] = wingToStation(wing, f.at);
-    const facingDeg = -(wing.angleDeg + f.rotationDeg);
-    const rad = (facingDeg * Math.PI) / 180;
-    const leanRad = 0.6;
-    const widthM = 4,
-      heightM = 1.8;
-    const pane = glassOfScreen({
-      id: f.id,
-      deck: f.deck,
-      room: f.room,
-      at: [
-        x + Math.sin(rad) * 0.1,
-        y + Math.cos(rad) * 0.1,
-        2.2 + (heightM / 2) * Math.cos(leanRad),
-      ],
-      facingDeg,
-      leanDeg: round4((leanRad * 180) / Math.PI),
-      widthM,
-      heightM,
-    });
-    register(pane);
-    hang(pane, 0.8);
   }
 
   cached = {
@@ -1053,9 +1078,10 @@ export function shipGlassLookup(
       const room = panes?.length ? roomAt(x, y) : undefined;
       if (!room) return;
       const [sx, sy] = toShip([x, y]);
-      placePanes(panes, [sx, sy, z], turnDeg).forEach((pane, n) =>
-        register(glassOfModel({ deck: 0, room, thing }, pane, n)),
-      );
+      placePanes(panes, [sx, sy, z], turnDeg).forEach((p, n) => {
+        const pane = glassOfModel({ deck: 0, room, thing }, p, n);
+        if (!underPage(pane, byRoom.get(room))) register(pane);
+      });
     },
     facingTurn = { fore: 0, starboard: -90, aft: 180, port: 90 } as const;
   for (const fixture of doc.fixtures ?? []) {

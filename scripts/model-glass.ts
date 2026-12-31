@@ -9,6 +9,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
+import { format } from "prettier";
 import {
   panesOf,
   partsOf,
@@ -104,7 +105,9 @@ function unnamed(): string[] {
 
 const panes = new Map<string, ModelPane[]>();
 for (const [id, parts] of everyPiece()) {
-  if (!parts.some(({ glass }) => glass) || id.startsWith("far.")) continue;
+  // Models for far away, and pictures that hang in a screen of their own, stand in the place of another.
+  if (!parts.some(({ glass }) => glass) || /^(far|picture)\./.test(id))
+    continue;
   if (panes.has(id)) throw Error(`Two models are called ${id}`);
   panes.set(id, panesOf(parts));
 }
@@ -113,11 +116,17 @@ const said = (id: string) => {
   const plain = plainPartId(id.replace(/^module\./, ""));
   return panes.get(id)!.length || panes.get("module." + plain)?.length;
 };
-const text = `{\n${[...panes.keys()]
-  .filter(said)
-  .sort()
-  .map((id) => `  ${JSON.stringify(id)}: ${JSON.stringify(panes.get(id))}`)
-  .join(",\n")}\n}\n`;
+const text = await format(
+  JSON.stringify(
+    Object.fromEntries(
+      [...panes.keys()]
+        .filter(said)
+        .sort()
+        .map((id) => [id, panes.get(id)]),
+    ),
+  ),
+  { parser: "json" },
+);
 
 if (process.argv.includes("--check")) {
   const wrong = unnamed();

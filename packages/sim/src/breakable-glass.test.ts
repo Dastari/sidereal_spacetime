@@ -65,7 +65,10 @@ describe("breakable-glass catalog", () => {
     const damageBoards = keystone.plan.fixtures.filter(
       (f) => f.kind === "damage-board",
     );
-    expect(counts.screen).toBe(pageScreens.length + damageBoards.length);
+    // The others are painted on furniture, and only go dark.
+    expect(panes.filter((p) => p.use === "screen" && p.shows).length).toBe(
+      pageScreens.length + damageBoards.length,
+    );
     for (const s of pageScreens) expect(lookup.byScreen.has(s.id)).toBe(true);
     for (const f of damageBoards) expect(lookup.byScreen.has(f.id)).toBe(true);
     let windowOpenings = 0,
@@ -217,11 +220,10 @@ describe("breakable-glass catalog", () => {
           KEYSTONE_PLAN,
           structuredClone(KEYSTONE_FURNISH),
         ),
-        [pane, ...more] = stationGlassLookup(keystone).all.filter(
-          ({ id, shows }) => id.startsWith("screen:") && !shows,
-        );
-      expect(more).toEqual([]);
-      const { id, deck, a, b } = pane!,
+        { id, deck, a, b } = stationGlassLookup(keystone).all.find(
+          ({ use, low, high }) =>
+            use === "screen" && low === 0.9 && high === 1.5,
+        )!,
         long = Math.hypot(b[0] - a[0], b[1] - a[1]),
         front = [(b[1] - a[1]) / long, (a[0] - b[0]) / long] as const,
         shot = (broken?: ReadonlySet<string>) =>

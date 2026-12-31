@@ -39258,8 +39258,8 @@
     },
     {
       "path": "assets/ci/glass-names-r001-lfs.tar.xz",
-      "bytes": 854456,
-      "sha256": "2bf1f8893172ac117b91650a282214e0fd2272fdb51043c04a10dd93c648ad27",
+      "bytes": 907416,
+      "sha256": "d61be71676357a411f75929b921415d629a33c70b6bdf5ae01585df9302dbd32",
       "objects": [
         {
           "sha256": "c370b398dd84562fce486962c176d1d653c7a1bd8e224551f53923c4447ff3ce",
@@ -39288,6 +39288,14 @@
         {
           "sha256": "f129877047bc82d5bf1ff9d37e17036833133bacfbbf4fab341369391c7cc20b",
           "bytes": 768984
+        },
+        {
+          "sha256": "2fb1557030c7e9f80fbe211ca5ef82a75ffd7a0996f5640c7e700165a9c9f974",
+          "bytes": 302808
+        },
+        {
+          "sha256": "219b7886e268d371d8681a9f7f7454017d3f67a890d5651aa6bb703aa6a8e327",
+          "bytes": 204108
         }
       ]
     }

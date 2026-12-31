@@ -29,7 +29,7 @@ def column(slot, shade):
         slot, shade = ("emit_a" if shade > 0.6 else "emit_a_mid" if shade > 0.2 else "emit_a_low"), SHADE
     elif slot == "emit_b":
         slot, shade = ("emit_b" if shade > 0.6 else "emit_b_mid"), SHADE
-    return SLOTS.index(GLASS.get(slot, slot)), max(0, min(255, round(shade / SHADE * 255)))
+    return SLOTS.index(GLASS.get(slot, slot)), 255 if slot == "glass.screen" else max(0, min(255, round(shade / SHADE * 255)))
 
 
 def triangles(points, tessellate):

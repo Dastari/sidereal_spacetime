@@ -10,7 +10,8 @@ import { createPageGlass, glassPart } from "./glass";
 import { isDying } from "./screen-hurt";
 import { WHOLE } from "./screen-material";
 
-const LIFT_M = 0.004;
+/** In front of the painted lines, which stand up to 8 mm out of the screen, and behind its frame. */
+const LIFT_M = 0.01;
 
 export function createPaintedScreens(scene: Scene) {
   const drawn = new Map<
