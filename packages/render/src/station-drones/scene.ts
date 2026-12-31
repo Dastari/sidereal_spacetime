@@ -4,6 +4,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { stationBeats } from "@sidereal/content/station-watch";
+import { isScreenIdBroken } from "@sidereal/sim/broken-screens";
 import { DRONES, type DroneType } from "@sidereal/sim/drones";
 import { stationDeckId, wingToStation } from "@sidereal/sim/station-structure";
 import type { StationVessel } from "../station/vessel";
@@ -56,7 +57,8 @@ export function createArenaDrones(
   });
   let board: ReturnType<typeof createArenaBoard> | undefined,
     boardOf: StationVessel | undefined,
-    boardRoom = "";
+    boardRoom = "",
+    boardId = "";
   /** The screen at the plan's damage board. */
   function hangBoard(vessel: StationVessel) {
     board?.dispose();
@@ -69,6 +71,7 @@ export function createArenaDrones(
     const [x, y] = wingToStation(wing, f.at),
       facing = (-(wing.angleDeg + f.rotationDeg) * Math.PI) / 180;
     boardRoom = f.room;
+    boardId = f.id;
     board = createArenaBoard(scene, shipRoot, {
       x: x + Math.sin(facing) * BOARD_OUT_M,
       y: y + Math.cos(facing) * BOARD_OUT_M,
@@ -139,7 +142,11 @@ export function createArenaDrones(
       dt: number,
       halfExtentM: number,
       numbers?: ArenaBoardState,
-      signals: { serverMs?: number; reducedFlash?: boolean } = {},
+      signals: {
+        serverMs?: number;
+        reducedFlash?: boolean;
+        broken?: ReadonlySet<string>;
+      } = {},
     ) {
       const vessel = station();
       if (vessel !== boardOf) {
@@ -150,8 +157,10 @@ export function createArenaDrones(
       const near = !!vessel?.station.rooms.visible.has(boardRoom),
         turned = !!board && board.mesh.isEnabled() !== near;
       if (turned) board!.mesh.setEnabled(near);
-      const others = consoles.update(vessel, numbers, dt) || turned;
-      if (near) board?.update(numbers);
+      const others =
+        consoles.update(vessel, numbers, dt, signals.broken) || turned;
+      if (near)
+        board?.update(numbers, isScreenIdBroken(signals.broken, boardId));
       if (!vessel || (!rows?.length && !view)) return others;
       deck = rows?.[0]?.deck ?? deck;
       const next = drones().update(rows ?? [], now, dt, {

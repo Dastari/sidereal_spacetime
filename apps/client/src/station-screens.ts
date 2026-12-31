@@ -5,6 +5,7 @@ import {
   stationScreens,
 } from "@sidereal/content/station-screens";
 import type { ScreenFeedRow } from "@sidereal/content/world-screens";
+import { isScreenIdBroken } from "@sidereal/sim/broken-screens";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
 import { shipScreenPicks, type ShipScreensRow } from "./ship-screens";
 import { crewmatesFromViews, type CrewPresentationRow } from "./crewmates";
@@ -50,8 +51,10 @@ export const screenFeedsOf = (db: Pick<Views, "ownScreenFeeds">) =>
       ? row.state
       : "no-signal") as ScreenFeedRow["state"],
   }));
-export function stationScreensView(db: Views) {
-  const feeds = screenFeedsOf(db);
+export function stationScreensView(db: Views, broken?: ReadonlySet<string>) {
+  const feeds = broken?.size
+    ? screenFeedsOf(db).filter((f) => !isScreenIdBroken(broken, f.screenId))
+    : screenFeedsOf(db);
   if (!feeds.length) return { stationScreens: { feeds }, screenPeople: [] };
   const looks = [...db.visibleScreenLooks.iter()],
     shipId = looks[0]?.shipId ?? "",

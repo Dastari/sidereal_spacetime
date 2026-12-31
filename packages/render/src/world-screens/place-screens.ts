@@ -20,6 +20,7 @@ import {
   type ScreenFeedState,
   type WorldScreen,
 } from "@sidereal/content/world-screens";
+import { isScreenIdBroken } from "@sidereal/sim/broken-screens";
 import type { Point3 } from "../station/geometry";
 import { CanvasTexture } from "../canvas-texture";
 import { readingDistance } from "./reading-distance";
@@ -51,6 +52,8 @@ export interface ScreensFrame {
   dt: number;
   /** The screen that the player uses. */
   inUse?: string;
+  /** Screens whose glass is broken now (`screen:<id>` stage 3). */
+  broken?: ReadonlySet<string>;
   reducedMotion?: boolean;
   reducedFlash?: boolean;
 }
@@ -283,6 +286,20 @@ export function attachScreens(
         const visible =
           !hidden &&
           f.camera.isInFrustum(own.page?.mesh ?? own.slots[0]!.glass.mesh);
+        const broken = isScreenIdBroken(f.broken, screen.id);
+        if (broken) {
+          const light = { dt: f.dt, brightness: own.world.brightness };
+          for (const slot of own.slots) {
+            slot.displayed = "";
+            slot.state = "no-signal";
+            slot.glass.update(undefined, "no-signal", light, true);
+          }
+          own.light?.show("broken");
+          own.page?.state("broken");
+          continue;
+        }
+        own.light?.show("on");
+        own.page?.state("on");
         own.pxPerM = pxPerM(own, f.camera);
         const large =
           f.inUse === screen.id || own.pxPerM * screen.heightM >= LEAST_PX;

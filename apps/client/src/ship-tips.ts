@@ -36,6 +36,7 @@ import {
 } from "@sidereal/sim/prefab-deck-objects";
 import { ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
+import { isScreenIdBroken } from "@sidereal/sim/broken-screens";
 import { shipPageScreens } from "@sidereal/sim/page-screens";
 import {
   inChamber,
@@ -200,15 +201,19 @@ function crateObjects(ship: PrefabShipBinding) {
 }
 
 /** The round desk that carries the camera pictures. */
-function cameraDesk(ship: PrefabShipBinding) {
+function cameraDesk(ship: PrefabShipBinding, broken?: ReadonlySet<string>) {
   const design = ({ designId }: { designId: string | null }) =>
       designId === COMMAND_POST,
     object = prefabShipObjects(ship.doc, ship.catalog, ship.furnishings).find(
       design,
     ),
     fixture = ship.doc.fixtures?.find(({ design: d }) => d === COMMAND_POST);
-  return object && fixture
-    ? { id: PREFAB_OBJECT_PREFIX + object.id, slot: `${fixture.id}/main:0` }
+  if (!object || !fixture) return undefined;
+  const screenId = ["main", "port", "starboard"]
+    .map((part) => `${fixture.id}/${part}`)
+    .find((id) => !isScreenIdBroken(broken, id));
+  return screenId
+    ? { id: PREFAB_OBJECT_PREFIX + object.id, slot: `${screenId}:0` }
     : undefined;
 }
 
@@ -235,6 +240,8 @@ export interface ShipTipsInput {
   foreign?: boolean;
   /** The server cycles the desk's cameras. Crew may lack the plan of the next room. */
   cameras?: boolean;
+  /** Screens whose glass is broken now (`screen:<id>` stage 3). */
+  brokenScreens?: ReadonlySet<string>;
   /** For a friend with the right to the cargo: does this storage stay with the owner? */
   ownersOnly?: (objectId: string) => boolean;
   /** With a controller there is no pointer: the way the character looks takes its place. */
@@ -588,7 +595,7 @@ export function shipTips(input: ShipTipsInput): {
   for (const thing of [...input.machines, ...groundTips(input.ground, at)])
     found.set(thing.id, thing);
   const { cameras } = input,
-    desk = cameras && ship && cameraDesk(ship),
+    desk = cameras && ship && cameraDesk(ship, input.brokenScreens),
     deskBox = desk && boxOf(desk.id);
   // Only for the pointer: the key at the desk takes the helm.
   if (cameras && desk && deskBox)
@@ -662,7 +669,9 @@ export function shipTips(input: ShipTipsInput): {
                 const cx = (box[0] + box[3]) / 2,
                   cy = (box[1] + box[4]) / 2,
                   glasses = shipPageScreens(ship.doc).filter(
-                    (p) => Math.hypot(p.at[0] - cx, p.at[1] - cy) < 0.8,
+                    (p) =>
+                      !isScreenIdBroken(input.brokenScreens, p.id) &&
+                      Math.hypot(p.at[0] - cx, p.at[1] - cy) < 0.8,
                   ),
                   main = input.owner
                     ? (glasses.find((p) => p.page === "power") ?? glasses[0])

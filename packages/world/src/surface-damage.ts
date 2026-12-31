@@ -62,7 +62,9 @@ import {
 } from "@sidereal/sim/surface-damage";
 import type world from "./index";
 import type { ShotHit } from "./combat-impact";
+import { screenIdFromPane } from "@sidereal/sim/broken-screens";
 import { activeCharacterFor } from "./active-character";
+import { notifyScreensBroken, notifyScreensMended } from "./broken-screens";
 import { touchShipAtmosphere } from "./airlock-field";
 import { deckVisibilityGraphFor, visitedDeck } from "./interior-visibility";
 import { visibleShipIds } from "./shared-world-views";
@@ -618,8 +620,9 @@ function createDeckImpactWriter(
   const atMs = nowMs(ctx);
   const shared = pending.get(ctx.db);
   const batch: Batch = shared ?? new Map();
-  const gapRows: SurfaceRow[] = [];
-  let changed = false;
+  const gapRows = new Set<SurfaceRow>();
+  let changed = false,
+    brokenByDeck: Map<string, Set<string>> | undefined;
   const roomAt = (rx: number, ry: number) =>
     place
       ? place.station.roomAt(place.deck, rx, ry)?.id
@@ -711,14 +714,32 @@ function createDeckImpactWriter(
       ) {
         row.gaps.push(gap);
         changed = true;
-        gapRows.push(row);
+        gapRows.add(row);
+      }
+      const screenId = inPane ? screenIdFromPane(targetId) : undefined;
+      if (
+        screenId &&
+        row.panes.some((p) => p.targetId === targetId && p.hits >= GLASS_BROKEN)
+      ) {
+        brokenByDeck ??= new Map();
+        let set = brokenByDeck.get(targetDeckId);
+        if (!set) {
+          set = new Set();
+          brokenByDeck.set(targetDeckId, set);
+        }
+        set.add(screenId);
+        if (shared) gapRows.add(row);
       }
     },
     commit() {
       if (!shared) {
         for (const row of batch.values()) save(ctx.db, row);
-      } else if (changed) {
+      } else if (gapRows.size) {
         for (const row of gapRows) flushRow(ctx.db, row);
+      }
+      if (brokenByDeck) {
+        for (const [targetDeckId, ids] of brokenByDeck)
+          notifyScreensBroken(ctx, shipId, targetDeckId, ids);
       }
       if (changed) {
         if (place) renewStationSights(ctx.db, shipId);
@@ -1217,8 +1238,14 @@ export function stepSurfaceDamage(ctx: Context) {
     const gaps = current.gaps.filter((g) =>
       next.panes.some((p) => p.targetId === g.targetId),
     );
+    const mendedScreen = current.panes.some(
+      (p) =>
+        !!screenIdFromPane(p.targetId) &&
+        !next.panes.some((n) => n.targetId === p.targetId),
+    );
     if (gaps.length !== current.gaps.length) changed.add(current.shipId);
     save(ctx.db, { ...current, ...next, gaps });
+    if (mendedScreen) notifyScreensMended(ctx, current.shipId, current.deckId);
   }
   for (const id of changed) renewStationSights(ctx.db, id);
 }
@@ -1259,6 +1286,19 @@ export function replacePane(
     marks: row.marks.filter(keep),
     gaps: row.gaps.filter(keep),
   });
+}
+
+/** What is taken away takes its broken glass along. */
+export function forgetPanes(
+  db: Context["db"],
+  shipId: string,
+  deckId: string,
+  prefix: string,
+) {
+  const keep = (p: { targetId: string }) => !p.targetId.startsWith(prefix);
+  for (const row of [...deckSurfaceRows(db, shipId, deckId)])
+    if (!row.panes.every(keep))
+      save(db, { ...row, panes: row.panes.filter(keep) });
 }
 
 /** Which screen ids (page or camera screen ids) are broken right now on this deck.
@@ -1422,6 +1462,8 @@ export function surfaceWork(db: ReadContext["db"], shipId: string, id: string) {
       if (pane) {
         replacePane(ctx.db, row, hit.targetId);
         if (gap) touchShipAtmosphere(ctx, shipId);
+        if (screenIdFromPane(hit.targetId))
+          notifyScreensMended(ctx, shipId, row.deckId);
       } else
         save(ctx.db, { ...row, marks: row.marks.filter((m) => m !== hit) });
     },

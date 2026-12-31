@@ -118,6 +118,55 @@ test("a broken window can be chosen for repair by hand from close to it", () => 
   expect(seen(3, 1, 9)).toEqual([]);
 });
 
+test("broken glass of one kind and state groups into one line aimed at the nearest pane", () => {
+  const base = {
+    kind: "glass",
+    weaponId: "compact-pistol",
+    z: 1.3,
+    nx: 1,
+    ny: 0,
+    nz: 0,
+    atMs: 5,
+    expiresMs: 0,
+  };
+  const items = shipTroubles({
+    ...nothing,
+    at: { x: 0, y: 0 },
+    damage: [
+      {
+        id: '["s","d","r",""]#1',
+        panes: [
+          { ...base, targetId: "screen:a", x: 10, y: 0, hits: 3 },
+          { ...base, targetId: "screen:b", x: 8, y: 0, hits: 3 },
+          { ...base, targetId: "screen:c", x: 0.5, y: 0, hits: 3 },
+          { ...base, targetId: "screen:h", x: 6, y: 0, hits: 2 },
+        ],
+      },
+      {
+        id: '["s","d","r",""]#2',
+        panes: [
+          { ...base, targetId: "screen:d", x: 4, y: 0, hits: 3 },
+          { ...base, targetId: "screen:e", x: 5, y: 0, hits: 3 },
+          { ...base, targetId: "screen:f", x: 7, y: 0, hits: 3 },
+          { ...base, targetId: "screen:g", x: 9, y: 0, hits: 3 },
+          { ...base, targetId: "screen:i", x: 11, y: 0, hits: 2 },
+          { ...base, targetId: "wall-3", x: 5, y: 0, hits: 3 },
+        ],
+      },
+    ],
+  });
+  expect(items.map((i) => i.title)).toEqual([
+    "Screens: 7 broken",
+    "Window: broken",
+    "Screens: 2 cracked",
+  ]);
+  // Nearest broken screen (screen:c at 0.5 m) is patchable directly, one glass at a time.
+  expect(items[0]!.patch).toContain("screen:c");
+  expect(items[0]!.far).toBeUndefined();
+  expect(items[1]!.far).toBe(true);
+  expect(items[2]!.far).toBe(true);
+});
+
 test("the clock of a repair runs from its arrival and tells once how it ended", () => {
   let now = 1000;
   // A device clock that is an hour wrong.

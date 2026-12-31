@@ -30,7 +30,9 @@ import {
   type PatrolObstacle,
 } from "@sidereal/sim/station-jobs";
 import { SHOP_REFUSAL_TEXT } from "@sidereal/sim/station-shops";
+import { stationDeckId } from "@sidereal/sim/station-structure";
 import { activeCharacterFor } from "./active-character";
+import { isScreenBroken, SCREEN_BROKEN_NOTICE } from "./broken-screens";
 import { isDead } from "./combat-damage";
 import { factionDeals } from "./faction-relations";
 import { openWork } from "./open-work";
@@ -61,17 +63,43 @@ function atCounter(ctx: Context, jobId: string) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected || !actor.owner.isEqual(ctx.sender))
     return fail("Enter the world first");
-  const { place, shop } = servedAt(
-    ctx,
-    actor,
-    job.shopId,
-    undefined,
-    // The board on the wall shows the same jobs (#1775).
-    ({ plan, visitor, spot }) =>
-      !!visitor &&
-      !!spot &&
-      atJobBoard(plan.id, job.shopId, visitor.room, spot),
-  );
+  let brokenBoard = false;
+  let served;
+  try {
+    served = servedAt(
+      ctx,
+      actor,
+      job.shopId,
+      undefined,
+      // The board on the wall shows the same jobs (#1775).
+      ({ stationId, plan, visitor, spot }) => {
+        if (
+          !visitor ||
+          !spot ||
+          !atJobBoard(plan.id, job.shopId, visitor.room, spot)
+        )
+          return false;
+        const deck = plan.rooms.find((r) => r.id === visitor.room)?.deck ?? 0;
+        if (
+          isScreenBroken(
+            ctx.db,
+            stationId,
+            stationDeckId(stationId, deck),
+            visitor.room,
+            `page:${job.shopId}:board`,
+          )
+        ) {
+          brokenBoard = true;
+          return false;
+        }
+        return true;
+      },
+    );
+  } catch (err) {
+    if (brokenBoard) fail(SCREEN_BROKEN_NOTICE);
+    throw err;
+  }
+  const { place, shop } = served;
   requireOpen(ctx, place, shop);
   if (shop.faction && !factionDeals(ctx, actor.id, job.faction))
     fail(SHOP_REFUSAL_TEXT["at-war"]);

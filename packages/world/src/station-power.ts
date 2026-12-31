@@ -47,6 +47,7 @@ import {
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
 import { activeCharacterFor } from "./active-character";
+import { isScreenBroken, SCREEN_BROKEN_NOTICE } from "./broken-screens";
 import {
   archiveJson,
   priorOperation,
@@ -649,25 +650,35 @@ export function changeStationLoad(
 function switchInReach(
   ctx: Context,
   characterId: string,
-  { station, deck, x, y }: StationPlace,
+  { station, stationId, deckId, deck, x, y }: StationPlace,
   targetId: string,
-) {
+): "ok" | "broken" | "far" {
   const spot = { deck, x, y },
     room = station.roomAt(deck, x, y)?.id,
     screenM = reachNow(ctx, characterId, "screen", POWER_CONSOLE_REACH_M) ?? -1,
     handM = reachNow(ctx, characterId, "switch", PART_SWITCH_REACH_M) ?? -1;
-  return station.plan.fixtures.some((f) => {
-    if (f.deck !== deck) return false;
-    if (f.kind !== "power-console")
-      return (
+  let brokenConsole = false;
+  for (const f of station.plan.fixtures) {
+    if (f.deck !== deck) continue;
+    if (f.kind !== "power-console") {
+      if (
         f.id === targetId &&
         f.room === room &&
         stationFixtureGapM(station.plan, f, spot) <= handM
-      );
+      )
+        return "ok";
+      continue;
+    }
     const wing = station.plan.wings.find(({ id }) => id === f.wing)!,
       [cx, cy] = wingToStation(wing, f.at);
-    return Math.hypot(cx - x, cy - y) <= screenM;
-  });
+    if (Math.hypot(cx - x, cy - y) > screenM) continue;
+    if (isScreenBroken(ctx.db, stationId, deckId, f.room, "console:" + f.id)) {
+      brokenConsole = true;
+      continue;
+    }
+    return "ok";
+  }
+  return brokenConsole ? "broken" : "far";
 }
 /** Equipment, or the breaker of a section. */
 export function setStationSwitch(
@@ -681,8 +692,9 @@ export function setStationSwitch(
   const actor = activeCharacterFor(ctx.db, ctx.sender),
     place = actor?.connected ? stationPlaceOf(ctx, actor.id) : undefined;
   if (!actor || !place) throw new SenderError("You are not on a station");
-  if (!switchInReach(ctx, actor.id, place, targetId))
-    fail("Go to the machine or to a power console first");
+  const reach = switchInReach(ctx, actor.id, place, targetId);
+  if (reach === "broken") fail(SCREEN_BROKEN_NOTICE);
+  if (reach !== "ok") fail("Go to the machine or to a power console first");
   // Testers count as staff until stations have staff.
   if (!stationStaff(ctx.db, actor.owner)) fail("Staff only");
   const current = stepStationPower(ctx, place.stationId);

@@ -78,11 +78,12 @@ export function createFeedGlass(
       picture: BaseTexture | undefined,
       signal: ScreenFeedState,
       frame: { dt: number; brightness: number },
+      broken?: boolean,
     ) {
-      const live = signal === "live" && !!picture;
+      const live = !broken && signal === "live" && !!picture;
       glass.picture(live ? picture : undefined);
-      glass.show(live ? "on" : "no-signal");
-      broke = Math.max(0, broke - frame.dt / SWITCH_S);
+      glass.show(broken ? "broken" : live ? "on" : "no-signal");
+      broke = broken ? 0 : Math.max(0, broke - frame.dt / SWITCH_S);
       glass.tear(broke);
       glass.brightness(frame.brightness);
     },

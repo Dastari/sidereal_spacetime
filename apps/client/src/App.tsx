@@ -558,6 +558,14 @@ import {
   windowLooks,
 } from "@sidereal/canvas-ui/screens";
 import {
+  brokenScreensFromRows,
+  isScreenIdBroken,
+  NO_BROKEN_SCREENS,
+  pieceScreenIds,
+  SCREEN_BROKEN_NOTICE,
+} from "@sidereal/sim/broken-screens";
+import { readableOn } from "@sidereal/content/station-readables";
+import {
   machineScreens,
   type PageScreenPlace,
   shipPageScreens,
@@ -871,6 +879,8 @@ export default function App({
   /** On a hosted station: where the character stands, and what it opened. */
   /** The machine that the control window opens at. */
   const controlFocus = useRef("");
+  /** The screen glass that opened a fixture panel (e.g. a station power console). */
+  const panelScreen = useRef("");
   const dockFloor = useRef<DockFloor | undefined>(undefined);
   const stationSpot = useRef<StationSpot | undefined>(undefined),
     fixture = useRef<FixtureAction | undefined>(undefined);
@@ -892,6 +902,7 @@ export default function App({
   const closeServicePanel = useCallback(() => {
     supplyRequest.current = undefined;
     cargoDrag.current = undefined;
+    panelScreen.current = "";
     setServicePanel("");
   }, []);
   /** Pages of wall panels that no window has. */
@@ -903,6 +914,7 @@ export default function App({
     keyboardGlass = useRef<string | undefined>(undefined),
     /** The screens on this deck, and in which of the two ways the one above is used. */
     screenPlaces = useRef<readonly PageScreenPlace[]>([]),
+    brokenScreensRef = useRef<ReadonlySet<string>>(NO_BROKEN_SCREENS),
     screenStand = useRef<ScreenStand>("window"),
     screenDisplay = useRef(false);
   screenHereRef.current = screenHere;
@@ -943,6 +955,13 @@ export default function App({
     setFurnishingEdit(undefined);
     setPlacementState(undefined);
   }, []);
+  const [status, setStatus] = useState("connecting"),
+    [error, showError] = useState("");
+  const [errorNote] = useState(() =>
+      createErrorNote(showError, () => !live.current.ready),
+    ),
+    setError = errorNote.say;
+  useEffect(() => errorNote.dispose, [errorNote]);
   const openServicePanel = useCallback(
     (name: string, supplyId?: InventoryRequest) => {
       if (name === "developer") return void openDeveloper.current();
@@ -956,9 +975,23 @@ export default function App({
       }
       const person = talkOfPanel(name);
       if (person) return talk.start(person);
-      if (readScreenPanel(name)) {
+      const screenOpen = readScreenPanel(name);
+      if (screenOpen) {
+        if (isScreenIdBroken(brokenScreensRef.current, screenOpen.id)) {
+          setError(SCREEN_BROKEN_NOTICE);
+          return;
+        }
         dismissedScreenHere.current = "";
         keyboardGlass.current = undefined;
+      }
+      if (
+        name === "component-control" &&
+        panelScreen.current &&
+        isScreenIdBroken(brokenScreensRef.current, panelScreen.current)
+      ) {
+        panelScreen.current = "";
+        setError(SCREEN_BROKEN_NOTICE);
+        return;
       }
       supplyRequest.current = supplyId;
       cargoDrag.current = undefined;
@@ -976,13 +1009,6 @@ export default function App({
   const [equipmentCatalog] = useState<EquipmentCatalog>();
   const appearanceWrites = useRef(Promise.resolve());
   const [line, setLine] = useState<Extract<EntryState, { kind: "waiting" }>>();
-  const [status, setStatus] = useState("connecting"),
-    [error, showError] = useState("");
-  const [errorNote] = useState(() =>
-      createErrorNote(showError, () => !live.current.ready),
-    ),
-    setError = errorNote.say;
-  useEffect(() => errorNote.dispose, [errorNote]);
   const [harmQuestion] = useState(() => createHarmQuestion());
   const [revision, refresh] = useState(0),
     [interior, setInterior] = useState(true),
@@ -1985,7 +2011,14 @@ export default function App({
     const using =
       c && glass && screenPlaces.current.some((p) => p.id === glass);
     if (using)
-      void c.reducers.setScreenUse({ screenId: glass! }).catch(() => {});
+      void c.reducers
+        .setScreenUse({ screenId: glass! })
+        .catch((err: unknown) => {
+          if (String(err).includes(SCREEN_BROKEN_NOTICE)) {
+            closeServicePanel();
+            setError(SCREEN_BROKEN_NOTICE);
+          }
+        });
     // Read from the data: nothing draws the interface again for a step.
     const from = c && activeCharacter(c.db),
       activePlace = screenPlaces.current.find((p) => p.id === glass);
@@ -3469,6 +3502,8 @@ export default function App({
     ),
     places: () => screenPlaces.current,
     cameras(screenId) {
+      if (isScreenIdBroken(brokenScreensRef.current, screenId))
+        return undefined;
       const { stationNow, shipDoc, shipView } = panelFacts.current,
         db = connection.current?.db;
       if (stationNow && db)
@@ -3712,6 +3747,100 @@ export default function App({
     damageNow.some((row, i) => row !== damageRows.current[i])
   )
     damageRows.current = damageNow;
+  const brokenScreens = useMemo(
+    () =>
+      brokenScreensFromRows(damageRows.current, {
+        shipId: actor?.shipId,
+        deckId: deckHere,
+      }),
+    [damageRows.current, actor?.shipId, deckHere],
+  );
+  brokenScreensRef.current = brokenScreens;
+  pageScreens.state.broken = brokenScreens;
+  useEffect(() => {
+    if (!brokenScreens.size) return;
+    const hereGlass = readScreenPanel(screenHere);
+    if (hereGlass && isScreenIdBroken(brokenScreens, hereGlass.id)) {
+      screenStand.current = "window";
+      if (!servicePanelOpen.current) pageScreens.stand("window");
+      setScreenHere("");
+    }
+    if (!openPanel) return;
+    const onGlass = readScreenPanel(openPanel);
+    let brokenOpen = !!onGlass && isScreenIdBroken(brokenScreens, onGlass.id);
+    if (!brokenOpen && stationNow) {
+      const mapFixture = stationMapOfPanel(openPanel)?.fixture;
+      if (mapFixture) {
+        const f = stationNow.plan.fixtures.find((x) => x.id === mapFixture);
+        const screenId =
+          f?.kind === "map-kiosk"
+            ? `kiosk:${f.id}`
+            : f?.kind === "power-console"
+              ? `console:${f.id}:map`
+              : undefined;
+        if (screenId && isScreenIdBroken(brokenScreens, screenId))
+          brokenOpen = true;
+      }
+      if (!brokenOpen && openPanel.startsWith(READ_PANEL)) {
+        const piece = openPanel.slice(READ_PANEL.length);
+        const r = readableOn(stationNow.plan.id, piece);
+        const room = piece.split("/")[0] ?? "";
+        if (
+          r &&
+          r.kind !== "note" &&
+          pieceScreenIds(stationNow, room, piece).some((id) =>
+            isScreenIdBroken(brokenScreens, id),
+          )
+        )
+          brokenOpen = true;
+      }
+      if (
+        !brokenOpen &&
+        openPanel === "crane" &&
+        fixture.current?.service === "crane"
+      ) {
+        const piece = fixture.current.id;
+        const room = piece.split("/")[0] ?? "";
+        if (
+          pieceScreenIds(stationNow, room, piece).some((id) =>
+            isScreenIdBroken(brokenScreens, id),
+          )
+        )
+          brokenOpen = true;
+      }
+    }
+    if (
+      !brokenOpen &&
+      openPanel === "drones" &&
+      fixture.current?.service === "drones"
+    ) {
+      const screenId =
+        fixture.current.label === "Damage board"
+          ? fixture.current.id
+          : `console:${fixture.current.id}`;
+      if (isScreenIdBroken(brokenScreens, screenId)) brokenOpen = true;
+    }
+    if (
+      !brokenOpen &&
+      openPanel === "component-control" &&
+      panelScreen.current &&
+      isScreenIdBroken(brokenScreens, panelScreen.current)
+    )
+      brokenOpen = true;
+    if (brokenOpen) {
+      closeServicePanel();
+      setError(SCREEN_BROKEN_NOTICE);
+    }
+  }, [
+    brokenScreens,
+    openPanel,
+    screenHere,
+    stationNow,
+    closeServicePanel,
+    setError,
+    setScreenHere,
+    pageScreens,
+  ]);
   useEffect(() => {
     if (combat?.weaponDefinitionId === EXTINGUISHER) setCombatEnabled(true);
   }, [combat?.weaponDefinitionId]);
@@ -5542,6 +5671,7 @@ export default function App({
             ({ level }) => level === "evacuation",
           ),
           feeds: [...c.db.ownScreenFeeds.iter()],
+          brokenScreens: brokenScreensRef.current,
           rackShortcuts: (rackId, slotId) => {
             const rack = stationRacks(stationNow).get(rackId);
             return rack
@@ -5645,6 +5775,7 @@ export default function App({
           !worksHere &&
           !(rights & SHIP_RIGHT.cargo),
         cameras: !!prefabShip && (ownsCurrentShip || worksHere),
+        brokenScreens: brokenScreensRef.current,
         ownersOnly:
           worksHere || rights & SHIP_RIGHT.cargo
             ? (id) =>
@@ -5687,7 +5818,9 @@ export default function App({
         machines: deckHere
           ? withGlasses(
               machineTips({ deckId: deckHere, ...at }, factoryLines ?? []),
-              machinePages,
+              machinePages.filter(
+                (p) => !isScreenIdBroken(brokenScreensRef.current, p.id),
+              ),
               glassUse,
             )
           : [],
@@ -5702,9 +5835,11 @@ export default function App({
         stores: deckHere ? lineStores(deckHere, factoryLines ?? []) : [],
         details: detailsOf,
       });
-      const consoles = screenPlaces.current.map((place) =>
-        pageScreenTip(place, glassUse(place)),
-      );
+      const consoles = screenPlaces.current
+        .filter(
+          (place) => !isScreenIdBroken(brokenScreensRef.current, place.id),
+        )
+        .map((place) => pageScreenTip(place, glassUse(place)));
       // A machine offers its glass itself.
       const own = new Set(machinePages.map(({ id }) => pageScreenThing(id)));
       near = [
@@ -6477,6 +6612,7 @@ export default function App({
     }
     if (action === "component-control") {
       controlFocus.current = "";
+      panelScreen.current = "";
       openServicePanel("component-control");
       return;
     }
@@ -7095,6 +7231,7 @@ export default function App({
         );
       case "panel":
         controlFocus.current = command.focus ?? "";
+        panelScreen.current = command.screenId ?? "";
         return openServicePanel(command.panel);
       case "container":
         lookAtFactory(current);
@@ -10037,7 +10174,7 @@ export default function App({
           ready &&
           c &&
           stationVisit &&
-          stationScreensView(c.db)),
+          stationScreensView(c.db, brokenScreens)),
         pageScreens: pageScreens.state,
         shipScreens:
           deliverInterior && ready && constructionInstance && !stationVisit

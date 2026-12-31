@@ -19,6 +19,7 @@ import { isDead } from "./combat-damage";
 import { stationPlace, upOnGantryM } from "./station-visit";
 import { shopPlace } from "./station-shop-place";
 import { reachNow } from "./seat-reach";
+import { isScreenBroken, SCREEN_BROKEN_NOTICE } from "./broken-screens";
 import { shipPageInReach } from "./ship-screens";
 
 export const screenUse = table(
@@ -107,6 +108,17 @@ function inReach(
     Math.hypot(here.x - page.at[0], here.y - page.at[1]) <= reach
   );
 }
+/** Asked only of a screen in reach: what is broken elsewhere is not told. */
+function glassBroken(
+  ctx: Read,
+  actor: NonNullable<ReturnType<Context["db"]["character"]["id"]["find"]>>,
+  screenId: string,
+) {
+  const deckId =
+    stationPlace(ctx, actor)?.deckId ??
+    ctx.db.constructionLocation.characterId.find(actor.id)?.deckId;
+  return isScreenBroken(ctx.db, actor.shipId, deckId, undefined, screenId);
+}
 export function setScreenUse(ctx: Context, { screenId }: { screenId: string }) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor) return;
@@ -118,6 +130,8 @@ export function setScreenUse(ctx: Context, { screenId }: { screenId: string }) {
   }
   if (!inReach(ctx, actor, screenId))
     throw new SenderError("Go to the screen first");
+  if (glassBroken(ctx, actor, screenId))
+    throw new SenderError(SCREEN_BROKEN_NOTICE);
   if (old?.screenId === screenId && old.shipId === actor.shipId) return;
   const row = {
     characterId: actor.id,
