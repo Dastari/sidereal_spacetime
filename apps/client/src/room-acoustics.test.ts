@@ -1,7 +1,6 @@
 import { it, expect } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { hostedStation } from "@sidereal/sim/station-structure";
-import { roomResponse } from "../../../packages/render/src/room-echo";
 import { acousticPlan, stationAcoustics } from "./room-acoustics";
 
 it("only blends an open neighbour, equally at the sill, and loses it on exit", () => {
@@ -32,17 +31,15 @@ it("only blends an open neighbour, equally at the sill, and loses it on exit", (
   expect(at(undefined, 0, 0).room).toBeUndefined();
 });
 
-it("rings less in a hall full of things than in a bare one, and the same from its gallery", () => {
+it("knows a hall full of things from a bare one, and hears it the same from its gallery", () => {
   const station = hostedStation({
       stationId: "x",
       planId: KEYSTONE_PLAN.id,
       planRevision: KEYSTONE_PLAN.revision,
     })!,
     plan = stationAcoustics(station, []),
-    ring = (id: string) =>
-      roomResponse({ ...plan.hear(id, 0, 0, 0, () => 0).room! }),
-    hall = ring("atrium");
-  expect(hall.decay).toBeLessThan(1.6);
-  expect(ring("pad-bay-P1").decay).toBeGreaterThan(1.5 * hall.decay);
-  expect(ring("v-atrium")).toEqual(hall);
+    room = (id: string) => plan.hear(id, 0, 0, 0, () => 0).room!;
+  expect(room("atrium").filled).toBeGreaterThan(0.1);
+  expect(room("pad-bay-P1").filled).toBeLessThan(0.05);
+  expect(room("v-atrium")).toEqual(room("atrium"));
 });
