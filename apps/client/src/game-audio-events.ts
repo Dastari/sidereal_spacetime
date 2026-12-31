@@ -655,8 +655,8 @@ export function createWorldSound(audio: Audio = gameAudio) {
     else if (!s.seated) {
       soon.push("step", "vault", "crouch", "stand", "hurt", "pickup", "equip");
       if (cabin?.hasCarpets) soon.push("soft-carpet");
-      // From the first star on: nobody waits for a file when the pane gives way.
-      if (s.surfaceDamage?.some((row) => row.panes.length))
+      // With a weapon in hand, or from the first star on: nobody waits for a file when the pane gives way.
+      if (s.combat?.itemId || s.surfaceDamage?.some((row) => row.panes.length))
         soon.push(
           "pane-crack",
           s.stationWays ? "pane-burst-tempered" : "pane-burst-laminated",

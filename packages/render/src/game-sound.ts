@@ -630,7 +630,7 @@ export function createSoundscape(
       fieldDrive.update(state.fieldDrive);
       soundJumpDrive(state.jumpDrive);
       // A crossing or berth manoeuvre in progress needs its next edge even
-      // when earlier rooms have exhausted the speculative allowance.
+      // when earlier rooms have exhausted the speculative allowance. So does glass under fire.
       const soon = state.soon;
       if (soon?.length) {
         for (let i = 0; i < soon.length; i++) {
@@ -643,6 +643,10 @@ export function createSoundscape(
             cue === "collar-seal" ||
             cue === "collar-in" ||
             cue === "berth-push" ||
+            cue === "pane-crack" ||
+            cue === "pane-burst-tempered" ||
+            cue === "pane-burst-laminated" ||
+            cue === "screen-broken" ||
             (state.jump &&
               (cue === "jump-pull" ||
                 cue === "jump-front" ||
