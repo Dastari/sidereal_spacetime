@@ -8,6 +8,7 @@ import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { createDefineCache, pbrWGSLDefines } from "./shader-defines";
 import {
   enqueueWebGPUPipelinePrewarm,
+  getWebGPUPipelinePrewarm,
   prepareDrawsAhead,
 } from "./webgpu-pipeline-prewarm";
 
@@ -32,18 +33,28 @@ export const quietMeshes = (scene: Scene) =>
 /** So often it looks for new ones. */
 const LOOK_MS = 1000;
 /** Call in each picture. What came after the first look, such as the signs of a station that is built later,
- * gets its shaders as well. `quiet`: the first seconds after loading are over. */
+ * gets its shaders as well. `quiet`: the first seconds after loading are over. Other smoothing or contact
+ * shading needs other pipelines for all of them: then everything is asked for once more. */
 export function createQuietBuild(scene: Scene) {
-  const asked = new WeakSet<AbstractMesh>();
-  const promoted = new WeakSet<AbstractMesh>();
-  let next = 0,
-    near = false;
+  let asked = new WeakSet<AbstractMesh>(),
+    promoted = new WeakSet<AbstractMesh>(),
+    next = 0,
+    near = false,
+    target: number | undefined;
+  const targetNow = () => getWebGPUPipelinePrewarm(scene)?.targetRevision();
   return (nowMs: number, jumpAhead = false, quiet = true) => {
     const arriving = jumpAhead && !near;
     near = jumpAhead;
     if (nowMs < next && !arriving) return;
     next = nowMs + LOOK_MS;
-    const fresh: AbstractMesh[] = [];
+    const since = targetNow();
+    if (since !== target) {
+      target = since;
+      asked = new WeakSet();
+      promoted = new WeakSet();
+    }
+    const soon: AbstractMesh[] = [],
+      others: AbstractMesh[] = [];
     for (const [meshes, use] of later.get(scene) ?? []) {
       if (!quiet && use !== "soon") continue;
       for (const mesh of meshes()) {
@@ -54,18 +65,16 @@ export function createQuietBuild(scene: Scene) {
           promoted.add(mesh);
           enqueueWebGPUPipelinePrewarm(scene, mesh, "jump");
         }
-        if (!asked.has(mesh)) fresh.push(mesh);
+        if (asked.has(mesh)) continue;
+        asked.add(mesh);
+        (use === "soon" ? soon : others).push(mesh);
       }
     }
-    if (!fresh.length) return;
-    for (const mesh of fresh) asked.add(mesh);
-    void prepareDrawsAhead(
-      scene,
-      fresh,
-      () => !scene.isDisposed,
-      "scene",
-      quiet ? "background" : "next",
-    );
+    const current = () => !scene.isDisposed && targetNow() === since;
+    if (soon.length)
+      void prepareDrawsAhead(scene, soon, current, "scene", "next");
+    if (others.length)
+      void prepareDrawsAhead(scene, others, current, "scene", "background");
   };
 }
 

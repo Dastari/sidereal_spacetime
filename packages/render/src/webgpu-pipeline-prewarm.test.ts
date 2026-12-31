@@ -1856,3 +1856,60 @@ it("warms a mesh whose shader was still compiling when its retries ran out", asy
     engine.dispose();
   }
 });
+
+it("gives a shader up that never gets ready: nobody waits longer and its glow is not tried for ever", () => {
+  const { engine, scene } = createMockWebGPUScene();
+  try {
+    const prewarm = createWebGPUPipelinePrewarm(scene, {
+        budget: { maxRetriesPerMesh: 2 },
+      }),
+      steps = (count: number) => {
+        for (let i = 0; i < count; i++)
+          prewarm.stepLoading({ maxRetriesPerMesh: 2 });
+      };
+    const never = CreateBox("never", {}, scene);
+    never.material = new StandardMaterial("never-mat", scene);
+    attachReadyEffect(never, 949).isReady = () => false;
+    vi.spyOn(never, "isReady").mockReturnValue(false);
+    expect(prewarm.ensureMeshReady([never])).toBe(false);
+    steps(4);
+    expect(prewarm.ensureMeshReady([never])).toBe(true);
+    // The body is ready, its glow never.
+    const lamp = CreateBox("lamp", {}, scene);
+    lamp.material = new StandardMaterial("lamp-mat", scene);
+    attachReadyEffect(lamp, 950);
+    const asked = vi.fn(() => false);
+    scene.effectLayers.push({
+      isEnabled: true,
+      hasMesh: (mesh: unknown) => mesh === lamp,
+      mainTexture: {
+        renderPassId: 57,
+        renderTarget: {
+          isMulti: false,
+          samples: 1,
+          _disableEngineYFlip: false,
+          texture: { _hardwareTexture: { format: "rgba8unorm" } },
+          depthStencilTexture: {
+            format: Constants.TEXTUREFORMAT_DEPTH32_FLOAT,
+            _hardwareTexture: { format: "depth32float" },
+          },
+        },
+      },
+      _thinEffectLayer: {
+        _isSubMeshReady: asked,
+        _effectLayerMapGenerationOptions: {},
+      },
+    } as never);
+    for (let i = 0; i < 10; i++) {
+      prewarm.enqueueFirstView("first-view");
+      steps(4);
+    }
+    // One turn, and one more in case it comes late.
+    expect(asked).toHaveBeenCalledTimes(6);
+    prewarm.dispose();
+  } finally {
+    scene.effectLayers.length = 0;
+    scene.dispose();
+    engine.dispose();
+  }
+});

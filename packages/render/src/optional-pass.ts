@@ -86,38 +86,50 @@ export interface PassTargets {
 }
 
 /** The pipelines for a pass that comes to the camera later: its own, and that of the pass before it, which then
- * draws into another target. One in each call; true when there is nothing left. */
+ * draws into another target. One in each call; true when there is nothing left. Other smoothing puts another
+ * pass before it or behind it: call it again then. */
 export function createPassPreparation(scene: Scene, name: string) {
-  const engine = scene.getEngine();
-  let own = false,
-    before = false;
-  return (pass: PostProcess, targets?: PassTargets) => {
+  const engine = scene.getEngine(),
+    asked = new Set<string>();
+  return (own: PostProcess, targets?: PassTargets) => {
     if (
-      own ||
       !isWebGPUPipelineEngine(engine) ||
       !canPrewarmIsolated(engine) ||
       !getWebGPUPipelinePrewarm(scene)?.snapshot().prewarmEnabled
     )
       return true;
+    let waits = false;
     // Capture writes into the input of the pass. The pass writes into another
     // RGBA8 input if scaling or FXAA follows.
-    const capture = before ? undefined : targets?.capture,
-      intermediate = !!capture || !!targets?.beforeFinalPass;
-    if (capture) before = true;
-    else own = true;
-    try {
-      prepareJumpQuad(
-        scene,
-        name,
-        (capture ?? pass).getEffect(),
-        intermediate
-          ? { colorFormat: "rgba8unorm", sampleCount: 1, invertY: true }
-          : { sampleCount: engine.currentSampleCount ?? 1, invertY: false },
-        intermediate,
-      );
-    } catch (error) {
-      console.warn(name + " will build on first use", error);
+    for (const [pass, intermediate] of [
+      [targets?.capture, true],
+      [own, !!targets?.beforeFinalPass],
+    ] as const) {
+      if (!pass) continue;
+      const effect = pass.getEffect(),
+        sampleCount = intermediate ? 1 : (engine.currentSampleCount ?? 1),
+        key = [effect.uniqueId, intermediate, sampleCount].join();
+      if (asked.has(key)) continue;
+      if (!pass.isReady()) {
+        waits = true;
+        continue;
+      }
+      asked.add(key);
+      try {
+        prepareJumpQuad(
+          scene,
+          name,
+          effect,
+          intermediate
+            ? { colorFormat: "rgba8unorm", sampleCount, invertY: true }
+            : { sampleCount, invertY: false },
+          intermediate,
+        );
+      } catch (error) {
+        console.warn(name + " will build on first use", error);
+      }
+      return false;
     }
-    return false;
+    return !waits;
   };
 }

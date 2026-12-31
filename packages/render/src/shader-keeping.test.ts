@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import type {
   Effect,
@@ -15,6 +15,7 @@ import {
   keepShaders,
   shaderSample,
 } from "./shader-keeping";
+import * as pipelines from "./webgpu-pipeline-prewarm";
 
 const shader = (
   engine: NullEngine,
@@ -128,6 +129,48 @@ test("small things get their shaders in a quiet moment, those that came later as
   expect([...built]).toEqual([some[1]]);
   // Never in the picture themselves.
   expect(some.every((mesh) => !mesh.isEnabled())).toBe(true);
+  scene.dispose();
+  engine.dispose();
+});
+
+test("other smoothing asks for all of them once more, first for those that are soon needed", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    material = new StandardMaterial("flame", scene),
+    [cover, flame] = ["cover", "flame"].map((name) =>
+      shaderSample(scene, name, material, { position: 3 }),
+    ),
+    asked = vi
+      .spyOn(pipelines, "prepareDrawsAhead")
+      .mockImplementation(async () => {}),
+    lists = () =>
+      asked.mock.calls.map(([, meshes, , , priority]) => [
+        meshes.map(({ name }) => name).join(),
+        priority,
+      ]);
+  let revision = 1;
+  vi.spyOn(pipelines, "getWebGPUPipelinePrewarm").mockReturnValue({
+    targetRevision: () => revision,
+  } as never);
+  buildWhenQuiet(scene, () => [flame!]);
+  buildWhenQuiet(scene, () => [cover!], "soon");
+  const look = createQuietBuild(scene);
+  look(0);
+  look(1000);
+  const once = [
+    ["cover", "next"],
+    ["flame", "background"],
+  ];
+  expect(lists()).toEqual(once);
+  const current = asked.mock.calls[0]![2];
+  expect(current()).toBe(true);
+  revision++;
+  // What is left of the old lists is of no use.
+  expect(current()).toBe(false);
+  look(2000);
+  look(3000);
+  expect(lists()).toEqual([...once, ...once]);
+  vi.restoreAllMocks();
   scene.dispose();
   engine.dispose();
 });

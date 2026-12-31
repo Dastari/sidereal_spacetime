@@ -1907,6 +1907,24 @@ export function createWebGPUPipelinePrewarm(
     return true;
   };
 
+  /** In the variant that is drawn now. This asks for it as well. */
+  const hasReadyShader = (mesh: AbstractMesh, isolated: boolean): boolean => {
+    const usePlainInstances =
+      isolated &&
+      !mesh.hasThinInstances &&
+      !!engine.getCaps().instancedArrays &&
+      hasPlainInstances(scene, mesh) &&
+      ((mesh as { instances?: AbstractMesh[] }).instances?.length ?? 0) > 0;
+    if (!usePlainInstances) return mesh.isReady(true);
+    return (
+      !mesh.isDisposed() &&
+      mesh.subMeshes.every((sub) => {
+        const mat = sub.getMaterial();
+        return !mat || mat.isReadyForSubMesh(mesh, sub, true);
+      })
+    );
+  };
+
   const isSettledForMain = (
     mesh: AbstractMesh,
     prevSettled: string | undefined,
@@ -2106,14 +2124,14 @@ export function createWebGPUPipelinePrewarm(
       }
     } else if (pass) {
       const prevPassSettled = pass.settled.get(mesh);
-      if (prevPassSettled) {
-        if (prevPassSettled.endsWith(NOT_READY_SUFFIX)) {
-          if (!hasReadyEffectOnMesh(mesh)) return false;
-          pass.settled.delete(mesh);
-        } else {
-          return false;
-        }
-      }
+      if (
+        prevPassSettled &&
+        !(
+          prevPassSettled.endsWith(NOT_READY_SUFFIX) &&
+          hasReadyEffectOnMesh(mesh)
+        )
+      )
+        return false;
     }
     if (promoteInFlight(mesh, tag, pass)) return false;
     queued.add(mesh);
@@ -2305,23 +2323,7 @@ export function createWebGPUPipelinePrewarm(
         const hasPassOverride =
           copyPassId !== undefined &&
           !!entry.mesh.getMaterialForRenderPass?.(copyPassId);
-        const isMeshReady = () => {
-          const usePlainInstances =
-            isolated &&
-            !entry.mesh.hasThinInstances &&
-            !!webgpuEngine.getCaps().instancedArrays &&
-            hasPlainInstances(scene, entry.mesh) &&
-            ((entry.mesh as { instances?: AbstractMesh[] }).instances?.length ??
-              0) > 0;
-          if (!usePlainInstances) return entry.mesh.isReady(true);
-          return (
-            !entry.mesh.isDisposed() &&
-            entry.mesh.subMeshes.every((sub) => {
-              const mat = sub.getMaterial();
-              return !mat || mat.isReadyForSubMesh(entry.mesh, sub, true);
-            })
-          );
-        };
+        const isMeshReady = () => hasReadyShader(entry.mesh, isolated);
         // The pre-pass has its own shader variants. Hidden meshes keep the previous variant until
         // asked again, and warming that one would be useless, so refresh the effect first.
         built =
@@ -2365,7 +2367,15 @@ export function createWebGPUPipelinePrewarm(
           entry.attempts++;
           deferred.push(entry);
         } else {
-          settledCache.set(entry.mesh, drawTarget.signature + NOT_READY_SUFFIX);
+          // It gets one more turn when its shader comes. After that it is
+          // given up for this target, or it would be tried for ever.
+          const again = drawTarget.signature + NOT_READY_SUFFIX;
+          settledCache.set(
+            entry.mesh,
+            settledCache.get(entry.mesh) === again
+              ? drawTarget.signature
+              : again,
+          );
         }
         continue;
       }
@@ -2408,6 +2418,7 @@ export function createWebGPUPipelinePrewarm(
       }
 
       cache.set(entry.mesh, warmKey);
+      settledCache.delete(entry.mesh);
       meshesWarmed++;
       byTag[entry.tag].warmed++;
 
@@ -2793,6 +2804,13 @@ export function createWebGPUPipelinePrewarm(
         ) {
           continue;
         }
+        // All its tries are used up and the shader is still not there: nobody
+        // waits for it any longer.
+        if (
+          prevSettled === drawTarget.signature + NOT_READY_SUFFIX &&
+          !hasReadyShader(mesh, isolated)
+        )
+          continue;
         const built = buildMeshPipelineOptions(
           scene,
           mesh,

@@ -49,16 +49,25 @@ it.each([1, 0.5])(
         WebGPUCacheRenderPipeline.prototype,
         "preWarmPipeline",
       );
+      // The pass before it does not count as long as its shader is not there.
+      let there = false;
+      const { capture, ...targets } = aa.waveTargets();
+      const late: NonNullable<typeof capture> = Object.create(capture!, {
+        isReady: { value: () => there },
+      });
       const turns: number[] = [];
-      await vi.waitFor(
-        () => {
-          const before = warm.mock.calls.length;
-          const ready = waves.prepare(aa.waveTargets());
-          turns.push(warm.mock.calls.length - before);
-          expect(ready).toBe(true);
-        },
-        { timeout: 15000 },
-      );
+      const prepare = () => {
+        const before = warm.mock.calls.length;
+        const ready = waves.prepare({ ...targets, capture: late });
+        turns.push(warm.mock.calls.length - before);
+        return ready;
+      };
+      await vi.waitFor(() => (prepare(), expect(turns).toContain(1)), {
+        timeout: 15000,
+      });
+      expect([prepare(), prepare()]).toEqual([false, false]);
+      there = true;
+      await vi.waitFor(() => expect(prepare()).toBe(true), { timeout: 15000 });
       expect(turns.filter(Boolean)).toEqual([1, 1]);
       await Promise.all(warm.mock.results.map((r) => r.value));
       expect(waves.attached).toBe(false);
@@ -84,6 +93,29 @@ it.each([1, 0.5])(
       draw();
       expect(draws).toHaveBeenCalledTimes(scale === 1 ? 2 : 3);
       expect(WebGPUCacheRenderPipeline.NumCacheMiss).toBe(before);
+
+      // Other smoothing puts another pass behind the wave.
+      waves.update([], wave);
+      aa.set({ mode: "fxaa" });
+      await vi.waitFor(
+        () => {
+          frame();
+          expect(aa.snapshot().effective.mode).toBe("fxaa");
+        },
+        { timeout: 15000 },
+      );
+      draw();
+      await vi.waitFor(
+        () => expect(waves.prepare(aa.waveTargets())).toBe(true),
+        { timeout: 15000 },
+      );
+      await Promise.all(warm.mock.results.map((r) => r.value));
+      waves.update([wave], wave);
+      frame();
+      const second = WebGPUCacheRenderPipeline.NumCacheMiss;
+      draw();
+      expect(waves.attached).toBe(true);
+      expect(WebGPUCacheRenderPipeline.NumCacheMiss).toBe(second);
       expect(harness.failures).toEqual([]);
       waves.dispose();
       aa.dispose();
