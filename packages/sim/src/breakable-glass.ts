@@ -3,9 +3,16 @@
  * of a pane, so all three have to divide the glass in the same way. Glass to space, floors and roofs
  * of glass, cockpits and whatever would open a locked way are not here: they only take marks.
  */
+import {
+  FURNITURE_GLASS,
+  placeFurnitureGlass,
+  type FurniturePane,
+  type GlassFace,
+} from "@sidereal/content/furniture-glass";
 import { G } from "@sidereal/content/construction-grammar";
 import {
   deriveInterior,
+  fixtureSize,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
@@ -68,7 +75,16 @@ export interface BreakableGlass {
   dropM?: readonly [front: number, back: number];
   /** `screen:` only: the ids of the pages and camera screens that go dark with it. */
   shows?: readonly string[];
+  /** Bent furniture glass made of several faces that break together (e.g. `bar.case.1`). */
+  faces?: readonly GlassFace[];
 }
+
+export {
+  FURNITURE_GLASS,
+  placeFurnitureGlass,
+  type FurniturePane,
+  type GlassFace,
+};
 
 /** 1 starred, 2 cracked, 3 broken. This is what `SurfaceImpact.hits` says of a pane. */
 export type GlassStage = 1 | 2 | 3;
@@ -148,138 +164,9 @@ const STAIR_GLASS = {
 } as const;
 const SHIP_WINDOW_TOP_M = (G.deck.interiorCutTexels - 1) / 16;
 
-/** Local glass pane in a piece of station furniture (piece looks to -Y, z from piece base). */
-export interface FurnitureGlassPane {
-  readonly a: readonly [x: number, y: number];
-  readonly b: readonly [x: number, y: number];
-  readonly low: number;
-  readonly high: number;
-  readonly leanDeg?: number;
-}
-export interface FurnitureGlassSpec {
-  readonly use: "divider" | "case";
-  readonly panes: readonly FurnitureGlassPane[];
-}
-
 function round4(n: number) {
   return Math.round(n * 1e4) / 1e4 + 0;
 }
-
-function boothGuardPanes(): FurnitureGlassPane[] {
-  // scripts/art_library/station_furnish/counters.py (`booth.guard`)
-  const plan: readonly [number, number][] = [
-    [-1.1, -0.96],
-    [1.1, -0.96],
-    [1.46, -0.6],
-    [1.46, 0.96],
-    [-1.46, 0.96],
-    [-1.46, -0.6],
-  ];
-  const edges: readonly [number, number][] = [
-    [0, 1],
-    [1, 2],
-    [2, 3],
-    [4, 5],
-    [5, 0],
-  ];
-  return edges.map(([i, j]) => {
-    const [ax, ay] = plan[i]!,
-      [bx, by] = plan[j]!;
-    const len = Math.hypot(bx - ax, by - ay);
-    const ux = (bx - ax) / len,
-      uy = (by - ay) / len;
-    // Left of a->b is inward (+0.10 m into the booth frame).
-    const ix = -uy * 0.1,
-      iy = ux * 0.1;
-    return {
-      a: [round4(ax + ux * 0.05 + ix), round4(ay + uy * 0.05 + iy)],
-      b: [round4(bx - ux * 0.05 + ix), round4(by - uy * 0.05 + iy)],
-      low: 1.04,
-      high: 2.32,
-    };
-  });
-}
-
-function islandPanes(): FurnitureGlassPane[] {
-  // scripts/art_library/station_furnish/displays.py (`island`)
-  const bay = 1.1,
-    x0 = -2.2,
-    out: FurnitureGlassPane[] = [];
-  for (const side of [0, 1]) {
-    for (let i = 0; i < 4; i++) {
-      const a = x0 + i * bay + 0.05,
-        b = x0 + (i + 1) * bay - 0.05;
-      // side 0 looks to -Y (a->b along +X); side 1 is rotated by pi (looks to +Y, along -X).
-      out.push(
-        side === 0
-          ? {
-              a: [round4(a), -0.645],
-              b: [round4(b), -0.645],
-              low: 0.22,
-              high: 1.08,
-            }
-          : {
-              a: [round4(-a), 0.645],
-              b: [round4(-b), 0.645],
-              low: 0.22,
-              high: 1.08,
-            },
-      );
-    }
-  }
-  return out;
-}
-
-const VEND_PANES: readonly FurnitureGlassPane[] = [
-  // scripts/art_library/station_furnish/displays.py (`vending`)
-  { a: [-0.43, -0.4], b: [0.21, -0.4], low: 0.62, high: 1.92 },
-];
-
-/** Glass panes in station furniture pieces, from `scripts/art_library/station_furnish`.
- * Arena `cover.glass.*` pieces are intentionally excluded (marks only). */
-export const FURNITURE_GLASS: Readonly<Record<string, FurnitureGlassSpec>> = {
-  "bar.case.1": {
-    use: "case",
-    // counters.py: vertical front (-0.28, 0.07..0.24) and 45 deg sloped front (-0.28.. -0.10, 0.24..0.42).
-    panes: [
-      { a: [-0.45, -0.28], b: [0.45, -0.28], low: 0.07, high: 0.24 },
-      {
-        a: [-0.45, -0.19],
-        b: [0.45, -0.19],
-        low: 0.203,
-        high: 0.457,
-        leanDeg: 45,
-      },
-    ],
-  },
-  "booth.guard": { use: "case", panes: boothGuardPanes() },
-  "cabinet.medical": {
-    use: "case",
-    panes: [{ a: [-0.45, -0.215], b: [0.45, -0.215], low: 0.73, high: 1.65 }],
-  },
-  "case.wall": {
-    use: "case",
-    panes: [{ a: [-0.4, -0.272], b: [0.4, -0.272], low: 0.53, high: 2.11 }],
-  },
-  island: { use: "case", panes: islandPanes() },
-  "vend.drink": { use: "case", panes: VEND_PANES },
-  "vend.snack": { use: "case", panes: VEND_PANES },
-  "den.glass.2": {
-    use: "case",
-    panes: [{ a: [-0.95, -0.3625], b: [0.95, -0.3625], low: 0.17, high: 0.79 }],
-  },
-  "divider.2": {
-    use: "divider",
-    panes: [{ a: [-0.97, 0], b: [0.97, 0], low: 0.81, high: 1.04 }],
-  },
-  "shower.1": {
-    use: "divider",
-    panes: [
-      { a: [-0.46, -0.48], b: [0.46, -0.48], low: 0.12, high: 2.2 },
-      { a: [-0.48, 0.44], b: [-0.48, -0.46], low: 0.12, high: 2.2 },
-    ],
-  },
-};
 
 function lerpPoint(
   a: readonly [number, number],
@@ -289,7 +176,9 @@ function lerpPoint(
   return [round4(a[0] + (b[0] - a[0]) * t), round4(a[1] + (b[1] - a[1]) * t)];
 }
 
-/** Convert any page or camera screen (including live machine hatch displays) into a BreakableGlass. */
+/** Convert any page or camera screen (including live machine hatch displays) into a BreakableGlass.
+ * `low` and `high` are vertical heights over the floor (`at[2] ± heightM / 2 * cos(leanDeg)`),
+ * and `a`, `b` are the lower corners shifted forward by `heightM / 2 * sin(leanDeg)`. */
 export function glassOfScreen(
   screen: Pick<
     PageScreenPlace,
@@ -306,10 +195,17 @@ export function glassOfScreen(
 ): BreakableGlass {
   const rad = (screen.facingDeg * Math.PI) / 180;
   // Front normal is [sin(rad), cos(rad)]; for front to lie to the right of a->b, along = [-cos(rad), sin(rad)].
-  const half = screen.widthM / 2;
-  const dx = -Math.cos(rad) * half;
-  const dy = Math.sin(rad) * half;
-  const [cx, cy, cz] = screen.at;
+  const fx = Math.sin(rad),
+    fy = Math.cos(rad);
+  const halfW = screen.widthM / 2;
+  const dx = -fy * halfW,
+    dy = fx * halfW;
+  const lean = screen.leanDeg ? (screen.leanDeg * Math.PI) / 180 : 0;
+  const halfH = (screen.heightM / 2) * Math.cos(lean);
+  const forward = (screen.heightM / 2) * Math.sin(lean);
+  const cx = screen.at[0] + fx * forward,
+    cy = screen.at[1] + fy * forward,
+    cz = screen.at[2];
   return {
     id: `screen:${screen.id}`,
     use: "screen",
@@ -317,8 +213,8 @@ export function glassOfScreen(
     room: screen.room,
     a: [round4(cx - dx), round4(cy - dy)],
     b: [round4(cx + dx), round4(cy + dy)],
-    low: round4(cz - screen.heightM / 2),
-    high: round4(cz + screen.heightM / 2),
+    low: round4(cz - halfH),
+    high: round4(cz + halfH),
     ...(screen.leanDeg ? { leanDeg: screen.leanDeg } : {}),
     shows,
   };
@@ -554,23 +450,25 @@ export function stationGlassLookup(
       const [leftId, rightId] = w.rooms;
       const leftRoom = leftId ? station.rooms.get(leftId) : undefined;
       const rightRoom = rightId ? station.rooms.get(rightId) : undefined;
-      const room =
-        (leftRoom && leftRoom.kind !== "void" ? leftRoom.id : undefined) ??
-        (rightRoom && rightRoom.kind !== "void" ? rightRoom.id : undefined) ??
-        leftId ??
-        rightId ??
-        "";
+      // Match station/layout.ts: rail pieces run from wall.a when rooms[0] is the gallery,
+      // and from wall.b when rooms[1] is the gallery, so front (right of a->b) always faces the void.
+      const leftIsGallery = !!leftRoom && leftRoom.kind !== "void";
+      const room = leftIsGallery
+        ? leftRoom.id
+        : ((rightRoom && rightRoom.kind !== "void"
+            ? rightRoom.id
+            : undefined) ??
+          leftId ??
+          rightId ??
+          "");
+      const [start, end] = leftIsGallery ? [w.a, w.b] : [w.b, w.a];
+      const voidId = leftIsGallery ? rightId : leftId;
       const mid: [number, number] = [
         (w.a[0] + w.b[0]) / 2,
         (w.a[1] + w.b[1]) / 2,
       ];
-      // Front looks to the right of a->b (w.rooms[1]); back is left (w.rooms[0]).
-      const frontDrop = voidDropM(station, deckNum, rightId, mid);
-      const backDrop = voidDropM(station, deckNum, leftId, mid);
-      const dropM =
-        frontDrop > 0 || backDrop > 0
-          ? ([frontDrop, backDrop] as const)
-          : undefined;
+      const drop = voidDropM(station, deckNum, voidId, mid);
+      const dropM = drop > 0 ? ([drop, 0] as const) : undefined;
       const spans = railPanes(len);
       spans.forEach(([from, to], n) => {
         const pane: BreakableGlass = {
@@ -578,8 +476,8 @@ export function stationGlassLookup(
           use: "rail",
           deck: deckNum,
           room,
-          a: lerpPoint(w.a, w.b, from / len),
-          b: lerpPoint(w.a, w.b, to / len),
+          a: lerpPoint(start, end, from / len),
+          b: lerpPoint(start, end, to / len),
           low: RAIL_GLASS.low,
           high: RAIL_GLASS.high,
           ...(dropM && { dropM }),
@@ -778,33 +676,31 @@ export function stationGlassLookup(
       const roomBlockers = deckBlockersByRoom.get(room.id) ?? [];
       rows.forEach(([piece, x, y, z, turnDeg], index) => {
         if (piece.startsWith("cover.glass")) return;
-        const spec = FURNITURE_GLASS[piece];
-        if (!spec) return;
-        const rad = (turnDeg * Math.PI) / 180;
-        const cos = Math.cos(rad),
-          sin = Math.sin(rad);
-        const toStation = ([lx, ly]: readonly [number, number]): [
-          number,
-          number,
-        ] => {
-          const [sx, sy] = wingToStation(wing, [
-            x + lx * cos - ly * sin,
-            y + lx * sin + ly * cos,
-          ]);
+        const placed = placeFurnitureGlass(piece, [x, y, z], turnDeg);
+        if (!placed.length) return;
+        const toStation = (pt: readonly [number, number]): [number, number] => {
+          const [sx, sy] = wingToStation(wing, [pt[0], pt[1]]);
           return [round4(sx), round4(sy)];
         };
         const created: BreakableGlass[] = [];
-        spec.panes.forEach((p, n) => {
+        placed.forEach((p, n) => {
           const pane: BreakableGlass = {
-            id: `${spec.use}:${room.id}:${index}:${n}`,
-            use: spec.use,
+            id: `${p.use}:${room.id}:${index}:${n}`,
+            use: p.use,
             deck: room.deck,
             room: room.id,
             a: toStation(p.a),
             b: toStation(p.b),
-            low: round4(z + p.low),
-            high: round4(z + p.high),
+            low: round4(p.low),
+            high: round4(p.high),
             ...(p.leanDeg ? { leanDeg: p.leanDeg } : {}),
+            ...(p.faces && {
+              faces: p.faces.map((f) => ({
+                ...f,
+                a: toStation(f.a),
+                b: toStation(f.b),
+              })),
+            }),
           };
           register(pane);
           created.push(pane);
@@ -814,8 +710,10 @@ export function stationGlassLookup(
           piece === "divider.2"
             ? z + 0.81
             : piece === "booth.guard"
-              ? z + 1.04
-              : undefined;
+              ? z + 0.89
+              : piece === "shower.1"
+                ? z + 0.12
+                : undefined;
         for (const blocker of roomBlockers) {
           let linked = false;
           for (const pane of created) {
@@ -1002,6 +900,46 @@ export function shipGlassLookup(
     }
   }
 
+  // 3. Ship cabin furniture glass (cabin.basin, cabin.locker.gun, cabin.shower)
+  const facingTurn = { fore: 0, starboard: -90, aft: 180, port: 90 } as const;
+  for (const fixture of doc.fixtures ?? []) {
+    if (!(fixture.design in FURNITURE_GLASS)) continue;
+    const [w, d] = fixtureSize(fixture);
+    const midPlan: [number, number] = [
+      fixture.at[0] + w / 2,
+      fixture.at[1] + d / 2,
+    ];
+    const room = doc.rooms.find(
+      ({ deck, rect: [x0, y0, x1, y1] }) =>
+        deck === 0 &&
+        midPlan[0] >= x0 &&
+        midPlan[0] < x1 &&
+        midPlan[1] >= y0 &&
+        midPlan[1] < y1,
+    );
+    if (!room) continue;
+    const [mx, my] = toShip(midPlan);
+    const placed = placeFurnitureGlass(
+      fixture.design,
+      [mx, my, 0],
+      facingTurn[fixture.facing],
+    );
+    placed.forEach((p, n) => {
+      register({
+        id: `${p.use}:${room.id}:${fixture.id}:${n}`,
+        use: p.use,
+        deck: 0,
+        room: room.id,
+        a: [round4(p.a[0]), round4(p.a[1])],
+        b: [round4(p.b[0]), round4(p.b[1])],
+        low: round4(p.low),
+        high: round4(p.high),
+        ...(p.leanDeg ? { leanDeg: p.leanDeg } : {}),
+        ...(p.faces && { faces: p.faces }),
+      });
+    });
+  }
+
   cached = { all, byId, byRoom, byWall, byScreen };
   if (!byCat) {
     byCat = new WeakMap();
@@ -1021,6 +959,31 @@ export function shipGlassPanes(
 
 /** Shared empty set returned without allocation when no screens are broken. */
 export const EMPTY_BROKEN_SCREENS: ReadonlySet<string> = new Set();
+
+/**
+ * Ids of all shattered panes (`hits >= GLASS_BROKEN`) in the given surface-damage rows.
+ * Returns `undefined` with zero allocations when nothing is broken.
+ */
+export function brokenGlassIds(
+  rows: Iterable<{
+    readonly panes: readonly {
+      readonly targetId: string;
+      readonly hits: number;
+    }[];
+  }>,
+): ReadonlySet<string> | undefined {
+  let broken: Set<string> | undefined;
+  for (const row of rows) {
+    const panes = row.panes;
+    for (let i = 0; i < panes.length; i++) {
+      const p = panes[i]!;
+      if (p.hits < GLASS_BROKEN) continue;
+      if (!broken) broken = new Set();
+      broken.add(p.targetId);
+    }
+  }
+  return broken;
+}
 
 /**
  * Which screen ids (page or camera screen ids) are broken right now in the given

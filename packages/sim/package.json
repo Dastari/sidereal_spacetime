@@ -8,6 +8,7 @@
     "./surface-damage": "./src/surface-damage.ts",
     "./breakable-glass": "./src/breakable-glass.ts",
     "./broken-screens": "./src/broken-screens.ts",
+    "./machine-screens": "./src/machine-screens.ts",
     "./star-route": "./src/star-route.ts",
     "./autopilot": "./src/autopilot.ts",
     "./steps": "./src/steps.ts",
