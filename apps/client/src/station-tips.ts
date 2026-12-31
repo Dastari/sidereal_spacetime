@@ -764,7 +764,11 @@ export function stationTips(
                   distanceM: middle,
                   reachM: POWER_CONSOLE_REACH_M,
                   blocked: elsewhere,
-                  run: { kind: "panel" as const, panel: "component-control" },
+                  run: {
+                    kind: "panel" as const,
+                    panel: "component-control",
+                    screenId: "console:" + fixture.id,
+                  },
                 },
               ]
             : []),

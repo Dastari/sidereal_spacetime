@@ -96,6 +96,27 @@ describe("client broken screens", () => {
     expect(powerOffers.some((o) => o.id === "use-screen")).toBe(false);
     expect(powerOffers.some((o) => o.id === "map")).toBe(true);
 
+    // Intact power console tags its control window with the console's glass id so breaking closes it.
+    const atIntactPower = stationTips(station, {
+      spot: {
+        station: { stationId: STATION, planId: "keystone", planRevision: 3 },
+        deck: powerConsole.deck,
+        x: px,
+        y: py,
+      },
+      people: [],
+      lines: [],
+      brokenScreens: NO_BROKEN_SCREENS,
+    });
+    const intactPower = atIntactPower
+      .object(`station:fixture:${powerConsole.id}`)
+      ?.offers.find((o) => o.id === "power");
+    expect(intactPower?.run).toEqual({
+      kind: "panel",
+      panel: "component-control",
+      screenId: `console:${powerConsole.id}`,
+    });
+
     // 3. A berth board has no glass and keeps both of its offers.
     const atBerth = stationTips(station, {
       spot: {

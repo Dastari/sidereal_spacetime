@@ -37,6 +37,7 @@ import {
   voxelToMetresCenter,
   type VoxelCoord,
 } from "@sidereal/sim/ship-voxel-damage";
+import type { GlassUse } from "@sidereal/sim/breakable-glass";
 import {
   surfaceRepairId,
   type SurfaceImpact,
@@ -228,24 +229,79 @@ export function shipTroubles(ship: ShipReadings): ShipTrouble[] {
       },
     });
   }
-  // Cracked or broken glass between rooms (#3025); a star in it can wait for the drones.
+  // Cracked or broken glass (#3025, #3338); a star in it can wait for the drones.
+  // Group panes of one kind and state into a single line aimed at the nearest one.
+  const glassNames: Record<GlassUse, readonly [string, string]> = {
+    window: ["Window", "Windows"],
+    screen: ["Screen", "Screens"],
+    case: ["Glass case", "Glass cases"],
+    divider: ["Divider", "Dividers"],
+    door: ["Door glass", "Door glass"],
+    rail: ["Rail glass", "Rail glass"],
+    stair: ["Stair glass", "Stair glass"],
+    lift: ["Lift glass", "Lift glass"],
+  };
+  type GlassGroup = {
+    use: GlassUse;
+    state: "broken" | "cracked";
+    count: number;
+    distance: number;
+    id: string;
+    x: number;
+    y: number;
+  };
+  const glassUse = (targetId: string): GlassUse => {
+    const colon = targetId.indexOf(":");
+    if (colon > 0) {
+      const prefix = targetId.slice(0, colon);
+      if (prefix in glassNames) return prefix as GlassUse;
+    }
+    return "window";
+  };
+  const glassGroups = new Map<string, GlassGroup>();
   for (const row of ship.damage ?? [])
     for (const pane of row.panes) {
       // What mends itself is a station's: its staff replace the glass.
       if (pane.hits < 2 || pane.expiresMs) continue;
-      const { x, y } = pane,
+      const use = glassUse(pane.targetId),
+        state = pane.hits > 2 ? "broken" : "cracked",
+        key = `${use}:${state}`,
+        { x, y } = pane,
         distance = at ? Math.hypot(x - at.x, y - at.y) : Infinity,
-        id = surfaceRepairId(row.id, pane, true);
-      found.push({
-        ...{ rank: LAST, distance },
-        item: {
-          ...{ id, icon: "wrench", danger: false },
-          title: `${pane.targetId.startsWith("screen:") ? "Screen" : "Window"}: ${pane.hits > 2 ? "broken" : "cracked"}`,
-          detail: `Takes glass · ${placeOf(x, y, distance)}`,
-          ...(distance <= HAND_REPAIR_REACH_M ? { patch: id } : { far: true }),
-        },
-      });
+        id = surfaceRepairId(row.id, pane, true),
+        group = glassGroups.get(key);
+      if (!group) {
+        glassGroups.set(key, { use, state, count: 1, distance, id, x, y });
+      } else {
+        group.count += 1;
+        if (
+          distance < group.distance ||
+          (distance === group.distance && id < group.id)
+        ) {
+          group.distance = distance;
+          group.id = id;
+          group.x = x;
+          group.y = y;
+        }
+      }
     }
+  for (const group of glassGroups.values()) {
+    const [one, many] = glassNames[group.use];
+    found.push({
+      ...{ rank: LAST, distance: group.distance },
+      item: {
+        ...{ id: group.id, icon: "wrench", danger: false },
+        title:
+          group.count === 1
+            ? `${one}: ${group.state}`
+            : `${many}: ${group.count} ${group.state}`,
+        detail: `Takes glass · ${placeOf(group.x, group.y, group.distance)}`,
+        ...(group.distance <= HAND_REPAIR_REACH_M
+          ? { patch: group.id }
+          : { far: true }),
+      },
+    });
+  }
   for (const route of ship.routes)
     if (route.severed)
       found.push({
