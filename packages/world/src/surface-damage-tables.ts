@@ -88,3 +88,24 @@ export function openGaps(
       if (!deckId || row.deckId === deckId) gaps.push(...row.gaps);
   return gaps;
 }
+
+/** All surface-damage rows on one ship or station deck, using `by_visible_frame` when present. */
+export function deckSurfaceRows(
+  db: {
+    surfaceDamage?: {
+      by_visible_frame?: { filter(key: string): Iterable<SurfaceRow> };
+      by_ship?: { filter(key: string): Iterable<SurfaceRow> };
+    };
+  },
+  shipId: string,
+  deckId: string,
+): Iterable<SurfaceRow> {
+  const table = db.surfaceDamage;
+  if (!table || !shipId || !deckId) return [];
+  if (table.by_visible_frame)
+    return table.by_visible_frame.filter(JSON.stringify([shipId, deckId]));
+  const rows: SurfaceRow[] = [];
+  for (const row of table.by_ship?.filter(shipId) ?? [])
+    if (row.deckId === deckId) rows.push(row);
+  return rows;
+}

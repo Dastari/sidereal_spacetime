@@ -1,5 +1,5 @@
 import { hostedStation } from "@sidereal/sim/station-structure";
-import { stationGlassPanes } from "@sidereal/sim/breakable-glass";
+import { stationGlassLookup } from "@sidereal/sim/breakable-glass";
 import { describe, expect, it } from "vitest";
 import { stationGlassOf } from "./breakable";
 import { damageOf, type Impact } from "./from-server";
@@ -9,7 +9,7 @@ const station = hostedStation({
     planId: "keystone",
     planRevision: 3,
   })!,
-  panes = stationGlassPanes(station),
+  panes = [...stationGlassLookup(station).byId.values()],
   of = (id: string) => stationGlassOf(station, "k", id),
   hitsOf = (hits: Partial<Impact>[]) =>
     damageOf(

@@ -15,6 +15,7 @@ import {
   isDeveloperStationRevision,
   parseStationPlanBlueprint,
 } from "@sidereal/sim/station-blueprint";
+import { warmStationBeam } from "@sidereal/sim/station-walk";
 
 interface BlueprintLookupDb {
   readonly constructionBlueprint?: {
@@ -72,5 +73,8 @@ const planDocument = (
 export const stationStructureFor = (
   db: unknown,
   ref: StationPlanRef,
-): CompiledStation | undefined =>
-  hostedStation(ref, (wanted) => planDocument(db, wanted));
+): CompiledStation | undefined => {
+  const station = hostedStation(ref, (wanted) => planDocument(db, wanted));
+  if (station) warmStationBeam(station);
+  return station;
+};

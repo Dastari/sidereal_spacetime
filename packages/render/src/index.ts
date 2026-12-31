@@ -742,6 +742,8 @@ export type SceneState = {
   /** Hits that stay and broken glass as the server keeps them (visible_surface_damage); another list only when a
    * row changed. */
   surfaceDamage?: readonly DamageRow[];
+  /** The clock of the server, by which those rows are timed. */
+  serverNowMs?: () => number;
   /** The same for a review page: hits on the ship or station that is shown. */
   surfaceMarks?: readonly SurfaceMark[];
   /** The same for panes of glass that are starred, cracked or broken. */
@@ -3592,6 +3594,7 @@ async function buildWorld(
     const marks = ensureSurfaceMarks();
     showDamage = createDamageOnScene(marks, {
       onPane: (moment) => state.paneAudio?.(moment),
+      serverMs: () => state.serverNowMs?.() ?? Date.now(),
       floorOf: (deckId) =>
         stationVessel ? stationVessel.floorOf(deckId) : walkingElevation,
       screens: (hurts) => showScreenHurts(scene, hurts),

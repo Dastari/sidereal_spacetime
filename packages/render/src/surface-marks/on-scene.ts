@@ -155,8 +155,10 @@ export interface DamageHere {
   nodeOf(id: string, inside: boolean): TransformNode | undefined;
   /** Optional separate parent node for broken interior panes (e.g. vesselRoot on ships). */
   paneNodeOf?(id: string, inside: boolean): TransformNode | undefined;
-  /** Clock for detecting fresh shatter events in previously undamaged rooms (default Date.now). */
+  /** The clock of the pictures (default Date.now). */
   nowMs?(): number;
+  /** The clock of the server as far as it is known: a pane may be the first of its row, and still have broken just now. */
+  serverMs?(): number;
 }
 /** Window (ms) within which a pane arriving in a brand-new room row is treated as a live break rather than pre-existing damage. */
 const FRESH_BREAK_MS = 3000;
@@ -169,12 +171,13 @@ export function createDamageOnScene(marks: SurfaceMarks, here: DamageHere) {
     nodes: (TransformNode | undefined)[] = [],
     paneNodes: (TransformNode | undefined)[] = [],
     primed = false;
-  const clock = () => here.nowMs?.() ?? Date.now();
+  const clock = () => here.nowMs?.() ?? Date.now(),
+    fresh = (atMs: number) =>
+      atMs > 0 && (here.serverMs?.() ?? clock()) - atMs < FRESH_BREAK_MS;
   /** The stage of every pane by its row: what is there already when a room comes into sight makes no sound. */
   const stages = new Map<string, Map<string, number>>();
   const listen = (rows: readonly DamageRow[]) => {
-    const gone = new Set(stages.keys()),
-      nowTime = clock();
+    const gone = new Set(stages.keys());
     for (const { id: row, shipId, deckId, panes } of rows) {
       gone.delete(row);
       const before = stages.get(row),
@@ -185,7 +188,7 @@ export function createDamageOnScene(marks: SurfaceMarks, here: DamageHere) {
         if (hits < 2) continue;
         if (before) {
           if (hits <= (before.get(id) ?? 0)) continue;
-        } else if (!(atMs > 0 && nowTime - atMs < FRESH_BREAK_MS)) {
+        } else if (!fresh(atMs)) {
           // A newly streamed room with pre-existing old broken glass makes no shatter sound,
           // whereas a first blast shattering glass in an undamaged room right now does.
           continue;
@@ -226,8 +229,7 @@ export function createDamageOnScene(marks: SurfaceMarks, here: DamageHere) {
               hit.z,
               hit.atMs,
             ].join(),
-            live =
-              primed && (known || Math.abs(now - hit.atMs) < FRESH_BREAK_MS),
+            live = primed && (known || fresh(hit.atMs)),
             atMs =
               last.get(key) ??
               (live ? now : Math.min(hit.atMs, now - SETTLED_MS));

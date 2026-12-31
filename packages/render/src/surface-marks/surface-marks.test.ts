@@ -782,6 +782,7 @@ describe("performance, correctness, and lifecycle invariants", () => {
     // The clock of this computer is five minutes slow.
     const server = 1_000_000,
       now = { ms: server - 300_000 },
+      heard: string[] = [],
       ages: number[] = [];
     const show = createDamageOnScene(
       {
@@ -790,6 +791,8 @@ describe("performance, correctness, and lifecycle invariants", () => {
       } as unknown as SurfaceMarks,
       {
         nowMs: () => now.ms,
+        serverMs: () => now.ms + 300_000,
+        onPane: ({ id }) => heard.push(id),
         floorOf: () => 0,
         paneOf: (_, on, id) => ({
           ...{ id, on, kind: "tempered", low: 0, high: 1, half: 1 },
@@ -798,8 +801,8 @@ describe("performance, correctness, and lifecycle invariants", () => {
         ...{ surface: () => undefined, nodeOf: () => undefined },
       },
     );
-    const row = (hits: number, atMs: number): DamageRow => ({
-      ...{ id: "r", shipId: "s", deckId: "d", marks: [] },
+    const row = (hits: number, atMs: number, id = "r"): DamageRow => ({
+      ...{ id, shipId: "s", deckId: "d", marks: [] },
       panes: [
         ...[{ targetId: "rail:a:0", hits, atMs, expiresMs: 0 }].map((p) => ({
           ...{ ...p, kind: "glass", weaponId: "" },
@@ -815,6 +818,15 @@ describe("performance, correctness, and lifecycle invariants", () => {
     now.ms += 700;
     show([row(3, server)]);
     expect(ages.pop()).toBe(700);
+    // The server keeps the panes of a room in groups: the first of another group breaks before the player,
+    // and one that has long been broken comes into sight.
+    heard.length = 0;
+    show([row(3, server), row(2, server + 1100, "r#1")]);
+    expect(ages.pop()).toBe(0);
+    expect(heard).toHaveLength(1);
+    show([row(3, server), row(3, server - 9000, "r#2")]);
+    expect(ages.pop()).toBeGreaterThan(30_000);
+    expect(heard).toHaveLength(1);
   });
 
   it("plays shatter sound for a first blast in an undamaged room, and respects live quality & AbortSignal", () => {

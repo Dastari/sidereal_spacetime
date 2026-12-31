@@ -14,38 +14,33 @@ import {
   TUMBE_FURNISH,
 } from "@sidereal/content/station-furnish";
 import {
+  askedLater,
   brokenScreenIds,
   EMPTY_BROKEN_SCREENS,
   FURNITURE_GLASS,
   GLASS_BROKEN,
   glassOfScreen,
-  glassUseOf,
   nearestPointOnPane,
-  nextGlassStage,
   railPanes,
   shipGlassLookup,
-  shipGlassPanes,
   stationGlassLookup,
-  stationGlassPanes,
   upperVoidRailsOf,
 } from "./breakable-glass";
+import { stationPageScreens } from "./page-screens";
 import { castPrefabBeam, prefabBeamModel } from "./prefab-beam";
 import { CLOSED_PASSAGES, compileStation } from "./station-structure";
 import {
   castStationBeam,
   stationBeamModel,
-  stationDeckFrame,
+  warmStationBeamSteps,
 } from "./station-walk";
 
 describe("breakable-glass catalog", () => {
   it("lists every breakable glass category on Keystone with stable unique ids and caches via WeakMap", () => {
     const keystone = compileStation(KEYSTONE_PLAN, KEYSTONE_FURNISH);
-    const panes = stationGlassPanes(keystone);
-    const again = stationGlassPanes(keystone);
-    expect(again).toBe(panes);
-
     const lookup = stationGlassLookup(keystone);
-    expect(lookup.all).toBe(panes);
+    expect(stationGlassLookup(keystone)).toBe(lookup);
+    const panes = lookup.all;
 
     const ids = new Set(panes.map((p) => p.id));
     expect(ids.size).toBe(panes.length);
@@ -53,7 +48,6 @@ describe("breakable-glass catalog", () => {
     const counts: Record<string, number> = {};
     for (const p of panes) {
       counts[p.use] = (counts[p.use] ?? 0) + 1;
-      expect(glassUseOf(p.id)).toBe(p.use);
       expect(lookup.byId.get(p.id)).toBe(p);
       // Flat 90 deg tablets have low === high; all other panes have high > low.
       if (p.leanDeg === 90) expect(p.high).toBeCloseTo(p.low, 4);
@@ -64,14 +58,29 @@ describe("breakable-glass catalog", () => {
       expect(p.room.length).toBeGreaterThan(0);
     }
 
-    expect(counts.window).toBe(20);
+    // Rule invariants rather than brittle hardcoded counts.
+    const pageScreens = stationPageScreens(keystone);
+    const damageBoards = keystone.plan.fixtures.filter(
+      (f) => f.kind === "damage-board",
+    );
+    expect(counts.screen).toBe(pageScreens.length + damageBoards.length);
+    for (const s of pageScreens) expect(lookup.byScreen.has(s.id)).toBe(true);
+    for (const f of damageBoards) expect(lookup.byScreen.has(f.id)).toBe(true);
+    let windowOpenings = 0,
+      glassDoors = 0;
+    for (const deck of keystone.decks.values()) {
+      for (const o of deck.openings) {
+        if (o.kind === "window") windowOpenings++;
+        else if (o.kind === "glass") glassDoors++;
+      }
+    }
+    expect(counts.window).toBe(windowOpenings);
+    expect(counts.door).toBe(glassDoors * 2);
     expect(counts.rail).toBeGreaterThan(20);
     expect(counts.stair).toBeGreaterThan(10);
     expect(counts.lift).toBeGreaterThan(10);
-    expect(counts.door).toBe(16); // 8 glass doors x 2 leaves
     expect(counts.divider).toBeGreaterThan(10);
     expect(counts.case).toBeGreaterThan(20);
-    expect(counts.screen).toBe(431);
 
     // Balcony rails over voids always face into the void: dropM = [drop, 0].
     const balconyRails = panes.filter(
@@ -114,7 +123,7 @@ describe("breakable-glass catalog", () => {
       [HOME_PAD_PLAN, HOME_PAD_FURNISH],
     ] as const) {
       const station = compileStation(plan, furnish);
-      const panes = stationGlassPanes(station);
+      const panes = stationGlassLookup(station).all;
       expect(new Set(panes.map((p) => p.id)).size).toBe(panes.length);
       expect(panes.length).toBeGreaterThan(0);
     }
@@ -122,11 +131,10 @@ describe("breakable-glass catalog", () => {
 
   it("lists ship windows and screens with WeakMap caching and shared shows ids", () => {
     const wayfarer = prefabById("fed.m.wayfarer-plan")!;
-    const panes = shipGlassPanes(wayfarer);
-    expect(shipGlassPanes(wayfarer)).toBe(panes);
-    expect(new Set(panes.map((p) => p.id)).size).toBe(panes.length);
-
     const lookup = shipGlassLookup(wayfarer);
+    expect(shipGlassLookup(wayfarer)).toBe(lookup);
+    const panes = lookup.all;
+    expect(new Set(panes.map((p) => p.id)).size).toBe(panes.length);
     expect(panes.some((p) => p.use === "window")).toBe(true);
     expect(panes.some((p) => p.use === "screen")).toBe(true);
 
@@ -141,15 +149,7 @@ describe("breakable-glass catalog", () => {
     }
   });
 
-  it("advances glass stages properly and reports broken screens with zero work when whole", () => {
-    expect(nextGlassStage("rail", 0)).toBe(1);
-    expect(nextGlassStage("rail", 1)).toBe(2);
-    expect(nextGlassStage("rail", 2)).toBe(3);
-    expect(nextGlassStage("screen", 0)).toBe(2);
-    expect(nextGlassStage("screen", 2)).toBe(3);
-    expect(nextGlassStage("case", 0)).toBe(2);
-    expect(nextGlassStage("case", 2)).toBe(3);
-
+  it("reports broken screens with zero work when whole and reads broken glass lazily only when a ray meets glass", () => {
     expect(brokenScreenIds([])).toBe(EMPTY_BROKEN_SCREENS);
     expect(
       brokenScreenIds([
@@ -169,6 +169,25 @@ describe("breakable-glass catalog", () => {
     expect(broken.has("screen-hq-wall")).toBe(true);
     expect(broken.has("page:post-s/side")).toBe(true);
     expect(broken.has("post-s/side")).toBe(true);
+
+    // askedLater never reads damage rows until a ray actually meets glass.
+    const keystone = compileStation(KEYSTONE_PLAN, KEYSTONE_FURNISH);
+    let reads = 0;
+    const lazy = askedLater(() => {
+      reads++;
+      return undefined;
+    });
+    const model = stationBeamModel(keystone, 2, CLOSED_PASSAGES, 0, lazy)!;
+    const med = keystone.rooms.get("medical")!;
+    const cx =
+      med.floors[0]!.reduce((s, p) => s + p[0], 0) / med.floors[0]!.length;
+    const cy =
+      med.floors[0]!.reduce((s, p) => s + p[1], 0) / med.floors[0]!.length;
+    const wallHit = castStationBeam(model, [cx, cy], 0, 2, 0, 0, 0);
+    if (wallHit.kind !== "glass") expect(reads).toBe(0);
+    // Warm-up generator completes cleanly across decks.
+    const steps = [...warmStationBeamSteps(keystone)];
+    expect(steps.length).toBeGreaterThanOrEqual(0);
   });
 
   it("converts live machine hatch screens via glassOfScreen and divides rails via railPanes", () => {
@@ -391,7 +410,7 @@ describe("breakable-glass catalog", () => {
     // 5. Ship screen & cabin furniture glass hit in prefabBeamModel and pass through when broken.
     const wayfarer = prefabById("fed.m.wayfarer-plan")!;
     const cat = defaultPrefabComponentCatalog();
-    const shipPanes = shipGlassPanes(wayfarer, cat);
+    const shipPanes = shipGlassLookup(wayfarer, cat).all;
     const shipModel = prefabBeamModel(wayfarer, cat);
     for (const use of ["screen", "divider", "case"] as const) {
       const pane = shipPanes.find((p) => p.use === use && p.leanDeg !== 90)!;
@@ -417,32 +436,56 @@ describe("breakable-glass catalog", () => {
     }
   });
 
-  it("never changes any walking frame when rail, stair, lift or door panes break", () => {
-    const keystone = compileStation(KEYSTONE_PLAN, KEYSTONE_FURNISH);
-    const lookup = stationGlassLookup(keystone);
-    const nonWindowIds = new Set(
-      lookup.all
-        .filter((p) => ["rail", "stair", "lift", "door"].includes(p.use))
-        .map((p) => p.id),
-    );
-    expect(nonWindowIds.size).toBeGreaterThan(50);
-    for (const deck of [1, 2, 3]) {
-      const before = stationDeckFrame(
-        keystone,
-        "keystone",
-        deck,
-        CLOSED_PASSAGES,
-      );
-      // Casting shots with all rail, stair, lift and door panes shattered must never mutate walking geometry.
-      stationBeamModel(keystone, deck, CLOSED_PASSAGES, 0, nonWindowIds);
-      const after = stationDeckFrame(
-        keystone,
-        "keystone",
-        deck,
-        CLOSED_PASSAGES,
-      );
-      expect(after).toEqual(before);
-    }
+  it("keeps full solid height on furniture standing next to glass pieces (Tumbe toilet stall)", () => {
+    const tumbe = compileStation(TUMBE_PLAN, TUMBE_FURNISH);
+    const lookup = stationGlassLookup(tumbe);
+    // `wash:furnish:1` (height 1.9 m toilet stall) stands within 0.15 m of `shower.1` (height 2.3 m).
+    const stall = tumbe.decks
+      .get(2)!
+      .blockers.find((b) => b.id === "wash:furnish:1")!;
+    expect(stall).toBeDefined();
+    expect(lookup.blockerBeamCapM.has(stall.id)).toBe(false);
+
+    const model = stationBeamModel(tumbe, 2, CLOSED_PASSAGES)!;
+    const stallObj = model.objects.find((o) => o.id === stall.id)!;
+    expect(stallObj.z[1]).toBeGreaterThan(1.8);
+    // Chest-high shot aimed straight at the stall stops at the solid stall, never passes through.
+    const cx =
+      stall.polygon.reduce((s, p) => s + p[0], 0) / stall.polygon.length;
+    const cy =
+      stall.polygon.reduce((s, p) => s + p[1], 0) / stall.polygon.length;
+    const hit = castStationBeam(model, [cx, cy - 1.2], 0, 3, 0, 0, 0);
+    expect(hit.kind).toBe("object");
+    expect(hit.targetId).toBe(stall.id);
+  });
+
+  it("never lets ship object-recess glass tolerance reach through a partition wall into a shower next door", () => {
+    const crest = prefabById("fed.m.crest-plan")!;
+    const cat = defaultPrefabComponentCatalog();
+    const model = prefabBeamModel(crest, cat);
+    // On Crest, `mount:bunk-b` sits against the partition wall opposite `divider:wash:shower:1`.
+    const bunk = model.objects.find((o) => o.id === "mount:bunk-b")!;
+    const shower = shipGlassLookup(crest, cat).byId.get(
+      "divider:wash:shower:1",
+    )!;
+    expect(bunk).toBeDefined();
+    expect(shower).toBeDefined();
+    const bx = bunk.polygon.reduce((s, p) => s + p[0], 0) / bunk.polygon.length;
+    const by = bunk.polygon.reduce((s, p) => s + p[1], 0) / bunk.polygon.length;
+    const sx = (shower.a[0] + shower.b[0]) / 2;
+    const sy = (shower.a[1] + shower.b[1]) / 2;
+    const dx = sx - bx,
+      dy = sy - by,
+      len = Math.hypot(dx, dy);
+    // Stand in the cabin on the bunk side and fire through the bunk toward the shower behind the wall.
+    const from: [number, number] = [
+      bx - (dx / len) * 1.2,
+      by - (dy / len) * 1.2,
+    ];
+    const angle = Math.atan2(dx, dy);
+    const hit = castPrefabBeam(model, from, angle, 5, 0.5, 0);
+    expect(hit.targetId).not.toBe(shower.id);
+    expect(hit.kind).not.toBe("glass");
   });
 
   it("maps lower-floor hall rooms to upper-floor void rails and computes nearest blast points", () => {

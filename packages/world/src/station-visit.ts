@@ -19,6 +19,7 @@ import {
   stationDeckFrame,
 } from "@sidereal/sim/station-walk";
 import {
+  askedLater,
   brokenGlassIds,
   glassOfScreen,
   type BreakableGlass,
@@ -42,6 +43,7 @@ import {
   stationSeenAt,
 } from "./station-ways";
 import { stationStructureFor } from "./station-plans";
+import { deckSurfaceRows } from "./surface-damage-tables";
 
 type Db = ViewCtx<InferSchema<typeof world>>["db"];
 export type StationReadContext = {
@@ -345,19 +347,6 @@ export function stationCargo(
     },
   };
 }
-function deckDamageRows(
-  table: NonNullable<StationReadContext["db"]["surfaceDamage"]>,
-  shipId: string,
-  deckId: string,
-) {
-  if (table.by_visible_frame)
-    return table.by_visible_frame.filter(JSON.stringify([shipId, deckId]));
-  const rows = [];
-  for (const row of table.by_ship?.filter(shipId) ?? [])
-    if (row.deckId === deckId) rows.push(row);
-  return rows;
-}
-
 const lowerStairDecksCache = new WeakMap<
   CompiledStation,
   ReadonlyMap<number, readonly number[]>
@@ -390,17 +379,16 @@ function brokenStationGlass(
   deck: number,
   hangarId = "",
 ): ReadonlySet<string> | undefined {
-  const table = db.surfaceDamage;
-  if (!table || hangarId) return undefined;
-  const deckId = stationDeckId(stationId, deck);
-  const here = brokenGlassIds(deckDamageRows(table, stationId, deckId));
+  if (!db.surfaceDamage) return undefined;
+  const deckId = stationDeckId(stationId, deck, hangarId);
+  const here = brokenGlassIds(deckSurfaceRows(db, stationId, deckId));
   // Stairs arriving on `deck` store their pane damage on `stair.lower`.
   const lowerDecks = lowerStairDecksOf(station, deck);
   if (!lowerDecks) return here;
   let merged: Set<string> | undefined;
   for (const low of lowerDecks) {
-    const lowId = stationDeckId(stationId, low);
-    for (const row of deckDamageRows(table, stationId, lowId)) {
+    const lowId = stationDeckId(stationId, low, hangarId);
+    for (const row of deckSurfaceRows(db, stationId, lowId)) {
       for (const p of row.panes) {
         if (p.hits < 3 || !p.targetId.startsWith("stair:")) continue;
         if (!merged) merged = new Set(here);
@@ -421,12 +409,14 @@ export function stationShotModel(
   if (!visit || !station || visit.stationId !== actor.shipId) return undefined;
   const deckElevationM = stationDeckElevation(station.plan, visit.deck);
   const offset = Math.max(0, upOnGantryM({ station, deck: visit.deck, visit }));
-  const broken = brokenStationGlass(
-    ctx.db,
-    station,
-    visit.stationId,
-    visit.deck,
-    visit.hangarId,
+  const broken = askedLater(() =>
+    brokenStationGlass(
+      ctx.db,
+      station,
+      visit.stationId,
+      visit.deck,
+      visit.hangarId,
+    ),
   );
   const baseModel = stationBeamModel(
     station,

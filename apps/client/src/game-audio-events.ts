@@ -414,7 +414,8 @@ export function createWorldSound(audio: Audio = gameAudio) {
     };
   }
   const glassLies = (s: SceneState, x: number, y: number) =>
-    !!s.surfaceDamage?.length && onShards(s.surfaceDamage, x, y);
+    !!s.surfaceDamage?.length &&
+    onShards(s.surfaceDamage, x, y, s.serverNowMs?.());
   /** Everybody the server shows walks audibly; whom it hides stays silent. */
   function stepsOfOthers(s: SceneState) {
     const steps: {
