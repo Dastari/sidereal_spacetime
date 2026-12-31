@@ -14,6 +14,14 @@ import {
   type PointChannel,
   uploadGeometry,
 } from "./compact-geometry";
+import {
+  joinedPoints,
+  STEP_VERTICES,
+  tilePoints,
+  verticesOf,
+  type Points,
+  type PointsItem,
+} from "./batch-points";
 import { transformAuthoredVertices } from "./structural-batches";
 import { insetNativeMaterialKey } from "./inset-native-materials";
 import { finishSteps } from "./steps";
@@ -128,27 +136,12 @@ const ATTR_FIELDS = [
   ["colors", 4],
 ] as const;
 
-/** Minimum locally-enabled triangles in a group before floor-tile splitting kicks in. */
-const MIN_TILE_TRIANGLES = 21_000;
-/** Lower threshold for very wide/long rooms (> 2 * tileSizeM) at far LOD so corridors still cull. */
-const LONG_ROOM_MIN_TRIANGLES = 12_000;
-/** Minimum average triangles per tile so light rooms do not fracture into sparse draws. */
-const MIN_TRIS_PER_TILE = 8_000;
-const LONG_ROOM_MIN_TRIS_PER_TILE = 5_000;
-
 /** Pieces that a batch took out of the list of the scene. */
 const offList = new WeakSet<AbstractMesh>();
 function returnToScene(mesh: AbstractMesh) {
   if (offList.delete(mesh) && !mesh.isDisposed()) mesh.getScene().addMesh(mesh);
 }
 
-/** The numbers of a piece: as its buffers hold them, or worked out as floats. */
-interface Points {
-  channels: readonly PointChannel[];
-  positions: ArrayLike<number>;
-  indices: ArrayLike<number>;
-  vertices: number;
-}
 /** As the buffers hold them, for a piece that stands in the batch as it is. */
 function rawPoints(geom: Mesh, kinds: readonly string[]): Points | undefined {
   const vertices = geom.getTotalVertices(),
@@ -209,83 +202,13 @@ function movedPoints(
 const formatOf = ({ channels }: Points) =>
   channels.map(({ kind, format }) => `${kind} ${format}`).join();
 
-/** Only the points that these corners use. */
-function slicePoints(
-  { channels, vertices }: Points,
-  corners: readonly number[],
-): Points {
-  const place = new Uint32Array(vertices),
-    used = new Uint32Array(Math.min(vertices, corners.length)),
-    indices = new Uint32Array(corners.length);
-  let count = 0;
-  for (let i = 0; i < corners.length; i++) {
-    const corner = corners[i]!;
-    let mapped = place[corner]!;
-    if (!mapped) {
-      used[count] = corner;
-      mapped = ++count;
-      place[corner] = mapped;
-    }
-    indices[i] = mapped - 1;
-  }
-  const cut = channels.map((channel) => {
-    const { data, stride } = channel,
-      copy = sameArray(data, count * stride);
-    for (let i = 0, to = 0; i < count; i++)
-      for (let k = used[i]! * stride, end = k + stride; k < end; k++)
-        copy[to++] = data[k]!;
-    return { ...channel, data: copy };
-  });
-  return {
-    channels: cut,
-    positions: cut.find(({ kind }) => POSITIONS.has(kind))!.data,
-    indices,
-    vertices: count,
-  };
-}
-const POSITIONS = new Set(["position", "positions"]);
-const sameArray = (data: PointChannel["data"], length: number) =>
-  new (data.constructor as new (length: number) => PointChannel["data"])(
-    length,
-  );
-
 const isStill = (matrix: Matrix) =>
   matrix.equalsWithEpsilon(Matrix.IdentityReadOnly, 1e-9);
 
-/** All pieces in one, with the corners of each counted on from the last. */
-function joined(parts: readonly Points[]) {
-  const vertices = parts.reduce((n, part) => n + part.vertices, 0),
-    channels = parts[0]!.channels.map((channel, c) => {
-      const all = sameArray(channel.data, vertices * channel.stride);
-      let at = 0;
-      for (const part of parts) {
-        all.set(part.channels[c]!.data, at);
-        at += part.vertices * channel.stride;
-      }
-      return { ...channel, data: all };
-    }),
-    count = parts.reduce((n, { indices }) => n + indices.length, 0),
-    indices =
-      vertices < 65_535 ? new Uint16Array(count) : new Uint32Array(count);
-  let to = 0,
-    first = 0;
-  for (const { indices: corners, vertices } of parts) {
-    for (let i = 0; i < corners.length; i++)
-      indices[to++] = corners[i]! + first;
-    first += vertices;
-  }
-  return { channels, indices };
-}
-
-interface Item {
+interface Item extends PointsItem {
   mesh: AbstractMesh;
   geom: Mesh;
-  points: Points;
-  /** What is drawn of it while it is small on the screen. */
-  far?: Points;
 }
-const verticesOf = ({ points, far }: Item) =>
-  points.vertices + (far?.vertices ?? 0);
 
 /** View-scoped exact opaque material batches. Authored channels are baked once
  * into ship-local coordinates; only index ranges change for visibility. Faded
@@ -299,8 +222,6 @@ export function createInsetNativeBatches(
 ): InsetNativeBatches {
   return finishSteps(insetNativeBatchSteps(scene, parent, sources, options));
 }
-/** Vertices that one step copies, about. */
-const STEP_VERTICES = 4_000;
 /**
  * The same in small steps, to spread them over frames. Until the last step
  * nothing in the picture changes, and `before` goes on drawing its pieces: the
@@ -475,7 +396,7 @@ export function* insetNativeBatchSteps(
         start += far.indices.length;
         return [far];
       });
-      const { channels, indices } = joined([
+      const { channels, indices } = joinedPoints([
         ...items.map(({ points }) => points),
         ...fars,
       ]);
@@ -608,150 +529,23 @@ export function* insetNativeBatchSteps(
         copied = 0;
         yield;
       }
-      const enabledTris = extracted.reduce(
-        (n, g) => n + (isShown(g.mesh) ? g.points.indices.length / 3 : 0),
-        0,
+      const tiles = yield* tilePoints(
+        extracted,
+        ({ mesh }) => isShown(mesh),
+        tileSizeM,
       );
-      if (!tileSizeM || enabledTris < LONG_ROOM_MIN_TRIANGLES) {
-        yield* emitBatch(extracted);
-        continue;
-      }
-      let gMinX = Infinity,
-        gMaxX = -Infinity,
-        gMinZ = Infinity,
-        gMaxZ = -Infinity;
-      for (const { points } of extracted) {
-        const pos = points.positions;
-        for (let p = 0; p < pos.length; p += 3) {
-          const x = pos[p]!;
-          const z = pos[p + 2]!;
-          if (x < gMinX) gMinX = x;
-          if (x > gMaxX) gMaxX = x;
-          if (z < gMinZ) gMinZ = z;
-          if (z > gMaxZ) gMaxZ = z;
-        }
-      }
-      const spanX = gMaxX - gMinX;
-      const spanZ = gMaxZ - gMinZ;
-      const longRoom = Math.max(spanX, spanZ) > tileSizeM * 2;
-      const minGroupTris = longRoom
-        ? LONG_ROOM_MIN_TRIANGLES
-        : MIN_TILE_TRIANGLES;
-      const minPerTile = longRoom
-        ? LONG_ROOM_MIN_TRIS_PER_TILE
-        : MIN_TRIS_PER_TILE;
-      if (enabledTris < minGroupTris) {
-        yield* emitBatch(extracted);
-        continue;
-      }
-      const wantTiles = (span: number) =>
-        span > tileSizeM * 1.25 ? Math.max(2, Math.round(span / tileSizeM)) : 1;
-      let tilesX = wantTiles(spanX);
-      let tilesZ = wantTiles(spanZ);
-      while (
-        tilesX * tilesZ > 1 &&
-        enabledTris / (tilesX * tilesZ) < minPerTile
-      ) {
-        if (tilesX > 1 && (tilesZ === 1 || spanX / tilesX <= spanZ / tilesZ)) {
-          tilesX--;
-        } else {
-          tilesZ--;
-        }
-      }
-      if (tilesX === 1 && tilesZ === 1) {
-        yield* emitBatch(extracted);
-        continue;
-      }
-      yield;
-      const tileMap = new Map<string, Item[]>();
-      const tileCount = tilesX * tilesZ,
-        spanXSafe = spanX || 1,
-        spanZSafe = spanZ || 1;
-      for (const { mesh, geom, points, far } of extracted) {
-        const pos = points.positions;
-        const idx = points.indices;
-        const perTile: (number[] | undefined)[] = new Array(tileCount);
-        const tileOrder: number[] = [];
-        let firstTile = -1;
-        for (let t = 0; t < idx.length; t += 3) {
-          // A thing with a far version stays whole, where its first triangle is.
-          const a = idx[t]! * 3,
-            b = idx[t + 1]! * 3,
-            c = idx[t + 2]! * 3;
-          const cx = (pos[a]! + pos[b]! + pos[c]!) / 3;
-          const cz = (pos[a + 2]! + pos[b + 2]! + pos[c + 2]!) / 3;
-          const tx = Math.min(
-            tilesX - 1,
-            Math.max(0, Math.floor(((cx - gMinX) / spanXSafe) * tilesX)),
-          );
-          const tz = Math.min(
-            tilesZ - 1,
-            Math.max(0, Math.floor(((cz - gMinZ) / spanZSafe) * tilesZ)),
-          );
-          const key = tz * tilesX + tx;
-          if (!t) {
-            firstTile = key;
-            perTile[key] = [];
-            tileOrder.push(key);
-            if (far) break;
-          }
-          // Keep the source indices until a second tile actually needs a cut.
-          if (tileOrder.length === 1) {
-            if (key === firstTile) continue;
-            const first = perTile[firstTile]!;
-            for (let i = 0; i < t; i++) first.push(idx[i]!);
-          }
-          let arr = perTile[key];
-          if (!arr) {
-            perTile[key] = arr = [];
-            tileOrder.push(key);
-          }
-          arr.push(idx[t]!, idx[t + 1]!, idx[t + 2]!);
-        }
-        copied += idx.length;
-        if (copied > STEP_VERTICES * 3) {
-          copied = 0;
-          yield;
-        }
-        for (let ti = 0; ti < tileOrder.length; ti++) {
-          const tile = tileOrder[ti]!,
-            triIndices = perTile[tile]!;
-          const key = `:t${tile % tilesX}_${Math.floor(tile / tilesX)}`;
-          let bucket = tileMap.get(key);
-          if (!bucket) tileMap.set(key, (bucket = []));
-          const sliced =
-            tileOrder.length === 1 ? points : slicePoints(points, triIndices);
-          bucket.push({
-            mesh,
-            geom,
-            points: sliced,
-            far,
-          });
-          if (tileOrder.length > 1) {
-            copied += sliced.vertices;
-            if (copied > STEP_VERTICES) {
-              copied = 0;
-              yield;
-            }
-          }
-        }
-      }
-      const slicedEntries = [...tileMap.entries()].map(([tag, bucket]) => ({
-        tag,
-        bucket,
-        vertices: bucket.reduce((n, item) => n + verticesOf(item), 0),
-      }));
-      const slicedTotal = slicedEntries.reduce((n, e) => n + e.vertices, 0);
-      const uintIndices = scene.getEngine().getCaps().uintIndices;
-      if (
-        vertexBudget + slicedTotal > 4_000_000 ||
-        slicedEntries.some(
-          (e) => e.vertices > 1_000_000 || (!uintIndices && e.vertices > 65535),
+      if (tiles.length > 1) {
+        const total = tiles.map(({ items }) =>
+          items.reduce((n, item) => n + verticesOf(item), 0),
+        );
+        const uintIndices = scene.getEngine().getCaps().uintIndices;
+        if (
+          vertexBudget + total.reduce((n, v) => n + v, 0) > 4_000_000 ||
+          total.some((v) => v > 1_000_000 || (!uintIndices && v > 65535))
         )
-      )
-        continue;
-      for (const { tag, bucket } of slicedEntries)
-        yield* emitBatch(bucket, tag);
+          continue;
+      }
+      for (const { tag, items } of tiles) yield* emitBatch(items, tag);
     }
     const update = () => {
       if (!disposed) batches.forEach(show);
