@@ -7,8 +7,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { Scene } from "@babylonjs/core/scene";
-import { afterEach, describe, expect, test, vi } from "vitest";
-import { createWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
+import { afterEach, describe, expect, test } from "vitest";
 import { DRONE_TYPES, DRONES } from "@sidereal/sim/drones";
 import { crewItem } from "@sidereal/content/crew-items";
 import { droneActions } from "./actions";
@@ -506,45 +505,6 @@ describe("parts", () => {
       expect(crewItem(a!.crewItemId!)).toBeTruthy();
       expect(a).toMatchObject({ shotSequence: 3n, mode: "beam" });
       expect(a!.points[0]).toEqual([1, 2, 1, 1.3]);
-    }
-  });
-});
-
-describe("webgpu pipeline prewarm", () => {
-  let engine: NullEngine | undefined;
-  afterEach(() => engine?.dispose());
-  test("holds drone batches disabled while WebGPU pipeline prewarm is pending and shows them once ready or after 500 ms", () => {
-    engine = new NullEngine();
-    const scene = new Scene(engine);
-    scene.useRightHandedSystem = true;
-    const prewarm = createWebGPUPipelinePrewarm(scene);
-    Object.defineProperty(prewarm, "supported", { value: true });
-    let ready = false;
-    prewarm.ensureMeshReady = vi.fn(() => ready);
-    const station = new TransformNode("station", scene);
-    const view = createStationDrones(scene, station);
-    try {
-      view.update([row()], 1000, 0.016);
-      expect(
-        (scene.meshes as Mesh[]).filter((m) => m.isEnabled()),
-      ).toHaveLength(0);
-      expect(prewarm.ensureMeshReady).toHaveBeenCalled();
-
-      // Still warming before 500 ms deadline
-      view.update([row()], 1499, 0.016);
-      expect(
-        (scene.meshes as Mesh[]).filter((m) => m.isEnabled()),
-      ).toHaveLength(0);
-
-      // Ready flips batches on immediately
-      ready = true;
-      view.update([row()], 1500, 0.016);
-      expect(
-        (scene.meshes as Mesh[]).filter((m) => m.isEnabled()).length,
-      ).toBeGreaterThan(0);
-    } finally {
-      view.dispose();
-      prewarm.dispose();
     }
   });
 });

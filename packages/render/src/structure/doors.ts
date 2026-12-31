@@ -33,7 +33,6 @@ import {
   type StructureLayer,
 } from "@sidereal/sim/structure/layers";
 import { applySurfaceFinish } from "../molded-plastic";
-import { setupCrewMaterials } from "../crew/crew-material-setup";
 import { setMeshRole } from "../mesh-roles";
 import type { Playback } from "../orbital-motion";
 import { bindCabinBounce } from "../prefab-ship/orbital-bounce";
@@ -98,13 +97,6 @@ interface Leaves {
   top: number;
 }
 
-type ExteriorDoorPlan = {
-  specs: PrefabDoorSpec[];
-  leaves: ReturnType<typeof structureLeaves>;
-};
-const exteriorPlanCache = new Map<string, ExteriorDoorPlan>();
-const MAX_EXTERIOR_PLAN_CACHE = 32;
-
 /** In flight only the hull leaves are used. Interior wall-button placement
  * repeatedly walks the same deck, and cannot affect a hull leaf or its lamps.
  * Derive the shared outlines once and finish this pass before creating meshes. */
@@ -113,23 +105,10 @@ export function exteriorDoorPlan(
   catalog: PrefabComponentCatalog,
 ) {
   const hull = { ...doc, logic: undefined };
-  const key = JSON.stringify(hull);
-  const cached = exteriorPlanCache.get(key);
-  if (cached) {
-    exteriorPlanCache.delete(key);
-    exteriorPlanCache.set(key, cached);
-    return cached;
-  }
-  const built = keepDerived(hull)(() => ({
+  return keepDerived(hull)(() => ({
     specs: prefabDoorSpecs(hull, catalog).filter((spec) => spec.exterior),
     leaves: structureLeaves(structureOfShip(hull, catalog)),
   }));
-  if (exteriorPlanCache.size >= MAX_EXTERIOR_PLAN_CACHE) {
-    const oldest = exteriorPlanCache.keys().next().value;
-    if (oldest !== undefined) exteriorPlanCache.delete(oldest);
-  }
-  exteriorPlanCache.set(key, built);
-  return built;
 }
 
 export function createStructureDoors(
@@ -186,44 +165,42 @@ export function createStructureDoors(
         scene,
       ),
       material = new PBRMaterial(`structure-door-${name}`, scene);
-    setupCrewMaterials([material], () => {
-      material.albedoColor.set(1, 1, 1);
-      material.metallic = 0;
-      material.roughness = 0.4;
-      applySurfaceFinish(material, glass ? "glass" : "plastic-light", {
-        clearCoat: false,
-      });
-      if (tile && !shipSkinOptions(scene).off) {
-        const place = tileOf(tile),
-          p = mesh.getVerticesData("position")!;
-        mesh.setVerticesData(
-          "shipSkin",
-          Float32Array.from({ length: (p.length / 3) * 2 }, (_, i) =>
-            i % 2
-              ? place[1] +
-                place[3] * (0.01 + 0.98 * (p[((i - 1) / 2) * 3 + 1]! + 0.5))
-              : place[0] + place[2] * (0.01 + 0.98 * (p[(i / 2) * 3]! + 0.5)),
-          ),
-          false,
-          2,
-        );
-        pictures.set(mesh, [
-          place[0] + place[2] * 0.01,
-          place[1] + place[3] * 0.01,
-          place[2] * 0.98,
-          place[3] * 0.98,
-        ]);
-        const skin = new ShipSkin(
-          material,
-          undefined,
-          undefined,
-          undefined,
-          true,
-        );
-        skin.dark.splice(0, 3, ...paint.hull.dark.map((v) => v + 0.008));
-        skin.second.splice(0, 3, ...paint.hull.accent);
-      }
+    material.albedoColor.set(1, 1, 1);
+    material.metallic = 0;
+    material.roughness = 0.4;
+    applySurfaceFinish(material, glass ? "glass" : "plastic-light", {
+      clearCoat: false,
     });
+    if (tile && !shipSkinOptions(scene).off) {
+      const place = tileOf(tile),
+        p = mesh.getVerticesData("position")!;
+      mesh.setVerticesData(
+        "shipSkin",
+        Float32Array.from({ length: (p.length / 3) * 2 }, (_, i) =>
+          i % 2
+            ? place[1] +
+              place[3] * (0.01 + 0.98 * (p[((i - 1) / 2) * 3 + 1]! + 0.5))
+            : place[0] + place[2] * (0.01 + 0.98 * (p[(i / 2) * 3]! + 0.5)),
+        ),
+        false,
+        2,
+      );
+      pictures.set(mesh, [
+        place[0] + place[2] * 0.01,
+        place[1] + place[3] * 0.01,
+        place[2] * 0.98,
+        place[3] * 0.98,
+      ]);
+      const skin = new ShipSkin(
+        material,
+        undefined,
+        undefined,
+        undefined,
+        true,
+      );
+      skin.dark.splice(0, 3, ...paint.hull.dark.map((v) => v + 0.008));
+      skin.second.splice(0, 3, ...paint.hull.accent);
+    }
     materials.push(material);
     mesh.material = material;
     mesh.parent = parent;

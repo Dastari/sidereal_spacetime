@@ -145,32 +145,6 @@ export function waitPeopleTurn(
   return waitNextFrame(scene, startFrame, isCancelled, bindWake);
 }
 
-const frameWaiters = new WeakMap<
-  Scene,
-  { callbacks: Set<() => void>; disposeCallbacks: Set<() => void> }
->();
-
-function sceneWaiters(scene: Scene) {
-  let state = frameWaiters.get(scene);
-  if (state) return state;
-  const callbacks = new Set<() => void>();
-  const disposeCallbacks = new Set<() => void>();
-  state = { callbacks, disposeCallbacks };
-  frameWaiters.set(scene, state);
-  const afterRender = scene.onAfterRenderObservable.add(() => {
-    if (!callbacks.size) return;
-    for (const cb of [...callbacks]) cb();
-  });
-  scene.onDisposeObservable.addOnce(() => {
-    frameWaiters.delete(scene);
-    scene.onAfterRenderObservable.remove(afterRender);
-    for (const cb of [...disposeCallbacks]) cb();
-    callbacks.clear();
-    disposeCallbacks.clear();
-  });
-  return state;
-}
-
 function waitNextFrame(
   scene: Scene,
   startFrame: number,
@@ -183,15 +157,16 @@ function waitNextFrame(
     peopleBudgetRemainingMs(scene) > 0.25
   )
     return Promise.resolve(true);
-  const waiters = sceneWaiters(scene);
   return new Promise((resolve) => {
     let settled = false;
     const finish = (ok: boolean) => {
       if (settled) return;
       settled = true;
       offWake?.();
-      waiters.callbacks.delete(check);
-      waiters.disposeCallbacks.delete(onDispose);
+      if (!scene.isDisposed) {
+        scene.onAfterRenderObservable.remove(afterRender);
+        scene.onDisposeObservable.remove(onDispose);
+      }
       resolve(ok);
     };
     const check = () => {
@@ -204,9 +179,8 @@ function waitNextFrame(
         finish(true);
       }
     };
-    const onDispose = () => finish(false);
-    waiters.callbacks.add(check);
-    waiters.disposeCallbacks.add(onDispose);
+    const afterRender = scene.onAfterRenderObservable.add(check);
+    const onDispose = scene.onDisposeObservable.addOnce(() => finish(false));
     const offWake = bindWake?.(check);
   });
 }

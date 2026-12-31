@@ -3,7 +3,6 @@ import type { Scene } from "@babylonjs/core/scene";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
-import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { MultiMaterial } from "@babylonjs/core/Materials/multiMaterial";
 import type { Material } from "@babylonjs/core/Materials/material";
@@ -116,169 +115,6 @@ export interface CrewBodyAssets {
   dispose(): void;
 }
 
-function canFastCloneCrew(source: AssetContainer): boolean {
-  for (const m of source.meshes) {
-    if (
-      !(m instanceof Mesh) ||
-      m.isAnInstance ||
-      m.morphTargetManager ||
-      m.thinInstanceCount > 0 ||
-      m.material instanceof MultiMaterial ||
-      (m as unknown as { _ranges?: Record<string, unknown> })._ranges
-    )
-      return false;
-  }
-  return true;
-}
-
-function fastInstantiateCrew(
-  scene: Scene,
-  source: AssetContainer,
-): CrewBodyAssets {
-  const nodeMap = new Map<number, TransformNode>();
-  const matMap = new Map<Material, Material>();
-  const rootNodes: TransformNode[] = [];
-  const meshes: AbstractMesh[] = [];
-  const transformNodes: TransformNode[] = [];
-  const materials: Material[] = [];
-  const skeletons: Skeleton[] = [];
-  const animationGroups: AnimationGroup[] = [];
-
-  // Order parents before children across both transformNodes and meshes.
-  const ordered: TransformNode[] = [];
-  const seen = new Set<number>();
-  const visit = (node: TransformNode) => {
-    if (seen.has(node.uniqueId)) return;
-    if (node.parent && node.parent instanceof TransformNode) {
-      visit(node.parent);
-    }
-    seen.add(node.uniqueId);
-    ordered.push(node);
-  };
-  for (const tn of source.transformNodes) visit(tn);
-  for (const m of source.meshes) visit(m);
-
-  const prevBlock = scene.blockfreeActiveMeshesAndRenderingGroups;
-  scene.blockfreeActiveMeshesAndRenderingGroups = true;
-  try {
-    for (const src of ordered) {
-      const parent =
-        src.parent && nodeMap.get(src.parent.uniqueId)
-          ? nodeMap.get(src.parent.uniqueId)!
-          : null;
-      let copy: TransformNode;
-      if (src instanceof Mesh) {
-        const mesh = new Mesh(src.name, scene, parent);
-        if (src.geometry) {
-          src.geometry.applyToMesh(mesh);
-        }
-        mesh.isVisible = src.isVisible;
-        mesh.visibility = src.visibility;
-        mesh.sideOrientation = src.sideOrientation;
-        mesh.overrideMaterialSideOrientation =
-          src.overrideMaterialSideOrientation;
-        mesh.hasVertexAlpha = src.hasVertexAlpha;
-        mesh.isPickable = src.isPickable;
-        mesh.billboardMode = src.billboardMode;
-        mesh.layerMask = src.layerMask;
-        mesh.renderingGroupId = src.renderingGroupId;
-        mesh.receiveShadows = src.receiveShadows;
-        mesh.checkCollisions = src.checkCollisions;
-        if (src.material) {
-          let mat = matMap.get(src.material);
-          if (!mat) {
-            mat = src.material.clone(src.material.name) ?? src.material;
-            matMap.set(src.material, mat);
-            materials.push(mat);
-          }
-          mesh.material = mat;
-        }
-        meshes.push(mesh);
-        copy = mesh;
-      } else {
-        const tn = new TransformNode(src.name, scene);
-        if (parent) tn.parent = parent;
-        transformNodes.push(tn);
-        copy = tn;
-      }
-      copy.position.copyFrom(src.position);
-      if (src.rotationQuaternion) {
-        copy.rotationQuaternion = src.rotationQuaternion.clone();
-      } else {
-        copy.rotation.copyFrom(src.rotation);
-      }
-      copy.scaling.copyFrom(src.scaling);
-      if (src.metadata !== undefined && src.metadata !== null) {
-        copy.metadata =
-          typeof src.metadata === "object" ? { ...src.metadata } : src.metadata;
-      }
-      if (!src.isEnabled(false)) copy.setEnabled(false);
-      nodeMap.set(src.uniqueId, copy);
-      if (!parent) rootNodes.push(copy);
-    }
-
-    for (const s of source.skeletons) {
-      const cloned = s.clone(s.name);
-      for (const bone of cloned.bones) {
-        const linked = (
-          bone as unknown as { _linkedTransformNode?: TransformNode | null }
-        )._linkedTransformNode;
-        if (linked) {
-          const mapped = nodeMap.get(linked.uniqueId);
-          if (mapped) {
-            (
-              bone as unknown as { _linkedTransformNode?: TransformNode | null }
-            )._linkedTransformNode = mapped;
-          }
-        }
-      }
-      for (const srcMesh of source.meshes) {
-        if (srcMesh.skeleton === s) {
-          const copied = nodeMap.get(srcMesh.uniqueId);
-          if (copied instanceof Mesh) copied.skeleton = cloned;
-        }
-      }
-      skeletons.push(cloned);
-    }
-
-    for (const g of source.animationGroups) {
-      const cloned = g.clone(g.name, (target: { uniqueId?: number }) => {
-        if (target && typeof target.uniqueId === "number") {
-          return nodeMap.get(target.uniqueId) ?? target;
-        }
-        return target;
-      });
-      animationGroups.push(cloned);
-    }
-  } finally {
-    scene.blockfreeActiveMeshesAndRenderingGroups = prevBlock;
-  }
-
-  const shared = new Set(source.textures);
-  const clonedTextures = new Set(
-    materials
-      .flatMap((m) => m.getActiveTextures())
-      .filter((t) => !shared.has(t)),
-  );
-
-  return {
-    meshes,
-    materials,
-    transformNodes,
-    rootNodes,
-    animationGroups,
-    skeletons,
-    dispose() {
-      for (const g of animationGroups) g.dispose();
-      for (const s of skeletons) s.dispose();
-      for (const m of meshes) if (!m.isDisposed()) m.dispose(true, false);
-      for (const tn of transformNodes) if (!tn.isDisposed()) tn.dispose(true);
-      for (const material of materials) material.dispose(false, false);
-      for (const texture of clonedTextures) texture.dispose();
-    },
-  };
-}
-
 /**
  * Instantiate a shared crew body: meshes are clones that share the source geometry, skeletons and
  * animation groups are per body, and materials are cloned (appearance tints each body's slots).
@@ -289,9 +125,6 @@ export async function instantiateSharedCrewBody(
   url: string,
 ): Promise<CrewBodyAssets> {
   const source = await sharedCrewContainer(scene, url);
-  if (canFastCloneCrew(source)) {
-    return fastInstantiateCrew(scene, source);
-  }
   const entries = source.instantiateModelsToScene((name) => name, true, {
     doNotInstantiate: true,
   });

@@ -31,14 +31,7 @@ import {
 } from "../signal-lights";
 import { sendThinInstances } from "../thin-instance-send";
 import { PATTERN_ATTRIBUTE } from "../surface-pattern";
-import { hashFloats } from "../station-people/outfit-cache";
-import {
-  chargePeopleBudget,
-  peopleBudgetRemainingMs,
-  waitPeopleTurn,
-} from "../station-people/people-budget";
 import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
-import { framePassed } from "../mesh-readiness";
 import { droneItemId } from "./actions";
 import { joinDrone, type JoinedDrone } from "./joined";
 import { droneBar, droneTheme, markDronePart, signalOf } from "./faction-paint";
@@ -108,8 +101,8 @@ interface Batch {
   matrices: Float32Array;
   colours: Float32Array;
   count: number;
-  warmed: boolean;
-  warmDeadline?: number;
+  pipelineReady?: boolean;
+  waitUntil?: number;
 }
 /** The near and the far mesh of the same part. Only one of them is drawn. */
 interface Shape {
@@ -174,15 +167,8 @@ export function createStationDrones(
     beam: StandardMaterial | undefined,
     line: Batch | undefined,
     pool: Batch | undefined,
-    lamps: ReturnType<typeof createSignalBars> | undefined,
-    lampsWarmed = true,
-    lampsWarmDeadline: number | undefined;
+    lamps: ReturnType<typeof createSignalBars> | undefined;
   let bars: SignalBar[] = [];
-  const many = new Map<Kit, number>();
-  const here = new Set<string>();
-  const prewarm = getWebGPUPipelinePrewarm(scene);
-  const canPrewarm = () =>
-    !disposed && !scene.isDisposed && !!prewarm?.supported;
   /** Drones somebody looks at, with the place of each of their parts. */
   const watched = new Map<
     string,
@@ -243,23 +229,63 @@ export function createStationDrones(
     mesh.thinInstanceCount = 1;
     mesh.setEnabled(false);
     options.onMesh?.(mesh, kind);
-    const warmed = !canPrewarm() || prewarm!.ensureMeshReady([mesh], "scene");
-    return { mesh, matrices, colours, count: 0, warmed };
+    getWebGPUPipelinePrewarm(scene)?.enqueue(mesh, "eva");
+    return { mesh, matrices, colours, count: 0 };
   }
-  function keyOf(data: VertexData) {
-    return `${data.indices!.length}:${data.positions!.length}:${hashFloats(data.positions)}:${data.normals?.length ?? 0}:${hashFloats(data.normals)}:${data.uvs?.length ?? 0}:${hashFloats(data.uvs)}`;
-  }
-  function finishKit(
-    type: DroneType,
-    model: DroneModel,
-    faction: string,
-    material: Material,
-    albedo: Uint8Array,
-    shared: Map<string, Batch>,
-    bodies: (Shape | undefined)[],
-    lamps: (Shape | undefined)[],
-  ): Kit {
-    const made: Whole[] = [];
+  function build(type: DroneType, model: DroneModel, faction: string): Kit {
+    glow ??= plain("station-drone-light");
+    const theme = droneTheme(faction),
+      { material, albedo } = dronePaint(
+        scene,
+        `station-drone-paint:${type}${faction}`,
+        DRONE_ACCENT[type],
+        theme,
+      );
+    // Four lift fans of one drone are one mesh, drawn once.
+    const keyOf = (data: VertexData) =>
+      `${data.indices!.length}:${data.positions!.join()}:${data.uvs?.join()}`;
+    const each = new Map<string, number>(),
+      shared = new Map<string, Batch>();
+    const all = model.parts.flatMap((p) => [
+      p.body,
+      p.light,
+      p.far?.body,
+      p.far?.light,
+    ]);
+    for (const data of all)
+      if (data) each.set(keyOf(data), (each.get(keyOf(data)) ?? 0) + 1);
+    const make = (kind: "body" | "light") =>
+      model.parts.map((part): Shape | undefined => {
+        const one = (data: VertexData | undefined, level: string) => {
+          if (!data) return undefined;
+          const shape = keyOf(data),
+            key = `${kind}${level}:${shape}`;
+          let b = shared.get(key);
+          if (!b) {
+            const mesh = new Mesh(part.name, scene);
+            // Models and stand-ins wind outward faces counter-clockwise, as glTF
+            // does. Babylon's default would draw only their insides.
+            mesh.sideOrientation = Material.CounterClockWiseSideOrientation;
+            data.applyToMesh(mesh);
+            if (theme && kind === "body")
+              markDronePart(mesh, type, part.name, theme);
+            b = batch(
+              `station-drone:${type}${faction}:${part.name}.${kind}${level}`,
+              mesh,
+              kind === "body" ? material : glow!,
+              kind,
+              each.get(shape),
+            );
+            shared.set(key, b);
+          }
+          return b;
+        };
+        const near = one(part[kind], "");
+        return near && { near, far: one(part.far?.[kind], "1") };
+      });
+    const bodies = make("body"),
+      lamps = make("light"),
+      made: Whole[] = [];
     const joined = (kind: "body" | "light", n: number) => {
       const pieces = (kind === "body" ? bodies : lamps).flatMap(
         (shape, part) =>
@@ -302,184 +328,6 @@ export function createStationDrones(
       },
     };
   }
-  function build(type: DroneType, model: DroneModel, faction: string): Kit {
-    glow ??= plain("station-drone-light");
-    const theme = droneTheme(faction),
-      { material, albedo } = dronePaint(
-        scene,
-        `station-drone-paint:${type}${faction}`,
-        DRONE_ACCENT[type],
-        theme,
-      );
-    // Four lift fans of one drone are one mesh, drawn once.
-    const each = new Map<string, number>(),
-      shared = new Map<string, Batch>();
-    for (const p of model.parts) {
-      for (const data of [p.body, p.light, p.far?.body, p.far?.light]) {
-        if (!data) continue;
-        const k = keyOf(data);
-        each.set(k, (each.get(k) ?? 0) + 1);
-      }
-    }
-    const make = (kind: "body" | "light") =>
-      model.parts.map((part): Shape | undefined => {
-        const one = (data: VertexData | undefined, level: string) => {
-          if (!data) return undefined;
-          const shape = keyOf(data),
-            key = `${kind}${level}:${shape}`;
-          let b = shared.get(key);
-          if (!b) {
-            const mesh = new Mesh(part.name, scene);
-            // Models and stand-ins wind outward faces counter-clockwise, as glTF
-            // does. Babylon's default would draw only their insides.
-            mesh.sideOrientation = Material.CounterClockWiseSideOrientation;
-            data.applyToMesh(mesh);
-            if (theme && kind === "body")
-              markDronePart(mesh, type, part.name, theme);
-            b = batch(
-              `station-drone:${type}${faction}:${part.name}.${kind}${level}`,
-              mesh,
-              kind === "body" ? material : glow!,
-              kind,
-              each.get(shape),
-            );
-            shared.set(key, b);
-          }
-          return b;
-        };
-        const near = one(part[kind], "");
-        return near && { near, far: one(part.far?.[kind], "1") };
-      });
-    return finishKit(
-      type,
-      model,
-      faction,
-      material,
-      albedo,
-      shared,
-      make("body"),
-      make("light"),
-    );
-  }
-  async function buildAsync(
-    type: DroneType,
-    model: DroneModel,
-    faction: string,
-  ): Promise<Kit | undefined> {
-    if (disposed || scene.isDisposed) return undefined;
-    glow ??= plain("station-drone-light");
-    const theme = droneTheme(faction),
-      { material, albedo } = dronePaint(
-        scene,
-        `station-drone-paint:${type}${faction}`,
-        DRONE_ACCENT[type],
-        theme,
-      );
-    const each = new Map<string, number>(),
-      shared = new Map<string, Batch>();
-    const isStopped = () => disposed || scene.isDisposed;
-    try {
-      const startKeys = performance.now();
-      for (const p of model.parts) {
-        for (const data of [p.body, p.light, p.far?.body, p.far?.light]) {
-          if (!data) continue;
-          const k = keyOf(data);
-          each.set(k, (each.get(k) ?? 0) + 1);
-        }
-      }
-      chargePeopleBudget(scene, startKeys);
-      const makeKind = async (
-        kind: "body" | "light",
-      ): Promise<(Shape | undefined)[] | undefined> => {
-        const out: (Shape | undefined)[] = [];
-        for (const part of model.parts) {
-          const one = async (data: VertexData | undefined, level: string) => {
-            if (!data) return undefined;
-            const shape = keyOf(data),
-              key = `${kind}${level}:${shape}`;
-            let b = shared.get(key);
-            if (!b) {
-              if (
-                scene.getFrameId() > 0 &&
-                peopleBudgetRemainingMs(scene) <= 0.25
-              ) {
-                if (!(await waitPeopleTurn(scene, isStopped, false)))
-                  return undefined;
-              }
-              if (isStopped()) return undefined;
-              const startPart = performance.now();
-              const mesh = new Mesh(part.name, scene);
-              mesh.sideOrientation = Material.CounterClockWiseSideOrientation;
-              data.applyToMesh(mesh);
-              if (theme && kind === "body")
-                markDronePart(mesh, type, part.name, theme);
-              b = batch(
-                `station-drone:${type}${faction}:${part.name}.${kind}${level}`,
-                mesh,
-                kind === "body" ? material : glow!,
-                kind,
-                each.get(shape),
-              );
-              shared.set(key, b);
-              chargePeopleBudget(scene, startPart);
-            }
-            return b;
-          };
-          const near = await one(part[kind], "");
-          if (isStopped()) return undefined;
-          const farBatch = near ? await one(part.far?.[kind], "1") : undefined;
-          if (isStopped()) return undefined;
-          out.push(near && { near, far: farBatch });
-        }
-        return out;
-      };
-      const bodies = await makeKind("body");
-      if (!bodies || isStopped()) {
-        for (const b of shared.values()) b.mesh.dispose();
-        material.dispose(false, true);
-        return undefined;
-      }
-      const lamps = await makeKind("light");
-      if (!lamps || isStopped()) {
-        for (const b of shared.values()) b.mesh.dispose();
-        material.dispose(false, true);
-        return undefined;
-      }
-      const kit = finishKit(
-        type,
-        model,
-        faction,
-        material,
-        albedo,
-        shared,
-        bodies,
-        lamps,
-      );
-      if (canPrewarm()) {
-        const meshes = [...shared.values()].map((b) => b.mesh);
-        const deadline = performance.now() + 2500;
-        for (let i = 0; i < 60; i++) {
-          if (isStopped()) {
-            kit.dispose();
-            return undefined;
-          }
-          if (
-            prewarm!.ensureMeshReady(meshes, "scene") ||
-            performance.now() >= deadline
-          ) {
-            for (const b of shared.values()) b.warmed = true;
-            break;
-          }
-          await framePassed(scene);
-        }
-      }
-      return kit;
-    } catch {
-      for (const b of shared.values()) b.mesh.dispose();
-      material.dispose(false, true);
-      return undefined;
-    }
-  }
   function kitOf(type: DroneType, faction = "") {
     const key = type + faction;
     let kit = kits.get(key);
@@ -489,15 +337,10 @@ export function createStationDrones(
     if (url && !loading.has(key)) {
       loading.add(key);
       void loadDroneModel(scene, url)
-        .then(async (model) => {
-          if (disposed || scene.isDisposed) return;
-          const nextKit = await buildAsync(type, model, faction);
-          if (!nextKit || disposed || scene.isDisposed) {
-            nextKit?.dispose();
-            return;
-          }
+        .then((model) => {
+          if (disposed) return;
           kits.get(key)?.dispose();
-          kits.set(key, nextKit);
+          kits.set(key, build(type, model, faction));
         })
         // Without its model a drone stays a grey one: it must still be seen.
         .catch(() => undefined);
@@ -505,15 +348,10 @@ export function createStationDrones(
     return kit;
   }
   function put(b: Batch, m: Matrix, r: number, g: number, blue: number) {
-    const count = b.count;
-    if (count * 16 >= b.matrices.length) return;
-    m.copyToArray(b.matrices, count * 16);
-    const co = count * 4;
-    b.colours[co] = r;
-    b.colours[co + 1] = g;
-    b.colours[co + 2] = blue;
-    b.colours[co + 3] = 1;
-    b.count = count + 1;
+    if (b.count * 16 >= b.matrices.length) return;
+    m.copyToArray(b.matrices, b.count * 16);
+    b.colours.set([r, g, blue, 1], b.count * 4);
+    b.count++;
   }
   const level = (shape: Shape) => (far && shape.far) || shape.near;
 
@@ -551,8 +389,7 @@ export function createStationDrones(
     const shine = (p.wreck ? 0.45 : p.hurt ? 0.8 : 1) + 2.2 * p.flash,
       light = lights[p.light];
     there.length = 0;
-    for (let i = 0; i < parts.length; i++) {
-      const part = parts[i]!;
+    parts.forEach((part, i) => {
       const at = kit.at[i]!,
         [x, y, z] = part.pivot,
         { tags } = part;
@@ -575,10 +412,10 @@ export function createStationDrones(
         (tags.includes("shed") && (p.hurt || p.wreck)) ||
         (tags.includes("wreck") && p.wreck) ||
         (tags.includes("guard") && !p.guarded);
-      if (lost) continue;
+      if (lost) return;
       seen?.at[i]!.copyFrom(at);
       there[i] = kit.own[i];
-      if (whole && !tags.includes("spin")) continue;
+      if (whole && !tags.includes("spin")) return;
       const body = kit.bodies[i],
         lamp = kit.lights[i];
       if (body) put(level(body), at, shine, shine, shine);
@@ -590,7 +427,7 @@ export function createStationDrones(
           light[1] * p.glow,
           light[2] * p.glow,
         );
-    }
+    });
     if (whole) {
       const { body, light: lamp } = kit.whole(kit.wholes++);
       if (body) {
@@ -641,11 +478,7 @@ export function createStationDrones(
               (1 - r) ** 1.5 * 0.8 +
               0.55 * Math.exp(-(((r - 0.8) / 0.07) ** 2)),
             byte = Math.round(255 * Math.min(1, r < 1 ? v : 0));
-          const off = (y * size + x) * 4;
-          data[off] = byte;
-          data[off + 1] = byte;
-          data[off + 2] = byte;
-          data[off + 3] = 255;
+          data.set([byte, byte, byte, 255], (y * size + x) * 4);
         }
       const m = plain("station-drone-pool", 0.999);
       m.emissiveColor = Color3.Black();
@@ -702,28 +535,19 @@ export function createStationDrones(
     const c = lights[p.light];
     put(line, root, c[0], c[1], c[2]);
   }
-  const forEachBatch = (visit: (b: Batch) => void) => {
+  const batches = function* () {
     for (const kit of kits.values()) {
-      for (let i = 0; i < kit.bodies.length; i++) {
-        const shape = kit.bodies[i];
-        if (!shape) continue;
-        visit(shape.near);
-        if (shape.far) visit(shape.far);
+      for (const shape of [...kit.bodies, ...kit.lights]) {
+        if (shape) yield shape.near;
+        if (shape?.far) yield shape.far;
       }
-      for (let i = 0; i < kit.lights.length; i++) {
-        const shape = kit.lights[i];
-        if (!shape) continue;
-        visit(shape.near);
-        if (shape.far) visit(shape.far);
-      }
-      for (let i = 0; i < kit.made.length; i++) {
-        const { body, light } = kit.made[i]!;
-        if (body) visit(body.batch);
-        if (light) visit(light.batch);
+      for (const { body, light } of kit.made) {
+        if (body) yield body.batch;
+        if (light) yield light.batch;
       }
     }
-    if (line) visit(line);
-    if (pool) visit(pool);
+    if (line) yield line;
+    if (pool) yield pool;
   };
 
   return {
@@ -745,75 +569,49 @@ export function createStationDrones(
       let drawn = "";
       floorM = view.floorM ?? 0;
       far = !!view.far;
-      forEachBatch((b) => {
-        b.count = 0;
-      });
+      for (const b of batches()) b.count = 0;
       for (const [id, seen] of watched)
         if (seen.asked) seen.asked = false;
         else watched.delete(id);
       const poses = (shown = motion.step(rows, now, dt));
-      bars.length = 0;
-      many.clear();
+      bars = [];
+      const many = new Map<Kit, number>();
       for (const kit of kits.values()) kit.wholes = 0;
-      for (let i = 0; i < poses.length; i++) {
-        const p = poses[i]!;
+      for (const p of poses) {
         const kit = kitOf(p.type, p.paint);
         many.set(kit, (many.get(kit) ?? 0) + 1);
       }
-      for (let i = 0; i < poses.length; i++) {
-        const p = poses[i]!;
+      for (const p of poses)
         place(p, far && many.get(kitOf(p.type, p.paint))! <= WHOLE);
-      }
       if (bars.length && !lamps) {
         lamps = createSignalBars(scene, WATCH_LAMPS);
         lamps.mesh.parent = parent;
         options.onMesh?.(lamps.mesh, "light");
-        lampsWarmed =
-          !canPrewarm() || prewarm!.ensureMeshReady([lamps.mesh], "scene");
       }
-      if (lamps) {
-        lamps.set(bars);
-        lamps.update(view.serverMs ?? now, !!view.reducedFlash);
-        if (bars.length && !lampsWarmed && canPrewarm()) {
-          lampsWarmDeadline ??= now + 2500;
-          if (
-            prewarm!.ensureMeshReady([lamps.mesh], "scene") ||
-            now >= lampsWarmDeadline
-          ) {
-            lampsWarmed = true;
-          } else {
-            lamps.mesh.setEnabled(false);
-          }
-        }
-      }
-      if (bars.length && lampsWarmed) drawn += `lamps x${bars.length} `;
-      const warmActive = canPrewarm();
-      forEachBatch((b) => {
+      lamps?.set(bars);
+      lamps?.update(view.serverMs ?? now, !!view.reducedFlash);
+      if (bars.length) drawn += `lamps x${bars.length} `;
+      const prewarm = getWebGPUPipelinePrewarm(scene);
+      for (const b of batches()) {
         if (!b.count) {
-          if (b.mesh.isEnabled()) b.mesh.setEnabled(false);
-          return;
+          b.mesh.setEnabled(false);
+          continue;
         }
-        if (!b.warmed && warmActive) {
-          b.warmDeadline ??= now + 2500;
-          if (
-            prewarm!.ensureMeshReady([b.mesh], "scene") ||
-            now >= b.warmDeadline
-          ) {
-            b.warmed = true;
-          }
-        }
-        if (!b.warmed) {
-          if (b.mesh.isEnabled()) b.mesh.setEnabled(false);
-          return;
-        }
-        if (!b.mesh.isEnabled()) b.mesh.setEnabled(true);
         b.mesh.thinInstanceCount = b.count;
-        drawn += `${b.mesh.uniqueId}x${b.count} `;
         sendThinInstances(b.mesh, "matrix", b.matrices, 16, b.count);
         sendThinInstances(b.mesh, "color", b.colours, 4, b.count);
-      });
-      here.clear();
-      for (let i = 0; i < poses.length; i++) here.add(poses[i]!.id);
+        if (prewarm?.supported && !b.pipelineReady) {
+          b.waitUntil ??= now + 2500;
+          if (!prewarm.ensureMeshReady([b.mesh], "eva") && now < b.waitUntil) {
+            b.mesh.setEnabled(false);
+            continue;
+          }
+          b.pipelineReady = true;
+        }
+        b.mesh.setEnabled(true);
+        drawn += `${b.mesh.uniqueId}x${b.count} `;
+      }
+      const here = new Set(poses.map((p) => p.id));
       for (const [id, node] of nodes)
         if (!here.has(id)) {
           node.floor.dispose();

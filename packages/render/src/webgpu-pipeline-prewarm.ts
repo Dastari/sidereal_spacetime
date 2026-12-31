@@ -93,10 +93,10 @@ export interface WebGPUPipelinePrewarmBudget {
 
 export const DEFAULT_WEBGPU_PREWARM_BUDGET: Readonly<WebGPUPipelinePrewarmBudget> =
   Object.freeze({
-    maxMeshesPerFrame: 8,
-    maxPipelinesPerFrame: 4,
+    maxMeshesPerFrame: 4,
+    maxPipelinesPerFrame: 2,
     maxCpuMsPerFrame: 2.0,
-    maxInFlight: 8,
+    maxInFlight: 6,
     maxRetriesPerMesh: 16,
     maxQueueSize: 1024,
   });
