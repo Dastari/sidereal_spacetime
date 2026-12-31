@@ -62,6 +62,7 @@ import {
   addFarVersion,
   attachFarForJoining,
   attachPrebuiltFarVersion,
+  farOfJoined,
   makeFarForJoining,
   plainerVersion,
 } from "../screen-detail";
@@ -1154,11 +1155,13 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
           far?.merge(face);
         }
         if (key) {
+          const plain = far ?? farOfJoined(part);
           cachedParts.push(
             buildStillPartCache(
               part.material === finishes.glow ? "glow" : "lit",
               packStatic(finalNear),
-              far ? packStatic(far) : undefined,
+              plain && packStatic(plain),
+              !!look.figure,
             ),
           );
         }

@@ -2,11 +2,14 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { shopKeeperLook } from "@sidereal/content/station-shop-keepers";
 import { expect, it, vi } from "vitest";
+import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { loadSimplifier } from "../mesh-simplify";
 import { notifyFramePassed } from "../mesh-readiness";
+import { farOfJoined } from "../screen-detail";
 import { outfitCacheFor } from "../station-people/outfit-cache";
 import { chargePeopleBudget } from "../station-people/people-budget";
 import { setScenePeopleWorkerOptions } from "../station-people/people-worker-client";
@@ -486,6 +489,58 @@ it("recovers from all worker failures one person after another within the per-fr
       vi.useRealTimers();
       engine.dispose();
     }
+  }
+});
+
+it("gives both displays of one mannequin a far version after the worker has failed", async () => {
+  await loadSimplifier();
+  resetCounters();
+  onCreateVisual = (scene, root) => {
+    CreateSphere("coat", { segments: 40 }, scene).parent = root;
+  };
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  let frame = 1;
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
+  setScenePeopleWorkerOptions(scene, {
+    createWorker: () => {
+      throw new Error("refused");
+    },
+  });
+  const keepers = createShopKeepers(scene, {
+    lit: new PBRMaterial("lit", scene),
+    glow: new PBRMaterial("glow", scene),
+  });
+  vi.useFakeTimers();
+  try {
+    // The worker fails with this one, while the figures wait for their turn.
+    const keeper = keepers.pose("keeper", baseLook());
+    const figure = { ...baseLook(), figure: true as const },
+      both = Promise.all([
+        keepers.pose("left", figure),
+        keepers.pose("right", figure),
+      ]);
+    for (let tick = 0; tick < 40; tick++) {
+      frame++;
+      scene.onBeforeActiveMeshesEvaluationObservable.notifyObservers(scene);
+      scene.onAfterRenderObservable.notifyObservers(scene);
+      await vi.advanceTimersByTimeAsync(15);
+    }
+    expect(await keeper).toBeDefined();
+    const nodes = await both;
+    // One rig for the two of them.
+    expect(visualCalls).toBe(2);
+    expect(
+      nodes.map((node) =>
+        node!.getChildMeshes<Mesh>().some((mesh) => !!farOfJoined(mesh)),
+      ),
+    ).toEqual([true, true]);
+  } finally {
+    resetCounters();
+    keepers.dispose();
+    setScenePeopleWorkerOptions(scene, undefined);
+    vi.useRealTimers();
+    engine.dispose();
   }
 });
 

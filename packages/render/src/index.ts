@@ -1498,9 +1498,11 @@ async function buildWorld(
     scene,
     () => environment.prepareJump(),
     () => jumpWaves.prepare(antialiasing.waveTargets()),
+    () => worldPipelinePrewarm.targetRevision(),
   );
   let quietAt = Infinity,
-    quietBuilt = false;
+    /** For which target. */
+    quietBuilt = -1;
   /** A gate in range or the start of charging gives the next draw priority. */
   const jumpAhead = () =>
     performance.now() >= quietAt &&
@@ -1563,8 +1565,13 @@ async function buildWorld(
     const quiet = nowMs >= quietAt;
     if (!firstFrame) quietBuild(nowMs, preparedEarly, quiet);
     if (quiet) {
-      if (!quietBuilt && !shaderBudget(scene).due("background"))
-        quietBuilt = screenEffects.prepare(antialiasing.waveTargets());
+      const target = worldPipelinePrewarm.targetRevision();
+      if (
+        quietBuilt !== target &&
+        !shaderBudget(scene).due("background") &&
+        screenEffects.prepare(antialiasing.waveTargets())
+      )
+        quietBuilt = target;
       if (glowOn() && "sample" in flightEffects)
         preparePlumeGlow(flightEffects.sample, preparedEarly);
     }

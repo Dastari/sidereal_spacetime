@@ -49,3 +49,17 @@ it("respects held background work and only requests the wave when it can draw", 
   expect(prep.ready(false)).toBe(true);
   expect(wave).toHaveBeenCalledOnce();
 });
+
+it("prepares both again for another target", () => {
+  let target = 1;
+  const sky = vi.fn(() => true),
+    wave = vi.fn(() => true),
+    prep = createJumpPreparation(scene, sky, wave, () => target);
+  for (let i = 0; i < 4; i++) prep.step(true, false);
+  expect(prep.ready(false)).toBe(true);
+  target++;
+  expect(prep.ready(false)).toBe(false);
+  for (let i = 0; i < 4; i++) prep.step(true, false);
+  expect(prep.ready(false)).toBe(true);
+  expect([sky, wave].map(({ mock }) => mock.calls.length)).toEqual([2, 2]);
+});

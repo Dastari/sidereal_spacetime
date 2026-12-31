@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import type {
   Effect,
@@ -15,6 +15,7 @@ import {
   keepShaders,
   shaderSample,
 } from "./shader-keeping";
+import * as pipelines from "./webgpu-pipeline-prewarm";
 
 const shader = (
   engine: NullEngine,
@@ -128,6 +129,58 @@ test("small things get their shaders in a quiet moment, those that came later as
   expect([...built]).toEqual([some[1]]);
   // Never in the picture themselves.
   expect(some.every((mesh) => !mesh.isEnabled())).toBe(true);
+  scene.dispose();
+  engine.dispose();
+});
+
+test("other smoothing asks once more for all of them and for what was prepared before", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    material = new StandardMaterial("flame", scene),
+    [cover, flame, room, copy] = ["cover", "flame", "room", "copy"].map(
+      (name) => shaderSample(scene, name, material, { position: 3 }),
+    ),
+    asked = vi
+      .spyOn(pipelines, "prepareDrawsAhead")
+      .mockImplementation(async () => {}),
+    lists = () =>
+      asked.mock.calls.map(([, meshes, , tag, priority]) => [
+        meshes.map(({ name }) => name).join(),
+        tag,
+        priority,
+      ]);
+  let revision = 1;
+  vi.spyOn(pipelines, "getWebGPUPipelinePrewarm").mockReturnValue({
+    targetRevision: () => revision,
+    known: () => ({ first: [room, cover], rest: [copy] }),
+  } as never);
+  buildWhenQuiet(scene, () => [flame!]);
+  buildWhenQuiet(scene, () => [cover!], "soon");
+  const look = createQuietBuild(scene);
+  look(0, false, false);
+  // The target can still change behind the loading screen.
+  revision++;
+  look(1000);
+  look(2000);
+  const start = [
+    ["cover", "scene", "next"],
+    ["cover", "scene", "next"],
+    ["flame", "scene", "background"],
+  ];
+  expect(lists()).toEqual(start);
+  const current = asked.mock.calls[1]![2];
+  expect(current()).toBe(true);
+  revision++;
+  // What is left of the old lists is of no use.
+  expect(current()).toBe(false);
+  look(2100);
+  look(4000);
+  expect(lists()).toEqual([
+    ...start,
+    ["cover,room", "first-view", "next"],
+    ["flame,copy", "scene", "next"],
+  ]);
+  vi.restoreAllMocks();
   scene.dispose();
   engine.dispose();
 });

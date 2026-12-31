@@ -18,6 +18,10 @@ import {
 } from "./ahead";
 import type { StationVessel } from "./vessel";
 
+/** Without the covers of the rooms, which ask for themselves (room-fade.ts). */
+const passage = (scene: Scene) =>
+  quietMeshes(scene).filter(({ name }) => name !== "station-room-fade-probe");
+
 it("warms rooms, lamps, glass and instanced doors in cabin light before any door rows arrive", async () => {
   const engine = new NullEngine(),
     scene = new Scene(engine),
@@ -85,7 +89,7 @@ it("warms rooms, lamps, glass and instanced doors in cabin light before any door
     }
     root.setEnabled(true);
     const forget = preparePassageWhenQuiet(station, root);
-    expect(quietMeshes(scene)).toEqual([]);
+    expect(passage(scene)).toEqual([]);
     forget();
     expect(probes.every((m) => !m.isEnabled())).toBe(true);
     root.dispose();
@@ -139,12 +143,12 @@ it("prepares passage shaders once after direct entry, never for a hidden station
     });
     root.setEnabled(false);
     const forget = preparePassageWhenQuiet(station, root);
-    expect(quietMeshes(scene)).toEqual([]);
+    expect(passage(scene)).toEqual([]);
     root.setEnabled(true);
-    const samples = quietMeshes(scene);
+    const samples = passage(scene);
     expect(samples).toHaveLength(9);
     expect(samples.every((m) => !m.isEnabled())).toBe(true);
-    expect(quietMeshes(scene)).toEqual([]);
+    expect(passage(scene)).toEqual([]);
     forget();
     root.dispose();
     expect(samples.every((m) => m.isDisposed())).toBe(true);
@@ -153,7 +157,7 @@ it("prepares passage shaders once after direct entry, never for a hidden station
   }
 });
 
-it("discovers newly built station meshes once per mesh on WebGPU quiet passes (#3266)", () => {
+it("gives all station meshes on WebGPU, also those built later and again after a change (#3266, #3323)", () => {
   const engine = new NullEngine(),
     scene = new Scene(engine),
     root = new TransformNode("direct-webgpu", scene);
@@ -165,15 +169,12 @@ it("discovers newly built station meshes once per mesh on WebGPU quiet passes (#
       planRevision: 1,
     });
     const forget = preparePassageWhenQuiet(station, root);
-    const first = quietMeshes(scene);
-    expect(first.length).toBeGreaterThanOrEqual(9);
-    // Second quiet pass without new meshes returns empty.
-    expect(quietMeshes(scene)).toEqual([]);
-    // Newly built room/equipment mesh under root is surfaced once for bounded prewarm.
+    const first = new Set(passage(scene));
+    expect(first.size).toBeGreaterThanOrEqual(9);
+    expect(new Set(passage(scene))).toEqual(first);
     const roomMesh = CreateBox("room-prop", {}, scene);
     roomMesh.parent = root;
-    expect(quietMeshes(scene)).toEqual([roomMesh]);
-    expect(quietMeshes(scene)).toEqual([]);
+    expect(new Set(passage(scene))).toEqual(first.add(roomMesh));
     forget();
     root.dispose();
   } finally {
