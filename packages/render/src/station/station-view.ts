@@ -85,8 +85,8 @@ const COVERED = 0x10000000;
 /** Time in a frame for rooms out of view and for more detail, while a worker does
  * the number work: what is left is to lay pieces out and to hand over buffers. */
 const TEND_MS = 1.2;
-/** The same for a room that is in view and not there yet. */
-const MISSING_MS = 2.5;
+/** The same, at least, for a room that is in view and not there yet. */
+const MISSING_MS = 6;
 /** The same where all of it is done here: this share of what the frame before
  * took without it, so that slow frames do not make themselves slower. */
 const TEND_ALONE = { share: 0.2, from: 3, to: 10 };
@@ -598,8 +598,8 @@ export function createStationView(
   /** What rooms took of the frame before. */
   let roomWorkMs = 0;
   /** Whether room work goes on after this: not while it waits, or after `until`. */
-  const goesOn = ({ waits }: RoomPace, until: number) =>
-    !waits && performance.now() < until;
+  const goesOn = ({ waits, helps }: RoomPace, until: number) =>
+    (!waits || helps) && performance.now() < until;
   function markWork({ waits }: RoomPace) {
     roomWorkFrame = scene.getFrameId();
     // What only waits leaves its time to others.
@@ -612,6 +612,8 @@ export function createStationView(
     until: number,
     rank: number,
     lenses?: readonly Point3[],
+    /** Works on it as well while it waits for the worker. */
+    helps = false,
   ): "done" | "waits" | "late" {
     let build = builds.get(id);
     if (!build) {
@@ -644,6 +646,7 @@ export function createStationView(
     const { steps, pace } = build;
     pace.rank = Math.min(pace.rank, rank);
     pace.now = until === Infinity;
+    pace.helps = helps;
     do {
       const { done, value } = steps.next();
       if (!done) {
@@ -1245,7 +1248,7 @@ export function createStationView(
             ? (frame.sliceMs ?? Infinity)
             : frame.overview
               ? OVERVIEW_SLICE_MS
-              : Math.max(share, worker?.ready ? MISSING_MS : 6)),
+              : Math.max(share, MISSING_MS)),
         cutFrom: StationPoint = frame.overview
           ? [
               frame.player[0] - frame.toCamera[0] * FAR_BEHIND_M,
@@ -1281,11 +1284,18 @@ export function createStationView(
             Number(builds.has(b)) - Number(builds.has(a)),
         );
       const missingStart = performance.now();
-      for (const id of missing) {
+      // Once all of them wait for the worker, the first ones are done here too.
+      const rounds = [false, true].flatMap((helps) =>
+        missing.map((id) => ({ id, helps })),
+      );
+      for (const { id, helps } of rounds) {
+        if (tried.has(id)) continue;
         const state = buildUntil(
           id,
           id === own && !first && !delivered ? Infinity : until,
           RANK.missing,
+          undefined,
+          helps,
         );
         if (state === "waits") continue;
         if (state === "late") break;

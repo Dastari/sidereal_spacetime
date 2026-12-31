@@ -277,13 +277,17 @@ export interface RoomPace {
   now?: boolean;
   /** It waits for the worker. More steps are of no use in this frame. */
   waits?: boolean;
+  /** Somebody looks at where it is missing: rather than only wait, the same is
+   * begun here as well, and what is ready first is used. */
+  helps?: boolean;
 }
 export function* roomNumbers(
   job: RoomJob,
   pace: RoomPace,
   store: RoomStore,
 ): Generator<void, RoomResult> {
-  const { worker } = pace;
+  const { worker } = pace,
+    here = roomJobSteps(job, store);
   let ticket: RoomTicket | undefined;
   if (worker && !pace.now) {
     yield* worker.share(job);
@@ -292,14 +296,20 @@ export function* roomNumbers(
   if (ticket) {
     try {
       pace.waits = true;
-      while (!pace.now && !ticket.done) yield;
+      while (!pace.now && !ticket.done) {
+        if (pace.helps) {
+          const { done, value } = here.next();
+          if (done) return value;
+        }
+        yield;
+      }
       if (ticket.done && ticket.result) return ticket.result;
     } finally {
       pace.waits = false;
       ticket.cancel();
     }
   }
-  return yield* roomJobSteps(job, store);
+  return yield* here;
 }
 
 const clients = new WeakMap<Scene, RoomWorkerClient>();
