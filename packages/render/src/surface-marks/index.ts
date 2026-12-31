@@ -38,8 +38,10 @@ import {
 } from "./grid";
 import {
   createBreakingPanes,
+  paneHoles,
   PANE_PIECES,
   PANES_DRAWN,
+  type Hole,
   type PaneNow,
 } from "./panes";
 import { MARK_LAYERS, markFace, NOISE_LAYER, VARIANTS } from "./looks";
@@ -282,7 +284,9 @@ export function createSurfaceMarks(
     busyUntil = 0,
     from = Infinity,
     shown: { id: string; node: TransformNode }[] = [],
-    holes: { pane: PaneNow; frame: number; slideM: number }[] = [],
+    holes: { pane: PaneNow; frame: number }[] = [],
+    /** What is cut out for them: bent glass has more than one. */
+    cuts: { hole: Hole; frame: number; slideM: number }[] = [],
     holesTold = 0,
     /** Where each ship or station hangs, as the last list said. */
     nodeFor: (id: string) => TransformNode | undefined = () => undefined;
@@ -297,10 +301,14 @@ export function createSurfaceMarks(
     /** Glass is cut out of its frame once its pieces are there, and wherever its door takes it. */
     findHoles = () => {
       holesTold = panes.holesRev;
-      holes = [...panes.holes()].flatMap(({ pane, slideM }) => {
+      holes = [];
+      cuts = [];
+      for (const { pane, slideM } of panes.holes()) {
         const frame = frameOf(pane.on);
-        return frame === undefined ? [] : [{ pane, frame, slideM }];
-      });
+        if (frame === undefined) continue;
+        holes.push({ pane, frame });
+        for (const hole of paneHoles(pane)) cuts.push({ hole, frame, slideM });
+      }
       step++;
     };
 
@@ -501,7 +509,7 @@ export function createSurfaceMarks(
     ],
     write(block, eye) {
       const count = shown.length;
-      block.updateFloat4("markState", count, now, count && holes.length, 0);
+      block.updateFloat4("markState", count, now, count && cuts.length, 0);
       frameBuf.fill(0);
       const boxes = gridStore.boxes;
       for (let i = 0; i < count; i++) {
@@ -535,28 +543,16 @@ export function createSurfaceMarks(
       }
       block.updateFloatArray("markFrames", frameBuf);
       paneBuf.fill(0);
-      for (let i = 0; i < holes.length; i++) {
-        const { pane, frame, slideM } = holes[i]!,
-          [x, floor, z] = pane.middle,
-          { exactM = 0.1, leanDeg = 0, riseM = 0 } = pane,
-          // Beside a window there is only its frame, beside other glass there may be more glass.
-          over = pane.exactM === undefined ? 0.02 : 0.004,
-          lean = (leanDeg * Math.PI) / 180,
-          [sin, cos] = [Math.sin(lean), Math.cos(lean)],
-          tall = (pane.high - pane.low) / 2,
-          // Its middle lies behind its lower edge when it leans: the front looks along cross(way, up).
-          behind = (tall * sin) / cos;
+      // `show` keeps no more panes than there are places for their holes.
+      for (let i = 0; i < Math.min(cuts.length, PANES_DRAWN); i++) {
+        const { hole, frame, slideM } = cuts[i]!,
+          { middle, way, half, tall, slope, sin, cos, exactM } = hole;
         paneBuf.set(
           [
-            x + pane.way[0] * slideM + pane.way[1] * behind,
-            floor + (pane.low + pane.high) / 2,
-            z + pane.way[1] * slideM - pane.way[0] * behind,
-            frame,
-            ...pane.way,
-            pane.half + over,
-            tall / cos + over,
-            riseM / (pane.half * 2),
-            ...[sin, cos, exactM],
+            middle[0] + way[0] * slideM,
+            middle[1],
+            middle[2] + way[1] * slideM,
+            ...[frame, way[0], way[1], half, tall, slope, sin, cos, exactM],
           ],
           i * 12,
         );

@@ -11,6 +11,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
+import type { GlassFace } from "@sidereal/content/furniture-glass";
 import type { GlassUse } from "@sidereal/sim/breakable-glass";
 import { setMeshRole } from "../mesh-roles";
 import { useNativeShaders } from "../native-shaders";
@@ -72,6 +73,72 @@ export interface Pane {
   };
   /** How exactly a hole has to meet this glass and nothing beside it, metres across it. */
   exactM?: number;
+  /** Bent out of one sheet: every flat part of it, in metres of its ship or station. All of it goes at once. */
+  faces?: readonly GlassFace[];
+}
+/** A flat rectangle that is cut out of the whole glass, in metres of its ship or station: x, up, -y. */
+export interface Hole {
+  middle: readonly [number, number, number];
+  way: readonly [x: number, z: number];
+  /** Half of its width, and of its height measured on the glass. */
+  half: number;
+  tall: number;
+  /** Up for each metre along it. */
+  slope: number;
+  /** Of its lean. */
+  sin: number;
+  cos: number;
+  exactM: number;
+}
+const holesOf = new WeakMap<Pane, readonly Hole[]>();
+/** What the pieces of a pane leave open: one hole, or one for each flat part of a bent one. */
+export function paneHoles(pane: Pane): readonly Hole[] {
+  const known = holesOf.get(pane);
+  if (known) return known;
+  const { exactM = 0.1, leanDeg = 0, riseM = 0, faces } = pane,
+    floor = pane.middle[1],
+    // Beside a window there is only its frame, beside other glass there may be more glass.
+    over = pane.exactM === undefined ? 0.02 : 0.004,
+    hole = (
+      [x, z]: readonly [number, number],
+      way: Pane["way"],
+      half: number,
+      low: number,
+      high: number,
+      back: number,
+      slope = 0,
+    ): Hole => {
+      const tall = Math.hypot(high - low, back) || 1;
+      return {
+        // Its middle lies behind its lower edge when it leans: the front looks along cross(way, up).
+        middle: [
+          x + (way[1] * back) / 2,
+          floor + (low + high) / 2,
+          z - (way[0] * back) / 2,
+        ],
+        ...{ way, slope, exactM, half: half + over, tall: tall / 2 + over },
+        ...{ sin: back / tall, cos: (high - low) / tall },
+      };
+    },
+    holes = faces?.length
+      ? faces.map(({ a, b, low, high, back = 0 }) => {
+          const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+          return hole(
+            [(a[0] + b[0]) / 2, -(a[1] + b[1]) / 2],
+            [(b[0] - a[0]) / long, (a[1] - b[1]) / long],
+            ...([long / 2, low, high, back] as const),
+          );
+        })
+      : [
+          hole(
+            [pane.middle[0], pane.middle[2]],
+            ...([pane.way, pane.half, pane.low, pane.high] as const),
+            (pane.high - pane.low) * Math.tan((leanDeg * Math.PI) / 180),
+            riseM / (pane.half * 2),
+          ),
+        ];
+  holesOf.set(pane, holes);
+  return holes;
 }
 export type PaneStage = "star" | "cracked" | "broken";
 export interface PaneNow extends Pane {
@@ -97,7 +164,7 @@ export interface PaneSeen {
 }
 /** At most so many panes lie in pieces at once, and so many pieces are one pane. */
 export const PANES_LOOSE = 12;
-/** So many broken panes are drawn at all: the older ones are teeth in their frame. */
+/** So many holes there are at once, and so many broken panes at most: the older ones are teeth in their frame. */
 export const PANES_DRAWN = 48;
 export const PANE_PIECES = { high: 900, low: 260 } as const;
 
@@ -685,11 +752,18 @@ export function createBreakingPanes(
       list: readonly PaneNow[],
       nodeOf: (id: string) => TransformNode | undefined,
     ) {
-      const wanted = list
+      let places = PANES_DRAWN,
+        splinters = PANES_LOOSE;
+      const left = new Set(drawn.keys()),
+        // A screen leaves no hole and no teeth, so it takes no place from glass that does.
+        wanted = list
           .filter(({ stage }) => stage !== "star")
           .sort((a, b) => b.atMs - a.atMs)
-          .slice(0, PANES_DRAWN),
-        left = new Set(drawn.keys());
+          .filter((pane) =>
+            pane.kind === "screen"
+              ? splinters-- > 0
+              : (places -= paneHoles(pane).length) >= 0,
+          );
       waiting.clear();
       for (const now of wanted) {
         const node = nodeOf(now.on);
@@ -721,16 +795,19 @@ export function createBreakingPanes(
       if (nextMost === most) return;
       most = nextMost;
       for (const [cacheId, entry] of [...drawn]) {
-        const { now, node } = entry;
+        const { now, node, hurryS, seen, form } = entry;
         entry.mesh.dispose(false, true);
         if (node.isDisposed()) {
           drawn.delete(cacheId);
           continue;
         }
         const key = paneGeomKey(now, node, most);
-        drawn.set(cacheId, { ...build(now, node), key });
+        const next = { ...build(now, node), key, hurryS, seen };
+        next.form.w = form.w;
+        drawn.set(cacheId, next);
       }
       structureDirty = true;
+      holesRev++;
     },
     /** Each frame. Returns true only when visual state changed or shards are actively flying/sweeping. */
     update(

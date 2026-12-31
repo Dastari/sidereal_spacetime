@@ -660,7 +660,8 @@ export function createWorldSound(audio: Audio = gameAudio) {
       if (s.combat?.itemId || s.surfaceDamage?.some((row) => row.panes.length))
         soon.push(
           "pane-crack",
-          s.stationWays ? "pane-burst-tempered" : "pane-burst-laminated",
+          "pane-burst-tempered",
+          ...(s.stationWays ? [] : ["pane-burst-laminated" as const]),
           "shards-step",
           "screen-broken",
         );

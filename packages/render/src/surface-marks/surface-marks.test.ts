@@ -810,8 +810,9 @@ describe("performance, correctness, and lifecycle invariants", () => {
         })),
       ],
     });
-    show([row(2, server - 9000)]);
-    expect(ages.pop()).toBeGreaterThan(30_000);
+    // Broken before the player came: nothing flies any more, but its pieces lie there as long as for the others.
+    show([row(2, server - 4000)]);
+    expect(ages.pop()).toBe(10_000);
     now.ms += 500;
     show([row(3, server)]);
     expect(ages.pop()).toBe(0);
@@ -824,8 +825,8 @@ describe("performance, correctness, and lifecycle invariants", () => {
     show([row(3, server), row(2, server + 1100, "r#1")]);
     expect(ages.pop()).toBe(0);
     expect(heard).toHaveLength(1);
-    show([row(3, server), row(3, server - 9000, "r#2")]);
-    expect(ages.pop()).toBeGreaterThan(30_000);
+    show([row(3, server), row(3, server - 29_000, "r#2")]);
+    expect(ages.pop()).toBeCloseTo(30_200, -3);
     expect(heard).toHaveLength(1);
   });
 
@@ -1054,7 +1055,7 @@ describe("performance, correctness, and lifecycle invariants", () => {
     engine.dispose();
   });
 
-  it("refreshes marks when a disabled room comes back into view (#3102)", () => {
+  it("refreshes marks when a disabled room comes back into view (#3102)", async () => {
     const engine = new NullEngine(),
       scene = new Scene(engine),
       shipRoot = new TransformNode("station", scene),
@@ -1082,13 +1083,32 @@ describe("performance, correctness, and lifecycle invariants", () => {
       true,
     );
     expect(pieces.parts).toBe(0);
-    // Player walks back: room is re-enabled and refreshNode queues the mark cleanly.
+    // Player walks back.
     roomNode.setEnabled(true);
-    pieces.refreshNode(shipRoot);
     pieces.step(false);
     expect(pieces.parts).toBe(1);
     const markMesh = scene.meshes.find((m) => m.metadata?.markPiece);
     expect(markMesh?.isEnabled()).toBe(true);
+
+    // The room is drawn anew with more detail, and shown when it is ready: its glass has the hole already.
+    const asked = new WeakMap<SubMesh, Asked>(),
+      glass = createMarkedPieces(scene, asked),
+      pane: PaneNow = {
+        ...{ id: "rail:a:0", on: "s", middle: [0, 0, 1], way: [1, 0] },
+        ...{ half: 1, low: -1, high: 1, kind: "tempered", stage: "broken" },
+        ...{ hit: [0, 0], from: 1, atMs: 1 },
+      };
+    glass.show([], [{ pane, node: shipRoot }]);
+    const next = CreateBox("near-glass", { size: 2 }, scene);
+    next.material = new PBRMaterial("glass", scene);
+    next.material.alpha = 0.3;
+    next.parent = roomNode;
+    next.setEnabled(false);
+    // Babylon tells of a new mesh a moment later.
+    await new Promise((done) => setTimeout(done));
+    glass.step(false);
+    expect(asked.get(next.subMeshes[0]!)?.holes).toBe(true);
+    glass.dispose();
     pieces.dispose();
     engine.dispose();
   });

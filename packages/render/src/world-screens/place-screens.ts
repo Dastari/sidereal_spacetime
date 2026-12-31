@@ -324,7 +324,7 @@ export function attachScreens(
           const light = { dt: f.dt, brightness: own.world.brightness };
           if (slot.state !== "live" || !visible) {
             slot.displayed = "";
-            slot.glass.update(undefined, slot.state, light);
+            slot.glass.update(undefined, slot.state, light, false, hurt);
             continue;
           }
           const px = own.pxPerM * screen.heightM * part.h;
@@ -361,7 +361,7 @@ export function attachScreens(
           if (picture) held.add(picture);
           else slot.state = "connecting";
           slot.glass.sharp(f.inUse === screen.id);
-          slot.glass.update(picture, slot.state, light);
+          slot.glass.update(picture, slot.state, light, false, hurt);
         }
         // Feed state and access above are immediate. Only its caption can wait.
         if (

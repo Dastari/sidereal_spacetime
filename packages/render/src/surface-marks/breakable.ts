@@ -57,7 +57,7 @@ export function paneOfGlass(
   more: Partial<Pane> = {},
 ): Pane | undefined {
   if (glass.use === "window") return;
-  const { id, room, a, b, riseM = 0, leanDeg, dropM } = glass;
+  const { id, room, a, b, riseM = 0, leanDeg, dropM, faces } = glass;
   return {
     ...paneBetween(a, b, {
       ...{ id, on, room: `d${glass.deck}:${room}`, floor },
@@ -65,7 +65,7 @@ export function paneOfGlass(
       low: glass.low + riseM / 2,
       high: glass.high + riseM / 2,
     }),
-    ...{ use: glass.use, exactM: EXACT_M, riseM, leanDeg, dropM },
+    ...{ use: glass.use, exactM: EXACT_M, riseM, leanDeg, dropM, faces },
     ...more,
   };
 }

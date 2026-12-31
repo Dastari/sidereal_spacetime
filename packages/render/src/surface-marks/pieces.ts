@@ -91,6 +91,8 @@ interface Piece {
   vKey: string;
   /** Last seen thin-instance count on `of`. */
   thinCount: number;
+  /** Where its copy of `of` stood when it was cut: a door leaf takes no mark along, so it shows only while one is there. */
+  place?: Float32Array;
   /** True while waiting on async shader/pipeline compilation (kept disabled until ready or drawn with plain fallback). */
   waitingReady: boolean;
   /** True while drawing immediately with the universal plain ready fallback material until source.material upgrades. */
@@ -220,6 +222,8 @@ export function createMarkedPieces(
     triGrids = new WeakMap<object, TriGrid | undefined>(),
     /** Meshes queued for cutting in `step()` (coalesces multiple hits in one frame). */
     pendingCut = new Set<AbstractMesh>(),
+    /** Under a mark but not shown yet: another version of a room, or one that is being built. */
+    asleep = new Set<AbstractMesh>(),
     /** Glass meshes queued for hole-cutout checks. */
     pendingHoles = new Set<AbstractMesh>(),
     /** Glass meshes waiting on async `{ holes: true }` pipeline warm before enabling `SURFACE_PANES`. */
@@ -875,6 +879,18 @@ export function createMarkedPieces(
     }
   }
 
+  /** Whether one of its copies is where this one was. */
+  function standsAt(of: Mesh, place: Float32Array) {
+    const { matrixData } = of._thinInstanceDataStorage,
+      end = Math.min(of.thinInstanceCount * 16, matrixData?.length ?? 0);
+    for (let i = 0; i < end; i += 16) {
+      let k = 0;
+      while (k < 16 && Math.abs(matrixData![i + k]! - place[k]!) < 1e-4) k++;
+      if (k === 16) return true;
+    }
+    return false;
+  }
+
   function applyHoleState(source: Mesh, wanted: boolean) {
     if (source.isDisposed() || !source.subMeshes?.length) {
       open.delete(source);
@@ -948,6 +964,7 @@ export function createMarkedPieces(
     id: string,
     thinMatrix?: Matrix,
     onlyHoles = false,
+    sleeps = false,
   ): boolean {
     const source = shape(of),
       m = world.m,
@@ -985,6 +1002,10 @@ export function createMarkedPieces(
       for (const mark of marks) {
         if (!near(mark.node, mark.at, Math.max(mark.radiusM, mark.reachM)))
           continue;
+        if (sleeps) {
+          asleep.add(of);
+          break;
+        }
         Vector3.TransformNormalFromFloatsToRef(...mark.normal, whole, turned);
         turned.normalize();
         discs.push({
@@ -1003,9 +1024,10 @@ export function createMarkedPieces(
       const known = pieces.get(id),
         indices = source.getIndices();
       if (
-        (known?.key ?? "") !== key ||
-        (known && known.indices !== indices) ||
-        known?.mesh?.isDisposed()
+        !sleeps &&
+        ((known?.key ?? "") !== key ||
+          (known && known.indices !== indices) ||
+          known?.mesh?.isDisposed())
       ) {
         changed = true;
         if (known) unlinkPiece(id, known);
@@ -1103,6 +1125,7 @@ export function createMarkedPieces(
               !isInstance(of) && (of as Mesh).hasThinInstances
                 ? (of as Mesh).thinInstanceCount
                 : 0,
+            place: thinMatrix && Float32Array.from(thinMatrix.m),
             waitingReady,
             usingFallback,
           };
@@ -1126,15 +1149,11 @@ export function createMarkedPieces(
   function look(mesh: AbstractMesh, onlyHoles = false) {
     if (!usable(mesh) || !takes(mesh)) return;
     const source = shape(mesh);
-    // Skip cutting disabled rooms/meshes unless we are clearing an existing piece or hole;
-    // when the room is re-enabled, `refreshNode()` queues it cleanly.
-    if (
+    // What is not shown has its holes at once, so that nobody sees its glass whole first; its marks are cut when it is.
+    const sleeps =
       !mesh.isEnabled() &&
-      !open.has(source) &&
       !pieces.has(`${mesh.uniqueId}`) &&
-      !(source === mesh && source.hasThinInstances)
-    )
-      return;
+      !(source === mesh && source.hasThinInstances);
     let holes = false;
     if (source === mesh && source.hasThinInstances) {
       // Not `thinInstanceGetWorldMatrices`: its list is made once, and is too short when more copies are shown later.
@@ -1156,7 +1175,7 @@ export function createMarkedPieces(
         mesh.computeWorldMatrix(),
         `${mesh.uniqueId}`,
         undefined,
-        onlyHoles,
+        ...([onlyHoles, sleeps] as const),
       );
     // Copies share their glass: once one of them is broken, all of them ask where.
     if (holes) open.add(source);
@@ -1397,6 +1416,11 @@ export function createMarkedPieces(
   }
 
   function drainPending(budgetMs: number) {
+    for (const mesh of asleep) {
+      if (!mesh.isDisposed() && !mesh.isEnabled()) continue;
+      asleep.delete(mesh);
+      pendingCut.add(mesh);
+    }
     if (pendingHoles.size) {
       for (const mesh of pendingHoles) look(mesh, true);
       pendingHoles.clear();
@@ -1426,6 +1450,7 @@ export function createMarkedPieces(
   });
   const removedObserver = scene.onMeshRemovedObservable.add((mesh) => {
     pendingCut.delete(mesh);
+    asleep.delete(mesh);
     pendingHoles.delete(mesh);
     open.delete(mesh as Mesh);
     const warm = pendingHoleWarm.get(mesh as Mesh);
@@ -1465,6 +1490,7 @@ export function createMarkedPieces(
       for (const pad of pool) pad.dispose();
     padLightsByFalloff.clear();
     pendingCut.clear();
+    asleep.clear();
     pendingHoles.clear();
     open.clear();
   }
@@ -1528,8 +1554,7 @@ export function createMarkedPieces(
         );
         for (let i = 0; i < near.length; i++) {
           const mesh = near[i]!;
-          if (mesh.isEnabled() && usable(mesh) && takes(mesh))
-            pendingCut.add(mesh);
+          if (usable(mesh) && takes(mesh)) pendingCut.add(mesh);
         }
       }
       // 3. Panes: check glass meshes near any broken pane and clear closed panes.
@@ -1585,8 +1610,7 @@ export function createMarkedPieces(
           m.at,
           Math.max(m.radiusM, m.reachM),
         ))
-          if (mesh.isEnabled() && usable(mesh) && takes(mesh))
-            pendingCut.add(mesh);
+          if (usable(mesh) && takes(mesh)) pendingCut.add(mesh);
       }
       for (const { pane, node: pNode } of panes) {
         if (pNode !== node) continue;
@@ -1679,6 +1703,8 @@ export function createMarkedPieces(
           } else {
             follow(piece.mesh, piece.of);
           }
+          if (piece.place && !standsAt(piece.of as Mesh, piece.place))
+            piece.mesh.isVisible = false;
         }
       }
       const was = changed;

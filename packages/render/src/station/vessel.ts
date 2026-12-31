@@ -684,6 +684,10 @@ export function createStationVessel(
           (child as AbstractMesh).getTotalIndices() > 2
         )
           out.push(child as AbstractMesh);
+        // The glass of doors, stairs and lifts hangs deeper, one node for each wing and deck.
+        else if (child.name.startsWith("station ways "))
+          for (const mesh of child.getChildMeshes(false))
+            if (mesh.material?.needAlphaBlendingForMesh(mesh)) out.push(mesh);
       }
       return out;
     },

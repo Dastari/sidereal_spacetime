@@ -162,8 +162,8 @@ export interface DamageHere {
 }
 /** Window (ms) within which a pane arriving in a brand-new room row is treated as a live break rather than pre-existing damage. */
 const FRESH_BREAK_MS = 3000;
-/** What was there before the player came neither flies nor glows any more. */
-const SETTLED_MS = 60_000;
+/** What was there before the player came neither flies nor glows any more. Its pieces lie as long as for the others. */
+const SETTLED_MS = 10_000;
 
 export function createDamageOnScene(marks: SurfaceMarks, here: DamageHere) {
   let shown: readonly DamageRow[] | undefined,
@@ -172,8 +172,8 @@ export function createDamageOnScene(marks: SurfaceMarks, here: DamageHere) {
     paneNodes: (TransformNode | undefined)[] = [],
     primed = false;
   const clock = () => here.nowMs?.() ?? Date.now(),
-    fresh = (atMs: number) =>
-      atMs > 0 && (here.serverMs?.() ?? clock()) - atMs < FRESH_BREAK_MS;
+    ageMs = (atMs: number) => (here.serverMs?.() ?? clock()) - atMs,
+    fresh = (atMs: number) => atMs > 0 && ageMs(atMs) < FRESH_BREAK_MS;
   /** The stage of every pane by its row: what is there already when a room comes into sight makes no sound. */
   const stages = new Map<string, Map<string, number>>();
   const listen = (rows: readonly DamageRow[]) => {
@@ -232,7 +232,7 @@ export function createDamageOnScene(marks: SurfaceMarks, here: DamageHere) {
             live = primed && (known || fresh(hit.atMs)),
             atMs =
               last.get(key) ??
-              (live ? now : Math.min(hit.atMs, now - SETTLED_MS));
+              (live ? now : now - Math.max(SETTLED_MS, ageMs(hit.atMs)));
           times.set(key, atMs);
           return { ...hit, atMs };
         };
