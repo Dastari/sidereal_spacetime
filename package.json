@@ -12,6 +12,7 @@
     "node": "^24.22.1 || >=26.12.1 <27"
   },
   "scripts": {
+    "postinstall": "node scripts/babylon-patch.mjs",
     "setup": "python3 scripts/dev.py setup",
     "dev": "python3 scripts/dev.py up",
     "stop": "python3 scripts/dev.py down",

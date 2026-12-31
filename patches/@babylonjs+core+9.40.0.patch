@@ -1,0 +1,3069 @@
+Speed fixes for @babylonjs/core 9.40.0, compiled from upstream commits that are merged and not yet published.
+Remove this file when a release contains them (9.41.0). Applied by scripts/babylon-patch.mjs.
+
+Source: https://github.com/BabylonJS/Babylon.js, tag 9.40.0 (c867f4df819350fe7ebbbaaae2b4a36f6ae2318c) with, in this order:
+  #19415  45e7daf362  Mesh and Node: one internal shape for every object
+  #19411  401942eb63  Mesh and InstancedMesh: the remaining shape differences
+  #19414  41fc4840e3  UniformBuffer: one shape, plain loops for updateUniform
+  #19416  b69f4687a5  WebGPU draw and material contexts: one shape, no repeated setBuffer
+  #19489  ca365425bc  only uniformBuffer.ts: no comparison of a whole buffer whose data did not change
+  #19490  1f14ab6e7b  WebGPU: room for the commands of a draw reserved once
+  #19320  2ffa3d5373  only the pipeline cache: the exact blend state in its key (needed by #19500)
+  #19500  9038235b64  WebGPU: pipeline cache keys as small integers
+  #19503  b5a4d36c6a  Scene: stages as plain arrays, no iterator per draw
+  #19514  50c29122ab  Scene: level of detail and readiness of active meshes without a map
+  #19532  bcc0975ec9  Geometry: vertex state kept; UniformBuffer: word views kept
+Left out of #19489: the own uniform buffer of each PBR material. It needs a 13th buffer in a draw with
+eight lamps, and WebGPU allows twelve.
+The unpatched tag builds the published 9.40.0 package byte for byte, so nothing else differs.
+
+Babylon.js is Copyright its contributors, Apache License 2.0 (node_modules/@babylonjs/core/license.md).
+The files named below are changed from the published ones as shown.
+
+diff --git a/node_modules/@babylonjs/core/Buffers/buffer.align.pure.js b/node_modules/@babylonjs/core/Buffers/buffer.align.pure.js
+index 91354ee747668fc03d3cbe5a5ecac0569935091e..fb9d0e1a08892846de6ebe395b11587ed96613cc 100644
+--- a/node_modules/@babylonjs/core/Buffers/buffer.align.pure.js
++++ b/node_modules/@babylonjs/core/Buffers/buffer.align.pure.js
+@@ -40,14 +40,24 @@ export function RegisterBufferAlign() {
+     });
+     VertexBuffer.prototype._rebuild = function () {
+         this._buffer?._rebuild();
+-        this._alignedBuffer?._rebuild();
++        if (this._alignedBuffer) {
++            this._alignedBuffer._rebuild();
++            if (this._buffer) {
++                this._buffer._stateVersion++;
++            }
++        }
+     };
+     VertexBuffer.prototype.dispose = function () {
+         if (this._ownsBuffer) {
+             this._buffer.dispose();
+         }
+-        this._alignedBuffer?.dispose();
+-        this._alignedBuffer = undefined;
++        if (this._alignedBuffer) {
++            this._alignedBuffer.dispose();
++            this._alignedBuffer = undefined;
++            if (this._buffer) {
++                this._buffer._stateVersion++;
++            }
++        }
+         this._isDisposed = true;
+     };
+     VertexBuffer.prototype.getWrapperBuffer = function () {
+@@ -135,6 +145,7 @@ export function RegisterBufferAlign() {
+         }
+         this._alignedBuffer?.dispose();
+         this._alignedBuffer = new Buffer(this.engine, alignedData, false, alignedByteStride, false, this.getIsInstanced(), true, this.instanceDivisor, (this._label ?? "VertexBuffer") + "_aligned");
++        this._buffer._stateVersion++;
+     };
+ }
+ //# sourceMappingURL=buffer.align.pure.js.map
+\ No newline at end of file
+diff --git a/node_modules/@babylonjs/core/Buffers/buffer.pure.d.ts b/node_modules/@babylonjs/core/Buffers/buffer.pure.d.ts
+index ef9e017b08fd53df8bff648429997a5e3a7b41f5..2bd1a1d413c687baa721bd33dd1a79273f8c5e28 100644
+--- a/node_modules/@babylonjs/core/Buffers/buffer.pure.d.ts
++++ b/node_modules/@babylonjs/core/Buffers/buffer.pure.d.ts
+@@ -2,10 +2,51 @@
+ import { type Nullable, type DataArray, type FloatArray } from "../types.js";
+ import { type AbstractEngine } from "../Engines/abstractEngine.pure.js";
+ import { DataBuffer } from "./dataBuffer.js";
++/** @internal */
++export interface IWebGPUGeometryVertexStateCache {
++    /** @internal */
++    effectId: number;
++    /** @internal */
++    geometryVersion: number;
++    /** @internal */
++    maxStride: number;
++    /** @internal */
++    emptyVertexBuffer: VertexBuffer;
++    /** @internal */
++    hasMissingBuffer: boolean;
++    /** @internal */
++    watchedBuffers: Buffer[];
++    /** @internal */
++    watchedBufferVersions: Int32Array;
++    /** @internal */
++    watchedBufferCount: number;
++    /** @internal */
++    mergedBuffers: VertexBuffer[];
++    /** @internal */
++    stateWords: Int32Array;
++    /** @internal */
++    stateWordCount: number;
++}
++/** @internal */
++export interface IWebGPUVertexStateCacheHolder {
++    /** @internal */
++    version: number;
++    /** @internal */
++    slot0: Nullable<IWebGPUGeometryVertexStateCache>;
++    /** @internal */
++    slot1: Nullable<IWebGPUGeometryVertexStateCache>;
++    /** @internal */
++    nextSlot: number;
++}
+ /**
+  * Class used to store data that will be store in GPU memory
+  */
+ export declare class Buffer {
++    /**
++     * Monotonic version bumped whenever this Buffer (or a VertexBuffer backed by it) mutates its GPU resource or pipeline layout state.
++     * @internal
++     */
++    _stateVersion: number;
+     private _engine;
+     private _buffer;
+     /** @internal */
+diff --git a/node_modules/@babylonjs/core/Buffers/buffer.pure.js b/node_modules/@babylonjs/core/Buffers/buffer.pure.js
+index e47c38f380f640880088938617917ceb76a34f55..504be8965a51ab1a091fbe73e3632ab5b81e05bb 100644
+--- a/node_modules/@babylonjs/core/Buffers/buffer.pure.js
++++ b/node_modules/@babylonjs/core/Buffers/buffer.pure.js
+@@ -27,6 +27,11 @@ export class Buffer {
+      * @param label defines the label of the buffer (for debug purpose)
+      */
+     constructor(engine, data, updatable, stride = 0, postponeInternalCreation = false, instanced = false, useBytes = false, divisor, label) {
++        /**
++         * Monotonic version bumped whenever this Buffer (or a VertexBuffer backed by it) mutates its GPU resource or pipeline layout state.
++         * @internal
++         */
++        this._stateVersion = 1;
+         this._isAlreadyOwned = false;
+         this._isDisposed = false;
+         RegisterEngineDynamicBuffer();
+@@ -126,6 +131,7 @@ export class Buffer {
+             else {
+                 this._buffer = this._engine.createVertexBuffer(data, undefined, this._label);
+             }
++            this._stateVersion++;
+         }
+         else if (this._updatable) {
+             // update buffer
+@@ -148,13 +154,16 @@ export class Buffer {
+                 else {
+                     this._buffer = this._engine.createVertexBuffer(this._buffer.capacity, undefined, this._label);
+                 }
++                this._stateVersion++;
+                 return;
+             }
+             Logger.Warn(`Missing data for buffer "${this._label}" ${this._buffer ? "(uniqueId: " + this._buffer.uniqueId + ")" : ""}. Buffer reconstruction failed.`);
+             this._buffer = null;
++            this._stateVersion++;
+         }
+         else {
+             this._buffer = null;
++            this._stateVersion++;
+             this.create(this._data);
+         }
+     }
+@@ -216,6 +225,7 @@ export class Buffer {
+             this._isDisposed = true;
+             this._data = null;
+             this._buffer = null;
++            this._stateVersion++;
+         }
+     }
+ }
+@@ -347,6 +357,9 @@ export class VertexBuffer {
+                 ((this._instanced ? 1 : 0) << 6) +
+                 /* keep 5 bits free */
+                 (this.byteStride << 12);
++        if (this._buffer) {
++            this._buffer._stateVersion++;
++        }
+     }
+     /** @internal */
+     _rebuild() {
+diff --git a/node_modules/@babylonjs/core/Engines/AbstractEngine/abstractEngine.query.pure.js b/node_modules/@babylonjs/core/Engines/AbstractEngine/abstractEngine.query.pure.js
+index 09ff5d69812c8c3d22030fbbb7cc66d95cce1c58..ebb6602aaba55855411932ea4bc7e54b0940c52d 100644
+--- a/node_modules/@babylonjs/core/Engines/AbstractEngine/abstractEngine.query.pure.js
++++ b/node_modules/@babylonjs/core/Engines/AbstractEngine/abstractEngine.query.pure.js
+@@ -69,12 +69,22 @@ export function RegisterAbstractEngineQuery() {
+         enumerable: false,
+         configurable: true,
+     });
++    Object.defineProperty(AbstractMesh.prototype, "__occlusionDataStorage", {
++        get: function () {
++            return this._internalAbstractMeshDataInfo._occlusionDataStorage;
++        },
++        set: function (value) {
++            this._internalAbstractMeshDataInfo._occlusionDataStorage = value;
++        },
++        enumerable: false,
++        configurable: true,
++    });
+     Object.defineProperty(AbstractMesh.prototype, "_occlusionDataStorage", {
+         get: function () {
+-            if (!this.__occlusionDataStorage) {
+-                this.__occlusionDataStorage = new _OcclusionDataStorage();
++            if (!this._internalAbstractMeshDataInfo._occlusionDataStorage) {
++                this._internalAbstractMeshDataInfo._occlusionDataStorage = new _OcclusionDataStorage();
+             }
+-            return this.__occlusionDataStorage;
++            return this._internalAbstractMeshDataInfo._occlusionDataStorage;
+         },
+         enumerable: false,
+         configurable: true,
+diff --git a/node_modules/@babylonjs/core/Engines/WebGPU/webgpuCacheRenderPipeline.d.ts b/node_modules/@babylonjs/core/Engines/WebGPU/webgpuCacheRenderPipeline.d.ts
+index b4ed4484c751254d3bb338d77b168e9c31629563..4f33a58d2f056e1856e678162dc53364cf41a73d 100644
+--- a/node_modules/@babylonjs/core/Engines/WebGPU/webgpuCacheRenderPipeline.d.ts
++++ b/node_modules/@babylonjs/core/Engines/WebGPU/webgpuCacheRenderPipeline.d.ts
+@@ -1,6 +1,6 @@
+ import { type Effect } from "../../Materials/effect.js";
+ import { type InternalTexture } from "../../Materials/Textures/internalTexture.js";
+-import { VertexBuffer } from "../../Buffers/buffer.pure.js";
++import { type IWebGPUVertexStateCacheHolder, VertexBuffer } from "../../Buffers/buffer.pure.js";
+ import { type DataBuffer } from "../../Buffers/dataBuffer.js";
+ import { type Nullable } from "../../types.js";
+ /** @internal */
+@@ -59,11 +59,17 @@ export declare abstract class WebGPUCacheRenderPipeline {
+     private _clampDepth;
+     private _rasterizationState;
+     private _depthBias;
++    private _depthBiasHi2;
+     private _depthBiasClamp;
+     private _depthBiasSlopeScale;
++    private _slopeScaleHi2;
+     private _colorFormat;
++    private _colorState;
++    private _secondaryBlendStates;
++    private _secondaryBlendStateCount;
+     private _webgpuColorFormat;
+-    private _mrtAttachments;
++    private _mrtAttachments1;
++    private _mrtAttachments2;
+     private _mrtFormats;
+     private _mrtEnabledMask;
+     private _alphaBlendEnabled;
+@@ -87,10 +93,14 @@ export declare abstract class WebGPUCacheRenderPipeline {
+     private _stencilBackFailOp;
+     private _stencilReadMask;
+     private _stencilWriteMask;
++    private _stencilState;
+     private _depthStencilState;
+     private _vertexBuffers;
+     private _overrideVertexBuffers;
++    private _vertexStateCache;
+     private _textureState;
++    private _textureStateLow;
++    private _textureStateHi2;
+     private _useTextureStage;
+     constructor(device: GPUDevice, emptyVertexBuffer: VertexBuffer);
+     reset(): void;
+@@ -166,6 +176,10 @@ export declare abstract class WebGPUCacheRenderPipeline {
+         [key: string]: Nullable<VertexBuffer>;
+     }>, indexBuffer: Nullable<DataBuffer>, overrideVertexBuffers: Nullable<{
+         [key: string]: Nullable<VertexBuffer>;
++    }>, vertexStateCache?: Nullable<IWebGPUVertexStateCacheHolder>): void;
++    /** @internal */
++    releaseVertexStateCache(vertexStateCache: IWebGPUVertexStateCacheHolder, vertexBuffers?: Nullable<{
++        [key: string]: Nullable<VertexBuffer>;
+     }>): void;
+     private static _GetTopology;
+     private static _GetAphaBlendOperation;
+@@ -177,8 +191,11 @@ export declare abstract class WebGPUCacheRenderPipeline {
+     private _getColorBlendState;
+     private _setShaderStage;
+     private _setRasterizationState;
++    private _encodeBlendTarget;
+     private _setColorStates;
+     private _setDepthStencilState;
++    private static _AddWatchedBuffer;
++    private static _MatchesGeometryVertexStateSlot;
+     private _setVertexState;
+     private _setTextureState;
+     private _createPipelineLayout;
+diff --git a/node_modules/@babylonjs/core/Engines/WebGPU/webgpuCacheRenderPipeline.js b/node_modules/@babylonjs/core/Engines/WebGPU/webgpuCacheRenderPipeline.js
+index 4b65877ff9b9d3b7ccc82297adb1f82575e576ec..16bc6895168c63c16b48d24e13db24cfe4a8fe85 100644
+--- a/node_modules/@babylonjs/core/Engines/WebGPU/webgpuCacheRenderPipeline.js
++++ b/node_modules/@babylonjs/core/Engines/WebGPU/webgpuCacheRenderPipeline.js
+@@ -9,22 +9,18 @@ import { checkNonFloatVertexBuffers } from "../../Buffers/buffer.nonFloatVertexB
+ import { Logger } from "../../Misc/logger.js";
+ var StatePosition;
+ (function (StatePosition) {
+-    StatePosition[StatePosition["StencilReadMask"] = 0] = "StencilReadMask";
+-    StatePosition[StatePosition["StencilWriteMask"] = 1] = "StencilWriteMask";
+-    //DepthBiasClamp = 1, // not used, so remove it to improve perf
+-    StatePosition[StatePosition["DepthBias"] = 2] = "DepthBias";
+-    StatePosition[StatePosition["DepthBiasSlopeScale"] = 3] = "DepthBiasSlopeScale";
+-    StatePosition[StatePosition["DepthStencilState"] = 4] = "DepthStencilState";
+-    StatePosition[StatePosition["MRTAttachments"] = 5] = "MRTAttachments";
++    StatePosition[StatePosition["StencilState"] = 0] = "StencilState";
++    StatePosition[StatePosition["DepthBias"] = 1] = "DepthBias";
++    StatePosition[StatePosition["DepthBiasSlopeScale"] = 2] = "DepthBiasSlopeScale";
++    StatePosition[StatePosition["DepthStencilState"] = 3] = "DepthStencilState";
++    StatePosition[StatePosition["MRTAttachments1"] = 4] = "MRTAttachments1";
++    StatePosition[StatePosition["MRTAttachments2"] = 5] = "MRTAttachments2";
+     StatePosition[StatePosition["RasterizationState"] = 6] = "RasterizationState";
+-    StatePosition[StatePosition["ColorStates1"] = 7] = "ColorStates1";
+-    StatePosition[StatePosition["ColorStates2"] = 8] = "ColorStates2";
+-    StatePosition[StatePosition["ColorStates3"] = 9] = "ColorStates3";
+-    StatePosition[StatePosition["ColorStates4"] = 10] = "ColorStates4";
+-    StatePosition[StatePosition["ShaderStage"] = 11] = "ShaderStage";
+-    StatePosition[StatePosition["TextureStage"] = 12] = "TextureStage";
+-    StatePosition[StatePosition["VertexState"] = 13] = "VertexState";
+-    StatePosition[StatePosition["NumStates"] = 14] = "NumStates";
++    StatePosition[StatePosition["ColorState"] = 7] = "ColorState";
++    StatePosition[StatePosition["ShaderStage"] = 8] = "ShaderStage";
++    StatePosition[StatePosition["TextureStage"] = 9] = "TextureStage";
++    StatePosition[StatePosition["VertexState"] = 10] = "VertexState";
++    StatePosition[StatePosition["NumStates"] = 11] = "NumStates";
+ })(StatePosition || (StatePosition = {}));
+ const alphaBlendFactorToIndex = {
+     0: 1, // Zero
+@@ -64,9 +60,19 @@ const stencilOpToIndex = {
+     0x8507: 6, // INCR_WRAP
+     0x8508: 7, // DECR_WRAP
+ };
+-const colorStates = [0, 0, 0, 0];
++const float32Scratch = new Float32Array(1);
++const uint32Scratch = new Uint32Array(float32Scratch.buffer);
++function Float32ToUint32(value) {
++    if (value === 0 && 1 / value > 0) {
++        return 0;
++    }
++    float32Scratch[0] = value;
++    return uint32Scratch[0];
++}
+ // VertexBuffer.hashCode uses at most bit 23 for WebGPU's maximum 2048-byte stride.
+ const vertexBufferLayoutContinuation = 1 << 26;
++// Secondary MRT blend words sit above bit 27 so they remain 30-bit Smis without colliding with vertex attribute or negative offset words.
++const secondaryMrtBlendMarker = 1 << 28;
+ /** @internal */
+ export class WebGPUCacheRenderPipeline {
+     /**
+@@ -109,12 +115,19 @@ export class WebGPUCacheRenderPipeline {
+         // the asynchronous creations this cache (its engine) waits for: started by it, or by another engine and drawn by this one too. A
+         // creation removes itself from the set it was added to, so one that completes after the set was forgotten does not count
+         this._awaitedPipelines = new Set();
++        this._depthBiasHi2 = 0;
+         this._depthBiasClamp = 0;
++        this._slopeScaleHi2 = 0;
++        this._secondaryBlendStates = [0, 0, 0, 0, 0, 0, 0];
++        this._secondaryBlendStateCount = 0;
++        this._vertexStateCache = null;
++        this._textureStateLow = -1;
++        this._textureStateHi2 = 0;
+         this.mrtTextureCount = 0;
+         this._device = device;
+         this._useTextureStage = true; // we force usage because we must handle depth textures with "float" filtering, which can't be fixed by a caps (like "textureFloatLinearFiltering" can for float textures)
+-        // Each attribute can add a format state and a non-zero descriptor offset state.
+-        this._states = new Array(StatePosition.VertexState + 2 * (device.limits.maxVertexAttributes || 16));
++        // Pre-fill with 0 so V8 keeps _states in PACKED_SMI_ELEMENTS across all lookups.
++        this._states = new Array(StatePosition.VertexState + 2 * (device.limits.maxVertexAttributes || 16) + 7).fill(0);
+         this._statesLength = 0;
+         this._stateDirtyLowestIndex = 0;
+         this._emptyVertexBuffer = emptyVertexBuffer;
+@@ -127,6 +140,21 @@ export class WebGPUCacheRenderPipeline {
+     }
+     reset() {
+         this._isDirty = true;
++        this._shaderId = -1;
++        this._rasterizationState = -1;
++        this._colorState = -1;
++        this._secondaryBlendStateCount = 0;
++        this._stencilState = -1;
++        this._depthStencilState = -1;
++        this._mrtAttachments1 = -1;
++        this._mrtAttachments2 = -1;
++        this._textureState = -1;
++        this._textureStateLow = -1;
++        this._textureStateHi2 = 0;
++        this._depthBias = NaN;
++        this._depthBiasHi2 = 0;
++        this._depthBiasSlopeScale = NaN;
++        this._slopeScaleHi2 = 0;
+         this.vertexBuffers.length = 0;
+         this.setAlphaToCoverage(false);
+         this.resetDepthCullingState();
+@@ -146,7 +174,7 @@ export class WebGPUCacheRenderPipeline {
+         this._setTextureState(0);
+     }
+     get colorFormats() {
+-        return this._mrtAttachments > 0 ? this._mrtFormats : this._webgpuColorFormat;
++        return (this._mrtAttachments1 | this._mrtAttachments2) !== 0 ? this._mrtFormats : this._webgpuColorFormat;
+     }
+     /**
+      * Performs the cache state setup and lookup for a render pipeline.
+@@ -158,11 +186,11 @@ export class WebGPUCacheRenderPipeline {
+      */
+     _lookupRenderPipeline(fillMode, effect, sampleCount, textureState) {
+         this._setShaderStage(effect.uniqueId);
++        this._setTextureState(textureState);
+         this._setRasterizationState(fillMode, sampleCount);
+         this._setColorStates();
+         this._setDepthStencilState();
+         this._setVertexState(effect);
+-        this._setTextureState(textureState);
+         this.lastStateDirtyLowestIndex = this._stateDirtyLowestIndex;
+         if (!this._isDirty && this._parameter.pipeline) {
+             this._stateDirtyLowestIndex = this._statesLength;
+@@ -259,7 +287,9 @@ export class WebGPUCacheRenderPipeline {
+     setDepthBias(depthBias) {
+         if (this._depthBias !== depthBias) {
+             this._depthBias = depthBias;
+-            this._states[StatePosition.DepthBias] = depthBias;
++            const u = (Math.trunc(depthBias) | 0) >>> 0;
++            this._depthBiasHi2 = u >>> 30;
++            this._states[StatePosition.DepthBias] = u & 0x3fffffff;
+             this._isDirty = true;
+             this._stateDirtyLowestIndex = Math.min(this._stateDirtyLowestIndex, StatePosition.DepthBias);
+         }
+@@ -274,7 +304,9 @@ export class WebGPUCacheRenderPipeline {
+     setDepthBiasSlopeScale(depthBiasSlopeScale) {
+         if (this._depthBiasSlopeScale !== depthBiasSlopeScale) {
+             this._depthBiasSlopeScale = depthBiasSlopeScale;
+-            this._states[StatePosition.DepthBiasSlopeScale] = depthBiasSlopeScale;
++            const u = Float32ToUint32(depthBiasSlopeScale);
++            this._slopeScaleHi2 = u >>> 30;
++            this._states[StatePosition.DepthBiasSlopeScale] = u & 0x3fffffff;
+             this._isDirty = true;
+             this._stateDirtyLowestIndex = Math.min(this._stateDirtyLowestIndex, StatePosition.DepthBiasSlopeScale);
+         }
+@@ -295,7 +327,7 @@ export class WebGPUCacheRenderPipeline {
+         if (this._mrtEnabledMask !== mask) {
+             this._mrtEnabledMask = mask;
+             this._isDirty = true;
+-            this._stateDirtyLowestIndex = Math.min(this._stateDirtyLowestIndex, StatePosition.MRTAttachments);
++            this._stateDirtyLowestIndex = Math.min(this._stateDirtyLowestIndex, StatePosition.RasterizationState);
+         }
+     }
+     setMRT(textureArray, textureCount) {
+@@ -306,24 +338,34 @@ export class WebGPUCacheRenderPipeline {
+         }
+         this.mrtTextureArray = textureArray;
+         this.mrtTextureCount = textureCount;
+-        // Since we need approximately 45 different values per texture format (see WebGPUTextureManager.renderableTextureFormatToIndex), we use 6 bits to encode a texture format,
+-        // which means we can encode 8 texture formats in 48 bits (a double can represent integers exactly up until 2^53, so 48 bits is ok).
++        // Encode up to 8 6-bit MRT format indices across two 24-bit Smi words (targets 0..3 and 4..7).
+         this._mrtEnabledMask = 0xffff; // all textures are enabled at start (meaning we can write to them). Calls to setMRTAttachments may disable some
+-        let mrtAttachments = 0;
+-        let mask = 0;
++        let mrtAttachments1 = 0;
++        let mrtAttachments2 = 0;
+         for (let i = 0; i < textureCount; ++i) {
+             const texture = textureArray[i];
+             const gpuWrapper = texture?._hardwareTexture;
+             this._mrtFormats[i] = gpuWrapper?.format ?? this._webgpuColorFormat[0];
+-            mrtAttachments += renderableTextureFormatToIndex[this._mrtFormats[i] ?? ""] * 2 ** mask;
+-            mask += 6;
++            const formatIndex = renderableTextureFormatToIndex[this._mrtFormats[i] ?? ""] & 0x3f;
++            if (i < 4) {
++                mrtAttachments1 |= formatIndex << (i * 6);
++            }
++            else {
++                mrtAttachments2 |= formatIndex << ((i - 4) * 6);
++            }
+         }
+         this._mrtFormats.length = textureCount;
+-        if (this._mrtAttachments !== mrtAttachments) {
+-            this._mrtAttachments = mrtAttachments;
+-            this._states[StatePosition.MRTAttachments] = mrtAttachments;
++        if (this._mrtAttachments1 !== mrtAttachments1) {
++            this._mrtAttachments1 = mrtAttachments1;
++            this._states[StatePosition.MRTAttachments1] = mrtAttachments1;
+             this._isDirty = true;
+-            this._stateDirtyLowestIndex = Math.min(this._stateDirtyLowestIndex, StatePosition.MRTAttachments);
++            this._stateDirtyLowestIndex = Math.min(this._stateDirtyLowestIndex, StatePosition.MRTAttachments1);
++        }
++        if (this._mrtAttachments2 !== mrtAttachments2) {
++            this._mrtAttachments2 = mrtAttachments2;
++            this._states[StatePosition.MRTAttachments2] = mrtAttachments2;
++            this._isDirty = true;
++            this._stateDirtyLowestIndex = Math.min(this._stateDirtyLowestIndex, StatePosition.MRTAttachments2);
+         }
+     }
+     setAlphaBlendEnabled(enabled, numAlphaBlendTargetsEnabled) {
+@@ -378,20 +420,10 @@ export class WebGPUCacheRenderPipeline {
+         this._stencilBackFailOp = op === null ? 1 /* KEEP */ : stencilOpToIndex[op];
+     }
+     setStencilReadMask(mask) {
+-        if (this._stencilReadMask !== mask) {
+-            this._stencilReadMask = mask;
+-            this._states[StatePosition.StencilReadMask] = mask;
+-            this._isDirty = true;
+-            this._stateDirtyLowestIndex = Math.min(this._stateDirtyLowestIndex, StatePosition.StencilReadMask);
+-        }
++        this._stencilReadMask = mask;
+     }
+     setStencilWriteMask(mask) {
+-        if (this._stencilWriteMask !== mask) {
+-            this._stencilWriteMask = mask;
+-            this._states[StatePosition.StencilWriteMask] = mask;
+-            this._isDirty = true;
+-            this._stateDirtyLowestIndex = Math.min(this._stateDirtyLowestIndex, StatePosition.StencilWriteMask);
+-        }
++        this._stencilWriteMask = mask;
+     }
+     resetStencilState() {
+         this.setStencilState(false, 519, 7680, 7681, 7680, 0xff, 0xff);
+@@ -409,11 +441,22 @@ export class WebGPUCacheRenderPipeline {
+         this.setStencilReadMask(readMask);
+         this.setStencilWriteMask(writeMask);
+     }
+-    setBuffers(vertexBuffers, indexBuffer, overrideVertexBuffers) {
++    setBuffers(vertexBuffers, indexBuffer, overrideVertexBuffers, vertexStateCache = null) {
+         this._vertexBuffers = vertexBuffers;
+         this._overrideVertexBuffers = overrideVertexBuffers;
++        this._vertexStateCache = overrideVertexBuffers ? null : vertexStateCache;
+         this.indexBuffer = indexBuffer;
+     }
++    /** @internal */
++    releaseVertexStateCache(vertexStateCache, vertexBuffers) {
++        if (this._vertexStateCache === vertexStateCache || (vertexBuffers && this._vertexBuffers === vertexBuffers)) {
++            this._vertexStateCache = null;
++            this._vertexBuffers = null;
++            this._overrideVertexBuffers = null;
++            this.indexBuffer = null;
++            this.vertexBuffers.length = 0;
++        }
++    }
+     static _GetTopology(fillMode) {
+         switch (fillMode) {
+             // Triangle views
+@@ -651,7 +694,7 @@ export class WebGPUCacheRenderPipeline {
+         };
+     }
+     _getColorBlendState(targetIndex) {
+-        if (!this._alphaBlendEnabled) {
++        if (!this._alphaBlendEnabled[targetIndex]) {
+             return null;
+         }
+         return {
+@@ -673,7 +716,18 @@ export class WebGPUCacheRenderPipeline {
+         const cullMode = this._cullEnabled ? this._cullFace : 0;
+         const clampDepth = this._clampDepth ? 1 : 0;
+         const alphaToCoverage = this._alphaToCoverageEnabled && sampleCount > 1 ? 1 : 0;
+-        const rasterizationState = frontFace - 1 + (cullMode << 1) + (clampDepth << 3) + (alphaToCoverage << 4) + (topology << 5) + (sampleCount << 8);
++        const writeMask = this._writeMask & 0xf;
++        const mrtEnabledMask = (this._mrtAttachments1 | this._mrtAttachments2) !== 0 ? this._mrtEnabledMask & ((1 << this._mrtFormats.length) - 1) : 0;
++        const rasterizationState = frontFace -
++            1 +
++            (cullMode << 1) +
++            (clampDepth << 3) +
++            (alphaToCoverage << 4) +
++            (topology << 5) +
++            (sampleCount << 8) +
++            (writeMask << 13) +
++            (mrtEnabledMask << 17) +
++            (this._textureStateHi2 << 25);
+         if (this._rasterizationState !== rasterizationState) {
+             this._rasterizationState = rasterizationState;
+             this._states[StatePosition.RasterizationState] = this._rasterizationState;
+@@ -681,92 +735,189 @@ export class WebGPUCacheRenderPipeline {
+             this._stateDirtyLowestIndex = Math.min(this._stateDirtyLowestIndex, StatePosition.RasterizationState);
+         }
+     }
++    _encodeBlendTarget(targetIndex) {
++        if (!this._alphaBlendEnabled[targetIndex]) {
++            return 0;
++        }
++        const index0 = targetIndex * 4;
++        const indexEq0 = targetIndex * 2;
++        const rawEq0 = this._alphaBlendEqParams[indexEq0];
++        const rawEq1 = this._alphaBlendEqParams[indexEq0 + 1];
++        const f0 = this._alphaBlendFuncParams[index0];
++        const f1 = this._alphaBlendFuncParams[index0 + 1];
++        const f2 = this._alphaBlendFuncParams[index0 + 2];
++        const f3 = this._alphaBlendFuncParams[index0 + 3];
++        const eq0 = rawEq0 === null ? 0 : alphaBlendEquationToIndex[rawEq0];
++        const eq1 = rawEq1 === null ? 0 : alphaBlendEquationToIndex[rawEq1];
++        return (((f0 === null ? 1 : alphaBlendFactorToIndex[f0]) << 0) |
++            ((f1 === null ? 1 : alphaBlendFactorToIndex[f1]) << 5) |
++            ((f2 === null ? 1 : alphaBlendFactorToIndex[f2]) << 10) |
++            ((f3 === null ? 1 : alphaBlendFactorToIndex[f3]) << 15) |
++            ((eq0 + eq1 * 5) << 20));
++    }
+     _setColorStates() {
+-        // Note that _depthWriteEnabled state has been moved from depthStencilState here because alpha and depth are related (generally when alpha is on, depth write is off and the other way around)
+-        // We need 4 color states because we will be grouping 2 blend targets in each state (and WebGPU supports up to 8 targets).
+-        // Integers can only be represented exactly in 53 bits with a double, so we can only use 53 bits for each state.
+-        // We use 25 bits for each blend target (5 bits for the 2 (color/alpha) equations and 4*5 bits for the 4 factors (src/dst color and src/dst alpha)).
+-        // This means that we need 25*2=50 bits to pack 2 blend targets, and we can use the remaining 3 bits for other states (write mask, depth write, color format).
+-        // The color format is encoded on 6 bits, so we dispatch it over 3 bits to the last two color states.
+-        colorStates[0] = (this._writeMask ? 1 : 0) * 2 ** 53;
+-        colorStates[1] = (this._depthWriteEnabled ? 1 : 0) * 2 ** 53;
+-        colorStates[2] = (this._colorFormat & 0x07) * 2 ** 50;
+-        colorStates[3] = (this._colorFormat & 0x38) * 2 ** 47;
+-        let colorStateIndex = 0;
+-        let isDirty = false;
+-        for (let i = 0; i < 8; i++) {
+-            if (this._alphaBlendEnabled[i]) {
+-                const index0 = i * 4 + 0;
+-                const index1 = i * 4 + 1;
+-                const index2 = i * 4 + 2;
+-                const index3 = i * 4 + 3;
+-                const indexEq0 = i * 2 + 0;
+-                const indexEq1 = i * 2 + 1;
+-                const eq0 = this._alphaBlendEqParams[indexEq0] === null ? 0 : alphaBlendEquationToIndex[this._alphaBlendEqParams[indexEq0]];
+-                const eq1 = this._alphaBlendEqParams[indexEq1] === null ? 0 : alphaBlendEquationToIndex[this._alphaBlendEqParams[indexEq1]];
+-                colorStates[colorStateIndex] +=
+-                    ((this._alphaBlendFuncParams[index0] === null ? 1 : alphaBlendFactorToIndex[this._alphaBlendFuncParams[index0]]) << 0) +
+-                        ((this._alphaBlendFuncParams[index1] === null ? 1 : alphaBlendFactorToIndex[this._alphaBlendFuncParams[index1]]) << 5) +
+-                        ((this._alphaBlendFuncParams[index2] === null ? 1 : alphaBlendFactorToIndex[this._alphaBlendFuncParams[index2]]) << 10) +
+-                        ((this._alphaBlendFuncParams[index3] === null ? 1 : alphaBlendFactorToIndex[this._alphaBlendFuncParams[index3]]) << 15) +
+-                        (eq0 + eq1 * 5) * (1 << 20);
+-            }
+-            if (i & 1) {
+-                isDirty = isDirty || this._states[StatePosition.ColorStates1 + colorStateIndex] !== colorStates[colorStateIndex];
+-                this._states[StatePosition.ColorStates1 + colorStateIndex] = colorStates[colorStateIndex];
+-                colorStateIndex++;
++        const target0Blend = this._encodeBlendTarget(0);
++        let secondaryCount = 0;
++        let secondaryChanged = false;
++        if ((this._mrtAttachments1 | this._mrtAttachments2) !== 0 && this._mrtFormats.length > 1) {
++            const mrtCount = this._mrtFormats.length;
++            for (let i = 1; i < mrtCount; i++) {
++                const blendTargetIndex = i < this._numAlphaBlendTargetsEnabled || this._alphaBlendEnabled[i] ? i : 0;
++                const targetBlend = blendTargetIndex === 0 ? target0Blend : this._encodeBlendTarget(i);
++                if (targetBlend !== target0Blend) {
++                    const word = secondaryMrtBlendMarker | (i << 25) | targetBlend;
++                    if (this._secondaryBlendStates[secondaryCount] !== word) {
++                        this._secondaryBlendStates[secondaryCount] = word;
++                        secondaryChanged = true;
++                    }
++                    secondaryCount++;
++                }
+             }
+         }
+-        if (isDirty) {
++        if (secondaryCount !== this._secondaryBlendStateCount) {
++            this._secondaryBlendStateCount = secondaryCount;
++            secondaryChanged = true;
++        }
++        const colorState = secondaryCount > 0 ? target0Blend | (1 << 25) : target0Blend;
++        if (this._colorState !== colorState || secondaryChanged) {
++            this._colorState = colorState;
++            this._states[StatePosition.ColorState] = colorState;
+             this._isDirty = true;
+-            this._stateDirtyLowestIndex = Math.min(this._stateDirtyLowestIndex, StatePosition.ColorStates1);
++            this._stateDirtyLowestIndex = Math.min(this._stateDirtyLowestIndex, StatePosition.ColorState);
+         }
+     }
+     _setDepthStencilState() {
+-        const stencilState = !this._stencilEnabled
+-            ? 7 /* ALWAYS */ +
+-                (1 /* KEEP */ << 3) +
+-                (1 /* KEEP */ << 6) +
+-                (1 /* KEEP */ << 9) + // front
+-                (7 /* ALWAYS */ << 12) +
+-                (1 /* KEEP */ << 15) +
+-                (1 /* KEEP */ << 18) +
+-                (1 /* KEEP */ << 21) // back
+-            : this._stencilFrontCompare +
+-                (this._stencilFrontDepthFailOp << 3) +
+-                (this._stencilFrontPassOp << 6) +
+-                (this._stencilFrontFailOp << 9) + // front
+-                (this._stencilBackCompare << 12) +
+-                (this._stencilBackDepthFailOp << 15) +
+-                (this._stencilBackPassOp << 18) +
+-                (this._stencilBackFailOp << 21); // back
+-        const depthStencilState = this._depthStencilFormat + ((this._depthTestEnabled ? this._depthCompare : 7) /* ALWAYS */ << 6) + stencilState * (1 << 10); // stencil front + back
++        const defaultStencilFace = 7 /* ALWAYS */ | (1 /* KEEP */ << 3) | (1 /* KEEP */ << 6) | (1 /* KEEP */ << 9);
++        const frontState = !this._stencilEnabled
++            ? defaultStencilFace
++            : (this._stencilFrontCompare & 0x7) | ((this._stencilFrontDepthFailOp & 0x7) << 3) | ((this._stencilFrontPassOp & 0x7) << 6) | ((this._stencilFrontFailOp & 0x7) << 9);
++        const backState = !this._stencilEnabled
++            ? defaultStencilFace
++            : (this._stencilBackCompare & 0x7) | ((this._stencilBackDepthFailOp & 0x7) << 3) | ((this._stencilBackPassOp & 0x7) << 6) | ((this._stencilBackFailOp & 0x7) << 9);
++        const readMask = this._stencilEnabled ? this._stencilReadMask & 0xff : 0xff;
++        const writeMask = this._stencilEnabled ? this._stencilWriteMask & 0xff : 0xff;
++        const stencilState = readMask | (writeMask << 8) | (backState << 16) | (this._depthBiasHi2 << 28);
++        if (this._stencilState !== stencilState) {
++            this._stencilState = stencilState;
++            this._states[StatePosition.StencilState] = stencilState;
++            this._isDirty = true;
++            this._stateDirtyLowestIndex = Math.min(this._stateDirtyLowestIndex, StatePosition.StencilState);
++        }
++        const depthStencilState = (this._depthStencilFormat & 0x3f) |
++            (((this._depthTestEnabled ? this._depthCompare : 7) & 0x7) << 6) |
++            ((this._depthWriteEnabled ? 1 : 0) << 9) |
++            (frontState << 10) |
++            ((this._colorFormat & 0x3f) << 22) |
++            (this._slopeScaleHi2 << 28);
+         if (this._depthStencilState !== depthStencilState) {
+             this._depthStencilState = depthStencilState;
+-            this._states[StatePosition.DepthStencilState] = this._depthStencilState;
++            this._states[StatePosition.DepthStencilState] = depthStencilState;
+             this._isDirty = true;
+             this._stateDirtyLowestIndex = Math.min(this._stateDirtyLowestIndex, StatePosition.DepthStencilState);
+         }
+     }
++    static _AddWatchedBuffer(watchedBuffers, watchedVersions, watchedCount, buffer) {
++        if (!buffer) {
++            return watchedCount;
++        }
++        for (let w = 0; w < watchedCount; w++) {
++            if (watchedBuffers[w] === buffer) {
++                return watchedCount;
++            }
++        }
++        watchedBuffers[watchedCount] = buffer;
++        watchedVersions[watchedCount] = buffer._stateVersion;
++        return watchedCount + 1;
++    }
++    static _MatchesGeometryVertexStateSlot(slot, effectId, geometryVersion, maxStride, emptyVB, logMissing) {
++        if (!slot ||
++            slot.effectId !== effectId ||
++            slot.geometryVersion !== geometryVersion ||
++            slot.maxStride !== maxStride ||
++            slot.emptyVertexBuffer !== emptyVB ||
++            (slot.hasMissingBuffer && logMissing)) {
++            return false;
++        }
++        const watchedBuffers = slot.watchedBuffers;
++        const watchedVersions = slot.watchedBufferVersions;
++        const watchedCount = slot.watchedBufferCount;
++        for (let i = 0; i < watchedCount; i++) {
++            if (watchedBuffers[i]._stateVersion !== watchedVersions[i]) {
++                return false;
++            }
++        }
++        return true;
++    }
+     _setVertexState(effect) {
+         const currStateLen = this._statesLength;
+         let newNumStates = StatePosition.VertexState;
++        const vertexStateCache = this._vertexStateCache;
++        const overrideVertexBuffers = this._overrideVertexBuffers;
++        if (vertexStateCache && !overrideVertexBuffers) {
++            const effectId = effect.uniqueId;
++            const geometryVersion = vertexStateCache.version;
++            const maxStride = this._kMaxVertexBufferStride;
++            const emptyVB = this._emptyVertexBuffer;
++            const logMissing = WebGPUCacheRenderPipeline.LogErrorIfNoVertexBuffer;
++            let hit = null;
++            if (WebGPUCacheRenderPipeline._MatchesGeometryVertexStateSlot(vertexStateCache.slot0, effectId, geometryVersion, maxStride, emptyVB, logMissing)) {
++                hit = vertexStateCache.slot0;
++            }
++            else if (WebGPUCacheRenderPipeline._MatchesGeometryVertexStateSlot(vertexStateCache.slot1, effectId, geometryVersion, maxStride, emptyVB, logMissing)) {
++                hit = vertexStateCache.slot1;
++            }
++            if (hit) {
++                const merged = hit.mergedBuffers;
++                const mergedLen = merged.length;
++                for (let i = 0; i < mergedLen; i++) {
++                    this.vertexBuffers[i] = merged[i];
++                }
++                this.vertexBuffers.length = mergedLen;
++                const words = hit.stateWords;
++                const wordCount = hit.stateWordCount;
++                let isDirty = this._isDirty;
++                for (let i = 0; i < wordCount; i++) {
++                    const word = words[i];
++                    isDirty = isDirty || this._states[newNumStates] !== word;
++                    this._states[newNumStates++] = word;
++                }
++                for (let i = 0; i < this._secondaryBlendStateCount; i++) {
++                    const word = this._secondaryBlendStates[i];
++                    isDirty = isDirty || this._states[newNumStates] !== word;
++                    this._states[newNumStates++] = word;
++                }
++                this._statesLength = newNumStates;
++                this._isDirty = isDirty || newNumStates !== currStateLen;
++                if (this._isDirty) {
++                    this._stateDirtyLowestIndex = Math.min(this._stateDirtyLowestIndex, StatePosition.VertexState);
++                }
++                return;
++            }
++        }
+         const webgpuPipelineContext = effect._pipelineContext;
+         const attributes = webgpuPipelineContext.shaderProcessingContext.attributeNamesFromEffect;
+         const locations = webgpuPipelineContext.shaderProcessingContext.attributeLocationsFromEffect;
++        const vertexBuffers = this._vertexBuffers;
+         let currentGPUBuffer;
+         let numVertexBuffers = 0;
++        let hasMissingBuffer = false;
++        let canCacheGeometry = vertexStateCache !== null && !overrideVertexBuffers;
+         for (let index = 0; index < attributes.length; index++) {
+             const location = locations[index];
+-            let vertexBuffer = (this._overrideVertexBuffers && this._overrideVertexBuffers[attributes[index]]) ?? this._vertexBuffers[attributes[index]];
++            const attributeName = attributes[index];
++            let vertexBuffer = (overrideVertexBuffers && overrideVertexBuffers[attributeName]) ?? vertexBuffers[attributeName];
+             if (!vertexBuffer) {
+                 // In WebGL it's valid to not bind a vertex buffer to an attribute, but it's not valid in WebGPU
+                 // So we must bind a dummy buffer when we are not given one for a specific attribute
+                 vertexBuffer = this._emptyVertexBuffer;
++                hasMissingBuffer = true;
+                 if (WebGPUCacheRenderPipeline.LogErrorIfNoVertexBuffer) {
+-                    Logger.Error(`No vertex buffer is provided for the "${attributes[index]}" attribute. A default empty vertex buffer will be used, but this may generate errors in some browsers.`);
++                    Logger.Error(`No vertex buffer is provided for the "${attributeName}" attribute. A default empty vertex buffer will be used, but this may generate errors in some browsers.`);
+                 }
+             }
++            else if (canCacheGeometry && !vertexBuffer._buffer) {
++                canCacheGeometry = false;
++            }
+             const buffer = vertexBuffer.effectiveBuffer?.underlyingResource;
+             // We optimize usage of GPUVertexBufferLayout: we will create a single GPUVertexBufferLayout for all the attributes which follow each other and which use the same GPU buffer
+             // However, there are some constraints in the attribute.offset value range, so we must check for them before being able to reuse the same GPUVertexBufferLayout
+@@ -796,6 +947,91 @@ export class WebGPUCacheRenderPipeline {
+             }
+         }
+         this.vertexBuffers.length = numVertexBuffers;
++        if (vertexStateCache && canCacheGeometry) {
++            const stateWordCount = newNumStates - StatePosition.VertexState;
++            const effectId = effect.uniqueId;
++            let targetSlot;
++            let useSlot1;
++            if (!vertexStateCache.slot0 || vertexStateCache.slot0.effectId === effectId) {
++                targetSlot = vertexStateCache.slot0;
++                useSlot1 = false;
++            }
++            else if (!vertexStateCache.slot1 || vertexStateCache.slot1.effectId === effectId) {
++                targetSlot = vertexStateCache.slot1;
++                useSlot1 = true;
++            }
++            else {
++                useSlot1 = vertexStateCache.nextSlot === 1;
++                vertexStateCache.nextSlot ^= 1;
++                targetSlot = useSlot1 ? vertexStateCache.slot1 : vertexStateCache.slot0;
++            }
++            const maxWatched = Math.max(attributes.length * 2, 1);
++            if (!targetSlot) {
++                const stateWords = new Int32Array(stateWordCount);
++                for (let i = 0; i < stateWordCount; i++) {
++                    stateWords[i] = this._states[StatePosition.VertexState + i];
++                }
++                const mergedBuffers = new Array(numVertexBuffers);
++                for (let i = 0; i < numVertexBuffers; i++) {
++                    mergedBuffers[i] = this.vertexBuffers[i];
++                }
++                targetSlot = {
++                    effectId,
++                    geometryVersion: vertexStateCache.version,
++                    maxStride: this._kMaxVertexBufferStride,
++                    emptyVertexBuffer: this._emptyVertexBuffer,
++                    hasMissingBuffer,
++                    watchedBuffers: [],
++                    watchedBufferVersions: new Int32Array(maxWatched),
++                    watchedBufferCount: 0,
++                    mergedBuffers,
++                    stateWords,
++                    stateWordCount,
++                };
++                if (useSlot1) {
++                    vertexStateCache.slot1 = targetSlot;
++                }
++                else {
++                    vertexStateCache.slot0 = targetSlot;
++                }
++            }
++            else {
++                if (targetSlot.stateWords.length < stateWordCount) {
++                    targetSlot.stateWords = new Int32Array(stateWordCount);
++                }
++                for (let i = 0; i < stateWordCount; i++) {
++                    targetSlot.stateWords[i] = this._states[StatePosition.VertexState + i];
++                }
++                targetSlot.stateWordCount = stateWordCount;
++                if (targetSlot.watchedBufferVersions.length < maxWatched) {
++                    targetSlot.watchedBufferVersions = new Int32Array(maxWatched);
++                }
++                for (let i = 0; i < numVertexBuffers; i++) {
++                    targetSlot.mergedBuffers[i] = this.vertexBuffers[i];
++                }
++                targetSlot.mergedBuffers.length = numVertexBuffers;
++                targetSlot.effectId = effectId;
++                targetSlot.geometryVersion = vertexStateCache.version;
++                targetSlot.maxStride = this._kMaxVertexBufferStride;
++                targetSlot.emptyVertexBuffer = this._emptyVertexBuffer;
++                targetSlot.hasMissingBuffer = hasMissingBuffer;
++            }
++            const watchedBuffers = targetSlot.watchedBuffers;
++            const watchedVersions = targetSlot.watchedBufferVersions;
++            let watchedCount = 0;
++            for (let i = 0; i < attributes.length; i++) {
++                const vb = vertexBuffers[attributes[i]] ?? this._emptyVertexBuffer;
++                watchedCount = WebGPUCacheRenderPipeline._AddWatchedBuffer(watchedBuffers, watchedVersions, watchedCount, vb._buffer);
++                watchedCount = WebGPUCacheRenderPipeline._AddWatchedBuffer(watchedBuffers, watchedVersions, watchedCount, vb._alignedBuffer);
++            }
++            watchedBuffers.length = watchedCount;
++            targetSlot.watchedBufferCount = watchedCount;
++        }
++        for (let i = 0; i < this._secondaryBlendStateCount; i++) {
++            const word = this._secondaryBlendStates[i];
++            this._isDirty = this._isDirty || this._states[newNumStates] !== word;
++            this._states[newNumStates++] = word;
++        }
+         this._statesLength = newNumStates;
+         this._isDirty = this._isDirty || newNumStates !== currStateLen;
+         if (this._isDirty) {
+@@ -803,9 +1039,13 @@ export class WebGPUCacheRenderPipeline {
+         }
+     }
+     _setTextureState(textureState) {
+-        if (this._textureState !== textureState) {
+-            this._textureState = textureState;
+-            this._states[StatePosition.TextureStage] = this._textureState;
++        this._textureState = textureState;
++        const u = textureState >>> 0;
++        const lo30 = u & 0x3fffffff;
++        this._textureStateHi2 = u >>> 30;
++        if (this._textureStateLow !== lo30) {
++            this._textureStateLow = lo30;
++            this._states[StatePosition.TextureStage] = lo30;
+             this._isDirty = true;
+             this._stateDirtyLowestIndex = Math.min(this._stateDirtyLowestIndex, StatePosition.TextureStage);
+         }
+@@ -917,7 +1157,7 @@ export class WebGPUCacheRenderPipeline {
+         if (this._vertexBuffers) {
+             checkNonFloatVertexBuffers(this._vertexBuffers, effect);
+         }
+-        if (this._mrtAttachments > 0) {
++        if ((this._mrtAttachments1 | this._mrtAttachments2) !== 0) {
+             for (let i = 0; i < this._mrtFormats.length; ++i) {
+                 const format = this._mrtFormats[i];
+                 if (format) {
+@@ -925,8 +1165,11 @@ export class WebGPUCacheRenderPipeline {
+                         format,
+                         writeMask: (this._mrtEnabledMask & (1 << i)) !== 0 ? this._writeMask : 0,
+                     };
+-                    const alphaBlend = this._getAphaBlendState(i < this._numAlphaBlendTargetsEnabled ? i : 0);
+-                    const colorBlend = this._getColorBlendState(i < this._numAlphaBlendTargetsEnabled ? i : 0);
++                    // Honor explicitly enabled secondary targets even when target 0 is disabled (so _numAlphaBlendTargetsEnabled <= i),
++                    // while preserving target-0 blend inheritance for untouched trailing MRT attachments.
++                    const blendTargetIndex = i < this._numAlphaBlendTargetsEnabled || this._alphaBlendEnabled[i] ? i : 0;
++                    const alphaBlend = this._getAphaBlendState(blendTargetIndex);
++                    const colorBlend = this._getColorBlendState(blendTargetIndex);
+                     const isIntegerFormat = format.endsWith("uint") || format.endsWith("sint");
+                     if (descr.writeMask !== 0 && !isIntegerFormat && alphaBlend && colorBlend) {
+                         descr.blend = {
+diff --git a/node_modules/@babylonjs/core/Engines/WebGPU/webgpuCacheRenderPipelineTree.d.ts b/node_modules/@babylonjs/core/Engines/WebGPU/webgpuCacheRenderPipelineTree.d.ts
+index 795cc443a763dcc207ca678a7f9cf66502cba4c8..a1b2a720d6f78f683fa1d886f9fc99fcd2dac787 100644
+--- a/node_modules/@babylonjs/core/Engines/WebGPU/webgpuCacheRenderPipelineTree.d.ts
++++ b/node_modules/@babylonjs/core/Engines/WebGPU/webgpuCacheRenderPipelineTree.d.ts
+@@ -2,9 +2,7 @@ import { type Nullable } from "../../types.js";
+ import { WebGPUCacheRenderPipeline } from "./webgpuCacheRenderPipeline.js";
+ /** @internal */
+ declare class NodeState {
+-    values: {
+-        [id: number]: NodeState;
+-    };
++    values: Map<number, NodeState>;
+     pipeline: GPURenderPipeline;
+     constructor();
+     count(): [number, number];
+diff --git a/node_modules/@babylonjs/core/Engines/WebGPU/webgpuCacheRenderPipelineTree.js b/node_modules/@babylonjs/core/Engines/WebGPU/webgpuCacheRenderPipelineTree.js
+index 29a674cd42859af029fd45375b7083b270fd888a..032b94b74999006f43665801b8c29d109e12af7d 100644
+--- a/node_modules/@babylonjs/core/Engines/WebGPU/webgpuCacheRenderPipelineTree.js
++++ b/node_modules/@babylonjs/core/Engines/WebGPU/webgpuCacheRenderPipelineTree.js
+@@ -2,12 +2,11 @@ import { WebGPUCacheRenderPipeline } from "./webgpuCacheRenderPipeline.js";
+ /** @internal */
+ class NodeState {
+     constructor() {
+-        this.values = {};
++        this.values = new Map();
+     }
+     count() {
+         let countNode = 0, countPipeline = this.pipeline ? 1 : 0;
+-        for (const value in this.values) {
+-            const node = this.values[value];
++        for (const [, node] of this.values) {
+             const [childCountNodes, childCoundPipeline] = node.count();
+             countNode += childCountNodes;
+             countPipeline += childCoundPipeline;
+@@ -28,9 +27,8 @@ export class WebGPUCacheRenderPipelineTree extends WebGPUCacheRenderPipeline {
+             path.length = curPathLen;
+             pipelines.push(path);
+         }
+-        for (const value in node.values) {
+-            const nnode = node.values[value];
+-            curPath[curPathLen] = parseInt(value);
++        for (const [value, nnode] of node.values) {
++            curPath[curPathLen] = value;
+             WebGPUCacheRenderPipelineTree._GetPipelines(nnode, pipelines, curPath, curPathLen + 1);
+         }
+     }
+@@ -51,10 +49,11 @@ export class WebGPUCacheRenderPipelineTree extends WebGPUCacheRenderPipeline {
+     _getRenderPipeline(param) {
+         let node = this._nodeStack[this._stateDirtyLowestIndex];
+         for (let i = this._stateDirtyLowestIndex; i < this._statesLength; ++i) {
+-            let nn = node.values[this._states[i]];
++            const state = this._states[i];
++            let nn = node.values.get(state);
+             if (!nn) {
+                 nn = new NodeState();
+-                node.values[this._states[i]] = nn;
++                node.values.set(state, nn);
+             }
+             node = nn;
+             this._nodeStack[i + 1] = node;
+diff --git a/node_modules/@babylonjs/core/Engines/WebGPU/webgpuDrawContext.js b/node_modules/@babylonjs/core/Engines/WebGPU/webgpuDrawContext.js
+index 500520719027a06c850d708bd8c611573b8018f9..e2c5d006c3f5ce4d57674a7aa9926997c90d6c62 100644
+--- a/node_modules/@babylonjs/core/Engines/WebGPU/webgpuDrawContext.js
++++ b/node_modules/@babylonjs/core/Engines/WebGPU/webgpuDrawContext.js
+@@ -72,12 +72,39 @@ export class WebGPUDrawContext {
+      */
+     constructor(bufferManager, _dummyIndexBuffer) {
+         this._dummyIndexBuffer = _dummyIndexBuffer;
++        /**
++         * Bundle used in fast mode (when compatibilityMode==false)
++         */
++        this.fastBundle = undefined;
++        /** Pipeline recorded in the color-writing fast bundle. @internal */
++        this._fastBundlePipeline = undefined;
++        /** Fast bundle recorded with color writes disabled. @internal */
++        this._fastBundleWithoutColorWrite = undefined;
++        /** Pipeline recorded in the depth-only fast bundle. @internal */
++        this._fastBundleWithoutColorWritePipeline = undefined;
++        /** Previous color-writing fast bundle, for draws that alternate pipelines. @internal */
++        this._previousFastBundle = undefined;
++        /** Pipeline recorded in the previous color-writing fast bundle. @internal */
++        this._previousFastBundlePipeline = undefined;
++        /** Previous fast bundle recorded with color writes disabled. @internal */
++        this._previousFastBundleWithoutColorWrite = undefined;
++        /** Pipeline recorded in the previous depth-only fast bundle. @internal */
++        this._previousFastBundleWithoutColorWritePipeline = undefined;
++        /** Geometry and draw command shared by all cached pipeline variants. @internal */
++        this._fastBundleDraw = undefined;
++        /**
++         * Cache of the bind groups. Will be reused for the next draw if isDirty==false (and materialContext.isDirty==false)
++         */
++        this.bindGroups = undefined;
++        /** @internal */
++        this._recordedDraw = undefined;
+         /**
+          * @internal
+          * By default, indirect draws are enabled in NON compatibility mode only
+          * To enable indirect draws in compatibility mode (done by the end user), enableIndirectDraw must be set to true
+          */
+         this._enableIndirectDrawInCompatMode = false;
++        this.indirectDrawBuffer = undefined;
+         /**
+          * @internal The application's buffer the draw reads its arguments from, filled on the GPU (SubMesh.setIndirectDrawBuffer): it goes
+          * before indirectDrawBuffer, in every mode, and the draw context never writes into it nor releases it
+@@ -85,6 +112,12 @@ export class WebGPUDrawContext {
+         this._externalIndirectDrawBuffer = null;
+         /** @internal The offset of the arguments in _externalIndirectDrawBuffer, in bytes */
+         this._externalIndirectDrawByteOffset = 0;
++        this._indirectDrawData = undefined;
++        /**
++         * Uniform buffers in which this context owns a slot. Filled by the buffers themselves.
++         * @internal
++         */
++        this._uniformBuffersWithOwnedSlot = undefined;
+         this._bufferManager = bufferManager;
+         this.uniqueId = WebGPUDrawContext._Counter++;
+         this._useInstancing = false;
+@@ -110,7 +143,7 @@ export class WebGPUDrawContext {
+     }
+     reset() {
+         this._releaseUniformBufferSlots();
+-        this.buffers = {};
++        this.buffers = Object.create(null);
+         this._isDirty = true;
+         this._materialContextUpdateId = 0;
+         this._invalidateFastBundles();
+@@ -130,7 +163,13 @@ export class WebGPUDrawContext {
+      * @param buffer The buffer to set.
+      */
+     setBuffer(name, buffer) {
+-        this._isDirty || (this._isDirty = buffer?.uniqueId !== this.buffers[name]?.uniqueId);
++        const existing = this.buffers[name];
++        if (existing === buffer) {
++            return;
++        }
++        if (!this._isDirty) {
++            this._isDirty = (buffer ? buffer.uniqueId : -1) !== (existing ? existing.uniqueId : -1);
++        }
+         this.buffers[name] = buffer;
+     }
+     setIndirectData(indexOrVertexCount, instanceCount, firstIndexOrVertex, forceUpdate = false) {
+diff --git a/node_modules/@babylonjs/core/Engines/WebGPU/webgpuMaterialContext.js b/node_modules/@babylonjs/core/Engines/WebGPU/webgpuMaterialContext.js
+index e3b3444ad7a4c5ed478392aa5909e856b452443f..ba21cca35c2cc62873cfc5d99f422e88d5726f41 100644
+--- a/node_modules/@babylonjs/core/Engines/WebGPU/webgpuMaterialContext.js
++++ b/node_modules/@babylonjs/core/Engines/WebGPU/webgpuMaterialContext.js
+@@ -21,8 +21,8 @@ export class WebGPUMaterialContext {
+         this.reset();
+     }
+     reset() {
+-        this.samplers = {};
+-        this.textures = {};
++        this.samplers = Object.create(null);
++        this.textures = Object.create(null);
+         this.isDirty = true;
+         this._numFloatOrDepthTextures = 0;
+         this._numExternalTextures = 0;
+diff --git a/node_modules/@babylonjs/core/Engines/WebGPU/webgpuRenderPassCommandStream.d.ts b/node_modules/@babylonjs/core/Engines/WebGPU/webgpuRenderPassCommandStream.d.ts
+index da55d764039766512a351852152732a9b26c97ae..69b067dbe47b313fa2a8a5cdf4e2061f33216201 100644
+--- a/node_modules/@babylonjs/core/Engines/WebGPU/webgpuRenderPassCommandStream.d.ts
++++ b/node_modules/@babylonjs/core/Engines/WebGPU/webgpuRenderPassCommandStream.d.ts
+@@ -224,8 +224,5 @@ export declare class WebGPURenderPassCommandStream {
+     private _getValidResourceId;
+     private _disable;
+     private _ensureCapacity;
+-    private _pushU32;
+-    private _pushU64;
+-    private _pushU64Max;
+ }
+ export {};
+diff --git a/node_modules/@babylonjs/core/Engines/WebGPU/webgpuRenderPassCommandStream.js b/node_modules/@babylonjs/core/Engines/WebGPU/webgpuRenderPassCommandStream.js
+index 54045ea98ea34cb604ef77456c65603dc1c88524..95ab6ef4b7fdb3bcb6c6233d720704ecd3c101ff 100644
+--- a/node_modules/@babylonjs/core/Engines/WebGPU/webgpuRenderPassCommandStream.js
++++ b/node_modules/@babylonjs/core/Engines/WebGPU/webgpuRenderPassCommandStream.js
+@@ -36,6 +36,20 @@ const DefaultBaseVertex = 0;
+ const DefaultFirstInstance = 0;
+ const NoDynamicOffsets = 0;
+ const U64WordCount = 2;
++// Words encoded per command, and the largest draw command (drawIndexed).
++const SetPipelineWordCount = 3;
++const SetIndexBufferWordCount = 8;
++const SetVertexBufferWordCount = 8;
++const SetBindGroupWordCount = 5;
++const MaxDrawWordCount = 6;
++const U32Max = 0xffffffff;
++// A u64 is encoded as two u32 words, low then high. Storing into the Uint32Array applies ToUint32, which
++// truncates the quotient, so `value / U64HighWordDivisor` is the high word of a non-negative safe integer.
++const U64HighWordDivisor = 0x100000000;
++// Offsets come from the scene rather than from the host, so anything that is not a positive finite number is encoded as 0.
++function NormalizeU64(value) {
++    return Number.isFinite(value) && value > 0 ? value : 0;
++}
+ /**
+  * Creates a reusable indexed draw command. Every field must be (re)assigned before each submission.
+  * @internal
+@@ -261,73 +275,93 @@ export class WebGPURenderPassCommandStream {
+             }
+         }
+         this._renderPass = command.renderPass;
++        // Reserve the most this draw can encode once, then write the words directly: a capacity check and
++        // a method call per word are not inlined by the interpreter-only JavaScript engines of native hosts.
++        const vertexBufferCount = command.vertexBuffers.length;
++        const bindGroupCount = command.bindGroups.length;
++        this._ensureCapacity(SetPipelineWordCount + SetIndexBufferWordCount + vertexBufferCount * SetVertexBufferWordCount + bindGroupCount * SetBindGroupWordCount + MaxDrawWordCount);
++        const words = this._commandWords;
++        let wordCount = this._commandWordCount;
+         if (this._pipelineId !== pipelineId) {
+-            this._pushU32(WebGPURenderPassCommandOpcode.setPipeline);
+-            this._pushU64(pipelineId);
++            words[wordCount++] = WebGPURenderPassCommandOpcode.setPipeline;
++            words[wordCount++] = pipelineId;
++            words[wordCount++] = pipelineId / U64HighWordDivisor;
+             this._retain(command.pipeline);
+             this._pipelineId = pipelineId;
+         }
+         if (isIndexedDraw) {
+             if (this._indexBufferId !== indexBufferId || this._indexFormat !== command.indexFormat) {
+-                this._pushU32(WebGPURenderPassCommandOpcode.setIndexBuffer);
+-                this._pushU64(indexBufferId);
+-                this._pushU32(command.indexFormat === "uint32" /* WebGPUConstants.IndexFormat.Uint32 */ ? 1 : 0);
+-                this._pushU64(DefaultBufferOffset);
+-                this._pushU64Max();
++                words[wordCount++] = WebGPURenderPassCommandOpcode.setIndexBuffer;
++                words[wordCount++] = indexBufferId;
++                words[wordCount++] = indexBufferId / U64HighWordDivisor;
++                words[wordCount++] = command.indexFormat === "uint32" /* WebGPUConstants.IndexFormat.Uint32 */ ? 1 : 0;
++                words[wordCount++] = DefaultBufferOffset;
++                words[wordCount++] = DefaultBufferOffset;
++                words[wordCount++] = U32Max;
++                words[wordCount++] = U32Max;
+                 this._retain(command.indexBuffer.underlyingResource);
+                 this._indexBufferId = indexBufferId;
+                 this._indexFormat = command.indexFormat;
+             }
+         }
+-        for (let index = 0; index < command.vertexBuffers.length; index++) {
++        for (let index = 0; index < vertexBufferCount; index++) {
+             const bufferId = vertexBufferIds[index];
+             if (!bufferId) {
+                 continue;
+             }
+             const offset = vertexBufferOffsets[index];
+             if (this._vertexBufferIds[index] !== bufferId || this._vertexBufferOffsets[index] !== offset) {
+-                this._pushU32(WebGPURenderPassCommandOpcode.setVertexBuffer);
+-                this._pushU32(index);
+-                this._pushU64(bufferId);
+-                this._pushU64(offset);
+-                this._pushU64Max();
++                const encodedOffset = NormalizeU64(offset);
++                words[wordCount++] = WebGPURenderPassCommandOpcode.setVertexBuffer;
++                words[wordCount++] = index;
++                words[wordCount++] = bufferId;
++                words[wordCount++] = bufferId / U64HighWordDivisor;
++                words[wordCount++] = encodedOffset;
++                words[wordCount++] = encodedOffset / U64HighWordDivisor;
++                words[wordCount++] = U32Max;
++                words[wordCount++] = U32Max;
+                 this._retain(command.vertexBuffers[index].effectiveBuffer.underlyingResource);
+                 this._vertexBufferIds[index] = bufferId;
+                 this._vertexBufferOffsets[index] = offset;
+             }
+         }
+-        for (let i = 0; i < command.bindGroups.length; i++) {
++        for (let i = 0; i < bindGroupCount; i++) {
+             const bindGroupId = bindGroupIds[i];
+             if (this._bindGroupIds[i] !== bindGroupId) {
+-                this._pushU32(WebGPURenderPassCommandOpcode.setBindGroup);
+-                this._pushU32(i);
+-                this._pushU64(bindGroupId);
+-                this._pushU32(NoDynamicOffsets);
++                words[wordCount++] = WebGPURenderPassCommandOpcode.setBindGroup;
++                words[wordCount++] = i;
++                words[wordCount++] = bindGroupId;
++                words[wordCount++] = bindGroupId / U64HighWordDivisor;
++                words[wordCount++] = NoDynamicOffsets;
+                 this._retain(command.bindGroups[i]);
+                 this._bindGroupIds[i] = bindGroupId;
+             }
+         }
+         if (command.indirectDrawBuffer) {
+-            this._pushU32(isIndexedDraw ? WebGPURenderPassCommandOpcode.drawIndexedIndirect : WebGPURenderPassCommandOpcode.drawIndirect);
+-            this._pushU64(indirectDrawBufferId);
+-            this._pushU64(command.indirectDrawByteOffset);
++            const encodedOffset = NormalizeU64(command.indirectDrawByteOffset);
++            words[wordCount++] = isIndexedDraw ? WebGPURenderPassCommandOpcode.drawIndexedIndirect : WebGPURenderPassCommandOpcode.drawIndirect;
++            words[wordCount++] = indirectDrawBufferId;
++            words[wordCount++] = indirectDrawBufferId / U64HighWordDivisor;
++            words[wordCount++] = encodedOffset;
++            words[wordCount++] = encodedOffset / U64HighWordDivisor;
+             this._retain(command.indirectDrawBuffer);
+         }
+         else if (isIndexedDraw) {
+-            this._pushU32(WebGPURenderPassCommandOpcode.drawIndexed);
+-            this._pushU32(command.count);
+-            this._pushU32(command.instancesCount || 1);
+-            this._pushU32(command.start);
+-            this._pushU32(DefaultBaseVertex);
+-            this._pushU32(DefaultFirstInstance);
++            words[wordCount++] = WebGPURenderPassCommandOpcode.drawIndexed;
++            words[wordCount++] = command.count;
++            words[wordCount++] = command.instancesCount || 1;
++            words[wordCount++] = command.start;
++            words[wordCount++] = DefaultBaseVertex;
++            words[wordCount++] = DefaultFirstInstance;
+         }
+         else {
+-            this._pushU32(WebGPURenderPassCommandOpcode.draw);
+-            this._pushU32(command.count);
+-            this._pushU32(command.instancesCount || 1);
+-            this._pushU32(command.start);
+-            this._pushU32(DefaultFirstInstance);
++            words[wordCount++] = WebGPURenderPassCommandOpcode.draw;
++            words[wordCount++] = command.count;
++            words[wordCount++] = command.instancesCount || 1;
++            words[wordCount++] = command.start;
++            words[wordCount++] = DefaultFirstInstance;
+         }
++        this._commandWordCount = wordCount;
+         this._drawCount++;
+         return true;
+     }
+@@ -448,7 +482,7 @@ export class WebGPURenderPassCommandStream {
+         if (requiredWords <= this._commandWords.length) {
+             return;
+         }
+-        let capacity = this._commandWords.length;
++        let capacity = this._commandWords.length || 1;
+         while (capacity < requiredWords) {
+             capacity *= 2;
+         }
+@@ -456,20 +490,5 @@ export class WebGPURenderPassCommandStream {
+         commands.set(this._commandWords.subarray(0, this._commandWordCount));
+         this._commandWords = commands;
+     }
+-    _pushU32(value) {
+-        this._ensureCapacity(1);
+-        this._commandWords[this._commandWordCount++] = value >>> 0;
+-    }
+-    _pushU64(value) {
+-        const normalized = Number.isFinite(value) && value > 0 ? value : 0;
+-        this._ensureCapacity(U64WordCount);
+-        this._commandWords[this._commandWordCount++] = normalized >>> 0;
+-        this._commandWords[this._commandWordCount++] = Math.floor(normalized / 0x100000000) >>> 0;
+-    }
+-    _pushU64Max() {
+-        this._ensureCapacity(U64WordCount);
+-        this._commandWords[this._commandWordCount++] = 0xffffffff;
+-        this._commandWords[this._commandWordCount++] = 0xffffffff;
+-    }
+ }
+ //# sourceMappingURL=webgpuRenderPassCommandStream.js.map
+\ No newline at end of file
+diff --git a/node_modules/@babylonjs/core/Engines/abstractEngine.pure.d.ts b/node_modules/@babylonjs/core/Engines/abstractEngine.pure.d.ts
+index 5c5cf30eab93222a1be7e84de015b99e4e00ab6e..0dd41fa31d5aa6c6bf24d505004de364f1cfaac3 100644
+--- a/node_modules/@babylonjs/core/Engines/abstractEngine.pure.d.ts
++++ b/node_modules/@babylonjs/core/Engines/abstractEngine.pure.d.ts
+@@ -32,6 +32,7 @@ import { type IStencilStateProperties, type IStencilState } from "../States/ISte
+ import { type DrawWrapper } from "../Materials/drawWrapper.js";
+ import { type IDrawContext } from "./IDrawContext.js";
+ import { type VertexBuffer } from "../Meshes/buffer.js";
++import { type IWebGPUVertexStateCacheHolder } from "../Buffers/buffer.pure.js";
+ import { type IAudioEngine } from "../Audio/Interfaces/IAudioEngine.js";
+ import { type WebRequest } from "../Misc/webRequest.js";
+ import { type PerformanceMonitor } from "../Misc/performanceMonitor.js";
+@@ -217,6 +218,12 @@ export declare abstract class AbstractEngine {
+     /** @internal */
+     protected _cachedEffectForVertexBuffers: Nullable<Effect>;
+     /** @internal */
++    _currentBoundVertexBuffers: Nullable<{
++        [key: string]: Nullable<VertexBuffer>;
++    }>;
++    /** @internal */
++    _currentBoundVertexStateCache: Nullable<IWebGPUVertexStateCacheHolder>;
++    /** @internal */
+     _currentRenderTarget: Nullable<RenderTargetWrapper>;
+     /** @internal */
+     _caps: EngineCapabilities;
+@@ -1252,6 +1259,12 @@ export declare abstract class AbstractEngine {
+      * @internal
+      */
+     abstract _releaseBuffer(buffer: DataBuffer): boolean;
++    /**
++     * @internal
++     */
++    _releaseVertexStateCache(_vertexStateCache: IWebGPUVertexStateCacheHolder, _vertexBuffers?: {
++        [key: string]: Nullable<VertexBuffer>;
++    }): void;
+     /**
+      * Create a dynamic uniform buffer
+      * @see https://doc.babylonjs.com/setup/support/webGL2#uniform-buffer-objets
+diff --git a/node_modules/@babylonjs/core/Engines/abstractEngine.pure.js b/node_modules/@babylonjs/core/Engines/abstractEngine.pure.js
+index 8fec22c530a550864dfc3dd35d7e2bcab3753cd8..ad18f3f8a72be6f6cd759fe323c19afaaf5b0e39 100644
+--- a/node_modules/@babylonjs/core/Engines/abstractEngine.pure.js
++++ b/node_modules/@babylonjs/core/Engines/abstractEngine.pure.js
+@@ -1110,6 +1110,10 @@ export class AbstractEngine {
+         /** @internal */
+         this._internalTexturesCache = new Array();
+         /** @internal */
++        this._currentBoundVertexBuffers = null;
++        /** @internal */
++        this._currentBoundVertexStateCache = null;
++        /** @internal */
+         this._currentRenderTarget = null;
+         /** @internal */
+         this._boundTexturesCache = {};
+@@ -1488,6 +1492,10 @@ export class AbstractEngine {
+         }
+         return true;
+     }
++    /**
++     * @internal
++     */
++    _releaseVertexStateCache(_vertexStateCache, _vertexBuffers) { }
+     // eslint-disable-next-line jsdoc/require-returns-check
+     /**
+      * Creates a raw texture
+diff --git a/node_modules/@babylonjs/core/Engines/webgpuEngine.pure.d.ts b/node_modules/@babylonjs/core/Engines/webgpuEngine.pure.d.ts
+index f3f13ca8b6f3b282867bd1086900685b9df789b3..f10a74d7453d3e487b0c2f2938fcde89f1af6e63 100644
+--- a/node_modules/@babylonjs/core/Engines/webgpuEngine.pure.d.ts
++++ b/node_modules/@babylonjs/core/Engines/webgpuEngine.pure.d.ts
+@@ -4,7 +4,7 @@ import { type Nullable, type DataArray, type IndicesArray, type Immutable, type
+ import { InternalTexture, InternalTextureSource } from "../Materials/Textures/internalTexture.js";
+ import { type IEffectCreationOptions, type IShaderPath, Effect } from "../Materials/effect.pure.js";
+ import { type EffectFallbacks } from "../Materials/effectFallbacks.js";
+-import { VertexBuffer } from "../Buffers/buffer.pure.js";
++import { type IWebGPUVertexStateCacheHolder, VertexBuffer } from "../Buffers/buffer.pure.js";
+ import { type IPipelineContext } from "./IPipelineContext.js";
+ import { type DataBuffer } from "../Buffers/dataBuffer.js";
+ import { type BaseTexture } from "../Materials/Textures/baseTexture.pure.js";
+@@ -790,6 +790,12 @@ export declare class WebGPUEngine extends ThinWebGPUEngine {
+     }, indexBuffer: Nullable<DataBuffer>, _effect: Effect, overrideVertexBuffers?: {
+         [kind: string]: Nullable<VertexBuffer>;
+     }): void;
++    /**
++     * @internal
++     */
++    _releaseVertexStateCache(vertexStateCache: IWebGPUVertexStateCacheHolder, vertexBuffers?: {
++        [key: string]: Nullable<VertexBuffer>;
++    }): void;
+     /**
+      * @internal
+      */
+diff --git a/node_modules/@babylonjs/core/Engines/webgpuEngine.pure.js b/node_modules/@babylonjs/core/Engines/webgpuEngine.pure.js
+index 8b37d8f727a11c17bbf2972d79aaafa14650c4a8..286a1a8b931d63dc972c33907fad8826ada9160d 100644
+--- a/node_modules/@babylonjs/core/Engines/webgpuEngine.pure.js
++++ b/node_modules/@babylonjs/core/Engines/webgpuEngine.pure.js
+@@ -1221,6 +1221,7 @@ export class WebGPUEngine extends ThinWebGPUEngine {
+         //this._currentEffect = null; // can't reset _currentEffect, else some crashes can occur (for eg in ProceduralTexture which calls bindFrameBuffer (which calls wipeCaches) after having called enableEffect and before drawing into the texture)
+         // _forceEnableEffect = true assumes the role of _currentEffect = null
+         this._forceEnableEffect = true;
++        this._currentVertexBuffers = {};
+         this._currentIndexBuffer = null;
+         this._currentOverrideVertexBuffers = null;
+         this._cacheRenderPipeline.setBuffers(null, null, null);
+@@ -2036,10 +2037,24 @@ export class WebGPUEngine extends ThinWebGPUEngine {
+      * @param overrideVertexBuffers defines optional list of avertex buffers that overrides the entries in vertexBuffers
+      */
+     bindBuffers(vertexBuffers, indexBuffer, _effect, overrideVertexBuffers) {
++        const vertexStateCache = !overrideVertexBuffers && this._currentBoundVertexBuffers === vertexBuffers ? this._currentBoundVertexStateCache : null;
++        this._currentBoundVertexBuffers = null;
++        this._currentBoundVertexStateCache = null;
+         this._currentVertexBuffers = vertexBuffers;
+         this._currentIndexBuffer = indexBuffer;
+         this._currentOverrideVertexBuffers = overrideVertexBuffers ?? null;
+-        this._cacheRenderPipeline.setBuffers(this._currentVertexBuffers, this._currentIndexBuffer, this._currentOverrideVertexBuffers);
++        this._cacheRenderPipeline.setBuffers(this._currentVertexBuffers, this._currentIndexBuffer, this._currentOverrideVertexBuffers, vertexStateCache);
++    }
++    /**
++     * @internal
++     */
++    _releaseVertexStateCache(vertexStateCache, vertexBuffers) {
++        if (vertexBuffers && this._currentVertexBuffers === vertexBuffers) {
++            this._currentVertexBuffers = {};
++            this._currentIndexBuffer = null;
++            this._currentOverrideVertexBuffers = null;
++        }
++        this._cacheRenderPipeline?.releaseVertexStateCache(vertexStateCache, vertexBuffers);
+     }
+     /**
+      * @internal
+diff --git a/node_modules/@babylonjs/core/Inputs/scene.inputManager.js b/node_modules/@babylonjs/core/Inputs/scene.inputManager.js
+index 39ae42537992c51712d38f88c3901c86ea9e9a3d..b8be31c94fcb5b7d8371ece0399bc9e761d9bd05 100644
+--- a/node_modules/@babylonjs/core/Inputs/scene.inputManager.js
++++ b/node_modules/@babylonjs/core/Inputs/scene.inputManager.js
+@@ -155,7 +155,8 @@ export class InputManager {
+             }
+         }
+         this._setCursorAndPointerOverMesh(pickResult, evt, scene);
+-        for (const step of scene._pointerMoveStage) {
++        for (let stepIndex = 0; stepIndex < scene._pointerMoveStage.length; stepIndex++) {
++            const step = scene._pointerMoveStage[stepIndex];
+             // If _pointerMoveState is defined, we have an active spriteManager and can't use Lazy Picking
+             // Therefore, we need to force a pick to update the pickResult
+             pickResult = pickResult || this._pickMove(evt);
+@@ -349,7 +350,8 @@ export class InputManager {
+             }
+         }
+         else {
+-            for (const step of scene._pointerDownStage) {
++            for (let stepIndex = 0; stepIndex < scene._pointerDownStage.length; stepIndex++) {
++                const step = scene._pointerDownStage[stepIndex];
+                 pickResult = step.action(this._unTranslatedPointerX, this._unTranslatedPointerY, pickResult, evt, false);
+             }
+         }
+@@ -434,7 +436,8 @@ export class InputManager {
+         }
+         else {
+             if (!clickInfo.ignore) {
+-                for (const step of scene._pointerUpStage) {
++                for (let stepIndex = 0; stepIndex < scene._pointerUpStage.length; stepIndex++) {
++                    const step = scene._pointerUpStage[stepIndex];
+                     pickResult = step.action(this._unTranslatedPointerX, this._unTranslatedPointerY, pickResult, evt, clickInfo.doubleClick);
+                 }
+             }
+diff --git a/node_modules/@babylonjs/core/Materials/Textures/renderTargetTexture.pure.js b/node_modules/@babylonjs/core/Materials/Textures/renderTargetTexture.pure.js
+index 5c3a05ac19f7acb7f152b4ae7639871643280ba3..f86ea45da7d18662271a0e81ac043452dd4cff20 100644
+--- a/node_modules/@babylonjs/core/Materials/Textures/renderTargetTexture.pure.js
++++ b/node_modules/@babylonjs/core/Materials/Textures/renderTargetTexture.pure.js
+@@ -406,7 +406,8 @@ export class RenderTargetTexture extends Texture {
+             const scene = this._scene;
+             // Before clear
+             if (!this._disableEngineStages) {
+-                for (const step of scene._beforeRenderTargetClearStage) {
++                for (let stepIndex = 0; stepIndex < scene._beforeRenderTargetClearStage.length; stepIndex++) {
++                    const step = scene._beforeRenderTargetClearStage[stepIndex];
+                     step.action(this, this._currentFaceIndex, this._currentLayer);
+                 }
+             }
+@@ -422,7 +423,8 @@ export class RenderTargetTexture extends Texture {
+             }
+             // Before Camera Draw
+             if (!this._disableEngineStages) {
+-                for (const step of scene._beforeRenderTargetDrawStage) {
++                for (let stepIndex = 0; stepIndex < scene._beforeRenderTargetDrawStage.length; stepIndex++) {
++                    const step = scene._beforeRenderTargetDrawStage[stepIndex];
+                     step.action(this, this._currentFaceIndex, this._currentLayer);
+                 }
+             }
+@@ -436,7 +438,8 @@ export class RenderTargetTexture extends Texture {
+             }
+             // After Camera Draw
+             if (!this._disableEngineStages) {
+-                for (const step of this._scene._afterRenderTargetDrawStage) {
++                for (let stepIndex = 0; stepIndex < this._scene._afterRenderTargetDrawStage.length; stepIndex++) {
++                    const step = this._scene._afterRenderTargetDrawStage[stepIndex];
+                     step.action(this, this._currentFaceIndex, this._currentLayer);
+                 }
+             }
+@@ -453,7 +456,8 @@ export class RenderTargetTexture extends Texture {
+                 this._scene.postProcessManager._finalizeFrame(false, this._renderTarget ?? undefined, this._currentFaceIndex, undefined, false, this._currentLayer);
+             }
+             if (!this._disableEngineStages) {
+-                for (const step of this._scene._afterRenderTargetPostProcessStage) {
++                for (let stepIndex = 0; stepIndex < this._scene._afterRenderTargetPostProcessStage.length; stepIndex++) {
++                    const step = this._scene._afterRenderTargetPostProcessStage[stepIndex];
+                     step.action(this, this._currentFaceIndex, this._currentLayer);
+                 }
+             }
+diff --git a/node_modules/@babylonjs/core/Materials/uniformBuffer.d.ts b/node_modules/@babylonjs/core/Materials/uniformBuffer.d.ts
+index c24b4e6db4905776a416ac953a353bc133baaaa5..6a8886a70d2b6ba3ddc4339e81b7bdd4cbfb5c0d 100644
+--- a/node_modules/@babylonjs/core/Materials/uniformBuffer.d.ts
++++ b/node_modules/@babylonjs/core/Materials/uniformBuffer.d.ts
+@@ -20,6 +20,7 @@ export declare class UniformBuffer {
+     private _engine;
+     private _buffer;
+     private _buffers;
++    private _bufferWordViews;
+     private _bufferIndex;
+     private _bufferUpdatedLastFrame;
+     private _createBufferOnWrite;
+diff --git a/node_modules/@babylonjs/core/Materials/uniformBuffer.js b/node_modules/@babylonjs/core/Materials/uniformBuffer.js
+index 206b3cb8e75f80aebf2ebf9f293569d065af49c7..f3f4f309852be676626b7f26bbef23f0aed176f5 100644
+--- a/node_modules/@babylonjs/core/Materials/uniformBuffer.js
++++ b/node_modules/@babylonjs/core/Materials/uniformBuffer.js
+@@ -36,22 +36,31 @@ export class UniformBuffer {
+         this._dynamic = dynamic;
+         this._name = name ?? "no-name";
+         this._data = data || [];
+-        this._uniformLocations = {};
+-        this._uniformSizes = {};
+-        this._uniformArraySizes = {};
++        this._uniformLocations = Object.create(null);
++        this._uniformSizes = Object.create(null);
++        this._uniformArraySizes = Object.create(null);
+         this._uniformLocationPointer = 0;
+         this._needSync = false;
+         this._dataGeneration = 0;
+-        this._trackUBOsInFrame = false;
+-        if ((trackUBOsInFrame === undefined && this._engine._features.trackUbosInFrame) || trackUBOsInFrame === true) {
+-            this._buffers = [];
+-            this._bufferIndex = -1;
+-            this._bufferUpdatedLastFrame = false;
+-            this._createBufferOnWrite = false;
+-            this._currentFrameId = 0;
+-            this._trackUBOsInFrame = true;
+-            this._resetOwnerSlots();
+-        }
++        this._buffer = null;
++        this._bufferData = undefined;
++        this._bufferDataUInt32 = undefined;
++        this._currentEffect = undefined;
++        this._currentEffectName = "";
++        const trackInFrame = (trackUBOsInFrame === undefined && this._engine._features.trackUbosInFrame) || trackUBOsInFrame === true;
++        this._trackUBOsInFrame = trackInFrame;
++        this._buffers = trackInFrame ? [] : undefined;
++        this._bufferWordViews = trackInFrame ? [] : undefined;
++        this._bufferIndex = -1;
++        this._bufferUpdatedLastFrame = false;
++        this._createBufferOnWrite = false;
++        this._currentFrameId = 0;
++        this._ownerListsBySlot = trackInFrame ? new Map() : undefined;
++        this._slotByOwner = trackInFrame ? new WeakMap() : undefined;
++        this._slotFrameId = trackInFrame ? [] : undefined;
++        this._ownerCount = 0;
++        this._freeSlots = trackInFrame ? [] : undefined;
++        this._slotGeneration = trackInFrame ? [] : undefined;
+         if (this._noUBO) {
+             this.updateMatrix3x3 = this._updateMatrix3x3ForEffect;
+             this.updateMatrix2x2 = this._updateMatrix2x2ForEffect;
+@@ -387,8 +396,11 @@ export class UniformBuffer {
+             this._buffer = this._engine.createUniformBuffer(this._bufferData, this._name + "_UniformList:" + this._getNamesDebug());
+         }
+         if (this._trackUBOsInFrame) {
+-            this._buffers.push([this._buffer, this._engine._features.checkUbosContentBeforeUpload ? this._bufferData.slice() : undefined]);
++            const shadow = this._engine._features.checkUbosContentBeforeUpload ? this._bufferData.slice() : undefined;
++            this._buffers.push([this._buffer, shadow]);
++            this._bufferWordViews.push(shadow ? new Uint32Array(shadow.buffer, shadow.byteOffset, shadow.length) : undefined);
+             this._bufferIndex = this._buffers.length - 1;
++            this._slotGeneration[this._bufferIndex] = this._dataGeneration;
+             this._createBufferOnWrite = false;
+         }
+     }
+@@ -396,6 +408,7 @@ export class UniformBuffer {
+     _rebuildAfterContextLost() {
+         if (this._trackUBOsInFrame) {
+             this._buffers = [];
++            this._bufferWordViews = [];
+             this._currentFrameId = 0;
+             this._resetOwnerSlots();
+         }
+@@ -435,10 +448,15 @@ export class UniformBuffer {
+     }
+     // Compares the packed 32-bit words, not their float values: integer uniforms share the float storage, and as floats
+     // 0x80000000 (-0) equals 0 while words that are NaN (e.g. -1) never equal themselves.
+-    _buffersEqual(buf1, buf2) {
+-        const words1 = UniformBuffer._GetWordView(buf1);
+-        const words2 = UniformBuffer._GetWordView(buf2);
+-        for (let i = 0; i < words1.length; ++i) {
++    _buffersEqual(buf1, buf2, cachedWords1, cachedWords2) {
++        const words1 = cachedWords1 && cachedWords1.buffer === buf1.buffer && cachedWords1.byteOffset === buf1.byteOffset && cachedWords1.length === buf1.length
++            ? cachedWords1
++            : UniformBuffer._GetWordView(buf1);
++        const words2 = cachedWords2 && cachedWords2.buffer === buf2.buffer && cachedWords2.byteOffset === buf2.byteOffset && cachedWords2.length === buf2.length
++            ? cachedWords2
++            : UniformBuffer._GetWordView(buf2);
++        const wordCount = words1.length;
++        for (let i = 0; i < wordCount; ++i) {
+             if (words1[i] !== words2[i]) {
+                 return false;
+             }
+@@ -473,7 +491,7 @@ export class UniformBuffer {
+             // flush them to another buffer, so the recorded draw keeps reading what it was recorded with. Not needed when the current buffer
+             // already holds these values: the comparison below then skips the upload and the buffer stays bound
+             const shadow = this._buffers.length > 1 ? this._buffers[this._bufferIndex][1] : undefined;
+-            if (!shadow || !this._buffersEqual(this._bufferData, shadow)) {
++            if (!shadow || !this._buffersEqual(this._bufferData, shadow, this._bufferDataUInt32, this._bufferWordViews[this._bufferIndex])) {
+                 this._createNewBuffer();
+             }
+         }
+@@ -482,7 +500,8 @@ export class UniformBuffer {
+             this.create();
+             return;
+         }
+-        if (!this._dynamic && !this._needSync) {
++        if (!this._dynamic && (!this._needSync || (this._trackUBOsInFrame && this._slotGeneration[this._bufferIndex] === this._dataGeneration))) {
++            this._needSync = false;
+             this._createBufferOnWrite = this._trackUBOsInFrame;
+             return;
+         }
+@@ -490,7 +509,8 @@ export class UniformBuffer {
+         // once another buffer is added, the comparisons above and below rely on it
+         const currentShadow = this._buffers && this._bufferIndex >= 0 ? this._buffers[this._bufferIndex]?.[1] : undefined;
+         if (currentShadow) {
+-            if (this._buffers.length > 1 && this._buffersEqual(this._bufferData, currentShadow)) {
++            if (this._buffers.length > 1 && this._buffersEqual(this._bufferData, currentShadow, this._bufferDataUInt32, this._bufferWordViews[this._bufferIndex])) {
++                this._slotGeneration[this._bufferIndex] = this._dataGeneration;
+                 this._needSync = false;
+                 this._createBufferOnWrite = this._trackUBOsInFrame;
+                 return;
+@@ -499,6 +519,9 @@ export class UniformBuffer {
+         }
+         this._bufferUpdatedLastFrame = true;
+         this._engine.updateUniformBuffer(this._buffer, this._bufferData);
++        if (this._trackUBOsInFrame) {
++            this._slotGeneration[this._bufferIndex] = this._dataGeneration;
++        }
+         this._needSync = false;
+         this._createBufferOnWrite = this._trackUBOsInFrame;
+     }
+@@ -547,7 +570,7 @@ export class UniformBuffer {
+             return;
+         }
+         const owned = this._buffers[idx][1];
+-        if (this._slotFrameId[idx] === this._currentFrameId && owned && !this._buffersEqual(this._bufferData, owned)) {
++        if (this._slotFrameId[idx] === this._currentFrameId && owned && !this._buffersEqual(this._bufferData, owned, this._bufferDataUInt32, this._bufferWordViews[idx])) {
+             // The same context flushes a second time in the same frame with different values: the GPU has not consumed the
+             // first values yet, so they must not be overwritten. Use a slot nobody owns for this flush.
+             idx = this._takeFreeSlot(false);
+@@ -556,7 +579,7 @@ export class UniformBuffer {
+         this._buffer = this._buffers[idx][0];
+         this.bindUniformBuffer();
+         const shadow = this._buffers[idx][1];
+-        if (!shadow || !this._buffersEqual(this._bufferData, shadow)) {
++        if (!shadow || !this._buffersEqual(this._bufferData, shadow, this._bufferDataUInt32, this._bufferWordViews[idx])) {
+             if (shadow) {
+                 this._copyBuffer(this._bufferData, shadow);
+             }
+@@ -631,7 +654,7 @@ export class UniformBuffer {
+         }
+         const data = this._buffers[idx][1];
+         const referenceData = this._buffers[referenceIdx][1];
+-        if (!data || !referenceData || !this._buffersEqual(data, referenceData)) {
++        if (!data || !referenceData || !this._buffersEqual(data, referenceData, this._bufferWordViews[idx], this._bufferWordViews[referenceIdx])) {
+             return false;
+         }
+         this._slotGeneration[idx] = this._slotGeneration[referenceIdx];
+@@ -747,20 +770,43 @@ export class UniformBuffer {
+         if (!this._dynamic) {
+             // Cache for static uniform buffers
+             let changed = false;
+-            for (let i = 0; i < size; i++) {
++            if (words) {
++                const dst = this._bufferDataUInt32;
++                for (let i = 0; i < size; i++) {
++                    if (dst[location + i] !== words[i]) {
++                        if (!changed) {
++                            changed = true;
++                            if (this._createBufferOnWrite) {
++                                this._createNewBuffer();
++                            }
++                        }
++                        dst[location + i] = words[i];
++                    }
++                }
++            }
++            else if (size === 16 && !this._engine._features.uniformBufferHardCheckMatrix) {
+                 // We are checking the matrix cache before calling updateUniform so we do not need to check it here
+                 // Hence the test for size === 16 to simply commit the matrix values
+-                if ((size === 16 && !this._engine._features.uniformBufferHardCheckMatrix) ||
+-                    (words ? this._bufferDataUInt32[location + i] !== words[i] : this._bufferData[location + i] !== Math.fround(data[i]))) {
+-                    changed = true;
+-                    if (this._createBufferOnWrite) {
+-                        this._createNewBuffer();
+-                    }
+-                    if (words) {
+-                        this._bufferDataUInt32[location + i] = words[i];
+-                    }
+-                    else {
+-                        this._bufferData[location + i] = data[i];
++                changed = true;
++                if (this._createBufferOnWrite) {
++                    this._createNewBuffer();
++                }
++                const dst = this._bufferData;
++                for (let i = 0; i < 16; i++) {
++                    dst[location + i] = data[i];
++                }
++            }
++            else {
++                const dst = this._bufferData;
++                for (let i = 0; i < size; i++) {
++                    if (dst[location + i] !== Math.fround(data[i])) {
++                        if (!changed) {
++                            changed = true;
++                            if (this._createBufferOnWrite) {
++                                this._createNewBuffer();
++                            }
++                        }
++                        dst[location + i] = data[i];
+                     }
+                 }
+             }
+@@ -771,15 +817,17 @@ export class UniformBuffer {
+         }
+         else if (words) {
+             // No cache for dynamic
++            const dst = this._bufferDataUInt32;
+             for (let i = 0; i < size; i++) {
+-                this._bufferDataUInt32[location + i] = words[i];
++                dst[location + i] = words[i];
+             }
+             this._dataGeneration++;
+         }
+         else {
+             // No cache for dynamic
++            const dst = this._bufferData;
+             for (let i = 0; i < size; i++) {
+-                this._bufferData[location + i] = data[i];
++                dst[location + i] = data[i];
+             }
+             this._dataGeneration++;
+         }
+@@ -1225,6 +1273,7 @@ export class UniformBuffer {
+                 this._engine._releaseBuffer(buffer);
+             }
+             this._buffers = [];
++            this._bufferWordViews = [];
+             this._buffer = null;
+             this._bufferIndex = -1;
+         }
+diff --git a/node_modules/@babylonjs/core/Meshes/WebGPU/webgpuDataBuffer.js b/node_modules/@babylonjs/core/Meshes/WebGPU/webgpuDataBuffer.js
+index f4f8d7e82a3b214203bc23472847c2ed70d58062..0aa7d86c22c1fc0e3e55692aa0d4202de906af5e 100644
+--- a/node_modules/@babylonjs/core/Meshes/WebGPU/webgpuDataBuffer.js
++++ b/node_modules/@babylonjs/core/Meshes/WebGPU/webgpuDataBuffer.js
+@@ -8,13 +8,12 @@ export class WebGPUDataBuffer extends DataBuffer {
+     /** @internal */
+     constructor(resource, capacity = 0) {
+         super();
++        this._buffer = null;
+         // Used to make sure the buffer is not recreated twice after a context loss/restoration
+         /** @internal */
+         this.engineId = -1;
+         this.capacity = capacity;
+-        if (resource) {
+-            this._buffer = resource;
+-        }
++        this._buffer = resource ?? null;
+     }
+     /** @internal */
+     get underlyingResource() {
+diff --git a/node_modules/@babylonjs/core/Meshes/abstractMesh.decalMap.pure.js b/node_modules/@babylonjs/core/Meshes/abstractMesh.decalMap.pure.js
+index 3beee4077a2b45135d13abe1250cf0e3c51729aa..a9dad3dca9c84f99ab4a8c9a33e14f4eab941e59 100644
+--- a/node_modules/@babylonjs/core/Meshes/abstractMesh.decalMap.pure.js
++++ b/node_modules/@babylonjs/core/Meshes/abstractMesh.decalMap.pure.js
+@@ -10,12 +10,22 @@ export function RegisterAbstractMeshDecalMap() {
+         return;
+     }
+     _Registered = true;
++    Object.defineProperty(AbstractMesh.prototype, "_decalMap", {
++        get: function () {
++            return this._internalAbstractMeshDataInfo._decalMap;
++        },
++        set: function (decalMap) {
++            this._internalAbstractMeshDataInfo._decalMap = decalMap;
++        },
++        enumerable: false,
++        configurable: true,
++    });
+     Object.defineProperty(AbstractMesh.prototype, "decalMap", {
+         get: function () {
+-            return this._decalMap;
++            return this._internalAbstractMeshDataInfo._decalMap;
+         },
+         set: function (decalMap) {
+-            this._decalMap = decalMap;
++            this._internalAbstractMeshDataInfo._decalMap = decalMap;
+         },
+         enumerable: true,
+         configurable: true,
+diff --git a/node_modules/@babylonjs/core/Meshes/abstractMesh.pure.d.ts b/node_modules/@babylonjs/core/Meshes/abstractMesh.pure.d.ts
+index 7bf4094a65a10cf8040a6b8acf3aa27d04003e96..d85b01547b3ec1793da5293a82204a94b557842a 100644
+--- a/node_modules/@babylonjs/core/Meshes/abstractMesh.pure.d.ts
++++ b/node_modules/@babylonjs/core/Meshes/abstractMesh.pure.d.ts
+@@ -30,6 +30,9 @@ import { type Ray, type TrianglePickingPredicate } from "../Culling/ray.pure.js"
+ import { type Collider } from "../Collisions/collider.js";
+ import { type RenderingGroup } from "../Rendering/renderingGroup.js";
+ import { type Geometry } from "./geometry.js";
++import { type _OcclusionDataStorage } from "../Engines/AbstractEngine/abstractEngine.query.pure.js";
++import { type MeshUVSpaceRenderer } from "./meshUVSpaceRenderer.pure.js";
++import { type PhysicsImpostor } from "../Physics/v1/physicsImpostor.pure.js";
+ /**
+  * Opaque cache when computing data about a mesh
+  */
+@@ -97,6 +100,25 @@ declare class _FacetDataStorage {
+     facetDepthSortOrigin: Vector3;
+     invertedMatrix: Matrix;
+ }
++/**
++ * @internal
++ * Inline 2-camera cache for per-camera `[meshToRender, frameId]` selections so single-camera,
++ * multiview XR, and 2-eye stereo XR avoid allocating or probing a per-mesh `Map` on every frame,
++ * while remaining drop-in compatible with `get`/`set` callers and spilling to a `Map` only when
++ * 3+ distinct cameras evaluate the same mesh.
++ */
++declare class _MeshLODCache {
++    private _camera0;
++    private _entry0;
++    private _camera1;
++    private _entry1;
++    private _extra;
++    get(camera: Camera): [Nullable<AbstractMesh>, number] | undefined;
++    set(camera: Camera, entry: [Nullable<AbstractMesh>, number]): this;
++    resetOrCreate(camera: Camera, defaultMesh: AbstractMesh): [Nullable<AbstractMesh>, number];
++    delete(camera: Camera): boolean;
++    clear(): void;
++}
+ /**
+  * @internal
+  **/
+@@ -116,7 +138,7 @@ declare class _InternalAbstractMeshDataInfo {
+     _isActiveIntermediate: boolean;
+     _onlyForInstancesIntermediate: boolean;
+     _actAsRegularMesh: boolean;
+-    _currentLOD: Map<Camera, [Nullable<AbstractMesh>, number]>;
++    _currentLOD: _MeshLODCache;
+     _collisionRetryCount: number;
+     _morphTargetManager: Nullable<MorphTargetManager>;
+     _renderingGroupId: number;
+@@ -156,6 +178,12 @@ declare class _InternalAbstractMeshDataInfo {
+     _edgesShareWithInstances: any;
+     _thinInstanceEnablePicking: any;
+     _thinInstanceAllowAutomaticStaticBufferRecreation: any;
++    _renderOutline: boolean | undefined;
++    _renderOverlay: boolean | undefined;
++    _showBoundingBox: boolean;
++    _occlusionDataStorage: Nullable<_OcclusionDataStorage> | undefined;
++    _decalMap: Nullable<MeshUVSpaceRenderer> | undefined;
++    _physicsImpostor: Nullable<PhysicsImpostor> | undefined;
+ }
+ /**
+  * Class used to store all common mesh properties
+@@ -205,6 +233,9 @@ export declare abstract class AbstractMesh extends TransformNode implements IDis
+      *  If not, apply the Bounding Sphere Only strategy. No Bounding Box is tested here.
+      */
+     static readonly CULLINGSTRATEGY_OPTIMISTIC_INCLUSION_THEN_BSPHERE_ONLY = 3;
++    private static readonly _OptionalClonePlaceholderProperties;
++    /** @internal */
++    static _ShouldSkipOptionalClonePlaceholder(source: AbstractMesh, destination: AbstractMesh, prop: string): boolean;
+     /**
+      * Object used to store instanced buffers defined by user
+      * @see https://doc.babylonjs.com/features/featuresDeepDive/mesh/copies/instances#custom-buffers
+diff --git a/node_modules/@babylonjs/core/Meshes/abstractMesh.pure.js b/node_modules/@babylonjs/core/Meshes/abstractMesh.pure.js
+index c3eabd9df5befe1e625f7ae0a7df97bf23e50515..b051a05be6d686b5b3f5ef1c59f397581d31aef3 100644
+--- a/node_modules/@babylonjs/core/Meshes/abstractMesh.pure.js
++++ b/node_modules/@babylonjs/core/Meshes/abstractMesh.pure.js
+@@ -11,7 +11,7 @@ import { BoundingInfo } from "../Culling/boundingInfo.js";
+ 
+ import { UniformBuffer } from "../Materials/uniformBuffer.js";
+ import { _MeshCollisionData } from "../Collisions/meshCollisionData.js";
+-import { _WarnImport, _MissingSideEffect, _MissingSideEffectProperty } from "../Misc/devTools.js";
++import { _WarnImport, _IsSideEffectImplemented, _MissingSideEffect, _MissingSideEffectProperty } from "../Misc/devTools.js";
+ import { FromHalfFloat } from "../Misc/halfFloat.js";
+ import { extractMinAndMax } from "../Maths/math.functions.js";
+ import { Color3, Color4 } from "../Maths/math.color.pure.js";
+@@ -174,6 +174,140 @@ class _FacetDataStorage {
+         this.facetDepthSortEnabled = false; // is the facet depth sort initialized
+     }
+ }
++/**
++ * @internal
++ * Inline 2-camera cache for per-camera `[meshToRender, frameId]` selections so single-camera,
++ * multiview XR, and 2-eye stereo XR avoid allocating or probing a per-mesh `Map` on every frame,
++ * while remaining drop-in compatible with `get`/`set` callers and spilling to a `Map` only when
++ * 3+ distinct cameras evaluate the same mesh.
++ */
++class _MeshLODCache {
++    constructor() {
++        this._camera0 = null;
++        this._entry0 = null;
++        this._camera1 = null;
++        this._entry1 = null;
++        this._extra = null;
++    }
++    get(camera) {
++        if (this._camera0 === camera) {
++            return this._entry0;
++        }
++        if (this._camera1 === camera) {
++            return this._entry1;
++        }
++        return this._extra ? this._extra.get(camera) : undefined;
++    }
++    set(camera, entry) {
++        if (this._camera0 === camera) {
++            this._entry0 = entry;
++            return this;
++        }
++        if (this._camera1 === camera) {
++            this._entry1 = entry;
++            return this;
++        }
++        if (this._camera0 === null) {
++            this._extra?.delete(camera);
++            this._camera0 = camera;
++            this._entry0 = entry;
++            return this;
++        }
++        if (this._camera1 === null) {
++            this._extra?.delete(camera);
++            this._camera1 = camera;
++            this._entry1 = entry;
++            return this;
++        }
++        if (!this._extra) {
++            this._extra = new Map();
++        }
++        this._extra.set(camera, entry);
++        return this;
++    }
++    resetOrCreate(camera, defaultMesh) {
++        if (this._camera0 === camera) {
++            const entry = this._entry0;
++            entry[1] = -1;
++            return entry;
++        }
++        if (this._camera1 === camera) {
++            const entry = this._entry1;
++            entry[1] = -1;
++            return entry;
++        }
++        const extra = this._extra;
++        if (this._camera0 === null) {
++            let entry;
++            if (extra) {
++                entry = extra.get(camera);
++                if (entry) {
++                    extra.delete(camera);
++                    entry[1] = -1;
++                }
++            }
++            if (!entry) {
++                entry = [defaultMesh, -1];
++            }
++            this._camera0 = camera;
++            this._entry0 = entry;
++            return entry;
++        }
++        if (this._camera1 === null) {
++            let entry;
++            if (extra) {
++                entry = extra.get(camera);
++                if (entry) {
++                    extra.delete(camera);
++                    entry[1] = -1;
++                }
++            }
++            if (!entry) {
++                entry = [defaultMesh, -1];
++            }
++            this._camera1 = camera;
++            this._entry1 = entry;
++            return entry;
++        }
++        let map = extra;
++        if (!map) {
++            map = this._extra = new Map();
++        }
++        let entry = map.get(camera);
++        if (entry) {
++            entry[1] = -1;
++        }
++        else {
++            entry = [defaultMesh, -1];
++            map.set(camera, entry);
++        }
++        return entry;
++    }
++    delete(camera) {
++        if (this._camera0 === camera) {
++            this._camera0 = this._camera1;
++            this._entry0 = this._entry1;
++            this._camera1 = null;
++            this._entry1 = null;
++            this._extra?.delete(camera);
++            return true;
++        }
++        if (this._camera1 === camera) {
++            this._camera1 = null;
++            this._entry1 = null;
++            this._extra?.delete(camera);
++            return true;
++        }
++        return this._extra ? this._extra.delete(camera) : false;
++    }
++    clear() {
++        this._camera0 = null;
++        this._entry0 = null;
++        this._camera1 = null;
++        this._entry1 = null;
++        this._extra?.clear();
++    }
++}
+ /**
+  * @internal
+  **/
+@@ -194,13 +328,14 @@ class _InternalAbstractMeshDataInfo {
+         this._isActiveIntermediate = false;
+         this._onlyForInstancesIntermediate = false;
+         this._actAsRegularMesh = false;
+-        this._currentLOD = new Map();
++        this._currentLOD = new _MeshLODCache();
+         this._collisionRetryCount = 3;
+         this._morphTargetManager = null;
+         this._renderingGroupId = 0;
+         this._meshBlendingTag = 0;
+         this._bakedVertexAnimationManager = null;
+         this._material = null;
++        this._materialForRenderPass = undefined; // map a render pass id (index in the array) to a Material
+         this._positions = null;
+         this._pointerOverDisableMeshTesting = false;
+         // Collisions
+@@ -234,6 +369,12 @@ class _InternalAbstractMeshDataInfo {
+         this._edgesShareWithInstances = undefined;
+         this._thinInstanceEnablePicking = undefined;
+         this._thinInstanceAllowAutomaticStaticBufferRecreation = undefined;
++        this._renderOutline = undefined;
++        this._renderOverlay = undefined;
++        this._showBoundingBox = false;
++        this._occlusionDataStorage = undefined;
++        this._decalMap = undefined;
++        this._physicsImpostor = undefined;
+     }
+ }
+ /**
+@@ -245,6 +386,37 @@ let AbstractMesh = (() => {
+     let _staticExtraInitializers = [];
+     let _static__ApplySkeleton_decorators;
+     return _a = class AbstractMesh extends _classSuper {
++            /** @internal */
++            static _ShouldSkipOptionalClonePlaceholder(source, destination, prop) {
++                if (!_a._OptionalClonePlaceholderProperties.has(prop)) {
++                    return false;
++                }
++                if (Object.prototype.hasOwnProperty.call(destination, prop)) {
++                    return false;
++                }
++                let destIsStub = false;
++                let proto = Object.getPrototypeOf(destination);
++                while (proto) {
++                    const desc = Object.getOwnPropertyDescriptor(proto, prop);
++                    if (desc) {
++                        destIsStub = Boolean(desc.set && !_IsSideEffectImplemented(desc.set));
++                        break;
++                    }
++                    proto = Object.getPrototypeOf(proto);
++                }
++                if (!destIsStub) {
++                    return false;
++                }
++                let sourceObj = source;
++                while (sourceObj) {
++                    const desc = Object.getOwnPropertyDescriptor(sourceObj, prop);
++                    if (desc) {
++                        return Boolean(desc.get && !_IsSideEffectImplemented(desc.get));
++                    }
++                    sourceObj = Object.getPrototypeOf(sourceObj);
++                }
++                return false;
++            }
+             /**
+              * No billboard
+              */
+@@ -778,6 +950,11 @@ let AbstractMesh = (() => {
+                  * Default value is determined by {@link AbstractMesh.DefaultIsPickable} (true unless changed).
+                  */
+                 this.isPickable = _a.DefaultIsPickable;
++                /**
++                 * Whether this mesh participates in pointer-move ray picking.
++                 * @internal
++                 */
++                this._isPointerMovePickable = undefined;
+                 /**
+                  * Gets or sets a boolean indicating if the mesh can be near picked (touched by the XR controller or hands). Default is false
+                  */
+@@ -2501,6 +2678,21 @@ let AbstractMesh = (() => {
+          *  If not, apply the Bounding Sphere Only strategy. No Bounding Box is tested here.
+          */
+         _a.CULLINGSTRATEGY_OPTIMISTIC_INCLUSION_THEN_BSPHERE_ONLY = 3,
++        _a._OptionalClonePlaceholderProperties = new Set([
++            "occlusionRetryCount",
++            "occlusionType",
++            "occlusionQueryAlgorithmType",
++            "isOccluded",
++            "isOcclusionQueryInProgress",
++            "forceRenderingWhenOccluded",
++            "occlusionForRenderPassId",
++            "decalMap",
++            "physicsImpostor",
++            "physicsBody",
++            "showBoundingBox",
++            "renderOutline",
++            "renderOverlay",
++        ]),
+         /**
+          * Gets or sets the default value for isPickable for newly created meshes.
+          * When set to false, all meshes created after the change will not be pickable by default.
+diff --git a/node_modules/@babylonjs/core/Meshes/geometry.d.ts b/node_modules/@babylonjs/core/Meshes/geometry.d.ts
+index f843d61c6ee3b2f7a54e15bc0d7863450b88b59c..29268723c044c33d50c2d3664ac62c24a2f3a767 100644
+--- a/node_modules/@babylonjs/core/Meshes/geometry.d.ts
++++ b/node_modules/@babylonjs/core/Meshes/geometry.d.ts
+@@ -2,7 +2,7 @@ import { type Nullable, type FloatArray, type DataArray, type IndicesArray } fro
+ import { type Scene } from "../scene.js";
+ import { type Vector2, Vector3 } from "../Maths/math.vector.pure.js";
+ import { type IGetSetVerticesData, VertexData } from "../Meshes/mesh.vertexData.js";
+-import { VertexBuffer } from "../Buffers/buffer.pure.js";
++import { VertexBuffer, type IWebGPUVertexStateCacheHolder } from "../Buffers/buffer.pure.js";
+ import { type Effect } from "../Materials/effect.js";
+ import { BoundingInfo } from "../Culling/boundingInfo.js";
+ import { type DataBuffer } from "../Buffers/dataBuffer.js";
+@@ -46,6 +46,8 @@ export declare class Geometry implements IGetSetVerticesData {
+     _vertexBuffers: {
+         [key: string]: VertexBuffer;
+     };
++    /** @internal */
++    readonly _webgpuVertexStateCache: IWebGPUVertexStateCacheHolder;
+     private _isDisposed;
+     private _extend;
+     private _boundingBias;
+diff --git a/node_modules/@babylonjs/core/Meshes/geometry.js b/node_modules/@babylonjs/core/Meshes/geometry.js
+index f33e51d4761820cd25b3c60487a8ed29071b5470..6ca70835015996ab120bb012454e96e023de0284 100644
+--- a/node_modules/@babylonjs/core/Meshes/geometry.js
++++ b/node_modules/@babylonjs/core/Meshes/geometry.js
+@@ -64,6 +64,13 @@ export class Geometry {
+          */
+         this.delayLoadState = 0;
+         this._totalVertices = 0;
++        /** @internal */
++        this._webgpuVertexStateCache = {
++            version: 1,
++            slot0: null,
++            slot1: null,
++            nextSlot: 0,
++        };
+         this._isDisposed = false;
+         this._extend = {
+             minimum: new Vector3(-Number.MAX_VALUE, -Number.MAX_VALUE, -Number.MAX_VALUE),
+@@ -326,7 +333,15 @@ export class Geometry {
+             return;
+         }
+         if (indexToBind != this._indexBuffer || (!this._vertexArrayObjects && !overrideVertexArrayObjects)) {
+-            this._engine.bindBuffers(vbs, indexToBind, effect, overrideVertexBuffers);
++            this._engine._currentBoundVertexBuffers = vbs;
++            this._engine._currentBoundVertexStateCache = this._webgpuVertexStateCache;
++            try {
++                this._engine.bindBuffers(vbs, indexToBind, effect, overrideVertexBuffers);
++            }
++            finally {
++                this._engine._currentBoundVertexBuffers = null;
++                this._engine._currentBoundVertexStateCache = null;
++            }
+             return;
+         }
+         const vaos = overrideVertexArrayObjects ? overrideVertexArrayObjects : this._vertexArrayObjects;
+@@ -664,6 +679,9 @@ export class Geometry {
+         mesh.synchronizeInstances();
+     }
+     _invalidateVertexBuffers() {
++        this._webgpuVertexStateCache.version++;
++        this._webgpuVertexStateCache.slot0 = null;
++        this._webgpuVertexStateCache.slot1 = null;
+         if (!this._engine.isWebGPU) {
+             return;
+         }
+@@ -831,10 +849,15 @@ export class Geometry {
+         }
+         this._meshes.length = 0;
+         this._disposeVertexArrayObjects();
+-        for (const kind in this._vertexBuffers) {
+-            this._vertexBuffers[kind].dispose();
++        const vertexBuffers = this._vertexBuffers;
++        for (const kind in vertexBuffers) {
++            vertexBuffers[kind].dispose();
+         }
+         this._vertexBuffers = {};
++        this._webgpuVertexStateCache.version++;
++        this._webgpuVertexStateCache.slot0 = null;
++        this._webgpuVertexStateCache.slot1 = null;
++        this._engine._releaseVertexStateCache?.(this._webgpuVertexStateCache, vertexBuffers);
+         this._totalVertices = 0;
+         if (this._indexBuffer) {
+             this._engine._releaseBuffer(this._indexBuffer);
+diff --git a/node_modules/@babylonjs/core/Meshes/instancedMesh.pure.js b/node_modules/@babylonjs/core/Meshes/instancedMesh.pure.js
+index 05f4aea33f4c3e2ce45d2da8ff11ea6fd6372388..b16d04de2d1535e69bfb604ab386c801bab3414f 100644
+--- a/node_modules/@babylonjs/core/Meshes/instancedMesh.pure.js
++++ b/node_modules/@babylonjs/core/Meshes/instancedMesh.pure.js
+@@ -480,7 +480,7 @@ export class InstancedMesh extends AbstractMesh {
+     clone(name, newParent = null, doNotCloneChildren, newSourceMesh) {
+         const result = (newSourceMesh || this._sourceMesh).createInstance(name);
+         // Deep copy
+-        DeepCopier.DeepCopy(this, result, [
++        DeepCopier._DeepCopy(this, result, [
+             "name",
+             "subMeshes",
+             "uniqueId",
+@@ -512,7 +512,7 @@ export class InstancedMesh extends AbstractMesh {
+             "hasThinInstances",
+             "hasBoundingInfo",
+             "geometry",
+-        ], []);
++        ], [], false, (prop) => AbstractMesh._ShouldSkipOptionalClonePlaceholder(this, result, prop));
+         // Parent
+         if (newParent) {
+             result.parent = newParent;
+diff --git a/node_modules/@babylonjs/core/Meshes/mesh.pure.d.ts b/node_modules/@babylonjs/core/Meshes/mesh.pure.d.ts
+index 6947a2cf199719be7540f2b238c0c6fc5ad11d1c..5777aa7dd88904e4b66a00811ea2ee0b13180cb5 100644
+--- a/node_modules/@babylonjs/core/Meshes/mesh.pure.d.ts
++++ b/node_modules/@babylonjs/core/Meshes/mesh.pure.d.ts
+@@ -358,8 +358,6 @@ export declare class Mesh extends AbstractMesh implements IGetSetVerticesData {
+      */
+     get forcedInstanceCount(): number;
+     set forcedInstanceCount(count: number);
+-    private static readonly _OptionalClonePlaceholderProperties;
+-    private static _ShouldSkipOptionalClonePlaceholder;
+     /**
+      * true to use the edge renderer for all instances of this mesh
+      */
+diff --git a/node_modules/@babylonjs/core/Meshes/mesh.pure.js b/node_modules/@babylonjs/core/Meshes/mesh.pure.js
+index 661793b133cc5d6504e01de38461f45099287f19..049e4742dafe49739291345fb3ed20baabdea2b1 100644
+--- a/node_modules/@babylonjs/core/Meshes/mesh.pure.js
++++ b/node_modules/@babylonjs/core/Meshes/mesh.pure.js
+@@ -37,12 +37,26 @@ export class _CreationDataStorage {
+  **/
+ class _InstanceDataStorageRenderPass {
+     constructor() {
++        /** @internal */
++        this.visibleInstances = null;
+         /** @internal */
+         this.batchCache = new _InstancesBatch(this);
+         /** @internal */
+         this.batchCacheReplacementModeInFrozenMode = new _InstancesBatch(this);
+         /** @internal */
+         this.instancesBufferSize = 32 * 16 * 4; // let's start with a maximum of 32 instances
++        /** @internal */
++        this.instancesBuffer = null;
++        /** @internal */
++        this.instancesPreviousBuffer = null;
++        /** @internal */
++        this.instancesData = undefined;
++        /** @internal */
++        this.instancesPreviousData = undefined;
++        /** @internal */
++        this.previousBatch = null;
++        /** @internal */
++        this.previousRenderId = undefined;
+     }
+ }
+ /**
+@@ -53,6 +67,26 @@ class _InstanceDataStorage {
+         /** @internal */
+         this.renderPasses = {};
+         /** @internal */
++        this.dataStorageRenderPass = undefined; // used over renderPasses when useMonoDataStorageRenderPass is true
++        /** @internal */
++        this.useMonoDataStorageRenderPass = false;
++        /** @internal */
++        this.overridenInstanceCount = undefined;
++        /** @internal */
++        this.isFrozen = false;
++        /** @internal */
++        this.forceMatrixUpdates = false;
++        /** @internal */
++        this.hardwareInstancedRendering = false;
++        /** @internal */
++        this.manualUpdate = false;
++        /** @internal */
++        this.previousManualUpdate = false;
++        /** @internal */
++        this.masterMeshPreviousWorldMatrix = null;
++        /** @internal */
++        this.engine = undefined;
++        /** @internal */
+         this.userInstancedBuffersStorage = undefined;
+     }
+ }
+@@ -89,10 +123,14 @@ class _ThinInstanceDataStorage {
+         /** @internal */
+         this.matrixData = null;
+         /** @internal */
++        this.previousMatrixData = null;
++        /** @internal */
+         this.boundingVectors = [];
+         /** @internal */
+         this.worldMatrices = null;
+         /** @internal */
++        this.masterMeshPreviousWorldMatrix = null;
++        /** @internal */
+         this.userBuffersStorage = undefined;
+     }
+ }
+@@ -101,8 +139,16 @@ class _ThinInstanceDataStorage {
+  **/
+ class _InternalMeshDataInfo {
+     constructor() {
++        // Events
++        this._onBeforeRenderObservable = null;
++        this._onBeforeBindObservable = null;
++        this._onAfterRenderObservable = null;
++        this._onBeforeDrawObservable = null;
+         this._onBeforeDrawObserver = null;
++        this._onBetweenPassObservable = null;
+         this._areNormalsFrozen = false; // Will be used by ribbons mainly
++        this._sourcePositions = null; // Will be used to save original positions when using software skinning
++        this._sourceNormals = null; // Will be used to save original normals when using software skinning
+         // Will be used to save a source mesh reference, If any
+         this._source = null;
+         // Will be used to for fast cloned mesh lookup
+@@ -112,9 +158,13 @@ class _InternalMeshDataInfo {
+         this._LODLevels = new Array();
+         /** Alternative definition of LOD level, using screen coverage instead of distance */
+         this._useLODScreenCoverage = false;
++        this._checkReadinessObserver = null;
++        this._onMeshReadyObserverAdded = undefined;
+         this._effectiveMaterial = null;
+         this._forcedInstanceCount = 0;
+         this._overrideRenderingFillMode = null;
++        this._sideOrientation = undefined;
++        this._effectiveSideOrientation = undefined;
+     }
+ }
+ const MeshCreationOptions = {
+@@ -241,36 +291,6 @@ export class Mesh extends AbstractMesh {
+     set forcedInstanceCount(count) {
+         this._internalMeshDataInfo._forcedInstanceCount = count;
+     }
+-    static _ShouldSkipOptionalClonePlaceholder(source, destination, prop) {
+-        if (!Mesh._OptionalClonePlaceholderProperties.has(prop)) {
+-            return false;
+-        }
+-        if (Object.prototype.hasOwnProperty.call(destination, prop)) {
+-            return false;
+-        }
+-        let destIsStub = false;
+-        let proto = Object.getPrototypeOf(destination);
+-        while (proto) {
+-            const desc = Object.getOwnPropertyDescriptor(proto, prop);
+-            if (desc) {
+-                destIsStub = Boolean(desc.set && !_IsSideEffectImplemented(desc.set));
+-                break;
+-            }
+-            proto = Object.getPrototypeOf(proto);
+-        }
+-        if (!destIsStub) {
+-            return false;
+-        }
+-        let sourceObj = source;
+-        while (sourceObj) {
+-            const desc = Object.getOwnPropertyDescriptor(sourceObj, prop);
+-            if (desc) {
+-                return Boolean(desc.get && !_IsSideEffectImplemented(desc.get));
+-            }
+-            sourceObj = Object.getPrototypeOf(sourceObj);
+-        }
+-        return false;
+-    }
+     /**
+      * Use this property to change the original side orientation defined at construction time
+      * Material.sideOrientation will override this value if set
+@@ -453,7 +473,7 @@ export class Mesh extends AbstractMesh {
+         // resolve to unregistered stub descriptors (without invoking any getters), so cloning does not
+         // invoke stub setters that add shadowing own properties while still copying properties whose
+         // real accessors were already installed or registered during an earlier getter in the copy.
+-        DeepCopier._DeepCopy(source, this, doNotCopyList, ["_poseMatrix"], false, (prop) => Mesh._ShouldSkipOptionalClonePlaceholder(source, this, prop));
++        DeepCopier._DeepCopy(source, this, doNotCopyList, ["_poseMatrix"], false, (prop) => AbstractMesh._ShouldSkipOptionalClonePlaceholder(source, this, prop));
+         // Source mesh
+         this._internalMeshDataInfo._source = source;
+         if (scene.useClonedMeshMap) {
+@@ -1104,15 +1124,15 @@ export class Mesh extends AbstractMesh {
+         if (this.delayLoadState === 2) {
+             return false;
+         }
+-        if (!super.isReady(completeCheck)) {
++        if (!completeCheck) {
++            return this._nodeDataStorage._isReady;
++        }
++        if (!super.isReady(true)) {
+             return false;
+         }
+         if (!this.subMeshes || this.subMeshes.length === 0) {
+             return true;
+         }
+-        if (!completeCheck) {
+-            return true;
+-        }
+         const engine = this.getEngine();
+         const scene = this.getScene();
+         const hardwareInstancedRendering = forceInstanceSupport || (engine.getCaps().instancedArrays && (this.instances.length > 0 || this.hasThinInstances));
+@@ -2549,7 +2569,8 @@ export class Mesh extends AbstractMesh {
+                     this._setAlphaModes(engine, subMesh.getMaterial());
+                 }
+                 const recordedEffect = recordedDrawWrapper.effect;
+-                for (const step of scene._beforeRenderingMeshStage) {
++                for (let stepIndex = 0; stepIndex < scene._beforeRenderingMeshStage.length; stepIndex++) {
++                    const step = scene._beforeRenderingMeshStage[stepIndex];
+                     step.action(this, subMesh, batch, recordedEffect);
+                 }
+                 // the states its material sets before it binds, as in its full draw: the stencil an earlier draw set would stay in the
+@@ -2557,7 +2578,8 @@ export class Mesh extends AbstractMesh {
+                 subMesh.getMaterial()._setStates(recordedDrawWrapper._recordedReverse);
+                 engine._replayRecordedDraw(recordedDrawWrapper, pipelineWaitOwner);
+                 this._uniformBuffer._markBufferUsed();
+-                for (const step of scene._afterRenderingMeshStage) {
++                for (let stepIndex = 0; stepIndex < scene._afterRenderingMeshStage.length; stepIndex++) {
++                    const step = scene._afterRenderingMeshStage[stepIndex];
+                     step.action(this, subMesh, batch, recordedEffect);
+                 }
+                 return this;
+@@ -2628,7 +2650,8 @@ export class Mesh extends AbstractMesh {
+             drawWrapper = this._internalMeshDataInfo._effectiveMaterial._getDrawWrapper();
+         }
+         const effect = drawWrapper?.effect ?? null;
+-        for (const step of scene._beforeRenderingMeshStage) {
++        for (let stepIndex = 0; stepIndex < scene._beforeRenderingMeshStage.length; stepIndex++) {
++            const step = scene._beforeRenderingMeshStage[stepIndex];
+             step.action(this, subMesh, batch, effect);
+         }
+         if (!drawWrapper || !effect) {
+@@ -2686,7 +2709,8 @@ export class Mesh extends AbstractMesh {
+             drawWrapper._recordedReverse = reverse;
+             this._keepRecordedDraw(drawWrapper, subMesh, effectiveMaterial, effectiveMesh, true);
+         }
+-        for (const step of scene._afterRenderingMeshStage) {
++        for (let stepIndex = 0; stepIndex < scene._afterRenderingMeshStage.length; stepIndex++) {
++            const step = scene._afterRenderingMeshStage[stepIndex];
+             step.action(this, subMesh, batch, effect);
+         }
+         if (this._internalMeshDataInfo._onAfterRenderObservable) {
+@@ -5283,19 +5307,6 @@ Mesh.BOTTOM = 4;
+  * Indicates that the instanced meshes should be sorted from back to front before rendering if their material is transparent
+  */
+ Mesh.INSTANCEDMESH_SORT_TRANSPARENT = false;
+-Mesh._OptionalClonePlaceholderProperties = /*#__PURE__*/ new Set([
+-    "occlusionRetryCount",
+-    "occlusionType",
+-    "occlusionQueryAlgorithmType",
+-    "isOccluded",
+-    "isOcclusionQueryInProgress",
+-    "forceRenderingWhenOccluded",
+-    "occlusionForRenderPassId",
+-    "decalMap",
+-    "showBoundingBox",
+-    "renderOutline",
+-    "renderOverlay",
+-]);
+ // Statics
+ /**
+  * @internal
+diff --git a/node_modules/@babylonjs/core/Meshes/transformNode.pure.js b/node_modules/@babylonjs/core/Meshes/transformNode.pure.js
+index 2b52f3b046235bbcf43e835c57b12f182b13e82c..8ca492d7942237aa8629a358e7ee1bce20d51eb5 100644
+--- a/node_modules/@babylonjs/core/Meshes/transformNode.pure.js
++++ b/node_modules/@babylonjs/core/Meshes/transformNode.pure.js
+@@ -88,6 +88,7 @@ let TransformNode = (() => {
+                 this._rotationQuaternion = (__runInitializers(this, __rotation_extraInitializers), __runInitializers(this, __rotationQuaternion_initializers, null));
+                 this._scaling = (__runInitializers(this, __rotationQuaternion_extraInitializers), __runInitializers(this, __scaling_initializers, Vector3.One()));
+                 this._transformToBoneReferal = (__runInitializers(this, __scaling_extraInitializers), null);
++                this._currentParentWhenAttachingToBone = null;
+                 this._isAbsoluteSynced = false;
+                 this._billboardMode = __runInitializers(this, __billboardMode_initializers, _a.BILLBOARDMODE_NONE);
+                 /**
+diff --git a/node_modules/@babylonjs/core/Physics/v1/physicsEngineComponent.pure.js b/node_modules/@babylonjs/core/Physics/v1/physicsEngineComponent.pure.js
+index 60a417288028605195bd78c32b1f57d9d18ce92c..a973bac54174d2d2f8092d1773be1b36ccc279c3 100644
+--- a/node_modules/@babylonjs/core/Physics/v1/physicsEngineComponent.pure.js
++++ b/node_modules/@babylonjs/core/Physics/v1/physicsEngineComponent.pure.js
+@@ -1,6 +1,7 @@
+ /** This file must only contain pure code and pure imports */
+ import { PhysicsJoint } from "./physicsJoint.js";
+ import { AbstractMesh } from "../../Meshes/abstractMesh.pure.js";
++import { Node } from "../../node.js";
+ let _Registered = false;
+ /**
+  * Register side effects for physicsV1PhysicsEngineComponent.
+@@ -11,20 +12,42 @@ export function RegisterPhysicsV1PhysicsEngineComponent() {
+         return;
+     }
+     _Registered = true;
++    Object.defineProperty(AbstractMesh.prototype, "_physicsImpostor", {
++        get: function () {
++            return this._internalAbstractMeshDataInfo._physicsImpostor;
++        },
++        set: function (value) {
++            this._internalAbstractMeshDataInfo._physicsImpostor = value;
++        },
++        enumerable: false,
++        configurable: true,
++    });
++    if (!Object.getOwnPropertyDescriptor(Node.prototype, "_disposePhysicsObserver")) {
++        Object.defineProperty(Node.prototype, "_disposePhysicsObserver", {
++            get: function () {
++                return this._nodeDataStorage._disposePhysicsObserver;
++            },
++            set: function (value) {
++                this._nodeDataStorage._disposePhysicsObserver = value;
++            },
++            enumerable: false,
++            configurable: true,
++        });
++    }
+     Object.defineProperty(AbstractMesh.prototype, "physicsImpostor", {
+         get: function () {
+-            return this._physicsImpostor;
++            return this._internalAbstractMeshDataInfo._physicsImpostor;
+         },
+         set: function (value) {
+-            if (this._physicsImpostor === value) {
++            if (this._internalAbstractMeshDataInfo._physicsImpostor === value) {
+                 return;
+             }
+-            if (this._disposePhysicsObserver) {
+-                this.onDisposeObservable.remove(this._disposePhysicsObserver);
++            if (this._nodeDataStorage._disposePhysicsObserver) {
++                this.onDisposeObservable.remove(this._nodeDataStorage._disposePhysicsObserver);
+             }
+-            this._physicsImpostor = value;
++            this._internalAbstractMeshDataInfo._physicsImpostor = value;
+             if (value) {
+-                this._disposePhysicsObserver = this.onDisposeObservable.add(() => {
++                this._nodeDataStorage._disposePhysicsObserver = this.onDisposeObservable.add(() => {
+                     // Physics
+                     if (this.physicsImpostor) {
+                         this.physicsImpostor.dispose( /*!doNotRecurse*/);
+diff --git a/node_modules/@babylonjs/core/Physics/v2/physicsEngineComponent.pure.js b/node_modules/@babylonjs/core/Physics/v2/physicsEngineComponent.pure.js
+index d0471fb9f0ae7f26691fe5ebc0509a6f99e93aeb..b344b8b5301c0df15a099625f6c2735db693366e 100644
+--- a/node_modules/@babylonjs/core/Physics/v2/physicsEngineComponent.pure.js
++++ b/node_modules/@babylonjs/core/Physics/v2/physicsEngineComponent.pure.js
+@@ -1,5 +1,6 @@
+ /** This file must only contain pure code and pure imports */
+ import { TransformNode } from "../../Meshes/transformNode.pure.js";
++import { Node } from "../../node.js";
+ let _Registered = false;
+ /**
+  * Register side effects for physicsV2PhysicsEngineComponent.
+@@ -10,20 +11,42 @@ export function RegisterPhysicsV2PhysicsEngineComponent() {
+         return;
+     }
+     _Registered = true;
++    Object.defineProperty(TransformNode.prototype, "_physicsBody", {
++        get: function () {
++            return this._nodeDataStorage._physicsBody;
++        },
++        set: function (value) {
++            this._nodeDataStorage._physicsBody = value;
++        },
++        enumerable: false,
++        configurable: true,
++    });
++    if (!Object.getOwnPropertyDescriptor(Node.prototype, "_disposePhysicsObserver")) {
++        Object.defineProperty(Node.prototype, "_disposePhysicsObserver", {
++            get: function () {
++                return this._nodeDataStorage._disposePhysicsObserver;
++            },
++            set: function (value) {
++                this._nodeDataStorage._disposePhysicsObserver = value;
++            },
++            enumerable: false,
++            configurable: true,
++        });
++    }
+     Object.defineProperty(TransformNode.prototype, "physicsBody", {
+         get: function () {
+-            return this._physicsBody;
++            return this._nodeDataStorage._physicsBody;
+         },
+         set: function (value) {
+-            if (this._physicsBody === value) {
++            if (this._nodeDataStorage._physicsBody === value) {
+                 return;
+             }
+-            if (this._disposePhysicsObserver) {
+-                this.onDisposeObservable.remove(this._disposePhysicsObserver);
++            if (this._nodeDataStorage._disposePhysicsObserver) {
++                this.onDisposeObservable.remove(this._nodeDataStorage._disposePhysicsObserver);
+             }
+-            this._physicsBody = value;
++            this._nodeDataStorage._physicsBody = value;
+             if (value) {
+-                this._disposePhysicsObserver = this.onDisposeObservable.add(() => {
++                this._nodeDataStorage._disposePhysicsObserver = this.onDisposeObservable.add(() => {
+                     // Physics
+                     if (this.physicsBody) {
+                         this.physicsBody.dispose( /*!doNotRecurse*/);
+diff --git a/node_modules/@babylonjs/core/Rendering/boundingBoxRenderer.pure.js b/node_modules/@babylonjs/core/Rendering/boundingBoxRenderer.pure.js
+index fa5d1ce9e95b1ae862de1828dbe0488505fbd9d9..e1a95fc9a183c48f8b169cf17fac7bb5719d16a5 100644
+--- a/node_modules/@babylonjs/core/Rendering/boundingBoxRenderer.pure.js
++++ b/node_modules/@babylonjs/core/Rendering/boundingBoxRenderer.pure.js
+@@ -642,12 +642,22 @@ export function RegisterBoundingBoxRenderer() {
+         }
+         return this._boundingBoxRenderer;
+     };
++    Object.defineProperty(AbstractMesh.prototype, "_showBoundingBox", {
++        get: function () {
++            return this._internalAbstractMeshDataInfo._showBoundingBox;
++        },
++        set: function (value) {
++            this._internalAbstractMeshDataInfo._showBoundingBox = value;
++        },
++        enumerable: false,
++        configurable: true,
++    });
+     Object.defineProperty(AbstractMesh.prototype, "showBoundingBox", {
+         get: function () {
+-            return this._showBoundingBox || false;
++            return this._internalAbstractMeshDataInfo._showBoundingBox || false;
+         },
+         set: function (value) {
+-            this._showBoundingBox = value;
++            this._internalAbstractMeshDataInfo._showBoundingBox = value;
+             // Lazyly creates a BB renderer if needed.
+             if (value) {
+                 this.getScene().getBoundingBoxRenderer();
+diff --git a/node_modules/@babylonjs/core/Rendering/outlineRenderer.pure.js b/node_modules/@babylonjs/core/Rendering/outlineRenderer.pure.js
+index 8b12aa91f7f8e4f82c8bb2e9079ea3e55cc676f3..1589ac581e396cff4da5d9d5b3be907498011e81 100644
+--- a/node_modules/@babylonjs/core/Rendering/outlineRenderer.pure.js
++++ b/node_modules/@babylonjs/core/Rendering/outlineRenderer.pure.js
+@@ -1,6 +1,7 @@
+ /** This file must only contain pure code and pure imports */
+ import { VertexBuffer } from "../Buffers/buffer.pure.js";
+ import { Mesh } from "../Meshes/mesh.pure.js";
++import { AbstractMesh } from "../Meshes/abstractMesh.pure.js";
+ import { Scene } from "../scene.pure.js";
+ 
+ import { SceneComponentConstants } from "../sceneComponent.js";
+@@ -369,30 +370,70 @@ export function RegisterOutlineRenderer() {
+         }
+         return this._outlineRenderer;
+     };
++    Object.defineProperty(AbstractMesh.prototype, "_renderOutline", {
++        get: function () {
++            return this._internalAbstractMeshDataInfo._renderOutline;
++        },
++        set: function (value) {
++            this._internalAbstractMeshDataInfo._renderOutline = value;
++        },
++        enumerable: false,
++        configurable: true,
++    });
++    Object.defineProperty(AbstractMesh.prototype, "renderOutline", {
++        get: function () {
++            return this._internalAbstractMeshDataInfo._renderOutline;
++        },
++        set: function (value) {
++            this._internalAbstractMeshDataInfo._renderOutline = value;
++        },
++        enumerable: true,
++        configurable: true,
++    });
+     Object.defineProperty(Mesh.prototype, "renderOutline", {
+         get: function () {
+-            return this._renderOutline;
++            return this._internalAbstractMeshDataInfo._renderOutline;
+         },
+         set: function (value) {
+             if (value) {
+                 // Lazy Load the component.
+                 this.getScene().getOutlineRenderer();
+             }
+-            this._renderOutline = value;
++            this._internalAbstractMeshDataInfo._renderOutline = value;
++        },
++        enumerable: true,
++        configurable: true,
++    });
++    Object.defineProperty(AbstractMesh.prototype, "_renderOverlay", {
++        get: function () {
++            return this._internalAbstractMeshDataInfo._renderOverlay;
++        },
++        set: function (value) {
++            this._internalAbstractMeshDataInfo._renderOverlay = value;
++        },
++        enumerable: false,
++        configurable: true,
++    });
++    Object.defineProperty(AbstractMesh.prototype, "renderOverlay", {
++        get: function () {
++            return this._internalAbstractMeshDataInfo._renderOverlay;
++        },
++        set: function (value) {
++            this._internalAbstractMeshDataInfo._renderOverlay = value;
+         },
+         enumerable: true,
+         configurable: true,
+     });
+     Object.defineProperty(Mesh.prototype, "renderOverlay", {
+         get: function () {
+-            return this._renderOverlay;
++            return this._internalAbstractMeshDataInfo._renderOverlay;
+         },
+         set: function (value) {
+             if (value) {
+                 // Lazy Load the component.
+                 this.getScene().getOutlineRenderer();
+             }
+-            this._renderOverlay = value;
++            this._internalAbstractMeshDataInfo._renderOverlay = value;
+         },
+         enumerable: true,
+         configurable: true,
+diff --git a/node_modules/@babylonjs/core/Rendering/renderingManager.js b/node_modules/@babylonjs/core/Rendering/renderingManager.js
+index bd2832e35040deb24aa240eba33dea4d03f2a270..bbbb5a01eecfcc54f2e2982611f6973737b6d2e2 100644
+--- a/node_modules/@babylonjs/core/Rendering/renderingManager.js
++++ b/node_modules/@babylonjs/core/Rendering/renderingManager.js
+@@ -194,11 +194,13 @@ export class RenderingManager {
+                 }
+             }
+             // Render
+-            for (const step of this._scene._beforeRenderingGroupDrawStage) {
++            for (let stepIndex = 0; stepIndex < this._scene._beforeRenderingGroupDrawStage.length; stepIndex++) {
++                const step = this._scene._beforeRenderingGroupDrawStage[stepIndex];
+                 step.action(index);
+             }
+             renderingGroup.render(customRenderFunction, renderSprites, renderParticles, activeMeshes, renderDepthOnlyMeshes, renderOpaqueMeshes, renderAlphaTestMeshes, renderTransparentMeshes, customRenderTransparentSubMeshes);
+-            for (const step of this._scene._afterRenderingGroupDrawStage) {
++            for (let stepIndex = 0; stepIndex < this._scene._afterRenderingGroupDrawStage.length; stepIndex++) {
++                const step = this._scene._afterRenderingGroupDrawStage[stepIndex];
+                 step.action(index);
+             }
+             // After Observable
+diff --git a/node_modules/@babylonjs/core/node.d.ts b/node_modules/@babylonjs/core/node.d.ts
+index 35b59ee233076b1b3142da6a7ef72a3f25edfcdc..d1807ca32fc9192f07b736ddca0ed79e0ba61544 100644
+--- a/node_modules/@babylonjs/core/node.d.ts
++++ b/node_modules/@babylonjs/core/node.d.ts
+@@ -3,7 +3,7 @@ import { type Nullable } from "./types.js";
+ import { Matrix, Vector3 } from "./Maths/math.vector.pure.js";
+ import { type AbstractEngine } from "./Engines/abstractEngine.js";
+ import { type IBehaviorAware, type Behavior } from "./Behaviors/behavior.js";
+-import { Observable } from "./Misc/observable.js";
++import { type Observer, Observable } from "./Misc/observable.js";
+ import { type AbstractActionManager } from "./Actions/abstractActionManager.js";
+ import { type IInspectable } from "./Misc/iInspectable.js";
+ import { type IAccessibilityTag } from "./IAccessibilityTag.js";
+@@ -13,10 +13,27 @@ import { type AbstractMesh } from "./Meshes/abstractMesh.js";
+ import { type Animation } from "./Animations/animation.js";
+ import { type Animatable } from "./Animations/animatable.core.js";
+ import { type IAssetContainer } from "./IAssetContainer.js";
++import { type PhysicsBody } from "./Physics/v2/physicsBody.js";
+ /**
+  * Defines how a node can be built from a string name.
+  */
+ export type NodeConstructor = (name: string, scene: Scene, options?: any) => () => Node;
++/** @internal */
++declare class _InternalNodeDataInfo {
++    _doNotSerialize: boolean;
++    _isDisposed: boolean;
++    _sceneRootNodesIndex: number;
++    _isEnabled: boolean;
++    _isParentEnabled: boolean;
++    _isReady: boolean;
++    _onEnabledStateChangedObservable: Observable<boolean>;
++    _onEffectiveEnabledStateChangedObservable: Nullable<Observable<boolean>>;
++    _onClonedObservable: Observable<Node>;
++    _inheritVisibility: boolean;
++    _isVisible: boolean;
++    _physicsBody: Nullable<PhysicsBody> | undefined;
++    _disposePhysicsObserver: Nullable<Observer<Node>>;
++}
+ /**
+  * Node is the basic class for all scene objects (Mesh, Light, Camera.)
+  */
+@@ -42,7 +59,8 @@ export declare class Node implements IBehaviorAware<Node> {
+      * @returns the new constructor or null
+      */
+     static Construct(type: string, name: string, scene: Scene, options?: any): Nullable<() => Node>;
+-    private _nodeDataStorage;
++    /** @internal */
++    _nodeDataStorage: _InternalNodeDataInfo;
+     /**
+      * Gets or sets the name of the node
+      */
+@@ -448,3 +466,4 @@ export declare class Node implements IBehaviorAware<Node> {
+         max: Vector3;
+     };
+ }
++export {};
+diff --git a/node_modules/@babylonjs/core/node.js b/node_modules/@babylonjs/core/node.js
+index 45c565940c1457ee83506c8f07ec3b43e83cf2d4..9bfbe6beace776321fa77881a98f9ef936cfe9ca 100644
+--- a/node_modules/@babylonjs/core/node.js
++++ b/node_modules/@babylonjs/core/node.js
+@@ -20,6 +20,8 @@ class _InternalNodeDataInfo {
+         this._onClonedObservable = new Observable();
+         this._inheritVisibility = false;
+         this._isVisible = true;
++        this._physicsBody = undefined;
++        this._disposePhysicsObserver = null;
+     }
+ }
+ /**
+@@ -242,6 +244,7 @@ let Node = (() => {
+              */
+             constructor(name, scene = null, isPure = true) {
+                 this._isDirty = false;
++                /** @internal */
+                 this._nodeDataStorage = new _InternalNodeDataInfo();
+                 /**
+                  * Gets or sets the name of the node
+@@ -264,7 +267,7 @@ let Node = (() => {
+                  */
+                 this.metadata = (__runInitializers(this, _state_extraInitializers), __runInitializers(this, _metadata_initializers, null));
+                 /** @internal */
+-                this._internalMetadata = __runInitializers(this, _metadata_extraInitializers);
++                this._internalMetadata = (__runInitializers(this, _metadata_extraInitializers), undefined);
+                 /**
+                  * For internal use only. Please do not use.
+                  */
+diff --git a/node_modules/@babylonjs/core/scene.pure.js b/node_modules/@babylonjs/core/scene.pure.js
+index 777c892891417fe02deb10b32553b75b367142c3..c80f9ef3087e70b6f20b16ba739ce3acf3216a61 100644
+--- a/node_modules/@babylonjs/core/scene.pure.js
++++ b/node_modules/@babylonjs/core/scene.pure.js
+@@ -2018,7 +2018,8 @@ export class Scene {
+                 mesh.getClassName() === "InstancedLinesMesh" ||
+                 (engine.getCaps().instancedArrays && mesh.instances.length > 0);
+             // Is Ready For Mesh
+-            for (const step of this._isReadyForMeshStage) {
++            for (let stepIndex = 0; stepIndex < this._isReadyForMeshStage.length; stepIndex++) {
++                const step = this._isReadyForMeshStage[stepIndex];
+                 if (!step.action(mesh, hardwareInstancedRendering)) {
+                     isReady = false;
+                 }
+@@ -3780,7 +3781,8 @@ export class Scene {
+     }
+     _evaluateSubMesh(subMesh, mesh, initialMesh, forcePush, frustumPlanes = this._frustumPlanes) {
+         if (forcePush || subMesh.isInFrustum(frustumPlanes)) {
+-            for (const step of this._evaluateSubMeshStage) {
++            for (let stepIndex = 0; stepIndex < this._evaluateSubMeshStage.length; stepIndex++) {
++                const step = this._evaluateSubMeshStage[stepIndex];
+                 step.action(mesh, subMesh);
+             }
+             const material = subMesh.getMaterial();
+@@ -4086,7 +4088,8 @@ export class Scene {
+         this._activeSkeletons.reset();
+         this._softwareSkinnedMeshes.reset();
+         this._materialsRenderTargets.reset();
+-        for (const step of this._beforeEvaluateActiveMeshStage) {
++        for (let stepIndex = 0; stepIndex < this._beforeEvaluateActiveMeshStage.length; stepIndex++) {
++            const step = this._beforeEvaluateActiveMeshStage[stepIndex];
+             step.action();
+         }
+         // Determine mesh candidates
+@@ -4097,19 +4100,12 @@ export class Scene {
+         for (let i = 0; i < len; i++) {
+             const mesh = meshes.data[i];
+             const internalAbstractMeshDataInfo = mesh._internalAbstractMeshDataInfo;
+-            let currentLOD = internalAbstractMeshDataInfo._currentLOD.get(this.activeCamera);
+-            if (currentLOD) {
+-                currentLOD[1] = -1;
+-            }
+-            else {
+-                currentLOD = [mesh, -1];
+-                internalAbstractMeshDataInfo._currentLOD.set(this.activeCamera, currentLOD);
+-            }
++            const currentLOD = internalAbstractMeshDataInfo._currentLOD.resetOrCreate(this.activeCamera, mesh);
+             if (mesh.isBlocked) {
+                 continue;
+             }
+             this._totalVertices.addCount(mesh.getTotalVertices(), false);
+-            if (!mesh.isReady() || !mesh.isEnabled() || mesh.scaling.hasAZeroComponent) {
++            if (!mesh.isEnabled() || !mesh.isReady() || mesh.scaling.hasAZeroComponent) {
+                 continue;
+             }
+             mesh.computeWorldMatrix();
+@@ -4141,7 +4137,8 @@ export class Scene {
+                 if (meshToRender !== mesh) {
+                     meshToRender._activate(this._renderId, false);
+                 }
+-                for (const step of this._preActiveMeshStage) {
++                for (let stepIndex = 0; stepIndex < this._preActiveMeshStage.length; stepIndex++) {
++                    const step = this._preActiveMeshStage[stepIndex];
+                     step.action(mesh);
+                 }
+                 if (mesh._activate(this._renderId, false)) {
+@@ -4302,11 +4299,13 @@ export class Scene {
+         const manager = this._renderingManager;
+         // The lists the evaluation derives from what it queues are built again from the queues, in the order of the evaluation.
+         const activeMeshes = this._activeMeshes;
+-        for (const step of this._beforeEvaluateActiveMeshStage) {
++        for (let stepIndex = 0; stepIndex < this._beforeEvaluateActiveMeshStage.length; stepIndex++) {
++            const step = this._beforeEvaluateActiveMeshStage[stepIndex];
+             step.action();
+         }
+         for (let i = 0; i < activeMeshes.length; i++) {
+-            for (const step of this._preActiveMeshStage) {
++            for (let stepIndex = 0; stepIndex < this._preActiveMeshStage.length; stepIndex++) {
++                const step = this._preActiveMeshStage[stepIndex];
+                 step.action(activeMeshes.data[i]);
+             }
+         }
+@@ -4315,7 +4314,8 @@ export class Scene {
+         const order = manager._dispatchOrder;
+         for (let i = 0; i < order.length; i++) {
+             const subMesh = order[i];
+-            for (const step of this._evaluateSubMeshStage) {
++            for (let stepIndex = 0; stepIndex < this._evaluateSubMeshStage.length; stepIndex++) {
++                const step = this._evaluateSubMeshStage[stepIndex];
+                 step.action(subMesh.getMesh(), subMesh);
+             }
+             const material = subMesh.getMaterial();
+@@ -4540,7 +4540,8 @@ export class Scene {
+             this._renderTargets.pushNoDuplicate(this.environmentTexture);
+         }
+         // Collects render targets from external components.
+-        for (const step of this._gatherActiveCameraRenderTargetsStage) {
++        for (let stepIndex = 0; stepIndex < this._gatherActiveCameraRenderTargetsStage.length; stepIndex++) {
++            const step = this._gatherActiveCameraRenderTargetsStage[stepIndex];
+             step.action(this._renderTargets);
+         }
+         let needRebind = false;
+@@ -4580,7 +4581,8 @@ export class Scene {
+                     currentBoundingBoxMeshList = boundingBoxRenderer.renderList.length > 0 ? boundingBoxRenderer.renderList.data.slice() : [];
+                     currentBoundingBoxMeshList.length = boundingBoxRenderer.renderList.length;
+                 }
+-                for (const step of this._cameraDrawRenderTargetStage) {
++                for (let stepIndex = 0; stepIndex < this._cameraDrawRenderTargetStage.length; stepIndex++) {
++                    const step = this._cameraDrawRenderTargetStage[stepIndex];
+                     // effect layer call object renderer in this step so bounding box render list must be restored
+                     needRebind = step.action(this.activeCamera) || needRebind;
+                 }
+@@ -4602,7 +4604,8 @@ export class Scene {
+             this.postProcessManager._prepareFrame(camera.outputRenderTarget?.getInternalTexture());
+         }
+         // Before Camera Draw
+-        for (const step of this._beforeCameraDrawStage) {
++        for (let stepIndex = 0; stepIndex < this._beforeCameraDrawStage.length; stepIndex++) {
++            const step = this._beforeCameraDrawStage[stepIndex];
+             step.action(this.activeCamera);
+         }
+         // Render
+@@ -4623,7 +4626,8 @@ export class Scene {
+         }
+         this.onAfterDrawPhaseObservable.notifyObservers(this);
+         // After Camera Draw
+-        for (const step of this._afterCameraDrawStage) {
++        for (let stepIndex = 0; stepIndex < this._afterCameraDrawStage.length; stepIndex++) {
++            const step = this._afterCameraDrawStage[stepIndex];
+             step.action(this.activeCamera);
+         }
+         // Finalize frame
+@@ -4637,7 +4641,8 @@ export class Scene {
+             engine._flushLazyClear();
+         }
+         // After post process
+-        for (const step of this._afterCameraPostProcessStage) {
++        for (let stepIndex = 0; stepIndex < this._afterCameraPostProcessStage.length; stepIndex++) {
++            const step = this._afterCameraPostProcessStage[stepIndex];
+             step.action(this.activeCamera);
+         }
+         // Reset some special arrays
+@@ -4907,7 +4912,8 @@ export class Scene {
+         }
+         this.onAfterRenderTargetsRenderObservable.notifyObservers(this);
+         // We must keep these steps because the procedural texture component relies on them.
+-        for (const step of this._beforeClearStage) {
++        for (let stepIndex = 0; stepIndex < this._beforeClearStage.length; stepIndex++) {
++            const step = this._beforeClearStage[stepIndex];
+             step.action();
+         }
+         // Process meshes
+@@ -5060,7 +5066,8 @@ export class Scene {
+             this.animate();
+         }
+         // Before camera update steps
+-        for (const step of this._beforeCameraUpdateStage) {
++        for (let stepIndex = 0; stepIndex < this._beforeCameraUpdateStage.length; stepIndex++) {
++            const step = this._beforeCameraUpdateStage[stepIndex];
+             step.action();
+         }
+         // Update Cameras
+@@ -5182,7 +5189,8 @@ export class Scene {
+             }
+             this.onAfterRenderTargetsRenderObservable.notifyObservers(this);
+             if (drawsCameras) {
+-                for (const step of this._beforeClearStage) {
++                for (let stepIndex = 0; stepIndex < this._beforeClearStage.length; stepIndex++) {
++                    const step = this._beforeClearStage[stepIndex];
+                     step.action();
+                 }
+                 // Clear
+@@ -5197,7 +5205,8 @@ export class Scene {
+                     }
+                 }
+                 // Collects render targets from external components.
+-                for (const step of this._gatherRenderTargetsStage) {
++                for (let stepIndex = 0; stepIndex < this._gatherRenderTargetsStage.length; stepIndex++) {
++                    const step = this._gatherRenderTargetsStage[stepIndex];
+                     step.action(this._renderTargets);
+                 }
+                 // Multi-cameras? The cameras are rendered again in the next frames: their mesh draws may wait for their pipelines, unless this
+@@ -5230,7 +5239,8 @@ export class Scene {
+         // Intersection checks
+         this._checkIntersections();
+         // Executes the after render stage actions.
+-        for (const step of this._afterRenderStage) {
++        for (let stepIndex = 0; stepIndex < this._afterRenderStage.length; stepIndex++) {
++            const step = this._afterRenderStage[stepIndex];
+             step.action();
+         }
+         // After render
+diff --git a/node_modules/@babylonjs/core/sceneComponent.d.ts b/node_modules/@babylonjs/core/sceneComponent.d.ts
+index d97fbb1305386df72f57eabc69f05a1fdfac052e..8870c47c5702d76c94a681e73a12d7bb0adea3f6 100644
+--- a/node_modules/@babylonjs/core/sceneComponent.d.ts
++++ b/node_modules/@babylonjs/core/sceneComponent.d.ts
+@@ -190,6 +190,11 @@ export declare class Stage<T extends Function> extends Array<{
+     component: ISceneComponent;
+     action: T;
+ }> {
++    /**
++     * Ensures `Array` methods such as `slice`, `splice`, `map`, and `filter` allocate plain arrays
++     * instead of invoking the private `Stage` constructor with a numeric length.
++     */
++    static get [Symbol.species](): ArrayConstructor;
+     /**
+      * Hide ctor from the rest of the world.
+      * @param items The items to add.
+diff --git a/node_modules/@babylonjs/core/sceneComponent.js b/node_modules/@babylonjs/core/sceneComponent.js
+index bb69239271939cf9688a1f626fab4b1fc29fd97d..ff2ea75be82258d5041e83ff04faa50d24c31d19 100644
+--- a/node_modules/@babylonjs/core/sceneComponent.js
++++ b/node_modules/@babylonjs/core/sceneComponent.js
+@@ -74,11 +74,18 @@ SceneComponentConstants.STEP_POINTERUP_SPRITE = 0;
+  * @internal
+  */
+ export class Stage extends Array {
++    /**
++     * Ensures `Array` methods such as `slice`, `splice`, `map`, and `filter` allocate plain arrays
++     * instead of invoking the private `Stage` constructor with a numeric length.
++     */
++    static get [Symbol.species]() {
++        return Array;
++    }
+     /**
+      * Hide ctor from the rest of the world.
+      * @param items The items to add.
+      */
+-    constructor(items) {
++    constructor(...items) {
+         super(...items);
+     }
+     /**
+@@ -86,7 +93,13 @@ export class Stage extends Array {
+      * @returns A new instance of a Stage
+      */
+     static Create() {
+-        return Object.create(Stage.prototype);
++        const stage = new Stage();
++        // When downleveled to ES5 (`babylon.es5.js`), `_super.apply(this, ...)` invokes `Array.apply`,
++        // which returns a fresh `Array` with `Array.prototype` rather than `Stage.prototype`.
++        if (!(stage instanceof Stage)) {
++            Object.setPrototypeOf(stage, Stage.prototype);
++        }
++        return stage;
+     }
+     /**
+      * Registers a step in an ordered way in the targeted stage.

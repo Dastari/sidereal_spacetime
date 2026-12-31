@@ -17,7 +17,7 @@
     "react-dom": "19.3.1"
   },
   "scripts": {
-    "build": "python3 ../../scripts/prepare_app.py dashboard && vite build && node ../../scripts/precompress_assets.mjs dist",
+    "build": "node ../../scripts/babylon-patch.mjs && python3 ../../scripts/prepare_app.py dashboard && vite build && node ../../scripts/precompress_assets.mjs dist",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   }
 }
