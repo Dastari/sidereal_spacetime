@@ -145,6 +145,7 @@ export function createPrefabBeamClip(
     direction: Vector3,
     range: number,
     travel?: readonly { id: string; open: number }[],
+    brokenGlass?: ReadonlySet<string>,
   ) => {
     shipRoot.computeWorldMatrix(true).invertToRef(inverse);
     Vector3.TransformCoordinatesToRef(origin, inverse, o);
@@ -160,6 +161,7 @@ export function createPrefabBeamClip(
         range * horizontal,
         Math.max(0.05, o.y - FLOOR_TOP_M),
         d.y / horizontal,
+        brokenGlass ? { brokenGlass } : undefined,
       );
       if (hit.kind !== "none") best = hit.distanceM / horizontal;
     }

@@ -240,7 +240,7 @@ export function shipTroubles(ship: ShipReadings): ShipTrouble[] {
         ...{ rank: LAST, distance },
         item: {
           ...{ id, icon: "wrench", danger: false },
-          title: `Window: ${pane.hits > 2 ? "broken" : "cracked"}`,
+          title: `${pane.targetId.startsWith("screen:") ? "Screen" : "Window"}: ${pane.hits > 2 ? "broken" : "cracked"}`,
           detail: `Takes glass · ${placeOf(x, y, distance)}`,
           ...(distance <= HAND_REPAIR_REACH_M ? { patch: id } : { far: true }),
         },

@@ -135,7 +135,11 @@ it("tells loose pieces how far the next wall is, in every ship", () => {
       ];
       const angle = i * 0.7;
       const hit = castPrefabBeam(model, from, angle, 30);
-      if (hit.kind !== "wall" && hit.kind !== "hull" && hit.kind !== "glass")
+      if (
+        hit.kind !== "wall" &&
+        hit.kind !== "hull" &&
+        (hit.kind !== "glass" || hit.targetId.includes(":"))
+      )
         continue;
       if (hit.distanceM < 0.2) continue;
       walls++;

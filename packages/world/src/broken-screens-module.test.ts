@@ -22,7 +22,7 @@ import {
   wireShipScreen,
 } from "./ship-screens";
 import { setShipDeviceEnabled, startReactorByHand } from "./ship-switches";
-import { finishSurface, surfaceSteps } from "./surface-damage";
+import { blastGlass, finishSurface, surfaceSteps } from "./surface-damage";
 
 function breakShipScreen(
   ctx: any,
@@ -210,6 +210,23 @@ describe("broken screens on ships and machine hatch displays", () => {
         }),
       ).not.toThrow();
     });
+
+    // A nearby blast shatters the mended screen and evicts its active user in the same step.
+    expect(db.screenUse.characterId.find(characterId)?.screenId).toBe(
+      mainScreen.id,
+    );
+    w.harness.withReducerTx(owner.auth, (ctx: any) => {
+      blastGlass(ctx, {
+        shipId,
+        deckId,
+        x: mainScreen.at[0],
+        y: mainScreen.at[1] - 0.5,
+        radiusM: 3,
+        weaponId: "frag-grenade",
+        owner: ctx.sender,
+      });
+    });
+    expect(db.screenUse.characterId.find(characterId)).toBeNull();
 
     // Wall screen wiring refuses when broken if present.
     const wallScreen = shipScreens(doc).find((s) => s.page === "cameras");

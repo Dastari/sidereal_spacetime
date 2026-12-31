@@ -268,6 +268,7 @@ import { PILOT_LAYOUT } from "@sidereal/content/pilot-layout";
 import type { InstalledPlacement } from "./installed-equipment";
 import { createObjectPresentation } from "./object-presentation";
 import { applyCutawayVisibility, prepareCutawayMeshes } from "./cutaway";
+import { brokenGlassIds } from "@sidereal/sim/breakable-glass";
 import {
   createSurfaceMarks,
   burstWindows,
@@ -2866,7 +2867,19 @@ async function buildWorld(
             !mesh.isDescendantOf(avatar))),
     );
     for (const mesh of aim.meshes) includeLocalGlowMesh(mesh);
+    let lastDamageRows: readonly DamageRow[] | undefined;
+    let lastBrokenGlass: ReadonlySet<string> | undefined;
+    const brokenGlassNow = () => {
+      if (state.surfaceDamage !== lastDamageRows) {
+        lastDamageRows = state.surfaceDamage;
+        lastBrokenGlass = state.surfaceDamage
+          ? brokenGlassIds(state.surfaceDamage)
+          : undefined;
+      }
+      return lastBrokenGlass;
+    };
     aim.setClip((origin, direction, range) => {
+      const brokenGlass = brokenGlassNow();
       const structure =
         stationVessel?.beamClip(
           shipRoot,
@@ -2874,7 +2887,15 @@ async function buildWorld(
           origin,
           direction,
           range,
-        ) ?? prefabBeamClip?.(origin, direction, range, prefabView?.doors());
+          brokenGlass,
+        ) ??
+        prefabBeamClip?.(
+          origin,
+          direction,
+          range,
+          prefabView?.doors(),
+          brokenGlass,
+        );
       const limit = structure ?? range,
         body = remoteCrew?.beamClip(
           origin,

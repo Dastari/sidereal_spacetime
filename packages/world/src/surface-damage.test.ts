@@ -52,7 +52,15 @@ import {
 } from "./prefab-ship-pins";
 import { stationWorld, table, STATION } from "./station-test-world";
 import {
+  EMPTY_BROKEN_SCREENS,
+  GLASS_BROKEN,
+  shipGlassLookup,
+  stationGlassLookup,
+} from "@sidereal/sim/breakable-glass";
+import {
   batchHullHits,
+  blastGlass,
+  brokenScreensAt,
   cleanMarks,
   clearSurfaceDamage,
   projectSurface,
@@ -953,3 +961,554 @@ test("one second of ten gunners on a full hull side counts both halves of each s
     { privateWrites: 103, shown: 3, added: 34302, removed: 34302 },
   ]);
 });
+
+test("stages, bursts, melee blows and brokenScreensAt work across station glass kinds", () => {
+  const w = testStation(),
+    ctx = w.as(1);
+  w.db.surfaceDamage = table("id", {
+    by_ship: "shipId",
+    by_open: "openFrame",
+    by_due: "dueMs",
+    by_visible_frame: "visibleFrame",
+  });
+  const station = w.structure();
+  const lookup = stationGlassLookup(station);
+
+  // Screen breaks on 2nd hit (0 -> 2 -> 3); brokenScreensAt allocates nothing while whole/cracked.
+  const screen = lookup.byId.get("screen:screen-hq-wall")!;
+  const deckId = stationDeckId(STATION, screen.deck);
+  expect(brokenScreensAt(w.db, STATION, deckId)).toBe(EMPTY_BROKEN_SCREENS);
+
+  const smx = (screen.a[0] + screen.b[0]) / 2,
+    smy = (screen.a[1] + screen.b[1]) / 2;
+  const sdx = screen.b[0] - screen.a[0],
+    sdy = screen.b[1] - screen.a[1],
+    slen = Math.hypot(sdx, sdy);
+  const sfx = sdy / slen,
+    sfy = -sdx / slen;
+  const screenZ = (screen.low + screen.high) / 2;
+  w.add(1, [smx + sfx * 1.0, smy + sfy * 1.0]);
+  const actor = w.db.character.id.find("c1");
+  w.db.stationVisit.characterId.find(actor.id).deck = screen.deck;
+  const angle = Math.atan2(-sfx, -sfy);
+  const slope = (screenZ - 1.3) / 1.0;
+
+  const first = resolveStructureImpact(ctx, actor, angle, 3, slope);
+  expect(first.kind).toBe("glass");
+  expect(first.targetId).toBe(screen.id);
+  deckHits(ctx, actor, deckId, "compact-pistol", [first], slope, false);
+  const row1 = w.db.surfaceDamage.iter()[0];
+  expect(row1.panes).toHaveLength(1);
+  expect(row1.panes[0].hits).toBe(2);
+  expect(brokenScreensAt(w.db, STATION, deckId)).toBe(EMPTY_BROKEN_SCREENS);
+
+  // Melee blow finishes the screen and never leaves bullet marks on walls.
+  deckHits(
+    ctx,
+    actor,
+    deckId,
+    "combat-knife",
+    [
+      first,
+      {
+        kind: "wall",
+        targetId: "solid-wall-test",
+        point: [smx, smy],
+        normal: [sfx, sfy, 0],
+        distanceM: 1.0,
+      },
+    ],
+    slope,
+    false,
+    { melee: true },
+  );
+  const row2 = w.db.surfaceDamage.iter()[0];
+  expect(row2.panes[0].hits).toBe(GLASS_BROKEN);
+  expect(row2.marks).toHaveLength(0);
+  expect(brokenScreensAt(w.db, STATION, deckId).has("screen-hq-wall")).toBe(
+    true,
+  );
+  // Once broken, the next shot passes through the screen to the wall behind it.
+  expect(resolveStructureImpact(ctx, actor, angle, 3, slope).kind).toBe("wall");
+
+  // Automatic burst in one batched step writes the room row once.
+  const rail = lookup.all.find(
+    (p) =>
+      p.use === "rail" &&
+      !p.id.startsWith("rail:well:") &&
+      Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]) > 0.6,
+  )!;
+  const rmx = (rail.a[0] + rail.b[0]) / 2,
+    rmy = (rail.a[1] + rail.b[1]) / 2;
+  const rdx = rail.b[0] - rail.a[0],
+    rdy = rail.b[1] - rail.a[1],
+    rlen = Math.hypot(rdx, rdy);
+  const rfx = rdy / rlen,
+    rfy = -rdx / rlen;
+  actor.localX = rmx - rfx * 0.9;
+  actor.localY = rmy - rfy * 0.9;
+  w.db.stationVisit.characterId.find(actor.id).deck = rail.deck;
+  const railDeckId = stationDeckId(STATION, rail.deck);
+  const railAngle = Math.atan2(rfx, rfy);
+  const railSlope = (0.6 - 1.3) / 0.9;
+  const railHit = resolveStructureImpact(ctx, actor, railAngle, 3, railSlope);
+  expect(railHit.kind).toBe("glass");
+  expect(railHit.targetId).toBe(rail.id);
+  // Pre-seed the row so we count update writes during a burst.
+  deckHits(
+    ctx,
+    actor,
+    railDeckId,
+    "compact-pistol",
+    [railHit],
+    railSlope,
+    false,
+  );
+  const writesBefore = w.db.surfaceDamage.writes;
+  batchHullHits(ctx, () => {
+    deckHits(
+      ctx,
+      actor,
+      railDeckId,
+      "compact-pistol",
+      [railHit],
+      railSlope,
+      false,
+    );
+    deckHits(
+      ctx,
+      actor,
+      railDeckId,
+      "compact-pistol",
+      [railHit],
+      railSlope,
+      false,
+    );
+  });
+  expect(w.db.surfaceDamage.writes - writesBefore).toBe(1);
+  // Rail is now shattered (1 + 1 + 1 = 3) and low shot passes through it.
+  expect(
+    resolveStructureImpact(ctx, actor, railAngle, 3, railSlope).targetId,
+  ).not.toBe(rail.id);
+});
+
+test("a locked glass door leaf cannot be broken, opened or shot through, and unlocked leaves mend only when clear", () => {
+  const w = testStation(),
+    ctx = w.as(1);
+  w.db.surfaceDamage = table("id", {
+    by_ship: "shipId",
+    by_open: "openFrame",
+    by_due: "dueMs",
+    by_visible_frame: "visibleFrame",
+  });
+  w.db.stationShopState = table("shopKey");
+  const station = w.structure();
+  const lookup = stationGlassLookup(station);
+  const doorPane = lookup.byId.get("door:promw--guns:0")!;
+  const dmx = (doorPane.a[0] + doorPane.b[0]) / 2,
+    dmy = (doorPane.a[1] + doorPane.b[1]) / 2;
+  const ddx = doorPane.b[0] - doorPane.a[0],
+    ddy = doorPane.b[1] - doorPane.a[1],
+    dlen = Math.hypot(ddx, ddy);
+  const dfx = ddy / dlen,
+    dfy = -ddx / dlen;
+  const deckId = stationDeckId(STATION, doorPane.deck);
+
+  // Stand outside `guns` in `promw` (y < 88), facing the closed glass door into `guns` (y > 88).
+  w.add(1, [dmx + dfx * 0.8, dmy + dfy * 0.8]);
+  const actor = w.db.character.id.find("c1");
+  w.db.stationVisit.characterId.find(actor.id).deck = doorPane.deck;
+  expect(station.roomAt(doorPane.deck, actor.localX, actor.localY)?.id).toBe(
+    "promw",
+  );
+  const angle = Math.atan2(-dfx, -dfy);
+
+  // Lock the glass door: shooting and blasting it leaves marks only; the leaf stays solid and locked.
+  w.db.stationDoorState.insert({
+    id: `${STATION}/promw--guns`,
+    stationId: STATION,
+    wayId: "promw--guns",
+    phase: "closed",
+    locked: true,
+    sinceMicros: 0n,
+    clearedMicros: 0n,
+  });
+  const lockedHit = resolveStructureImpact(ctx, actor, angle, 4, 0);
+  expect(lockedHit.kind).toBe("glass");
+  expect(lockedHit.targetId).toBe(doorPane.id);
+  deckHits(
+    ctx,
+    actor,
+    deckId,
+    "shotgun",
+    [lockedHit, lockedHit, lockedHit, lockedHit],
+    0,
+    false,
+  );
+  blastGlass(ctx, {
+    shipId: STATION,
+    deckId,
+    x: actor.localX,
+    y: actor.localY,
+    radiusM: 4,
+    weaponId: "frag-grenade",
+    owner: actor.owner,
+  });
+  const lockedRows = w.db.surfaceDamage.iter();
+  const lockedPanes = lockedRows.flatMap((r: any) => r.panes);
+  expect(
+    lockedPanes.filter(
+      (p: any) =>
+        p.targetId.startsWith("door:promw--guns:") ||
+        p.targetId.includes("promw--guns"),
+    ),
+  ).toEqual([]);
+  expect(
+    lockedRows
+      .filter((r: any) => r.roomId === "guns")
+      .flatMap((r: any) => r.panes),
+  ).toEqual([]);
+  expect(w.db.stationDoorState.id.find(`${STATION}/promw--guns`).locked).toBe(
+    true,
+  );
+  expect(resolveStructureImpact(ctx, actor, angle, 4, 0).targetId).toBe(
+    doorPane.id,
+  );
+  // A screen inside the locked shop behind the door must also stay untouched by the outside blast.
+  expect(brokenScreensAt(w.db, STATION, deckId)).toBe(EMPTY_BROKEN_SCREENS);
+
+  // Unlock the public shop door: 3 hits shatter the leaf without creating a walking gap.
+  w.db.stationDoorState.id.delete(`${STATION}/promw--guns`);
+  deckHits(
+    ctx,
+    actor,
+    deckId,
+    "shotgun",
+    [lockedHit, lockedHit, lockedHit],
+    0,
+    false,
+  );
+  expect(openGaps(w.db, STATION, deckId)).toHaveLength(0);
+  expect(resolveStructureImpact(ctx, actor, angle, 4, 0).targetId).not.toBe(
+    doorPane.id,
+  );
+
+  // Standing in the doorway delays mending past paneSeconds ("never into a body").
+  actor.localX = dmx;
+  actor.localY = dmy;
+  ctx.timestamp.microsSinceUnixEpoch += 300_000_000n;
+  stepSurfaceDamage(ctx);
+  expect(
+    w.db.surfaceDamage
+      .iter()
+      .flatMap((r: any) => r.panes)
+      .some((p: any) => p.targetId === doorPane.id),
+  ).toBe(true);
+  // Step clear of the doorway and advance retrySeconds: pane mends cleanly.
+  actor.localX = dmx + dfx * 0.8;
+  actor.localY = dmy + dfy * 0.8;
+  ctx.timestamp.microsSinceUnixEpoch += 15_000_000n;
+  stepSurfaceDamage(ctx);
+  expect(resolveStructureImpact(ctx, actor, angle, 4, 0).targetId).toBe(
+    doorPane.id,
+  );
+});
+
+test("blasts shatter nearby unobstructed glass and never reach glass behind a solid wall", () => {
+  const w = testStation(),
+    ctx = w.as(1);
+  w.db.surfaceDamage = table("id", {
+    by_ship: "shipId",
+    by_open: "openFrame",
+    by_due: "dueMs",
+    by_visible_frame: "visibleFrame",
+  });
+  const station = w.structure();
+  const lookup = stationGlassLookup(station);
+  const screen = lookup.byId.get("screen:screen-hq-wall")!;
+  const deckId = stationDeckId(STATION, screen.deck);
+  const smx = (screen.a[0] + screen.b[0]) / 2,
+    smy = (screen.a[1] + screen.b[1]) / 2;
+  const sdx = screen.b[0] - screen.a[0],
+    sdy = screen.b[1] - screen.a[1],
+    slen = Math.hypot(sdx, sdy);
+  const sfx = sdy / slen,
+    sfy = -sdx / slen;
+
+  // Blast behind the solid wall (1 m on the -front side) must NOT reach the screen.
+  blastGlass(ctx, {
+    shipId: STATION,
+    deckId,
+    x: smx - sfx * 1.0,
+    y: smy - sfy * 1.0,
+    radiusM: 4,
+    weaponId: "frag-grenade",
+    owner: ctx.sender,
+  });
+  expect(brokenScreensAt(w.db, STATION, deckId)).toBe(EMPTY_BROKEN_SCREENS);
+
+  // Blast 1 m in front of the screen shatters it immediately with normal facing the blast.
+  blastGlass(ctx, {
+    shipId: STATION,
+    deckId,
+    x: smx + sfx * 1.0,
+    y: smy + sfy * 1.0,
+    radiusM: 4,
+    weaponId: "frag-grenade",
+    owner: ctx.sender,
+  });
+  expect(brokenScreensAt(w.db, STATION, deckId).has("screen-hq-wall")).toBe(
+    true,
+  );
+  const brokenPane = w.db.surfaceDamage
+    .iter()
+    .flatMap((r: any) => r.panes)
+    .find((p: any) => p.targetId === screen.id);
+  expect(brokenPane.hits).toBe(GLASS_BROKEN);
+  expect(brokenPane.nx * sfx + brokenPane.ny * sfy).toBeGreaterThan(0.9);
+});
+
+test("lower-floor viewer sees broken upper balcony rails above the void without leaking interior damage", () => {
+  const w = testStation();
+  w.db.surfaceDamage = table("id", {
+    by_ship: "shipId",
+    by_open: "openFrame",
+    by_due: "dueMs",
+    by_visible_frame: "visibleFrame",
+  });
+  w.db.account = table("owner");
+  w.db.ship = table("id");
+  w.db.hullMarksShown = table("id", { by_ship: "shipId" });
+  w.db.retiredIdentity = table("source");
+  w.db.authSession = table("id", { by_owner: "owner" });
+  w.db.gameReadAccess = table("owner");
+  const station = w.structure();
+  const lookup = stationGlassLookup(station);
+
+  // Find a balcony rail in `ring` (deck 3) overlooking `atrium` (deck 2),
+  // plus a non-rail screen inside `ring` and a rail in an unrelated upper room (`hotel`).
+  const ringRail = lookup.all.find(
+    (p) =>
+      p.use === "rail" &&
+      p.deck === 3 &&
+      p.room === "ring" &&
+      !p.id.startsWith("rail:well:"),
+  )!;
+  const ringScreen = lookup.all.find(
+    (p) => p.use === "screen" && p.deck === 3 && p.room === "ring",
+  );
+  const otherRail = lookup.all.find(
+    (p) => p.use === "rail" && p.deck === 3 && p.room === "hotel",
+  )!;
+
+  // Put shooter 1 on deck 3 to break the ring rail, ring interior mark/screen, and hotel rail.
+  w.add(1, [
+    (ringRail.a[0] + ringRail.b[0]) / 2,
+    (ringRail.a[1] + ringRail.b[1]) / 2,
+  ]);
+  const c1 = w.db.character.id.find("c1");
+  c1.connected = true;
+  w.db.stationVisit.characterId.find("c1").deck = 3;
+  const deck3Id = stationDeckId(STATION, 3);
+  const ctx1 = w.as(1);
+  const hitOf = (p: typeof ringRail): import("./combat-impact").ShotHit => ({
+    kind: "glass",
+    targetId: p.id,
+    point: [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2],
+    normal: [1, 0, 0],
+    distanceM: 0.5,
+  });
+  deckHits(
+    ctx1,
+    c1,
+    deck3Id,
+    "shotgun",
+    [
+      hitOf(ringRail),
+      hitOf(ringRail),
+      hitOf(ringRail),
+      ...(ringScreen ? [hitOf(ringScreen), hitOf(ringScreen)] : []),
+      {
+        kind: "wall",
+        targetId: "ring-secret-wall",
+        point: [ringRail.a[0], ringRail.a[1]],
+        normal: [1, 0, 0],
+        distanceM: 0.5,
+      },
+      hitOf(otherRail),
+      hitOf(otherRail),
+      hitOf(otherRail),
+    ],
+    0,
+    false,
+  );
+
+  // Put viewer 2 on deck 2 in `atrium` (below the void).
+  const atrium = station.rooms.get("atrium")!;
+  const [ax, ay] = atrium.floors[0]![0]!;
+  const acx =
+    atrium.floors[0]!.reduce((s, p) => s + p[0], 0) / atrium.floors[0]!.length;
+  const acy =
+    atrium.floors[0]!.reduce((s, p) => s + p[1], 0) / atrium.floors[0]!.length;
+  w.add(2, [acx || ax, acy || ay]);
+  const c2 = w.db.character.id.find("c2");
+  c2.connected = true;
+  w.db.stationVisit.characterId.find("c2").deck = 2;
+  const ctx2 = w.as(2);
+
+  const seenBelow = visibleSurfaceDamage(ctx2 as any);
+  const ringRow = seenBelow.find((r) => r.roomId === "ring");
+  expect(ringRow).toBeDefined();
+  expect(ringRow!.panes.map((p) => p.targetId)).toEqual([ringRail.id]);
+  expect(ringRow!.marks).toEqual([]);
+  expect(seenBelow.some((r) => r.roomId === "hotel")).toBe(false);
+
+  // Move viewer 2 into `medical` (out of sight of `atrium`): upper rail visibility ends immediately.
+  const med = station.rooms.get("medical")!;
+  c2.localX =
+    med.floors[0]!.reduce((s, p) => s + p[0], 0) / med.floors[0]!.length;
+  c2.localY =
+    med.floors[0]!.reduce((s, p) => s + p[1], 0) / med.floors[0]!.length;
+  w.db.stationVisit.characterId.find("c2").deck = med.deck;
+  expect(
+    visibleSurfaceDamage(ctx2 as any).some((r) => r.roomId === "ring"),
+  ).toBe(false);
+});
+
+test("ship screens and cabin glass break for owner, repair for 1 glass and rebind cleanly on refit", () => {
+  const { shipId, characterId, db, run, binding, change, world } = glassShip(
+    FED_WAYFARER_PLAN_PIN,
+  );
+  const deckId = db.constructionLocation.characterId.find(characterId)!.deckId;
+  const lookup = shipGlassLookup(binding().doc, binding().catalog);
+  const screen = lookup.all.find((p) => p.use === "screen")!;
+  const shower = lookup.all.find((p) => p.use === "divider")!;
+  const hitOf = (p: typeof screen): import("./combat-impact").ShotHit => ({
+    kind: "glass",
+    targetId: p.id,
+    point: [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2],
+    normal: [1, 0, 0],
+    distanceM: 0.5,
+  });
+
+  // Non-owner cannot break ship screen or cabin glass (marks only).
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    const actor = ctx.db.character.id.find(characterId)!;
+    enable();
+    deckHits(
+      ctx,
+      actor,
+      deckId,
+      "shotgun",
+      [
+        hitOf(screen),
+        hitOf(screen),
+        hitOf(shower),
+        hitOf(shower),
+        hitOf(shower),
+      ],
+      0,
+      false,
+    );
+  });
+  expect(brokenScreensAt(db, shipId, deckId)).toBe(EMPTY_BROKEN_SCREENS);
+  expect(
+    [...db.surfaceDamage.by_ship.filter(shipId)].flatMap((r) => r.panes),
+  ).toHaveLength(0);
+
+  // Owner breaks screen (2 hits) and shower glass (3 hits); no structural window gap is created.
+  run((ctx) => {
+    const actor = ctx.db.character.id.find(characterId)!;
+    enable();
+    deckHits(
+      ctx,
+      actor,
+      deckId,
+      "compact-pistol",
+      [
+        hitOf(screen),
+        hitOf(screen),
+        hitOf(shower),
+        hitOf(shower),
+        hitOf(shower),
+      ],
+      0,
+      false,
+    );
+  });
+  expect(openGaps(db, shipId)).toHaveLength(0);
+  const brokenIds = brokenScreensAt(db, shipId, deckId, lookup.byId);
+  for (const s of screen.shows ?? []) expect(brokenIds.has(s)).toBe(true);
+
+  // Adding a hull tile shifts prefabOrigin; rebindSurfaces moves both broken panes accurately.
+  const originBefore = prefabOrigin(binding().doc);
+  change({ do: "hull-add", cell: [0, -9] });
+  const originAfter = prefabOrigin(binding().doc);
+  expect(originAfter).not.toEqual(originBefore);
+  const afterPanes = [...db.surfaceDamage.by_ship.filter(shipId)].flatMap(
+    (r) => r.panes,
+  );
+  expect(afterPanes).toHaveLength(2);
+  const nextLookup = shipGlassLookup(binding().doc, binding().catalog);
+  for (const p of afterPanes) {
+    const spec = nextLookup.byId.get(p.targetId)!;
+    expect(spec).toBeDefined();
+    expect(
+      Math.hypot(
+        p.x - (spec.a[0] + spec.b[0]) / 2,
+        p.y - (spec.a[1] + spec.b[1]) / 2,
+      ),
+    ).toBeLessThan(0.05);
+  }
+
+  // Present repair work offers 1 glass per broken pane and finishes cleanly.
+  const steps = surfaceSteps(db, shipId, [0, 0]).filter(
+    (s) =>
+      s.repair?.kind === "surface" && s.repair.damageId.startsWith("pane:"),
+  );
+  expect(steps).toHaveLength(2);
+  for (const s of steps) {
+    expect(s.materialBill).toEqual({ glass: 1 });
+    if (s.repair?.kind === "surface") {
+      const id = s.repair.damageId;
+      run((ctx) => expect(finishSurface(ctx, shipId, id)).toBe(true));
+    }
+  }
+  expect(brokenScreensAt(db, shipId, deckId)).toBe(EMPTY_BROKEN_SCREENS);
+
+  // Removing a fixture in a refit drops its broken pane instead of leaving it on the wrong place.
+  const nextShower = nextLookup.all.find((p) => p.use === "divider")!;
+  run((ctx) => {
+    const actor = ctx.db.character.id.find(characterId)!;
+    enable();
+    deckHits(
+      ctx,
+      actor,
+      deckId,
+      "compact-pistol",
+      [hitOf(nextShower), hitOf(nextShower), hitOf(nextShower)],
+      0,
+      false,
+    );
+  });
+  expect(
+    [...db.surfaceDamage.by_ship.filter(shipId)].flatMap((r) => r.panes),
+  ).toHaveLength(1);
+  run((ctx) => {
+    const actor = ctx.db.character.id.find(characterId)!;
+    const ship = shipInBerth(ctx, actor, "", shipId, {
+      requireStation: false,
+      allowDamage: true,
+    });
+    const stripped = {
+      ...ship.design,
+      fixtures: (ship.design.fixtures ?? []).filter(
+        (f) => f.design !== "cabin.shower",
+      ),
+    };
+    rebuild(ctx, actor, ship, stripped, ship.instance.revision + 1n);
+  });
+  expect(
+    [...db.surfaceDamage.by_ship.filter(shipId)].flatMap((r) => r.panes),
+  ).toHaveLength(0);
+}, 30000);
