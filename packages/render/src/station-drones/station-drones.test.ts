@@ -430,10 +430,11 @@ describe("view", () => {
     let now = 0;
     fly(1, () => ({}));
     const body = shown(scene).find((m) => m.name.includes("whole.body"))!,
-      update = body.updateVerticesData.bind(body);
-    body.updateVerticesData = (...args) => {
+      places = body.getVertexBuffer("position")!,
+      update = places.update.bind(places);
+    places.update = (data) => {
       sent++;
-      return update(...args);
+      update(data);
     };
     fly(90, () => ({}));
     // It hovers and its fans turn, but no part moves against another.

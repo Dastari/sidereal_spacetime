@@ -6,14 +6,6 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { ActionManager } from "@babylonjs/core/Actions/actionManager";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
-import { isStaticMaterialUse } from "./static-material-freeze";
-
-export type MaterialUseScan = {
-  readonly meshes: readonly AbstractMesh[];
-  readonly visible: readonly boolean[];
-  readonly eligible: readonly boolean[];
-  readonly length: number;
-};
 
 /** Pictures after which a hidden owner of instances is visited again although none of them is shown. Its shader
  * is then ready when they come back. The owners take turns, so that no picture has to visit many. */
@@ -437,16 +429,6 @@ export function createDrawMeshCandidates(
   const previous = scene.getActiveMeshCandidates;
   const result = { data: [] as AbstractMesh[], length: 0 };
   const emitters = new Set<unknown>();
-  const materialUses: AbstractMesh[] = [],
-    materialVisible: boolean[] = [],
-    materialEligible: boolean[] = [];
-  const materialScan = {
-    meshes: materialUses,
-    visible: materialVisible,
-    eligible: materialEligible,
-    length: 0,
-  };
-
   // Babylon hands the state of a parent down when it is switched or changed, so this one look also
   // leaves out all children of a hidden bank. During InstancedMesh construction, super() calls
   // scene.addMesh before _sourceMesh is assigned, so guard sourceMesh access.
@@ -1154,64 +1136,6 @@ export function createDrawMeshCandidates(
       ensureSynced();
       return rev;
     },
-    materialUses() {
-      if (disposed || !enabled()) return scene.meshes;
-      ensureSynced();
-      let len = 0;
-      for (let i = 0; i < drawnDynamicList.length; i++)
-        materialUses[len++] = drawnDynamicList[i]!;
-      for (let ci = 0; ci < activeCells.length; ci++) {
-        const entries = activeCells[ci]!.entries;
-        for (let j = 0; j < entries.length; j++)
-          materialUses[len++] = entries[j]!.mesh;
-      }
-      for (let i = 0; i < hiddenList.length; i++) {
-        const mesh = hiddenList[i]!;
-        if (!isStaticMaterialUse(mesh)) materialUses[len++] = mesh;
-      }
-      materialUses.length = len;
-      return materialUses;
-    },
-    /** `hidden`: also the hidden uses that keep a shared material live. */
-    materialUseScan(hidden = true): MaterialUseScan | undefined {
-      if (disposed || !enabled()) return undefined;
-      ensureSynced();
-      let len = 0;
-      for (let i = 0; i < drawnDynamicList.length; i++) {
-        const mesh = drawnDynamicList[i]!;
-        materialUses[len] = mesh;
-        materialVisible[len] = true;
-        materialEligible[len] = isStaticMaterialUse(mesh);
-        len++;
-      }
-      for (let ci = 0; ci < activeCells.length; ci++) {
-        const entries = activeCells[ci]!.entries;
-        for (let j = 0; j < entries.length; j++) {
-          const mesh = entries[j]!.mesh;
-          materialUses[len] = mesh;
-          materialVisible[len] = true;
-          materialEligible[len] = isStaticMaterialUse(mesh);
-          len++;
-        }
-      }
-      if (hidden) {
-        for (let i = 0; i < hiddenList.length; i++) {
-          const mesh = hiddenList[i]!;
-          const elig = isStaticMaterialUse(mesh);
-          if (!elig) {
-            materialUses[len] = mesh;
-            materialVisible[len] = false;
-            materialEligible[len] = false;
-            len++;
-          }
-        }
-      }
-      materialUses.length = len;
-      materialVisible.length = len;
-      materialEligible.length = len;
-      materialScan.length = len;
-      return materialScan;
-    },
     dispose() {
       if (disposed) return;
       disposed = true;
@@ -1241,12 +1165,7 @@ export function createDrawMeshCandidates(
       cells.clear();
       activeCells.length = 0;
       staticEntries.clear();
-      metAt.length =
-        materialUses.length =
-        materialVisible.length =
-        materialEligible.length =
-        materialScan.length =
-          0;
+      metAt.length = 0;
     },
   };
 }

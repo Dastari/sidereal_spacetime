@@ -2,6 +2,12 @@ import type { SubMesh } from "@babylonjs/core/Meshes/subMesh";
 import type { Scene } from "@babylonjs/core/scene";
 
 type SortCompare = (a: SubMesh, b: SubMesh) => number;
+type Keyed = SubMesh & {
+  _keyAt?: number;
+  _keyShader?: number;
+  _keyPaint?: number;
+  _keySky?: boolean;
+};
 type RenderingManagerInternal = {
   _customOpaqueSortCompareFn?: (SortCompare | null | undefined)[];
   _customAlphaTestSortCompareFn?: (SortCompare | null | undefined)[];
@@ -77,8 +83,25 @@ export function installOpaqueDrawOrder(
     rm?._customTransparentSortCompareFn?.[0] ?? null;
   let disposed = false;
 
-  const compare: SortCompare = (a, b) =>
-    compareOpaqueSubMeshesByState(a, b, userOpaque);
+  // Shader and paint decide nearly every one of the hundreds of comparisons of a picture: each part looks its own
+  // up once.
+  const look = (part: Keyed, picture: number) => {
+    const paint = part.getMaterial();
+    part._keyAt = picture;
+    part._keyShader = part.effect?.uniqueId ?? -1;
+    part._keyPaint = paint?.uniqueId ?? -1;
+    part._keySky = !!paint?.disableDepthWrite;
+  };
+  const compare = (a: Keyed, b: Keyed) => {
+    const picture = scene.getRenderId();
+    if (a._keyAt !== picture) look(a, picture);
+    if (b._keyAt !== picture) look(b, picture);
+    if (!userOpaque || !(a._keySky || b._keySky)) {
+      if (a._keyShader !== b._keyShader) return a._keyShader! - b._keyShader!;
+      if (a._keyPaint !== b._keyPaint) return a._keyPaint! - b._keyPaint!;
+    }
+    return compareOpaqueSubMeshesByState(a, b, userOpaque);
+  };
 
   const origSetRenderingOrder = scene.setRenderingOrder;
   const wrappedSetRenderingOrder: Scene["setRenderingOrder"] = function (

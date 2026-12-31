@@ -420,6 +420,9 @@ export function createFrameCapture(
         steady: 0,
         rescans: 0,
         hiddenAudits: 0,
+        shortDraws: 0,
+        keptDraws: 0,
+        boundDraws: 0,
         reasons: {},
       });
       parts = watchFrameParts(scene);

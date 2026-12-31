@@ -224,6 +224,15 @@ const FAR_GOOD = { share: 1 / 3, least: 150 };
 /** How many models are read at the same time. */
 const LOADS_AT_ONCE = 3;
 
+const shopPaints = (scene: Scene, name: string): Finishes => {
+  const lit = readsPackedLight(new PBRMaterial(name, scene)),
+    glow = readsPackedLight(new PBRMaterial(`${name}-glow`, scene));
+  lit.metallic = 0.25;
+  lit.roughness = 0.55;
+  glow.unlit = true;
+  return { lit, glow };
+};
+
 export function createShopGoods(
   scene: Scene,
   lookOf = (shop: StationShop): NpcLook =>
@@ -231,14 +240,11 @@ export function createShopGoods(
 ) {
   const models = new Map<string, Promise<Model | undefined>>();
   let grey: StandardMaterial | undefined;
-  const finishes: Finishes = {
-    lit: readsPackedLight(new PBRMaterial("shop-goods", scene)),
-    glow: readsPackedLight(new PBRMaterial("shop-goods-glow", scene)),
-  };
-  finishes.lit.metallic = 0.25;
-  finishes.lit.roughness = 0.55;
-  finishes.glow.unlit = true;
-  const keepers = createShopKeepers(scene, finishes);
+  const finishes = shopPaints(scene, "shop-goods"),
+    // Bones come as a picture of their own with the paint of each draw. In the paint of the goods they
+    // would make every shelf be prepared anew in every picture.
+    moving = shopPaints(scene, "shop-person");
+  const keepers = createShopKeepers(scene, finishes, moving);
   let samples: Mesh[] | undefined;
   // The first shop may be the one the player walks to right after loading.
   const paints = () => (samples ??= shopPaintSamples(scene, finishes)),
@@ -788,8 +794,10 @@ export function createShopGoods(
       empty?.parts.forEach((part) => part.dispose());
       keepers.dispose();
       grey?.dispose();
-      finishes.lit.dispose();
-      finishes.glow.dispose();
+      for (const { lit, glow } of [finishes, moving]) {
+        lit.dispose();
+        glow.dispose();
+      }
     },
   };
 }

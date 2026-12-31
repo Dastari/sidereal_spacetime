@@ -113,7 +113,12 @@ function onSceneDispose(scene: Scene, fn: () => void): () => void {
   };
 }
 
-export function createShopKeepers(scene: Scene, finishes: Finishes) {
+/** `moving`: the paints of whoever has bones, `finishes` those of figures and goods. */
+export function createShopKeepers(
+  scene: Scene,
+  finishes: Finishes,
+  moving: Finishes = finishes,
+) {
   let disposed = false,
     preparing = false;
   activeKeepers.set(scene, (activeKeepers.get(scene) ?? 0) + 1);
@@ -526,7 +531,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       preparing = true;
       void preparePersonPaints(
         scene,
-        finishes,
+        moving,
         () => !disposed && !stage.isDisposed(),
         crew.skeleton,
       );
@@ -1224,7 +1229,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
             return undefined;
           }
           const prewarm = getWebGPUPipelinePrewarm(scene);
-          const res = await livingBodyAsync(scene, stage, fitted, finishes, {
+          const res = await livingBodyAsync(scene, stage, fitted, moving, {
             hidden: prewarm?.supported ? true : undefined,
             look,
             isCancelled: () => !stillWanted() || isTabHidden(),

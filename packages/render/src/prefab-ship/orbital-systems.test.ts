@@ -10,15 +10,16 @@ import { shipSystems, type ShipSystems } from "./orbital-systems";
 import { bindCabinBounce, type CabinBounce } from "./orbital-bounce";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { createStaticMaterialFreeze } from "../static-material-freeze";
-import { MaterialDefines } from "@babylonjs/core/Materials/materialDefines";
-import type { Effect } from "@babylonjs/core/Materials/effect";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 
 let engine: NullEngine;
 afterEach(() => engine.dispose());
 
-it("freezes CabinBounce materials in steady state and still updates uniforms on power or dark changes", () => {
+it("freezes CabinBounce materials in steady state and still updates uniforms on power or dark changes", async () => {
   engine = new NullEngine();
   const scene = new Scene(engine);
+  new FreeCamera("eye", new Vector3(0, 0, -10), scene);
   const root = new TransformNode("cabin-freeze", scene);
   const controls = playback();
   const mesh = CreateBox("deck", {}, scene);
@@ -29,9 +30,6 @@ it("freezes CabinBounce materials in steady state and still updates uniforms on 
   // Install plugins before simulating the first compiled effect. Adding a
   // plugin can dirty the material and require a new program.
   bindCabinBounce(mesh, mat, controls, [1, 0.5, 0], [0, 0.5, 1]);
-  const defines = new MaterialDefines();
-  defines.markAsProcessed();
-  mesh.subMeshes[0].setEffect({ isReady: () => true } as Effect, defines);
   const plugin = mat.pluginManager!.getPlugin("CabinBounce") as CabinBounce;
   const freeze = createStaticMaterialFreeze(scene);
   const buffer = new UniformBuffer(engine);
@@ -41,8 +39,9 @@ it("freezes CabinBounce materials in steady state and still updates uniforms on 
   const f3 = vi.spyOn(buffer, "updateFloat3").mockImplementation(() => {});
   try {
     freeze.prepare();
-    scene.onBeforeRenderObservable.notifyObservers(scene);
-    scene.onAfterRenderObservable.notifyObservers(scene);
+    scene.render();
+    await scene.whenReadyAsync();
+    for (let i = 0; i < 9; i++) scene.render();
     expect(mat.isFrozen).toBe(true);
     plugin.hardBindForSubMesh(buffer);
     expect(f1).toHaveBeenCalledTimes(2);
@@ -72,7 +71,6 @@ it("freezes CabinBounce materials in steady state and still updates uniforms on 
   } finally {
     buffer.dispose();
     freeze.dispose();
-    mesh.subMeshes[0].setEffect(null);
   }
 });
 

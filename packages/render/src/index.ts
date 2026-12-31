@@ -111,6 +111,7 @@ import { createFlightActiveSet } from "./flight-active-set";
 import { guardFrames } from "./frame-guard";
 import { createDrawMeshCandidates } from "./draw-mesh-candidates";
 import { createFastSnapshot } from "./fast-snapshot";
+import { skipSearchForFreshPaint } from "./fresh-paint";
 import {
   createStaticMaterialFreeze,
   invalidateStaticMaterials,
@@ -1359,6 +1360,7 @@ async function buildWorld(
   configureShipBatches(scene, pageUrl?.searchParams);
   configureStructuralDetail(scene, pageUrl?.searchParams);
   configureShipStructure(scene, pageUrl?.searchParams);
+  skipSearchForFreshPaint();
   const pbrLights = createPbrLightBudget(
     scene,
     () => drawMeshCandidates.receivers(),
@@ -3429,12 +3431,7 @@ async function buildWorld(
     scene,
     options.undrawnMeshWorkEnabled,
   );
-  const staticMaterials = createStaticMaterialFreeze(
-    scene,
-    options.undrawnMeshWorkEnabled,
-    () => drawMeshCandidates.materialUses(),
-    (hidden) => drawMeshCandidates.materialUseScan(hidden),
-  );
+  const staticMaterials = createStaticMaterialFreeze(scene);
   const opaqueDrawOrder = installOpaqueDrawOrder(scene);
   const flightActiveSet = createFlightActiveSet(scene);
   const fastSnapshot = engine.isWebGPU ? createFastSnapshot(scene) : undefined;
