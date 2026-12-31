@@ -963,6 +963,7 @@ function createSimulatedSurface(
   };
 }
 
+type Quad = [number, number, number, number];
 function firstDiff(
   a: Uint8ClampedArray,
   b: Uint8ClampedArray,
@@ -1198,6 +1199,92 @@ test("empty earlier piece before a growing/shrinking piece never corrupts ink or
   checkOracle("both disappeared");
 });
 
+test("a part between soft grounds is painted alone, and the grounds lie behind it in their old order", () => {
+  const sim = createSimulatedSurface("webgpu", 200, 120);
+  const ui = new CanvasUI(
+    {
+      style: {},
+      clientWidth: 160,
+      clientHeight: 96,
+      addEventListener() {},
+      removeEventListener() {},
+      setAttribute() {},
+    } as unknown as HTMLCanvasElement,
+    (() => ({
+      texture: sim.texture,
+      layer: sim.layer,
+      stop() {},
+    })) as unknown as CanvasSurface,
+  );
+  type Ground = (draw: (c: CanvasRenderingContext2D) => void) => void;
+  let long = 40,
+    cover = false;
+  const draw = (
+    c: CanvasRenderingContext2D,
+    ground: Ground,
+    piece: (id: string, draw: () => void) => void,
+  ) => {
+    // Three colours, so that another order gives another picture.
+    const shade = (color: string, ...[x, y, w, h]: Quad) =>
+      ground((c) => {
+        c.save();
+        c.globalCompositeOperation = "destination-over";
+        c.fillStyle = color;
+        c.fillRect(x, y, w, h);
+        c.restore();
+      });
+    c.fillStyle = "#ffffff";
+    c.fillRect(4, 4, 90, 8);
+    shade("rgba(200,40,40,0.5)", 0, 0, 160, 60);
+    piece("number", () => {
+      shade("rgba(40,40,200,0.5)", 20, 20, 100, 40);
+      c.fillStyle = "#ffcc66";
+      c.fillRect(30, 30, long, 10);
+    });
+    shade("rgba(40,200,40,0.5)", 10, 26, 140, 60);
+    if (cover) c.fillRect(60, 28, 20, 20);
+  };
+  ui.draw = () =>
+    draw(
+      ui.ctx,
+      (paint) => ui.ground(paint),
+      (id, paint) => ui.piece(id, paint),
+    );
+  const same = (label: string) => {
+    const { w, h } = sim.size(),
+      { ctx, pixels } = createPixelCanvas(w, h),
+      zoom = currentDpr * ui.scale;
+    ctx.setTransform(zoom, 0, 0, zoom, 0, 0);
+    draw(
+      ctx,
+      (paint) => paint(ctx),
+      (_, paint) => paint(),
+    );
+    expect(firstDiff(sim.readGpuTopDown(), pixels, w), label).toBeUndefined();
+  };
+  ui.paint();
+  same("whole");
+  for (const next of [55, 25, 70]) {
+    now += 50;
+    long = next;
+    ui.repaint("number", 0);
+    ui.paint();
+    same(`number ${next}`);
+  }
+  expect(ui.paintMetrics()).toMatchObject({ repaints: 1, pieces: 3 });
+  // What really stands in front still has everything painted again.
+  now += 50;
+  cover = true;
+  ui.invalidate();
+  ui.paint();
+  now += 50;
+  long = 40;
+  ui.repaint("number", 0);
+  ui.paint();
+  same("covered");
+  expect(ui.paintMetrics()).toMatchObject({ repaints: 3, pieces: 3 });
+});
+
 test("real drawActionTip (two hints, camera motion, width changes, dpr 1.25, scales 1/1.25/1.5) matches full canvas pixel-by-pixel", () => {
   for (const scale of [1, 1.25, 1.5]) {
     currentDpr = 1.25;
@@ -1383,6 +1470,34 @@ test("BandLayer clamps fractional render scaling without out-of-bounds scissors 
       expect(overlapY).toBeLessThanOrEqual(0);
     }
   }
+
+  // Parts that moved: each is cut out at its new place, and read from where it was painted.
+  scissors.length = 0;
+  const own = () => undefined,
+    shifts: number[][] = [];
+  const texture = Object.assign(fakeLayer.texture!, { getTextureMatrix: own });
+  fakeLayer.placed = [
+    { from: { x: 400, y: 100, w: 80, h: 40 }, dx: 344, dy: -100 },
+    { from: { x: 3400, y: 1200, w: 80, h: 80 }, dx: 0, dy: 0 },
+  ];
+  const placedRender = vi
+    .spyOn(Object.getPrototypeOf(BandLayer.prototype), "render")
+    .mockImplementation(() => {
+      const { m } = texture.getTextureMatrix() as unknown as {
+        m: ArrayLike<number>;
+      };
+      shifts.push([m[8]! * 3440, m[9]! * 1239]);
+    });
+  try {
+    fakeLayer.render();
+  } finally {
+    placedRender.mockRestore();
+  }
+  expect(scissors[0]).toEqual({ x: 558, y: 899, w: 60, h: 30 });
+  expect(shifts[0]![0]).toBeCloseTo(-344, 3);
+  expect(shifts[0]![1]).toBeCloseTo(-100, 3);
+  expect(scissors).toHaveLength(2);
+  expect(texture.getTextureMatrix).toBe(own);
 
   // LineLayer: disabling lines clears corners and guards against external re-enable.
   const sim = createSimulatedSurface("webgpu", 200, 120);

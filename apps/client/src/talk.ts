@@ -100,9 +100,10 @@ export function createTalk(host: TalkHost) {
   /** Asked several times in a frame: works only when the server sent something. */
   function update(): TalkView | undefined {
     const connection = host.connection(),
-      row = connection && [...connection.db.ownDialogue.iter()][0],
+      // Asked several times in every picture: the first one, without a list of all.
+      [row] = connection?.db.ownDialogue.iter() ?? [],
       npc = row && npcProfile(row.npcId);
-    if (!row || !npc) {
+    if (!connection || !row || !npc) {
       closed();
       return undefined;
     }

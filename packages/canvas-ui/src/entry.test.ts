@@ -156,6 +156,9 @@ function create(
     ui,
     actions,
     paint,
+    canvas,
+    /** Pictures it has asked the browser for. */
+    frames,
     /** Paint until every character has arrived. */
     settle() {
       do paint();
@@ -253,6 +256,24 @@ const readyStage: EntryStage = {
   characterStatus: () => "ready",
   portrait: () => undefined,
 };
+
+it("asks for no pictures while the game has hidden it, and for the next one when it is back", () => {
+  const { ui, canvas, frames } = create(1366, 768, {
+    kind: "character",
+    characters: crew("a"),
+  } as never);
+  const next = () => frames.splice(0).forEach((frame) => frame());
+  next();
+  expect(frames).toHaveLength(1);
+  canvas.hidden = true;
+  next();
+  ui.invalidate();
+  expect(frames).toHaveLength(0);
+  canvas.hidden = false;
+  ui.invalidate();
+  ui.invalidate();
+  expect(frames).toHaveLength(1);
+});
 
 it("shows the changing place and lets the player cancel on a phone", () => {
   const cancel = vi.fn();
