@@ -97,18 +97,6 @@ export const GLASS_STEP: Readonly<Record<GlassUse, 1 | 2>> = {
 export const nextGlassStage = (use: GlassUse, stage: number): GlassStage =>
   Math.min(GLASS_BROKEN, stage + GLASS_STEP[use]) as GlassStage;
 
-/** Which kind of breakable glass an id names. Windows keep their unprefixed id. */
-export function glassUseOf(id: string): GlassUse {
-  if (id.startsWith("rail:")) return "rail";
-  if (id.startsWith("stair:")) return "stair";
-  if (id.startsWith("lift:")) return "lift";
-  if (id.startsWith("door:")) return "door";
-  if (id.startsWith("divider:")) return "divider";
-  if (id.startsWith("case:")) return "case";
-  if (id.startsWith("screen:")) return "screen";
-  return "window";
-}
-
 /** Heights of the glass in a balcony rail (scripts/art_library/station_kit/walls.py, `rail.N`). */
 export const RAIL_GLASS = { low: 0.17, high: 0.98 } as const;
 const RAIL_POST_HALF_M = 0.05;
@@ -353,6 +341,12 @@ export interface StationGlassLookup {
   readonly blockerBeamCapM: ReadonlyMap<string, number>;
 }
 
+/** Pieces with glass on a solid foot: height of their collision box, and of what is solid of it. */
+const GLASS_ABOVE: Readonly<Record<string, readonly [number, number]>> = {
+  "divider.2": [1.1, 0.81],
+  "booth.guard": [2.7, 0.89],
+  "shower.1": [2.3, 0.12],
+};
 const stationCache = new WeakMap<CompiledStation, StationGlassLookup>();
 
 /** Cached per-station catalog and fast O(1) lookup tables for every breakable pane. */
@@ -706,14 +700,8 @@ export function stationGlassLookup(
           created.push(pane);
         });
         // Link matching furniture blockers and record solid beam height caps for open-top glass pieces.
-        const capM =
-          piece === "divider.2"
-            ? z + 0.81
-            : piece === "booth.guard"
-              ? z + 0.89
-              : piece === "shower.1"
-                ? z + 0.12
-                : undefined;
+        const [ownM, solidM] = GLASS_ABOVE[piece] ?? [];
+        const capM = solidM === undefined ? undefined : z + solidM;
         for (const blocker of roomBlockers) {
           let linked = false;
           for (const pane of created) {
@@ -722,7 +710,8 @@ export function stationGlassLookup(
               linked = true;
             }
           }
-          if (linked && capM !== undefined) {
+          // Only the piece itself, never what stands beside it.
+          if (linked && capM !== undefined && blocker.heightM === ownM) {
             const prev = blockerBeamCapM.get(blocker.id);
             blockerBeamCapM.set(
               blocker.id,
@@ -835,13 +824,6 @@ export function stationGlassLookup(
   };
   stationCache.set(station, cached);
   return cached;
-}
-
-/** Every breakable glass pane of a compiled station, computed once per station and cached. */
-export function stationGlassPanes(
-  station: CompiledStation,
-): readonly BreakableGlass[] {
-  return stationGlassLookup(station).all;
 }
 
 export interface UpperVoidRails {
@@ -1040,8 +1022,6 @@ export interface ShipGlassLookup {
   readonly all: readonly BreakableGlass[];
   readonly byId: ReadonlyMap<string, BreakableGlass>;
   readonly byRoom: ReadonlyMap<string, readonly BreakableGlass[]>;
-  /** Partition id (`wall-N`) -> window pane and/or wall-mounted screens on that wall. */
-  readonly byWall: ReadonlyMap<string, readonly BreakableGlass[]>;
   /** Page or camera screen id (from `shows`) -> its `screen:` pane. */
   readonly byScreen: ReadonlyMap<string, BreakableGlass>;
 }
@@ -1051,7 +1031,7 @@ const shipCache = new WeakMap<
   WeakMap<PrefabComponentCatalog, ShipGlassLookup>
 >();
 
-/** Cached per-ship catalog and lookup tables for every breakable pane (windows and screens). */
+/** Cached per-ship catalog and lookup tables for every breakable pane (windows, screens and cabin glass). */
 export function shipGlassLookup(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog = defaultPrefabComponentCatalog(),
@@ -1063,7 +1043,6 @@ export function shipGlassLookup(
   const all: BreakableGlass[] = [];
   const byId = new Map<string, BreakableGlass>();
   const byRoom = new Map<string, BreakableGlass[]>();
-  const byWall = new Map<string, BreakableGlass[]>();
   const byScreen = new Map<string, BreakableGlass>();
 
   const register = (pane: BreakableGlass) => {
@@ -1096,40 +1075,15 @@ export function shipGlassLookup(
       high: SHIP_WINDOW_TOP_M,
     };
     register(pane);
-    pushToMap(byWall, pane.id, pane);
   });
 
   // 2. Ship page and camera screens (desks, command display panes, wall camera screens)
-  const wallSegments = interior.partitions.map((p, i) => ({
-    id: `wall-${i}`,
-    a: toShip(p.a),
-    b: toShip(p.b),
-    rooms: p.rooms,
-  }));
   for (const s of shipPageScreens(doc)) {
     const shows =
       s.id.startsWith("page:") && isShipPageScreen(s.id)
         ? [s.id, s.id.slice(5)]
         : [s.id];
-    const pane = glassOfScreen(s, shows);
-    register(pane);
-    if (s.mount === "panel") {
-      const midX = (pane.a[0] + pane.b[0]) / 2;
-      const midY = (pane.a[1] + pane.b[1]) / 2;
-      const rad = (s.facingDeg * Math.PI) / 180;
-      const fx = Math.sin(rad),
-        fy = Math.cos(rad);
-      for (const w of wallSegments) {
-        if (!w.rooms.includes(s.room)) continue;
-        if (pointToSegmentDistSq(midX, midY, w.a, w.b) > 0.45 * 0.45) continue;
-        const wx = w.b[0] - w.a[0],
-          wy = w.b[1] - w.a[1],
-          wlen = Math.hypot(wx, wy) || 1;
-        if (Math.abs((-wy * fx + wx * fy) / wlen) > 0.85) {
-          pushToMap(byWall, w.id, pane);
-        }
-      }
-    }
+    register(glassOfScreen(s, shows));
   }
 
   // 3. Ship cabin furniture glass (cabin.basin, cabin.locker.gun, cabin.shower)
@@ -1172,7 +1126,7 @@ export function shipGlassLookup(
     });
   }
 
-  cached = { all, byId, byRoom, byWall, byScreen };
+  cached = { all, byId, byRoom, byScreen };
   if (!byCat) {
     byCat = new WeakMap();
     shipCache.set(doc, byCat);
@@ -1181,16 +1135,16 @@ export function shipGlassLookup(
   return cached;
 }
 
-/** Every breakable glass pane of a ship plan, computed once per plan and cached. */
-export function shipGlassPanes(
-  doc: ShipPrefabDocumentV1,
-  catalog: PrefabComponentCatalog = defaultPrefabComponentCatalog(),
-): readonly BreakableGlass[] {
-  return shipGlassLookup(doc, catalog).all;
-}
-
 /** Shared empty set returned without allocation when no screens are broken. */
 export const EMPTY_BROKEN_SCREENS: ReadonlySet<string> = new Set();
+
+/** Reads nothing until a ray meets glass. */
+export function askedLater(
+  read: () => ReadonlySet<string> | undefined,
+): Pick<ReadonlySet<string>, "has"> {
+  let ids: ReadonlySet<string> | undefined;
+  return { has: (id) => (ids ??= read() ?? new Set()).has(id) };
+}
 
 /**
  * Ids of all shattered panes (`hits >= GLASS_BROKEN`) in the given surface-damage rows.

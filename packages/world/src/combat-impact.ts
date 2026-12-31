@@ -1,4 +1,4 @@
-import { openGaps } from "./surface-damage-tables";
+import { deckSurfaceRows, openGaps } from "./surface-damage-tables";
 import { hullHit } from "./surface-damage";
 import { inSomeonesArms } from "./cargo-in-beam";
 import { furnishingState } from "./ship-furnishings-tables";
@@ -28,7 +28,11 @@ import {
   type BeamShipTarget,
   type PrefabBeamModel,
 } from "@sidereal/sim/prefab-beam";
-import { brokenGlassIds, glassOfScreen } from "@sidereal/sim/breakable-glass";
+import {
+  askedLater,
+  brokenGlassIds,
+  glassOfScreen,
+} from "@sidereal/sim/breakable-glass";
 import { machineScreens } from "@sidereal/sim/machine-screens";
 import { castStationBeam } from "@sidereal/sim/station-walk";
 import {
@@ -134,8 +138,17 @@ export function resolveShotImpact(
   angle: number,
   rangeM: number,
   slope = 0,
+  /** Thrown: flies over rails and glass as it always did. */
+  thrown = false,
 ): ShotHit {
-  const structure = resolveStructureImpact(ctx, actor, angle, rangeM, slope);
+  const structure = resolveStructureImpact(
+    ctx,
+    actor,
+    angle,
+    rangeM,
+    slope,
+    thrown,
+  );
   const body = castCharacterBeam(
     [actor.localX, actor.localY],
     angle,
@@ -201,6 +214,7 @@ export function resolveStructureImpact(
   angle: number,
   rangeM: number,
   slope: number,
+  ignoreGlass = false,
 ): BeamHit {
   const origin: [number, number] = [actor.localX, actor.localY];
   const none = (): BeamHit => ({
@@ -222,6 +236,8 @@ export function resolveStructureImpact(
       station.feetZ,
       station.deckElevationM,
       slope,
+      undefined,
+      { ignoreGlass },
     );
   const instance = ctx.db.constructionInstance.id.find(actor.shipId);
   if (!instance) return none();
@@ -246,17 +262,10 @@ export function resolveStructureImpact(
     const deckId = ctx.db.constructionLocation.characterId.find(
       actor.id,
     )?.deckId;
-    const surface = ctx.db.surfaceDamage;
     const broken =
-      deckId && surface
-        ? brokenGlassIds(
-            surface.by_visible_frame
-              ? surface.by_visible_frame.filter(
-                  JSON.stringify([actor.shipId, deckId]),
-                )
-              : [...(surface.by_ship?.filter(actor.shipId) ?? [])].filter(
-                  (r) => r.deckId === deckId,
-                ),
+      deckId && ctx.db.surfaceDamage
+        ? askedLater(() =>
+            brokenGlassIds(deckSurfaceRows(ctx.db, actor.shipId, deckId)),
           )
         : undefined;
     if (deckId && ctx.db.factoryLine) {
@@ -284,7 +293,7 @@ export function resolveStructureImpact(
           return gap ? { ...s, brokenWindow: true, sillM: gap.sillM } : s;
         }),
       };
-    const castOpts = broken ? { brokenGlass: broken } : undefined;
+    const castOpts = { brokenGlass: broken, ignoreGlass };
     const own = ctx.db.ship.id.find(actor.shipId);
     if (!own)
       return castPrefabBeam(

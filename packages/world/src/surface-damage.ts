@@ -1,11 +1,10 @@
 import {
   EMPTY_BROKEN_SCREENS,
   GLASS_BROKEN,
-  GLASS_STEP,
-  brokenGlassIds,
   brokenScreenIds,
   glassOfScreen,
   nearestPointOnPane,
+  nextGlassStage,
   shipGlassLookup,
   stationGlassLookup,
   upperVoidRailsOf,
@@ -85,6 +84,7 @@ import {
 import { lockKey } from "./station-lock-rights";
 import { shutReason } from "./station-shops";
 import {
+  deckSurfaceRows,
   openGaps,
   type PaneGap,
   type SurfaceRow,
@@ -583,6 +583,151 @@ export function rebindSurfaces(
   }
 }
 
+interface DeckImpactWriter {
+  record(entry: {
+    targetId: string;
+    kind: string;
+    weaponId: string;
+    x: number;
+    y: number;
+    z: number;
+    nx: number;
+    ny: number;
+    nz: number;
+    res?: ResolvedGlass;
+    inPane: boolean;
+    instant?: boolean;
+  }): void;
+  commit(): void;
+}
+
+/** Shared batch writer for `deckHits` and `blastGlass`: resolves room/deck, advances pane stages
+ * with `nextGlassStage`, records window gaps, flushes once per step/row and renews sights/pressure. */
+function createDeckImpactWriter(
+  ctx: Context,
+  shipId: string,
+  deckId: string,
+  place:
+    | Pick<
+        StationPlace,
+        "station" | "stationId" | "deck" | "deckId" | "hangarId"
+      >
+    | undefined,
+  graph: ReturnType<typeof deckVisibilityGraphFor> | undefined,
+): DeckImpactWriter {
+  const atMs = nowMs(ctx);
+  const shared = pending.get(ctx.db);
+  const batch: Batch = shared ?? new Map();
+  const gapRows: SurfaceRow[] = [];
+  let changed = false;
+  const roomAt = (rx: number, ry: number) =>
+    place
+      ? place.station.roomAt(place.deck, rx, ry)?.id
+      : graph
+        ? roomIdsAtPoint(graph, rx, ry)[0]
+        : undefined;
+
+  return {
+    record({
+      targetId,
+      kind,
+      weaponId,
+      x,
+      y,
+      z,
+      nx,
+      ny,
+      nz,
+      res,
+      inPane,
+      instant,
+    }) {
+      const gap = res?.gap;
+      let targetDeckId = deckId;
+      let impactZ = z;
+      let room: string | undefined;
+      if (inPane && gap) {
+        room = paneRoom(gap, roomAt) || roomAt(x, y);
+      } else if (inPane && place && res?.pane) {
+        targetDeckId = stationDeckId(
+          place.stationId,
+          res.pane.deck,
+          place.hangarId,
+        );
+        if (res.pane.deck !== place.deck) {
+          impactZ =
+            z +
+            (stationDeckElevation(place.station.plan, place.deck) -
+              stationDeckElevation(place.station.plan, res.pane.deck));
+        }
+        room =
+          res.pane.room || roomAt(x + 0.03 * nx, y + 0.03 * ny) || roomAt(x, y);
+      } else {
+        room = roomAt(x + 0.03 * nx, y + 0.03 * ny) || roomAt(x, y);
+        if (!room && inPane && res?.pane) {
+          const mx = (res.pane.a[0] + res.pane.b[0]) / 2;
+          const my = (res.pane.a[1] + res.pane.b[1]) / 2;
+          room = roomAt(mx + 0.1 * nx, my + 0.1 * ny) || roomAt(mx, my);
+        }
+      }
+      if (!room) return;
+      const row = patch(ctx, batch, shipId, targetDeckId, room);
+      const expiresMs = place
+        ? atMs + 1000 * (inPane ? rules.paneSeconds : rules.markSeconds)
+        : 0;
+      const priorHits = inPane
+        ? (row.panes.find((p) => p.targetId === targetId)?.hits ?? 0)
+        : 0;
+      const hits = inPane
+        ? instant
+          ? GLASS_BROKEN
+          : nextGlassStage(res!.use, priorHits)
+        : 1;
+      addImpact(
+        row,
+        {
+          targetId,
+          kind,
+          weaponId,
+          x,
+          y,
+          z: impactZ,
+          nx,
+          ny,
+          nz,
+          hits,
+          atMs,
+          expiresMs,
+        },
+        inPane,
+        rules.room,
+        rules.mergeM,
+      );
+      if (
+        inPane &&
+        gap &&
+        row.panes.some((p) => p.targetId === targetId && p.hits === 3) &&
+        !row.gaps.some((g) => g.targetId === targetId)
+      ) {
+        row.gaps.push(gap);
+        changed = true;
+        gapRows.push(row);
+      }
+    },
+    commit() {
+      if (!shared) {
+        for (const row of batch.values()) save(ctx.db, row);
+      } else if (changed) {
+        for (const row of gapRows) flushRow(ctx.db, row);
+      }
+      if (changed) {
+        if (place) renewStationSights(ctx.db, shipId);
+        else touchShipAtmosphere(ctx, shipId);
+      }
+    },
+  };
+}
+
 /** A pull of the trigger is one atomic step, including all pellets. No DB write per viewer. */
 export function deckHits(
   ctx: Context,
@@ -605,19 +750,15 @@ export function deckHits(
     deck.instanceId === shipId &&
     deckVisibilityGraphFor(instance, deck);
   if (!place && !graph) return;
-  const atMs = nowMs(ctx);
-  const shared = pending.get(ctx.db);
-  const batch: Batch = shared ?? new Map();
-  const gapRows: SurfaceRow[] = [];
-  let changed = false;
+  const writer = createDeckImpactWriter(
+    ctx,
+    shipId,
+    deckId,
+    place,
+    graph || undefined,
+  );
   const resolved = new Map<string, ResolvedGlass | undefined>();
   const shooterOffset = place ? Math.max(0, upOnGantryM(place)) : 0;
-  const roomAt = (x: number, y: number) =>
-    place
-      ? place.station.roomAt(place.deck, x, y)?.id
-      : graph
-        ? roomIdsAtPoint(graph, x, y)[0]
-        : undefined;
   for (const hit of hits) {
     const kind = hit.kind === "none" && floor ? "floor" : hit.kind;
     if (!["wall", "glass", "hull", "object", "floor"].includes(kind)) continue;
@@ -659,81 +800,21 @@ export function deckHits(
     const gap = res?.gap;
     const inPane = gap ? z >= gap.sillM && (!place || z < WINDOW_TOP_M) : !!res;
     if (options?.melee && !inPane) continue;
-
-    let targetDeckId = deckId;
-    let impactZ = z;
-    let room: string | undefined;
-    if (inPane && gap) {
-      room = paneRoom(gap, roomAt) || roomAt(x, y);
-    } else if (inPane && place && res?.pane) {
-      targetDeckId = stationDeckId(
-        place.stationId,
-        res.pane.deck,
-        place.hangarId,
-      );
-      if (res.pane.deck !== place.deck) {
-        impactZ =
-          z +
-          (stationDeckElevation(place.station.plan, place.deck) -
-            stationDeckElevation(place.station.plan, res.pane.deck));
-      }
-      room =
-        res.pane.room || roomAt(x + 0.03 * nx, y + 0.03 * ny) || roomAt(x, y);
-    } else {
-      room = roomAt(x + 0.03 * nx, y + 0.03 * ny) || roomAt(x, y);
-      if (!room && inPane && res?.pane) {
-        const mx = (res.pane.a[0] + res.pane.b[0]) / 2;
-        const my = (res.pane.a[1] + res.pane.b[1]) / 2;
-        room = roomAt(mx + 0.1 * nx, my + 0.1 * ny) || roomAt(mx, my);
-      }
-    }
-    if (!room) continue;
-    const row = patch(ctx, batch, shipId, targetDeckId, room);
-    const expiresMs = place
-      ? atMs + 1000 * (inPane ? rules.paneSeconds : rules.markSeconds)
-      : 0;
-    const mark: SurfaceImpact = {
+    writer.record({
       targetId,
       kind,
       weaponId,
       x,
       y,
-      z: impactZ,
+      z,
       nx,
       ny,
       nz,
-      hits: 1,
-      atMs,
-      expiresMs,
-    };
-    addImpact(
-      row,
-      mark,
-      !!inPane,
-      rules.room,
-      rules.mergeM,
-      inPane ? GLASS_STEP[res!.use] : 1,
-    );
-    if (
-      inPane &&
-      gap &&
-      row.panes.some((p) => p.targetId === targetId && p.hits === 3) &&
-      !row.gaps.some((g) => g.targetId === targetId)
-    ) {
-      row.gaps.push(gap);
-      changed = true;
-      gapRows.push(row);
-    }
+      res,
+      inPane,
+    });
   }
-  if (!shared) {
-    for (const row of batch.values()) save(ctx.db, row);
-  } else if (changed) {
-    for (const row of gapRows) flushRow(ctx.db, row);
-  }
-  if (changed) {
-    if (place) renewStationSights(ctx.db, shipId);
-    else touchShipAtmosphere(ctx, shipId);
-  }
+  writer.commit();
 }
 
 /** A thrown blast reaches only glass that is within radius and unobstructed by solid structure
@@ -880,17 +961,13 @@ export function blastGlass(
   }
   if (!near.length) return;
 
-  const atMs = nowMs(ctx);
-  const shared = pending.get(ctx.db);
-  const batch: Batch = shared ?? new Map();
-  const gapRows: SurfaceRow[] = [];
-  let changed = false;
-  const roomAt = (rx: number, ry: number) =>
-    stationPlaceLike
-      ? stationPlaceLike.station.roomAt(stationPlaceLike.deck, rx, ry)?.id
-      : graph
-        ? roomIdsAtPoint(graph, rx, ry)[0]
-        : undefined;
+  const writer = createDeckImpactWriter(
+    ctx,
+    shipId,
+    deckId,
+    stationPlaceLike,
+    graph,
+  );
 
   for (const { pane, zShift, res, pt, d3 } of near) {
     const pzLocal = pt.z + zShift;
@@ -924,74 +1001,22 @@ export function blastGlass(
           continue;
       }
     }
-    const { gap } = res;
-    let targetDeckId = deckId;
-    let room: string | undefined;
-    if (gap) {
-      room = paneRoom(gap, roomAt) || roomAt(pt.x, pt.y);
-    } else if (stationPlaceLike) {
-      targetDeckId = stationDeckId(
-        stationPlaceLike.stationId,
-        pane.deck,
-        stationPlaceLike.hangarId,
-      );
-      room =
-        pane.room ||
-        roomAt(pt.x + 0.03 * pt.nx, pt.y + 0.03 * pt.ny) ||
-        roomAt(pt.x, pt.y);
-    } else {
-      const mx = (pane.a[0] + pane.b[0]) / 2;
-      const my = (pane.a[1] + pane.b[1]) / 2;
-      room =
-        roomAt(pt.x + 0.03 * pt.nx, pt.y + 0.03 * pt.ny) ||
-        roomAt(pt.x, pt.y) ||
-        roomAt(mx + 0.1 * pt.nx, my + 0.1 * pt.ny) ||
-        roomAt(mx, my);
-    }
-    if (!room) continue;
-    const row = patch(ctx, batch, shipId, targetDeckId, room);
-    const expiresMs = stationPlaceLike ? atMs + 1000 * rules.paneSeconds : 0;
-    const step = d3 <= nearRadiusM ? GLASS_BROKEN : GLASS_STEP[res.use];
-    addImpact(
-      row,
-      {
-        targetId: pane.id,
-        kind: "glass",
-        weaponId,
-        x: pt.x,
-        y: pt.y,
-        z: pt.z,
-        nx: pt.nx,
-        ny: pt.ny,
-        nz: pt.nz,
-        hits: 1,
-        atMs,
-        expiresMs,
-      },
-      true,
-      rules.room,
-      rules.mergeM,
-      step,
-    );
-    if (
-      gap &&
-      row.panes.some((p) => p.targetId === pane.id && p.hits === 3) &&
-      !row.gaps.some((g) => g.targetId === pane.id)
-    ) {
-      row.gaps.push(gap);
-      changed = true;
-      gapRows.push(row);
-    }
+    writer.record({
+      targetId: pane.id,
+      kind: "glass",
+      weaponId,
+      x: pt.x,
+      y: pt.y,
+      z: pzLocal,
+      nx: pt.nx,
+      ny: pt.ny,
+      nz: pt.nz,
+      res,
+      inPane: true,
+      instant: d3 <= nearRadiusM,
+    });
   }
-  if (!shared) {
-    for (const row of batch.values()) save(ctx.db, row);
-  } else if (changed) {
-    for (const row of gapRows) flushRow(ctx.db, row);
-  }
-  if (changed) {
-    if (stationPlaceLike) renewStationSights(ctx.db, shipId);
-    else touchShipAtmosphere(ctx, shipId);
-  }
+  writer.commit();
 }
 
 /** Only the current reducer's synchronous step owns this buffer. Never reuse it on rollback. */
@@ -1244,14 +1269,8 @@ export function brokenScreensAt(
   deckId: string,
   byId?: ReadonlyMap<string, BreakableGlass>,
 ): ReadonlySet<string> {
-  const table = db.surfaceDamage;
-  if (!table || !shipId || !deckId) return EMPTY_BROKEN_SCREENS;
-  const rows = table.by_visible_frame
-    ? table.by_visible_frame.filter(frame(shipId, deckId))
-    : [...(table.by_ship?.filter(shipId) ?? [])].filter(
-        (r) => r.deckId === deckId,
-      );
-  return brokenScreenIds(rows, byId);
+  if (!db.surfaceDamage || !shipId || !deckId) return EMPTY_BROKEN_SCREENS;
+  return brokenScreenIds(deckSurfaceRows(db, shipId, deckId), byId);
 }
 
 type ShownSurface = Pick<SurfaceRow, "id" | "shipId" | "side" | "marks"> &
@@ -1260,78 +1279,60 @@ export function visibleSurfaceDamage(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected || !actor.owner.isEqual(ctx.sender)) return [];
   const visible: ShownSurface[] = [];
-  const rows = (shipId: string, deckId: string) =>
-    ctx.db.surfaceDamage.by_visible_frame
-      ? ctx.db.surfaceDamage.by_visible_frame.filter(frame(shipId, deckId))
-      : [...(ctx.db.surfaceDamage.by_ship?.filter(shipId) ?? [])].filter(
-          (r) => r.deckId === deckId,
-        );
   const place = stationPlace(ctx, actor);
   if (place) {
-    const here = [...rows(place.stationId, place.deckId)];
-    let extraDecks: Map<number, SurfaceRow[]> | undefined;
-    if (!place.hangarId && place.station.decks.size > 1) {
-      for (const d of place.station.decks.keys()) {
-        if (d === place.deck) continue;
-        const deckRows = [
-          ...rows(place.stationId, stationDeckId(place.stationId, d)),
-        ];
-        if (deckRows.length) {
-          extraDecks ??= new Map();
-          extraDecks.set(d, deckRows);
+    const { station, stationId, deck, deckId, hangarId } = place,
+      { rooms: seen } = stationSight(ctx, place);
+    for (const row of deckSurfaceRows(ctx.db, stationId, deckId))
+      if (seen.has(row.roomId)) visible.push(row);
+    if (!hangarId) {
+      // Rooms on other floors that are in sight, and the rails over them: each by its own key, so
+      // a hit elsewhere on the station concerns nobody here.
+      const upper = upperVoidRailsOf(station),
+        rails = new Map<
+          string,
+          { deck: number; ids: ReadonlySet<string>; owned?: boolean }
+        >(),
+        rowOf = (roomId: string, on: number) =>
+          ctx.db.surfaceDamage.id.find(
+            JSON.stringify([
+              stationId,
+              stationDeckId(stationId, on),
+              roomId,
+              "",
+            ]),
+          );
+      for (const id of seen) {
+        const on = station.rooms.get(id)?.deck;
+        const row = on !== undefined && on !== deck && rowOf(id, on);
+        if (row) visible.push(row);
+        for (const { room, deck: on, railIds } of upper.get(id) ?? []) {
+          if (seen.has(room)) continue;
+          const prev = rails.get(room);
+          if (!prev) {
+            rails.set(room, { deck: on, ids: railIds });
+          } else {
+            const set = prev.owned
+              ? (prev.ids as Set<string>)
+              : new Set(prev.ids);
+            for (const rid of railIds) set.add(rid);
+            prev.ids = set;
+            prev.owned = true;
+          }
         }
       }
-    }
-    if (here.length || extraDecks) {
-      const sight = stationSight(ctx, place);
-      const seenRooms = sight.rooms;
-      for (const row of here) if (seenRooms.has(row.roomId)) visible.push(row);
-      if (extraDecks) {
-        // Lower decks visible down through voids, or both decks when standing on a stair.
-        for (const deckRows of extraDecks.values()) {
-          for (const row of deckRows)
-            if (seenRooms.has(row.roomId)) visible.push(row);
-        }
-        // Upper-floor balcony/stair rails overlooking voids above rooms the player sees from below.
-        const upperMap = upperVoidRailsOf(place.station);
-        if (upperMap.size) {
-          let seenEntries:
-            | Map<string, { row: SurfaceRow; panes: SurfaceImpact[] }>
-            | undefined;
-          for (const roomId of seenRooms) {
-            const entries = upperMap.get(roomId);
-            if (!entries) continue;
-            for (const entry of entries) {
-              if (seenRooms.has(entry.room)) continue;
-              const deckRows = extraDecks.get(entry.deck);
-              if (!deckRows) continue;
-              for (const row of deckRows) {
-                if (row.roomId !== entry.room || !row.panes.length) continue;
-                for (const p of row.panes) {
-                  if (!entry.railIds.has(p.targetId)) continue;
-                  seenEntries ??= new Map();
-                  let acc = seenEntries.get(row.id);
-                  if (!acc) {
-                    acc = { row, panes: [] };
-                    seenEntries.set(row.id, acc);
-                  }
-                  if (!acc.panes.includes(p)) acc.panes.push(p);
-                }
-              }
-            }
-          }
-          if (seenEntries) {
-            for (const { row, panes } of seenEntries.values()) {
-              visible.push({ ...row, marks: [], panes });
-            }
-          }
-        }
+      for (const [room, { deck: on, ids }] of rails) {
+        const row = rowOf(room, on),
+          panes = row?.panes.filter((p) => ids.has(p.targetId));
+        if (row && panes?.length) visible.push({ ...row, marks: [], panes });
       }
     }
   } else {
     const visit = visitedDeck(ctx);
     if (visit) {
-      const inside = [...rows(visit.instance.id, visit.deck.id)];
+      const inside = [
+        ...deckSurfaceRows(ctx.db, visit.instance.id, visit.deck.id),
+      ];
       if (inside.length) {
         const sight = visit.visibility();
         for (const row of inside)
@@ -1345,8 +1346,9 @@ export function visibleSurfaceDamage(ctx: ReadContext) {
   return visible.flatMap(projectSurface);
 }
 
-/** Keep one write and one eviction order per side. Only the small groups containing
- * a new or evicted mark change on the wire. Positions stay fixed when hits merge. */
+/** Keep one write and one eviction order per room or side. Split both hull sides and interior rooms
+ * into up to 16 stable hash groups so a hit only sends the small group that changed on the wire.
+ * Marks hash by fixed position; panes hash by `targetId` so a pane stays in its group across stages. */
 export function projectSurface({
   id,
   shipId,
@@ -1357,23 +1359,38 @@ export function projectSurface({
   panes = [],
 }: ShownSurface) {
   const row = { id, shipId, deckId, roomId, side, marks, panes };
-  if (!side) return [row];
-  const groups = new Map<number, SurfaceImpact[]>();
+  const groups = new Map<
+    number,
+    { marks: SurfaceImpact[]; panes: SurfaceImpact[] }
+  >();
+  const bucket = (key: number) => {
+    let g = groups.get(key);
+    if (!g) {
+      g = { marks: [], panes: [] };
+      groups.set(key, g);
+    }
+    return g;
+  };
   for (const m of marks) {
     let hash =
       Math.imul(Math.round(m.x * 1000), 73856093) ^
       Math.imul(Math.round(m.y * 1000), 19349663) ^
       Math.imul(Math.round(m.z * 1000), 83492791);
     hash ^= hash >>> 16;
-    const key = hash & 15;
-    const items = groups.get(key);
-    if (items) items.push(m);
-    else groups.set(key, [m]);
+    bucket(hash & 15).marks.push(m);
   }
-  return Array.from(groups, ([key, marks]) => ({
+  for (const p of panes) {
+    let hash = 2166136261;
+    for (let i = 0; i < p.targetId.length; i++)
+      hash = Math.imul(hash ^ p.targetId.charCodeAt(i), 16777619);
+    hash ^= hash >>> 16;
+    bucket(hash & 15).panes.push(p);
+  }
+  return Array.from(groups, ([key, group]) => ({
     ...row,
     id: id + "#" + key,
-    marks,
+    marks: group.marks,
+    panes: group.panes,
   }));
 }
 
