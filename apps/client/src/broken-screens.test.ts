@@ -4,7 +4,10 @@ import {
   NO_BROKEN_SCREENS,
 } from "@sidereal/sim/broken-screens";
 import { machineScreens, stationPageScreens } from "@sidereal/sim/page-screens";
-import { stationStructure, wingToStation } from "@sidereal/sim/station-structure";
+import {
+  stationStructure,
+  wingToStation,
+} from "@sidereal/sim/station-structure";
 import { stationScreens } from "@sidereal/content/station-screens";
 import { pageScreen } from "@sidereal/render/world-screens/page-screens";
 import { pageScreenThing } from "./page-screens";
@@ -72,9 +75,9 @@ describe("client broken screens", () => {
       brokenScreens: broken,
     });
     expect(atKiosk.object(pageScreenThing(kioskScreenId))).toBeUndefined();
-    expect(
-      atKiosk.object(`station:fixture:${kiosk.id}`)?.offers ?? [],
-    ).toEqual([]);
+    expect(atKiosk.object(`station:fixture:${kiosk.id}`)?.offers ?? []).toEqual(
+      [],
+    );
 
     // 2. Power console with broken switches glass still offers its intact map screen.
     const atPower = stationTips(station, {
@@ -186,10 +189,8 @@ describe("client broken screens", () => {
       machinePages: pages,
       brokenScreens: broken,
     });
-    const smOffers =
-      tips.object("station:machine:line-1#m-sm")?.offers ?? [];
-    const mdOffers =
-      tips.object("station:machine:line-1#m-md")?.offers ?? [];
+    const smOffers = tips.object("station:machine:line-1#m-sm")?.offers ?? [];
+    const mdOffers = tips.object("station:machine:line-1#m-md")?.offers ?? [];
     expect(smOffers.some((o) => o.id === "use-screen")).toBe(false);
     expect(smOffers.some((o) => o.id === "open")).toBe(true);
     expect(mdOffers).toEqual([]);

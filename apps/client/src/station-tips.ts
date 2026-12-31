@@ -95,10 +95,7 @@ import {
 import { lineStores, machineTips } from "./station-factory";
 import { lineStoreTips } from "./ship-tips";
 import { pageScreenThing, pageScreenTip, withGlasses } from "./page-screens";
-import {
-  isScreenIdBroken,
-  pieceScreenIds,
-} from "@sidereal/sim/broken-screens";
+import { isScreenIdBroken, pieceScreenIds } from "@sidereal/sim/broken-screens";
 import {
   type PageScreenPlace,
   stationPageScreens,
@@ -1313,8 +1310,7 @@ export function stationTips(
     ...stationPageScreens(station),
     ...(input.machinePages ?? []),
   ].filter(
-    ({ id, deck, reachM }) =>
-      deck === spot.deck && reachM > 0 && !isBroken(id),
+    ({ id, deck, reachM }) => deck === spot.deck && reachM > 0 && !isBroken(id),
   );
 
   const here = (box: TipBox) => boxGapM(box, spot.x, spot.y);

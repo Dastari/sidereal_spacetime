@@ -30,12 +30,7 @@ import {
   notifyScreensBroken,
   notifyScreensMended,
 } from "./broken-screens";
-import {
-  arenaBoard,
-  clearDrones,
-  setArenaAmmo,
-  spawnDrones,
-} from "./drones";
+import { arenaBoard, clearDrones, setArenaAmmo, spawnDrones } from "./drones";
 import {
   checkScreenWatchers,
   ownScreenFeeds,
@@ -275,9 +270,9 @@ describe("broken screens — station families, eviction, mending, and hand fallb
     expect(() => setScreenUse(w.as(1), { screenId })).toThrow(
       SCREEN_BROKEN_NOTICE,
     );
-    expect(() =>
-      takeStationMap(w.as(1), { fixtureId: kiosk.id }),
-    ).toThrow(SCREEN_BROKEN_NOTICE);
+    expect(() => takeStationMap(w.as(1), { fixtureId: kiosk.id })).toThrow(
+      SCREEN_BROKEN_NOTICE,
+    );
 
     // Mending lets both work again immediately.
     mendScreen(w.ctx, STATION, deckId, place.room, screenId);
@@ -373,7 +368,9 @@ describe("broken screens — station families, eviction, mending, and hand fallb
     const equipment = KEYSTONE_PLAN.fixtures.find(
       (f) => f.kind.startsWith("equipment:") && f.deck === powerConsole.deck,
     )!;
-    const cWing = KEYSTONE_PLAN.wings.find((wg) => wg.id === powerConsole.wing)!;
+    const cWing = KEYSTONE_PLAN.wings.find(
+      (wg) => wg.id === powerConsole.wing,
+    )!;
     const [cx, cy] = wingToStation(cWing, powerConsole.at);
     w.add(1, [cx, cy]);
     w.db.stationVisit.characterId.update({

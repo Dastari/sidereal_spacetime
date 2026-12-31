@@ -2000,12 +2000,14 @@ export default function App({
     const using =
       c && glass && screenPlaces.current.some((p) => p.id === glass);
     if (using)
-      void c.reducers.setScreenUse({ screenId: glass! }).catch((err: unknown) => {
-        if (String(err).includes(SCREEN_BROKEN_NOTICE)) {
-          closeServicePanel();
-          setError(SCREEN_BROKEN_NOTICE);
-        }
-      });
+      void c.reducers
+        .setScreenUse({ screenId: glass! })
+        .catch((err: unknown) => {
+          if (String(err).includes(SCREEN_BROKEN_NOTICE)) {
+            closeServicePanel();
+            setError(SCREEN_BROKEN_NOTICE);
+          }
+        });
     // Read from the data: nothing draws the interface again for a step.
     const from = c && activeCharacter(c.db),
       activePlace = screenPlaces.current.find((p) => p.id === glass);
@@ -5838,7 +5840,9 @@ export default function App({
         details: detailsOf,
       });
       const consoles = screenPlaces.current
-        .filter((place) => !isScreenIdBroken(brokenScreensRef.current, place.id))
+        .filter(
+          (place) => !isScreenIdBroken(brokenScreensRef.current, place.id),
+        )
         .map((place) => pageScreenTip(place, glassUse(place)));
       // A machine offers its glass itself.
       const own = new Set(machinePages.map(({ id }) => pageScreenThing(id)));

@@ -201,10 +201,7 @@ function crateObjects(ship: PrefabShipBinding) {
 }
 
 /** The round desk that carries the camera pictures. */
-function cameraDesk(
-  ship: PrefabShipBinding,
-  broken?: ReadonlySet<string>,
-) {
+function cameraDesk(ship: PrefabShipBinding, broken?: ReadonlySet<string>) {
   const design = ({ designId }: { designId: string | null }) =>
       designId === COMMAND_POST,
     object = prefabShipObjects(ship.doc, ship.catalog, ship.furnishings).find(

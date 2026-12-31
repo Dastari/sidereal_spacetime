@@ -183,24 +183,25 @@ export function createShipScreens(
           isScreenIdBroken(broken, screen.id)
             ? []
             : screen.slots.flatMap(({ camera }, slot) => {
-            const cameraId = state.picks?.get(`${screen.id}:${slot}`) ?? camera,
-              c = cameras.get(cameraId);
-            // Nothing is connected to it.
-            if (!c) return [];
-            const works =
-              c.room && !state.insideScreens?.has(screen.id)
-                ? state.inside
-                : state.outside;
-            return [
-              {
-                ...{ screenId: screen.id, slot, cameraId },
-                state:
-                  works === "live" && c.mountId && state.out?.has(c.mountId)
-                    ? ("no-signal" as const)
-                    : works,
-              },
-            ];
-          }),
+                const cameraId =
+                    state.picks?.get(`${screen.id}:${slot}`) ?? camera,
+                  c = cameras.get(cameraId);
+                // Nothing is connected to it.
+                if (!c) return [];
+                const works =
+                  c.room && !state.insideScreens?.has(screen.id)
+                    ? state.inside
+                    : state.outside;
+                return [
+                  {
+                    ...{ screenId: screen.id, slot, cameraId },
+                    state:
+                      works === "live" && c.mountId && state.out?.has(c.mountId)
+                        ? ("no-signal" as const)
+                        : works,
+                  },
+                ];
+              }),
         ),
         ...{ camera: f.camera, nowMs: f.nowMs, dt: f.dt },
         ...{ reducedMotion: f.reducedMotion, reducedFlash: f.reducedFlash },

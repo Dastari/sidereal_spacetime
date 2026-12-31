@@ -51,10 +51,7 @@ export const screenFeedsOf = (db: Pick<Views, "ownScreenFeeds">) =>
       ? row.state
       : "no-signal") as ScreenFeedRow["state"],
   }));
-export function stationScreensView(
-  db: Views,
-  broken?: ReadonlySet<string>,
-) {
+export function stationScreensView(db: Views, broken?: ReadonlySet<string>) {
   const feeds = broken?.size
     ? screenFeedsOf(db).filter((f) => !isScreenIdBroken(broken, f.screenId))
     : screenFeedsOf(db);

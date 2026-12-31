@@ -36,9 +36,7 @@ import {
 } from "@sidereal/sim/surface-damage";
 import type world from "./index";
 import type { ShotHit } from "./combat-impact";
-import {
-  GLASS_BROKEN,
-} from "@sidereal/sim/breakable-glass";
+import { GLASS_BROKEN } from "@sidereal/sim/breakable-glass";
 import { screenIdFromPane } from "@sidereal/sim/broken-screens";
 import { activeCharacterFor } from "./active-character";
 import { notifyScreensBroken, notifyScreensMended } from "./broken-screens";

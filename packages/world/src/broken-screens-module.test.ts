@@ -199,7 +199,9 @@ describe("broken screens on ships and machine hatch displays", () => {
     standAt(mainScreen);
     w.harness.withReducerTx(owner.auth, (ctx: any) => {
       expect(shipPageInReach(ctx, mainScreen.id)).toBe(true);
-      expect(() => setScreenUse(ctx, { screenId: mainScreen.id })).not.toThrow();
+      expect(() =>
+        setScreenUse(ctx, { screenId: mainScreen.id }),
+      ).not.toThrow();
       expect(() =>
         chooseShipScreen(ctx, {
           shipId,
@@ -283,9 +285,7 @@ describe("broken screens on ships and machine hatch displays", () => {
         changeFactoryOrder(ctx, { lineId, machineId, change: "pause" }),
       ).toThrow(SCREEN_BROKEN_NOTICE);
       // Manual loading/unloading (`hands = true`) STILL works!
-      expect(() =>
-        commanded(ctx, { lineId, machineId }, true),
-      ).not.toThrow();
+      expect(() => commanded(ctx, { lineId, machineId }, true)).not.toThrow();
     });
   });
 });
