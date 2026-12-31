@@ -5514,7 +5514,7 @@ async function buildWorld(
             unlit = prefabView?.unlitRooms?.() ?? 0;
           return {
             shown,
-            cutM: SHIP_PANE.high,
+            cutM: pane.use ? 99 : SHIP_PANE.high,
             light: Math.max(0.08, 1 - 0.7 * dark - 0.22 * unlit),
           };
         };

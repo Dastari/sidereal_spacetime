@@ -352,5 +352,10 @@ it("cracks, bursts and crunches where the server says that glass is broken", () 
   const moment = { id: "w", deckId: "deck", x: 2, y: 0, elevationM: 0 };
   tick.paneMoment({ ...moment, sound: "pane-crack", atMs: 1 });
   tick.paneMoment({ ...moment, sound: "pane-burst-laminated", atMs: 2 });
-  expect(names()).toEqual(["pane-crack", "pane-burst-laminated"]);
+  tick.paneMoment({ ...moment, sound: "screen-broken", atMs: 3 });
+  expect(names()).toEqual([
+    "pane-crack",
+    "pane-burst-laminated",
+    "screen-broken",
+  ]);
 });

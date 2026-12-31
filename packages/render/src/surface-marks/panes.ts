@@ -570,6 +570,7 @@ export function createBreakingPanes(
     if (entry.waitingReady) {
       if (!isPipelineReady(mesh, material, "eva")) return false;
       entry.waitingReady = false;
+      holesRev++;
       const prewarmer = getWebGPUPipelinePrewarm(scene);
       prepared = true;
       preparedTargetRev = prewarmer?.targetRevision() ?? 0;
@@ -759,10 +760,11 @@ export function createBreakingPanes(
       }
       return changed;
     },
-    /** The panes that are gone from their frames, and how far a leaf has taken them along. */
+    /** The panes that are gone from their frames, and how far a leaf has taken them along. One whose pieces cannot be
+     * drawn yet stays whole. */
     *holes(): Generator<{ pane: PaneNow; slideM: number }> {
-      for (const { now, seen } of drawn.values())
-        if (now.kind !== "screen")
+      for (const { now, seen, waitingReady } of drawn.values())
+        if (now.kind !== "screen" && !waitingReady)
           yield { pane: now, slideM: seen.slideM ?? 0 };
     },
     get holesRev() {

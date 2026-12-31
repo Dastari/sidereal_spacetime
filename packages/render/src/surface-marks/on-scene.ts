@@ -119,7 +119,11 @@ export function shipPaneOf(
 
 /** Glass that broke before the eyes of the player, by the name of its sound (#3025). */
 export interface PaneMoment {
-  sound: "pane-crack" | "pane-burst-tempered" | "pane-burst-laminated";
+  sound:
+    | "pane-crack"
+    | "pane-burst-tempered"
+    | "pane-burst-laminated"
+    | "screen-broken";
   id: string;
   deckId: string;
   /** Metres on the deck. */
@@ -179,7 +183,9 @@ export function createDamageOnScene(marks: SurfaceMarks, here: DamageHere) {
         }
         const burst = id.startsWith("wall-")
           ? "pane-burst-laminated"
-          : "pane-burst-tempered";
+          : id.startsWith("screen:")
+            ? "screen-broken"
+            : "pane-burst-tempered";
         here.onPane?.({
           sound: hits > 2 ? burst : "pane-crack",
           ...{ id, deckId, x, y, atMs },

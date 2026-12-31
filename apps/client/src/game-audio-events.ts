@@ -178,7 +178,7 @@ const SUIT_M = 1;
 const STEPS_HEARD_M = 14;
 const STEPS_AT_ONCE = 3;
 /** Breaking glass against the hit that breaks it, and boots on the pieces against the step itself (#3025). */
-const GLASS = { crack: 0.6, burst: 0.75, step: 0.6 } as const;
+const GLASS = { crack: 0.6, burst: 0.75, screen: 0.65, step: 0.6 } as const;
 /** A crouched step is this much quieter. */
 const CROUCHED_STEP = 0.35;
 const strideOf = (sprinting?: boolean) => (sprinting ? 0.91 : 0.67);
@@ -661,6 +661,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
           "pane-crack",
           s.stationWays ? "pane-burst-tempered" : "pane-burst-laminated",
           "shards-step",
+          "screen-broken",
         );
       if (cabin)
         soon.push("door-open", "door-close", "seat", "airlock", "repressurize");
@@ -1642,7 +1643,11 @@ export function createWorldSound(audio: Audio = gameAudio) {
       });
       play(
         sound,
-        (sound === "pane-crack" ? GLASS.crack : GLASS.burst) *
+        (sound === "pane-crack"
+          ? GLASS.crack
+          : sound === "screen-broken"
+            ? GLASS.screen
+            : GLASS.burst) *
           falloff(p.distance),
         p.pan,
         0,
