@@ -113,7 +113,6 @@ export function watchFrameParts(scene: Scene, now = () => performance.now()) {
   method(scene, "render", "the scene: what no other line names");
   method(scene, "animate", "animations");
   method(scene, "_evaluateActiveMeshes", "what is in view");
-  method(scene, "finalizeSceneUbo", "camera values");
   method(scene, "_renderForCamera", "around the passes");
   method(scene.renderingManager, "render", "draws of the main pass");
   for (const texture of scene.textures)

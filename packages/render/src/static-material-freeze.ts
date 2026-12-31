@@ -15,6 +15,7 @@ import { PBRBaseMaterial } from "@babylonjs/core/Materials/PBR/pbrBaseMaterial";
 import type { Light } from "@babylonjs/core/Lights/light";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { materialScanWork } from "./interface-work";
+import { createKeptDraws, type KeptDraws, type ShortWay } from "./kept-draws";
 
 const staticRoles = new Set([
   "hull",
@@ -70,6 +71,9 @@ function effectiveLightCount(length: number, cap: number | undefined): number {
 const stockStdTextures = StandardMaterial.prototype.getActiveTextures;
 const stockPbrTextures = PBRBaseMaterial.prototype.getActiveTextures;
 const stockPbrBind = PBRBaseMaterial.prototype.bindForSubMesh;
+const stockStdBind = StandardMaterial.prototype.bindForSubMesh;
+/** The paints whose numbers the short way knows. */
+type LitPaint = PBRBaseMaterial | StandardMaterial;
 const stockPluginBind = MaterialPluginBase.prototype.bindForSubMesh;
 
 /** Exact Babylon version whose WebGPU leftOver UBO and PBRBaseMaterial bind
@@ -178,6 +182,7 @@ type FastUbo = {
   bindUniformBuffer(): void;
   _checkNewFrame(): void;
   _updateOwnerKeyed(owner: object): void;
+  _markOwnerSlotUsed(owner: object): void;
 };
 type FastDrawCtx = {
   buffers: Record<string, unknown>;
@@ -253,6 +258,7 @@ type PbrMatInternal = {
     _isScatteringEnabled?: boolean;
   };
   pluginManager?: { _plugins?: unknown[] };
+  _getTexturesVersion(): number;
   _afterBind(m: Mesh, e: unknown, s: SubMesh): void;
 };
 type LivePlugins = {
@@ -273,9 +279,15 @@ type LivePlugins = {
     getPattern?(): { a: readonly number[]; b: readonly number[] } | undefined;
   } | null;
   len: number;
+  /** Counts up when one of its textures or of its own numbers is another now. NaN while a texture loads. */
+  version: number;
+  versionAt: number;
+  textures: number;
+  readonly own: number[];
 };
 
 type SlotStamp = {
+  version: number;
   slotIdx: number;
   effect: unknown;
   ubo: FastUbo;
@@ -378,7 +390,17 @@ function isValidLeftOver(ubo: unknown): ubo is FastUbo {
   );
 }
 
-function inspectPbrPlugins(material: PBRBaseMaterial): LivePlugins | null {
+const NO_PLUGINS: LivePlugins = {
+  cb: null,
+  pc: null,
+  pp: null,
+  len: 0,
+  version: NaN,
+  versionAt: -1,
+  textures: -1,
+  own: [],
+};
+function inspectPlugins(material: LitPaint): LivePlugins | null {
   const plugins = (
     material.pluginManager as {
       _plugins?: {
@@ -388,7 +410,7 @@ function inspectPbrPlugins(material: PBRBaseMaterial): LivePlugins | null {
       }[];
     }
   )?._plugins;
-  if (!plugins?.length) return { cb: null, pc: null, pp: null, len: 0 };
+  if (!plugins?.length) return { ...NO_PLUGINS, own: [] };
   let cb: LivePlugins["cb"] = null,
     pc: LivePlugins["pc"] = null,
     pp: LivePlugins["pp"] = null;
@@ -423,7 +445,7 @@ function inspectPbrPlugins(material: PBRBaseMaterial): LivePlugins | null {
       pp = p as unknown as LivePlugins["pp"];
     } else return null;
   }
-  return { cb, pc, pp, len: plugins.length };
+  return { ...NO_PLUGINS, own: [], cb, pc, pp, len: plugins.length };
 }
 
 /** Babylon's pre-pass adds colours to a draw, which its attachments and shader carry. Only for the way a thing
@@ -452,12 +474,27 @@ function materialFlagsMask(): number {
   );
 }
 
+type Own = { r: number; g: number; b: number } | number | null | undefined;
+/** The numbers of a paint that can be written in place, or without a word to it. */
+const STANDARD_OWN = [
+    ...["diffuseColor", "specularColor", "emissiveColor", "ambientColor"],
+    ...["alpha", "alphaCutOff", "specularPower", "roughness"],
+  ],
+  PBR_OWN = [
+    ...["_albedoColor", "_reflectivityColor", "_emissiveColor"],
+    ...["_ambientColor", "alpha", "_alphaCutOff", "_metallic", "_roughness"],
+    ...["_directIntensity", "_emissiveIntensity", "_environmentIntensity"],
+    ...["_specularIntensity", "_microSurface"],
+  ];
+const YES = 1,
+  STALE = 2,
+  NO = 3;
 /** WebGPU builds PBRMaterial._uniformBuffer with forceNoUniformBuffer=true, so
  * Babylon's !ubo.useUbo branch re-writes all material uniforms into the effect's
  * leftOver UBO and re-binds all lights on every frozen draw. Reuse each
  * drawContext's owned leftOver GPU slot and cached Light UBO bindings whenever
  * every material, scene, camera, plugin and light input is unchanged. */
-function createWebGpuFrozenPbrBinder(scene: Scene) {
+function createWebGpuFrozenBinder(scene: Scene) {
   const engine = scene.getEngine() as unknown as {
     isWebGPU?: boolean;
     frameId: number;
@@ -468,7 +505,7 @@ function createWebGpuFrozenPbrBinder(scene: Scene) {
     onContextRestoredObservable?: Observable<unknown>;
   };
   const enabled = isBabylon940WebGpuFastPathSupported(engine);
-  const wrappedMats = new Set<PBRBaseMaterial>();
+  const wrappedMats = new Map<LitPaint, LivePlugins>();
   const wrappedUbos = new Map<
     FastUbo,
     {
@@ -477,6 +514,7 @@ function createWebGpuFrozenPbrBinder(scene: Scene) {
     }
   >();
   let slotCache = new WeakMap<FastDrawCtx, SlotStamp>();
+  let kept: KeptDraws | undefined, last: object | undefined;
   let shadowSnaps = new WeakMap<
     object,
     {
@@ -564,10 +602,40 @@ function createWebGpuFrozenPbrBinder(scene: Scene) {
     return cam && typeof fn === "function" ? fn.call(scene, cam) : 0;
   };
 
+  /** A texture that is still loading or was exchanged, and a colour that was written in place, tell their paint
+   * nothing. They are looked at once in a picture, and only the whole way sends them. */
+  let another = 0;
+  const versionOf = (mat: LitPaint, plugins: LivePlugins) => {
+    const id = scene.getRenderId();
+    if (plugins.versionAt === id) return plugins.version;
+    plugins.versionAt = id;
+    for (const texture of mat.getActiveTextures())
+      if (!texture.isReady()) return (plugins.version = NaN);
+    const textures = (mat as unknown as PbrMatInternal)._getTexturesVersion(),
+      names = mat instanceof PBRBaseMaterial ? PBR_OWN : STANDARD_OWN,
+      own = plugins.own;
+    let same = plugins.textures === textures && plugins.version > 0,
+      at = 0;
+    plugins.textures = textures;
+    const put = (value: number) => {
+      if (own[at] !== value) same = false;
+      own[at++] = value;
+    };
+    for (const name of names) {
+      const value = (mat as unknown as Record<string, Own>)[name];
+      if (value && typeof value === "object") {
+        put(value.r);
+        put(value.g);
+        put(value.b);
+      } else put(value ?? -1);
+    }
+    return same ? plugins.version : (plugins.version = ++another);
+  };
+
   const writeStamp = (
     rec: SlotStamp,
     slotIdx: number,
-    mat: PBRBaseMaterial,
+    mat: LitPaint,
     matAny: PbrMatInternal,
     mesh: AbstractMesh,
     effect: unknown,
@@ -593,6 +661,7 @@ function createWebGpuFrozenPbrBinder(scene: Scene) {
       pc = plugins.pc?.finish,
       pat = plugins.pp?.getPattern?.() ?? null;
     rec.slotIdx = slotIdx;
+    rec.version = versionOf(mat, plugins);
     rec.effect = effect;
     rec.ubo = ubo;
     rec.slotBuf = slotBuf;
@@ -687,7 +756,7 @@ function createWebGpuFrozenPbrBinder(scene: Scene) {
 
   const matchesStamp = (
     rec: SlotStamp,
-    mat: PBRBaseMaterial,
+    mat: LitPaint,
     matAny: PbrMatInternal,
     mesh: AbstractMesh,
     effect: unknown,
@@ -709,6 +778,7 @@ function createWebGpuFrozenPbrBinder(scene: Scene) {
     const cc = ip.colorCurvesEnabled ? (ip.colorCurves ?? null) : null;
     if (
       rec.effect !== effect ||
+      rec.version !== versionOf(mat, plugins) ||
       rec.ubo !== ubo ||
       rec.slotBuf !== slotBuf ||
       rec.fastEpoch !== fastEpoch ||
@@ -829,24 +899,243 @@ function createWebGpuFrozenPbrBinder(scene: Scene) {
     return true;
   };
 
+  /** What the last look at a draw found, for what follows at once. */
+  const found = {
+    dc: null as unknown as FastDrawCtx,
+    ubo: null as unknown as FastUbo,
+    slot: null as unknown as [unknown, Float32Array | undefined],
+    lightCount: 0,
+    renderId: 0,
+    useSpecular: false,
+    uploadShadow: false,
+  };
+  /** May a draw go out with the numbers the graphics card has from the last one? Finds the lamps' shadows that
+   * have to be sent again on the way, so whoever hears yes must draw. */
+  const check = (
+    mat: LitPaint,
+    matAny: PbrMatInternal,
+    plugins: LivePlugins,
+    mesh: AbstractMesh,
+    subMesh: SubMesh,
+  ): typeof YES | typeof NO | typeof STALE => {
+    const defines = subMesh.materialDefines as Record<string, unknown> | null;
+    const effect = subMesh.effect as {
+      _pipelineContext?: { uniformBuffer?: unknown };
+    } | null;
+    const uboRaw = effect?._pipelineContext?.uniformBuffer;
+    const camera = scene.activeCamera;
+    const ip = matAny._imageProcessingConfiguration;
+    if (
+      !mat.isFrozen ||
+      !defines ||
+      !effect ||
+      !camera ||
+      engine._snapshotRendering?.record ||
+      engine.currentRenderPassId !== mainPassId() ||
+      defines.SURFACE_MARKS ||
+      sendsMotion(scene) ||
+      scene.useOrderIndependentTransparency ||
+      matAny._vertexPullingMetadata ||
+      matAny._onBindObservable?.hasObservers() ||
+      scene.clipPlane ||
+      scene.clipPlane2 ||
+      scene.clipPlane3 ||
+      scene.clipPlane4 ||
+      scene.clipPlane5 ||
+      scene.clipPlane6 ||
+      mat.clipPlane ||
+      mat.clipPlane2 ||
+      mat.clipPlane3 ||
+      mat.clipPlane4 ||
+      mat.clipPlane5 ||
+      mat.clipPlane6 ||
+      defines.OBJECTSPACE_NORMALMAP ||
+      defines.NUM_MORPH_INFLUENCERS ||
+      defines.BAKED_VERTEX_ANIMATION_TEXTURE ||
+      defines.LOGARITHMICDEPTH ||
+      defines.CLUSTLIGHT_BATCH ||
+      (mesh.useBones && mesh.computeBonesUsingShaders && mesh.skeleton) ||
+      matAny.subSurface?._isRefractionEnabled ||
+      matAny.subSurface?._isTranslucencyEnabled ||
+      matAny.subSurface?._isScatteringEnabled ||
+      (matAny.pluginManager?._plugins?.length ?? 0) !== plugins.len ||
+      !ip ||
+      ip.vignetteEnabled ||
+      ip.ditheringEnabled ||
+      ip.colorGradingEnabled ||
+      ip.whiteBalanceEnabled
+    ) {
+      return NO;
+    }
+
+    const dw = subMesh._drawWrapper as unknown as {
+      _forceRebindOnNextCall?: boolean;
+      drawContext?: FastDrawCtx;
+      materialContext?: FastMatCtx;
+    };
+    const dc = dw?.drawContext,
+      mc = dw?.materialContext;
+    if (
+      dw._forceRebindOnNextCall ||
+      (ip.colorCurvesEnabled && ip.colorCurves?._dirty) ||
+      !dc ||
+      !mc ||
+      mc !== matAny._materialContext ||
+      mc.isDirty ||
+      mc.forceBindGroupCreation ||
+      !isValidLeftOver(uboRaw)
+    ) {
+      return STALE;
+    }
+    const slotIdx = uboRaw._slotByOwner.get(dc);
+    const rec = slotCache.get(dc);
+    const slotPair = slotIdx !== undefined ? uboRaw._buffers[slotIdx] : null;
+    if (!rec || slotIdx === undefined || !slotPair?.[0] || !slotPair[1]) {
+      return STALE;
+    }
+    if (rec.slotIdx === -1) {
+      rec.slotIdx = slotIdx;
+      rec.slotBuf = slotPair[0];
+    }
+    const lights = mesh.lightSources;
+    const lightCount =
+      scene.lightsEnabled && !matAny._disableLighting
+        ? Math.min(lights.length, matAny._maxSimultaneousLights ?? 4)
+        : 0;
+    const receiveShadows = !!(mesh.receiveShadows && scene.shadowsEnabled);
+    if (
+      rec.slotIdx !== slotIdx ||
+      lightCount > LIGHT_UBOS.length ||
+      !matchesStamp(
+        rec,
+        mat,
+        matAny,
+        mesh,
+        effect,
+        uboRaw,
+        slotPair[0],
+        mc,
+        lightCount,
+        receiveShadows,
+        plugins,
+      )
+    ) {
+      return STALE;
+    }
+
+    const renderId = scene.getRenderId();
+    const useSpecular = !!defines.SPECULARTERM;
+    const slotShadow = slotPair[1];
+    const offset = scene.floatingOriginOffset;
+    found.uploadShadow = false;
+    for (let i = 0; i < lightCount; i++) {
+      const light = lights[i] as unknown as FastLight;
+      if (
+        !light._uniformBuffer?.useUbo ||
+        light.projectionTexture ||
+        light.iesProfileTexture ||
+        light.getTypeID() > 3
+      ) {
+        return STALE;
+      }
+      const sg =
+        receiveShadows && light.shadowEnabled
+          ? ((light.getShadowGenerator(camera) ??
+              light.getShadowGenerator()) as
+              | (object & {
+                  _numCascades?: number;
+                  useContactHardeningShadow?: boolean;
+                })
+              | null)
+          : null;
+      if (sg) {
+        if (
+          light.needCube?.() ||
+          sg._numCascades !== undefined ||
+          sg.useContactHardeningShadow
+        ) {
+          return STALE;
+        }
+        const snap = shadowSnaps.get(sg);
+        if (
+          !snap ||
+          snap.renderId !== renderId ||
+          snap.fx !== offset.x ||
+          snap.fy !== offset.y ||
+          snap.fz !== offset.z ||
+          light._renderId !== renderId ||
+          light._lastUseSpecular !== useSpecular ||
+          !snap.lightBuf ||
+          mc.textures[SHADOW_TEXS[i]]?.uniqueId !== snap.shadowTexId
+        ) {
+          return STALE;
+        }
+        const off = uboRaw._uniformLocations[LIGHT_MATS[i]];
+        if (typeof off !== "number") {
+          return STALE;
+        }
+        let diff = false;
+        for (let k = 0; k < 16; k++)
+          if (slotShadow[off + k] !== snap.matrix[k]) {
+            diff = true;
+            break;
+          }
+        if (diff) {
+          if (uboRaw._slotFrameId[slotIdx] === engine.frameId) {
+            return STALE;
+          }
+          for (let k = 0; k < 16; k++) slotShadow[off + k] = snap.matrix[k];
+          found.uploadShadow = true;
+        }
+      }
+    }
+
+    found.dc = dc;
+    found.ubo = uboRaw;
+    found.slot = slotPair;
+    found.lightCount = lightCount;
+    found.renderId = renderId;
+    found.useSpecular = useSpecular;
+    return YES;
+  };
+
   const attach = (material: Material) => {
-    if (!enabled || !(material instanceof PBRBaseMaterial)) return;
+    if (
+      !enabled ||
+      !(
+        material instanceof PBRBaseMaterial ||
+        material instanceof StandardMaterial
+      )
+    )
+      return;
+    const stockBind =
+      material instanceof PBRBaseMaterial ? stockPbrBind : stockStdBind;
     if (wrappedMats.has(material)) return;
+    // Colours by angle have numbers of their own.
+    if (
+      material instanceof StandardMaterial &&
+      (material.diffuseFresnelParameters ||
+        material.opacityFresnelParameters ||
+        material.reflectionFresnelParameters ||
+        material.refractionFresnelParameters ||
+        material.emissiveFresnelParameters)
+    )
+      return;
     const matAny = material as unknown as PbrMatInternal;
     if (
-      material.bindForSubMesh !== stockPbrBind ||
+      material.bindForSubMesh !== stockBind ||
       matAny._forceGLSL ||
       !matAny._useUBO ||
       !matAny._uniformBuffer?._noUBO ||
       matAny._vertexPullingMetadata
     )
       return;
-    const plugins = inspectPbrPlugins(material);
+    const plugins = inspectPlugins(material);
     if (!plugins) return;
-    wrappedMats.add(material);
+    wrappedMats.set(material, plugins);
 
     material.bindForSubMesh = function fastBindForSubMesh(
-      this: PBRBaseMaterial,
+      this: LitPaint,
       world,
       mesh,
       subMesh,
@@ -869,7 +1158,7 @@ function createWebGpuFrozenPbrBinder(scene: Scene) {
           )?.drawContext;
           if (prevDc) slotCache.delete(prevDc);
         }
-        stockPbrBind.call(this, world, mesh, subMesh);
+        stockBind.call(this, world, mesh, subMesh);
         if (!record || !defines || !effect || !isValidLeftOver(uboRaw)) return;
         const dw = subMesh._drawWrapper as unknown as {
           drawContext?: FastDrawCtx;
@@ -943,6 +1232,7 @@ function createWebGpuFrozenPbrBinder(scene: Scene) {
         if (!rec) {
           rec = {
             slotIdx: idx,
+            version: NaN,
             effect: null,
             ubo: uboRaw,
             slotBuf: null,
@@ -1040,183 +1330,15 @@ function createWebGpuFrozenPbrBinder(scene: Scene) {
         );
       };
 
-      const camera = scene.activeCamera;
-      const ip = matAny._imageProcessingConfiguration;
-      if (
-        !this.isFrozen ||
-        !defines ||
-        !effect ||
-        !camera ||
-        engine._snapshotRendering?.record ||
-        engine.currentRenderPassId !== mainPassId() ||
-        defines.SURFACE_MARKS ||
-        sendsMotion(scene) ||
-        scene.useOrderIndependentTransparency ||
-        matAny._vertexPullingMetadata ||
-        matAny._onBindObservable?.hasObservers() ||
-        scene.clipPlane ||
-        scene.clipPlane2 ||
-        scene.clipPlane3 ||
-        scene.clipPlane4 ||
-        scene.clipPlane5 ||
-        scene.clipPlane6 ||
-        this.clipPlane ||
-        this.clipPlane2 ||
-        this.clipPlane3 ||
-        this.clipPlane4 ||
-        this.clipPlane5 ||
-        this.clipPlane6 ||
-        defines.OBJECTSPACE_NORMALMAP ||
-        defines.NUM_MORPH_INFLUENCERS ||
-        defines.BAKED_VERTEX_ANIMATION_TEXTURE ||
-        defines.LOGARITHMICDEPTH ||
-        defines.CLUSTLIGHT_BATCH ||
-        (mesh.useBones && mesh.computeBonesUsingShaders && mesh.skeleton) ||
-        matAny.subSurface?._isRefractionEnabled ||
-        matAny.subSurface?._isTranslucencyEnabled ||
-        matAny.subSurface?._isScatteringEnabled ||
-        (matAny.pluginManager?._plugins?.length ?? 0) !== plugins.len ||
-        !ip ||
-        ip.vignetteEnabled ||
-        ip.ditheringEnabled ||
-        ip.colorGradingEnabled ||
-        ip.whiteBalanceEnabled
-      ) {
-        fallback(false);
+      const answer = check(this, matAny, plugins, mesh, subMesh);
+      if (answer !== YES) {
+        fallback(answer === STALE);
         return;
       }
-
-      const dw = subMesh._drawWrapper as unknown as {
-        _forceRebindOnNextCall?: boolean;
-        drawContext?: FastDrawCtx;
-        materialContext?: FastMatCtx;
-      };
-      const dc = dw?.drawContext,
-        mc = dw?.materialContext;
-      if (
-        dw._forceRebindOnNextCall ||
-        (ip.colorCurvesEnabled && ip.colorCurves?._dirty) ||
-        !dc ||
-        !mc ||
-        mc !== matAny._materialContext ||
-        mc.isDirty ||
-        mc.forceBindGroupCreation ||
-        !isValidLeftOver(uboRaw)
-      ) {
-        fallback(true);
-        return;
-      }
-      const slotIdx = uboRaw._slotByOwner.get(dc);
-      const rec = slotCache.get(dc);
-      const slotPair = slotIdx !== undefined ? uboRaw._buffers[slotIdx] : null;
-      if (!rec || slotIdx === undefined || !slotPair?.[0] || !slotPair[1]) {
-        fallback(true);
-        return;
-      }
-      if (rec.slotIdx === -1) {
-        rec.slotIdx = slotIdx;
-        rec.slotBuf = slotPair[0];
-      }
-      const lights = mesh.lightSources;
-      const lightCount =
-        scene.lightsEnabled && !matAny._disableLighting
-          ? Math.min(lights.length, matAny._maxSimultaneousLights ?? 4)
-          : 0;
-      const receiveShadows = !!(mesh.receiveShadows && scene.shadowsEnabled);
-      if (
-        rec.slotIdx !== slotIdx ||
-        lightCount > LIGHT_UBOS.length ||
-        !matchesStamp(
-          rec,
-          this,
-          matAny,
-          mesh,
-          effect,
-          uboRaw,
-          slotPair[0],
-          mc,
-          lightCount,
-          receiveShadows,
-          plugins,
-        )
-      ) {
-        fallback(true);
-        return;
-      }
-
-      const renderId = scene.getRenderId();
-      const useSpecular = !!defines.SPECULARTERM;
-      const slotShadow = slotPair[1];
-      const offset = scene.floatingOriginOffset;
-      let uploadShadow = false;
-      for (let i = 0; i < lightCount; i++) {
-        const light = lights[i] as unknown as FastLight;
-        if (
-          !light._uniformBuffer?.useUbo ||
-          light.projectionTexture ||
-          light.iesProfileTexture ||
-          light.getTypeID() > 3
-        ) {
-          fallback(true);
-          return;
-        }
-        const sg =
-          receiveShadows && light.shadowEnabled
-            ? ((light.getShadowGenerator(camera) ??
-                light.getShadowGenerator()) as
-                | (object & {
-                    _numCascades?: number;
-                    useContactHardeningShadow?: boolean;
-                  })
-                | null)
-            : null;
-        if (sg) {
-          if (
-            light.needCube?.() ||
-            sg._numCascades !== undefined ||
-            sg.useContactHardeningShadow
-          ) {
-            fallback(true);
-            return;
-          }
-          const snap = shadowSnaps.get(sg);
-          if (
-            !snap ||
-            snap.renderId !== renderId ||
-            snap.fx !== offset.x ||
-            snap.fy !== offset.y ||
-            snap.fz !== offset.z ||
-            light._renderId !== renderId ||
-            light._lastUseSpecular !== useSpecular ||
-            !snap.lightBuf ||
-            mc.textures[SHADOW_TEXS[i]]?.uniqueId !== snap.shadowTexId
-          ) {
-            fallback(true);
-            return;
-          }
-          const off = uboRaw._uniformLocations[LIGHT_MATS[i]];
-          if (typeof off !== "number") {
-            fallback(true);
-            return;
-          }
-          let diff = false;
-          for (let k = 0; k < 16; k++)
-            if (slotShadow[off + k] !== snap.matrix[k]) {
-              diff = true;
-              break;
-            }
-          if (diff) {
-            if (uboRaw._slotFrameId[slotIdx] === engine.frameId) {
-              fallback(true);
-              return;
-            }
-            for (let k = 0; k < 16; k++) slotShadow[off + k] = snap.matrix[k];
-            uploadShadow = true;
-          }
-        }
-      }
-
-      const genBefore = uboRaw._dataGeneration;
+      const { dc, ubo, lightCount, renderId, useSpecular, uploadShadow } =
+          found,
+        lights = mesh.lightSources;
+      const genBefore = ubo._dataGeneration;
       matAny._activeEffect = effect;
       mesh.getMeshUniformBuffer().bindToEffect(effect as never, "Mesh");
       mesh.transferToEffect(world);
@@ -1241,20 +1363,51 @@ function createWebGpuFrozenPbrBinder(scene: Scene) {
           light._bindLight(i, scene, effect, useSpecular, false);
         }
       }
-      if (uboRaw._dataGeneration !== genBefore) {
+      if (ubo._dataGeneration !== genBefore) {
         fallback(true);
         return;
       }
       matAny._afterBind(mesh, effect, subMesh);
-      const skip = ensureWrappedUbo(uboRaw);
+      const skip = ensureWrappedUbo(ubo);
       skip.owner = dc;
-      skip.gen = uboRaw._dataGeneration;
+      skip.gen = ubo._dataGeneration;
       skip.uploadShadow = uploadShadow;
+      last = dc;
+      kept?.watch(subMesh);
+      const counts = materialScanWork.get(scene);
+      if (counts) counts.shortDraws++;
     };
   };
 
+  const short: ShortWay = {
+    taken() {
+      const taken = last;
+      last = undefined;
+      return taken;
+    },
+    still(material, mesh, sub) {
+      const plugins = wrappedMats.get(material as LitPaint);
+      return (
+        !!plugins &&
+        check(
+          material as LitPaint,
+          material as unknown as PbrMatInternal,
+          plugins,
+          mesh,
+          sub,
+        ) === YES
+      );
+    },
+    use() {
+      const { ubo, dc, slot, uploadShadow } = found;
+      ubo._markOwnerSlotUsed(dc);
+      if (uploadShadow) ubo._engine.updateUniformBuffer(slot[0], slot[1]!);
+    },
+  };
+  if (enabled) kept = createKeptDraws(scene, short);
+
   const detach = (material: Material) => {
-    if (material instanceof PBRBaseMaterial && wrappedMats.delete(material))
+    if (wrappedMats.delete(material as LitPaint))
       delete (material as { bindForSubMesh?: unknown }).bindForSubMesh;
   };
 
@@ -1266,9 +1419,10 @@ function createWebGpuFrozenPbrBinder(scene: Scene) {
       fastEpoch++;
     },
     dispose: () => {
+      kept?.dispose();
       if (obsLost) engine.onContextLostObservable?.remove(obsLost);
       if (obsRestored) engine.onContextRestoredObservable?.remove(obsRestored);
-      for (const m of wrappedMats)
+      for (const m of wrappedMats.keys())
         delete (m as { bindForSubMesh?: unknown }).bindForSubMesh;
       wrappedMats.clear();
       resetOnContext();
@@ -1352,7 +1506,7 @@ export function createStaticMaterialFreeze(scene: Scene) {
     detach(): void;
   };
   const always = !!scene.getEngine()._features?.needToAlwaysBindUniformBuffers;
-  const webGpuFastBind = createWebGpuFrozenPbrBinder(scene);
+  const webGpuFastBind = createWebGpuFrozenBinder(scene);
   let paints = new WeakMap<Material, Paint>();
   const attached = new Set<Paint>();
   /** Paints with a use that may change them, by the last whole round and by the one under way. */

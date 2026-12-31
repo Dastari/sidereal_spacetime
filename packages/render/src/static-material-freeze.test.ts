@@ -669,6 +669,30 @@ test("WebGPU frozen PBR fast-bind skips leftOver writes, light rebinds, and _buf
   defines.SURFACE_MARKS = true;
   expect(draw(34)).toBeGreaterThan(5);
   defines.SURFACE_MARKS = false;
+  draw(35);
+  expect(draw(36)).toBe(0);
+
+  // A picture of the paint that is still loading, has come, and is another one now, without a word to the paint.
+  const pixels = (value: number) =>
+      RawTexture.CreateRGBATexture(new Uint8Array(4).fill(value), 1, 1, scene),
+    skin = pixels(1),
+    loading = vi.spyOn(skin, "isReady").mockReturnValue(false);
+  Object.assign(material, { _albedoTexture: skin });
+  expect(draw(37)).toBeGreaterThan(5);
+  expect(draw(38)).toBeGreaterThan(5);
+  loading.mockReturnValue(true);
+  expect(draw(39)).toBeGreaterThan(5);
+  expect(draw(40)).toBe(0);
+  skin._texture = pixels(2)._texture;
+  expect(draw(41)).toBeGreaterThan(5);
+  expect(draw(42)).toBe(0);
+  Object.assign(material, { _albedoTexture: null });
+  draw(43);
+  expect(draw(44)).toBe(0);
+  // A colour that is written in place tells nobody either.
+  material.albedoColor.r = 0.3;
+  expect(draw(45)).toBeGreaterThan(5);
+  expect(draw(46)).toBe(0);
 
   // Simulated device loss / buffer recreation invalidates cached slot immediately.
   scene.incrementRenderId();
