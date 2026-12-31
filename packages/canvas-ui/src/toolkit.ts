@@ -653,14 +653,14 @@ export interface MovingMark {
   readonly look: string;
   readonly x: number;
   readonly y: number;
-  /** It goes in whole pixels of the screen. Others go in between them, and are painted at their exact
-   * place as soon as they are slow enough for the eye to see a difference. */
+  /** It always stands on whole pixels of the screen. Others are painted at their exact place as soon as
+   * they are slow enough for the eye to see a difference. */
   readonly whole?: boolean;
   draw(): void;
 }
-/** So far does a mark move from one picture to the next, in pixels of the screen, when nobody can see
- * that its edges lie between two of them. */
-const FAST = 0.75;
+/** So far does a mark move from one picture to the next, in pixels of the screen, when half a pixel
+ * more or less cannot be seen. Placed on whole pixels it stays as sharp as it was painted. */
+const FAST = 2;
 /** What a mark was painted as, and its part of the canvas. */
 interface PaintedMark {
   readonly x: number;
@@ -2914,8 +2914,8 @@ export class CanvasUI {
       at.lastY = mark.y;
       // The same quarter of a pixel: nothing moved.
       const still = Math.max(Math.abs(x), Math.abs(y)) < 0.125,
-        dx = still ? 0 : mark.whole ? Math.round(x) : x,
-        dy = still ? 0 : mark.whole ? Math.round(y) : y;
+        dx = still ? 0 : Math.round(x),
+        dy = still ? 0 : Math.round(y);
       if (!still && (!at.from || (!mark.whole && step < FAST))) exact = false;
       if (dx || dy) apart = true;
       if (at.from) placed.push({ from: at.from, dx, dy });

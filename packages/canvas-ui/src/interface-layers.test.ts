@@ -112,6 +112,68 @@ test("aim marks that move are sent alone, only where they were and are", () => {
   expect(marks.layer.isEnabled).toBe(true);
 });
 
+test("a mark that goes fast is only placed, and painted where it is as soon as it is slow", () => {
+  const { ui, frame, marks } = kit();
+  const draw = vi.fn(),
+    layer = marks.layer as { placed?: { dx: number; dy: number }[] };
+  let look = "80 m",
+    at = [
+      { x: 50, y: 50 },
+      { x: 200, y: 200 },
+    ];
+  const move = (dx: number, dy: number) => {
+    at = at.map(({ x, y }) => ({ x: x + dx, y: y + dy }));
+    return frame(16).length;
+  };
+  const placed = () => layer.placed?.map(({ dx, dy }) => [dx, dy]);
+  ui.marks = {
+    revision: () => "",
+    draw() {},
+    moving: () =>
+      at.map(({ x, y }, i) => ({
+        ...{ id: `${i}`, look, x, y },
+        draw: () => {
+          draw(x, y);
+          ui.ctx.fillRect(x - 10, y - 10, 20, 20);
+        },
+      })),
+  };
+  frame();
+  draw.mockClear();
+  // Whole pixels of the screen, two for each of the interface: as sharp as painted.
+  expect(move(4.2, 0)).toBe(0);
+  expect(placed()).toEqual([
+    [8, 0],
+    [8, 0],
+  ]);
+  expect(move(4, -3)).toBe(0);
+  expect(placed()?.[0]).toEqual([16, -6]);
+  expect(draw).not.toHaveBeenCalled();
+  // It stops: once more at the exact place, then nothing.
+  expect(move(0, 0)).toBeGreaterThan(0);
+  expect(draw.mock.calls[0]).toEqual([58.2, 47]);
+  expect(placed()).toBeUndefined();
+  expect(move(0, 0)).toBe(0);
+  // Slow, and other words: painted each time.
+  expect(move(0.3, 0)).toBeGreaterThan(0);
+  look = "70 m";
+  expect(move(5, 0)).toBeGreaterThan(0);
+  // Two that were painted over each other have no part of the canvas for themselves.
+  at = [
+    { x: 50, y: 50 },
+    { x: 60, y: 55 },
+  ];
+  frame(16);
+  frame(16);
+  expect(move(5, 0)).toBeGreaterThan(0);
+  // New letters or colours: what was painted before is not placed any more.
+  at = [{ x: 50, y: 50 }];
+  frame(16);
+  ui.invalidateMarks();
+  now += 50;
+  expect(move(5, 0)).toBeGreaterThan(0);
+});
+
 test("what stays the same is painted again but not sent, whatever asked for it", () => {
   const { ui, frame } = kit();
   let at = 10,

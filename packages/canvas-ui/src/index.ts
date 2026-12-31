@@ -5928,6 +5928,7 @@ export function createGameUI(
       }
       // Beside something to climb over, a key appears or goes. Thumbs have a ring for it.
       if (
+        normalFlight &&
         prev.vaultPrompt !== next.vaultPrompt &&
         prev.windowLooks === next.windowLooks &&
         actionsEqual &&
@@ -5935,7 +5936,7 @@ export function createGameUI(
         !graphicsExternalChanged &&
         !ui.phone &&
         !touchNow() &&
-        visualStateEqual(prev, { ...next, vaultPrompt: prev.vaultPrompt })
+        flightHudDiff(prev, { ...next, vaultPrompt: prev.vaultPrompt }).equal
       )
         return ui.repaint(BESIDE, 0);
       if (
