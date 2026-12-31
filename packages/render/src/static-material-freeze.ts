@@ -566,10 +566,9 @@ function createWebGpuFrozenBinder(scene: Scene) {
   let mainPass = 0;
   const lookAtView = () => {
     if (!view.due(scene.getRenderId())) return;
-    const camera = scene.activeCamera;
     mainPass = mainPassId(scene);
     if (
-      !camera ||
+      !scene.activeCamera ||
       engine._snapshotRendering?.record ||
       sendsMotion(scene) ||
       scene.useOrderIndependentTransparency ||
@@ -578,8 +577,6 @@ function createWebGpuFrozenBinder(scene: Scene) {
       view.done(false);
       return;
     }
-    view.put(camera.minZ);
-    view.put(camera.maxZ);
     view.put(!!scene._mirroredCameraPosition);
     view.put(scene.iblIntensity);
     view.put(scene.environmentIntensity);
@@ -731,6 +728,8 @@ function createWebGpuFrozenBinder(scene: Scene) {
       defines.NUM_BONE_INFLUENCERS ||
       defines.BAKED_VERTEX_ANIMATION_TEXTURE ||
       defines.LOGARITHMICDEPTH ||
+      // The only one that reads how near and how far the camera sees, which trembles in flight.
+      defines.PREPASS_NORMALIZED_VIEW_DEPTH ||
       defines.CLUSTLIGHT_BATCH
     )
       return;

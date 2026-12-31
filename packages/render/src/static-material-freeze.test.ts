@@ -577,14 +577,14 @@ test("WebGPU frozen PBR fast-bind skips leftOver writes, light rebinds, and _buf
   leftOverAny._updateOwnerKeyed(drawContext);
   expect(leftOverWrites).toBe(0);
 
-  // Changing camera.minZ also falls back cleanly.
+  // How near and how far the camera sees trembles in flight. This shader does not read it.
   scene.incrementRenderId();
   setFrame(5);
   camera.minZ = 0.5;
   leftOverWrites = 0;
   material.bindForSubMesh(Matrix.Identity(), box, sub);
   leftOverAny._updateOwnerKeyed(drawContext);
-  expect(leftOverWrites).toBeGreaterThan(5);
+  expect(leftOverWrites).toBe(0);
 
   // Exposure, fog, and lost-device buffer replacement all fall back cleanly.
   scene.incrementRenderId();
@@ -672,15 +672,17 @@ test("WebGPU frozen PBR fast-bind skips leftOver writes, light rebinds, and _buf
   scene.prePassRenderer = null;
   draw(32);
   expect(draw(33)).toBe(0);
-  // Marks come with another shader.
-  defines.SURFACE_MARKS = true;
-  owner.invalidate();
-  material.freeze();
-  expect(draw(34)).toBeGreaterThan(5);
-  expect(draw(34.5)).toBeGreaterThan(5);
-  defines.SURFACE_MARKS = false;
-  draw(35);
-  expect(draw(36)).toBe(0);
+  // Marks, and the depth between near and far, come with another shader.
+  for (const more of ["SURFACE_MARKS", "PREPASS_NORMALIZED_VIEW_DEPTH"]) {
+    defines[more] = true;
+    owner.invalidate();
+    material.freeze();
+    expect(draw(34)).toBeGreaterThan(5);
+    expect(draw(34.5)).toBeGreaterThan(5);
+    defines[more] = false;
+    draw(35);
+    expect(draw(36)).toBe(0);
+  }
 
   // A picture of the paint that is still loading, has come, and is another one now, without a word to the paint.
   const pixels = (value: number) =>
