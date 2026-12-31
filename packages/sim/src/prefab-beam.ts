@@ -92,9 +92,11 @@ export interface BeamGlassGroup {
   readonly bounds: readonly [number, number, number, number];
   readonly panes: readonly BeamGlass[];
 }
+/** Asked only for glass that a ray has met. */
+export type BrokenGlass = Pick<ReadonlySet<string>, "has">;
 export interface CastBeamOptions {
   /** Shattered pane ids (`hits >= 3`) that shots now pass through. */
-  brokenGlass?: ReadonlySet<string>;
+  brokenGlass?: BrokenGlass;
   /** Skip `glassGroups` and `surfacePanes` (used for camera/guard sight lines through rails/glass). */
   ignoreGlass?: boolean;
 }
@@ -129,7 +131,7 @@ export interface PrefabBeamModel {
   /** O(1) lookup from a hit wall/hull/object id to glass panes mounted on or recessed in its front face. */
   surfacePanes?: ReadonlyMap<string, readonly BeamGlass[]>;
   /** Default shattered pane ids when not overridden per cast. */
-  brokenGlass?: ReadonlySet<string>;
+  brokenGlass?: BrokenGlass;
   bounds: [number, number, number, number];
 }
 export interface BeamHit {
@@ -550,7 +552,6 @@ export function castPrefabBeam(
   const d = beamDirection(angle);
   const z = FLOOR_TOP_M + heightM;
   const broken = options?.brokenGlass ?? model.brokenGlass;
-  const hasBroken = !!broken && broken.size > 0;
   let best: { t: number; kind: BeamHitKind; id: string; halfM: number } = {
     t: rangeM,
     kind: "none",
@@ -578,8 +579,7 @@ export function castPrefabBeam(
           height < top);
       if (
         glass &&
-        (s.brokenWindow ||
-          (s.kind === "glass" && hasBroken && broken.has(s.id)))
+        (s.brokenWindow || (s.kind === "glass" && broken?.has(s.id)))
       )
         continue;
       normal = face(s.a, s.b);
@@ -589,6 +589,7 @@ export function castPrefabBeam(
       bestSeg = s;
     }
   }
+  const wallT = best.t;
   const groups = model.groups;
   const groupCount = groups?.length ?? 0;
   for (let i = -1; i < groupCount; i++) {
@@ -693,9 +694,8 @@ export function castPrefabBeam(
         continue;
       for (let pi = 0; pi < panes.length; pi++) {
         const pane = panes[pi]!;
-        if (hasBroken && broken.has(pane.id)) continue;
         const hit = hitGlassPane(pane, o, d, heightM, slope, best.t);
-        if (hit) {
+        if (hit && !broken?.has(pane.id)) {
           best = { t: hit.t, kind: "glass", id: pane.id, halfM: 0 };
           bestSeg = undefined;
           normal = hit.normal;
@@ -725,14 +725,17 @@ export function castPrefabBeam(
       const maxAllowance = best.kind === "object" ? 0.65 : 0.2;
       for (let i = 0; i < mounted.length; i++) {
         const pane = mounted[i]!;
-        if (hasBroken && broken.has(pane.id)) continue;
         const hit = hitGlassPane(
           pane,
           o,
           d,
           heightM,
           slope,
-          Math.min(rangeM, best.t + maxAllowance),
+          Math.min(
+            rangeM,
+            best.t + maxAllowance,
+            best.kind === "object" ? wallT : Infinity,
+          ),
         );
         if (!hit) continue;
         // Must lie near the struck face of this wall or furniture blocker.
@@ -743,7 +746,7 @@ export function castPrefabBeam(
           best.kind === "object"
             ? best.t - 0.15
             : t - Math.min(0.6, 0.35 / Math.max(dot, 0.15));
-        if (hit.t >= minT && hit.t < bestPaneT) {
+        if (hit.t >= minT && hit.t < bestPaneT && !broken?.has(pane.id)) {
           bestPaneT = hit.t;
           bestPane = { id: pane.id, normal: hit.normal };
         }

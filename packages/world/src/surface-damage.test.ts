@@ -36,7 +36,8 @@ import {
   surfaceRepairId,
 } from "@sidereal/sim/surface-damage";
 import { saveCharacter } from "./character-place";
-import { resolveStructureImpact } from "./combat-impact";
+import { resolveShotImpact, resolveStructureImpact } from "./combat-impact";
+import { stationFrame, stationPlace } from "./station-visit";
 import {
   compartmentGeometry,
   openAirLinks,
@@ -1357,10 +1358,12 @@ test("lower-floor viewer sees broken upper balcony rails above the void without 
   const ctx2 = w.as(2);
 
   const seenBelow = visibleSurfaceDamage(ctx2 as any);
-  const ringRow = seenBelow.find((r) => r.roomId === "ring");
-  expect(ringRow).toBeDefined();
-  expect(ringRow!.panes.map((p) => p.targetId)).toEqual([ringRail.id]);
-  expect(ringRow!.marks).toEqual([]);
+  const ringRows = seenBelow.filter((r) => r.roomId === "ring");
+  expect(ringRows.length).toBeGreaterThan(0);
+  expect(ringRows.flatMap((r) => r.panes).map((p) => p.targetId)).toEqual([
+    ringRail.id,
+  ]);
+  expect(ringRows.flatMap((r) => r.marks)).toEqual([]);
   expect(seenBelow.some((r) => r.roomId === "hotel")).toBe(false);
 
   // Move viewer 2 into `medical` (out of sight of `atrium`): upper rail visibility ends immediately.
@@ -1373,6 +1376,247 @@ test("lower-floor viewer sees broken upper balcony rails above the void without 
   expect(
     visibleSurfaceDamage(ctx2 as any).some((r) => r.roomId === "ring"),
   ).toBe(false);
+
+  // Verify that a viewer below only reads deck 2 + primary keys of seen/upper-void rooms,
+  // never scanning other decks or touching an out-of-sight room hit on deck 3.
+  c2.localX = acx || ax;
+  c2.localY = acy || ay;
+  w.db.stationVisit.characterId.find("c2").deck = 2;
+  const scannedFrames: string[] = [];
+  const probedKeys: string[] = [];
+  const origFilter = w.db.surfaceDamage.by_visible_frame.filter;
+  const origFind = w.db.surfaceDamage.id.find;
+  w.db.surfaceDamage.by_visible_frame.filter = (key: string) => {
+    scannedFrames.push(key);
+    return origFilter(key);
+  };
+  w.db.surfaceDamage.id.find = (id: string) => {
+    probedKeys.push(id);
+    return origFind(id);
+  };
+  const beforeOutOfSight = visibleSurfaceDamage(ctx2 as any);
+  w.db.surfaceDamage.by_visible_frame.filter = origFilter;
+  w.db.surfaceDamage.id.find = origFind;
+  expect(scannedFrames).toEqual([
+    JSON.stringify([STATION, stationDeckId(STATION, 2)]),
+  ]);
+  const hotelKey = JSON.stringify([STATION, deck3Id, "hotel", ""]);
+  expect(probedKeys).not.toContain(hotelKey);
+  // Another hit in `hotel` (deck 3, out of sight) leaves viewer 2's view completely unchanged.
+  deckHits(ctx1, c1, deck3Id, "shotgun", [hitOf(otherRail)], 0, false);
+  expect(visibleSurfaceDamage(ctx2 as any)).toEqual(beforeOutOfSight);
+});
+
+test("breaking rail, stair, lift and public door panes through deckHits never changes the real server walking frame", () => {
+  const w = testStation();
+  w.db.surfaceDamage = table("id", {
+    by_ship: "shipId",
+    by_open: "openFrame",
+    by_due: "dueMs",
+    by_visible_frame: "visibleFrame",
+  });
+  const station = w.structure();
+  const lookup = stationGlassLookup(station);
+  const rail = lookup.all.find((p) => p.use === "rail" && p.deck === 2)!;
+  const stair = lookup.all.find((p) => p.use === "stair" && p.deck === 2)!;
+  const lift = lookup.all.find((p) => p.use === "lift" && p.deck === 2)!;
+  const door = lookup.byId.get("door:promw--guns:0")!;
+  const deckId = stationDeckId(STATION, 2);
+
+  const hitOf = (p: typeof rail): import("./combat-impact").ShotHit => ({
+    kind: "glass",
+    targetId: p.id,
+    point: [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2],
+    normal: [1, 0, 0],
+    distanceM: 0.5,
+  });
+
+  // Check real server walking frames at each pane's location before and after breaking all four via deckHits.
+  const spots = [rail, stair, lift, door].map(
+    (p) => [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2] as [number, number],
+  );
+  w.add(1, spots[0]!);
+  const actor = w.db.character.id.find("c1");
+  const ctx = w.as(1);
+  const frameAt = ([x, y]: [number, number]) => {
+    actor.localX = x;
+    actor.localY = y;
+    return stationFrame(ctx, stationPlace(ctx, actor)!);
+  };
+  const before = spots.map(frameAt);
+  deckHits(
+    ctx,
+    actor,
+    deckId,
+    "shotgun",
+    [rail, stair, lift, door].flatMap((p) => [hitOf(p), hitOf(p), hitOf(p)]),
+    0,
+    false,
+  );
+  expect(
+    w.db.surfaceDamage
+      .iter()
+      .flatMap((r: any) => r.panes)
+      .filter((p: any) => p.hits === GLASS_BROKEN),
+  ).toHaveLength(4);
+  expect(openGaps(w.db, STATION, deckId)).toHaveLength(0);
+  expect(spots.map(frameAt)).toEqual(before);
+});
+
+test("thrown grenades ignore glass rails on the upper gallery while bullets still hit them", () => {
+  const w = testStation();
+  w.db.surfaceDamage = table("id", {
+    by_ship: "shipId",
+    by_open: "openFrame",
+    by_due: "dueMs",
+    by_visible_frame: "visibleFrame",
+  });
+  w.db.constructionLocation = table("characterId");
+  const station = w.structure();
+  const rail = stationGlassLookup(station).all.find(
+    (p) =>
+      p.use === "rail" &&
+      p.deck === 3 &&
+      p.room === "ring" &&
+      !p.id.startsWith("rail:well:") &&
+      Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]) > 0.6,
+  )!;
+  const mx = (rail.a[0] + rail.b[0]) / 2,
+    my = (rail.a[1] + rail.b[1]) / 2;
+  const dx = rail.b[0] - rail.a[0],
+    dy = rail.b[1] - rail.a[1],
+    len = Math.hypot(dx, dy);
+  const fx = dy / len,
+    fy = -dx / len;
+  w.add(1, [mx - fx * 1.0, my - fy * 1.0]);
+  w.db.stationVisit.characterId.find("c1").deck = 3;
+  const actor = w.db.character.id.find("c1");
+  const ctx = w.as(1);
+  const angle = Math.atan2(fx, fy);
+  const lowSlope = (0.6 - 1.3) / 1.0;
+
+  const shot = resolveShotImpact(ctx, actor, angle, 6, lowSlope, false);
+  expect(shot.kind).toBe("glass");
+  expect(shot.targetId).toBe(rail.id);
+
+  const thrown = resolveShotImpact(ctx, actor, angle, 6, lowSlope, true);
+  expect(thrown.targetId).not.toBe(rail.id);
+  expect(thrown.distanceM).toBeGreaterThan(shot.distanceM + 0.5);
+});
+
+test("a broken screen in an own hangar lets later shots pass through without rewriting its row", () => {
+  const w = testStation();
+  w.db.surfaceDamage = table("id", {
+    by_ship: "shipId",
+    by_open: "openFrame",
+    by_due: "dueMs",
+    by_visible_frame: "visibleFrame",
+  });
+  w.db.ship = table("id");
+  const station = w.structure();
+  const screen = stationGlassLookup(station).byId.get("screen:screen-hq-wall")!;
+  const mx = (screen.a[0] + screen.b[0]) / 2,
+    my = (screen.a[1] + screen.b[1]) / 2;
+  const dx = screen.b[0] - screen.a[0],
+    dy = screen.b[1] - screen.a[1],
+    len = Math.hypot(dx, dy);
+  const fx = dy / len,
+    fy = -dx / len;
+  w.add(1, [mx + fx * 1.0, my + fy * 1.0]);
+  const actor = w.db.character.id.find("c1");
+  const hangarId = "own-hangar-ship-1";
+  w.db.ship.insert({ id: hangarId, owner: actor.owner });
+  const visit = w.db.stationVisit.characterId.find("c1");
+  visit.deck = screen.deck;
+  visit.hangarId = hangarId;
+  const ctx = w.as(1);
+  const deckId = stationDeckId(STATION, screen.deck, hangarId);
+  const angle = Math.atan2(-fx, -fy);
+  const slope = ((screen.low + screen.high) / 2 - 1.3) / 1.0;
+
+  const first = resolveStructureImpact(ctx, actor, angle, 3, slope);
+  expect(first.kind).toBe("glass");
+  expect(first.targetId).toBe(screen.id);
+  deckHits(ctx, actor, deckId, "compact-pistol", [first, first], slope, false);
+  expect(brokenScreensAt(w.db, STATION, deckId).has("screen-hq-wall")).toBe(
+    true,
+  );
+
+  // Subsequent shot along the exact same ray passes straight through the broken screen to the wall behind it.
+  const writesBefore = w.db.surfaceDamage.writes;
+  const after = resolveStructureImpact(ctx, actor, angle, 3, slope);
+  expect(after.kind).toBe("wall");
+  expect(after.targetId).not.toBe(screen.id);
+  expect(w.db.surfaceDamage.writes).toBe(writesBefore);
+});
+
+test("one more hit in a 149-pane interior room sends only the 1 changed group in projectSurface", () => {
+  const w = testStation();
+  w.db.surfaceDamage = table("id", {
+    by_ship: "shipId",
+    by_open: "openFrame",
+    by_due: "dueMs",
+    by_visible_frame: "visibleFrame",
+  });
+  const station = w.structure();
+  const ringPanes = stationGlassLookup(station).byRoom.get("ring")!;
+  expect(ringPanes.length).toBeGreaterThanOrEqual(100);
+  const deck3Id = stationDeckId(STATION, 3);
+  w.add(1, [ringPanes[0]!.a[0], ringPanes[0]!.a[1]]);
+  w.db.stationVisit.characterId.find("c1").deck = 3;
+  const actor = w.db.character.id.find("c1");
+  const ctx = w.as(1);
+  const hitOf = (
+    p: (typeof ringPanes)[number],
+  ): import("./combat-impact").ShotHit => ({
+    kind: "glass",
+    targetId: p.id,
+    point: [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2],
+    normal: [1, 0, 0],
+    distanceM: 0.5,
+  });
+  deckHits(
+    ctx,
+    actor,
+    deck3Id,
+    "shotgun",
+    ringPanes.slice(0, -1).map(hitOf),
+    0,
+    false,
+  );
+  const fullRow = w.db.surfaceDamage.iter()[0];
+  const beforeGroups = projectSurface(fullRow);
+  const bytes = (row: ReturnType<typeof projectSurface>[number]) => {
+    const writer = new BinaryWriter(32768);
+    surfaceDamageProjection.serialize(writer, row);
+    return writer.offset;
+  };
+  const ungroupedBytes = bytes(fullRow);
+
+  // One more pane hit in the 149-pane room changes only its 1 hash group.
+  deckHits(
+    ctx,
+    actor,
+    deck3Id,
+    "shotgun",
+    [hitOf(ringPanes[ringPanes.length - 1]!)],
+    0,
+    false,
+  );
+  const afterRow = w.db.surfaceDamage.iter()[0];
+  const afterGroups = projectSurface(afterRow);
+  const changed = afterGroups.filter(
+    (g) =>
+      JSON.stringify(g) !==
+      JSON.stringify(beforeGroups.find((b) => b.id === g.id)),
+  );
+  expect(changed).toHaveLength(1);
+  expect(afterGroups.flatMap((g) => g.panes)).toHaveLength(ringPanes.length);
+  const wireBytes = bytes(changed[0]!);
+  expect(wireBytes).toBeLessThan(ungroupedBytes / 8);
+  expect(surfaceRepairId(changed[0]!.id, changed[0]!.panes[0]!, true)).toEqual(
+    surfaceRepairId(afterRow.id, changed[0]!.panes[0]!, true),
+  );
 });
 
 test("ship screens and cabin glass break for owner, repair for 1 glass and rebind cleanly on refit", () => {

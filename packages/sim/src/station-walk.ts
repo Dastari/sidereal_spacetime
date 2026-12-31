@@ -20,6 +20,7 @@ import {
   type BeamGlassGroup,
   type BeamObject,
   type BeamSegment,
+  type BrokenGlass,
   beamHeightBand,
   castPrefabBeam,
   type CastBeamOptions,
@@ -30,6 +31,7 @@ import {
   stationGlassLookup,
   type BreakableGlass,
 } from "./breakable-glass";
+import { stationPageScreens } from "./page-screens";
 import {
   STATION_BODY_RADIUS_M,
   STATION_WALL_HALF_M,
@@ -654,6 +656,34 @@ function staticDeckBeam(
   return cached;
 }
 
+const warmedStationBeams = new WeakSet<CompiledStation>();
+
+/** Pre-build the cached glass lookup and static deck beam geometry for a station before any shot or aim. */
+export function warmStationBeam(station: CompiledStation): void {
+  if (warmedStationBeams.has(station)) return;
+  stationGlassLookup(station);
+  for (const deck of station.decks.values()) staticDeckBeam(station, deck);
+  warmedStationBeams.add(station);
+}
+
+/** Step-wise version of `warmStationBeam` for browser loading/idle slices so no frame hitches. */
+export function* warmStationBeamSteps(
+  station: CompiledStation,
+): Generator<void> {
+  if (warmedStationBeams.has(station)) return;
+  stationWaysOf(station);
+  yield;
+  stationPageScreens(station);
+  yield;
+  stationGlassLookup(station);
+  yield;
+  for (const deck of station.decks.values()) {
+    staticDeckBeam(station, deck);
+    yield;
+  }
+  warmedStationBeams.add(station);
+}
+
 /** Handheld shots stop at full-height walls, closed doors, breakable glass at matching heights,
  * and fixtures tall enough to reach the ray. Broken glass lets shots pass through. */
 export function stationBeamModel(
@@ -663,7 +693,7 @@ export function stationBeamModel(
   /** How high over the floor of the deck the shot begins: what is lower does not stop it. */
   fromM = 0,
   /** Shattered pane ids (`hits >= 3`) on this deck. */
-  brokenGlass?: ReadonlySet<string>,
+  brokenGlass?: BrokenGlass,
 ): PrefabBeamModel | undefined {
   const deck = station.decks.get(deckNumber);
   if (!deck) return undefined;
@@ -678,7 +708,7 @@ export function stationBeamModel(
         a: o.a,
         b: o.b,
         halfM: STATION_WALL_HALF_M,
-        brokenWindow: passages.doors.has(o.id) || !!brokenGlass?.has(o.id),
+        brokenWindow: passages.doors.has(o.id),
       });
     } else if (o.kind === "glass") {
       const leaves = base.glassDoorSegments.get(o.id);
@@ -717,7 +747,7 @@ export function stationBeamModel(
     groups: base.groups,
     glassGroups: base.glassGroups,
     surfacePanes: base.surfacePanes,
-    ...(brokenGlass && brokenGlass.size > 0 && { brokenGlass }),
+    ...(brokenGlass && { brokenGlass }),
     hull: [],
     bow: [],
     bounds: [-512, -512, 512, 512],

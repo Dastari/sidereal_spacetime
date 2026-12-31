@@ -743,7 +743,7 @@ function executeShot(
   let landing: { x: number; y: number } | undefined;
   if (mode === "thrown") {
     // Lands at the first obstacle (body or structure) along the aim, detonates after the fuse.
-    const hit = resolveShotImpact(ctx, actor, angle, reach, slope);
+    const hit = resolveShotImpact(ctx, actor, angle, reach, slope, true);
     const land = throwLanding(
       [actor.localX, actor.localY],
       angle,

@@ -30,7 +30,10 @@ import { seatSteps } from "@sidereal/sim/station-seats";
 import { stairLoadOf } from "@sidereal/sim/station-ways";
 import type { HitSurfaceQuery, WallQuery } from "../hit-surface";
 import { stationPaneOf } from "../surface-marks/on-scene";
-import { doorsNearPeople } from "@sidereal/sim/station-walk";
+import {
+  doorsNearPeople,
+  warmStationBeamSteps,
+} from "@sidereal/sim/station-walk";
 import {
   attachStationArmoury,
   type RackSlotLook,
@@ -159,13 +162,16 @@ interface Displayed {
 const SIGNS_MS = 3;
 /** Of a picture in play, for the seats of a new station. */
 const SEATS_MS = 6;
-/** Where people sit on a station that is new here, worked out before it is built
- * and with pictures in between: some 0.1 s on Keystone. */
+/** Where people sit and what stops a shot on a station that is new here, worked out before it is
+ * built and with pictures in between: seats + shot/glass model (~0.15 s total on Keystone). */
 export async function seatStationAhead(input: StationInput) {
   const station = hostedStation({ ...input, stationId: input.id });
   if (!station) return;
   const work = seatSteps(station);
   while (!stepUntil(work, performance.now() + SEATS_MS))
+    await new Promise<void>((next) => setTimeout(next));
+  const beam = warmStationBeamSteps(station);
+  while (!stepUntil(beam, performance.now() + SEATS_MS))
     await new Promise<void>((next) => setTimeout(next));
 }
 export function createStationVessel(
