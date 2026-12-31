@@ -191,6 +191,7 @@ type FastUbo = {
   _checkNewFrame(): void;
   _updateOwnerKeyed(owner: object): void;
   _markOwnerSlotUsed(owner: object): void;
+  dispose(): void;
 };
 type FastDrawCtx = {
   buffers: Record<string, unknown>;
@@ -474,6 +475,7 @@ function createWebGpuFrozenBinder(scene: Scene) {
     FastUbo,
     {
       orig: FastUbo["_updateOwnerKeyed"];
+      dispose: FastUbo["dispose"];
       skip: { owner: object | null; gen: number; uploadShadow: boolean };
     }
   >();
@@ -492,18 +494,21 @@ function createWebGpuFrozenBinder(scene: Scene) {
     }
   >();
 
+  const unwrapUbo = (ubo: FastUbo) => {
+    const { orig, dispose, skip } = wrappedUbos.get(ubo)!;
+    ubo._updateOwnerKeyed = orig;
+    ubo.dispose = dispose;
+    skip.owner = null;
+    skip.uploadShadow = false;
+    wrappedUbos.delete(ubo);
+  };
   const invalidate = () => {
     slotCache = new WeakMap();
   };
   const resetOnContext = () => {
     invalidate();
     shadowSnaps = new WeakMap();
-    for (const [ubo, e] of wrappedUbos) {
-      ubo._updateOwnerKeyed = e.orig;
-      e.skip.owner = null;
-      e.skip.uploadShadow = false;
-    }
-    wrappedUbos.clear();
+    for (const ubo of [...wrappedUbos.keys()]) unwrapUbo(ubo);
   };
   const obsLost = enabled
     ? engine.onContextLostObservable?.add(resetOnContext)
@@ -515,10 +520,15 @@ function createWebGpuFrozenBinder(scene: Scene) {
   const ensureWrappedUbo = (ubo: FastUbo) => {
     let entry = wrappedUbos.get(ubo);
     if (entry) return entry.skip;
-    const orig = ubo._updateOwnerKeyed;
+    const { _updateOwnerKeyed: orig, dispose } = ubo;
     const skip = { owner: null as object | null, gen: -1, uploadShadow: false };
-    entry = { orig, skip };
+    entry = { orig, dispose, skip };
     wrappedUbos.set(ubo, entry);
+    // It goes with its shader, and is not to be held here.
+    ubo.dispose = function (this: FastUbo) {
+      unwrapUbo(ubo);
+      dispose.call(this);
+    };
     ubo._updateOwnerKeyed = function (this: FastUbo, owner: object) {
       if (owner && skip.owner === owner && skip.gen === this._dataGeneration) {
         skip.owner = null;

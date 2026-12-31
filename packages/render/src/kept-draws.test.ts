@@ -1,6 +1,7 @@
 import type { DataBuffer } from "@babylonjs/core/Buffers/dataBuffer";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { WebGPUBundleList } from "@babylonjs/core/Engines/WebGPU/webgpuBundleList";
 import { WebGPUEngine } from "@babylonjs/core/Engines/webgpuEngine";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { Material } from "@babylonjs/core/Materials/material";
@@ -21,7 +22,7 @@ import {
   type ShortWay,
 } from "./kept-draws";
 
-/** A graphics card that takes recorded commands, and notes them. */
+/** A graphics card that takes recorded commands. */
 class Card extends NullEngine {
   override get compatibilityMode() {
     return false;
@@ -30,8 +31,7 @@ class Card extends NullEngine {
     return true;
   }
   readonly _cacheRenderPipeline = { colorFormats: ["rgba16float"] };
-  readonly sent: object[] = [];
-  readonly _bundleList = { addBundle: (it: object) => this.sent.push(it) };
+  readonly _bundleList = new WebGPUBundleList(undefined as never);
   readonly _counters = { numBundleReuseNonCompatMode: 0 };
   depthWrite = true;
   _depthTextureFormat = "depth32float";
@@ -68,7 +68,10 @@ function room() {
       _updateOwnerKeyed: vi.fn(),
     },
     context = {
-      fastBundle: {} as object | undefined,
+      fastBundle: undefined as object | undefined,
+      _fastBundlePipeline: "",
+      _previousFastBundle: undefined as object | undefined,
+      _previousFastBundlePipeline: "",
       dirty: false,
       isDirty: () => context.dirty,
       buffers: {} as Record<string, unknown>,
@@ -124,11 +127,33 @@ function room() {
       )
         context.dirty = true;
     }),
+    /** The commands Babylon has of this draw, by what they were made for; `_draw` of its engine keeps the last two
+     * and changes nothing when it finds one of them. Those without colours it keeps elsewhere. */
+    commands = {
+      waits: false,
+      made: 0,
+      name: () =>
+        `${card._cacheRenderPipeline.colorFormats} ${card.getColorWrite()}`,
+      find(): object {
+        const now = commands.name();
+        if (!card.getColorWrite()) return { now };
+        if (context._fastBundlePipeline === now) return context.fastBundle!;
+        if (context._previousFastBundlePipeline === now)
+          return context._previousFastBundle!;
+        commands.made++;
+        context._previousFastBundle = context.fastBundle;
+        context._previousFastBundlePipeline = context._fastBundlePipeline;
+        context._fastBundlePipeline = now;
+        return (context.fastBundle = { now });
+      },
+    },
     whole = vi.spyOn(SubMesh.prototype, "render").mockImplementation(function (
       this: SubMesh,
     ) {
       context.buffers = send();
       context.dirty = false;
+      if (!commands.waits)
+        card._bundleList.addBundle(commands.find() as GPURenderBundle);
       return this;
     }),
     watched = vi.spyOn(paint, "isReadyForSubMesh").mockReturnValue(true),
@@ -138,18 +163,24 @@ function room() {
    * numbers ("bound"), or was it drawn as a "whole"? */
   const picture = (transparent = false) => {
     scene.incrementRenderId();
-    card.sent.length = 0;
+    card._bundleList.reset();
     whole.mockClear();
     bind.mockClear();
     part.render(transparent);
-    expect(whole.mock.calls.length + card.sent.length).toBe(1);
-    if (!card.sent.length) return "whole";
-    expect(card.sent[0]).toBe(context.fastBundle);
+    const sent = card._bundleList as unknown as {
+      _currentItemIsBundle: boolean;
+      _currentBundleList: { now: string }[];
+    };
+    if (sent._currentItemIsBundle)
+      // Always one, and always the one for what is drawn into now.
+      expect(sent._currentBundleList).toEqual([{ now: commands.name() }]);
+    if (whole.mock.calls.length) return "whole";
+    expect(sent._currentItemIsBundle).toBe(true);
     return bind.mock.calls.length ? "bound" : "quick";
   };
   return {
     ...{ card, scene, camera, lamp, paint, box, part, context, pass },
-    ...{ numbers, paintBlock, watched, draws, picture },
+    ...{ numbers, paintBlock, commands, watched, draws, picture },
   };
 }
 afterEach(() => vi.restoreAllMocks());
@@ -272,7 +303,11 @@ const inCommand: Changes = {
     vi.spyOn(it.card, "snapshotRendering", "get").mockReturnValue(true),
   "drawn into something else": (it) =>
     (it.card._cacheRenderPipeline.colorFormats = ["bgra8unorm", "rgba8unorm"]),
-  "another command": (it) => (it.context.fastBundle = undefined),
+  "its command is gone": (it) =>
+    Object.assign(it.context, {
+      fastBundle: undefined,
+      _fastBundlePipeline: "",
+    }),
 };
 it.each(Object.entries(inCommand))(
   "draws a piece as a whole when its command is another: %s",
@@ -285,6 +320,59 @@ it.each(Object.entries(inCommand))(
     it.card.dispose();
   },
 );
+
+it("sends the command that belongs to what is drawn into, also after going back and forth between two", () => {
+  const it = room(),
+    { card, commands, picture } = it,
+    into = (...formats: string[]) =>
+      (card._cacheRenderPipeline.colorFormats = formats);
+  // The highest quality draws into several pictures at once, the middle one into a single one.
+  for (const formats of [["a", "b"], ["a"], ["a", "b"], ["a"], ["a", "b"]]) {
+    into(...formats);
+    expect(picture()).toBe("whole");
+    expect(picture()).toBe("quick");
+    expect(picture()).toBe("quick");
+  }
+  expect(commands.made).toBe(2);
+  // Babylon has a third kind of command for what only covers.
+  card.setColorWrite(false);
+  expect(picture()).toBe("whole");
+  expect(picture()).toBe("whole");
+  card.setColorWrite(true);
+  expect(picture()).toBe("whole");
+  expect(picture()).toBe("quick");
+  // The pipeline for these is still being made: nothing goes out, and the command for the others does not either.
+  into("c");
+  commands.waits = true;
+  expect(picture()).toBe("whole");
+  expect(picture()).toBe("whole");
+  commands.waits = false;
+  expect(picture()).toBe("whole");
+  expect(picture()).toBe("quick");
+  card.dispose();
+});
+
+it("sends the highlight of a lamp too when a piece without highlights was the first to use it", () => {
+  const { card, scene, lamp, part, picture } = room(),
+    write = vi.spyOn(lamp._uniformBuffer, "updateColor4"),
+    highlight = () =>
+      write.mock.calls
+        .filter(([name]) => name === "vLightSpecular")
+        .at(-1)?.[1];
+  part.materialDefines = { SPECULARTERM: true } as never;
+  picture();
+  expect(picture()).toBe("quick");
+  expect(highlight()?.r).toBe(1);
+  lamp.specular.set(0.2, 0, 0);
+  const next = scene.incrementRenderId.bind(scene);
+  vi.spyOn(scene, "incrementRenderId").mockImplementation(() => {
+    next();
+    (lamp as unknown as Lamp)._bindLight(0, scene, null, false, false);
+  });
+  expect(picture()).toBe("quick");
+  expect(highlight()?.r).toBeCloseTo(0.2);
+  card.dispose();
+});
 
 it("keeps the glass and the solid order apart and leaves other views alone, and gives everything back", () => {
   const it = room();
@@ -319,6 +407,20 @@ it("finds in this Babylon what it asks", () => {
       "transferToEffect",
     ]),
   ).toEqual([]);
+  const list = new WebGPUBundleList(undefined as never),
+    command = {} as GPURenderBundle;
+  list.addBundle(command);
+  expect(list).toMatchObject({
+    _currentItemIsBundle: true,
+    _currentBundleList: [command],
+  });
+  list.reset();
+  expect(list).toHaveProperty("_currentItemIsBundle", false);
+  expect(
+    (
+      WebGPUEngine.prototype as unknown as Record<string, object>
+    )._draw!.toString(),
+  ).toMatch(/_previousFastBundlePipeline === pipeline/);
   expect(has(Material.prototype, ["_getPipelineStateKey"])).toEqual([]);
   expect(
     has(UniformBuffer.prototype, ["_markOwnerSlotUsed", "_updateOwnerKeyed"]),

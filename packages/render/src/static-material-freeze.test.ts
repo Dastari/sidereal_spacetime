@@ -730,6 +730,13 @@ test("WebGPU frozen PBR fast-bind skips leftOver writes, light rebinds, and _buf
   leftOverAny._updateOwnerKeyed(drawContext);
   expect(leftOverWrites).toBeGreaterThan(5);
 
+  // The numbers of a shader that goes are let go here too.
+  draw(47);
+  expect(draw(48)).toBe(0);
+  expect(leftOverAny._updateOwnerKeyed).not.toBe(origUpdateOwnerKeyed);
+  leftOver.dispose();
+  expect(leftOverAny._updateOwnerKeyed).toBe(origUpdateOwnerKeyed);
+
   // Dispose restores stock bindForSubMesh and original _updateOwnerKeyed.
   owner.dispose();
   expect(material.bindForSubMesh).toBe(

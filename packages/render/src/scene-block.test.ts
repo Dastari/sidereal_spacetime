@@ -131,6 +131,47 @@ it("sends a view once however many materials ask, and again when anything of it 
   card.dispose();
 });
 
+it("sends a view again when its eye went on within the picture, also one that is moved in place", () => {
+  const card = new Card(),
+    view = (useFloatingOrigin: boolean) => {
+      const scene = new Scene(card, { useFloatingOrigin }),
+        camera = new FreeCamera("eye", new Vector3(10, 0, 0), scene),
+        write = vi.fn(),
+        whole = vi.spyOn(scene, "bindEyePosition");
+      camera.computeWorldMatrix();
+      shareWithScene(scene, { fields: [["time"]], step: () => 0, write });
+      scene.setTransformMatrix(
+        camera.getViewMatrix(),
+        camera.getProjectionMatrix(),
+      );
+      const ask = () => {
+        whole.mockClear();
+        scene.finalizeSceneUbo();
+        return whole.mock.calls.length > 0;
+      };
+      expect(ask()).toBe(true);
+      expect(ask()).toBe(false);
+      return { scene, write, ask };
+    };
+  // Everything in the block is measured from the eye.
+  const { scene, write, ask } = view(true);
+  scene.floatingOriginOffset.set(50, 0, 0);
+  expect(ask()).toBe(true);
+  expect(write.mock.lastCall![1].x).toBe(50);
+  expect(ask()).toBe(false);
+  // A mirror and a map look from places of their own.
+  const other = view(false);
+  for (const name of ["_forcedViewPosition", "_mirroredCameraPosition"]) {
+    const place = new Vector3(1, 2, 3);
+    Object.assign(other.scene, { [name]: place });
+    expect(other.ask()).toBe(true);
+    place.x++;
+    expect(other.ask()).toBe(true);
+    Object.assign(other.scene, { [name]: null });
+  }
+  card.dispose();
+});
+
 it("appends fields after viewport and conditional multiview data in both scene blocks", () => {
   const engine = new Card();
   const scene = new Scene(engine);

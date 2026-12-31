@@ -141,24 +141,26 @@ function install(scene: Scene, parts: ScenePart[]) {
     // Asked for again by every material that is bound, some hundred times in a picture. All that Babylon
     // writes here belongs to the view, so in the same view the block only has to be tied to the next shader.
     const { seen } = last,
-      frame = engine.frameId;
+      frame = engine.frameId,
+      eye = scene.floatingOriginOffset,
+      moved = !last.at.equals(eye);
     if (
+      !moved &&
       (block as unknown as { _needSync?: boolean })._needSync === false &&
       seen[0] === frame &&
       seen[1] === view._viewMatrix?.updateFlag &&
       seen[2] === view._transformMatrix?.updateFlag &&
       seen[3] === view._viewMatrix &&
       seen[4] === view._activeCamera &&
-      seen[5] === view._forcedViewPosition &&
-      seen[6] === view._mirroredCameraPosition &&
-      seen[7] === view._viewPassId &&
+      seen[5] === view._viewPassId &&
+      // An eye that is not the camera's own may move in place.
+      !view._forcedViewPosition &&
+      !view._mirroredCameraPosition &&
       unchanged(last.steps)
     ) {
       block.bindUniformBuffer();
       return block;
     }
-    const eye = scene.floatingOriginOffset,
-      moved = !last.at.equals(eye);
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i]!,
         step = part.step();
@@ -174,9 +176,7 @@ function install(scene: Scene, parts: ScenePart[]) {
     seen[2] = view._transformMatrix?.updateFlag;
     seen[3] = view._viewMatrix;
     seen[4] = view._activeCamera;
-    seen[5] = view._forcedViewPosition;
-    seen[6] = view._mirroredCameraPosition;
-    seen[7] = view._viewPassId;
+    seen[5] = view._viewPassId;
     return block;
   };
 }

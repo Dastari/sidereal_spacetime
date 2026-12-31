@@ -45,7 +45,9 @@ interface Pass {
       })
     | null;
   readonly drawContext?: {
+    /** The command recorded last, and the one before it, which was made for other targets. */
     readonly fastBundle?: object;
+    readonly _previousFastBundle?: object;
     readonly buffers: Buffers;
     isDirty(updateId: number): boolean;
   };
@@ -57,6 +59,12 @@ interface Pass {
   readonly _wasPreviouslyReady: boolean;
   readonly _forceRebindOnNextCall: boolean;
 }
+/** What goes to the graphics card at the next change of the pass. */
+interface Commands {
+  readonly _currentItemIsBundle?: boolean;
+  readonly _currentBundleList?: readonly object[];
+  addBundle(bundle: object): void;
+}
 interface Engine {
   readonly compatibilityMode?: boolean;
   readonly snapshotRendering?: boolean;
@@ -66,7 +74,7 @@ interface Engine {
   readonly _depthTextureFormat?: string;
   readonly _cacheRenderPipeline: { readonly colorFormats: readonly unknown[] };
   readonly _useOwnerKeyedUniformBufferSlots?: boolean;
-  readonly _bundleList: { addBundle(bundle: object): void };
+  readonly _bundleList: Commands;
   readonly _counters: { numBundleReuseNonCompatMode: number };
   enableEffect(pass: Pass): void;
   _getCurrentRenderPass(): unknown;
@@ -199,6 +207,11 @@ const plain = (part: SubMesh, mesh: Mesh, paint: Material) =>
   !paint.needDepthPrePass &&
   !(paint.separateCullingPass && !paint.backFaceCulling);
 
+/** Babylon keeps two commands of a draw, for a paint that goes back and forth between two targets, and drops both
+ * when a buffer or a texture of it is another one. */
+const has = (draw: Pass["drawContext"], bundle: object) =>
+  draw!.fastBundle === bundle || draw!._previousFastBundle === bundle;
+
 /** The blocks and the textures of a draw are the ones its command was made with. */
 const clean = ({ drawContext: draw, materialContext: paint }: Pass) =>
   !draw!.isDirty(paint!.updateId) &&
@@ -269,8 +282,11 @@ export function createKeptDraws(
     for (let i = 0; i < lampBlocks.length; i++) {
       const lamp = lamps[i];
       if (!lamp) return false;
-      // Only the first draw of a lamp in a picture sends it.
-      if (lamp._renderId !== picture) {
+      // Only the first draw of a lamp in a picture sends it, and the first with highlights sends those.
+      if (
+        lamp._renderId !== picture ||
+        lamp._lastUseSpecular !== kept.specular
+      ) {
         if (!simpleLamp(lamp)) return false;
         lamp._bindLight(i, scene, null, kept.specular, false);
       }
@@ -319,7 +335,7 @@ export function createKeptDraws(
       // The watch over resting paints, or a paint itself, looks after its shader.
       !material.isReadyForSubMesh(mesh, part, kept.thin) ||
       pass.effect !== kept.effect ||
-      pass.drawContext!.fastBundle !== bundle ||
+      !has(pass.drawContext, bundle) ||
       !clean(pass) ||
       material._drawCacheVersion !== kept.paintVersion ||
       material._getPipelineStateKey() !== kept.paintState ||
@@ -391,10 +407,16 @@ export function createKeptDraws(
     stock.call(this, transparent);
     const pass = this._drawWrapper as unknown as Pass,
       { effect, drawContext: draw } = pass,
+      // The one that really went out. A draw that waits for its pipeline sends none.
+      { _currentItemIsBundle, _currentBundleList } = engine._bundleList,
+      bundle = _currentItemIsBundle ? _currentBundleList!.at(-1) : undefined,
       material = this.getMaterial() as InnerPaint | null,
       mesh = this.getRenderingMesh();
     if (
-      !draw?.fastBundle ||
+      !draw ||
+      !bundle ||
+      // Without colours it went out as another one, that is not looked after here.
+      !has(draw, bundle) ||
       !effect ||
       effect.onBind ||
       effect._onBindObservable?.hasObservers() ||
@@ -422,7 +444,7 @@ export function createKeptDraws(
       short: wentShort(mesh, draw),
       pass,
       effect,
-      bundle: draw.fastBundle,
+      bundle,
       state,
       target: targets,
       transparent,
