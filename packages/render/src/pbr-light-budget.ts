@@ -18,6 +18,7 @@ import {
   type LocalLightCandidate,
 } from "./local-light-budget";
 import { createOwnedTransformRefresh } from "./shadow-transform-refresh";
+import { receiversRevisionOf } from "./draw-mesh-candidates";
 
 // Unknown eligibility callbacks may mutate their peers. They retain the
 // original live path for the entire update.
@@ -294,6 +295,14 @@ function materialContributionCap(
     : limit;
 }
 
+type SteadyOwnerRecord = {
+  mesh: AbstractMesh;
+  material: Material | null;
+  layerMask: number;
+  overflows: boolean;
+  lights: Light[];
+};
+
 type UpdateScratch = {
   clamped: Set<BudgetPbrMaterial>;
   materials: Set<Material>;
@@ -322,12 +331,23 @@ type UpdateScratch = {
   maskVersion: number;
   localIndex: LocalLightIndex;
   prevEnabled: Light[];
+  prevEnabledStates: EligibilityState[];
   prevGlobals: Light[];
   prevLocals: Light[];
   prevOther: Light[];
   prevLocalPos: Float64Array;
   topologyVer: number;
   lightPosVer: number;
+  steadyValid: boolean;
+  steadyUsesRef: readonly AbstractMesh[] | undefined;
+  steadyUsesRev: number;
+  steadyRegistryVer: number;
+  steadyHasMultiMaterial: boolean;
+  steadyHasOverflow: boolean;
+  steadyFx: number;
+  steadyFy: number;
+  steadyFz: number;
+  steadyOwners: SteadyOwnerRecord[];
   meshSteady: WeakMap<
     AbstractMesh,
     {
@@ -378,12 +398,23 @@ function createUpdateScratch(): UpdateScratch {
       version: -1,
     },
     prevEnabled: [],
+    prevEnabledStates: [],
     prevGlobals: [],
     prevLocals: [],
     prevOther: [],
     prevLocalPos: new Float64Array(0),
     topologyVer: 0,
     lightPosVer: 0,
+    steadyValid: false,
+    steadyUsesRef: undefined,
+    steadyUsesRev: -1,
+    steadyRegistryVer: -1,
+    steadyHasMultiMaterial: false,
+    steadyHasOverflow: false,
+    steadyFx: Number.NaN,
+    steadyFy: Number.NaN,
+    steadyFz: Number.NaN,
+    steadyOwners: [],
     meshSteady: new WeakMap(),
   };
 }
@@ -517,6 +548,7 @@ type Registry = {
   locals: Map<Light, string>;
   materials: Set<Material>;
   revision: number;
+  registryVersion: number;
 };
 const registries = new WeakMap<Scene, Registry>();
 const activeControllers = new WeakSet<Scene>();
@@ -528,6 +560,7 @@ function registry(scene: Scene) {
       locals: new Map(),
       materials: new Set(),
       revision: 0,
+      registryVersion: 0,
     };
     registries.set(scene, r);
   }
@@ -543,10 +576,14 @@ export function pbrLightRevision(scene: Scene): number {
 export function protectPbrLight(light: Light, order: number) {
   const r = registry(light.getScene());
   r.protected.set(light, order);
+  r.registryVersion++;
   // The same order in the scene: a mesh made ready before `update` has seen it
   // would otherwise build its shaders once more for the order of `update`.
   light.renderPriority = 100 - order;
-  light.onDisposeObservable.addOnce(() => r.protected.delete(light));
+  light.onDisposeObservable.addOnce(() => {
+    r.protected.delete(light);
+    r.registryVersion++;
+  });
 }
 
 /** The order in which the picture will have these lights, for shaders that are
@@ -566,7 +603,11 @@ export function registerLocalPbrLight(light: Light, id: string) {
       throw new Error(`Duplicate PBR local light owner ${id}`);
   if (r.locals.get(light) === id) return;
   r.locals.set(light, id);
-  light.onDisposeObservable.addOnce(() => r.locals.delete(light));
+  r.registryVersion++;
+  light.onDisposeObservable.addOnce(() => {
+    r.locals.delete(light);
+    r.registryVersion++;
+  });
 }
 
 /** Orders the real mesh light arrays after all power/visibility/receiver owners.
@@ -667,6 +708,7 @@ export function createPbrLightBudget(
   const clampedOnce = new WeakSet<Material>();
   const ignoredMaterials = new WeakSet<Material>();
   const pendingCaps = new Set<BudgetPbrMaterial>();
+  let nonPbrCapDirty = false;
   const parentEnabled = new Map<unknown, boolean>();
   const guard = (material: Material) => {
     if (
@@ -741,6 +783,7 @@ export function createPbrLightBudget(
           stockSet.call(material, bounded);
         }
         if (pbr) pendingCaps.add(material as BudgetPbrMaterial);
+        else nonPbrCapDirty = true;
       }
     };
     Object.defineProperty(material, "maxSimultaneousLights", {
@@ -830,6 +873,15 @@ export function createPbrLightBudget(
   const scratch = createUpdateScratch();
   const receiverScales = new WeakMap<Node, number>();
   let inUpdate = false;
+  const sameMeshList = (
+    live: readonly AbstractMesh[],
+    snapshot: readonly AbstractMesh[],
+  ): boolean => {
+    const len = live.length;
+    if (snapshot.length !== len) return false;
+    for (let i = 0; i < len; i++) if (snapshot[i] !== live[i]) return false;
+    return true;
+  };
   const owner = {
     limit,
     update(focus: LightBudgetPoint) {
@@ -837,7 +889,116 @@ export function createPbrLightBudget(
       const reentrant = inUpdate;
       const s = reentrant ? createUpdateScratch() : scratch;
       if (!reentrant) inUpdate = true;
+      let ranFullPass = false;
       try {
+        const uses = receivers();
+        const preFiltered = receiversAreDrawable && uses !== scene.meshes;
+        const usesRev = preFiltered ? receiversRevisionOf(uses) : undefined;
+        const sceneMaterials = scene.materials;
+        const needsFullMaterialScan =
+          sceneMaterialsDirty ||
+          hasUnguardedMaterials ||
+          sceneMaterials.length !== lastSceneMaterialsLen;
+        const fx = focus.x,
+          fy = focus.y,
+          fz = focus.z;
+
+        // Change-driven fast path: skip owner set rebuild, WeakMap lookups,
+        // local-light index sync, and scratch clears when receivers, materials,
+        // lights, and (if any receiver overflows) focus are all unchanged.
+        if (
+          !reentrant &&
+          s.steadyValid &&
+          !s.steadyHasMultiMaterial &&
+          pendingCaps.size === 0 &&
+          !nonPbrCapDirty &&
+          !needsFullMaterialScan &&
+          layouts.size === 0 &&
+          usesRev !== undefined &&
+          usesRev === s.steadyUsesRev &&
+          uses === s.steadyUsesRef &&
+          r.registryVersion === s.steadyRegistryVer &&
+          (!s.steadyHasOverflow ||
+            (s.prevLocals.length === 0 &&
+              fx === s.steadyFx &&
+              fy === s.steadyFy &&
+              fz === s.steadyFz))
+        ) {
+          const sceneLights = scene.lights;
+          const prevEnabled = s.prevEnabled;
+          const prevStates = s.prevEnabledStates;
+          let lightsClean = true;
+          let enabledIdx = 0;
+          for (let i = 0; i < sceneLights.length; i++) {
+            const light = sceneLights[i]!;
+            if (!light.isEnabled() || light.isDisposed()) continue;
+            if (
+              enabledIdx >= prevEnabled.length ||
+              prevEnabled[enabledIdx] !== light ||
+              light.canAffectMesh !== stockEligibility
+            ) {
+              lightsClean = false;
+              break;
+            }
+            const state = prevStates[enabledIdx]!;
+            if (
+              state.includeMask !== light.includeOnlyWithLayerMask ||
+              state.excludeMask !== light.excludeWithLayerMask ||
+              !sameMeshList(light.includedOnlyMeshes, state.includedSnapshot) ||
+              !sameMeshList(light.excludedMeshes, state.excludedSnapshot)
+            ) {
+              lightsClean = false;
+              break;
+            }
+            enabledIdx++;
+          }
+          if (lightsClean && enabledIdx === prevEnabled.length) {
+            const list = s.steadyOwners;
+            let ownersClean = true;
+            for (let i = 0; i < list.length; i++) {
+              const rec = list[i]!;
+              const mesh = rec.mesh;
+              if (
+                mesh.material !== rec.material ||
+                mesh.layerMask !== rec.layerMask
+              ) {
+                ownersClean = false;
+                break;
+              }
+              const ls = mesh.lightSources;
+              const prev = rec.lights;
+              const n = prev.length;
+              if (ls.length !== n) {
+                ownersClean = false;
+                break;
+              }
+              if (n === 1) {
+                if (ls[0] !== prev[0]) {
+                  ownersClean = false;
+                  break;
+                }
+              } else if (n === 2) {
+                if (ls[0] !== prev[0] || ls[1] !== prev[1]) {
+                  ownersClean = false;
+                  break;
+                }
+              } else if (n > 2) {
+                for (let j = 0; j < n; j++) {
+                  if (ls[j] !== prev[j]) {
+                    ownersClean = false;
+                    break;
+                  }
+                }
+                if (!ownersClean) break;
+              }
+            }
+            if (ownersClean) return false;
+          }
+        }
+
+        ranFullPass = true;
+        s.steadyValid = false;
+        nonPbrCapDirty = false;
         const {
           clamped,
           materials,
@@ -866,14 +1027,7 @@ export function createPbrLightBudget(
         for (const m of pendingCaps) clamped.add(m);
         pendingCaps.clear();
         let changed = clamped.size > 0;
-        const uses = receivers();
-        const preFiltered = receiversAreDrawable && uses !== scene.meshes;
         materials.clear();
-        const sceneMaterials = scene.materials;
-        const needsFullMaterialScan =
-          sceneMaterialsDirty ||
-          hasUnguardedMaterials ||
-          sceneMaterials.length !== lastSceneMaterialsLen;
         if (needsFullMaterialScan) {
           for (let i = 0; i < sceneMaterials.length; i++)
             inspectMaterial(sceneMaterials[i], materials);
@@ -1081,9 +1235,6 @@ export function createPbrLightBudget(
         const canSteadySkip = eligibility && !clamped.size && !layouts.size;
         const curTopologyVer = s.topologyVer;
         const curLightPosVer = s.lightPosVer;
-        const fx = focus.x,
-          fy = focus.y,
-          fz = focus.z;
         let proposals: ProposalTrie = {};
         for (const mesh of owners) {
           if (canSteadySkip) {
@@ -1455,9 +1606,76 @@ export function createPbrLightBudget(
             changed = true;
           }
         }
+        // Capture flat steady-state cache for the next frame's O(lights + owners) fast path.
+        if (
+          !reentrant &&
+          eligibility &&
+          !layouts.size &&
+          !pendingCaps.size &&
+          !nonPbrCapDirty &&
+          usesRev !== undefined
+        ) {
+          s.prevEnabledStates.length = enabled.length;
+          let statesOk = true;
+          for (let i = 0; i < enabled.length; i++) {
+            const st = membership.get(enabled[i]!);
+            if (!st) {
+              statesOk = false;
+              break;
+            }
+            s.prevEnabledStates[i] = st;
+          }
+          if (statesOk) {
+            const list = s.steadyOwners;
+            let len = 0;
+            let hasMulti = false;
+            let hasOverflow = false;
+            let allHaveSteady = true;
+            for (const mesh of owners) {
+              const mat = mesh.material;
+              if (mat instanceof MultiMaterial) hasMulti = true;
+              const st = s.meshSteady.get(mesh);
+              if (!st || st.topologyVer !== curTopologyVer) {
+                allHaveSteady = false;
+                break;
+              }
+              if (st.overflows) hasOverflow = true;
+              let rec = list[len];
+              if (!rec) {
+                rec = {
+                  mesh,
+                  material: mat,
+                  layerMask: mesh.layerMask,
+                  overflows: st.overflows,
+                  lights: st.lights,
+                };
+                list[len] = rec;
+              } else {
+                rec.mesh = mesh;
+                rec.material = mat;
+                rec.layerMask = mesh.layerMask;
+                rec.overflows = st.overflows;
+                rec.lights = st.lights;
+              }
+              len++;
+            }
+            list.length = len;
+            if (allHaveSteady) {
+              s.steadyValid = true;
+              s.steadyUsesRef = uses;
+              s.steadyUsesRev = usesRev;
+              s.steadyRegistryVer = r.registryVersion;
+              s.steadyHasMultiMaterial = hasMulti;
+              s.steadyHasOverflow = hasOverflow;
+              s.steadyFx = fx;
+              s.steadyFy = fy;
+              s.steadyFz = fz;
+            }
+          }
+        }
         return changed;
       } finally {
-        clearTransientScratch(s);
+        if (ranFullPass) clearTransientScratch(s);
         if (!reentrant) inUpdate = false;
       }
     },
@@ -1472,6 +1690,10 @@ export function createPbrLightBudget(
       scratch.localIndex.unrestricted.length = 0;
       scratch.localIndex.byMesh.clear();
       scratch.localIndex.version = -1;
+      scratch.prevEnabledStates.length = 0;
+      scratch.steadyOwners.length = 0;
+      scratch.steadyValid = false;
+      scratch.steadyUsesRef = undefined;
       for (const mesh of [...layouts.keys()]) releaseLayout(mesh);
       scene.onNewMaterialAddedObservable.remove(newMaterial);
       scene.onMaterialRemovedObservable.remove(removedMaterial);

@@ -339,6 +339,10 @@ export function createShopGoods(
       figure.parent = groups.get(display.piece)!.node;
       seatNode(figure, display.at, display.rotationDeg, display.heightM);
       figure.scaling.setAll(FIGURE_SCALE);
+      for (const part of figure.getChildMeshes(false)) {
+        part.computeWorldMatrix(true);
+        part.freezeWorldMatrix();
+      }
       drawn.set(display.id, { count: 1, node: figure });
       figure.setEnabled(stands());
       arrived();
@@ -387,6 +391,8 @@ export function createShopGoods(
           seat.matrix
             .multiply(Matrix.Translation(x, 0, z))
             .decompose(copy.scaling, copy.rotationQuaternion, copy.position);
+          copy.computeWorldMatrix(true);
+          copy.freezeWorldMatrix();
         }
       // An empty stand says why it is empty.
       if (!spots.length && display.floor)
@@ -398,6 +404,8 @@ export function createShopGoods(
             Math.min(2.4, Math.max(1, display.box[0] * 0.75)),
           );
           dress(sign);
+          sign.computeWorldMatrix(true);
+          sign.freezeWorldMatrix();
         }
       const parts = node.getChildMeshes(false);
       const deadline = startedAt + 500;
@@ -453,6 +461,10 @@ export function createShopGoods(
       if (gone) return person.dispose();
       person.parent = groups.get(piece.id)!.node;
       seatNode(person, piece.at, piece.rotationDeg);
+      for (const part of person.getChildMeshes(false)) {
+        part.computeWorldMatrix(true);
+        part.freezeWorldMatrix();
+      }
       keeper = person;
     }
     let work: Promise<unknown> = Promise.resolve();
@@ -508,6 +520,12 @@ export function createShopGoods(
         const done = stepUntil(steps, performance.now() + 4);
         if (done) {
           batch = done.value;
+          if (batch) {
+            for (const mesh of batch.meshes) {
+              mesh.computeWorldMatrix(true);
+              mesh.freezeWorldMatrix();
+            }
+          }
           return;
         }
         await new Promise<void>((next) => setTimeout(next));

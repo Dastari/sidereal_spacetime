@@ -232,6 +232,7 @@ export function createStationView(
   type TaggedRoomNode = TransformNode & { [CULLED_ROOM]?: boolean };
   const culledRoomNodes: TaggedRoomNode[] = [];
   const roomCullCandidates = { data: [] as AbstractMesh[], length: 0 };
+  const parentCullMemo = new Map<unknown, boolean>();
   let disposed = false;
   let candidatesInstalled = false;
   let previousCandidates: Scene["getActiveMeshCandidates"] | undefined;
@@ -243,20 +244,30 @@ export function createStationView(
     // check closed rooms here when upstream is raw scene.meshes (e.g. tests).
     const checkClosed = hasClosedRooms && upstream.data === scene.meshes;
     if (culledRoomNodes.length === 0 && !checkClosed) return upstream;
+    if (parentCullMemo.size > 0) parentCullMemo.clear();
     let outLen = 0;
     const src = upstream.data;
     const dst = roomCullCandidates.data;
     for (let i = 0; i < upstream.length; i++) {
       const mesh = src[i]!;
+      const directParent = mesh.parent as TaggedRoomNode | null;
       let skipped = false;
-      for (
-        let p = mesh.parent as TaggedRoomNode | null;
-        p && p !== parent;
-        p = p.parent as TaggedRoomNode | null
-      ) {
-        if (p[CULLED_ROOM] || (checkClosed && !p.isEnabled(false))) {
-          skipped = true;
-          break;
+      if (directParent && directParent !== parent) {
+        const cached = parentCullMemo.get(directParent);
+        if (cached !== undefined) {
+          skipped = cached;
+        } else {
+          for (
+            let p: TaggedRoomNode | null = directParent;
+            p && p !== parent;
+            p = p.parent as TaggedRoomNode | null
+          ) {
+            if (p[CULLED_ROOM] || (checkClosed && !p.isEnabled(false))) {
+              skipped = true;
+              break;
+            }
+          }
+          parentCullMemo.set(directParent, skipped);
         }
       }
       if (
