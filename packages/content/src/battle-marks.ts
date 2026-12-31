@@ -1,11 +1,12 @@
 import { tunedRow } from "./economy-factors";
 
-/** The projection and glass stay opt-in until the visual review. */
+/** Marks that stay and glass that breaks, on since the owner approved the look (#3024, #3025).
+ * The developer setting 0 stops new hits; what is already broken stays until it is mended. */
 export const BATTLE_MARKS = tunedRow(
   "battle-marks",
   "Battle marks",
   {
-    enabled: 0,
+    enabled: 1,
     room: 48,
     side: 100,
     hullHz: 3,
