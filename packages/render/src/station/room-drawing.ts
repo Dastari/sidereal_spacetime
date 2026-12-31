@@ -23,12 +23,40 @@ import {
 } from "./geometry-core";
 
 type MeshPart = Parameters<StationSink["mesh"]>[0];
-/** Ready-made triangles in their own metres. Kit pieces hand out the same
- * arrays each time, so a shape is known by its positions. */
-export type StationShape = Pick<
+/** Ready-made triangles in their own metres. */
+export interface StationShape extends Pick<
   MeshPart,
   "positions" | "normals" | "shades" | "tints" | "indices"
->;
+> {
+  /** The same arrays have the same number, in every drawing. */
+  readonly id: number;
+}
+/** Kit pieces hand out the same arrays each time. */
+const allShapes = new WeakMap<ArrayLike<number>, StationShape[]>();
+const MOST_ALIKE = 32;
+let shapeCount = 0;
+function shapeOf(part: MeshPart) {
+  const { positions, normals, shades, tints, indices } = part;
+  let alike = allShapes.get(positions);
+  if (!alike) allShapes.set(positions, (alike = []));
+  let shape = alike.find(
+    (other) =>
+      other.indices === indices &&
+      other.shades === shades &&
+      other.normals === normals &&
+      other.tints === tints,
+  );
+  if (!shape) {
+    shape = {
+      id: ++shapeCount,
+      ...{ positions, normals, shades, tints, indices },
+    };
+    // Those of arrays that nobody hands out any more.
+    if (alike.length === MOST_ALIKE) alike.shift();
+    alike.push(shape);
+  }
+  return shape;
+}
 /** What a drawing says, and all that a worker needs of it. */
 export interface StationOrders {
   palette: number;
@@ -66,27 +94,26 @@ export function createStationDrawing(
   const inBlock = stationBlockRow(palette),
     orders: number[] = [],
     shapes: StationShape[] = [],
-    known = new Map<ArrayLike<number>, number[]>(),
+    places = new Map<ArrayLike<number>, number[]>(),
     lamps: StationLamp[] = [],
     glows: StationGlow[] = [];
   let said: StationOrders | undefined,
     stood = 0;
-  const shapeOf = (part: MeshPart) => {
-    const { positions, normals, shades, tints, indices } = part;
-    let same = known.get(positions);
-    if (!same) known.set(positions, (same = []));
+  const placeOf = (part: MeshPart) => {
+    let same = places.get(part.positions);
+    if (!same) places.set(part.positions, (same = []));
     for (const at of same) {
       const shape = shapes[at]!;
       if (
-        shape.indices === indices &&
-        shape.shades === shades &&
-        shape.normals === normals &&
-        shape.tints === tints
+        shape.indices === part.indices &&
+        shape.shades === part.shades &&
+        shape.normals === part.normals &&
+        shape.tints === part.tints
       )
         return at;
     }
     same.push(shapes.length);
-    return shapes.push({ positions, normals, shades, tints, indices }) - 1;
+    return shapes.push(shapeOf(part)) - 1;
   };
   function sink(ox: number, oy: number, oz: number, turn: number): StationSink {
     const c = Math.cos(turn),
@@ -108,7 +135,7 @@ export function createStationDrawing(
         order(DRUM, slot, ...center, radius, height, sides, shade, topRadius);
       },
       mesh(part) {
-        order(MESH, part.slot, shapeOf(part), part.palette ?? OWN_ROW);
+        order(MESH, part.slot, placeOf(part), part.palette ?? OWN_ROW);
       },
       lamp(at, watts, slot, row = palette) {
         lamps.push(placedLamp(place, at, watts, slot, inBlock(row)));

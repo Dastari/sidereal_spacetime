@@ -44,9 +44,8 @@ export interface RoomWorkerClient {
 const AT_ONCE = 2;
 /** Shapes kept in the worker, bytes. Beyond that it starts anew. */
 const SHAPE_BYTES = 48 * 1024 * 1024;
-/** Sent in one step, arrays and bytes. */
-const PARCEL = 64,
-  PARCEL_BYTES = 128 * 1024;
+/** Of new shapes, sent in one step. */
+const PARCEL_POINTS = 1_500;
 /** Silent for this long while somebody asks in every frame: it is broken. */
 const SILENT_MS = 8_000;
 /** One frame counts for no more than this: a page that slept did not wait. */
@@ -75,13 +74,9 @@ export function createRoomWorkerClient(
     flying = new Map<number, Entry>();
   /** What the worker has. */
   const parts = new Set<number>(),
-    lightings = new Set<number>();
-  let shapes = new WeakMap<
-      StationShape["positions"],
-      [StationShape, number][]
-    >(),
-    shapeBytes = 0,
-    shapeCount = 0;
+    lightings = new Set<number>(),
+    shapes = new Set<number>();
+  let shapeBytes = 0;
 
   function close() {
     worker?.terminate();
@@ -116,46 +111,51 @@ export function createRoomWorkerClient(
   const post = (message: RoomWorkerRequest, transfer: Transferable[] = []) =>
     worker?.postMessage(message, { transfer });
   /** Shapes that the worker has not seen, on their way to it. */
-  let parcel: [number, StationShape][] = [],
-    parcelBuffers: ArrayBuffer[] = [],
+  let parcel: StationShape[] = [],
+    parcelPoints = 0,
     fresh = false;
-  const parcelBytes = () =>
-    parcelBuffers.reduce((sum, { byteLength }) => sum + byteLength, 0);
   function postShapes() {
     if (!parcel.length) return;
-    shapeBytes += parcelBytes();
-    post({ kind: "shapes", shapes: parcel, fresh }, parcelBuffers);
-    [parcel, parcelBuffers, fresh] = [[], [], false];
-  }
-  function numberOf(shape: StationShape) {
-    const { positions, normals, shades, tints, indices } = shape;
-    let same = shapes.get(positions);
-    if (!same) shapes.set(positions, (same = []));
-    for (const [other, id] of same)
-      if (
-        other.indices === indices &&
-        other.shades === shades &&
-        other.normals === normals &&
-        other.tints === tints
-      )
-        return id;
-    const id = ++shapeCount,
-      copy = <T extends Float64Array | Uint32Array>(data: T) => {
-        parcelBuffers.push(data.buffer as ArrayBuffer);
-        return data;
-      };
-    same.push([shape, id]);
-    parcel.push([
-      id,
-      {
-        positions: copy(new Float64Array(positions)),
-        normals: copy(new Float64Array(normals)),
-        shades: shades && copy(new Float64Array(shades)),
-        tints: tints && copy(new Float64Array(tints)),
-        indices: copy(new Uint32Array(indices)),
-      },
+    const heads = new Uint32Array(parcel.length * 5);
+    let count = 0,
+      last = 0;
+    for (const [i, shape] of parcel.entries()) {
+      const { id, positions, shades, tints, indices } = shape,
+        points = positions.length / 3;
+      heads.set(
+        [id, points, indices.length, Number(!!shades), Number(!!tints)],
+        i * 5,
+      );
+      count += points * (6 + Number(!!shades) + 3 * Number(!!tints));
+      last += indices.length;
+    }
+    const numbers = new Float64Array(count),
+      corners = new Uint32Array(last);
+    count = last = 0;
+    for (const shape of parcel) {
+      for (const kind of ["positions", "normals", "shades", "tints"] as const) {
+        const values = shape[kind];
+        if (!values) continue;
+        numbers.set(values, count);
+        count += values.length;
+      }
+      corners.set(shape.indices, last);
+      last += shape.indices.length;
+    }
+    shapeBytes += numbers.byteLength + corners.byteLength;
+    post({ kind: "shapes", fresh, heads, numbers, corners }, [
+      heads.buffer,
+      numbers.buffer,
+      corners.buffer,
     ]);
-    return id;
+    [parcel, parcelPoints, fresh] = [[], 0, false];
+  }
+  /** Puts a shape that is new on its way. */
+  function share(shape: StationShape) {
+    if (shapes.has(shape.id)) return;
+    shapes.add(shape.id);
+    parcel.push(shape);
+    parcelPoints += shape.positions.length / 3;
   }
   function send({ id, job }: Entry) {
     const message: RoomWorkerJob = {
@@ -169,7 +169,13 @@ export function createRoomWorkerClient(
       parts: job.parts.map(({ id, said, shapes, once }) =>
         parts.has(id)
           ? { id, once }
-          : { id, once, said, shapes: Uint32Array.from(shapes, numberOf) },
+          : {
+              ...{ id, once, said },
+              shapes: Uint32Array.from(shapes, (shape) => {
+                share(shape);
+                return shape.id;
+              }),
+            },
       ),
     };
     lightings.add(job.lighting.id);
@@ -208,18 +214,15 @@ export function createRoomWorkerClient(
     *share(job) {
       if (!worker || !ready) return;
       if (shapeBytes > SHAPE_BYTES) {
-        shapes = new WeakMap();
+        shapes.clear();
         shapeBytes = 0;
-        parcel = [];
-        parcelBuffers = [];
-        fresh = true;
+        [parcel, parcelPoints, fresh] = [[], 0, true];
       }
       for (const part of job.parts) {
         if (parts.has(part.id)) continue;
         for (const shape of part.shapes) {
-          numberOf(shape);
-          if (parcelBuffers.length < PARCEL && parcelBytes() < PARCEL_BYTES)
-            continue;
+          share(shape);
+          if (parcelPoints < PARCEL_POINTS) continue;
           postShapes();
           yield;
         }

@@ -22,10 +22,14 @@ export type RoomWorkerRequest =
   | RoomWorkerJob
   | {
       kind: "shapes";
-      /** By their numbers. */
-      shapes: readonly (readonly [number, StationShape])[];
       /** All of before are not needed any more. */
       fresh: boolean;
+      /** Of each shape its number, points and corners, and whether it has shades
+       * and tints. */
+      heads: Uint32Array;
+      /** One after the other: positions, normals, shades, tints of each. */
+      numbers: Float64Array;
+      corners: Uint32Array;
     }
   | {
       kind: "forget";
@@ -58,7 +62,24 @@ function work({ parts, ...job }: RoomWorkerJob) {
 self.onmessage = ({ data }: MessageEvent<RoomWorkerRequest>) => {
   if (data.kind === "shapes") {
     if (data.fresh) shapes.clear();
-    for (const [id, shape] of data.shapes) shapes.set(id, shape);
+    const { heads, numbers, corners } = data;
+    let at = 0,
+      first = 0;
+    const take = (count: number) => numbers.subarray(at, (at += count));
+    for (let i = 0; i < heads.length; i += 5) {
+      const [id, points, count, shaded, tinted] = heads.subarray(
+        i,
+        i + 5,
+      ) as unknown as [number, number, number, number, number];
+      shapes.set(id, {
+        id,
+        positions: take(points * 3),
+        normals: take(points * 3),
+        shades: shaded ? take(points) : undefined,
+        tints: tinted ? take(points * 3) : undefined,
+        indices: corners.subarray(first, (first += count)),
+      });
+    }
     return;
   }
   if (data.kind === "forget") {

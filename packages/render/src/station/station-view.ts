@@ -85,6 +85,8 @@ const COVERED = 0x10000000;
 /** Time in a frame for rooms out of view and for more detail, while a worker does
  * the number work: what is left is to lay pieces out and to hand over buffers. */
 const TEND_MS = 1.2;
+/** The same for a room that is in view and not there yet. */
+const MISSING_MS = 2.5;
 /** The same where all of it is done here: this share of what the frame before
  * took without it, so that slow frames do not make themselves slower. */
 const TEND_ALONE = { share: 0.2, from: 3, to: 10 };
@@ -498,6 +500,17 @@ export function createStationView(
       Math.max(z0 - eye.y, 0, eye.y - z1),
     );
   };
+  /** Whether a room will be near once the player comes to its door, the camera
+   * as far off as now. Then it is built like that at once and not twice. */
+  const structureWillBeNear = (id: string, [x, y]: StationPoint) => {
+    const box = roomBoxes.get(id);
+    if (!box || !scene.activeCamera) return false;
+    const [x0, y0, x1, y1, z0, z1] = box,
+      dx = Math.max(x0 - x, Math.min(0, x1 - x)),
+      dy = Math.max(y0 - y, Math.min(0, y1 - y)),
+      moved = [x0 - dx, y0 - dy, x1 - dx, y1 - dy, z0, z1] as typeof box;
+    return showsNear(dotsPerMetre(scene, awayFrom(moved)));
+  };
   /** Vertical metres from the camera to the room's floor..ceiling span. */
   const verticalAwayFrom = (
     box: NonNullable<ReturnType<(typeof roomBoxes)["get"]>>,
@@ -605,7 +618,11 @@ export function createStationView(
       if (lenses) remote.set(id, lenses);
       const farStructure =
           !!lastBuildFocus &&
-          !structureIsNear(id, lastBuildFocus.player, lastBuildFocus.own),
+          !structureIsNear(id, lastBuildFocus.player, lastBuildFocus.own) &&
+          !(
+            rank === RANK.ahead &&
+            structureWillBeNear(id, lastBuildFocus.player)
+          ),
         pace: RoomPace = { worker, rank };
       build = {
         pace,
@@ -1228,7 +1245,7 @@ export function createStationView(
             ? (frame.sliceMs ?? Infinity)
             : frame.overview
               ? OVERVIEW_SLICE_MS
-              : Math.max(share, 6)),
+              : Math.max(share, worker?.ready ? MISSING_MS : 6)),
         cutFrom: StationPoint = frame.overview
           ? [
               frame.player[0] - frame.toCamera[0] * FAR_BEHIND_M,
