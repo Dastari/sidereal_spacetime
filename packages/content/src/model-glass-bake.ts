@@ -8,10 +8,12 @@ import { glassOf, type GlassId } from "./surface-materials";
 type P3 = readonly [number, number, number];
 type Triangle = readonly [P3, P3, P3];
 /** Smaller things are left whole: drinking glasses, bulbs, a window for a finger. */
-const LEAST_M = 0.09,
+const LEAST_M = 0.12,
   LEAST_LONG_M = 0.2;
-/** Two faces so near to each other are one sheet, seen from both sides. */
-const THICK_M = 0.07;
+/** Two faces so near to each other are one sheet, seen from both sides; and so deep is the housing of a screen. */
+const THICK_M = 0.07,
+  HOUSING_M = 0.15,
+  PAINT_M = 0.02;
 /** Behind the front of a case or a cabinet something stands within an arm's length. Where a person has room, the glass
  * is a partition: seen from both sides, and as strong as one. */
 const CASE_DEEP_M = 0.65;
@@ -72,12 +74,14 @@ const paintOf = (gltf: Gltf, node: Node, material?: number) =>
       ? "glass"
       : ""
     : (gltf.materials?.[material]?.name ?? "");
-/** See-through parts of a model whose material does not say which glass they are. */
+/** What is too small or too round for a pane, light, pictures, and a frame without its screen. */
+const NO_PANE = /^(lens$|fx:|SR_(decal|tex)_|screen-frame$)/;
+/** See-through parts and screens of a model whose material does not say which glass they are. */
 export function unnamedGlass({ gltf }: { gltf: Gltf }): string[] {
-  const found = new Set<string>();
-  for (const { name = "", alphaMode } of gltf.materials ?? [])
-    if (alphaMode === "BLEND" && !glassOf(name)) found.add(name);
-  return [...found];
+  const names = (gltf.materials ?? []).flatMap(({ name = "", alphaMode }) =>
+    alphaMode === "BLEND" || /display|screen/i.test(name) ? [name] : [],
+  );
+  return [...new Set(names)].filter((n) => !glassOf(n) && !NO_PANE.test(n));
 }
 
 function matrixOf({ matrix, translation, rotation, scale }: Node): number[] {
@@ -99,7 +103,7 @@ const times = (a: number[], b: number[]) =>
     [0, 1, 2, 3].reduce((n, k) => n + a[k * 4 + (i % 4)]! * b[(i & 12) + k]!, 0),
   );
 
-interface Part {
+export interface Part {
   node: string;
   glass: GlassId | undefined;
   triangles: Triangle[];
@@ -191,30 +195,34 @@ interface Face extends Required<GlassFace> {
   way: readonly [number, number];
 }
 function faceOf({ normal, corners }: Flat): Face {
-  const [nx, ny] = normal,
+  const [nx, ny, nz] = normal,
     level = Math.hypot(nx, ny),
     // What lies flat goes on from the pane before it: its width runs along x.
     [x, y] = level > 0.05 ? [nx / level, ny / level] : [0, -1],
     points = [...corners.values()],
     along = points.map((p) => p[1] * x - p[0] * y),
     out = points.map((p) => p[0] * x + p[1] * y),
-    high = points.map((p) => p[2]),
-    front = Math.max(...out),
-    at = (s: number) => [mm(x * front - y * s), mm(x * s + y * front)] as const;
+    up = points.map((p) => p[2]),
+    [near, far] = [Math.max(...out), Math.min(...out)],
+    // Glass that hangs over to its front has its lower edge at the back.
+    [low, back] = nz < -0.02 ? [far, far - near] : [near, near - far],
+    at = (s: number) => [mm(x * low - y * s), mm(x * s + y * low)] as const;
   return {
     ...{ normal, way: [-y, x], corners: new Set(corners.keys()) },
     ...{ a: at(Math.min(...along)), b: at(Math.max(...along)) },
-    ...{ low: mm(Math.min(...high)), high: mm(Math.max(...high)) },
-    back: mm(front - Math.min(...out)),
+    ...{ low: mm(Math.min(...up)), high: mm(Math.max(...up)), back: mm(back) },
   };
 }
 const size = ({ a, b, low, high, back }: Face) =>
   [Math.hypot(b[0] - a[0], b[1] - a[1]), Math.hypot(high - low, back)] as const;
-const middle = ({ a, b, low, high }: Face): P3 => [
-  (a[0] + b[0]) / 2,
-  (a[1] + b[1]) / 2,
-  (low + high) / 2,
+/** A point of a face: `u` along it, `v` up it. */
+const pointOf = ({ a, b, low, high, back, way }: Face, u: number, v: number): P3 => [
+  a[0] + (b[0] - a[0]) * u - way[1] * back * v,
+  a[1] + (b[1] - a[1]) * u + way[0] * back * v,
+  low + (high - low) * v,
 ];
+const tipped = ({ normal }: Face) => Math.round(normal[2] * 3);
+const lies = ({ normal }: Face) => Math.abs(normal[2]) > 0.95;
 
 /** Way from a point along a ray to a triangle, metres. */
 function meets(from: P3, way: P3, [a, b, c]: Triangle): number | undefined {
@@ -229,85 +237,101 @@ function meets(from: P3, way: P3, [a, b, c]: Triangle): number | undefined {
     up = dot(way, q) / d;
   return along < 0 || up < 0 || along + up > 1 ? undefined : dot(v, q) / d;
 }
-/** Does something of the model stand close behind this face? */
-function backed(face: Face, triangles: readonly Triangle[]) {
-  const { a, b, low, high, back, normal } = face,
-    [x, y] = [face.way[1], -face.way[0]];
-  for (const u of [0.2, 0.5, 0.8])
-    for (const v of [0.2, 0.5, 0.8]) {
-      const from: P3 = [
-          a[0] + (b[0] - a[0]) * u - x * back * v,
-          a[1] + (b[1] - a[1]) * u - y * back * v,
-          low + (high - low) * v,
-        ],
-        way: P3 = [-normal[0], -normal[1], -normal[2]];
-      for (const t of triangles) {
-        const m = meets(from, way, t);
-        if (m !== undefined && m > THICK_M && m < CASE_DEEP_M) return true;
+/** Does something of the model stand close behind most of this face (`side` 1: before it)? */
+function near(face: Face, all: readonly Triangle[], side: 1 | -1, from: number) {
+  const [x, y, z] = face.normal,
+    way: P3 = [x * side, y * side, z * side],
+    spots = [0.2, 0.5, 0.8].flatMap((u) =>
+      [0.2, 0.5, 0.8].map((v) => pointOf(face, u, v)),
+    );
+  return (
+    spots.filter((spot) =>
+      all.some((t) => {
+        const m = meets(spot, way, t);
+        return m !== undefined && m > from && m < CASE_DEEP_M;
+      }),
+    ).length >
+    spots.length / 2
+  );
+}
+
+/** The faces of one kind of glass, put together to sheets. */
+function sheetsOf(
+  triangles: readonly Triangle[],
+  screen: boolean,
+  all: readonly Triangle[],
+): Face[][] {
+  const sheets: Face[][] = [],
+    // A screen has only its front: what is painted like that behind it is its housing.
+    thick = screen ? HOUSING_M : THICK_M;
+  for (const face of flats(triangles)
+    .map(faceOf)
+    .filter((f) => size(f).every((m) => m > LEAST_M))) {
+    const at = pointOf(face, 0.5, 0.5),
+      twin = sheets.find(
+        ([f]) =>
+          Math.abs(dot(f!.normal, face.normal)) > 0.95 &&
+          Math.hypot(...sub(pointOf(f!, 0.5, 0.5), at)) < thick,
+      ),
+      [f] = twin ?? [];
+    if (twin && f) {
+      const [p, q] = [size(f), size(face)];
+      if (screen) {
+        // People look down on it, or it looks away from its machine. Of two that look the same way the larger one counts.
+        const front =
+          tipped(face) - tipped(f) ||
+          +near(f, all, 1, PAINT_M) - +near(face, all, 1, PAINT_M) ||
+          q[0] * q[1] - p[0] * p[1];
+        if (front > 0) twin[0] = face;
+      } else if (dot(f.normal, face.normal) < 0) {
+        // The sheet lies in the middle of both, and looks where its first face looks.
+        const half = (p: readonly number[], q: readonly number[]) =>
+          [mm((p[0]! + q[0]!) / 2), mm((p[1]! + q[1]!) / 2)] as const;
+        twin[0] = { ...f, a: half(f.a, face.b), b: half(f.b, face.a) };
       }
+      continue;
     }
-  return false;
+    // Bent over its width it is one sheet. A corner in the plan has a post, and is the end of one.
+    const bent = sheets.find((sheet) =>
+      sheet.some(
+        (f) =>
+          f.way[0] * face.way[0] + f.way[1] * face.way[1] > 0.99 &&
+          [...face.corners].filter((c) => f.corners.has(c)).length > 1,
+      ),
+    );
+    if (bent) bent.push(face);
+    else sheets.push([face]);
+  }
+  // What lies flat by itself is water, a cell for sunlight, or carries something.
+  return sheets.filter((sheet) => !sheet.every(lies));
 }
 
 /** The panes of one model. `parts` is all of it: what stands behind the glass counts too. */
 export function panesOf(parts: readonly Part[]): ModelPane[] {
   const all = parts.flatMap(({ triangles }) => triangles);
   return (["glass", "glass.screen"] as const).flatMap((kind) => {
-    const screen = kind === "glass.screen",
-      faces = flats(
-        parts.flatMap(({ glass, triangles }) => (glass === kind ? triangles : [])),
-      )
-        .map(faceOf)
-        .filter((f) => size(f).every((m) => m > LEAST_M))
-        // The back of a screen is its housing.
-        .filter((f) => !screen || !backed({ ...f, normal: [-f.normal[0], -f.normal[1], -f.normal[2]] }, all) || true);
-    const sheets: Face[][] = [];
-    for (const face of faces) {
-      const twin = sheets.find(([f]) => {
-        const [p, q] = [middle(f!), middle(face)];
-        return (
-          sheets.length &&
-          dot(f!.normal, face.normal) < -0.99 &&
-          Math.hypot(...sub(p, q)) < THICK_M
-        );
-      });
-      if (twin) {
-        // The sheet lies in the middle of both, and looks where its first face looks.
-        const [f] = twin,
-          half = (p: readonly number[], q: readonly number[]) =>
-            [mm((p[0]! + q[0]!) / 2), mm((p[1]! + q[1]!) / 2)] as const;
-        twin[0] = { ...f!, a: half(f!.a, face.b), b: half(f!.b, face.a) };
-        continue;
-      }
-      // Bent over its width it is one sheet. A corner in the plan has a post, and is the end of one.
-      const bent = sheets.find((sheet) =>
-        sheet.some(
-          (f) =>
-            f.way[0] * face.way[0] + f.way[1] * face.way[1] > 0.99 &&
-            [...face.corners].filter((c) => f.corners.has(c)).length > 1,
-        ),
-      );
-      if (bent) bent.push(face);
-      else sheets.push([face]);
-    }
-    return sheets.flatMap((sheet): ModelPane[] => {
-      const first = sheet[0]!,
+    const screen = kind === "glass.screen";
+    return sheetsOf(
+      parts.flatMap((p) => (p.glass === kind ? p.triangles : [])),
+      screen,
+      all,
+    ).flatMap((sheet): ModelPane[] => {
+      const { a, b } = sheet[0]!,
         low = Math.min(...sheet.map((f) => f.low)),
         high = Math.max(...sheet.map((f) => f.high)),
-        back = sheet.reduce((n, f) => n + (f.high > f.low ? f.back : 0), 0);
-      if (Math.max(size(first)[0], high - low) < LEAST_LONG_M) return [];
-      // What lies flat by itself is water, or carries something.
-      if (!screen && sheet.every((f) => Math.abs(f.normal[2]) > 0.95)) return [];
-      const lean = (Math.atan2(back, high - low) * 180) / Math.PI;
+        back = sheet.reduce((n, f) => n + (f.high > f.low ? f.back : 0), 0),
+        lean = (Math.atan2(back, high - low) * 180) / Math.PI;
+      if (Math.max(Math.hypot(b[0] - a[0], b[1] - a[1]), high - low) < LEAST_LONG_M)
+        return [];
       return [
         {
           use: screen
             ? "screen"
-            : sheet.some((f) => backed(f, all))
+            : sheet.some((f) => near(f, all, -1, THICK_M))
               ? "case"
               : "divider",
-          ...{ a: first.a, b: first.b, low, high },
-          ...(back > 0.01 && { leanDeg: Math.round(lean * 10) / 10 }),
+          ...{ a, b, low, high },
+          ...(Math.abs(back) > 0.01 && { leanDeg: Math.round(lean * 10) / 10 }),
           ...(sheet.length > 1 && {
             faces: sheet.map(({ a, b, low, high, back }) => ({
               ...{ a, b, low, high, back },

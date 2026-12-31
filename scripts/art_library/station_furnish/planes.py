@@ -7,6 +7,7 @@ millimetre. That holds for one paint as well, since the lamps of the room light 
 from collections import defaultdict
 from math import floor
 
+from glb import CLEAR
 from mathutils import Vector
 
 GAP, LIFT = 0.0006, 0.0010  # what counts as one plane, and how far a surface is lifted
@@ -43,7 +44,7 @@ def part_planes(p, split):
     for i, face in enumerate(p.faces):
         points = [p.verts[k] for k in face]
         whole = area(points)
-        if p.slots[i] == "glass" or whole.length < 1e-7:
+        if p.slots[i] in CLEAR or whole.length < 1e-7:
             continue
         normal = whole.normalized()
         paint = p.slots[i], p.pins[i], round(p.shades[i] * 20), p.parts[i]

@@ -7,6 +7,7 @@ is left. 14 directions: the six axes and the eight corners of a cube."""
 from itertools import product
 from math import atan2
 
+from glb import CLEAR
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
@@ -21,7 +22,7 @@ def tree(p, extra=()):
     """What stops the eye (`extra`: more plates), and the number of the face behind each polygon: glass does not."""
     points, faces, of = [], [], []
     for i, face in enumerate(p.faces):
-        if p.slots[i] != "glass":
+        if p.slots[i] not in CLEAR:
             faces.append(range(len(points), len(points) + len(face)))
             points += [p.verts[k] for k in face]
             of.append(i)
@@ -111,7 +112,7 @@ def openings(p, cells=36, slits=True):
 
 def seal(p):
     # Behind another plate nothing can be seen: only the outermost ones are drawn.
-    bvh, _ = tree(p, [points for slot, points, *_ in p.caps if slot != "glass"])
+    bvh, _ = tree(p, [points for slot, points, *_ in p.caps if slot not in CLEAR])
     for slot, points, normal, shade, pin, part in p.caps:
         if seen(bvh, points, normal):
             p.raw(slot, points, normal, shade * 0.9, pin, part)

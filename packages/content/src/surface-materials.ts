@@ -322,7 +322,8 @@ export type GlassId = "glass" | "glass.armoured" | "glass.screen";
 const OLD_GLASS: Readonly<Record<string, GlassId>> = {
   ...{ glass_cab: "glass", "Sea glass": "glass" },
   ...{ glass_canopy: "glass.armoured", glass_dark: "glass.armoured" },
-  ...{ "access.glass": "glass.armoured", x_bridge_navyblue: "glass.screen" },
+  ...{ "access.glass": "glass.armoured" },
+  ...{ x_bridge_navyblue: "glass.screen", "Status display": "glass.screen" },
 };
 /** Which glass a material is, by the name that it has in a file: Blender numbers a second one of a name, and exports
  * put its slot before it and what moves it or whose colours it has behind it. */

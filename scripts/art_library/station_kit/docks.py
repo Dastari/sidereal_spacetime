@@ -136,8 +136,8 @@ def _(p):
         p.box("secondary", (m * 1.45 - 0.12, m * 1.45 + 0.12), (-1, 0), (TOP - 0.42, TOP - 0.18), 0, skip="fb")
         x = m * 1.45
         q = [(x, 0, 1.24), (x, -1, 1.24), (x, -1, TOP - 0.42), (x, 0, TOP - 0.42)]
-        p.face("glass", q)
-        p.face("glass", q[::-1])
+        p.face("glass.armoured", q)
+        p.face("glass.armoured", q[::-1])
         p.box("emit_b", (m * 1.27 - 0.012, m * 1.27 + 0.012), (-0.9, -0.1), (0.05, 0.09), 0, skip="r" if m > 0 else "l")
 
 

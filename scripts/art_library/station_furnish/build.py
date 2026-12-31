@@ -40,7 +40,7 @@ def preview(p, name):
     """Blender mesh with one material per paint and slot, named slot.<slot>[@<paint>]."""
     me = bpy.data.meshes.new(name)
     me.from_pydata(p.verts, [], p.faces)
-    keys = [s + ("@" + q if q else "") for s, q in zip(p.slots, p.pins)]
+    keys = [pack.GLASS.get(s, s) + ("@" + q if q else "") for s, q in zip(p.slots, p.pins)]
     used = sorted(set(keys))
     for k in used:
         me.materials.append(bpy.data.materials.get("slot." + k) or bpy.data.materials.new("slot." + k))

@@ -27,7 +27,7 @@ import {
   type PrefabBeamModel,
 } from "./prefab-beam";
 import {
-  GLASS_DOOR_PANE,
+  GLASS_DOOR,
   stationGlassLookup,
   type BreakableGlass,
 } from "./breakable-glass";
@@ -515,8 +515,8 @@ function staticDeckBeam(
         a: [leaf.a[0], leaf.a[1]],
         b: [leaf.b[0], leaf.b[1]],
         halfM: 0.04,
-        sillM: GLASS_DOOR_PANE.low,
-        topM: GLASS_DOOR_PANE.high,
+        sillM: GLASS_DOOR.low,
+        topM: GLASS_DOOR.high,
       });
     }
     // Keep metal stiles at the outer ends and meeting edge solid.

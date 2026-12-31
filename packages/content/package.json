@@ -55,7 +55,7 @@
     "./camera-looks": "./src/camera-looks.ts",
     "./station-cameras": "./src/station-cameras.ts",
     "./station-screen-glass": "./src/station-screen-glass.ts",
-    "./furniture-glass": "./src/furniture-glass.ts",
+    "./model-glass": "./src/model-glass.ts",
     "./station-screens": "./src/station-screens.ts",
     "./weapon-noise": "./src/weapon-noise.ts",
     "./station-watch": "./src/station-watch.ts",
