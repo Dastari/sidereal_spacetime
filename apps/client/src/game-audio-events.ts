@@ -1647,8 +1647,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
           ? GLASS.crack
           : sound === "screen-broken"
             ? GLASS.screen
-            : GLASS.burst) *
-          falloff(p.distance),
+            : GLASS.burst) * falloff(p.distance),
         p.pan,
         0,
         1,

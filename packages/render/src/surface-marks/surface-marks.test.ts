@@ -778,6 +778,45 @@ describe("performance, correctness, and lifecycle invariants", () => {
     engine.dispose();
   });
 
+  it("breaks a pane when word of it comes, whatever the clock of the player says", () => {
+    // The clock of this computer is five minutes slow.
+    const server = 1_000_000,
+      now = { ms: server - 300_000 },
+      ages: number[] = [];
+    const show = createDamageOnScene(
+      {
+        show: (_: unknown, __: unknown, panes: { atMs: number }[]) =>
+          ages.push(...panes.map(({ atMs }) => now.ms - atMs)),
+      } as unknown as SurfaceMarks,
+      {
+        nowMs: () => now.ms,
+        floorOf: () => 0,
+        paneOf: (_, on, id) => ({
+          ...{ id, on, kind: "tempered", low: 0, high: 1, half: 1 },
+          ...{ middle: [0, 0, 0], way: [1, 0] },
+        }),
+        ...{ surface: () => undefined, nodeOf: () => undefined },
+      },
+    );
+    const row = (hits: number, atMs: number): DamageRow => ({
+      ...{ id: "r", shipId: "s", deckId: "d", marks: [] },
+      panes: [
+        ...[{ targetId: "rail:a:0", hits, atMs, expiresMs: 0 }].map((p) => ({
+          ...{ ...p, kind: "glass", weaponId: "" },
+          ...{ x: 0, y: 0, z: 0.5, nx: 0, ny: 1, nz: 0 },
+        })),
+      ],
+    });
+    show([row(2, server - 9000)]);
+    expect(ages.pop()).toBeGreaterThan(30_000);
+    now.ms += 500;
+    show([row(3, server)]);
+    expect(ages.pop()).toBe(0);
+    now.ms += 700;
+    show([row(3, server)]);
+    expect(ages.pop()).toBe(700);
+  });
+
   it("plays shatter sound for a first blast in an undamaged room, and respects live quality & AbortSignal", () => {
     const heard: string[] = [];
     let clock = 10_000;
