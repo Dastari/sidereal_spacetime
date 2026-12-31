@@ -2,14 +2,17 @@
  * (#3025) Breaks a pane of glass into pieces round the place that was hit: numbers only. Tempered glass falls apart into
  * small crooked blocks, laminated glass into long sheets that run away from the hit. All pieces together are the whole pane, without
  * gaps, so the same mesh shows it cracked, bursting and lying on the floor.
+ * (#3338) Of a screen only thin splinters jump off round the hit: the rest of it stays, dark and cracked, where it hangs.
  */
-export type GlassKind = "tempered" | "laminated";
+export type GlassKind = "tempered" | "laminated" | "screen";
 export interface PaneShape {
   /** Half its width, and from which to which height it goes, in metres; the hit in the same measure. */
   half: number;
   low: number;
   high: number;
   hit: readonly [along: number, up: number];
+  /** Its lower and upper edge climb by this much for each metre along it: beside a stair. */
+  slope?: number;
   kind: GlassKind;
   /** The most pieces. */
   most: number;
@@ -20,13 +23,23 @@ export interface PanePieces {
   normals: Float32Array;
   /** Middle along and up, its size, a dice. */
   piece: Float32Array;
-  /** Another dice, 1 when it stays in the frame or else minus how far out its furthest corner is, 1 at the rim of its face, 1 on its narrow sides. */
+  /** Another dice, 1 when it stays in the frame, 2 for a spark or else minus how far out its furthest corner is, 1 at the rim of its face, 1 on its narrow sides. */
   trait: Float32Array;
+  /** Those that stay in the frame come first. */
   indices: Uint32Array;
+  /** So many of the indices belong to what stays. */
+  staying: number;
   count: number;
 }
 type Point = readonly [number, number];
-export const GLASS_THICK_M = { tempered: 0.03, laminated: 0.014 } as const;
+export const GLASS_THICK_M = {
+  tempered: 0.03,
+  laminated: 0.014,
+  screen: 0.004,
+} as const;
+/** So far round the hit a screen loses its splinters, and so many sparks jump out of it. */
+export const SPLINTER_M = 0.2;
+const SPARKS = 14;
 
 function dice(seed: number) {
   let a = Math.imul(seed + 1, 0x9e3779b1) | 0;
@@ -220,10 +233,45 @@ function sheets(shape: PaneShape, roll: () => number): Point[][] {
   return out;
 }
 
+/** Thin and long, like needles: they point away from the hit. */
+function splinters(shape: PaneShape, roll: () => number): Point[][] {
+  const out: Point[][] = [];
+  for (let i = 0, n = Math.min(34, shape.most); i < n; i++) {
+    const turn = ((i + roll()) / n) * 2 * Math.PI * 3,
+      from = SPLINTER_M * (0.05 + 0.75 * roll() * roll()),
+      long = 0.03 + 0.07 * roll(),
+      wide = 0.006 + 0.016 * roll(),
+      [c, s] = [Math.cos(turn), Math.sin(turn)],
+      at = (u: number, v: number): Point => [
+        shape.hit[0] + c * u - s * v,
+        shape.hit[1] + s * u + c * v,
+      ];
+    out.push([
+      at(from, -wide * roll()),
+      at(from + long, 0),
+      at(from + long * (0.2 + 0.3 * roll()), wide),
+    ]);
+  }
+  for (let i = 0; i < SPARKS; i++) {
+    const [u, v] = [(roll() - 0.5) * 0.12, (roll() - 0.5) * 0.12],
+      [x, y] = [shape.hit[0] + u, shape.hit[1] + v];
+    out.push([
+      [x - 0.004, y - 0.004],
+      [x + 0.004, y - 0.004],
+      [x + 0.004, y + 0.018],
+      [x - 0.004, y + 0.018],
+    ]);
+  }
+  return out;
+}
+const CUTS = { tempered: blocks, laminated: sheets, screen: splinters };
+
 export function panePieces(shape: PaneShape): PanePieces {
   const roll = dice(shape.seed),
-    cut = (shape.kind === "tempered" ? blocks : sheets)(shape, roll)
-      .map((p) => clip(p, shape))
+    screen = shape.kind === "screen",
+    slope = shape.slope ?? 0,
+    cut = CUTS[shape.kind](shape, roll)
+      .map((p) => (screen ? p : clip(p, shape)))
       .filter((p) => p.length > 2 && areaOf(p) > 1e-5)
       .slice(0, shape.most * 2),
     corners = cut.reduce((n, p) => n + p.length, 0),
@@ -232,10 +280,11 @@ export function panePieces(shape: PaneShape): PanePieces {
     normals = new Float32Array(points * 3),
     piece = new Float32Array(points * 4),
     trait = new Float32Array(points * 4),
-    indices: number[] = [];
+    teeth: number[] = [],
+    others: number[] = [];
   const thick = GLASS_THICK_M[shape.kind] / 2;
   let at = 0;
-  for (const p of cut) {
+  for (const [place, p] of cut.entries()) {
     const x = p.reduce((n, q) => n + q[0], 0) / p.length,
       y = p.reduce((n, q) => n + q[1], 0) / p.length,
       size = Math.sqrt(areaOf(p)),
@@ -251,10 +300,13 @@ export function panePieces(shape: PaneShape): PanePieces {
       hung = Math.max(...p.map(([, v]) => v)) > shape.high - 1e-4,
       // Teeth in the frame: small ones, fewer above, where their weight pulls them out.
       stays =
+        !screen &&
         framed &&
         size < (shape.kind === "tempered" ? 0.2 : 0.62) &&
         Math.hypot(x - shape.hit[0], y - shape.hit[1]) > 0.35 &&
         roll() < (shape.kind === "tempered" ? 0.42 : 0.72) * (hung ? 0.6 : 1),
+      sparks = screen && place >= cut.length - SPARKS,
+      indices = stays ? teeth : others,
       put = (
         u: number,
         v: number,
@@ -263,10 +315,10 @@ export function panePieces(shape: PaneShape): PanePieces {
         rim: number,
         side: number,
       ) => {
-        positions.set([u, v, w], at * 3);
+        positions.set([u, v + slope * u, w], at * 3);
         normals.set(normal, at * 3);
-        piece.set([x, y, size, a], at * 4);
-        trait.set([b, stays ? 1 : -reach, rim, side], at * 4);
+        piece.set([x, y + slope * x, size, a], at * 4);
+        trait.set([b, stays ? 1 : sparks ? 2 : -reach, rim, side], at * 4);
         return at++;
       },
       middle = put(x, y, thick, [0, 0, 1], 0, 0),
@@ -291,6 +343,7 @@ export function panePieces(shape: PaneShape): PanePieces {
   }
   return {
     ...{ positions, normals, piece, trait, count: cut.length },
-    indices: Uint32Array.from(indices),
+    indices: Uint32Array.from([...teeth, ...others]),
+    staying: teeth.length,
   };
 }

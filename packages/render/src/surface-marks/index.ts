@@ -281,7 +281,27 @@ export function createSurfaceMarks(
     busyUntil = 0,
     from = Infinity,
     shown: { id: string; node: TransformNode }[] = [],
-    holes: { pane: PaneNow; frame: number }[] = [];
+    holes: { pane: PaneNow; frame: number; slideM: number }[] = [],
+    holesTold = 0,
+    /** Where each ship or station hangs, as the last list said. */
+    nodeFor: (id: string) => TransformNode | undefined = () => undefined;
+  const frameOf = (id: string) => {
+      const known = shown.findIndex((f) => f.id === id);
+      if (known >= 0) return known;
+      const node = nodeFor(id);
+      return !node || shown.length === FRAMES
+        ? undefined
+        : shown.push({ id, node }) - 1;
+    },
+    /** Glass is cut out of its frame once its pieces are there, and wherever its door takes it. */
+    findHoles = () => {
+      holesTold = panes.holesRev;
+      holes = [...panes.holes()].flatMap(({ pane, slideM }) => {
+        const frame = frameOf(pane.on);
+        return frame === undefined ? [] : [{ pane, frame, slideM }];
+      });
+      step++;
+    };
 
   const flushUploads = () => {
     if (!realAtlas || !uploadQueue.length) return false;
@@ -470,13 +490,13 @@ export function createSurfaceMarks(
 
   // Pre-allocated Scene UBO scratch buffers (zero per-frame allocations).
   const frameBuf = new Float32Array(FRAMES * 20),
-    paneBuf = new Float32Array(PANES_DRAWN * 8);
+    paneBuf = new Float32Array(PANES_DRAWN * 12);
 
   shareWithScene(scene, {
     fields: [
       ["markState"],
       ["markFrames", FRAMES * 5],
-      ["markPanes", PANES_DRAWN * 2],
+      ["markPanes", PANES_DRAWN * 3],
     ],
     write(block, eye) {
       const count = shown.length;
@@ -515,17 +535,30 @@ export function createSurfaceMarks(
       block.updateFloatArray("markFrames", frameBuf);
       paneBuf.fill(0);
       for (let i = 0; i < holes.length; i++) {
-        const { pane, frame } = holes[i]!,
+        const { pane, frame, slideM } = holes[i]!,
           [x, floor, z] = pane.middle,
-          off = i * 8;
-        paneBuf[off] = x;
-        paneBuf[off + 1] = floor + (pane.low + pane.high) / 2;
-        paneBuf[off + 2] = z;
-        paneBuf[off + 3] = frame;
-        paneBuf[off + 4] = pane.way[0];
-        paneBuf[off + 5] = pane.way[1];
-        paneBuf[off + 6] = pane.half + 0.02;
-        paneBuf[off + 7] = (pane.high - pane.low) / 2 + 0.02;
+          { exactM = 0.1, leanDeg = 0, riseM = 0 } = pane,
+          // Beside a window there is only its frame, beside other glass there may be more glass.
+          over = pane.exactM === undefined ? 0.02 : 0.004,
+          lean = (leanDeg * Math.PI) / 180,
+          [sin, cos] = [Math.sin(lean), Math.cos(lean)],
+          tall = (pane.high - pane.low) / 2,
+          // Its middle lies behind its lower edge when it leans: the front looks along cross(way, up).
+          behind = (tall * sin) / cos;
+        paneBuf.set(
+          [
+            x + pane.way[0] * slideM + pane.way[1] * behind,
+            floor + (pane.low + pane.high) / 2,
+            z + pane.way[1] * slideM - pane.way[0] * behind,
+            frame,
+            ...pane.way,
+            pane.half + over,
+            tall / cos + over,
+            riseM / (pane.half * 2),
+            ...[sin, cos, exactM],
+          ],
+          i * 12,
+        );
       }
       block.updateFloatArray("markPanes", paneBuf);
     },
@@ -612,16 +645,9 @@ export function createSurfaceMarks(
       from = Infinity;
       busyUntil = 0;
       placed = [];
+      nodeFor = nodeOf;
       const list: GridMark[] = [],
-        activeLayers = new Set<number>(),
-        frameOf = (id: string) => {
-          const known = shown.findIndex((f) => f.id === id);
-          if (known >= 0) return known;
-          const node = nodeOf(id);
-          return !node || shown.length === FRAMES
-            ? undefined
-            : shown.push({ id, node }) - 1;
-        };
+        activeLayers = new Set<number>();
       for (const mark of byAge) {
         const frame = frameOf(mark.on);
         if (frame === undefined) continue;
@@ -656,14 +682,7 @@ export function createSurfaceMarks(
       }
       gridStore.sync(list);
       panes.show(glass, paneNodeOf);
-      holes = glass
-        .filter(({ stage }) => stage !== "star")
-        .sort((a, b) => b.atMs - a.atMs)
-        .slice(0, PANES_DRAWN)
-        .flatMap((pane) => {
-          const frame = frameOf(pane.on);
-          return frame === undefined ? [] : [{ pane, frame }];
-        });
+      findHoles();
       gridStore.flush(scene, data);
       if (placed.length) {
         pieces.warmFallback();
@@ -698,6 +717,10 @@ export function createSurfaceMarks(
         if (last && last.every((v, i) => v === m[i])) continue;
         places.set(node, Float32Array.from(m));
         step++;
+      }
+      if (holesTold !== panes.holesRev) {
+        findHoles();
+        carry();
       }
       const changed = pieces.step(rehearseOn) || uploaded || step !== told;
       told = step;
