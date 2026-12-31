@@ -89,7 +89,10 @@ const SAFE_STATIC_PLUGINS = new Set([
   "ShipLamps",
   "ShipFinishes",
   "ShipSkin",
-  "Surface",
+  // Their pictures and colours are given when the plugin is made and stay.
+  "SurfacePlugin",
+  "FreightPaint",
+  "HullPlacementPaint",
   // It sends its pictures to a piece that shows marks only, and those go the whole way below.
   "SurfaceMarks",
 ]);

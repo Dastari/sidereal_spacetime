@@ -1,8 +1,10 @@
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import type { DataBuffer } from "@babylonjs/core/Buffers/dataBuffer";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import type { Effect } from "@babylonjs/core/Materials/effect";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Scene } from "@babylonjs/core/scene";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { sceneBlockCode, shareWithScene } from "./scene-block";
 
 /** A graphics card with blocks of numbers that notes what comes in. */
@@ -70,6 +72,62 @@ it("sends of the scene's block only what changed, and the card always has all of
   expect(Math.max(...card.sent)).toBeLessThan(
     scene.getSceneUniformBuffer().getData().length * 4,
   );
+  card.dispose();
+});
+
+it("sends a view once however many materials ask, and again when anything of it changed", () => {
+  const card = new Card(),
+    scene = new Scene(card),
+    camera = new FreeCamera("eye", new Vector3(1, 2, 3), scene);
+  let step = 0,
+    writes = 0,
+    tied = 0;
+  shareWithScene(scene, {
+    fields: [["time"]],
+    step: () => step,
+    write: (buffer) => {
+      writes++;
+      buffer.updateFloat4("time", step, 0, 0, 0);
+    },
+  });
+  const shader = { bindUniformBuffer: () => tied++ } as unknown as Effect,
+    ask = () => {
+      const block = scene.getSceneUniformBuffer(),
+        eye = vi.spyOn(scene, "bindEyePosition");
+      block.bindToEffect(shader, "Scene");
+      tied = 0;
+      scene.finalizeSceneUbo();
+      expect(tied).toBeGreaterThan(0);
+      expect(card.memory.get(block.getBuffer()!)).toEqual(
+        Float32Array.from(block.getData()),
+      );
+      const whole = eye.mock.calls.length > 0;
+      eye.mockRestore();
+      return whole;
+    },
+    look = () =>
+      scene.setTransformMatrix(
+        camera.getViewMatrix(true),
+        camera.getProjectionMatrix(true),
+      );
+  look();
+  expect(ask()).toBe(true);
+  expect(ask()).toBe(false);
+  look();
+  expect(ask()).toBe(true);
+  expect(ask()).toBe(false);
+  // A value of ours in the middle of a view, one that Babylon writes there, and the next picture.
+  step++;
+  expect(ask()).toBe(true);
+  expect(writes).toBe(2);
+  scene
+    .getSceneUniformBuffer()
+    .updateMatrix("projection", Matrix.Translation(7, 8, 9));
+  expect(ask()).toBe(true);
+  expect(ask()).toBe(false);
+  card.beginFrame();
+  card.endFrame();
+  expect(ask()).toBe(true);
   card.dispose();
 });
 

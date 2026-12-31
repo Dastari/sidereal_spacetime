@@ -122,7 +122,12 @@ export function keepShaders(engine: AbstractEngine, most = UNUSED_KEPT) {
             : definesThatMatter(options.defines),
       } as (typeof args)[1];
     const effect = create(...args);
-    if (!kept.delete(effect)) effect._refCount++;
+    // Asked for again by everything that is prepared. Only a new one can make them too many.
+    if (kept.delete(effect)) {
+      kept.add(effect);
+      return effect;
+    }
+    effect._refCount++;
     kept.add(effect);
     let unused = 0;
     for (const other of kept)

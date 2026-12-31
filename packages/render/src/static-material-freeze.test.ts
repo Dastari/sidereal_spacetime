@@ -330,6 +330,7 @@ test("WebGPU frozen PBR fast-bind skips leftOver writes, light rebinds, and _buf
   );
   (leftOver as unknown as { _trackUBOsInFrame: boolean })._trackUBOsInFrame =
     true;
+  Object.assign(leftOver, { _bufferWordViews: [] });
   const leftOverAny = leftOver as unknown as {
     _buffers: [unknown, Float32Array][];
     _buffer: unknown;
@@ -725,6 +726,7 @@ test("same-frame second main-pass draw discards cached slot stamp so the next fr
   );
   (leftOver as unknown as { _trackUBOsInFrame: boolean })._trackUBOsInFrame =
     true;
+  Object.assign(leftOver, { _bufferWordViews: [] });
   const leftOverAny = leftOver as unknown as {
     _buffers: [unknown, Float32Array][];
     _buffer: unknown;
