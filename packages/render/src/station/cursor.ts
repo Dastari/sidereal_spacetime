@@ -5,13 +5,18 @@
  * plain boxes, which costs far less than the triangles of the rooms in view.
  */
 import type { StationPoint } from "@sidereal/content/station-plan";
-import type { BeamObject } from "@sidereal/sim/prefab-beam";
+import {
+  stationGlassLookup,
+  type BreakableGlass,
+} from "@sidereal/sim/breakable-glass";
+import type { BeamGlass, BeamObject } from "@sidereal/sim/prefab-beam";
 import {
   STATION_WALL_HALF_M,
   type CompiledStation,
   type StationPassages,
 } from "@sidereal/sim/station-structure";
 import { stationOpeningOpen } from "@sidereal/sim/station-walk";
+import { stationWaysOf } from "@sidereal/sim/station-ways-passages";
 import { stationWallIsLow, type StationSide } from "./layout";
 import { STATION_CUT_M, STATION_OPENING_HEIGHT_M } from "./pieces";
 
@@ -174,4 +179,41 @@ export function castStationCursor(
     best = Math.min(best, at);
   }
   return best === Infinity ? undefined : best;
+}
+
+/** Glass that breaks and stands free on a deck (#3338). `solid` hides what is behind it, like a
+ * screen on a desk or the front of a case. Through `clear` glass the player sees and aims at what
+ * is behind it, and only means the glass itself where there is nothing but floor or a drop. */
+export interface CursorGlass {
+  solid: BeamGlass[];
+  clear: BeamGlass[];
+}
+export function stationCursorGlass(
+  station: CompiledStation,
+  deckNumber: number,
+  rooms: ReadonlySet<string>,
+): CursorGlass {
+  const { byDeck } = stationGlassLookup(station),
+    glass: CursorGlass = { solid: [], clear: [] },
+    add = (p: BreakableGlass, down = 0) =>
+      (p.use === "screen" || p.use === "case" ? glass.solid : glass.clear).push(
+        {
+          ...p,
+          low: p.low - down,
+          high: p.high - down,
+          oneSided: p.use === "screen",
+        },
+      );
+  // Windows and doors are walls to the cursor already.
+  for (const p of byDeck.get(deckNumber) ?? [])
+    if (p.use !== "window" && p.use !== "door" && rooms.has(p.room)) add(p);
+  // The sides of a stair that comes up here reach over this floor.
+  for (const { upper, lower, rise, link } of stationWaysOf(
+    station,
+  ).stairs.values())
+    if (upper === deckNumber && link.stops.some((s) => rooms.has(s.room)))
+      for (const p of byDeck.get(lower) ?? [])
+        if (p.use === "stair" && p.id.startsWith(`stair:${link.id}:`))
+          add(p, rise);
+  return glass;
 }

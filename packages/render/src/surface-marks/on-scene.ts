@@ -18,9 +18,15 @@ import {
 } from "@sidereal/sim/surface-damage";
 import type { CompiledStation } from "@sidereal/sim/station-structure-core";
 import type { HitSurfaceQuery } from "../hit-surface";
-import { damageOf, paneBetween, type DamageRow } from "./from-server";
+import {
+  damageOf,
+  paneBetween,
+  type DamageRow,
+  type Impact,
+} from "./from-server";
 import type { SurfaceMark, SurfaceMarks } from "./index";
 import { drawnGlass } from "./drawn-glass";
+import type { ScreenHurt } from "../world-screens/screen-hurt";
 import type { Pane } from "./panes";
 
 type Point = readonly [number, number];
@@ -118,7 +124,11 @@ export function shipPaneOf(
 
 /** Glass that broke before the eyes of the player, by the name of its sound (#3025). */
 export interface PaneMoment {
-  sound: "pane-crack" | "pane-burst-tempered" | "pane-burst-laminated";
+  sound:
+    | "pane-crack"
+    | "pane-burst-tempered"
+    | "pane-burst-laminated"
+    | "screen-broken";
   id: string;
   deckId: string;
   /** Metres on the deck. */
@@ -126,9 +136,13 @@ export interface PaneMoment {
   y: number;
   /** Height of that deck. */
   elevationM: number;
+  /** So far below that deck the pieces come to lie: beside a void. */
+  fallsM?: number;
   atMs: number;
 }
 export interface DamageHere {
+  /** Where screens were hit, by their id. */
+  screens?(hurts: ReadonlyMap<string, ScreenHurt>): void;
   onPane?(moment: PaneMoment): void;
   /** Height of a deck of the place the player is in. */
   floorOf(deckId: string): number | undefined;
@@ -141,11 +155,15 @@ export interface DamageHere {
   nodeOf(id: string, inside: boolean): TransformNode | undefined;
   /** Optional separate parent node for broken interior panes (e.g. vesselRoot on ships). */
   paneNodeOf?(id: string, inside: boolean): TransformNode | undefined;
-  /** Clock for detecting fresh shatter events in previously undamaged rooms (default Date.now). */
+  /** The clock of the pictures (default Date.now). */
   nowMs?(): number;
+  /** The clock of the server as far as it is known: a pane may be the first of its row, and still have broken just now. */
+  serverMs?(): number;
 }
 /** Window (ms) within which a pane arriving in a brand-new room row is treated as a live break rather than pre-existing damage. */
 const FRESH_BREAK_MS = 3000;
+/** What was there before the player came neither flies nor glows any more. Its pieces lie as long as for the others. */
+const SETTLED_MS = 10_000;
 
 export function createDamageOnScene(marks: SurfaceMarks, here: DamageHere) {
   let shown: readonly DamageRow[] | undefined,
@@ -153,13 +171,14 @@ export function createDamageOnScene(marks: SurfaceMarks, here: DamageHere) {
     nodes: (TransformNode | undefined)[] = [],
     paneNodes: (TransformNode | undefined)[] = [],
     primed = false;
-  const clock = () => here.nowMs?.() ?? Date.now();
+  const clock = () => here.nowMs?.() ?? Date.now(),
+    ageMs = (atMs: number) => (here.serverMs?.() ?? clock()) - atMs,
+    fresh = (atMs: number) => atMs > 0 && ageMs(atMs) < FRESH_BREAK_MS;
   /** The stage of every pane by its row: what is there already when a room comes into sight makes no sound. */
   const stages = new Map<string, Map<string, number>>();
   const listen = (rows: readonly DamageRow[]) => {
-    const gone = new Set(stages.keys()),
-      nowTime = clock();
-    for (const { id: row, deckId, panes } of rows) {
+    const gone = new Set(stages.keys());
+    for (const { id: row, shipId, deckId, panes } of rows) {
       gone.delete(row);
       const before = stages.get(row),
         now = new Map(panes.map((p) => [p.targetId, p.hits]));
@@ -169,24 +188,62 @@ export function createDamageOnScene(marks: SurfaceMarks, here: DamageHere) {
         if (hits < 2) continue;
         if (before) {
           if (hits <= (before.get(id) ?? 0)) continue;
-        } else if (!(atMs > 0 && nowTime - atMs < FRESH_BREAK_MS)) {
+        } else if (!fresh(atMs)) {
           // A newly streamed room with pre-existing old broken glass makes no shatter sound,
           // whereas a first blast shattering glass in an undamaged room right now does.
           continue;
         }
         const burst = id.startsWith("wall-")
           ? "pane-burst-laminated"
-          : "pane-burst-tempered";
+          : id.startsWith("screen:")
+            ? "screen-broken"
+            : "pane-burst-tempered";
         here.onPane?.({
           sound: hits > 2 ? burst : "pane-crack",
           ...{ id, deckId, x, y, atMs },
           elevationM: here.floorOf(deckId) ?? 0,
+          fallsM: Math.max(
+            0,
+            ...(here.paneOf(deckId, shipId, id)?.dropM ?? []),
+          ),
         });
       }
     }
     for (const row of gone) stages.delete(row);
     primed = true;
   };
+  /** The clock of the player may be wrong by minutes, so a hit happens when word of it comes. */
+  let times = new Map<string, number>();
+  const inLocalTime = (rows: readonly DamageRow[]): DamageRow[] => {
+    const now = clock(),
+      last = times;
+    times = new Map();
+    return rows.map((row) => {
+      const known = stages.has(row.id),
+        local = (hit: Impact): Impact => {
+          const key = [
+              row.id,
+              hit.targetId,
+              hit.x,
+              hit.y,
+              hit.z,
+              hit.atMs,
+            ].join(),
+            live = primed && (known || fresh(hit.atMs)),
+            atMs =
+              last.get(key) ??
+              (live ? now : now - Math.max(SETTLED_MS, ageMs(hit.atMs)));
+          times.set(key, atMs);
+          return { ...hit, atMs };
+        };
+      return {
+        ...row,
+        marks: row.marks.map(local),
+        panes: row.panes.map(local),
+      };
+    });
+  };
+  let timed: DamageRow[] = [];
   /** What a mark lies on is looked up once. */
   let known = new Map<string, SurfaceMark["material"]>();
   return (rows: readonly DamageRow[]) => {
@@ -195,6 +252,7 @@ export function createDamageOnScene(marks: SurfaceMarks, here: DamageHere) {
       for (const { shipId, deckId } of rows)
         inside.set(shipId, !!deckId || !!inside.get(shipId));
       ids = [...inside].map(([id, inside]) => ({ id, inside }));
+      timed = inLocalTime(rows);
       listen(rows);
     }
     const now = ids.map(({ id, inside }) => here.nodeOf(id, inside)),
@@ -213,7 +271,11 @@ export function createDamageOnScene(marks: SurfaceMarks, here: DamageHere) {
     const decks = new Map(rows.map((r) => [r.id, r.deckId])),
       last = known;
     known = new Map();
-    const { marks: list, panes } = damageOf(rows, {
+    const {
+      marks: list,
+      panes,
+      screens,
+    } = damageOf(timed, {
       floorOf: (_, deckId) => (deckId ? here.floorOf(deckId) : FLOOR_TOP_M),
       paneOf: (row, id) =>
         row.deckId ? here.paneOf(row.deckId, row.shipId, id) : undefined,
@@ -230,6 +292,7 @@ export function createDamageOnScene(marks: SurfaceMarks, here: DamageHere) {
         return material;
       },
     });
+    here.screens?.(screens);
     marks.show(
       list,
       (id) => nodes[ids.findIndex((known) => known.id === id)],

@@ -2,6 +2,7 @@
 import { HIT_MATERIAL } from "@sidereal/content/surface-materials";
 import type { HitMaterial } from "@sidereal/content/weapon-feel";
 import type { SurfaceMark } from "./index";
+import type { ScreenHurt } from "../world-screens/screen-hurt";
 import type { Pane, PaneNow, PaneStage } from "./panes";
 
 /** `SurfaceImpact` of the rules: metres of the ship or station, the height over the floor of its deck. */
@@ -37,6 +38,20 @@ const MET: Readonly<Record<string, HitMaterial>> = {
 const HULL_REACH_M = 0.5;
 const STAGES: readonly PaneStage[] = ["star", "cracked", "broken"];
 
+/** A hit on a pane, along it and up in its glass: one that leans is hit as far behind its lower edge as it is high. */
+function hitOn({ middle, way, low, leanDeg = 0 }: Pane, { x, y, z }: Impact) {
+  const [wx, wz] = way,
+    [right, front] = [x - middle[0], -y - middle[2]],
+    lean = (leanDeg * Math.PI) / 180;
+  return [
+    right * wx + front * wz,
+    low +
+      (z - low) * Math.cos(lean) +
+      (right * wz - front * wx) * Math.sin(lean),
+  ] as const;
+}
+const share = (at: number) => Math.min(0.97, Math.max(0.03, at));
+
 export function damageOf(
   rows: Iterable<DamageRow>,
   {
@@ -54,9 +69,15 @@ export function damageOf(
       id: string,
     ): SurfaceMark["material"] | undefined;
   },
-): { marks: SurfaceMark[]; panes: PaneNow[] } {
+): {
+  marks: SurfaceMark[];
+  panes: PaneNow[];
+  /** Screens show their cracks themselves, by their id: only what flies off a broken one is among the panes. */
+  screens: Map<string, ScreenHurt>;
+} {
   const marks: SurfaceMark[] = [],
-    panes: PaneNow[] = [];
+    panes: PaneNow[] = [],
+    screens = new Map<string, ScreenHurt>();
   for (const row of rows) {
     const floor = floorOf(row.shipId, row.deckId);
     if (floor === undefined) continue;
@@ -81,19 +102,34 @@ export function damageOf(
     for (const hit of row.panes) {
       const stage = STAGES[Math.min(3, Math.max(1, hit.hits)) - 1]!,
         pane = paneOf(row, hit.targetId);
+      if (pane?.kind === "screen") {
+        const [along, up] = hitOn(pane, hit),
+          tall = pane.tallM ?? pane.high - pane.low,
+          at = [
+            (share(along / (2 * pane.half) + 0.5) - 0.5) * 2 * pane.half,
+            pane.low + share((up - pane.low) / tall) * tall,
+          ] as const;
+        screens.set(hit.targetId.slice("screen:".length), {
+          stage: stage === "broken" ? 3 : stage === "cracked" ? 2 : 1,
+          u: at[0] / (2 * pane.half) + 0.5,
+          v: 1 - (at[1] - pane.low) / tall,
+          atMs: hit.atMs,
+        });
+        if (stage === "broken")
+          panes.push({ ...pane, stage, atMs: hit.atMs, hit: at, from: 1 });
+        continue;
+      }
       // Without its place in the picture a pane is a mark as well.
       if (stage === "star" || !pane) add({ ...hit, hits: 1 }, "glass");
       if (!pane) continue;
-      const [wx, wz] = pane.way,
-        [mx, , mz] = pane.middle;
+      const [wx, wz] = pane.way;
       panes.push({
-        ...{ ...pane, stage, atMs: hit.atMs },
-        hit: [(hit.x - mx) * wx + (-hit.y - mz) * wz, hit.z],
+        ...{ ...pane, stage, atMs: hit.atMs, hit: hitOn(pane, hit) },
         from: -wz * hit.nx - wx * hit.ny < 0 ? -1 : 1,
       });
     }
   }
-  return { marks, panes };
+  return { marks, panes, screens };
 }
 
 /** The pane of a window or glass wall between two places on a deck, in metres of its ship or station. */

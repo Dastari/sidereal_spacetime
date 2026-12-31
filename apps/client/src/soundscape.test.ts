@@ -317,6 +317,13 @@ it("routes only the occupied port hall, a nearby gesture and the drone that turn
     read("lock", 50).loops?.find((loop) => loop.kind === "drone-hover")?.rate,
   ).toBeCloseTo(0.78);
   expect(play.mock.calls.map(([cue]) => cue)).toEqual(["sleeve", "drone-slew"]);
+  // Rail glass of a gallery is heard in the hall that it falls into, all else on its own deck.
+  const low = station.decks.get(hall.deck)!.elevationM,
+    high = [...station.decks.values()].find((d) => d.elevationM > low)!;
+  expect(sounds.glassDeck(high.elevationM, high.elevationM - low)).toBe(
+    hall.deck,
+  );
+  expect(sounds.glassDeck(high.elevationM)).toBe(high.deck);
   expect(sounds.update(deck).loops).toBeUndefined();
 });
 
@@ -352,5 +359,10 @@ it("cracks, bursts and crunches where the server says that glass is broken", () 
   const moment = { id: "w", deckId: "deck", x: 2, y: 0, elevationM: 0 };
   tick.paneMoment({ ...moment, sound: "pane-crack", atMs: 1 });
   tick.paneMoment({ ...moment, sound: "pane-burst-laminated", atMs: 2 });
-  expect(names()).toEqual(["pane-crack", "pane-burst-laminated"]);
+  tick.paneMoment({ ...moment, sound: "screen-broken", atMs: 3 });
+  expect(names()).toEqual([
+    "pane-crack",
+    "pane-burst-laminated",
+    "screen-broken",
+  ]);
 });

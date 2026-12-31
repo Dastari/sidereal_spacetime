@@ -24,8 +24,10 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { ScreenShape } from "@sidereal/content/world-screens";
 import { setMeshRole } from "../mesh-roles";
+import { crackCode } from "./screen-cracks";
+import { dyingLight, hurtAgeS, isDying, type ScreenHurt } from "./screen-hurt";
 
-/** `idle`: nobody uses it, dimmed. `broken`: cracked, with a last dead band. */
+/** `idle`: nobody uses it, dimmed. `broken`: shot, dark for good (#3338). */
 export type ScreenMode = "on" | "idle" | "no-signal" | "broken" | "off";
 const MODES: readonly ScreenMode[] = [
   "on",
@@ -39,7 +41,7 @@ const LIGHT: Record<ScreenMode, number> = {
   on: 1,
   idle: 0.5,
   "no-signal": 0.6,
-  broken: 0.12,
+  broken: 0,
   off: 0,
 };
 type Rgb = readonly [r: number, g: number, b: number];
@@ -74,6 +76,8 @@ export interface GlassPart {
 }
 export const WHOLE: GlassPart = { x: 0, y: 0, w: 1, h: 1 };
 
+const glsl = crackCode(false),
+  wgsl = crackCode(true);
 const vertexSource = `precision highp float;
 attribute vec3 position;
 attribute vec2 uv;
@@ -105,29 +109,14 @@ uniform vec4 area;
 uniform vec3 dark;
 uniform vec3 light;
 uniform float edge;
+uniform vec4 hurt;
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx)*0.1031);
   q += dot(q,q.yzx+33.33);
   return fract((q.x+q.y)*q.z);
 }
 float is(float mode) { return 1.0-step(0.5,abs(state.x-mode)); }
-// Lines that run out from where it was hit, and a few across them.
-float cracks(vec2 p) {
-  float away = length(p);
-  float turn = atan(p.y,p.x)*1.5915;
-  // Each ray has its own length and a small kink.
-  float ray = floor(mod(turn,10.0));
-  float off = abs(fract(turn+0.05*sin(away*5.0+ray*2.4))-0.5);
-  float rays = 1.0-smoothstep(0.0,0.03/(0.25+away*3.5),off);
-  rays *= step(away,0.35+1.3*hash(vec2(ray,3.0)));
-  // Straight pieces from ray to ray, and not between all of them.
-  float gap = floor(mod(turn+0.5,10.0));
-  float chord = away*cos((fract(turn+0.5)-0.5)*0.628);
-  float ring = abs(fract(chord*3.0+0.5*hash(vec2(gap,7.0)))-0.5);
-  float rings = (1.0-smoothstep(0.0,0.035,ring))*(1.0-smoothstep(0.35,0.6,away));
-  rings *= step(0.4,hash(vec2(gap,floor(chord*3.0)+11.0)));
-  return clamp(rays+rings*0.7+1.0-smoothstep(0.02,0.05,away),0.0,1.0);
-}
+${glsl.functions}
 void main() {
   vec2 glassAt = area.xy+vec2(vAt.x,1.0-vAt.y)*area.zw;
   // Pixels of the player for a metre of the glass: from a room away 60, close by 200.
@@ -143,17 +132,18 @@ void main() {
   float beat = floor(state.z*3.0);
   float grain = hash(row+beat*17.0);
 
+${glsl.before}
   // After a switch the picture tears into bands that slide back.
-  vec2 at = vAt;
-  float band = hash(vec2(floor(at.y*13.0),floor(state.z*3.0)));
-  at.x = fract(at.x+state.y*(band-0.5)*0.4*step(0.45,band));
+  vec2 at = vAt+hShift;
+  float band = hash(vec2(floor(at.y*13.0),hBeat));
+  at.x = fract(at.x+hTear*(band-0.5)*0.4*step(0.45,band));
   vec4 seen = texture2D(picture,at);
   if (fading > 0.0) seen = mix(seen,texture2D(previous,at),fading);
   float grey = dot(seen.rgb,vec3(0.3,0.59,0.11));
   vec3 tinted = mix(dark,light,smoothstep(0.0,0.85,grey));
   vec3 color = mix(tinted,seen.rgb+dark*(1.0-grey),look.x);
   color = clamp((color-0.5)*look.z+0.51,0.0,1.0);
-  color += (grain-0.5)*(0.04+0.07*close)*camera+state.y*0.08*light;
+  color += (grain-0.5)*(0.04+0.07*close)*camera+hTear*0.08*light;
   // Lines across it while each of them is some pixels high, and a soft bar that
   // wanders up a camera picture.
   float lines = vAt.y*66.0;
@@ -163,21 +153,16 @@ void main() {
   color *= 1.0+0.16*roll*close*camera;
   float alpha = mix(1.0,seen.a,look.w);
 
-  float idle = is(1.0), none = is(2.0), broken = is(3.0), off = is(4.0);
+  float idle = is(1.0), none = is(2.0), off = is(4.0), hInk = 0.0;
   float bar = 1.0-smoothstep(0.0,0.14,abs(fract(vAt.y+state.z*0.09)-0.5));
   color = mix(color,color*0.5+dark*0.4,idle);
   color = mix(color,mix(dark,light,0.09+0.10*grain+0.08*bar),none);
-  vec2 hit = (glassAt-vec2(0.63,0.42))*cells.zw/max(cells.w,0.01);
-  float crack = cracks(hit);
-  // What still glows of it: two thin stripes from edge to edge.
-  float dead = step(0.982,hash(vec2(floor(glassAt.x*90.0),5.0)));
-  vec3 burst = vec3(0.012,0.016,0.03)+dead*light*0.35+crack*vec3(0.30,0.36,0.44);
-  color = mix(color,burst,broken);
   color = mix(color,vec3(0.010,0.013,0.022),off);
-  alpha = max(alpha,max(none,max(broken,off)));
+  alpha = max(alpha,max(none,off));
+${glsl.after}
 
   // The cells: dark gaps between them, and three colours in each when very near.
-  float lit = 1.0-max(broken,off);
+  float lit = (1.0-off)*(1.0-hInk)*min(hLive,1.0);
   vec2 gap = abs(fract(cell)-0.5)*2.0;
   float gaps = max(smoothstep(0.62,1.0,gap.y),0.6*smoothstep(0.62,1.0,gap.x));
   color *= 1.0+lit*near*look.y*(0.16-0.75*gaps);
@@ -198,11 +183,13 @@ void main() {
   vec3 toEye = normalize(vToEye);
   float flatly = pow(1.0-clamp(abs(toEye.z),0.0,1.0),3.0);
   float slant = glassAt.x*cells.z-(1.0-glassAt.y)*cells.w*0.55+toEye.x*1.6-toEye.y*0.9;
+  // Each piece of broken glass hangs a little askew.
+  slant += (hStar.y-0.5)*0.7*max(hBroken,1.0-smoothstep(0.8,1.3,hStar.z));
   float sheen = 1.0-smoothstep(0.0,0.34,abs(fract(slant*0.38)-0.42));
   sheen += 0.6*(1.0-smoothstep(0.0,0.05,abs(fract(slant*0.38)-0.83)));
   float shine = (0.035+0.085*close+0.10*flatly)*sheen+0.05*flatly;
   // A clear part of a page lets the picture below do this.
-  gl_FragColor = vec4(color+vec3(0.80,0.90,1.0)*shine,alpha);
+  gl_FragColor = vec4(color+vec3(0.80,0.90,1.0)*shine*(1.0-hHole),alpha);
 }`;
 
 const lightVertex = `precision highp float;
@@ -235,8 +222,12 @@ const REACH_M = { wall: 0.9, floor: 1.7, frame: 0.2 };
 /** The clock of all screens of a scene, and whether they stand still. */
 interface Clock {
   still: boolean;
-  screens: Set<{ state: Vector4 }>;
+  screens: Set<{ state: Vector4; hurt: Vector4; from?: ScreenHurt }>;
 }
+/** Long after it broke. */
+const DARK_S = 600;
+/** For one that nobody saw break: cracked a little right of its middle. */
+const SOMEWHERE = { u: 0.63, v: 0.42 };
 const clocks = new WeakMap<Scene, Clock>();
 function clockOf(scene: Scene) {
   let clock = clocks.get(scene);
@@ -248,7 +239,11 @@ function clockOf(scene: Scene) {
       if (!screens.size) return;
       // The numbers stay small, so that they are exact.
       const seconds = own.still ? 0 : (performance.now() / 1000) % 600;
-      for (const { state } of screens) state.z = seconds;
+      for (const { state, hurt, from } of screens) {
+        state.z = seconds;
+        // Without flashes it is dark at once.
+        if (from) hurt.w = own.still ? DARK_S : hurtAgeS(from);
+      }
     });
   }
   return clock;
@@ -339,6 +334,7 @@ export function createScreenMaterial(
             "light",
             "edge",
             "fading",
+            "hurt",
           ],
         ],
         samplers: ["picture", "previous"],
@@ -350,7 +346,8 @@ export function createScreenMaterial(
     cells = new Vector4(0, 0, widthM, heightM),
     none = noPicture(scene, seeThrough),
     clock = clockOf(scene),
-    own = { state },
+    hurt = new Vector4(),
+    own: { state: Vector4; hurt: Vector4; from?: ScreenHurt } = { state, hurt },
     isPage = options.page || seeThrough ? 1 : 0;
   let shown: BaseTexture | undefined,
     strength = 0,
@@ -361,6 +358,7 @@ export function createScreenMaterial(
   material.setVector4("state", state);
   material.setVector4("look", look);
   material.setVector4("cells", cells);
+  material.setVector4("hurt", hurt);
   material.setVector4("area", new Vector4(part.x, part.y, part.w, part.h));
   function rows(count: number) {
     cells.y = count;
@@ -390,8 +388,14 @@ export function createScreenMaterial(
   material.onDisposeObservable.addOnce(() => clock.screens.delete(own));
   return {
     material,
-    show(mode: ScreenMode) {
+    /** `where`: how often it was hit and where. One that is broken goes out before the eyes of who saw it. */
+    show(mode: ScreenMode, where?: ScreenHurt) {
       state.x = MODES.indexOf(mode);
+      const stage = mode === "broken" ? 3 : (where?.stage ?? 0);
+      own.from = where;
+      if (!stage) return void hurt.setAll(0);
+      const { u, v } = where ?? SOMEWHERE;
+      hurt.set(u, v, stage, clock.still ? DARK_S : hurtAgeS(where));
     },
     /** Undefined: there is none. */
     picture,
@@ -593,15 +597,20 @@ export function createScreenLight(
   material.setVector4("glow", glow);
   mesh.material = material;
   let mode: ScreenMode = "on",
+    dying = 0,
     bright = 1;
   const set = () => {
-    glow.w = 0.3 * LIGHT[mode] * bright;
+    glow.w = 0.3 * Math.max(LIGHT[mode], dying) * bright;
     mesh.isVisible = glow.w > 0;
   };
   return {
     mesh,
-    show(next: ScreenMode) {
+    show(next: ScreenMode, where?: ScreenHurt) {
       mode = next;
+      dying =
+        next === "broken" && isDying(where) && !clockOf(scene).still
+          ? dyingLight(hurtAgeS(where))
+          : 0;
       set();
     },
     /** The colour that is most on the picture. */
@@ -641,9 +650,9 @@ export function screenFace(
     root,
     mesh,
     light,
-    show(mode: ScreenMode) {
-      glass.show(mode);
-      light.show(mode);
+    show(mode: ScreenMode, where?: ScreenHurt) {
+      glass.show(mode, where);
+      light.show(mode, where);
     },
     brightness(value: number) {
       glass.brightness(value);
@@ -717,6 +726,7 @@ uniform area: vec4f;
 uniform dark: vec3f;
 uniform light: vec3f;
 uniform edge: f32;
+uniform hurt: vec4f;
 fn hash(p: vec2f) -> f32 {
   var q: vec3f = fract(vec3f(p.xyx) * 0.1031);
   q += dot(q, q.yzx + 33.33);
@@ -725,20 +735,7 @@ fn hash(p: vec2f) -> f32 {
 fn is(mode: f32) -> f32 {
   return 1.0 - step(0.5, abs(uniforms.state.x - mode));
 }
-fn cracks(p: vec2f) -> f32 {
-  let away = length(p);
-  let turn = atan2(p.y, p.x) * 1.5915;
-  let ray = floor(((turn) - (10.0) * floor((turn) / (10.0))));
-  let off = abs(fract(turn + 0.05 * sin(away * 5.0 + ray * 2.4)) - 0.5);
-  var rays: f32 = 1.0 - smoothstep(0.0, 0.03 / (0.25 + away * 3.5), off);
-  rays *= step(away, 0.35 + 1.3 * hash(vec2f(ray, 3.0)));
-  let gap = floor(((turn + 0.5) - (10.0) * floor((turn + 0.5) / (10.0))));
-  let chord = away * cos((fract(turn + 0.5) - 0.5) * 0.628);
-  let ring = abs(fract(chord * 3.0 + 0.5 * hash(vec2f(gap, 7.0))) - 0.5);
-  var rings: f32 = (1.0 - smoothstep(0.0, 0.035, ring)) * (1.0 - smoothstep(0.35, 0.6, away));
-  rings *= step(0.4, hash(vec2f(gap, floor(chord * 3.0) + 11.0)));
-  return clamp(rays + rings * 0.7 + 1.0 - smoothstep(0.02, 0.05, away), 0.0, 1.0);
-}
+${wgsl.functions}
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
   let glassAt = uniforms.area.xy + vec2f(fragmentInputs.vAt.x, 1.0 - fragmentInputs.vAt.y) * uniforms.area.zw;
@@ -752,16 +749,17 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   let row = floor(cell);
   let beat = floor(uniforms.state.z * 3.0);
   let grain = hash(row + beat * 17.0);
-  var at: vec2f = fragmentInputs.vAt;
-  let band = hash(vec2f(floor(at.y * 13.0), floor(uniforms.state.z * 3.0)));
-  at.x = fract(at.x + uniforms.state.y * (band - 0.5) * 0.4 * step(0.45, band));
+${wgsl.before}
+  var at: vec2f = fragmentInputs.vAt + hShift;
+  let band = hash(vec2f(floor(at.y * 13.0), hBeat));
+  at.x = fract(at.x + hTear * (band - 0.5) * 0.4 * step(0.45, band));
   var seen: vec4f = textureSample(picture, pictureSampler, at);
   if (uniforms.fading > 0.0) { seen = mix(seen, textureSample(previous, previousSampler, at), uniforms.fading); }
   let grey = dot(seen.rgb, vec3f(0.3, 0.59, 0.11));
   let tinted = mix(uniforms.dark, uniforms.light, smoothstep(0.0, 0.85, grey));
   var color: vec3f = mix(tinted, seen.rgb + uniforms.dark * (1.0 - grey), uniforms.look.x);
   color = clamp((color - 0.5) * uniforms.look.z + 0.51, vec3f(0.0), vec3f(1.0));
-  color += (grain - 0.5) * (0.04 + 0.07 * close) * camera + uniforms.state.y * 0.08 * uniforms.light;
+  color += (grain - 0.5) * (0.04 + 0.07 * close) * camera + hTear * 0.08 * uniforms.light;
   let lines = fragmentInputs.vAt.y * 66.0;
   let seenLines = close * (1.0 - smoothstep(0.16, 0.34, fwidth(lines)));
   color *= 1.0 - uniforms.look.y * 0.30 * seenLines * (0.5 + 0.5 * cos(lines * 6.2832));
@@ -770,19 +768,15 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   var alpha: f32 = mix(1.0, seen.a, uniforms.look.w);
   let idle = is(1.0);
   let none = is(2.0);
-  let broken = is(3.0);
+  var hInk: f32 = 0.0;
   let off = is(4.0);
   let bar = 1.0 - smoothstep(0.0, 0.14, abs(fract(fragmentInputs.vAt.y + uniforms.state.z * 0.09) - 0.5));
   color = mix(color, color * 0.5 + uniforms.dark * 0.4, idle);
   color = mix(color, mix(uniforms.dark, uniforms.light, 0.09 + 0.10 * grain + 0.08 * bar), none);
-  let hit = (glassAt - vec2f(0.63, 0.42)) * uniforms.cells.zw / max(uniforms.cells.w, 0.01);
-  let crack = cracks(hit);
-  let dead = step(0.982, hash(vec2f(floor(glassAt.x * 90.0), 5.0)));
-  let burst = vec3f(0.012, 0.016, 0.03) + dead * uniforms.light * 0.35 + crack * vec3f(0.30, 0.36, 0.44);
-  color = mix(color, burst, broken);
   color = mix(color, vec3f(0.010, 0.013, 0.022), off);
-  alpha = max(alpha, max(none, max(broken, off)));
-  let lit = 1.0 - max(broken, off);
+  alpha = max(alpha, max(none, off));
+${wgsl.after}
+  let lit = (1.0 - off) * (1.0 - hInk) * min(hLive, 1.0);
   let gap = abs(fract(cell) - 0.5) * 2.0;
   let gaps = max(smoothstep(0.62, 1.0, gap.y), 0.6 * smoothstep(0.62, 1.0, gap.x));
   color *= 1.0 + lit * near * uniforms.look.y * (0.16 - 0.75 * gaps);
@@ -796,10 +790,11 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   color += close * uniforms.light * 0.22 * (1.0 - smoothstep(0.004, 0.016, top));
   let toEye = normalize(fragmentInputs.vToEye);
   let flatly = pow(1.0 - clamp(abs(toEye.z), 0.0, 1.0), 3.0);
-  let slant = glassAt.x * uniforms.cells.z - (1.0 - glassAt.y) * uniforms.cells.w * 0.55 + toEye.x * 1.6 - toEye.y * 0.9;
+  var slant: f32 = glassAt.x * uniforms.cells.z - (1.0 - glassAt.y) * uniforms.cells.w * 0.55 + toEye.x * 1.6 - toEye.y * 0.9;
+  slant += (hStar.y - 0.5) * 0.7 * max(hBroken, 1.0 - smoothstep(0.8, 1.3, hStar.z));
   var sheen: f32 = 1.0 - smoothstep(0.0, 0.34, abs(fract(slant * 0.38) - 0.42));
   sheen += 0.6 * (1.0 - smoothstep(0.0, 0.05, abs(fract(slant * 0.38) - 0.83)));
   let shine = (0.035 + 0.085 * close + 0.10 * flatly) * sheen + 0.05 * flatly;
-  fragmentOutputs.color = vec4f(color + vec3f(0.80, 0.90, 1.0) * shine, alpha);
+  fragmentOutputs.color = vec4f(color + vec3f(0.80, 0.90, 1.0) * shine * (1.0 - hHole), alpha);
 }`,
 };

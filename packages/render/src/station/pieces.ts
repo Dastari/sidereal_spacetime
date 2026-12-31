@@ -347,7 +347,12 @@ const doorLeaf: StationPiece<{
     [width - 0.012, t + 0.012, height],
   );
 };
-const railing: StationPiece<{ length: number }> = (sink, { length }) => {
+/** `clear`: only the glass between its posts (#3338). */
+const railing: StationPiece<{ length: number; clear?: boolean }> = (
+  sink,
+  { length, clear },
+) => {
+  if (clear) return;
   sink.box("secondary", [0, -0.04, 1.02], [length, 0.04, 1.1]);
   sink.box("emit_a", [0, 0.04, 0.02], [length, 0.055, 0.05]);
   const posts = Math.max(1, Math.round(length / 2));

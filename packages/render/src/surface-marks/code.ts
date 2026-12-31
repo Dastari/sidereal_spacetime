@@ -207,18 +207,20 @@ markGone=0.0; markMetal=0.0; markRough=0.5; markGlow=V3(0.0,0.0,0.0); markDim=1.
 #endif
 `;
 
-/** Glass that lies in pieces is not drawn in its frame any more: its pieces are (`panes.ts`). */
+/** Glass that lies in pieces is not drawn in its frame any more: its pieces are (`panes.ts`). The hole is as large as
+ * the glass, leans and climbs with it, and is so thin that nothing beside it is cut (#3338). */
 export const PANE_HOLES = `
 #ifdef SURFACE_PANES
 if (MARK(markState).z>0.5) {
   LOOP(${PANES_DRAWN}) {
     if (FLOAT(i)>MARK(markState).z-0.5) { break; }
-    V4 a=MARK(markPanes)[i*2]; V4 b=MARK(markPanes)[i*2+1];
+    V4 a=MARK(markPanes)[i*3]; V4 b=MARK(markPanes)[i*3+1]; V4 c=MARK(markPanes)[i*3+2];
     I f=INT(a.w+0.5)*5;
     V4 r0=MARK(markFrames)[f]; V4 r1=MARK(markFrames)[f+1]; V4 r2=MARK(markFrames)[f+2];
     V3 at=IN(vPositionW);
     V3 d=V3(dot(r0.xyz,at)+r0.w,dot(r1.xyz,at)+r1.w,dot(r2.xyz,at)+r2.w)-a.xyz;
-    if (abs(d.x*b.x+d.z*b.y)<b.z && abs(d.y)<b.w && abs(d.z*b.x-d.x*b.y)<0.1) { discard; }
+    F along=d.x*b.x+d.z*b.y; F ahead=d.z*b.x-d.x*b.y; F up=d.y-along*c.x;
+    if (abs(along)<b.z && abs(up*c.z-ahead*c.y)<b.w && abs(ahead*c.z+up*c.y)<c.w) { discard; }
   }
 }
 #endif

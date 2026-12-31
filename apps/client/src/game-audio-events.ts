@@ -178,7 +178,7 @@ const SUIT_M = 1;
 const STEPS_HEARD_M = 14;
 const STEPS_AT_ONCE = 3;
 /** Breaking glass against the hit that breaks it, and boots on the pieces against the step itself (#3025). */
-const GLASS = { crack: 0.6, burst: 0.75, step: 0.6 } as const;
+const GLASS = { crack: 0.6, burst: 0.75, screen: 0.65, step: 0.6 } as const;
 /** A crouched step is this much quieter. */
 const CROUCHED_STEP = 0.35;
 const strideOf = (sprinting?: boolean) => (sprinting ? 0.91 : 0.67);
@@ -414,7 +414,8 @@ export function createWorldSound(audio: Audio = gameAudio) {
     };
   }
   const glassLies = (s: SceneState, x: number, y: number) =>
-    !!s.surfaceDamage?.length && onShards(s.surfaceDamage, x, y);
+    !!s.surfaceDamage?.length &&
+    onShards(s.surfaceDamage, x, y, s.serverNowMs?.());
   /** Everybody the server shows walks audibly; whom it hides stays silent. */
   function stepsOfOthers(s: SceneState) {
     const steps: {
@@ -655,12 +656,14 @@ export function createWorldSound(audio: Audio = gameAudio) {
     else if (!s.seated) {
       soon.push("step", "vault", "crouch", "stand", "hurt", "pickup", "equip");
       if (cabin?.hasCarpets) soon.push("soft-carpet");
-      // From the first star on: nobody waits for a file when the pane gives way.
-      if (s.surfaceDamage?.some((row) => row.panes.length))
+      // With a weapon in hand, or from the first star on: nobody waits for a file when the pane gives way.
+      if (s.combat?.itemId || s.surfaceDamage?.some((row) => row.panes.length))
         soon.push(
           "pane-crack",
-          s.stationWays ? "pane-burst-tempered" : "pane-burst-laminated",
+          "pane-burst-tempered",
+          ...(s.stationWays ? [] : ["pane-burst-laminated" as const]),
           "shards-step",
+          "screen-broken",
         );
       if (cabin)
         soon.push("door-open", "door-close", "seat", "airlock", "repressurize");
@@ -1633,17 +1636,22 @@ export function createWorldSound(audio: Audio = gameAudio) {
     weaponEvent,
     mountAudio,
     /** Glass gives way before the eyes of the player. The hit itself is heard from its weapon. */
-    paneMoment({ sound, x, y, elevationM }: PaneMoment) {
+    paneMoment({ sound, x, y, elevationM, fallsM }: PaneMoment) {
       const s = previous;
       if (!s || s.dead || !s.interior) return;
       const p = placeOf(s, x, y, {
-        deck: s.stationWays ? onStation.deckAt(elevationM) : undefined,
+        deck: s.stationWays
+          ? onStation.glassDeck(elevationM, fallsM)
+          : undefined,
         ...ON_WALL,
       });
       play(
         sound,
-        (sound === "pane-crack" ? GLASS.crack : GLASS.burst) *
-          falloff(p.distance),
+        (sound === "pane-crack"
+          ? GLASS.crack
+          : sound === "screen-broken"
+            ? GLASS.screen
+            : GLASS.burst) * falloff(p.distance),
         p.pan,
         0,
         1,

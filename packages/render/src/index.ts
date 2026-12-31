@@ -274,7 +274,9 @@ import {
   burstWindows,
   createDamageOnScene,
   PANE_PIECES,
+  screenPane,
   SHIP_PANE,
+  shipGlassOf,
   shipPaneOf,
   type DamageRow,
   type PaneMoment,
@@ -484,6 +486,7 @@ import type { CameraFault, StationWatchState } from "./station-cameras";
 import type { StationScreensState } from "./world-screens/station-screens";
 import type { WorldScreen } from "@sidereal/content/world-screens";
 import type { ScreenDrawing } from "./world-screens/drawing";
+import { showScreenHurts } from "./world-screens/screen-hurt";
 import type { PageScreensState } from "./world-screens/page-screens";
 import {
   createShipScreens,
@@ -739,6 +742,8 @@ export type SceneState = {
   /** Hits that stay and broken glass as the server keeps them (visible_surface_damage); another list only when a
    * row changed. */
   surfaceDamage?: readonly DamageRow[];
+  /** The clock of the server, by which those rows are timed. */
+  serverNowMs?: () => number;
   /** The same for a review page: hits on the ship or station that is shown. */
   surfaceMarks?: readonly SurfaceMark[];
   /** The same for panes of glass that are starred, cracked or broken. */
@@ -2917,6 +2922,7 @@ async function buildWorld(
               state.constructionDeckId,
               origin,
               direction,
+              brokenGlassNow(),
             )
           : prefabBeamClip?.cursor(origin, direction),
         drone = stationVessel && arenaDrones.cursor(origin, direction)?.at,
@@ -2928,6 +2934,16 @@ async function buildWorld(
         );
       return first === Infinity ? undefined : first;
     });
+    aim.setClear((origin, direction) =>
+      stationVessel?.cursor(
+        shipRoot,
+        state.constructionDeckId,
+        origin,
+        direction,
+        brokenGlassNow(),
+        true,
+      ),
+    );
     return aim;
   }
   let combatAim = createVesselAim(imported.meshes);
@@ -3578,13 +3594,29 @@ async function buildWorld(
     const marks = ensureSurfaceMarks();
     showDamage = createDamageOnScene(marks, {
       onPane: (moment) => state.paneAudio?.(moment),
+      serverMs: () => state.serverNowMs?.() ?? Date.now(),
       floorOf: (deckId) =>
         stationVessel ? stationVessel.floorOf(deckId) : walkingElevation,
-      paneOf: (deckId, on, id) =>
-        stationVessel
-          ? stationVessel.windowOf(deckId, id)
+      screens: (hurts) => showScreenHurts(scene, hurts),
+      paneOf(deckId, on, id) {
+        const pane = stationVessel
+          ? stationVessel.paneOf(deckId, id)
           : prefabBinding &&
-            shipPaneOf(prefabBinding, on, id, shipRoot, deckId),
+            (shipPaneOf(prefabBinding, on, id, shipRoot, deckId) ??
+              shipGlassOf(prefabBinding, on, id, deckId));
+        if (pane || !id.startsWith("screen:")) return pane;
+        // The hatch of a machine is in no plan.
+        const machine = state.pageScreens?.machines?.find(
+          (screen) => id === `screen:${screen.id}`,
+        );
+        return (
+          machine &&
+          screenPane(machine, {
+            on,
+            floor: stationVessel?.floorOf(deckId) ?? walkingElevation,
+          })
+        );
+      },
       surface: (deckId, ...hit) =>
         stationVessel
           ? stationVessel.surface(deckId, ...hit)
@@ -5477,7 +5509,7 @@ async function buildWorld(
       if (state.surfaceDamage) ensureShowDamage()(state.surfaceDamage);
       const nowMs = Date.now(),
         paneSeen = (pane: PaneNow) => {
-          if (stationVessel) return stationVessel.pane(pane.middle, pane.way);
+          if (stationVessel) return stationVessel.pane(pane);
           const x = pane.middle[0],
             y = -pane.middle[2],
             nx = pane.way[1],
@@ -5496,7 +5528,7 @@ async function buildWorld(
             unlit = prefabView?.unlitRooms?.() ?? 0;
           return {
             shown,
-            cutM: SHIP_PANE.high,
+            cutM: pane.use ? 99 : SHIP_PANE.high,
             light: Math.max(0.08, 1 - 0.7 * dark - 0.22 * unlit),
           };
         };
