@@ -222,7 +222,7 @@ const list = [
     ...{ under: same(0.35), hit: "glass", sound: "glass", kgM2: 25, hard: 4 },
   },
   {
-    ...{ id: "lens", label: "Lamp cover and screen front" },
+    ...{ id: "lens", label: "Lamp cover" },
     ...{ ...plastic, rough: 0.4, glint: 0.5, studio: 0.25, relief: "moulded" },
     ...{ tileM: 0.5, slope: 0, wear: 0.2, dent: 0, crack: 1 },
     ...{ under: same(0.5), hit: "glass", sound: "glass", kgM2: 6, hard: 2 },
@@ -292,6 +292,19 @@ const list = [
     ...{ wear: 0.8, rust: 0.5, dent: 0.9, under: steel },
     ...{ hit: "crate", sound: "plate", kgM2: 8, hard: 3 },
   },
+  {
+    // To space, in floors and roofs, and before what must not come out: it only takes marks.
+    ...{ id: "glass.armoured", label: "Armoured glass" },
+    ...{ ...plastic, rough: 0.05, ior: 1.52, glint: 1, relief: "moulded" },
+    ...{ tileM: 1, slope: 0, wear: 0.1, dent: 0, crack: 0.5 },
+    ...{ under: same(0.35), hit: "glass", sound: "glass", kgM2: 70, hard: 5 },
+  },
+  {
+    ...{ id: "glass.screen", label: "Screen" },
+    ...{ ...plastic, rough: 0.16, glint: 0.8, studio: 0.3, relief: "moulded" },
+    ...{ tileM: 0.5, slope: 0, wear: 0.2, dent: 0, crack: 1 },
+    ...{ under: same(0.4), hit: "glass", sound: "glass", kgM2: 6, hard: 2 },
+  },
 ] as const satisfies readonly SurfaceMaterial[];
 
 export type SurfaceMaterialId = (typeof list)[number]["id"];
@@ -312,3 +325,28 @@ export const HIT_MATERIAL: Readonly<
   ...{ floor: "deckplate", crate: "shell", machine: "casting", soft: "cloth" },
   ...{ body: "skin", armor: "composite", drone: "alloy", shield: undefined },
 };
+
+/**
+ * (#3345) The three kinds of glass. A pane is painted with one of them and nothing else is written for it: the export
+ * finds the panes (`model-glass.ts`), and rules, picture and sounds take them from there.
+ */
+export type GlassId = "glass" | "glass.armoured" | "glass.screen";
+/** What models from before those names call it. New ones use the names. */
+const OLD_GLASS: Readonly<Record<string, GlassId>> = {
+  ...{ glass_cab: "glass", "Sea glass": "glass" },
+  ...{ glass_canopy: "glass.armoured", glass_dark: "glass.armoured" },
+  ...{ "access.glass": "glass.armoured" },
+  ...{ x_bridge_navyblue: "glass.screen", "Status display": "glass.screen" },
+  // How the furniture of ships paints a screen.
+  "emit_a@low-cab-dim": "glass.screen",
+  "emit_c@low-cab-water": "glass.screen",
+};
+/** Which glass a material is, by the name that it has in a file: Blender numbers a second one of a name, and exports
+ * put its slot before it and what moves it or whose colours it has behind it. */
+export function glassOf(name: string): GlassId | undefined {
+  const own = name.replace(/^slot\d*[:_]/, ""),
+    plain = own.replace(/([@~]|\.\d+$).*$/, "");
+  return /^glass(\.armoured|\.screen)?$/.test(plain)
+    ? (plain as GlassId)
+    : (OLD_GLASS[plain] ?? OLD_GLASS[own]);
+}

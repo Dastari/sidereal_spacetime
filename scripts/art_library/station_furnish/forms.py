@@ -463,7 +463,7 @@ def studs(p, points, y, r=0.014):
 def screen(p, x, z, w, h, y, kind="list"):
     """A blue picture on a face that looks to -Y. Emission only: no texture."""
     e = y - 0.002
-    p.plate("emit_a", x, z, x + w, z + h, y, min(w, h) * 0.05, shade=0.10)
+    p.plate("glass.screen", x, z, x + w, z + h, y, min(w, h) * 0.05)
     box = lambda a, b, c, d, s=0.8: p.plate("emit_a", x + w * a, z + h * b, x + w * c, z + h * d, e, 0, shade=s)
     if kind == "system":
         box(0.04, 0.90, 0.20, 0.945, 0.45)

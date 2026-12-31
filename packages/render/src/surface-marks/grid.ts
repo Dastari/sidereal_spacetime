@@ -9,10 +9,10 @@ import type { Scene } from "@babylonjs/core/scene";
 import { SURFACE_MATERIALS } from "@sidereal/content/surface-materials";
 import {
   MARKED,
+  setOf,
   MARK_LAYERS,
   markSet,
   VARIANTS,
-  type MarkedMaterial,
   type MarkFace,
 } from "./looks";
 
@@ -185,9 +185,7 @@ export function createMarkGridStore(identitySlots = false) {
 
   // Static material look table and surface-material mapping: written once.
   put(LOOKS_AT, lookRows());
-  SURFACE_MATERIALS.forEach(({ id }, row) =>
-    put(OWN_AT + row, [MARKED.indexOf(id as MarkedMaterial)]),
-  );
+  SURFACE_MATERIALS.forEach(({ id }, row) => put(OWN_AT + row, [setOf(id)]));
   for (let i = 0; i < MARK_LAYERS; i++) {
     const s = identitySlots ? i : -1;
     slotMap[i] = s;
@@ -510,9 +508,7 @@ export function markGrid(marks: readonly GridMark[]): MarkGrid {
     boxes: number[][] = [];
   put(LOOKS_AT, lookRows());
   // The one surface material knows for each pixel what it is made of: which set that is.
-  SURFACE_MATERIALS.forEach(({ id }, row) =>
-    put(OWN_AT + row, [MARKED.indexOf(id as MarkedMaterial)]),
-  );
+  SURFACE_MATERIALS.forEach(({ id }, row) => put(OWN_AT + row, [setOf(id)]));
   for (let i = 0; i < MARK_LAYERS; i++) put(SLOT_AT + i, [i, 0, 0, 0]);
   for (let i = 0; i < HEADS; i++) out[i * 4 + 3] = ToHalfFloat(-1);
   let left = 0;

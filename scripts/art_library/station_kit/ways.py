@@ -145,8 +145,8 @@ for goods, w, head in ((False, 2.4, 2.75), (True, 5.0, 3.05)):
                 p.box("accent", (0.07, w - 0.07), (-0.034, -0.02), (1.15, 1.26), 0, skip="lrb")
         else:
             for q in ([(0.07, 0, 0.2), (w - 0.07, 0, 0.2), (w - 0.07, 0, h - 0.12), (0.07, 0, h - 0.12)],):
-                p.face("glass", q)
-                p.face("glass", q[::-1])
+                p.face("glass.armoured", q)
+                p.face("glass.armoured", q[::-1])
             p.box("accent", (0.07, w - 0.07), (-0.006, 0.006), (1.04, 1.11), 0, skip="lr")
 
 
@@ -272,8 +272,8 @@ for n in (1, 2, 4):
                 for i in range(n):
                     p.flat("accent", [(i + 0.30, 0.10), (i + 0.44, 0.10), (i + 0.58, 0.26), (i + 0.44, 0.26)], 0, -0.103, 0)
             q = [(0, 0, 0.36), (n, 0, 0.36), (n, 0, hi), (0, 0, hi)]
-            p.face("glass", q)
-            p.face("glass", q[::-1])
+            p.face("glass.armoured", q)
+            p.face("glass.armoured", q[::-1])
             for x in range(n):
                 p.box("secondary", (x + 0.46, x + 0.54), (-0.09, 0.09), (0.36, hi), 0.015, skip="ud")
 

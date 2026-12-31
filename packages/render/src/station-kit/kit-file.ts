@@ -235,18 +235,19 @@ export function readStationKitFile(file: ArrayBuffer): StationKitPiece[] {
         id,
         (piece = { id, cells: [0, 0, 0], collision: [], lods: [], moving: {} }),
       );
-    const parts = () => {
-      const { attributes, indices } = gltf.meshes[node.mesh]!.primitives[0]!;
-      return split(
-        numbers(attributes.POSITION!),
-        numbers(attributes.NORMAL!),
-        numbers(attributes.TEXCOORD_0!),
-        numbers(attributes.COLOR_0!),
-        numbers(indices),
-        pinned,
-        shadeScale,
+    // Screens and armoured glass are primitives of their own, with a name for who looks for panes.
+    const parts = () =>
+      gltf.meshes[node.mesh]!.primitives.flatMap(({ attributes, indices }) =>
+        split(
+          numbers(attributes.POSITION!),
+          numbers(attributes.NORMAL!),
+          numbers(attributes.TEXCOORD_0!),
+          numbers(attributes.COLOR_0!),
+          numbers(indices),
+          pinned,
+          shadeScale,
+        ),
       );
-    };
     if (moving) {
       if (lod === "0") {
         const part = { pivot: node.extras?.pivot ?? [0, 0, 0], parts: [] };

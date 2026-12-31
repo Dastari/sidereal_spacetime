@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { MODEL_GLASS, type ModelPane } from "@sidereal/content/model-glass";
+import { panesOf } from "@sidereal/content/model-glass-bake";
 import { prefabById } from "@sidereal/content/prefabs";
 import { HOME_PAD_PLAN } from "@sidereal/content/home-pad";
 import {
@@ -17,16 +19,16 @@ import {
   askedLater,
   brokenScreenIds,
   EMPTY_BROKEN_SCREENS,
-  FURNITURE_GLASS,
   GLASS_BROKEN,
-  glassOfScreen,
   nearestPointOnPane,
-  railPanes,
   shipGlassLookup,
   stationGlassLookup,
   upperVoidRailsOf,
 } from "./breakable-glass";
 import { stationPageScreens } from "./page-screens";
+import type { FactoryLayout } from "./conveyor-layout";
+import { lineBeamObjects, withDisplays } from "./factory-line-designs";
+import { machineScreens } from "./machine-screens";
 import { castPrefabBeam, prefabBeamModel } from "./prefab-beam";
 import { CLOSED_PASSAGES, compileStation } from "./station-structure";
 import {
@@ -63,7 +65,10 @@ describe("breakable-glass catalog", () => {
     const damageBoards = keystone.plan.fixtures.filter(
       (f) => f.kind === "damage-board",
     );
-    expect(counts.screen).toBe(pageScreens.length + damageBoards.length);
+    // The others are painted on furniture, and only go dark.
+    expect(panes.filter((p) => p.use === "screen" && p.shows).length).toBe(
+      pageScreens.length + damageBoards.length,
+    );
     for (const s of pageScreens) expect(lookup.byScreen.has(s.id)).toBe(true);
     for (const f of damageBoards) expect(lookup.byScreen.has(f.id)).toBe(true);
     let windowOpenings = 0,
@@ -190,37 +195,107 @@ describe("breakable-glass catalog", () => {
     expect(steps.length).toBeGreaterThanOrEqual(0);
   });
 
-  it("converts live machine hatch screens via glassOfScreen and divides rails via railPanes", () => {
-    expect(railPanes(4).length).toBe(4);
-    expect(Object.keys(FURNITURE_GLASS).sort()).toEqual([
-      "bar.case.1",
-      "booth.guard",
-      "cabin.basin",
-      "cabin.locker.gun",
-      "cabin.shower",
-      "cabinet.medical",
-      "case.wall",
-      "den.glass.2",
-      "divider.2",
-      "gantry.cabin",
-      "island",
-      "shower.1",
-      "vend.drink",
-      "vend.snack",
-    ]);
-    const m = glassOfScreen({
-      id: "station:machine:line-1#m1",
-      deck: 2,
-      room: "works",
-      at: [10, 20, 0.45],
-      facingDeg: 180,
-      leanDeg: 0,
-      widthM: 0.291,
-      heightM: 0.097,
-    });
-    expect(m.id).toBe("screen:station:machine:line-1#m1");
-    expect(m.shows).toEqual(["station:machine:line-1#m1"]);
-    expect(m.high - m.low).toBeCloseTo(0.097, 3);
+  it("needs nothing but the material: a lectern with a screen painted on it breaks", () => {
+    const flat = (y: number, glass?: "glass.screen") => {
+        const at = (x: number, z: number) => [x, y, z] as const,
+          [a, b, c, d] = [
+            at(-0.3, 0.9),
+            at(0.3, 0.9),
+            at(0.3, 1.5),
+            at(-0.3, 1.5),
+          ];
+        return {
+          node: "",
+          glass,
+          triangles: [
+            [a, b, c],
+            [a, c, d],
+          ] as const,
+        };
+      },
+      models = MODEL_GLASS as Record<string, readonly ModelPane[]>;
+    models["lectern.1"] = panesOf([flat(-0.41, "glass.screen"), flat(-0.4)]);
+    try {
+      const keystone = compileStation(
+          KEYSTONE_PLAN,
+          structuredClone(KEYSTONE_FURNISH),
+        ),
+        { id, deck, a, b } = stationGlassLookup(keystone).all.find(
+          ({ use, low, high }) =>
+            use === "screen" && low === 0.9 && high === 1.5,
+        )!,
+        long = Math.hypot(b[0] - a[0], b[1] - a[1]),
+        front = [(b[1] - a[1]) / long, (a[0] - b[0]) / long] as const,
+        shot = (broken?: ReadonlySet<string>) =>
+          castStationBeam(
+            stationBeamModel(keystone, deck, CLOSED_PASSAGES, 0, broken)!,
+            [
+              (a[0] + b[0]) / 2 + 0.6 * front[0],
+              (a[1] + b[1]) / 2 + 0.6 * front[1],
+            ],
+            Math.atan2(-front[0], -front[1]),
+            3,
+            ...([0, 0, 0] as const),
+          );
+      expect(shot()).toMatchObject({ kind: "glass", targetId: id });
+      expect(shot(new Set([id])).targetId).not.toBe(id);
+    } finally {
+      delete models["lectern.1"];
+    }
+  });
+
+  it("meets the display of a machine before the looser box of the machine", () => {
+    for (const technology of [2, 3, 4, 5])
+      for (const turns of [0, 1, 2, 3]) {
+        const spot = { facility: "smelter", size: "md", x: 5, y: 4 },
+          layout = {
+            ...{ walls: [], walkways: [], pieces: [], stores: [] },
+            machines: [{ ...spot, id: "m", turns, technology }],
+          } as unknown as FactoryLayout,
+          [screen] = machineScreens(
+            [
+              {
+                id: "l",
+                x: 0,
+                y: 0,
+                deckId: "d",
+                layoutJson: JSON.stringify(layout),
+              },
+            ],
+            "d",
+            0,
+          ),
+          [x, y, z] = screen!.at,
+          angle = (screen!.facingDeg * Math.PI) / 180,
+          model = withDisplays(
+            {
+              ...{ prefabId: "", segments: [], hull: [], bow: [] },
+              objects: lineBeamObjects("l", layout, [0, 0]),
+              bounds: [0, 0, 10, 10],
+            },
+            [screen!],
+          ),
+          shot = (broken?: ReadonlySet<string>) =>
+            castPrefabBeam(
+              model,
+              // A little to the side of it, from the height of a gun.
+              [
+                x + 2 * Math.sin(angle) + 0.5 * Math.cos(angle),
+                y + 2 * Math.cos(angle) - 0.5 * Math.sin(angle),
+              ],
+              angle + Math.PI + Math.atan2(0.5, 2),
+              9,
+              1.3,
+              (z - 1.3) / Math.hypot(2, 0.5),
+              { brokenGlass: broken },
+            ),
+          id = `screen:${screen!.id}`;
+        expect(shot()).toMatchObject({ kind: "glass", targetId: id });
+        expect(shot(new Set([id]))).toMatchObject({
+          kind: "object",
+          targetId: "factory:l:machine:m",
+        });
+      }
   });
 
   it("hits rail, stair, lift, door, case, divider and screen panes at their real height and passes through when broken", () => {

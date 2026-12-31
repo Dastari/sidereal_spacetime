@@ -1,7 +1,8 @@
 """Write built pieces as one GLB per group, in the format of the station kit (station_kit/glb.py), so that
 packages/render/src/station-kit reads both.
 
-One mesh per node, no images and no materials: the renderer batches a whole room by itself.
+One mesh per node and no images: the renderer batches a whole room by itself. Only glass that is more than plain
+`glass` has a material, its name (packages/content/src/surface-materials.ts): the game finds the panes by it.
   <id>.lod0 / <id>.lod1          solid faces; `extras` hold the facts for code
   <id>.lod0.clear                glass, drawn in the clear pass
   <id>.lod0.part-<name>          a moving part; extras.pivot is its hinge
@@ -13,6 +14,8 @@ Same input, same bytes."""
 import json
 import struct
 from array import array
+
+from glb import CLEAR, GLASS
 
 SLOTS = ("primary", "secondary", "accent", "trim", "metal", "dark", "emit_a", "emit_b", "glass",
          "emit_a_mid", "emit_a_low", "emit_b_mid")
@@ -26,7 +29,7 @@ def column(slot, shade):
         slot, shade = ("emit_a" if shade > 0.6 else "emit_a_mid" if shade > 0.2 else "emit_a_low"), SHADE
     elif slot == "emit_b":
         slot, shade = ("emit_b" if shade > 0.6 else "emit_b_mid"), SHADE
-    return SLOTS.index(slot), max(0, min(255, round(shade / SHADE * 255)))
+    return SLOTS.index(GLASS.get(slot, slot)), 255 if slot == "glass.screen" else max(0, min(255, round(shade / SHADE * 255)))
 
 
 def triangles(points, tessellate):
@@ -46,11 +49,11 @@ def triangles(points, tessellate):
 
 
 def layers(piece, pinned, tessellate):
-    """{suffix: (vertex rows, indices, pivot)} of one built piece."""
+    """{(suffix, material): (vertex rows, indices, pivot)} of one built piece."""
     out = {}
     for i, face in enumerate(piece.faces):
         slot, part, pin = piece.slots[i], piece.parts[i], piece.pins[i]
-        key = (".part-" + part if part else "") + (".clear" if slot == "glass" else "")
+        key = (".part-" + part if part else "") + (".clear" if slot in CLEAR else ""), slot if slot in GLASS else ""
         lookup, rows, index, pivot = out.setdefault(key, ({}, [], [], piece.hinges.get(part)))
         col, grey = column(slot, piece.shades[i])
         # White case lamps stand on the row of the room, so they go out with the power of the room.
@@ -79,7 +82,7 @@ FIRST_PINS = 18
 
 def write(path, pieces, pinned, tessellate, group):
     """pieces: [(id, lod, piece, facts or None)]. Returns {id: {"lod0": {...counts}}}."""
-    blob, nodes, meshes, views, accessors, counts = bytearray(), [], [], [], [], {}
+    blob, nodes, meshes, views, accessors, materials, counts = bytearray(), [], [], [], [], [], {}
 
     def add(data, target, kind, count, type_, stride=None, **more):
         while len(blob) % 4:
@@ -91,7 +94,7 @@ def write(path, pieces, pinned, tessellate, group):
 
     f32 = lambda v: struct.unpack("<f", struct.pack("<f", v))[0]
     for name, lod, piece, facts in pieces:
-        for suffix, (rows, index, pivot) in layers(piece, pinned, tessellate).items():
+        for (suffix, material), (rows, index, pivot) in layers(piece, pinned, tessellate).items():
             n, wide = len(rows), len(rows) > 65535
             pack = lambda fmt, pick: b"".join(struct.pack(fmt, *pick(r)) for r in rows)
             attributes = dict(
@@ -101,22 +104,30 @@ def write(path, pieces, pinned, tessellate, group):
                 COLOR_0=add(pack("<4B", lambda r: (r[8], r[8], r[8], 255)), 34962, 5121, n, "VEC4", 4, normalized=True),
             )
             indices = add(array("I" if wide else "H", index).tobytes(), 34963, 5125 if wide else 5123, len(index), "SCALAR")
+            primitive = dict(attributes=attributes, indices=indices)
+            if material:
+                if material not in materials:
+                    materials.append(material)
+                primitive["material"] = materials.index(material)
+            c = counts.setdefault(name, {}).setdefault(f"lod{lod}", dict(triangles=0, vertices=0, draws=0))
+            c["triangles"] += len(index) // 3
+            c["vertices"] += n
+            if meshes and meshes[-1]["name"] == f"{name}.lod{lod}{suffix}":
+                meshes[-1]["primitives"].append(primitive)
+                continue
+            c["draws"] += 1
             node = dict(name=f"{name}.lod{lod}{suffix}", mesh=len(meshes))
             if pivot:
                 node["translation"] = [pivot[0], pivot[2], -pivot[1]]
                 node["extras"] = dict(pivot=pivot)
             elif facts and not suffix and lod == 0:
                 node["extras"] = facts
-            meshes.append(dict(name=node["name"], primitives=[dict(attributes=attributes, indices=indices)]))
+            meshes.append(dict(name=node["name"], primitives=[primitive]))
             nodes.append(node)
-            c = counts.setdefault(name, {}).setdefault(f"lod{lod}", dict(triangles=0, vertices=0, draws=0))
-            c["triangles"] += len(index) // 3
-            c["vertices"] += n
-            c["draws"] += 1
     extras = dict(schema=SCHEMA, group=group, slots=list(SLOTS), pinned=list(pinned[: max(FIRST_PINS, *(pinned.index(q) + 1 for _, _, p, _ in pieces for q in set(p.pins) if q))]), shadeScale=SHADE)
     blob.extend(b"\0" * (-len(blob) % 4))
     doc = dict(asset=dict(version="2.0", generator="sidereal station furnish"), scene=0, scenes=[dict(nodes=list(range(len(nodes))), extras=extras)],
-               nodes=nodes, meshes=meshes, accessors=accessors, bufferViews=views, buffers=[dict(byteLength=len(blob))])
+               nodes=nodes, meshes=meshes, **(dict(materials=[dict(name=m) for m in materials]) if materials else {}), accessors=accessors, bufferViews=views, buffers=[dict(byteLength=len(blob))])
     text = json.dumps(doc, separators=(",", ":"), sort_keys=True).encode()
     text += b" " * (-len(text) % 4)
     body = struct.pack("<II", len(text), 0x4E4F534A) + text + struct.pack("<II", len(blob), 0x004E4942) + bytes(blob)

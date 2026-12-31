@@ -4,6 +4,7 @@
  * (scripts/art_library/station_furnish/piece_facts.py), so a screen that is drawn
  * somewhere else takes its picture along.
  */
+import { MODEL_GLASS } from "./model-glass";
 import type { StationFurnish } from "./station-furnish";
 import type { StationPlan } from "./station-plan";
 import file from "./station-screen-glass.v1.json";
@@ -61,84 +62,49 @@ export const stationGlass = (
     }),
   );
 
-/** Screens painted into the furniture itself. Centres come from the local
- * transforms in counters.py, living.py and control.py. The desk pair face
- * the operator, opposite the front edge of the furniture. */
+interface DeviceGlass extends Omit<ScreenGlass, "wallM"> {
+  /** The way it looks: 0 to the front of the furniture, 180 to its operator. */
+  readonly turn: number;
+}
+/** Where a screen of a model is (#3345), as the middle of its glass. */
+function screensOf(piece: string): DeviceGlass[] {
+  return MODEL_GLASS[piece]!.filter(({ use }) => use === "screen").map(
+    ({ a, b, low, high, leanDeg = 0 }) => {
+      const [x, y] = [b[0] - a[0], b[1] - a[1]],
+        widthM = Math.hypot(x, y),
+        lean = (leanDeg * Math.PI) / 180,
+        back = ((high - low) * Math.tan(lean)) / 2 / widthM;
+      return {
+        at: [
+          (a[0] + b[0]) / 2 - y * back,
+          (a[1] + b[1]) / 2 + x * back,
+          (low + high) / 2,
+        ],
+        ...{ widthM, heightM: (high - low) / Math.cos(lean), leanDeg },
+        turn: (Math.atan2(y, x) * 180) / Math.PI,
+      };
+    },
+  );
+}
+/** Screens painted into the furniture itself that the game puts a page on. */
 export const DEVICE_GLASS = {
-  "top.monitor": [
-    {
-      at: [0, -0.005, 0.326],
-      widthM: 0.65,
-      heightM: 0.36,
-      leanDeg: 6.875,
-      turn: 0,
-    },
-  ],
-  "top.terminal": [
-    {
-      at: [-0.055, -0.083, 0.15],
-      widthM: 0.19,
-      heightM: 0.17,
-      leanDeg: 32.275,
-      turn: 0,
-    },
-  ],
-  "headwall.medical.2": [
-    {
-      at: [0.67, -0.047, 1.14],
-      widthM: 0.34,
-      heightM: 0.22,
-      leanDeg: 0,
-      turn: 0,
-    },
-  ],
-  "rack.news": [
-    {
-      at: [0.52, 0.012, 1.27],
-      widthM: 0.64,
-      heightM: 0.5,
-      leanDeg: (0.22 * 180) / Math.PI,
-      turn: 0,
-    },
-  ],
-  "crane.desk": [
-    { at: [0, 0.156, 1.21], widthM: 0.76, heightM: 0.34, leanDeg: 0, turn: 0 },
-  ],
-  island: [-1, 1].map((side) => ({
-    at: [side * 2.355, 0, 0.917] as const,
-    widthM: 0.84,
-    heightM: 0.29,
-    leanDeg: (Math.atan2(0.14, 0.38) * 180) / Math.PI,
-    turn: side * 90,
-  })),
-  "monitor.medical": [
-    {
-      at: [0, 0.001, 1.379],
-      widthM: 0.5,
-      heightM: 0.36,
-      leanDeg: 6.875,
-      turn: 0,
-    },
-  ],
+  "top.monitor": screensOf("top.monitor"),
+  "top.terminal": screensOf("top.terminal"),
+  "headwall.medical.2": screensOf("headwall.medical.2"),
+  "rack.news": screensOf("rack.news"),
+  "crane.desk": screensOf("crane.desk"),
+  island: screensOf("island"),
+  "monitor.medical": screensOf("monitor.medical"),
+  "console.desk.2": screensOf("console.desk.2"),
+  // It lies flat on a table and is turned, so nobody finds its corners by the way it looks.
   "top.tablet": [
     {
       at: [0.08, -0.01, 0.023],
-      widthM: 0.17,
-      heightM: 0.124,
-      leanDeg: 90,
+      ...{ widthM: 0.17, heightM: 0.124, leanDeg: 90 },
       turn: (-0.2 * 180) / Math.PI,
     },
   ],
-  "console.desk.2": [-0.48, 0.48].map((x) => ({
-    // Centre on the shipped control.glb pane. The newer drawing raises it 17 cm.
-    at: [x, -0.21345, 0.9389] as const,
-    widthM: 0.81,
-    heightM: 0.29,
-    leanDeg: (0.2 * 180) / Math.PI,
-    turn: 180,
-  })),
-} as const;
-
+} satisfies Record<string, readonly DeviceGlass[]>;
 export function deviceGlasses(
   piece: string,
   [x, y, z]: readonly [number, number, number],
@@ -148,7 +114,9 @@ export function deviceGlasses(
   const angle = (turn * Math.PI) / 180,
     cos = Math.cos(angle),
     sin = Math.sin(angle);
-  return DEVICE_GLASS[piece as keyof typeof DEVICE_GLASS].map((g) => {
+  const glasses: readonly DeviceGlass[] =
+    DEVICE_GLASS[piece as keyof typeof DEVICE_GLASS];
+  return glasses.map((g) => {
     const [a, b, h] = g.at;
     return {
       widthM: g.widthM,

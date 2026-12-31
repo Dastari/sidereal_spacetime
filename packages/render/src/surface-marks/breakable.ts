@@ -2,7 +2,7 @@
  * (#3338) The common list of glass that breaks, as this package draws it: what stands under a pane, how far its pieces
  * get and on which side. The rules say which panes there are and how they are now (`@sidereal/sim/breakable-glass`).
  */
-import { FURNITURE_GLASS } from "@sidereal/content/furniture-glass";
+import { MODEL_GLASS } from "@sidereal/content/model-glass";
 import { stationFurnishWalls } from "@sidereal/content/station-furnish";
 import {
   glassOfScreen,
@@ -66,6 +66,12 @@ export function paneOfGlass(
       high: glass.high + riseM / 2,
     }),
     ...{ use: glass.use, exactM: EXACT_M, riseM, leanDeg, dropM, faces },
+    ...(glass.use === "screen" &&
+      !glass.shows && {
+        paint: true,
+        tallM:
+          (glass.high - glass.low) / Math.cos(((leanDeg ?? 0) * Math.PI) / 180),
+      }),
     ...more,
   };
 }
@@ -123,7 +129,7 @@ function stepsBeside(
   };
 }
 
-const BAR = FURNITURE_GLASS["bar.case.1"]?.[0]?.low ?? 0;
+const BAR = MODEL_GLASS["bar.case.1"]?.[0]?.low ?? 0;
 /** What of a pane only the plan of its station knows. */
 function placeInStation(
   station: CompiledStation,
