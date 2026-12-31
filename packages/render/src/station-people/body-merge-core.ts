@@ -49,9 +49,6 @@ export interface StillMergeJobInput {
     readonly lighter: number;
   };
   readonly farTriangles: number;
-  /** Optional relative far-LOD target (`Math.max(farMinTriangles, tris * farShare)`). */
-  readonly farShare?: number;
-  readonly farMinTriangles?: number;
   /** Keep simplified far mesh separate (`farMesh`) instead of concatenating into `mesh`. */
   readonly separateFar?: boolean;
 }
@@ -572,20 +569,13 @@ export function mergeStillPartsCore(
   }
 
   const outParts: StillPartCache[] = [];
+  const targetIndices = Math.round(input.farTriangles) * 3;
   for (const [kind, list] of [
     ["lit", lit],
     ["glow", glow],
   ] as const) {
     const merged = mergeStaticBuffers(list);
     if (!merged) continue;
-    const targetTriangles =
-      input.farShare !== undefined
-        ? Math.max(
-            input.farMinTriangles ?? 0,
-            (merged.indices.length / 3) * input.farShare,
-          )
-        : input.farTriangles;
-    const targetIndices = Math.round(targetTriangles) * 3;
     let far: StaticMeshDataCache | undefined;
     if (
       simplify &&
@@ -745,10 +735,6 @@ export function cloneStillMergeJob(
         }
       : {}),
     farTriangles: input.farTriangles,
-    ...(input.farShare !== undefined ? { farShare: input.farShare } : {}),
-    ...(input.farMinTriangles !== undefined
-      ? { farMinTriangles: input.farMinTriangles }
-      : {}),
     ...(input.separateFar ? { separateFar: true } : {}),
   };
 }

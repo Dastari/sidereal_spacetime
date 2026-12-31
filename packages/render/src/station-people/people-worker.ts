@@ -58,9 +58,8 @@ self.onmessage = async ({ data }: MessageEvent<PeopleWorkerRequest>) => {
         collectLivingOutputTransfers(result),
       );
     } else if (data.kind === "mergeStill") {
-      const needsSimplify =
-        data.input.farTriangles > 0 || (data.input.farShare ?? 0) > 0;
-      const tool = needsSimplify ? await loadSimplifier() : undefined;
+      const tool =
+        data.input.farTriangles > 0 ? await loadSimplifier() : undefined;
       const simplify: SimplifyFn | undefined = tool
         ? (indices, positions, normals, colors, wanted) =>
             simplifyAttributeMesh(

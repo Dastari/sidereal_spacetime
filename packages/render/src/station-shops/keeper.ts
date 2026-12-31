@@ -17,7 +17,7 @@ import {
 } from "@sidereal/content/station-shop-keepers";
 import { createVoxelCrewVisual } from "../crew/voxel-crew";
 import { createVoxelCrewOutfit } from "../crew/voxel-crew-outfit";
-import { prepareShopPaints } from "./prepare";
+import { preparePersonPaints } from "./prepare";
 import {
   extractMaterialPaint,
   type LivingBody,
@@ -523,7 +523,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       !scene.isDisposed
     ) {
       preparing = true;
-      void prepareShopPaints(
+      void preparePersonPaints(
         scene,
         finishes,
         () => !disposed && !stage.isDisposed(),
@@ -604,18 +604,16 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
   async function waitPipelinesReady(
     meshes: readonly Mesh[],
     stopEarly: () => boolean,
-    maxWaitMs = 2000,
   ) {
     const prewarm = getWebGPUPipelinePrewarm(scene);
     if (!prewarm?.supported || !meshes.length) return;
-    const deadline = performance.now() + maxWaitMs;
+    const deadline = performance.now() + 2000;
     for (let waited = 0; waited < 60; waited++) {
       if (disposed || scene.isDisposed || isTabHidden() || stopEarly()) return;
       if (prewarm.ensureMeshReady(meshes, "scene")) return;
-      const leftMs = deadline - performance.now();
-      if (leftMs <= 0) return;
+      if (performance.now() >= deadline) return;
       await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, Math.min(100, leftMs));
+        const timer = setTimeout(resolve, 100);
         void framePassed(scene).then(() => {
           clearTimeout(timer);
           resolve();
@@ -662,7 +660,6 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     if (isStopped()) return undefined;
     const node = new TransformNode(name, scene);
     node.setEnabled(false);
-    const builtMeshes: Mesh[] = [];
     try {
       for (let i = 0; i < cached.parts.length; i++) {
         if (i > 0 && peopleBudgetRemainingMs(scene) <= 0.25) {
@@ -699,13 +696,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         } else if (part.farMesh) {
           attachFarForJoining(mesh, toVertexData(part.farMesh));
         }
-        builtMeshes.push(mesh);
         chargePeopleBudget(scene, startPart);
-      }
-      await waitPipelinesReady(builtMeshes, isStopped, 2000);
-      if (isStopped()) {
-        if (!node.isDisposed()) node.dispose();
-        return undefined;
       }
       node.setEnabled(true);
       return node;
@@ -1178,8 +1169,6 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         key && cachedParts.length ? { parts: cachedParts } : undefined;
       if (key && entry) cache?.setStill(key, entry);
       if (cacheOnly) return { entry };
-      await waitPipelinesReady(parts, isStopped, 2000);
-      if (isStopped()) return { entry };
       pending = undefined;
       node.setEnabled(true);
       return { node, entry };

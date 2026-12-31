@@ -422,7 +422,7 @@ it("pauses worker timeout while the document is hidden and prioritizes upcoming 
   }
 });
 
-it("keeps separate simplified far mesh for shop figures and goods when separateFar is enabled", () => {
+it("keeps separate simplified far mesh for shop figures when separateFar is enabled", () => {
   // Build a simple multi-triangle strip so simplification target is smaller than near mesh.
   const positions: number[] = [];
   const indices: number[] = [];
@@ -447,9 +447,7 @@ it("keeps separate simplified far mesh for shop figures and goods when separateF
         },
       ],
       facePlates: [],
-      farTriangles: 0,
-      farShare: 1 / 3,
-      farMinTriangles: 2,
+      farTriangles: 8,
       separateFar: true,
     },
     (idx, pos, norm, col, wanted) => ({

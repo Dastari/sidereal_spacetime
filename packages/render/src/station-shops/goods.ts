@@ -53,8 +53,12 @@ import {
 } from "../station/inspect-model";
 import { stationFurnitureIsNear } from "../station/furniture";
 import { framePassed } from "../mesh-readiness";
-import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
-import { prepareShopPaints } from "./prepare";
+import {
+  getWebGPUPipelinePrewarm,
+  prepareDrawsAhead,
+} from "../webgpu-pipeline-prewarm";
+import { buildWhenQuiet } from "../shader-keeping";
+import { shopPaintSamples } from "./prepare";
 import { bake, dress, type Finishes, type GoodsBox, type Model } from "./bake";
 import { soldOutSign } from "./sold-out";
 import { createShopKeepers } from "./keeper";
@@ -235,6 +239,10 @@ export function createShopGoods(
   finishes.lit.roughness = 0.55;
   finishes.glow.unlit = true;
   const keepers = createShopKeepers(scene, finishes);
+  let samples: Mesh[] | undefined;
+  // The first shop may be the one the player walks to right after loading.
+  const paints = () => (samples ??= shopPaintSamples(scene, finishes)),
+    forgetPaints = buildWhenQuiet(scene, paints);
   let empty: Model | undefined;
   let disposed = false;
   const plain = () => {
@@ -288,7 +296,13 @@ export function createShopGoods(
   ) {
     if (!preparing && layout.displays.length) {
       preparing = true;
-      void prepareShopPaints(scene, finishes, () => !disposed);
+      void prepareDrawsAhead(
+        scene,
+        paints(),
+        () => !disposed,
+        "scene",
+        "background",
+      );
     }
     const root = new TransformNode(`shop:${layout.rooms[0]}`, scene);
     root.parent = parent;
@@ -701,6 +715,8 @@ export function createShopGoods(
     keepers,
     dispose() {
       disposed = true;
+      forgetPaints();
+      for (const mesh of samples ?? []) mesh.dispose();
       for (const loading of models.values())
         void loading.then((m) => m?.parts.forEach((part) => part.dispose()));
       models.clear();
