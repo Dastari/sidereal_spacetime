@@ -1679,8 +1679,12 @@ export function createMarkedPieces(
       pumpPendingReady();
       // Drain coalesced cuts within per-frame budget (~1 ms).
       drainPending(CUT_BUDGET_MS);
-      // Clean up disposed entries in `pieces` and `open` immediately (no leaks).
-      for (const source of open) if (source.isDisposed()) open.delete(source);
+      // Clean up disposed entries in `pieces` and `open` immediately (no leaks). A batch whose corners are listed anew has
+      // a new part, which knows nothing of the holes that were asked of the last one.
+      for (const source of open) {
+        if (source.isDisposed()) open.delete(source);
+        else if (panes.length) applyHoleState(source, true);
+      }
       for (const [id, piece] of [...pieces]) {
         if (piece.of.isDisposed()) {
           unlinkPiece(id, piece);

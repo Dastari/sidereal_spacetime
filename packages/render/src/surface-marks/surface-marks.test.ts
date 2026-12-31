@@ -1108,6 +1108,11 @@ describe("performance, correctness, and lifecycle invariants", () => {
     await new Promise((done) => setTimeout(done));
     glass.step(false);
     expect(asked.get(next.subMeshes[0]!)?.holes).toBe(true);
+    // Something else of the batch is hidden: its corners are listed anew.
+    next.setIndices(next.getIndices()!.slice(0, 24));
+    expect(asked.get(next.subMeshes[0]!)).toBeUndefined();
+    glass.step(false);
+    expect(asked.get(next.subMeshes[0]!)?.holes).toBe(true);
     glass.dispose();
     pieces.dispose();
     engine.dispose();
