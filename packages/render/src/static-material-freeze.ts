@@ -1,11 +1,9 @@
 import { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
-import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
-import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import type { Node } from "@babylonjs/core/node";
-import type { Observable, Observer } from "@babylonjs/core/Misc/observable";
+import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { Observable } from "@babylonjs/core/Misc/observable";
 import type { Scene } from "@babylonjs/core/scene";
 import { Material } from "@babylonjs/core/Materials/material";
-import { MultiMaterial } from "@babylonjs/core/Materials/multiMaterial";
 import { MaterialFlags } from "@babylonjs/core/Materials/materialFlags";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
 import { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
@@ -15,8 +13,6 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { PBRBaseMaterial } from "@babylonjs/core/Materials/PBR/pbrBaseMaterial";
 import type { Light } from "@babylonjs/core/Lights/light";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
-import type { MaterialUseScan } from "./draw-mesh-candidates";
-import { pbrLightRevision } from "./pbr-light-budget";
 import { materialScanWork } from "./interface-work";
 
 const staticRoles = new Set([
@@ -1262,47 +1258,6 @@ function createWebGpuFrozenPbrBinder(scene: Scene) {
   };
 }
 
-/** Babylon's stock freeze and unfreeze each call markDirty(false), which walks
- * every submesh of the scene. Do the same pass once for the whole group. Check
- * the actual material and context of each render pass, including hidden uses. */
-function setFrozen(scene: Scene, changes: Set<Material>, frozen: boolean) {
-  if (!changes.size) return;
-  const method = frozen ? "freeze" : "unfreeze";
-  for (const material of changes) {
-    if (
-      changes.size === 1 ||
-      material[method] !== Material.prototype[method] ||
-      material.markDirty !== Material.prototype.markDirty ||
-      material.getScene() !== scene
-    ) {
-      changes.delete(material);
-      material[method]();
-    }
-  }
-  if (!changes.size) return;
-  for (const mesh of scene.meshes) {
-    if (!mesh.subMeshes) continue;
-    for (const sub of mesh.subMeshes) {
-      const wrappers = sub._drawWrappers;
-      for (let pass = 0; pass < wrappers.length; pass++) {
-        const wrapper = wrappers[pass];
-        if (!wrapper) continue;
-        const material = sub.getMaterial(true, pass);
-        if (
-          material &&
-          changes.has(material) &&
-          material._materialContext === wrapper.materialContext
-        ) {
-          wrapper._wasPreviouslyReady = false;
-          wrapper._wasPreviouslyUsingInstances = null;
-          wrapper._forceRebindOnNextCall = false;
-        }
-      }
-    }
-  }
-  for (const material of changes) material.checkReadyOnlyOnce = frozen;
-  changes.clear();
-}
 function isAnimatedTex(tex: unknown): boolean {
   if (!tex || typeof tex !== "object") return false;
   const t = tex as { animations?: unknown[]; getClassName?: () => string };
@@ -1356,703 +1311,282 @@ function hasAnimatedTexture(
   return false;
 }
 
-const HIDDEN_EVERY = 8;
+/** Every mesh of the scene is looked at once in so many pictures, and at least so many of them in each. */
+const ROUND = 8,
+  LEAST = 64;
+type Checked = DrawWrapper & { _paintChecked?: number };
 
-/** Freeze only fully compiled static material uses. A material shared with any
- * animated, switchable or unclassified use remains live. Geometry is untouched. */
-export function createStaticMaterialFreeze(
-  scene: Scene,
-  skipUndrawn: () => boolean = () => true,
-  materialUses: () => readonly AbstractMesh[] = () => scene.meshes,
-  materialUseScan?: (hidden: boolean) => MaterialUseScan | undefined,
-) {
-  type FreezeEntry = {
-    material: Material;
-    supported: boolean;
-    epoch: number;
-    eligible: boolean;
-    ready: boolean;
-    used: boolean;
-    dirty: boolean;
-    owned: boolean;
-    disableLighting: boolean;
-    maxLights: number | undefined;
-    bindings: Set<SubMesh>;
-    hasLights: boolean;
-    hasFrameLights: boolean;
-    multiLight: boolean;
-    lights: Light[];
-    lightMeshes: Set<Mesh>;
-    guardedMeshes: Map<Mesh, Observer<Mesh>>;
-    boundRenderId: number;
-    boundCount: number;
-    boundLights: Light[];
+/** Lets the paints of still things rest: Babylon then neither asks for their shaders nor writes their numbers
+ * again. A paint that anything animated, switchable or unknown shares stays awake. Geometry is untouched.
+ *
+ * No list is kept of who uses a paint. Each draw of a resting one asks its own few questions, and a use whose
+ * shader has to be looked at again (other lamps, a piece that came back) does so alone, while all others rest
+ * on. Only what is not drawn has to be searched for, a part of the scene in each picture. */
+export function createStaticMaterialFreeze(scene: Scene) {
+  type Paint = {
+    readonly material: Material;
+    /** Its uses rest. */
+    resting: boolean;
+    /** The picture it was drawn in last. */
+    seen: number;
+    /** A use that was last looked at before this picture is looked at again. */
+    since: number;
+    detach(): void;
   };
-  type SteadyVisibleUse = {
-    mesh: AbstractMesh;
-    parent: Node | null;
-    isInst: boolean;
-    layerMask: number;
-    subCount: number;
-    meshMat: Material | null;
-    isMultiMat: boolean;
-    firstMat: Material | null;
-    mutable: unknown;
-    role: unknown;
-    staticMat: unknown;
-    lightCount: number;
-    lights: Light[];
-  };
-  const alwaysBindsUniformBuffers =
-    !!scene.getEngine()._features?.needToAlwaysBindUniformBuffers;
+  const always = !!scene.getEngine()._features?.needToAlwaysBindUniformBuffers;
   const webGpuFastBind = createWebGpuFrozenPbrBinder(scene);
-  const entries = new Map<Material, FreezeEntry>();
-  const entryList: FreezeEntry[] = [];
-  const parentEnabled = new Map<unknown, boolean>();
-  let epoch = 0,
-    disposed = false;
-  let sceneGraphDirty = true;
-  let steadyValid = false;
-  let steadySkipHidden = true;
-  let steadyPbrRev = -1;
-  let steadyMeshLen = -1;
-  let steadyMatLen = -1;
-  let steadyLightLen = -1;
-  const steadyVisible: SteadyVisibleUse[] = [];
-  let steadyVisibleCount = 0;
-  const steadyDisabledParents: Node[] = [];
-  const steadyStandaloneHidden: AbstractMesh[] = [];
-  const isolateLive =
-    new URLSearchParams(globalThis.location?.search).get("steadyMaterials") !==
-    "0";
-  const markGraphDirty = () => {
-    sceneGraphDirty = true;
-    steadyValid = false;
+  let paints = new WeakMap<Material, Paint>();
+  const attached = new Set<Paint>();
+  /** Paints with a use that may change them, by the last whole round and by the one under way. */
+  let live = new Set<Material>(),
+    found = new Set<Material>(),
+    at = Infinity,
+    looked = false,
+    disposed = false,
+    woken = 0;
+  const added: AbstractMesh[] = [];
+
+  const count = (reason: string) => {
+    woken++;
+    const reasons = materialScanWork.get(scene)?.reasons;
+    if (reasons) reasons[reason] = (reasons[reason] ?? 0) + 1;
   };
-  const obsNewMesh = scene.onNewMeshAddedObservable.add(markGraphDirty);
-  const obsRemMesh = scene.onMeshRemovedObservable.add(markGraphDirty);
-  const obsNewMat = scene.onNewMaterialAddedObservable.add(markGraphDirty);
-  const obsRemMat = scene.onMaterialRemovedObservable.add(markGraphDirty);
-  const obsNewLight = scene.onNewLightAddedObservable.add(markGraphDirty);
-  const obsRemLight = scene.onLightRemovedObservable.add(markGraphDirty);
-  const clearLightGuards = (entry: FreezeEntry) => {
-    if (!entry.guardedMeshes.size) return;
-    for (const [mesh, obs] of entry.guardedMeshes)
-      if (!mesh.isDisposed()) mesh.onBeforeBindObservable.remove(obs);
-    entry.guardedMeshes.clear();
-    entry.boundRenderId = -1;
-    entry.boundCount = -1;
-    entry.boundLights.length = 0;
+  const wake = (paint: Paint, reason: string) => {
+    if (!paint.resting) return;
+    paint.resting = false;
+    paint.material.checkReadyOnlyOnce = false;
+    count(reason);
   };
-  const syncLightGuards = (entry: FreezeEntry) => {
-    if (
-      alwaysBindsUniformBuffers ||
-      !entry.eligible ||
-      !entry.used ||
-      !entry.multiLight ||
-      entry.disableLighting
-    ) {
-      clearLightGuards(entry);
-      return;
-    }
-    for (const [mesh, obs] of entry.guardedMeshes) {
-      if (mesh.isDisposed() || !entry.lightMeshes.has(mesh)) {
-        if (!mesh.isDisposed()) mesh.onBeforeBindObservable.remove(obs);
-        entry.guardedMeshes.delete(mesh);
-      }
-    }
-    const material = entry.material;
-    for (const mesh of entry.lightMeshes) {
-      if (entry.guardedMeshes.has(mesh) || mesh.isDisposed()) continue;
-      // On WebGL2, adjacent draws of one frozen material with the same effect
-      // skip BindLights when scene._cachedMaterial stays set. Resetting the
-      // cached material only on an actual light-list switch forces BindLights
-      // without setting _forceRebindOnNextCall, so the material UBO stays
-      // frozen and untouched.
-      const obs = mesh.onBeforeBindObservable.add((boundMesh) => {
-        if (!material.isFrozen || !scene.lightsEnabled || entry.disableLighting)
-          return;
-        const currentLights = boundMesh.lightSources;
-        const count = effectiveLightCount(
-          currentLights.length,
-          entry.maxLights,
-        );
-        const renderId = scene.getRenderId();
-        if (
-          scene.getCachedMaterial() === material &&
-          (entry.boundRenderId !== renderId ||
-            entry.boundCount !== count ||
-            !samePrefix(entry.boundLights, currentLights, count))
-        ) {
-          scene.resetCachedMaterial();
-        }
-        entry.boundRenderId = renderId;
-        entry.boundCount = count;
-        entry.boundLights.length = count;
-        for (let i = 0; i < count; i++) entry.boundLights[i] = currentLights[i];
-      });
-      entry.guardedMeshes.set(mesh, obs);
+  const keepAwake = (material: Material) => {
+    live.add(material);
+    found.add(material);
+    const paint = paints.get(material);
+    if (paint) wake(paint, "liveUse");
+  };
+  const look = (mesh: AbstractMesh) => {
+    if (isStaticMaterialUse(mesh) || !mesh.subMeshes) return;
+    for (const sub of mesh.subMeshes) {
+      const material = sub.getMaterial();
+      if (material && !restsAlways(material)) keepAwake(material);
     }
   };
-  const captureSteadyHidden = () => {
-    steadyDisabledParents.length = 0;
-    steadyStandaloneHidden.length = 0;
-    const seenDisabled = new Set<Node>();
-    const all = scene.meshes;
-    for (let i = 0; i < all.length; i++) {
-      const m = all[i];
-      if (m.layerMask !== 0 && m.isVisible && m.visibility > 0 && m.isEnabled())
-        continue;
-      let disabledAncestor: Node | null = null;
-      for (let p = m.parent; p; p = p.parent) {
-        if (!p.isEnabled(false)) disabledAncestor = p;
-      }
-      if (disabledAncestor) {
-        if (!seenDisabled.has(disabledAncestor)) {
-          seenDisabled.add(disabledAncestor);
-          steadyDisabledParents.push(disabledAncestor);
-        }
-      } else {
-        steadyStandaloneHidden.push(m);
-      }
-    }
-  };
-  let steadyLastParent: Node | null = null;
-  let steadyLastParentEn = true;
-  const isSteadyParentEnabled = (p: Node | null): boolean => {
-    if (!p) return true;
-    if (p === steadyLastParent) return steadyLastParentEn;
-    let cached = parentEnabled.get(p);
-    if (cached === undefined) {
-      cached = p.isEnabled();
-      parentEnabled.set(p, cached);
-    }
-    steadyLastParent = p;
-    steadyLastParentEn = cached;
-    return cached;
-  };
-  // Fixed reason names only. The first failed guard accounts for one rescan.
-  const steadyMiss = (skipHidden: boolean, pbrRev: number) => {
-    if (sceneGraphDirty) return "sceneGraph";
-    if (!steadyValid) return "noSnapshot";
-    if (pendingFreeze.length > 0) return "pendingFreeze";
-    if (skipHidden !== steadySkipHidden) return "hiddenPolicy";
-    if (pbrRev !== steadyPbrRev) return "lightRevision";
-    if (scene.meshes.length !== steadyMeshLen) return "meshCount";
-    if (scene.materials.length !== steadyMatLen) return "materialCount";
-    if (scene.lights.length !== steadyLightLen) return "lightCount";
-    for (let i = 0; i < steadyDisabledParents.length; i++) {
-      const p = steadyDisabledParents[i];
-      if (p.isDisposed() || p.isEnabled(false)) return "hiddenParent";
-    }
-    if (parentEnabled.size > 0) parentEnabled.clear();
-    steadyLastParent = null;
-    steadyLastParentEn = true;
-    for (let i = 0; i < steadyStandaloneHidden.length; i++) {
-      const m = steadyStandaloneHidden[i];
-      if (
-        m.isDisposed() ||
-        (m.layerMask !== 0 &&
-          m.isVisible &&
-          m.visibility > 0 &&
-          m.isEnabled(false) &&
-          isSteadyParentEnabled(m.parent))
-      )
-        return "hiddenMesh";
-    }
-    for (let i = 0; i < steadyVisibleCount; i++) {
-      const s = steadyVisible[i];
-      const m = s.mesh;
-      const meta = m.metadata;
-      if (
-        m.isDisposed() ||
-        m.parent !== s.parent ||
-        m.layerMask !== s.layerMask ||
-        !m.isVisible ||
-        m.visibility <= 0 ||
-        !m.isEnabled(false) ||
-        !isSteadyParentEnabled(s.parent) ||
-        (meta ? meta.mutableMaterial : undefined) !== s.mutable ||
-        (meta ? meta.role : undefined) !== s.role ||
-        (meta ? meta.staticMaterial : undefined) !== s.staticMat
-      )
-        return "visibleMesh";
-      const subs = m.subMeshes;
-      const subCount = subs ? subs.length : 0;
-      if (subCount !== s.subCount) return "subMeshCount";
-      if (subCount > 0) {
-        if (m.material !== s.meshMat || s.isMultiMat || !s.meshMat) {
-          if (subs[0].getMaterial() !== s.firstMat) return "material";
-        }
-      }
-      const lights = m.lightSources;
-      if (
-        lights.length !== s.lightCount ||
-        !samePrefix(s.lights, lights, s.lightCount)
-      )
-        return "lightList";
-      const isInst = s.isInst;
-      for (let si = 0; si < subCount; si++) {
-        const sub = subs[si];
-        const binding = isInst
-          ? ((m as InstancedMesh).sourceMesh.subMeshes[sub._id] ?? sub)
-          : sub;
-        const wrappers = binding._drawWrappers;
-        for (let w = 0; w < wrappers.length; w++) {
-          const wrapper = wrappers[w];
-          if (
-            wrapper?.defines &&
-            typeof wrapper.defines !== "string" &&
-            wrapper.defines.isDirty
-          ) {
-            if (!isolateLive) return "dirtyShader";
-            // A live shader can change on every draw. Its material cannot
-            // freeze, so rechecking all other materials would change nothing.
-            const mat = sub.getMaterial();
-            if (mat && entries.get(mat)?.eligible === false) continue;
-            // A pass waiting off camera already spent a frame unfrozen.
-            // Keep the forced first bind armed until Babylon draws it.
-            // All instances of the same source visit the same wrapper.
-            // An earlier instance may already have advanced it this frame.
-            const last = waiting.get(wrapper);
-            if (
-              (last === epoch - 1 || last === epoch) &&
-              !wrapper._wasPreviouslyReady &&
-              wrapper._forceRebindOnNextCall
-            ) {
-              waiting.set(wrapper, epoch);
-              continue;
-            }
-            return isInst ? "dirtyInstanceShader" : "dirtyShader";
-          }
-        }
-      }
-    }
-    for (let i = 0; i < entryList.length; i++) {
-      const e = entryList[i];
-      const mat = e.material;
-      if (e.owned) {
-        if (
-          !mat.isFrozen ||
-          mat.metadata?.mutableMaterial ||
-          mat.animations?.length
-        )
-          return "lostFreeze";
-      } else if (e.eligible && e.used && e.ready && !e.dirty) {
-        return "readyToFreeze";
-      } else if (mat.metadata?.rests === true && !mat.isFrozen) {
-        return "restingMaterial";
-      }
-    }
-    return undefined;
-  };
-  const pendingFreeze: FreezeEntry[] = [];
-  /** Materials that a hidden, live use keeps from freezing. Such uses are many and hardly ever change, so
-   * they are looked at in every eighth frame and when the scene has another number of meshes. A use in
-   * view is asked in every frame. */
-  const vetoed = new Set<Material>();
-  let meshesThen = -1;
-  const changes = new Set<Material>();
-  /** Passes of a use that still wait for their shader state, and the picture that last found them so. */
-  const waiting = new WeakMap<DrawWrapper, number>();
-  let sceneValuesInit = false;
-  let prevLightsEnabled = false;
-  let prevShadowsEnabled = false;
-  let prevTexturesEnabled = false;
-  let prevEnvIntensity = NaN;
-  let prevEnvTexture: unknown = undefined;
-  let prevAmbientR = NaN;
-  let prevAmbientG = NaN;
-  let prevAmbientB = NaN;
-  const invalidate = () => {
-    markGraphDirty();
-    webGpuFastBind.invalidate();
-    for (const entry of entryList) {
-      clearLightGuards(entry);
-      if (entry.owned) {
-        webGpuFastBind.detach(entry.material);
-        changes.add(entry.material);
-        entry.owned = false;
-      }
-    }
-    setFrozen(scene, changes, false);
-    for (const entry of entryList) {
-      // AssetContainer prototypes can be outside scene.meshes. Babylon's global
-      // material dirty scan then visits instances, but their effects live here.
-      for (const binding of entry.bindings)
-        for (const wrapper of binding._drawWrappers)
-          if (wrapper) {
-            if (wrapper.defines && typeof wrapper.defines !== "string")
-              wrapper.defines.markAllAsDirty();
-            wrapper._wasPreviouslyReady = false;
-            wrapper._forceRebindOnNextCall = true;
-          }
-    }
-  };
-  const before = scene.onBeforeRenderObservable.add(() => {
-    epoch++;
-    const lightsEnabled = scene.lightsEnabled;
-    const shadowsEnabled = scene.shadowsEnabled;
-    const texturesEnabled = scene.texturesEnabled;
-    const envIntensity = scene.environmentIntensity;
-    const envTexture = scene.environmentTexture;
-    const ambientR = scene.ambientColor.r;
-    const ambientG = scene.ambientColor.g;
-    const ambientB = scene.ambientColor.b;
-    if (
-      !sceneValuesInit ||
-      !Object.is(lightsEnabled, prevLightsEnabled) ||
-      !Object.is(shadowsEnabled, prevShadowsEnabled) ||
-      !Object.is(texturesEnabled, prevTexturesEnabled) ||
-      !Object.is(envIntensity, prevEnvIntensity) ||
-      !Object.is(envTexture, prevEnvTexture) ||
-      !Object.is(ambientR, prevAmbientR) ||
-      !Object.is(ambientG, prevAmbientG) ||
-      !Object.is(ambientB, prevAmbientB)
-    ) {
-      invalidate();
-      sceneValuesInit = true;
-      prevLightsEnabled = lightsEnabled;
-      prevShadowsEnabled = shadowsEnabled;
-      prevTexturesEnabled = texturesEnabled;
-      prevEnvIntensity = envIntensity;
-      prevEnvTexture = envTexture;
-      prevAmbientR = ambientR;
-      prevAmbientG = ambientG;
-      prevAmbientB = ambientB;
-    }
-    const hiddenToo =
-      epoch % HIDDEN_EVERY === 1 || meshesThen !== scene.meshes.length;
-    meshesThen = scene.meshes.length;
-    const skipHidden = skipUndrawn();
-    const pbrRev = pbrLightRevision(scene);
+  const lookRound = () => {
+    for (const mesh of added) if (!mesh.isDisposed()) look(mesh);
+    added.length = 0;
+    const meshes = scene.meshes;
+    // Downwards: a mesh that leaves the list moves the others down, so none is passed over.
+    at = Math.min(at, meshes.length);
+    const end = looked
+      ? Math.max(0, at - Math.max(LEAST, Math.ceil(meshes.length / ROUND)))
+      : 0;
+    while (at > end) look(meshes[--at]!);
+    if (at > 0) return;
+    [live, found] = [found, live];
+    found.clear();
+    at = Infinity;
+    looked = true;
     const counts = materialScanWork.get(scene);
-    if (hiddenToo) {
-      if (counts) counts.hiddenAudits++;
-    } else {
-      const miss = materialUseScan
-        ? steadyMiss(skipHidden, pbrRev)
-        : "scanDisabled";
-      if (!miss) {
-        if (counts) counts.steady++;
-        return;
-      }
-      if (counts) {
-        counts.rescans++;
-        counts.reasons[miss] = (counts.reasons[miss] ?? 0) + 1;
-      }
-    }
-    const scan = materialUseScan?.(hiddenToo);
-    if (hiddenToo) vetoed.clear();
-    const uses = scan ? scan.meshes : materialUses();
-    const useCount = scan ? scan.length : uses.length;
-    const recordSteady = !!scan;
-    if (recordSteady) steadyVisibleCount = 0;
-    if (!scan && parentEnabled.size > 0) parentEnabled.clear();
-    let lastParent: unknown = null;
-    let lastParentEnabled = true;
-    for (let m = 0; m < useCount; m++) {
-      const mesh = uses[m];
-      let eligible: boolean;
-      let visible: boolean;
-      if (scan) {
-        eligible = scan.eligible[m];
-        visible = scan.visible[m];
-      } else {
-        eligible = isStaticMaterialUse(mesh);
-        visible = false;
-        if (mesh.isVisible && mesh.visibility > 0 && mesh.isEnabled(false)) {
-          const parent = mesh.parent;
-          if (!parent) {
-            visible = true;
-          } else if (parent === lastParent) {
-            visible = lastParentEnabled;
-          } else {
-            let cached = parentEnabled.get(parent);
-            if (cached === undefined) {
-              cached = parent.isEnabled();
-              parentEnabled.set(parent, cached);
-            }
-            lastParent = parent;
-            lastParentEnabled = cached;
-            visible = cached;
-          }
-        }
-      }
-      // Static hidden banks have no binding to prepare. Keep exceptional hidden
-      // uses in the veto scan: their animation can mutate a shared material.
-      if (eligible && !visible && skipHidden) continue;
-      const subMeshes = mesh.subMeshes;
-      if (!subMeshes || !subMeshes.length) continue;
-      if (scan && !visible) {
-        for (let s = 0; s < subMeshes.length; s++) {
-          const material = subMeshes[s].getMaterial();
-          if (material && !restsAlways(material)) vetoed.add(material);
-        }
-        continue;
-      }
-      const isInstance =
-        mesh.constructor !== Mesh && mesh instanceof InstancedMesh;
-      if (recordSteady && visible) {
+    if (counts) counts.hiddenAudits++;
+  };
+
+  /** Babylon's WebGL2 draws of one resting paint after another skip its lamps. Where they differ, the paint
+   * must count as another one, but its numbers stay as they are. */
+  const bindOtherLamps = (material: Material) => {
+    const bind = material.bindForSubMesh;
+    let last: Light[] = [];
+    material.bindForSubMesh = function (world, mesh, sub) {
+      if (this.isFrozen && scene.lightsEnabled) {
+        const lit = this as Material & {
+          maxSimultaneousLights?: number;
+          disableLighting?: boolean;
+        };
         const lights = mesh.lightSources;
-        const lightCount = lights.length;
-        const meshMat = mesh.material;
-        const isMultiMat = meshMat instanceof MultiMaterial;
-        const firstMat = subMeshes[0].getMaterial();
-        let slot = steadyVisible[steadyVisibleCount];
-        if (!slot) {
-          slot = {
-            mesh,
-            parent: mesh.parent,
-            isInst: isInstance,
-            layerMask: mesh.layerMask,
-            subCount: subMeshes.length,
-            meshMat,
-            isMultiMat,
-            firstMat,
-            mutable: mesh.metadata?.mutableMaterial,
-            role: mesh.metadata?.role,
-            staticMat: mesh.metadata?.staticMaterial,
-            lightCount,
-            lights: lights.slice(),
-          };
-          steadyVisible[steadyVisibleCount] = slot;
-        } else {
-          const meta = mesh.metadata;
-          slot.mesh = mesh;
-          slot.parent = mesh.parent;
-          slot.isInst = isInstance;
-          slot.layerMask = mesh.layerMask;
-          slot.subCount = subMeshes.length;
-          slot.meshMat = meshMat;
-          slot.isMultiMat = isMultiMat;
-          slot.firstMat = firstMat;
-          slot.mutable = meta ? meta.mutableMaterial : undefined;
-          slot.role = meta ? meta.role : undefined;
-          slot.staticMat = meta ? meta.staticMaterial : undefined;
-          slot.lightCount = lightCount;
-          slot.lights.length = lightCount;
-          for (let li = 0; li < lightCount; li++) slot.lights[li] = lights[li];
-        }
-        steadyVisibleCount++;
-      }
-      for (let s = 0; s < subMeshes.length; s++) {
-        const sub = subMeshes[s];
-        const material = sub.getMaterial();
-        if (!material) continue;
-        const still = eligible || restsAlways(material);
-        let entry = entries.get(material);
-        if (!entry) {
-          entry = {
-            material,
-            supported:
-              material instanceof StandardMaterial ||
-              material instanceof PBRBaseMaterial,
-            epoch: 0,
-            eligible: true,
-            ready: true,
-            used: false,
-            dirty: false,
-            owned: false,
-            disableLighting: false,
-            maxLights: undefined,
-            bindings: new Set(),
-            hasLights: false,
-            hasFrameLights: false,
-            multiLight: false,
-            lights: [],
-            lightMeshes: new Set(),
-            guardedMeshes: new Map(),
-            boundRenderId: -1,
-            boundCount: -1,
-            boundLights: [],
-          };
-          entries.set(material, entry);
-          entryList.push(entry);
-        }
-        if (entry.epoch !== epoch) {
-          entry.epoch = epoch;
-          entry.ready = false;
-          entry.used = false;
-          entry.dirty = false;
-          entry.multiLight = false;
-          if (entry.bindings.size > 0) entry.bindings.clear();
-          if (entry.lightMeshes.size > 0) entry.lightMeshes.clear();
-          entry.hasFrameLights = false;
-          let elig =
-            still &&
-            entry.supported &&
-            !material.animations?.length &&
-            !material.metadata?.mutableMaterial;
-          if (elig && !(entry.owned && material.isFrozen)) {
-            elig = !hasAnimatedTexture(
-              material as StandardMaterial | PBRBaseMaterial,
-            );
-          }
-          entry.eligible = elig;
-          if (elig) {
-            const lit = material as Material & {
-              maxSimultaneousLights?: number;
-              disableLighting?: boolean;
-            };
-            entry.disableLighting = !!lit.disableLighting;
-            entry.maxLights = entry.disableLighting
-              ? 0
-              : lit.maxSimultaneousLights;
-          }
-        } else if (!still) {
-          entry.eligible = false;
-        }
-        const binding = isInstance
-          ? (mesh.sourceMesh.subMeshes[sub._id] ?? sub)
-          : sub;
-        if (isInstance) entry.bindings.add(binding);
-        if (!entry.eligible) continue;
-        if (visible) {
-          const currentLights = mesh.lightSources;
-          const count =
-            lightsEnabled && !entry.disableLighting
-              ? effectiveLightCount(currentLights.length, entry.maxLights)
-              : 0;
-          const boundMesh = isInstance
-            ? mesh.sourceMesh
-            : mesh instanceof Mesh
-              ? mesh
-              : undefined;
-          if (!entry.hasFrameLights) {
-            entry.hasFrameLights = true;
-            if (!alwaysBindsUniformBuffers && boundMesh)
-              entry.lightMeshes.add(boundMesh);
-            // On WebGL2, if a single shared use's light list changes without
-            // dirtying defines, release the previous cached light UBO once.
-            if (
-              !entry.hasLights ||
-              !samePrefix(entry.lights, currentLights, count)
-            ) {
-              if (
-                !alwaysBindsUniformBuffers &&
-                entry.owned &&
-                entry.hasLights
-              ) {
-                changes.add(material);
-                entry.owned = false;
-              }
-              entry.lights.length = count;
-              for (let i = 0; i < count; i++)
-                entry.lights[i] = currentLights[i];
-              entry.hasLights = true;
-            }
-          } else {
-            if (!alwaysBindsUniformBuffers && boundMesh)
-              entry.lightMeshes.add(boundMesh);
-            if (!samePrefix(entry.lights, currentLights, count)) {
-              entry.multiLight = true;
-            }
-          }
-          entry.used = true;
-          // A new/off-screen copy has no ready draw wrapper yet. Babylon still
-          // compiles that first use while the shared material is frozen.
-          if (!entry.ready) entry.ready = !!binding.effect?.isReady();
-          const wrappers = binding._drawWrappers;
-          for (let w = 0; w < wrappers.length; w++) {
-            const wrapper = wrappers[w];
-            if (
-              !wrapper?.defines ||
-              typeof wrapper.defines === "string" ||
-              !wrapper.defines.isDirty
-            )
-              continue;
-            const found = waiting.get(wrapper);
-            // Instances share the passes of their owner.
-            if (found === epoch) continue;
-            waiting.set(wrapper, epoch);
-            // One picture with the paint awake puts every drawn use right. Who
-            // still waits was not in it: a door outside the picture. It must
-            // not keep all others awake, and does its own work when it is drawn.
-            if (found === epoch - 1) {
-              wrapper._wasPreviouslyReady = false;
-              wrapper._forceRebindOnNextCall = true;
-            } else entry.dirty = true;
-          }
-        }
-      }
-    }
-    pendingFreeze.length = 0;
-    let write = 0;
-    for (let i = 0; i < entryList.length; i++) {
-      const entry = entryList[i];
-      const material = entry.material;
-      if (vetoed.has(material)) entry.eligible = false;
-      if (entry.owned && !material.isFrozen) {
-        webGpuFastBind.detach(material);
-        entry.owned = false;
-      }
-      if (
-        entry.owned &&
-        (entry.epoch !== epoch ||
-          !entry.eligible ||
-          !entry.ready ||
-          entry.dirty)
-      ) {
-        webGpuFastBind.detach(material);
-        changes.add(material);
-        entry.owned = false;
-      }
-      if (entry.epoch !== epoch) {
-        clearLightGuards(entry);
-        entry.lights.length = 0;
-        entries.delete(material);
-      } else {
-        syncLightGuards(entry);
-        entryList[write++] = entry;
+        const used = lit.disableLighting
+          ? 0
+          : effectiveLightCount(lights.length, lit.maxSimultaneousLights);
         if (
-          entry.eligible &&
-          entry.used &&
-          entry.ready &&
-          !entry.owned &&
-          (!material.isFrozen || changes.has(material)) &&
-          !entry.dirty
-        ) {
-          pendingFreeze.push(entry);
-        }
+          scene.getCachedMaterial() === this &&
+          !samePrefix(last, lights, used)
+        )
+          scene.resetCachedMaterial();
+        last.length = used;
+        for (let i = 0; i < used; i++) last[i] = lights[i]!;
       }
-    }
-    entryList.length = write;
-    const hadUnfreezes = changes.size > 0;
-    setFrozen(scene, changes, false);
-    if (recordSteady && !hadUnfreezes && pendingFreeze.length === 0) {
-      if (hiddenToo || sceneGraphDirty || !steadyValid) captureSteadyHidden();
-      sceneGraphDirty = false;
-      steadySkipHidden = skipHidden;
-      steadyPbrRev = pbrRev;
-      steadyMeshLen = scene.meshes.length;
-      steadyMatLen = scene.materials.length;
-      steadyLightLen = scene.lights.length;
-      steadyValid = true;
-    } else {
-      steadyValid = false;
-    }
+      bind.call(this, world, mesh, sub);
+    };
+    return () => {
+      last = [];
+      material.bindForSubMesh = bind;
+    };
+  };
+
+  const attach = (material: Material): Paint => {
+    const ask = material.isReadyForSubMesh;
+    const paint: Paint = {
+      material,
+      resting: false,
+      seen: 0,
+      since: 0,
+      detach() {
+        unbind?.();
+        webGpuFastBind.detach(material);
+        material.isReadyForSubMesh = ask;
+      },
+    };
+    const unbind = always ? undefined : bindOtherLamps(material);
+    webGpuFastBind.attach(material);
+    material.isReadyForSubMesh = function (mesh, sub, useInstances) {
+      const frame = scene.getFrameId();
+      if (paint.resting) {
+        if (paint.seen !== frame) {
+          // Values may have changed while nothing of it was drawn.
+          if (paint.seen < frame - 1) paint.since = frame;
+          paint.seen = frame;
+          if (!material.isFrozen) wake(paint, "lostFreeze");
+          else if (
+            material.metadata?.mutableMaterial ||
+            material.animations?.length
+          )
+            wake(paint, "mutable");
+        }
+        // The owner of instances stands for them here; they are looked at by themselves.
+        if (
+          paint.resting &&
+          !isStaticMaterialUse(mesh) &&
+          !(mesh as Mesh).hasInstances &&
+          !restsAlways(material)
+        )
+          keepAwake(material);
+      }
+      const pass = sub._drawWrapper as Checked;
+      if (paint.resting) {
+        const defines = pass.defines,
+          dirty = !!defines && typeof defines !== "string" && defines.isDirty;
+        if (dirty || !((pass._paintChecked ?? -1) >= paint.since)) {
+          // This use alone gets its shader state and all its numbers again.
+          pass._wasPreviouslyReady = false;
+          pass._forceRebindOnNextCall = true;
+          const counts = materialScanWork.get(scene);
+          if (counts) counts.rescans++;
+        } else if (
+          pass.effect &&
+          pass._wasPreviouslyReady &&
+          pass._wasPreviouslyUsingInstances === useInstances
+        )
+          return true;
+      }
+      if (!ask.call(this, mesh, sub, useInstances)) return false;
+      pass._paintChecked = frame;
+      return true;
+    };
+    paints.set(material, paint);
+    attached.add(paint);
+    return paint;
+  };
+
+  /** After a picture: may the paint of something drawn in it rest from now on? */
+  const consider = (material: Material, sub: SubMesh, frame: number) => {
+    if (
+      live.has(material) ||
+      !(
+        material instanceof StandardMaterial ||
+        material instanceof PBRBaseMaterial
+      ) ||
+      material.metadata?.mutableMaterial ||
+      material.animations?.length ||
+      !sub._drawWrappers.some(
+        (pass) =>
+          pass?.defines &&
+          typeof pass.defines !== "string" &&
+          pass.effect?.isReady(),
+      ) ||
+      hasAnimatedTexture(material)
+    )
+      return;
+    const paint = paints.get(material) ?? attach(material);
+    paint.seen = paint.since = frame;
+    paint.resting = true;
+    material.checkReadyOnlyOnce = true;
+  };
+
+  let values: readonly unknown[] = [];
+  const sameValues = () => {
+    const ambient = scene.ambientColor,
+      now = [
+        scene.lightsEnabled,
+        scene.shadowsEnabled,
+        scene.texturesEnabled,
+        scene.environmentIntensity,
+        scene.environmentTexture,
+        ambient.r,
+        ambient.g,
+        ambient.b,
+      ],
+      same = now.every((value, i) => Object.is(value, values[i]));
+    values = now;
+    return same;
+  };
+  const invalidate = () => {
+    webGpuFastBind.invalidate();
+    for (const paint of attached) wake(paint, "asked");
+    // The originals of instances can be outside the scene's list. Babylon marks only the instances then,
+    // but the shaders are held by the originals.
+    const originals = new Set<Mesh>();
+    for (const mesh of scene.meshes)
+      if (mesh.isAnInstance) originals.add((mesh as InstancedMesh).sourceMesh);
+    for (const mesh of originals)
+      for (const sub of mesh.subMeshes ?? [])
+        for (const pass of sub._drawWrappers) {
+          if (!pass) continue;
+          if (pass.defines && typeof pass.defines !== "string")
+            pass.defines.markAllAsDirty();
+          pass._wasPreviouslyReady = false;
+          pass._forceRebindOnNextCall = true;
+        }
+  };
+
+  const newMesh = scene.onNewMeshAddedObservable.add((mesh) =>
+    added.push(mesh),
+  );
+  const oldMaterial = scene.onMaterialRemovedObservable.add((material) => {
+    live.delete(material);
+    found.delete(material);
+    const paint = paints.get(material);
+    if (!paint) return;
+    wake(paint, "removed");
+    paint.detach();
+    attached.delete(paint);
+    paints.delete(material);
+  });
+  const before = scene.onBeforeRenderObservable.add(() => {
+    if (!sameValues()) invalidate();
+    lookRound();
   });
   const after = scene.onAfterRenderObservable.add(() => {
-    for (let i = 0; i < pendingFreeze.length; i++) {
-      const entry = pendingFreeze[i];
-      const material = entry.material;
-      if (
-        entry.eligible &&
-        entry.used &&
-        entry.ready &&
-        !entry.owned &&
-        !material.isFrozen &&
-        // Dirty uses need one normal frame to rebuild their shader state first.
-        !entry.dirty
-      ) {
-        changes.add(material);
-        entry.owned = true;
+    const frame = scene.getFrameId(),
+      active = scene.getActiveMeshes();
+    for (let i = 0; i < active.length; i++) {
+      const mesh = active.data[i]!,
+        subs = mesh.subMeshes;
+      if (!subs) continue;
+      let still: boolean | undefined;
+      for (const sub of subs) {
+        const material = sub.getMaterial();
+        if (!material || material.isFrozen) continue;
+        still ??= isStaticMaterialUse(mesh);
+        if (!still && !restsAlways(material)) continue;
+        consider(
+          material,
+          mesh.isAnInstance
+            ? ((mesh as InstancedMesh).sourceMesh.subMeshes[sub._id] ?? sub)
+            : sub,
+          frame,
+        );
       }
     }
-    for (const material of changes) webGpuFastBind.attach(material);
-    setFrozen(scene, changes, true);
-    pendingFreeze.length = 0;
+    const counts = materialScanWork.get(scene);
+    if (counts && !woken) counts.steady++;
+    woken = 0;
   });
   const owner = { invalidate };
   owners.set(scene, owner);
@@ -2065,26 +1599,17 @@ export function createStaticMaterialFreeze(
       if (disposed) return;
       disposed = true;
       invalidate();
+      for (const paint of attached) paint.detach();
       webGpuFastBind.dispose();
       scene.onBeforeRenderObservable.remove(before);
       scene.onAfterRenderObservable.remove(after);
-      scene.onNewMeshAddedObservable.remove(obsNewMesh);
-      scene.onMeshRemovedObservable.remove(obsRemMesh);
-      scene.onNewMaterialAddedObservable.remove(obsNewMat);
-      scene.onMaterialRemovedObservable.remove(obsRemMat);
-      scene.onNewLightAddedObservable.remove(obsNewLight);
-      scene.onLightRemovedObservable.remove(obsRemLight);
-      for (let i = 0; i < entryList.length; i++) {
-        clearLightGuards(entryList[i]);
-        entryList[i].lights.length = 0;
-      }
-      entryList.length = 0;
-      entries.clear();
-      parentEnabled.clear();
-      steadyVisibleCount = 0;
-      steadyVisible.length = 0;
-      steadyDisabledParents.length = 0;
-      steadyStandaloneHidden.length = 0;
+      scene.onNewMeshAddedObservable.remove(newMesh);
+      scene.onMaterialRemovedObservable.remove(oldMaterial);
+      attached.clear();
+      paints = new WeakMap();
+      live.clear();
+      found.clear();
+      added.length = 0;
       if (owners.get(scene) === owner) owners.delete(scene);
     },
   };

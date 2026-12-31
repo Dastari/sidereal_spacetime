@@ -1,14 +1,6 @@
 import type { Scene } from "@babylonjs/core/scene";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
-import { isStaticMaterialUse } from "./static-material-freeze";
-
-export type MaterialUseScan = {
-  readonly meshes: readonly AbstractMesh[];
-  readonly visible: readonly boolean[];
-  readonly eligible: readonly boolean[];
-  readonly length: number;
-};
 
 /** Pictures after which a hidden owner of instances is visited again although none of them is shown. Its shader
  * is then ready when they come back. The owners take turns, so that no picture has to visit many. */
@@ -24,16 +16,7 @@ export function createDrawMeshCandidates(
   const previous = scene.getActiveMeshCandidates;
   const result = { data: [] as AbstractMesh[], length: 0 };
   const emitters = new Set<unknown>();
-  const receivers: AbstractMesh[] = [],
-    materialUses: AbstractMesh[] = [],
-    materialVisible: boolean[] = [],
-    materialEligible: boolean[] = [];
-  const materialScan = {
-    meshes: materialUses,
-    visible: materialVisible,
-    eligible: materialEligible,
-    length: 0,
-  };
+  const receivers: AbstractMesh[] = [];
   // Babylon hands the state of a parent down when it is switched or changed, so this one look also
   // leaves out all children of a hidden bank.
   const drawable = (mesh: AbstractMesh) =>
@@ -126,41 +109,6 @@ export function createDrawMeshCandidates(
       receivers.length = len;
       return receivers;
     },
-    materialUses() {
-      if (!enabled()) return scene.meshes;
-      let len = 0;
-      const meshes = scene.meshes;
-      for (let i = 0; i < meshes.length; i++) {
-        const mesh = meshes[i];
-        if (drawn(mesh) || !isStaticMaterialUse(mesh))
-          materialUses[len++] = mesh;
-      }
-      materialUses.length = len;
-      return materialUses;
-    },
-    /** `hidden`: also the hidden uses that keep a shared material live. */
-    materialUseScan(hidden = true): MaterialUseScan | undefined {
-      if (!enabled()) return undefined;
-      let len = 0;
-      const meshes = scene.meshes;
-      for (let i = 0; i < meshes.length; i++) {
-        const mesh = meshes[i];
-        const vis = drawn(mesh);
-        if (!vis && !hidden) continue;
-        const elig = isStaticMaterialUse(mesh);
-        if (vis || !elig) {
-          materialUses[len] = mesh;
-          materialVisible[len] = vis;
-          materialEligible[len] = elig;
-          len++;
-        }
-      }
-      materialUses.length = len;
-      materialVisible.length = len;
-      materialEligible.length = len;
-      materialScan.length = len;
-      return materialScan;
-    },
     dispose() {
       if (disposed) return;
       disposed = true;
@@ -170,13 +118,7 @@ export function createDrawMeshCandidates(
       emitters.clear();
       owners.clear();
       ownerList.length = 0;
-      metAt.length =
-        receivers.length =
-        materialUses.length =
-        materialVisible.length =
-        materialEligible.length =
-        materialScan.length =
-          0;
+      metAt.length = receivers.length = 0;
     },
   };
 }

@@ -131,7 +131,7 @@ test("preserves upstream prefix/order, hidden instance owners and intersection s
   engine.dispose();
 });
 
-test("receiver and material-use registries retain live exceptions without preparing static hidden banks", () => {
+test("the list of receivers follows what is shown", () => {
   const engine = new NullEngine(),
     scene = new Scene(engine);
   const visible = CreateBox("visible", {}, scene),
@@ -144,23 +144,17 @@ test("receiver and material-use registries retain live exceptions without prepar
   let enabled = true;
   const owner = createDrawMeshCandidates(scene, () => enabled);
   expect(owner.receivers()).toEqual([visible]);
-  expect(owner.materialUses()).toEqual([visible, live]);
   hidden.setEnabled(true);
   expect(owner.receivers()).toEqual([visible, hidden]);
-  expect(owner.materialUses()).toEqual([visible, hidden, live]);
   // An original drawn in a batch still compares its lights, but no camera uses its paint.
   hidden.layerMask = 0;
   expect(owner.receivers()).toEqual([visible, hidden]);
-  expect(owner.materialUses()).toEqual([visible, live]);
-  expect(owner.materialUseScan()!.meshes).toEqual([visible, live]);
-  expect(owner.materialUseScan(false)!.meshes).toEqual([visible]);
   hidden.dispose();
   const late = CreateBox("late", {}, scene);
   late.metadata = { role: "equipment" };
   expect(owner.receivers()).toEqual([visible, late]);
   enabled = false;
   expect(owner.receivers()).toBe(scene.meshes);
-  expect(owner.materialUses()).toBe(scene.meshes);
   owner.dispose();
   scene.dispose();
   engine.dispose();

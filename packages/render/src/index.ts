@@ -3423,12 +3423,7 @@ async function buildWorld(
     scene,
     options.undrawnMeshWorkEnabled,
   );
-  const staticMaterials = createStaticMaterialFreeze(
-    scene,
-    options.undrawnMeshWorkEnabled,
-    () => drawMeshCandidates.materialUses(),
-    (hidden) => drawMeshCandidates.materialUseScan(hidden),
-  );
+  const staticMaterials = createStaticMaterialFreeze(scene);
   const opaqueDrawOrder = installOpaqueDrawOrder(scene);
   const flightActiveSet = createFlightActiveSet(scene);
   const fastSnapshot = engine.isWebGPU ? createFastSnapshot(scene) : undefined;

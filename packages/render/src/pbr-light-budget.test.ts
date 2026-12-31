@@ -646,7 +646,7 @@ test("a later cap raise invalidates the detached frozen source even with unchang
     defines,
   );
   const freeze = createStaticMaterialFreeze(scene);
-  freeze.prepare();
+  scene.getActiveMeshes().push(instance);
   scene.onBeforeRenderObservable.notifyObservers(scene);
   scene.onAfterRenderObservable.notifyObservers(scene);
   expect(material.isFrozen).toBe(true);
@@ -657,9 +657,6 @@ test("a later cap raise invalidates the detached frozen source even with unchang
   expect(budget.update(focus)).toBe(true);
   expect(material.maxSimultaneousLights).toBe(8);
   expect(defines.isDirty).toBe(true);
-  freeze.prepare();
-  scene.onBeforeRenderObservable.notifyObservers(scene);
-  expect(material.isFrozen).toBe(false);
   freeze.dispose();
   source.subMeshes[0].setEffect(null);
   source.dispose();
@@ -749,16 +746,13 @@ test("changing the effective local selection invalidates frozen shared PBR effec
   defines.markAsProcessed();
   mesh.subMeshes[0].setEffect({ isReady: () => true } as Effect, defines);
   const freeze = createStaticMaterialFreeze(scene);
-  freeze.prepare();
+  scene.getActiveMeshes().push(mesh);
   scene.onBeforeRenderObservable.notifyObservers(scene);
   scene.onAfterRenderObservable.notifyObservers(scene);
   expect(material.isFrozen).toBe(true);
   // The reordered layout is already linked, so it is adopted at once.
   vi.spyOn(material, "isReadyForSubMesh").mockReturnValue(true);
   expect(budget.update(new Vector3(100, 0, 0))).toBe(true);
-  freeze.prepare();
-  scene.onBeforeRenderObservable.notifyObservers(scene);
-  expect(material.isFrozen).toBe(false);
   expect(defines.isDirty).toBe(true);
   freeze.dispose();
   mesh.subMeshes[0].setEffect(null);
