@@ -1,76 +1,48 @@
 import { describe, expect, test } from "vitest";
-import { GLASS_BROKEN } from "@sidereal/sim/breakable-glass";
+import { shipGlassLookup } from "@sidereal/sim/breakable-glass";
 import { SCREEN_BROKEN_NOTICE } from "@sidereal/sim/broken-screens";
 import { stationThingId } from "@sidereal/content/station-things";
 import { shipCameras, shipScreens } from "@sidereal/sim/ship-cameras";
-import { notifyScreensBroken } from "./broken-screens";
 import { saveCharacter } from "./character-place";
 import {
   changeFactoryOrder,
   commanded,
+  dropLine,
   orderFactoryMachine,
 } from "./factory-lines";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WAYFARER_PLAN_PIN } from "./prefab-ship-pins";
-import { setScreenUse, visibleBusyScreens } from "./screen-use";
+import { setScreenUse } from "./screen-use";
 import { shipPrefabBinding } from "./ship-logic";
 import {
   chooseShipScreen,
-  crewCameraRooms,
-  ownShipScreens,
   shipPageInReach,
   wireShipScreen,
 } from "./ship-screens";
-import { setShipDeviceEnabled, startReactorByHand } from "./ship-switches";
-import { blastGlass, finishSurface, surfaceSteps } from "./surface-damage";
+import { setShipDeviceEnabled } from "./ship-switches";
+import {
+  blastGlass,
+  deckHits,
+  finishSurface,
+  surfaceSteps,
+} from "./surface-damage";
 
+/** Two shots of the owner: the server itself files the damage. */
 function breakShipScreen(
   ctx: any,
-  shipId: string,
+  characterId: string,
   deckId: string,
-  roomId: string,
-  screenId: string,
+  targetId: string,
+  [x, y]: readonly number[],
 ) {
-  const id = JSON.stringify([shipId, deckId, roomId, ""]);
-  const existing = ctx.db.surfaceDamage.id.find(id);
-  const hit = {
-    targetId: `screen:${screenId}`,
-    kind: "glass",
-    weaponId: "compact-pistol",
-    x: 0,
-    y: 0,
-    z: 1.3,
-    nx: 0,
-    ny: 1,
-    nz: 0,
-    hits: GLASS_BROKEN,
-    atMs: 1_000,
-    expiresMs: 0,
-  };
-  const panes = [
-    ...(existing?.panes ?? []).filter(
-      (p: any) => p.targetId !== `screen:${screenId}`,
-    ),
-    hit,
-  ];
-  const row = existing
-    ? { ...existing, panes }
-    : {
-        id,
-        shipId,
-        deckId,
-        roomId,
-        side: "",
-        marks: [],
-        panes,
-        gaps: [],
-        visibleFrame: JSON.stringify([shipId, deckId]),
-        openFrame: "",
-        dueMs: 0,
-      };
-  if (existing) ctx.db.surfaceDamage.id.update(row);
-  else ctx.db.surfaceDamage.insert(row);
-  notifyScreensBroken(ctx, shipId, deckId, new Set([screenId]));
+  const body = ctx.db.character.id.find(characterId),
+    hit = { kind: "glass" as const, targetId };
+  for (let shot = 0; shot < 2; shot++)
+    deckHits(
+      ...([ctx, body, deckId, "compact-pistol"] as const),
+      [{ ...hit, point: [x!, y!], normal: [0, 1, 0], distanceM: 0 }],
+      ...([0, false] as const),
+    );
 }
 
 describe("broken screens on ships and machine hatch displays", () => {
@@ -83,7 +55,8 @@ describe("broken screens on ships and machine hatch displays", () => {
     w.stepWorldTicks(2);
 
     const binding = shipPrefabBinding(db, shipId)!;
-    const { doc } = binding;
+    const { doc, catalog } = binding;
+    const glass = shipGlassLookup(doc, catalog).byScreen;
     const deckId = db.constructionLocation.characterId.find(characterId).deckId;
     const mainScreen = shipScreens(doc).find((s) => s.id.endsWith("/main"))!;
     const sideScreen = shipScreens(doc).find((s) => s.id.endsWith("/side"))!;
@@ -114,24 +87,15 @@ describe("broken screens on ships and machine hatch displays", () => {
     );
 
     // Break ALL desk screens on the ship.
-    w.harness.withReducerTx(w.operatorAuth, (ctx: any) => {
-      for (const s of shipScreens(doc)) {
-        breakShipScreen(
-          ctx,
-          shipId,
-          deckId,
-          s.room,
-          s.id.endsWith("/side") ? `page:${s.id}` : s.id,
-        );
-      }
+    w.harness.withReducerTx(owner.auth, (ctx: any) => {
+      for (const s of shipScreens(doc))
+        breakShipScreen(ctx, characterId, deckId, glass.get(s.id)!.id, s.at);
     });
 
     // Evicted immediately in the same step.
     expect(db.screenUse.characterId.find(characterId)).toBeNull();
-    expect(visibleBusyScreens(w.harness.viewContext(owner.auth))).toEqual([]);
 
     w.harness.withReducerTx(owner.auth, (ctx: any) => {
-      expect(shipPageInReach(ctx, mainScreen.id)).toBe(false);
       expect(() => setScreenUse(ctx, { screenId: mainScreen.id })).toThrow(
         SCREEN_BROKEN_NOTICE,
       );
@@ -144,24 +108,24 @@ describe("broken screens on ships and machine hatch displays", () => {
       ).toThrow(SCREEN_BROKEN_NOTICE);
     });
 
+    // From the other end of the ship the refusal says nothing of the glass.
+    standAt({ at: [40, 40, 0], facingDeg: 0 });
+    w.harness.withReducerTx(owner.auth, (ctx: any) => {
+      expect(() => setScreenUse(ctx, { screenId: mainScreen.id })).toThrow(
+        "Go to the screen first",
+      );
+    });
+
     // Side power screen also refuses via `page:.../side`.
     standAt(sideScreen);
     w.harness.withReducerTx(owner.auth, (ctx: any) => {
-      expect(shipPageInReach(ctx, `page:${sideScreen.id}`)).toBe(false);
       expect(() =>
         setScreenUse(ctx, { screenId: `page:${sideScreen.id}` }),
       ).toThrow(SCREEN_BROKEN_NOTICE);
     });
 
-    expect(
-      crewCameraRooms(w.harness.viewContext(owner.auth), shipId).size,
-    ).toBe(0);
-    expect(
-      ownShipScreens(w.harness.viewContext(owner.auth))[0]?.insideScreens,
-    ).toEqual([]);
-
     // Ways by hand still work when ALL screens are broken:
-    // Helm / console switch and reactor local switch are independent of desk glass.
+    // the switches of the ship are independent of desk glass.
     const reactor = [...db.shipPowerDevice.by_ship.filter(shipId)].find(
       (d: any) => d.definition.includes("reactor."),
     );
@@ -243,7 +207,6 @@ describe("broken screens on ships and machine hatch displays", () => {
         ).toThrow(SCREEN_BROKEN_NOTICE);
       });
     }
-    expect(typeof startReactorByHand).toBe("function");
   });
 
   test("broken machine hatch display refuses orders while hand loading/unloading still works", () => {
@@ -271,7 +234,7 @@ describe("broken screens on ships and machine hatch displays", () => {
           {
             id: machineId,
             facility: "smelter",
-            size: "sm",
+            size: "md",
             technology: 2,
             x: 0,
             y: 0,
@@ -285,8 +248,11 @@ describe("broken screens on ships and machine hatch displays", () => {
     });
 
     const screenId = stationThingId("machine", `${lineId}#${machineId}`);
-    w.harness.withReducerTx(w.operatorAuth, (ctx: any) => {
-      breakShipScreen(ctx, shipId, deckId, "hold", screenId);
+    w.harness.withReducerTx(owner.auth, (ctx: any) => {
+      breakShipScreen(ctx, characterId, deckId, `screen:${screenId}`, [
+        actor.localX,
+        actor.localY,
+      ]);
     });
 
     w.harness.withReducerTx(owner.auth, (ctx: any) => {
@@ -304,5 +270,12 @@ describe("broken screens on ships and machine hatch displays", () => {
       // Manual loading/unloading (`hands = true`) STILL works!
       expect(() => commanded(ctx, { lineId, machineId }, true)).not.toThrow();
     });
+
+    // The machine is taken away: no repair of its glass stays behind.
+    expect(surfaceSteps(db, shipId, [0, 0])).toHaveLength(1);
+    w.harness.withReducerTx(owner.auth, (ctx: any) =>
+      dropLine(ctx, ctx.db.factoryLine.id.find(lineId)),
+    );
+    expect(surfaceSteps(db, shipId, [0, 0])).toEqual([]);
   });
 });

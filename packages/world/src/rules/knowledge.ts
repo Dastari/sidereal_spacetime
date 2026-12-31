@@ -332,7 +332,12 @@ export function readThing(ctx: Context, { piece }: { piece: string }) {
   if (!at) {
     const place = stationPlaceOf(ctx, own.id),
       thing = place && readablePlaces(place.station).get(piece);
-    if (place && thing && readableBroken(ctx, place, thing, piece))
+    // Only to somebody who stands before it.
+    if (
+      thing &&
+      canReadAt(thing, place) &&
+      readableBroken(ctx, place, thing, piece)
+    )
       throw new SenderError(SCREEN_BROKEN_NOTICE);
     throw new SenderError("Stand in front of it to read");
   }

@@ -565,7 +565,6 @@ import {
   SCREEN_BROKEN_NOTICE,
 } from "@sidereal/sim/broken-screens";
 import { readableOn } from "@sidereal/content/station-readables";
-import { stationThingId } from "@sidereal/content/station-things";
 import {
   machineScreens,
   type PageScreenPlace,
@@ -3809,15 +3808,6 @@ export default function App({
           : `console:${fixture.current.id}`;
       if (isScreenIdBroken(brokenScreens, screenId)) brokenOpen = true;
     }
-    if (
-      !brokenOpen &&
-      openPanel === "machine" &&
-      fixture.current?.service === "machine" &&
-      !fixture.current.byHand
-    ) {
-      const screenId = stationThingId("machine", fixture.current.id);
-      if (isScreenIdBroken(brokenScreens, screenId)) brokenOpen = true;
-    }
     if (brokenOpen) {
       closeServicePanel();
       setError(SCREEN_BROKEN_NOTICE);
@@ -5808,20 +5798,7 @@ export default function App({
         ground,
         machines: deckHere
           ? withGlasses(
-              machineTips({ deckId: deckHere, ...at }, factoryLines ?? []).map(
-                (machine) =>
-                  isScreenIdBroken(brokenScreensRef.current, machine.id)
-                    ? {
-                        ...machine,
-                        offers: machine.offers.filter(
-                          (offer) =>
-                            offer.id !== "open" ||
-                            (offer.run.kind === "fixture" &&
-                              !!offer.run.action.byHand),
-                        ),
-                      }
-                    : machine,
-              ),
+              machineTips({ deckId: deckHere, ...at }, factoryLines ?? []),
               machinePages.filter(
                 (p) => !isScreenIdBroken(brokenScreensRef.current, p.id),
               ),

@@ -33,7 +33,7 @@ describe("client broken screens", () => {
     ).toBe(NO_BROKEN_SCREENS);
   });
 
-  test("stationTips hides key hints for broken screens while keeping keeper counter and berth-board shuttle", () => {
+  test("stationTips hides key hints for broken screens while keeping the map and the shuttle of the berth board", () => {
     const kiosk = station.plan.fixtures.find(
       (f) => f.kind === "map-kiosk" && f.room === "arrivals",
     )!;
@@ -58,7 +58,6 @@ describe("client broken screens", () => {
     const broken = new Set([
       kioskScreenId,
       `console:${powerConsole.id}`,
-      berthBoard.id,
       camScreen.id,
     ]);
 
@@ -97,7 +96,7 @@ describe("client broken screens", () => {
     expect(powerOffers.some((o) => o.id === "use-screen")).toBe(false);
     expect(powerOffers.some((o) => o.id === "map")).toBe(true);
 
-    // 3. Berth board ALWAYS keeps its shuttle offer even if marked broken (never a trap).
+    // 3. A berth board has no glass and keeps both of its offers.
     const atBerth = stationTips(station, {
       spot: {
         station: { stationId: STATION, planId: "keystone", planRevision: 3 },
@@ -113,7 +112,7 @@ describe("client broken screens", () => {
     const berthOffers =
       atBerth.object(`station:fixture:${berthBoard.id}`)?.offers ?? [];
     expect(berthOffers.some((o) => o.id === "shuttle")).toBe(true);
-    expect(berthOffers.some((o) => o.id === "map")).toBe(false);
+    expect(berthOffers.some((o) => o.id === "map")).toBe(true);
 
     // 4. Broken camera monitor offers no Next/Previous camera hints.
     const atCam = stationTips(station, {
@@ -134,7 +133,7 @@ describe("client broken screens", () => {
     ).toBe(false);
   });
 
-  test("broken SM machine keeps manual hand access while hiding glass offer", () => {
+  test("a machine with a broken display still opens at any size, to take things out", () => {
     const spotRoom = station.plan.rooms.find((r) => r.id === "factory")!;
     const wing = station.plan.wings.find((w) => w.id === spotRoom.wing)!;
     const [fx, fy] = wingToStation(wing, [
@@ -193,7 +192,7 @@ describe("client broken screens", () => {
     const mdOffers = tips.object("station:machine:line-1#m-md")?.offers ?? [];
     expect(smOffers.some((o) => o.id === "use-screen")).toBe(false);
     expect(smOffers.some((o) => o.id === "open")).toBe(true);
-    expect(mdOffers).toEqual([]);
+    expect(mdOffers.map((o) => o.id)).toEqual(["open"]);
   });
 
   test("pageScreen hands over broken state and stationScreensView drops broken feeds", () => {

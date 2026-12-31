@@ -610,7 +610,7 @@ export function deckHits(
   const atMs = nowMs(ctx);
   const shared = pending.get(ctx.db);
   const batch: Batch = shared ?? new Map();
-  const gapRows: SurfaceRow[] = [];
+  const gapRows = new Set<SurfaceRow>();
   let changed = false,
     brokenScreens: Set<string> | undefined;
   const resolved = new Map<string, ResolvedGlass | undefined>();
@@ -725,7 +725,7 @@ export function deckHits(
     ) {
       row.gaps.push(gap);
       changed = true;
-      gapRows.push(row);
+      gapRows.add(row);
     }
     const screenId = screenIdFromPane(targetId);
     if (
@@ -734,12 +734,12 @@ export function deckHits(
     ) {
       brokenScreens ??= new Set();
       brokenScreens.add(screenId);
-      if (shared) gapRows.push(row);
+      if (shared) gapRows.add(row);
     }
   }
   if (!shared) {
     for (const row of batch.values()) save(ctx.db, row);
-  } else if (gapRows.length) {
+  } else if (gapRows.size) {
     for (const row of gapRows) flushRow(ctx.db, row);
   }
   if (brokenScreens) notifyScreensBroken(ctx, shipId, deckId, brokenScreens);
@@ -896,7 +896,7 @@ export function blastGlass(
   const atMs = nowMs(ctx);
   const shared = pending.get(ctx.db);
   const batch: Batch = shared ?? new Map();
-  const gapRows: SurfaceRow[] = [];
+  const gapRows = new Set<SurfaceRow>();
   let changed = false,
     brokenByDeck: Map<string, Set<string>> | undefined;
   const roomAt = (rx: number, ry: number) =>
@@ -994,7 +994,7 @@ export function blastGlass(
     ) {
       row.gaps.push(gap);
       changed = true;
-      gapRows.push(row);
+      gapRows.add(row);
     }
     const screenId = screenIdFromPane(pane.id);
     if (
@@ -1008,12 +1008,12 @@ export function blastGlass(
         brokenByDeck.set(targetDeckId, set);
       }
       set.add(screenId);
-      if (shared) gapRows.push(row);
+      if (shared) gapRows.add(row);
     }
   }
   if (!shared) {
     for (const row of batch.values()) save(ctx.db, row);
-  } else if (gapRows.length) {
+  } else if (gapRows.size) {
     for (const row of gapRows) flushRow(ctx.db, row);
   }
   if (brokenByDeck) {
@@ -1272,6 +1272,21 @@ export function replacePane(
     marks: row.marks.filter(keep),
     gaps: row.gaps.filter(keep),
   });
+}
+
+/** What is taken away takes its broken glass along. */
+export function forgetPanes(
+  db: Context["db"],
+  shipId: string,
+  deckId: string,
+  prefix: string,
+) {
+  const keep = (p: { targetId: string }) => !p.targetId.startsWith(prefix);
+  for (const row of [
+    ...(db.surfaceDamage?.by_visible_frame.filter(frame(shipId, deckId)) ?? []),
+  ])
+    if (!row.panes.every(keep))
+      save(db, { ...row, panes: row.panes.filter(keep) });
 }
 
 /** Which screen ids (page or camera screen ids) are broken right now on this deck.

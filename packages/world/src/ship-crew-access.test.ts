@@ -14,6 +14,7 @@ import * as worldModule from "./index";
 import { cabinPiece, type CabinPiece } from "@sidereal/content/cabin-furniture";
 import { shipCameras, shipScreens } from "@sidereal/sim/ship-cameras";
 import { crewCameraRooms } from "./ship-screens";
+import { deckHits } from "./surface-damage";
 import { shipPrefabBinding } from "./ship-logic";
 import { abilityKey } from "./ability-state";
 import { saveCharacter } from "./character-place";
@@ -609,6 +610,26 @@ test("the screens round the pilot's chair: owner and crew choose, a guest learns
   expect(watchedRooms()).toEqual([]);
   expect(choose(guest, inside)).toMatch(/does not show/);
   power(true);
+  expect(rows(guest)[0].insideScreens).toContain(screen.id);
+  // Two shots of the owner into the glass: its picture ends for the crew, until it is mended.
+  w.harness.withReducerTx(owner.auth, (ctx: any) => {
+    const body = ctx.db.character.id.find(mine.characterId),
+      { deckId } = ctx.db.constructionLocation.characterId.find(body.id),
+      [x, y] = screen.at,
+      hit = { kind: "glass" as const, targetId: `screen:${screen.id}` };
+    for (let shot = 0; shot < 2; shot++)
+      deckHits(
+        ...([ctx, body, deckId, "compact-pistol"] as const),
+        [{ ...hit, point: [x, y], normal: [0, 1, 0], distanceM: 0 }],
+        ...([0, false] as const),
+      );
+  });
+  expect(rows(guest)[0].insideScreens).not.toContain(screen.id);
+  expect(choose(guest, inside)).toMatch(/This screen is broken/);
+  w.harness.withReducerTx(w.operatorAuth, (ctx: any) => {
+    for (const { id } of [...ctx.db.surfaceDamage.by_ship.filter(shipId)])
+      ctx.db.surfaceDamage.id.delete(id);
+  });
   expect(rows(guest)[0].insideScreens).toContain(screen.id);
   stand(characterId, 9);
   expect(rows(guest)[0].insideScreens).toEqual([]);

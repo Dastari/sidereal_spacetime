@@ -172,6 +172,8 @@ import { isOwnStation } from "./own-station";
 import { keepFreight } from "./station-freight";
 import { changeStationLoad, stepStationPower } from "./station-power";
 import { shotAtStationProperty } from "./station-watch";
+import { forgetPanes } from "./surface-damage";
+import { screenPaneId } from "@sidereal/sim/broken-screens";
 import {
   stationPeople,
   stationPlace,
@@ -1766,6 +1768,12 @@ export function dropLine(ctx: Context, line: LineRow) {
     markShipFlightDirty(ctx, line.instanceId);
     wakeShipPower(db, line.instanceId);
   }
+  forgetPanes(
+    db,
+    line.instanceId,
+    line.deckId,
+    screenPaneId(stationThingId("machine", line.id + "#")),
+  );
   db.factoryLine.id.delete(line.id);
 }
 

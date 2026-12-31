@@ -1197,29 +1197,12 @@ export function visibleDrones(ctx: ReadContext) {
 export function arenaBoard(ctx: ReadContext) {
   const v = viewer(ctx);
   if (!v) return [];
-  const place = stationPlaceOf(ctx, v.characterId);
-  let usable = v.atConsole;
-  if (place) {
-    if (v.atConsole && droneConsoleBroken(ctx.db, place)) usable = false;
-    else if (!v.atConsole) {
-      const boards = place.station.plan.fixtures.filter(
-        (f) => f.kind === "damage-board" && f.deck === place.deck,
-      );
-      if (
-        boards.length > 0 &&
-        boards.every((f) =>
-          isScreenBroken(ctx.db, place.stationId, place.deckId, f.room, f.id),
-        )
-      )
-        return [];
-    }
-  }
   const board = ctx.db.droneBoard.arenaId.find(v.arenaId),
     standing = board?.standing ?? 0;
   return [
     {
       arenaId: v.arenaId,
-      usable,
+      usable: v.atConsole,
       endlessAmmo: v.endlessAmmo,
       standing,
       room: MAX_DRONES - standing,

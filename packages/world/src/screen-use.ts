@@ -18,14 +18,9 @@ import { visibleBodiesToDraw } from "./construction-passenger-views";
 import { isDead } from "./combat-damage";
 import { stationPlace, upOnGantryM } from "./station-visit";
 import { shopPlace } from "./station-shop-place";
-import { isScreenIdBroken } from "@sidereal/sim/broken-screens";
 import { reachNow } from "./seat-reach";
-import {
-  brokenScreensAt,
-  isScreenBroken,
-  SCREEN_BROKEN_NOTICE,
-} from "./broken-screens";
-import { isShipPageBroken, shipPageInReach } from "./ship-screens";
+import { isScreenBroken, SCREEN_BROKEN_NOTICE } from "./broken-screens";
+import { shipPageInReach } from "./ship-screens";
 
 export const screenUse = table(
   {
@@ -74,18 +69,8 @@ function inReach(
   const here = stationPlace(ctx, actor);
   if (machineId(screenId)) {
     const device = visibleMachines(ctx, actor).find((p) => p.id === screenId);
-    const deckId =
-      here?.deckId ??
-      ctx.db.constructionLocation.characterId.find(actor.id)?.deckId;
     return (
       !!device &&
-      !isScreenBroken(
-        ctx.db,
-        actor.shipId,
-        deckId,
-        device.room || undefined,
-        screenId,
-      ) &&
       (!here ||
         (here.room === device.room && Math.abs(upOnGantryM(here)) <= 0.6)) &&
       Math.hypot(actor.localX - device.at[0], actor.localY - device.at[1]) <=
@@ -98,8 +83,7 @@ function inReach(
     !page?.reachM ||
     page.deck !== here.deck ||
     here.hangarId ||
-    Math.abs(upOnGantryM(here)) > 0.6 ||
-    isScreenBroken(ctx.db, here.stationId, here.deckId, page.room, screenId)
+    Math.abs(upOnGantryM(here)) > 0.6
   )
     return false;
   const reach = reachNow(ctx, actor.id, "screen", page.reachM) ?? -1;
@@ -124,25 +108,16 @@ function inReach(
     Math.hypot(here.x - page.at[0], here.y - page.at[1]) <= reach
   );
 }
-function brokenForActor(
+/** Asked only of a screen in reach: what is broken elsewhere is not told. */
+function glassBroken(
   ctx: Read,
   actor: NonNullable<ReturnType<Context["db"]["character"]["id"]["find"]>>,
   screenId: string,
-): boolean {
-  const here = stationPlace(ctx, actor);
-  if (machineId(screenId)) {
-    const deckId =
-      here?.deckId ??
-      ctx.db.constructionLocation.characterId.find(actor.id)?.deckId;
-    return isScreenBroken(ctx.db, actor.shipId, deckId, undefined, screenId);
-  }
-  if (!here) return isShipPageBroken(ctx, screenId);
-  const page = stationPageScreens(here.station).find((s) => s.id === screenId);
-  return (
-    !!page &&
-    page.deck === here.deck &&
-    isScreenBroken(ctx.db, here.stationId, here.deckId, page.room, screenId)
-  );
+) {
+  const deckId =
+    stationPlace(ctx, actor)?.deckId ??
+    ctx.db.constructionLocation.characterId.find(actor.id)?.deckId;
+  return isScreenBroken(ctx.db, actor.shipId, deckId, undefined, screenId);
 }
 export function setScreenUse(ctx: Context, { screenId }: { screenId: string }) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
@@ -153,11 +128,10 @@ export function setScreenUse(ctx: Context, { screenId }: { screenId: string }) {
     if (old) rows.characterId.delete(actor.id);
     return;
   }
-  if (!inReach(ctx, actor, screenId)) {
-    if (brokenForActor(ctx, actor, screenId))
-      throw new SenderError(SCREEN_BROKEN_NOTICE);
+  if (!inReach(ctx, actor, screenId))
     throw new SenderError("Go to the screen first");
-  }
+  if (glassBroken(ctx, actor, screenId))
+    throw new SenderError(SCREEN_BROKEN_NOTICE);
   if (old?.screenId === screenId && old.shipId === actor.shipId) return;
   const row = {
     characterId: actor.id,
@@ -196,14 +170,6 @@ export function visibleBusyScreens(ctx: Read) {
   const ids = new Set(
     rows.filter((r) => seen.has(r.characterId)).map((r) => r.screenId),
   );
-  const here = stationPlace(ctx, actor);
-  const deckId =
-    here?.deckId ??
-    ctx.db.constructionLocation.characterId.find(actor.id)?.deckId;
-  const broken = brokenScreensAt(ctx.db, actor.shipId, deckId);
-  if (broken.size) {
-    for (const id of [...ids]) if (isScreenIdBroken(broken, id)) ids.delete(id);
-  }
   const machines = [...ids].filter(machineId);
   if (machines.length) {
     const visible = new Set(visibleMachines(ctx, actor).map((p) => p.id));
