@@ -615,9 +615,10 @@ export function createStationVessel(
       }
       if (opensM) {
         const leaf = live ? ways.leaf(id.split(":")[1]!) : undefined;
-        // Cut low for the camera a leaf has no glass.
+        // Cut low for the camera a leaf has no glass, and open it is inside of the wall.
         return {
-          ...{ shown, light, cutM: leaf?.low ? 0 : 99 },
+          ...{ shown, light },
+          cutM: leaf && (leaf.low || leaf.open >= 1) ? 0 : 99,
           slideM: (leaf?.open ?? 0) * opensM,
         };
       }
