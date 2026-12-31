@@ -137,15 +137,24 @@ it("warms a hidden ship with each of the lamps that will reach a mesh, and with 
   near.includedOnlyMeshes = [machine];
   lamp("elsewhere").includedOnlyMeshes = [CreateBox("other", {}, scene)];
   root.setEnabled(false);
-  const lit: string[][] = [];
-  vi.spyOn(machine, "isReady").mockImplementation(() => {
-    lit.push(machine.lightSources.map((light) => light.name));
-    return true;
-  });
+  const lamps = () =>
+    Object.entries(machine.subMeshes[0]!.materialDefines ?? {}).filter(
+      ([name, on]) => on && /^LIGHT\d$/.test(name),
+    ).length;
+  const isReady = machine.isReady.bind(machine);
+  let warmed = 0;
   const frames = setInterval(() => notifyFramePassed(scene), 1);
+  // It was looked at in the dark before.
+  while (!machine.isReady(true)) await new Promise((done) => setTimeout(done));
+  expect(lamps()).toBe(1);
+  vi.spyOn(machine, "isReady").mockImplementation((all) => {
+    const ready = isReady(all);
+    warmed = lamps();
+    return ready;
+  });
   await warmPreparedShip(scene, root, () => true);
   clearInterval(frames);
-  expect(lit).toEqual([["ceiling", "near"]]);
+  expect(warmed).toBe(2);
   expect(machine.lightSources.map((light) => light.name)).toEqual(["ceiling"]);
   engine.dispose();
 });

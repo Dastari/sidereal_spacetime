@@ -288,11 +288,12 @@ function checkMeshWithRoomLights(
       l.canAffectMesh(mesh)
     )
       base.push(l);
+  const added = base.length > savedLen;
+  if (added) mesh._markSubMeshesAsLightDirty();
   try {
     if (mat) mat.checkReadyOnEveryCall = true;
     if (!mesh.isReady(true)) return false;
-    if (base.length === savedLen)
-      enqueueWebGPUPipelinePrewarm(scene, mesh, "eva");
+    if (!added) enqueueWebGPUPipelinePrewarm(scene, mesh, "eva");
     else
       getWebGPUPipelinePrewarm(scene)?.enqueueOutsideVariant(
         mesh,
@@ -304,6 +305,7 @@ function checkMeshWithRoomLights(
   } finally {
     if (mat) mat.checkReadyOnEveryCall = everyCall!;
     base.length = savedLen;
+    if (added) mesh._markSubMeshesAsLightDirty();
   }
 }
 
