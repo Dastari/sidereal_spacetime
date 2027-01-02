@@ -1,7 +1,12 @@
 import { expect, it } from "vitest";
 import { stationWaysView, type StationWaysInput } from "./station-ways";
 import { questLead } from "./quest-lead";
-import { stationNextStep, stationWayTo } from "./station-map-service";
+import {
+  shipWayTo,
+  stationNextStep,
+  stationWayTo,
+  wayIsDone,
+} from "./station-map-service";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { KEYSTONE_SERVICES } from "@sidereal/content/station-services";
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
@@ -354,4 +359,34 @@ it("offers the crank only when the door's own cell is empty", () => {
   });
   expect(look(1n).notice).toEqual({ kind: "no-power", way: "door" });
   expect(look(1n, true).door(id)?.label).toBe("Crank shut");
+});
+
+it("leads up to the hatch of the own ship, and to the door of its hangar", () => {
+  const spot = { station, deck: 2, x: 130, y: 123 },
+    plan = KEYSTONE_PLAN,
+    seen = new Set(plan.rooms.filter((r) => !r.secret).map(({ id }) => id));
+  for (const berth of plan.berths) {
+    if (berth.kind === "eva") continue;
+    const way = shipWayTo(spot, berth.id, seen)!,
+      room = plan.rooms.find(({ id }) => id === way.to)!;
+    expect(way.berth, berth.id).toBe(berth.id);
+    if (berth.hangar) {
+      expect(way.to, berth.id).toBe(berth.hangar);
+      // The ship stands before whoever comes in, so the way is done.
+      expect(wayIsDone(plan, way, room.id)).toBe(true);
+      continue;
+    }
+    const [x, y] = way.legs.at(-1)!.points.at(-1)!;
+    expect(Math.hypot(x - berth.at[0], y - berth.at[1]), berth.id).toBeLessThan(
+      4,
+    );
+    expect(way.distance).toBeGreaterThan(
+      stationWayTo(spot, room.id, seen)?.distance ?? 0,
+    );
+    // In the hall of the berths it goes on to the right one.
+    expect(wayIsDone(plan, way, room.id)).toBe(false);
+  }
+  const other = stationWayTo(spot, "security", seen)!;
+  expect(wayIsDone(plan, other, "security")).toBe(true);
+  expect(wayIsDone(plan, other, "atrium")).toBe(false);
 });

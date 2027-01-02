@@ -346,6 +346,7 @@ import {
   serverMicrosToLocalMs,
   serverNowMs,
   serverSeconds,
+  ownShipAt,
 } from "./station-docking";
 import {
   createGateCommand,
@@ -584,10 +585,12 @@ import {
   openStationMap,
   remembersStation,
   roomsSeen,
+  shipWayTo,
   stationMapOfPanel,
   stationMapPanel,
   stationRoomHere,
   stationWayTo,
+  wayIsDone,
 } from "./station-map-service";
 import { roomStatesHere } from "./station-room-states";
 import { reactionWarning } from "./reactions";
@@ -1631,34 +1634,24 @@ export default function App({
           spot: () => stationSpot.current,
           take: (fixtureId) =>
             connection.reducers.takeStationMap({ fixtureId }),
-          guiding: () => stationWayRef.current?.to,
+          guiding: () => stationWayRef.current,
           questPins: () => quests.pins(),
           states: () => roomStatesHere(connection.db, stationSpot.current),
-          ownShip: () => {
-            const db = connection.db,
-              here = stationSpot.current?.station.stationId;
-            for (const {
-              shipId,
-              stationId,
-              berthId,
-              phase,
-            } of db.ownStationBerth.iter())
-              if (stationId === here && phase === "docked")
-                return {
-                  berth: berthId,
-                  name: db.ownShips.id.find(shipId)?.name ?? "",
-                };
-          },
-          guide: (room) => {
-            const spot = stationSpot.current;
+          ownShip: () =>
+            ownShipAt(connection.db, stationSpot.current?.station.stationId),
+          guide: (room, ship) => {
+            const spot = stationSpot.current,
+              { db } = connection,
+              stationId = spot?.station.stationId,
+              seen =
+                stationId === undefined ? undefined : roomsSeen(db, stationId),
+              berth = ship ? ownShipAt(db, stationId)?.berth : undefined;
             setStationWayLit(
-              room && spot
-                ? stationWayTo(
-                    spot,
-                    room,
-                    roomsSeen(connection.db, spot.station.stationId),
-                  )
-                : undefined,
+              !room || !spot || !seen
+                ? undefined
+                : berth
+                  ? shipWayTo(spot, berth, seen)
+                  : stationWayTo(spot, room, seen),
             );
             invalidate();
           },
@@ -2233,7 +2226,15 @@ export default function App({
   const stationRoom = stationRoomHere(spotHere);
   // The lit way goes out where it leads to, and with the station.
   useEffect(() => {
-    if (!stationRoom || stationRoom === stationWayRef.current?.to)
+    const spot = stationSpot.current;
+    if (
+      !stationRoom ||
+      wayIsDone(
+        spot && planOf(spot.station),
+        stationWayRef.current,
+        stationRoom,
+      )
+    )
       setStationWayLit(undefined);
   }, [stationRoom]);
   useEffect(() => {

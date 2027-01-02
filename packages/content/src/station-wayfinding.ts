@@ -994,6 +994,8 @@ export interface StationGuide {
   legs: StationGuideLeg[];
   /** Where on a longer way it begins, metres: the lights of its parts then run on as one. */
   fromM?: number;
+  /** It leads on through that room to the ship at this berth. */
+  berth?: string;
 }
 /** The lit way from here to a room: one square-cornered line in each room. */
 export function stationGuide(
@@ -1002,6 +1004,8 @@ export function stationGuide(
   to: string,
   /** Another way than the shortest. */
   path = ways.walk(place, to),
+  /** Where in the last room it ends, and along which axis the wall there runs. Left out: inside the door. */
+  end?: { at: StationPoint; axis?: "x" | "y" },
 ): StationGuide | undefined {
   const from = ways.start(place),
     goal = ways.walked.get(to);
@@ -1020,6 +1024,30 @@ export function stationGuide(
     arrived: WayNode | undefined,
     // Out of a lift or off a stair: first clear of its frame.
     out = beforeLink(lift, from.deck, ways.walked.get(room)?.rect)?.at;
+  /** From where the way has come to, through this room to a point of it. */
+  const across = (
+    deck: number,
+    to: StationPoint,
+    into: { at?: StationPoint; reaching?: "x" | "y" },
+  ) => {
+    const rect = ways.walked.get(room)?.rect;
+    return roundCircles(
+      roundLinks(
+        squareWay(out ?? at, into.at ?? to, axis, into.reaching, rect),
+        ways.plan.links
+          .filter((l) =>
+            l.stops.some((s) => s.room === room && s.deck === deck),
+          )
+          .map(({ rect }) => rect),
+        rect,
+      ),
+      roundObstacles(ways.plan, room),
+    ).flatMap((p, i, all) => [
+      ...(out && i === 0 ? [at] : []),
+      p,
+      ...(into.at && i === all.length - 1 ? [to] : []),
+    ]);
+  };
   for (const [i, node] of path.entries()) {
     const onward = path[i + 1];
     // The far end of a lift, stair or joint is where the next stretch begins, not one of its own.
@@ -1032,42 +1060,18 @@ export function stationGuide(
         node.lock?.room === room && !insideLock(at, node)
           ? node.lock.at
           : undefined;
-      const rect = ways.walked.get(room)?.rect,
-        into = beforeLink(
-          ways.plan.links.find(({ id }) => id === node.link?.id),
-          node.deck,
-          rect,
-        );
+      const into = beforeLink(
+        ways.plan.links.find(({ id }) => id === node.link?.id),
+        node.deck,
+        ways.walked.get(room)?.rect,
+      );
       legs.push({
         wing: node.wing,
         deck: node.deck,
         room,
         points: lock
           ? lockWay(at, lock, node.at)
-          : roundCircles(
-              roundLinks(
-                squareWay(
-                  out ?? at,
-                  into?.at ?? node.at,
-                  axis,
-                  into?.reaching ?? node.axis,
-                  rect,
-                ),
-                ways.plan.links
-                  .filter((l) =>
-                    l.stops.some(
-                      (s) => s.room === room && s.deck === node.deck,
-                    ),
-                  )
-                  .map(({ rect }) => rect),
-                rect,
-              ),
-              roundObstacles(ways.plan, room),
-            ).flatMap((p, i, all) => [
-              ...(out && i === 0 ? [at] : []),
-              p,
-              ...(into && i === all.length - 1 ? [node.at] : []),
-            ]),
+          : across(node.deck, node.at, into ?? { reaching: node.axis }),
         lock,
         link: jump ? { ...node.link!, toDeck: onward.deck } : undefined,
       });
@@ -1095,6 +1099,12 @@ export function stationGuide(
         ways.walked.get(room)?.rect,
       )?.at;
   }
+  const distance = ways.next(from, to)?.distance ?? 0;
+  if (end && room === to) {
+    const points = across(goal.deck, end.at, { reaching: end.axis });
+    legs.push({ wing: goal.wing, deck: goal.deck, room: to, points });
+    return { to, distance: distance + wayLength(points), legs };
+  }
   // A few steps into the room, so the line ends inside the door.
   const last = path.at(-1);
   if (last?.kind === "door" && !last.serves) {
@@ -1111,7 +1121,40 @@ export function stationGuide(
       ],
     });
   }
-  return { to, distance: ways.next(from, to)?.distance ?? 0, legs };
+  return { to, distance, legs };
+}
+/** The room in which one boards the ship at a berth. */
+export const berthRoom = (berth: Pick<StationBerth, "room" | "hangar">) =>
+  berth.hangar ?? berth.room;
+/** So far inside the hatch of a berth somebody stands who is about to board, metres. */
+const BOARDING_M = 1.5;
+/** The lit way to the ship at a berth: through its room up to the hatch. In its own hangar the ship
+ * stands before whoever comes in by the door. */
+export function shipGuide(
+  ways: StationWays,
+  place: WayPlace,
+  berthId: string,
+): StationGuide | undefined {
+  const berth = ways.plan.berths.find(({ id }) => id === berthId);
+  if (!berth) return undefined;
+  const to = berthRoom(berth),
+    rect = ways.walked.get(to)?.rect;
+  let end: { at: StationPoint; axis: "x" | "y" } | undefined;
+  if (!berth.hangar && rect) {
+    const [x, y] = berth.at,
+      [nx, ny] = berth.normal,
+      inside = [x - nx * BOARDING_M, y - ny * BOARDING_M] as const;
+    end = {
+      // The mark of a place in a bay lies outside of its room.
+      at: [
+        Math.max(rect[0], Math.min(rect[2], inside[0])),
+        Math.max(rect[1], Math.min(rect[3], inside[1])),
+      ],
+      axis: Math.abs(nx) > Math.abs(ny) ? "y" : "x",
+    };
+  }
+  const guide = stationGuide(ways, place, to, ways.walk(place, to), end);
+  return guide && { ...guide, berth: berth.id };
 }
 /** How far from a wall the way runs between two doors in it: clear of what stands along it. */
 const OFF_WALL_M = 5,

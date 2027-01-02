@@ -43,6 +43,7 @@ import {
 import { builds, leanOf, onControl } from "./later-builds";
 import { drawChosenMark, drawFormedBar } from "./form-marks";
 import { canvasPen, type LinePen } from "./line-pen";
+import type { HologramPicture } from "./hologram-model";
 import { drawGlassMedia, type GlassMediaSource } from "./glass-media";
 import {
   cornerPoints,
@@ -240,8 +241,14 @@ type Hit = {
   /** Which directions a controller sends as arrow keys instead of moving focus. */
   pad?: "slider" | "choice" | "grid";
   drag?: (dx: number, dy: number) => void;
+  /** The same with Shift or the middle button held, where a plain drag does something else: it moves
+   * a view that the other one turns. */
+  slide?: (dx: number, dy: number) => void;
   drop?: (x: number, y: number) => void;
   cancel?: () => void;
+  /** Names what lies under the pointer, for one control that shows many things: it is painted again
+   * when that changes. Read it as `CanvasUI.under`. */
+  part?: (x: number, y: number) => string | undefined;
   /** Keyboard behaviour while focused. Return true when the key was used. */
   key?: (event: CanvasKey) => boolean;
   /** Wheel behaviour under the pointer. Return true when the scroll was used. */
@@ -605,6 +612,15 @@ export interface CanvasScreen {
   small?(text: string, size: number): void;
   cut?(text: string): void;
 }
+interface SurfaceHologram {
+  isEnabled: boolean;
+  /** The shaders are there. */
+  ready(): boolean;
+  /** Draws it from now on, in an interface of this size, and tells the bytes that were sent. */
+  show(picture: HologramPicture, width: number, height: number): number;
+  hide(): void;
+  dispose(): void;
+}
 interface SurfaceLines {
   readonly pen: LinePen & { clear(): void };
   isEnabled: boolean;
@@ -624,6 +640,8 @@ export type CanvasSurface = (
   marks?: SurfaceLayer;
   /** Lines under the marks, for `CanvasMarks.lines`. */
   lines?: SurfaceLines;
+  /** One hologram under the panels, for `CanvasUI.hologram`. */
+  hologram?: SurfaceHologram;
   /** True when the 3D camera transform changed since the previous painted frame. */
   cameraMoved?(): boolean;
   /** Gives the counters of the interface to the capture of a performance report. */
@@ -1367,6 +1385,8 @@ export class CanvasUI {
     moved?: boolean;
     /** The press took the focus from a text field, which applies its text when it is painted. */
     leftField?: boolean;
+    /** Held with the middle button: it slides, and is no press. */
+    slides?: boolean;
   };
   private pointer = { x: -1, y: -1 };
   /** Held down now. */
@@ -1642,6 +1662,8 @@ export class CanvasUI {
     const p = this.pointer ?? { x: -1, y: -1 };
     return contains(r, p.x, p.y);
   }
+  /** What the control under the pointer calls the thing there: see `Hit.part`. */
+  under?: string;
   /** Whatever asks for it while it draws is painted again when the pointer moves. */
   pointerPosition() {
     this.pointerRead = true;
@@ -1687,6 +1709,8 @@ export class CanvasUI {
   private marksInk?: ReturnType<typeof measureInk>;
   private marksRevision = "";
   private linesRevision = "";
+  /** Somebody drew a hologram in this picture. */
+  private hologramOn = false;
   private marksDirty = false;
   private marksArea?: Rect;
   private marksSize = "";
@@ -1884,7 +1908,29 @@ export class CanvasUI {
         visible && !!this.marksRevision && !!this.marksArea;
     const { lines } = this.surface ?? {};
     if (lines) lines.isEnabled = visible && !!this.linesRevision;
+    const { hologram } = this.surface ?? {};
+    if (hologram) hologram.isEnabled = visible && this.hologramOn;
     this.invalidate();
+  }
+  /** This interface is drawn by a graphics card that can show `hologram`. */
+  get hasHologram() {
+    return !!this.surface?.hologram;
+  }
+  /** Shows a hologram in this part of the interface, where the canvas stays empty for it. One at a time.
+   * It moves and glows without being painted again. */
+  hologram(picture: HologramPicture) {
+    const layer = this.surface?.hologram,
+      { x, y, w, h } = picture.rect;
+    if (!layer) return;
+    const sent = layer.show(picture, this.width, this.height);
+    this.uploadedBytes = (this.uploadedBytes ?? 0) + sent;
+    this.hologramOn = true;
+    if (layer.ready()) this.ctx.clearRect(x, y, w, h);
+    else {
+      this.ctx.fillStyle = "#030d1c";
+      this.ctx.fillRect(x, y, w, h);
+      this.wake(60);
+    }
   }
   /** Record an update skipped because visible state did not change. */
   recordSkippedUnchanged() {
@@ -2092,6 +2138,13 @@ export class CanvasUI {
       if (!hit.skipTab || hit.context) this.focus = hit.id;
       hit.context?.(event);
     }
+    if (hit?.slide && !hit.disabled && e.button === 1) {
+      this.active = {
+        ...{ hit, ...this.pointer, id: e.pointerId, slides: true },
+        ...{ startX: this.pointer.x, startY: this.pointer.y },
+      };
+      holdPointer(this.canvas, e.pointerId);
+    }
     if (hit && !hit.disabled && e.button === 0) {
       const left = this.focus;
       hit.press?.();
@@ -2133,6 +2186,13 @@ export class CanvasUI {
     const hit = this.hitAt(this.pointer.x, this.pointer.y);
     const previousHover = this.hover;
     this.hover = hit?.id ?? "";
+    const under = this.active
+      ? undefined
+      : hit?.part?.(this.pointer.x, this.pointer.y);
+    if (under !== this.under) {
+      this.under = under;
+      this.invalidate();
+    }
     if (this.through && !this.active) {
       e.stopImmediatePropagation();
       this.through.pointer(this.beyond() ? "move" : "leave", e);
@@ -2150,7 +2210,7 @@ export class CanvasUI {
       )
         this.active.moved = true;
       if (this.active.moved)
-        hit.drag?.(
+        (((e.shiftKey || this.active.slides) && hit.slide) || hit.drag)?.(
           this.pointer.x - (wasMoved ? x : this.active.startX),
           this.pointer.y - (wasMoved ? y : this.active.startY),
         );
@@ -2211,7 +2271,7 @@ export class CanvasUI {
     e.stopImmediatePropagation();
     const hit = this.active.hit,
       p = this.point(e);
-    const { moved, leftField } = this.active;
+    const { moved, leftField, slides } = this.active;
     this.active = undefined;
     this.textInput?.release();
     // A quick press can end before the next picture. The first one applies the typed text, the
@@ -2223,7 +2283,7 @@ export class CanvasUI {
     if (this.canvas.hasPointerCapture(e.pointerId))
       this.canvas.releasePointerCapture(e.pointerId);
     if (moved && hit.drop) hit.drop(p.x, p.y);
-    else {
+    else if (!slides) {
       hit.cancel?.();
       // A repaint may have disabled/removed this control while the pointer was held.
       const current = this.hits.find((candidate) => candidate.id === hit.id);
@@ -2869,6 +2929,9 @@ export class CanvasUI {
         this.sendLines(this.marks.lines, this.surface.lines);
       this.paintMarks(this.marks, this.surface.marks);
     }
+    // A scene capture can restore the old layer after the window with it was closed.
+    const hologram = this.surface?.hologram;
+    if (hologram?.isEnabled && !this.hologramOn) hologram.hide();
     this.paintMs = (this.paintMs ?? 0) + performance.now() - began;
   }
   private sendLines(
@@ -3189,6 +3252,7 @@ export class CanvasUI {
     this.sceneDraws = undefined;
     this.fluid = false;
     this.pointerRead = false;
+    this.hologramOn = false;
     this.wakeAt = 0;
     this.actionMenu = undefined;
     this.overlayQueue = [];
@@ -3205,6 +3269,7 @@ export class CanvasUI {
     } finally {
       this.ctx.restore();
     }
+    if (!this.hologramOn) this.surface?.hologram?.hide();
     this.textInput?.sync();
     const focused = this.hits.find((h) => h.id === this.focus);
     let nextAriaLabel = this.defaultLabel;
@@ -4676,6 +4741,7 @@ export class CanvasUI {
     this.layer?.dispose();
     this.surface?.marks?.layer.dispose();
     this.surface?.lines?.dispose();
+    this.surface?.hologram?.dispose();
     if (!this.layer) this.texture.dispose();
   }
 }

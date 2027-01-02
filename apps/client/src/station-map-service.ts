@@ -8,10 +8,13 @@ import {
   type StationMapPlaces,
   type StationMapQuestPin,
   type StationMapRoomState,
+  type StationMapState,
 } from "@sidereal/canvas-ui/station-map";
 import type { DbConnection } from "@sidereal/net";
 import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
 import {
+  berthRoom,
+  shipGuide,
   stationGuide,
   stationWays,
   type StationGuide,
@@ -100,6 +103,54 @@ export function stationWayTo(
     room,
   );
 }
+
+/** The way from a spot to the own ship at this berth, up to its hatch. */
+export function shipWayTo(
+  spot: StationSpot,
+  berthId: string,
+  seen: ReadonlySet<string>,
+): StationGuide | undefined {
+  const place = placeOf(spot),
+    berth = place?.plan.berths.find(({ id }) => id === berthId);
+  return (
+    berth &&
+    shipGuide(
+      seen.has(berthRoom(berth))
+        ? knownWays(place!.plan, seen, "staff")
+        : waysOf(place!.plan),
+      place!.here,
+      berthId,
+    )
+  );
+}
+/** Somebody who has come into this room needs the lit way no more. The one to a ship goes on through the
+ * room to its hatch, but in its own hangar the ship stands before them. */
+export const wayIsDone = (
+  plan: StationPlan | undefined,
+  way: StationGuide | undefined,
+  room: string,
+) =>
+  way?.to === room &&
+  !plan?.berths.some(({ id, hangar }) => id === way.berth && !hangar);
+
+const ABOVE = "sidereal.stationMapAbove";
+/** Whether they look at stations from above, kept in this browser. */
+const above = {
+  get() {
+    try {
+      return localStorage.getItem(ABOVE) === "1";
+    } catch {
+      return false;
+    }
+  },
+  set(on: boolean) {
+    try {
+      localStorage.setItem(ABOVE, on ? "1" : "0");
+    } catch {
+      // Storage is blocked: the open map still remembers.
+    }
+  },
+};
 
 const MAP_PANEL = "station-map";
 /** The panel of the station map: in the hand, at a kiosk or a computer, or of a station far away. */
@@ -206,11 +257,13 @@ export function openStationMap(host: {
   take: (fixtureId: string) => Promise<unknown>;
   /** A station to look at from far away. */
   station?: string;
-  guiding: () => string | undefined;
+  /** The lit way, if there is one. */
+  guiding: () => StationGuide | undefined;
   questPins?: () => readonly StationMapQuestPin[];
-  ownShip?: () => { berth: string; name: string } | undefined;
+  ownShip?: () => StationMapState["ownShip"];
   states?: () => ReadonlyMap<string, StationMapRoomState> | undefined;
-  guide: (room: string | undefined) => void;
+  /** `ship`: on through that room to the own ship. */
+  guide: (room: string | undefined, ship?: boolean) => void;
   space?: () => void;
   close: () => void;
   reducedMotion: () => boolean;
@@ -221,6 +274,7 @@ export function openStationMap(host: {
     space: host.space,
     reducedMotion: host.reducedMotion,
     places,
+    above,
   };
   if (host.station !== undefined) {
     const id = host.station,
@@ -246,11 +300,13 @@ export function openStationMap(host: {
     () => {
       const spot = host.spot();
       last = (spot && placeOf(spot)) || last;
+      const way = host.guiding();
       return {
         ...last!,
         id: stationId,
         known: knownOf(host.db(), stationId),
-        guiding: host.guiding(),
+        guiding: way?.to,
+        guidingShip: !!way?.berth,
         questPins: host.questPins?.(),
         ownShip: host.ownShip?.(),
         states: host.states?.(),

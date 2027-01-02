@@ -1,13 +1,16 @@
 import { isMedicalLetter } from "@sidereal/content/station-medical-mark";
 import {
   berthName,
+  type StationBerth,
   type StationPlan,
   type StationRoom,
 } from "@sidereal/content/station-plan";
 import {
   berthCode,
+  berthRoom,
   codeFrom,
   middle,
+  shipGuide,
   shortCode,
   stationGuide,
   stationWays,
@@ -42,6 +45,7 @@ import {
   type MapScene,
   type MapView,
 } from "./kit/data/map-view";
+import type { OrbitCamera } from "./kit/data/orbit-camera";
 import { createVirtualList } from "./kit/data/virtual-list";
 import { drawButton, drawIconButton } from "./kit/display/button";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
@@ -53,10 +57,17 @@ import {
   textWidth,
 } from "./kit/display/text";
 import { drawSearchBox } from "./kit/forms/text-fields";
+import type { ItemAction } from "./item-actions";
 import type { Rect } from "./layout";
 import type { CanvasServiceView } from "./ship-systems";
+import { OWN_SHIP, type ShipAtBerth } from "./station-hologram";
+import {
+  createHologramMap,
+  type HologramMap,
+  type HologramMapFrame,
+} from "./station-map-hologram";
 import { MAP_MARGIN, stationMapLayout } from "./station-map-layout";
-import { drawRoomTile } from "./station-map-symbols";
+import { drawRoomTile, roomColor } from "./station-map-symbols";
 import { CanvasUI, palette } from "./toolkit";
 import { createWindowManager } from "./window-manager";
 
@@ -74,6 +85,8 @@ export interface MapPlace {
   /** Only read about on a sign: name and direction, no shape. */
   told?: boolean;
   staff?: boolean;
+  /** Not a room but their own ship. */
+  ship?: boolean;
 }
 /** A tracked quest step marker placed on a room of this station. */
 export interface StationMapQuestPin {
@@ -104,11 +117,13 @@ export interface StationMapState {
     readonly told: ReadonlySet<string>;
   };
   /** Their own ship at a berth of this station. */
-  ownShip?: { readonly berth: string; readonly name: string };
+  ownShip?: ShipAtBerth & { readonly name: string };
   /** Closed, locked, without air. */
   states?: ReadonlyMap<string, StationMapRoomState>;
   /** The current destination room. */
   guiding?: string;
+  /** That way leads on to the own ship. */
+  guidingShip?: boolean;
   /** Rooms targeted by tracked quests on this station. */
   questPins?: readonly StationMapQuestPin[];
 }
@@ -204,7 +219,12 @@ export function guideSteps(plan: StationPlan, guide: StationGuide): string[] {
         `${leg.link.kind === "stair" ? "Stairs" : "Lift"} to deck ${leg.link.toDeck}`,
       );
   });
-  flush(`Arrive at ${name(guide.to)}`);
+  const berth = plan.berths.find(({ id }) => id === guide.berth);
+  flush(
+    berth
+      ? `Your ship is at ${berthName(berth)}`
+      : `Arrive at ${name(guide.to)}`,
+  );
   return steps;
 }
 
@@ -246,15 +266,7 @@ export function deckScene(
       short: open ? code : undefined,
       label: `${room.name}, ${code}`,
       tone: open ? "open" : "quiet",
-      color: room.secret
-        ? undefined
-        : room.area === "restricted"
-          ? palette.red
-          : room.area === "private"
-            ? palette.gold
-            : open
-              ? color.get(room.district)
-              : undefined,
+      color: roomColor(room, (id) => color.get(id)),
       press: open || !!seen,
       loops: [
         [
@@ -315,6 +327,19 @@ export function deckScene(
       });
     }
   }
+  const berthMark = (berth: StationBerth) => {
+    const own = berth.id === options.ownBerth;
+    return {
+      id: own ? OWN_SHIP : `berth-${berth.id}`,
+      at: berth.at,
+      label: own ? `Your ship, ${berthName(berth)}` : berthName(berth),
+      ...(own
+        ? { icon: "ship", color: palette.gold, press: true }
+        : { text: berth.id }),
+      push: berth.normal,
+      size: own ? 30 : 20,
+    } satisfies MapMark;
+  };
   const marks: MapMark[] = [
     ...plan.links
       .filter(
@@ -337,17 +362,7 @@ export function deckScene(
         (berth) =>
           known.has(berth.room) && berth.wing === wing && berth.kind !== "eva",
       )
-      .map((berth): MapMark => {
-        const own = berth.id === options.ownBerth;
-        return {
-          id: `berth-${berth.id}`,
-          at: berth.at,
-          label: own ? `Your ship, ${berthName(berth)}` : berthName(berth),
-          ...(own ? { icon: "ship", color: palette.gold } : { text: berth.id }),
-          push: berth.normal,
-          size: own ? 30 : 20,
-        };
-      }),
+      .map(berthMark),
   ];
   for (const link of plan.links)
     options.owners?.set(
@@ -355,7 +370,10 @@ export function deckScene(
       link.stops.filter((s) => s.deck === deck).map((s) => s.room),
     );
   for (const berth of plan.berths)
-    options.owners?.set(`berth-${berth.id}`, [berth.room]);
+    options.owners?.set(
+      berth.id === options.ownBerth ? OWN_SHIP : `berth-${berth.id}`,
+      [berth.room],
+    );
   const { bounds } = plan.wings.find((w) => w.id === wing)!;
   return { bounds, areas, lines: doors, marks } satisfies MapScene;
 }
@@ -372,17 +390,36 @@ export interface StationMapPlace {
   on: "all" | "here" | "place";
   camera?: MapCamera;
   shown?: ReadonlySet<string>;
+  /** Of the hologram: one deck or all of them, and where somebody turned it to. */
+  hologram?: { readonly all: boolean; readonly camera?: OrbitCamera };
 }
 export type StationMapPlaces = Map<string, StationMapPlace>;
 
 /** Metres across the narrow side of the map when it first opens on oneself. */
 const NEAR_M = 74;
+/** A hologram turns, so its place has one shape for every station. */
+const HOLOGRAM_SHAPE = { w: 160, h: 100 };
 const REVEAL_MS = 700,
   /** New rooms come one after the other, away from the player. */
   REVEAL_MS_PER_M = 9,
   REVEAL_LAST_MS = 1_500,
   NOTE_MS = 5_000;
 
+/** What the pins and signs need to know of the map that they stand on. */
+interface OverMap {
+  readonly rect: Rect;
+  readonly taken: Rect[];
+  /** Where the name or the symbol of a room stands. */
+  readonly words: ReadonlyMap<string, Rect>;
+  /** Nothing while its deck is not shown. */
+  spot(
+    wing: string,
+    deck: number,
+    at: readonly [number, number],
+  ): readonly [number, number] | undefined;
+  /** The place for what is the matter with a room, or for the work in it. */
+  badge(room: StationRoom, work: boolean): Rect | undefined;
+}
 /**
  * Where the mark of a room's state stands: its upper left corner, smaller where the symbol of the room
  * leaves little beside it, and under the symbol in a room too narrow for that.
@@ -411,8 +448,10 @@ export function roomMark(room: Rect, block?: Rect): Rect {
 export function createStationMap(
   read: () => StationMapState,
   actions: {
-    /** Set or clear the destination room. */
-    guide: (room: string | undefined) => void;
+    /** Set or clear the destination room. `ship`: on through it to the own ship. */
+    guide: (room: string | undefined, ship?: boolean) => void;
+    /** They look at it from above rather than in 3D. Kept by the caller, also until the next visit. */
+    above?: { get(): boolean; set(above: boolean): void };
     close: () => void;
     reducedMotion?: () => boolean;
     /** The map of space. */
@@ -438,6 +477,15 @@ export function createStationMap(
     chosen: string | undefined,
     query = "";
   let view: MapView | undefined,
+    /** In place of `view` wherever a graphics card draws the interface. */
+    hologram: HologramMap | undefined,
+    /** The hologram shows the map now. */
+    solid = false,
+    /** In 3D all decks at once, until somebody chooses one. */
+    allDecks = true,
+    above = actions.above?.get() ?? false,
+    /** A window of its own, for menus. */
+    windowed = false,
     scene: ReturnType<typeof deckScene> | undefined,
     owners = new Map<string, readonly string[]>(),
     sceneKey = "",
@@ -450,6 +498,8 @@ export function createStationMap(
     signWays: StationWays | undefined,
     known: StationMapState["known"],
     knownKey = "",
+    /** Counts how often what is known has changed. */
+    learned = 0,
     posts: StationSignpost[] = [],
     places: MapPlace[] = [],
     items: Item[] = [],
@@ -458,7 +508,7 @@ export function createStationMap(
   let guide: StationGuide | undefined,
     guideKey = "";
   let nearby: readonly MapArea[] = [];
-  let opened = false,
+  let opened: string | undefined,
     count: { have: number; all: number } | undefined,
     /** The map is turned a quarter, because the station is so much larger that way. */
     turned = false,
@@ -468,6 +518,10 @@ export function createStationMap(
 
   const roomOf = (id: string | undefined) =>
     id === undefined ? undefined : plan?.rooms.find((r) => r.id === id);
+  let shipBerth: StationBerth | undefined;
+  /** The room that is chosen, or the one in which the chosen ship is boarded. */
+  const targetRoom = () =>
+    roomOf(chosen === OWN_SHIP ? shipBerth && berthRoom(shipBerth) : chosen);
   const seenRoom = (id: string) => !known || known.seen.has(id);
   const waysTo = (room: StationRoom) =>
     !seenRoom(room.id)
@@ -477,13 +531,27 @@ export function createStationMap(
         : ways!;
   let placeKey = "";
   const leave = () => {
-    if (!view || !plan) return;
+    if (!view || !plan || opened !== placeKey) return;
     saved.set(placeKey, {
       deck,
-      on: view.fitted ? "all" : view.tracking ? "here" : "place",
-      camera: { ...view.target },
       shown: known?.seen,
+      ...(solid
+        ? { on: "here", hologram: { all: allDecks, camera: hologram!.left } }
+        : {
+            on: view.fitted ? "all" : view.tracking ? "here" : "place",
+            camera: { ...view.target },
+          }),
     });
+  };
+  /** The way to a room, or through one to the own ship. */
+  const wayTo = (id: string, here: WayPlace) => {
+    const ship = id === OWN_SHIP ? shipBerth : undefined,
+      room = roomOf(ship ? berthRoom(ship) : id);
+    if (!room) return undefined;
+    if (ship) return shipGuide(waysTo(room), here, ship.id);
+    return room.id === here.room
+      ? undefined
+      : stationGuide(waysTo(room), here, room.id);
   };
 
   function learn(state: StationMapState) {
@@ -498,6 +566,8 @@ export function createStationMap(
       : "all";
     if (!moved && plan === state.plan && key === knownKey) return;
     const before = moved ? saved.get(id)?.shown : known?.seen;
+    if (moved) chosen = undefined;
+    learned++;
     plan = state.plan;
     nearby = [];
     knownKey = key;
@@ -516,7 +586,7 @@ export function createStationMap(
       all: open.length,
       have: open.filter((id) => known!.seen.has(id)).length,
     };
-    if (!known || !before || still()) return;
+    if (!known || !before || still() || owner?.hasHologram) return;
     const now = performance.now(),
       from = state.here;
     for (const id of known.seen) {
@@ -530,11 +600,15 @@ export function createStationMap(
   }
   function refresh(state: StationMapState) {
     learn(state);
-    const { here } = state;
+    const { here, ownShip } = state;
+    if (chosen === OWN_SHIP && !ownShip) chosen = undefined;
+    shipBerth = ownShip && plan!.berths.find(({ id }) => id === ownShip.berth);
     // To the metre: a walking player must not rebuild the list every frame.
-    const at = here
-      ? `${here.room}/${here.at.map((v) => Math.round(v / 3)).join()}`
-      : "away";
+    const at = `${
+      here
+        ? `${here.room}/${here.at.map((v) => Math.round(v / 3)).join()}`
+        : "away"
+    }/${ownShip?.berth}/${ownShip?.name}`;
     if (at !== placesKey) {
       placesKey = at;
       places = mapPlaces(ways!, here, known).map((p) =>
@@ -546,6 +620,7 @@ export function createStationMap(
             }
           : p,
       );
+      if (ownShip && shipBerth) places.unshift(shipPlace(ownShip.name, here));
       itemsKey = guideKey = "";
     }
     const key = query.trim();
@@ -554,9 +629,10 @@ export function createStationMap(
       const found = searchPlaces(places, key);
       items = [];
       if (key) items.push(...found);
-      else
+      else {
+        items.push(...found.filter(({ ship }) => ship));
         for (const d of state.plan.districts) {
-          const own = found.filter((p) => p.district === d.id);
+          const own = found.filter((p) => !p.ship && p.district === d.id);
           if (own.length)
             items.push(
               {
@@ -568,42 +644,129 @@ export function createStationMap(
               ...own,
             );
         }
+      }
     }
-    const target = roomOf(chosen);
-    if (target && guideKey !== chosen) {
-      guideKey = chosen!;
-      guide =
-        !here || chosen === here.room
-          ? undefined
-          : stationGuide(waysTo(target), here, target.id);
+    const goal =
+      chosen === OWN_SHIP ? `${chosen}/${shipBerth?.id}` : (chosen ?? "");
+    if (!targetRoom()) guide = undefined;
+    else if (guideKey !== goal) {
+      guideKey = goal;
+      guide = here && wayTo(chosen!, here);
     }
-    if (!target) guide = undefined;
   }
-  const select = (room: string | undefined) => {
+  function shipPlace(name: string, here: WayPlace | undefined): MapPlace {
+    const berth = shipBerth!,
+      room = roomOf(berthRoom(berth))!;
+    return {
+      room: OWN_SHIP,
+      name: name || "Your ship",
+      code: berthName(berth),
+      district: room.district,
+      deck: room.deck,
+      words:
+        `your own ship ${name} ${berthName(berth)} ${berth.id}`.toLowerCase(),
+      distance: here && wayTo(OWN_SHIP, here)?.distance,
+      ship: true,
+    };
+  }
+  /** `onMap`: pressed in the picture, which then stays where it is unless it shows all decks. */
+  const select = (room: string | undefined, onMap = false) => {
     nearby = [];
     if (owner?.phone) owner.phone.closePlaces(owner);
     chosen = room;
     guideKey = "";
-    const target = roomOf(room);
+    if (!onMap || (allDecks && !above))
+      hologram?.look(room ? "chosen" : "keep");
+    const target = targetRoom();
     if (target) {
       // A place that is only a name is shown where the way to it leaves what one knows.
       const post = seenRoom(target.id)
         ? undefined
         : posts.find((p) => p.rooms.includes(target.id));
-      if (seenRoom(target.id)) deck = target.deck;
+      if (seenRoom(target.id) || room === OWN_SHIP) deck = target.deck;
       else if (post) deck = post.deck;
       // Zoomed in, the place you ask about comes to the middle.
       if (view && !view.fitted && (post || seenRoom(target.id)))
-        view.focus(post?.at ?? middle(target.rect));
+        view.focus(
+          room === OWN_SHIP ? shipBerth!.at : (post?.at ?? middle(target.rect)),
+        );
     }
     owner?.invalidate();
   };
   const nearScale = (r: Rect) => NEAR_M / Math.max(1, Math.min(r.w, r.h));
+  /** What can be done with a place: with a right click on the map or in the list. */
+  function openMenu(
+    id: string | undefined,
+    at: { readonly x: number; readonly y: number },
+  ) {
+    const state = read(),
+      { here, guiding } = state;
+    if (!here) return;
+    const lit = guiding && state.guidingShip ? OWN_SHIP : guiding,
+      room = roomOf(id),
+      place = places.find((p) => p.room === id),
+      way = id === undefined ? undefined : wayTo(id, here),
+      entries: ItemAction[] = [];
+    if (place && id !== lit)
+      entries.push({
+        id: "guide",
+        label: "Set destination",
+        icon: "route",
+        disabled: !way,
+        reason: way
+          ? undefined
+          : id === here.room
+            ? "You are already here"
+            : "There is no way there that you know",
+        action: () => {
+          guideTo(id!);
+          if (chosen !== id) select(id, true);
+        },
+      });
+    if (lit)
+      entries.push({
+        id: "clear",
+        label: "Clear destination",
+        icon: "close",
+        action: () => actions.guide(undefined),
+      });
+    if (!entries.length) return;
+    manager!.openContextMenu({
+      windowId: windowed ? "station-map" : undefined,
+      anchor: { ...at, w: 0, h: 0 },
+      title: place && nameText(place.ship ? "Your ship" : room!.name),
+      subtitle:
+        place &&
+        [place.code, way && `${walkingDistance(way.distance)} on foot`]
+          .filter(Boolean)
+          .join(" · "),
+      entries,
+    });
+    owner!.invalidate();
+  }
+  /** Lights the way to a place on the floor. */
+  const guideTo = (id: string) =>
+    id === OWN_SHIP
+      ? shipBerth && actions.guide(berthRoom(shipBerth), true)
+      : actions.guide(id);
+  /** Wherever a way is lit already, one opens the map to see it. */
+  function startHologram(state: StationMapState) {
+    const last = actions.whole ? undefined : saved.get(placeKey);
+    opened = placeKey;
+    // On a phone all of them at once are too small to press.
+    allDecks = last?.hologram?.all ?? !owner?.phone;
+    deck = last?.deck;
+    hologram!.begin(last?.hologram?.camera);
+    if (!chosen && state.guiding) {
+      select(state.guidingShip ? OWN_SHIP : state.guiding);
+      refresh(state);
+    }
+  }
   /** The first picture: as it was left, or oneself in the middle. */
   function start(r: Rect, state: StationMapState) {
     const last = saved.get(placeKey),
       { here } = state;
-    opened = true;
+    opened = placeKey;
     if (actions.whole || !known || (!last && !here)) return view!.fit();
     if (!last || (last.on === "here" && here)) {
       deck = undefined;
@@ -655,38 +818,43 @@ export function createStationMap(
   const wingOfKnown = (plan: StationPlan) =>
     roomOf([...(known?.seen ?? [])][0])?.wing ?? plan.wings[0]!.id;
   /** Names behind the doors at the edge of what one knows. */
-  function drawPosts(
-    pixel: (p: readonly [number, number]) => readonly [number, number],
-    r: Rect,
-    shown: number,
-    taken: Rect[],
-  ) {
+  function drawPosts({ rect: r, spot, taken }: OverMap) {
     const ui = owner!,
       c = ui.ctx,
       within = { x: r.x + 4, y: r.y + 4, w: r.w - 8, h: r.h - 8 },
       size = 16,
       h = ui.phone ? 48 : 28;
     for (const post of posts) {
-      if (post.deck !== shown || post.wing !== wing) continue;
+      // Over all decks they would hide each other.
+      if (solid && allDecks && !above && !post.rooms.includes(chosen ?? ""))
+        continue;
+      const foot = spot(post.wing, post.deck, post.at);
+      if (!foot) continue;
       const rooms = post.rooms.map((id) => roomOf(id)!),
         here = rooms.find(({ id }) => id === chosen) ?? rooms[0]!,
         more = rooms.length - 1,
-        [px, py] = pixel(post.at);
+        [px, py] = foot;
       if (px < r.x || px > r.x + r.w || py < r.y || py > r.y + r.h) continue;
       const text =
           nameText(here.name) +
           (more ? ` +${more}` : "") +
           (post.toDeck === undefined ? "" : ` · deck ${post.toDeck}`),
         [east, north] = post.push ?? [0, 1],
+        out = spot(post.wing, post.deck, [
+          post.at[0] + east,
+          post.at[1] + north,
+        ]) ?? [px, py - 1],
+        across = Math.abs(out[0] - px) > Math.abs(out[1] - py),
         // To the right and up on the screen.
-        [dx, dy] = turned ? [north, -east] : [east, north],
+        dx = across ? Math.sign(out[0] - px) : 0,
+        dy = across ? 0 : Math.sign(py - out[1]),
         on = here.id === chosen;
       // Before the door, then a little to one side or further out. A stair or a lift has four sides.
       const beside = (w: number) => {
         const places: Rect[] = [];
         for (const out of [0, 1, 2, 3])
           for (const [ax, ay] of post.push
-            ? [[dx, dy]]
+            ? [[dx, dy] as const]
             : [
                 [1, 0],
                 [-1, 0],
@@ -734,7 +902,7 @@ export function createStationMap(
       c.setLineDash([]);
       const arrow: KitIcon =
         post.toDeck !== undefined
-          ? post.toDeck > shown
+          ? post.toDeck > post.deck
             ? "arrow-up"
             : "arrow-down"
           : dx > 0
@@ -771,6 +939,7 @@ export function createStationMap(
           selected: on,
         },
         action: () => select(here.id),
+        context: (e) => openMenu(here.id, e),
       });
     }
   }
@@ -809,8 +978,7 @@ export function createStationMap(
         };
       });
     }
-    if (!opened) start(r, state);
-    const target = roomOf(chosen);
+    if (opened !== placeKey) start(r, state);
     const metre = 1 / view!.camera.scale,
       width = clamp(metre, 4, 7),
       size = clamp(4 * metre, 18, 30);
@@ -884,86 +1052,133 @@ export function createStationMap(
         follow: here?.at,
         turned,
         north: true,
+        onContext: openMenu,
         over: ({ pixel, taken, words }) => {
           // The buttons for the zoom.
           taken.push({ x: r.x + r.w - 52, y: r.y + r.h - 132, w: 52, h: 132 });
-          const pinSize = 30;
-          /** A pin stands on the symbol of a room, or on its name. None for a room out of the picture. */
-          const pinAt = (room: StationRoom): Rect | undefined => {
-            const [x, y] = pixel(middle(room.rect)),
-              foot = words.get(room.id)?.y ?? y - 6;
-            if (foot < r.y || foot > r.y + r.h || x < r.x || x > r.x + r.w)
-              return;
-            const at = (top: number): Rect => ({
-              x: x - pinSize / 2,
-              y: Math.max(r.y + 2, top),
-              w: pinSize,
-              h: pinSize,
-            });
-            // In a low room it stands in the middle rather than on the name of the next room.
-            return clearPlace(
-              [at(foot - pinSize + 3), at(y - pinSize / 2)],
-              [...words].flatMap(([id, box]) => (id === room.id ? [] : [box])),
-              r,
-            );
-          };
-          const pins: [at: Rect, color: string][] = [];
-          const pin = (room: StationRoom | undefined, ready?: boolean) => {
-            const at = room?.deck === shown && seenRoom(room.id) && pinAt(room);
-            if (!at) return;
-            pins.push([at, ready ? palette.green : palette.gold]);
-            taken.push(at);
-          };
-          for (const { room, ready, work } of state.questPins ?? [])
-            if (!work && room !== target?.id) pin(roomOf(room), ready);
-          if (target && target.id !== here?.room)
-            pin(
-              target,
-              state.questPins?.find((p) => p.room === target.id)?.ready,
-            );
-          drawPosts(pixel, r, shown, taken);
-          for (const [id, room] of state.states ?? []) {
-            const at = roomOf(id);
-            if (!at || at.deck !== shown || !seenRoom(id)) continue;
-            const [x0, y0, x1, y1] = at.rect,
-              a = pixel([x0, y0]),
-              b = pixel([x1, y1]),
-              box = {
-                x: Math.min(a[0], b[0]),
-                y: Math.min(a[1], b[1]),
-                w: Math.abs(a[0] - b[0]),
-                h: Math.abs(a[1] - b[1]),
-              };
-            drawIcon(owner!, roomMark(box, words.get(id)), room.icon, {
-              color: room.color,
-              glow: true,
-            });
-          }
-          for (const { room: id, work } of state.questPins ?? []) {
-            const room = roomOf(id);
-            if (!work || id === target?.id) continue;
-            if (room?.deck !== shown || !seenRoom(id)) continue;
-            // In the corner, so the name of the room stays free.
-            const [x0, y0, x1, y1] = room.rect,
-              a = pixel([x0, y0]),
-              b = pixel([x1, y1]),
-              size = 20;
-            const badge = {
-              x: Math.max(a[0], b[0]) - size - 1,
-              y: Math.min(a[1], b[1]) + 1,
-              w: size,
-              h: size,
+          const corners = ({ rect: [x0, y0, x1, y1] }: StationRoom) => {
+            const a = pixel([x0, y0]),
+              b = pixel([x1, y1]);
+            return {
+              x: Math.min(a[0], b[0]),
+              y: Math.min(a[1], b[1]),
+              w: Math.abs(a[0] - b[0]),
+              h: Math.abs(a[1] - b[1]),
             };
-            // In a room too small for both, its symbol counts more; the list says who has work.
-            if (!taken.some((t) => overlap(badge, t)))
-              drawWorkBadge(owner!, badge, false);
-          }
-          for (const [at, color] of pins)
-            drawIcon(owner!, at, "map-pin", { color, glow: true });
+          };
+          drawOver(state, {
+            ...{ rect: r, taken, words },
+            spot: (at, on, p) =>
+              at === part && on === shown ? pixel(p) : undefined,
+            badge(room, work) {
+              if (room.deck !== shown || !seenRoom(room.id)) return;
+              const box = corners(room);
+              if (!work) return roomMark(box, words.get(room.id));
+              // In the corner, so the name of the room stays free.
+              const size = 20;
+              return {
+                ...{ x: box.x + box.w - size - 1, y: box.y + 1 },
+                ...{ w: size, h: size },
+              };
+            },
+          });
         },
       },
     );
     drawNote(r, now);
+  }
+  /** Pins, signs at the edge of what is known, and what is the matter with a room: on both kinds of map. */
+  function drawOver(state: StationMapState, over: OverMap) {
+    const { rect: r, spot, words, taken } = over,
+      ui = owner!,
+      target = roomOf(chosen),
+      pinSize = 30;
+    /** A pin stands on the symbol of a room, or on its name. None for a room out of the picture. */
+    const pinAt = (room: StationRoom): Rect | undefined => {
+      const at = spot(room.wing, room.deck, middle(room.rect));
+      if (!at || !seenRoom(room.id)) return;
+      const [x, y] = at,
+        name = words.get(room.id),
+        foot = name?.y ?? y - 6;
+      if (foot < r.y || foot > r.y + r.h || x < r.x || x > r.x + r.w) return;
+      const box = (top: number, left = x - pinSize / 2): Rect => ({
+        x: left,
+        y: Math.max(r.y + 2, top),
+        w: pinSize,
+        h: pinSize,
+      });
+      // In a low room it stands in the middle rather than on the name of the next room.
+      return clearPlace(
+        [
+          box(foot - pinSize + 3),
+          ...(solid && name
+            ? [
+                box(foot - 3, name.x + name.w - 2),
+                box(foot - 3, name.x - pinSize + 2),
+              ]
+            : []),
+          box(y - pinSize / 2),
+        ],
+        [...words].flatMap(([id, box]) =>
+          id === room.id && !solid ? [] : [box],
+        ),
+        r,
+      );
+    };
+    const pins: [at: Rect, color: string][] = [];
+    const pin = (room: StationRoom | undefined, ready?: boolean) => {
+      const at = room && pinAt(room);
+      if (!at) return;
+      pins.push([at, ready ? palette.green : palette.gold]);
+      taken.push(at);
+    };
+    for (const { room, ready, work } of state.questPins ?? [])
+      if (!work && room !== target?.id) pin(roomOf(room), ready);
+    if (target && target.id !== state.here?.room)
+      pin(target, state.questPins?.find((p) => p.room === target.id)?.ready);
+    drawPosts(over);
+    for (const [id, { icon, color }] of state.states ?? []) {
+      const room = roomOf(id),
+        at = room && over.badge(room, false);
+      if (at) drawIcon(ui, at, icon, { color, glow: true });
+    }
+    for (const { room: id, work } of state.questPins ?? []) {
+      const room = roomOf(id),
+        at = work && room && id !== target?.id && over.badge(room, true);
+      // In a room too small for both, its symbol counts more; the list says who has work.
+      if (at && !taken.some((t) => overlap(at, t)))
+        drawWorkBadge(ui, at, false);
+    }
+    for (const [at, color] of pins)
+      drawIcon(ui, at, "map-pin", { color, glow: true });
+  }
+  function drawHologram(r: Rect, state: StationMapState, shown: number) {
+    hologram!.draw(r, {
+      plan: state.plan,
+      key: `${learned}`,
+      seen: known?.seen,
+      here: state.here,
+      ownShip: state.ownShip,
+      ...{ chosen, guide, above, deck: shown, all: allDecks && !above },
+      over(frame: HologramMapFrame) {
+        drawOver(state, {
+          ...{ rect: r, taken: frame.taken, words: frame.names },
+          spot: frame.spot,
+          badge({ id }, work) {
+            const box = frame.names.get(id),
+              size = 18;
+            return (
+              box && {
+                x: work ? box.x + box.w + 1 : box.x - size + 1,
+                y: box.y + 2,
+                ...{ w: size, h: size },
+              }
+            );
+          },
+        });
+      },
+    });
+    drawNote(r, performance.now());
   }
   function drawNote(r: Rect, now: number) {
     if (!note) return;
@@ -992,7 +1207,8 @@ export function createStationMap(
 
   function drawDetail(ui: CanvasUI, r: Rect, state: StationMapState) {
     const { plan, here } = state;
-    const room = roomOf(chosen);
+    const ship = chosen === OWN_SHIP ? state.ownShip : undefined,
+      room = targetRoom();
     ui.panel(r);
     const x = r.x + 14,
       w = r.w - 28;
@@ -1012,27 +1228,31 @@ export function createStationMap(
       return;
     }
     const area = plan.districts.find((d) => d.id === room.district)!,
-      told = !seenRoom(room.id);
-    drawText(ui, room.name, x, r.y + 10, {
-      name: true,
+      told = !ship && !seenRoom(room.id);
+    drawText(ui, ship ? ship.name || "Your ship" : room.name, x, r.y + 10, {
+      name: !ship,
       size: 20,
       width: ui.phone ? w - 58 : w,
     });
     const distance = !here
       ? ""
-      : room.id === here.room
+      : !ship && room.id === here.room
         ? "You are here"
         : guide
           ? `${walkingDistance(guide.distance)} on foot`
           : "No way there that you know";
-    const questPin = state.questPins?.find(
-        (p) => p.room === room.id && (!p.work || !told),
-      ),
-      roomState = told ? undefined : state.states?.get(room.id);
+    const questPin = ship
+        ? undefined
+        : state.questPins?.find(
+            (p) => p.room === room.id && (!p.work || !told),
+          ),
+      roomState = told || ship ? undefined : state.states?.get(room.id);
     drawText(
       ui,
       [
-        `${codeFrom(room, here?.deck ?? room.deck)} · ${nameText(area.name)}`,
+        ship
+          ? `Your ship · ${berthName(shipBerth!)}`
+          : `${codeFrom(room, here?.deck ?? room.deck)} · ${nameText(area.name)}`,
         distance,
       ]
         .filter(Boolean)
@@ -1047,13 +1267,15 @@ export function createStationMap(
         ? [roomState.label, roomState.color]
         : told
           ? ["You only know the name", palette.gold]
-          : !room.secret && room.area === "restricted"
-            ? ["Restricted · Guards shoot on sight", palette.red]
-            : !room.secret && room.area === "private"
-              ? ["Private · Crew only", palette.gold]
-              : room.access === "staff"
-                ? ["Authorised crew only", palette.gold]
-                : ["", palette.muted];
+          : ship
+            ? ["", palette.muted]
+            : !room.secret && room.area === "restricted"
+              ? ["Restricted · Guards shoot on sight", palette.red]
+              : !room.secret && room.area === "private"
+                ? ["Private · Crew only", palette.gold]
+                : room.access === "staff"
+                  ? ["Authorised crew only", palette.gold]
+                  : ["", palette.muted];
     if (line) drawText(ui, line, x, r.y + 61, { size: 16, color, width: w });
     if (!here) return;
     const button = {
@@ -1074,7 +1296,7 @@ export function createStationMap(
         palette.text,
       );
     }
-    const lit = state.guiding === room.id;
+    const lit = state.guiding === room.id && !state.guidingShip === !ship;
     drawButton(
       ui,
       "station-map-guide",
@@ -1086,13 +1308,13 @@ export function createStationMap(
           ? "Clear destination"
           : "Set destination",
       button,
-      () => actions.guide(lit ? undefined : room.id),
+      () => (lit ? actions.guide(undefined) : guideTo(chosen!)),
       {
         icon: lit ? "close" : "route",
         variant: lit ? "secondary" : "primary",
         disabled: !guide,
         reason:
-          room.id === here.room
+          !ship && room.id === here.room
             ? "You are already here"
             : guide
               ? undefined
@@ -1103,7 +1325,15 @@ export function createStationMap(
 
   /** What the signs on the map mean, where the window has room to spare. Only signs that are on it. */
   function drawLegend(ui: CanvasUI, r: Rect, state: StationMapState) {
-    const marks = scene?.marks ?? [],
+    const links = state.plan.links.filter(
+        ({ kind, stops }) =>
+          kind !== "hoist" && stops.some((stop) => seenRoom(stop.room)),
+      ),
+      marks = solid
+        ? links.map(({ kind }) => ({
+            label: kind === "stair" ? "Stairs" : "Lift",
+          }))
+        : (scene?.marks ?? []),
       pins = state.questPins ?? [],
       icon = (name: KitIcon, color: string) => (at: Rect) =>
         drawIcon(ui, at, name, { color });
@@ -1157,7 +1387,8 @@ export function createStationMap(
 
   /** Decks with something on them. */
   const decksOf = (state: StationMapState) => {
-    const part = state.here?.wing;
+    // A hologram shows every part of the station at once.
+    const part = solid ? undefined : state.here?.wing;
     return [
       ...new Set(
         state.plan.rooms
@@ -1180,82 +1411,124 @@ export function createStationMap(
   ) {
     const { here } = state,
       decks = decksOf(state),
-      wide = r.w > 560,
-      side = (wide ? 104 : r.h) + (actions.space ? (wide ? 148 : r.h) + 6 : 0);
+      wide = r.w > 560;
     let x = r.x + r.w;
-    if (actions.space) {
-      const w = wide ? 148 : r.h;
-      x -= w;
-      const at = { x, y: r.y, w, h: r.h };
-      if (wide)
-        drawButton(ui, "station-map-space", "Space map", at, actions.space, {
-          icon: "star-map",
-        });
+    /** From the right, with its words where there is room for them. */
+    const tool = (
+      id: string,
+      icon: KitIcon,
+      label: string,
+      words: string,
+      width: number,
+      run: () => void,
+    ) => {
+      const w = wide ? width : r.h,
+        at = { x: x - w, y: r.y, w, h: r.h };
+      if (wide) drawButton(ui, id, words, at, run, { icon });
       else
-        drawIconButton(
-          ui,
-          "station-map-space",
-          "star-map",
-          "Space map",
-          at,
-          actions.space,
-          { variant: "secondary" },
-        );
-      x -= 6;
-    }
-    if (here) {
-      const w = wide ? 98 : r.h,
-        at = { x: x - w, y: r.y, w, h: r.h },
-        find = () => {
+        drawIconButton(ui, id, icon, label, at, run, { variant: "secondary" });
+      x = at.x - 6;
+    };
+    if (actions.space)
+      tool(
+        ...(["station-map-space", "star-map", "Space map"] as const),
+        ...(["Space map", 148, actions.space] as const),
+      );
+    if (here)
+      tool(
+        ...(["station-map-you", "locate", "Find yourself", "You"] as const),
+        98,
+        () => {
           deck = undefined;
-          view!.track(here.at, Math.min(view!.camera.scale, nearScale(map)));
+          if (solid) {
+            allDecks = false;
+            hologram!.look("you");
+          } else
+            view!.track(here.at, Math.min(view!.camera.scale, nearScale(map)));
           ui.invalidate();
-        };
-      if (wide)
-        drawButton(ui, "station-map-you", "You", at, find, { icon: "locate" });
-      else
-        drawIconButton(
+        },
+      );
+    if (solid) {
+      const look = (next: boolean) => {
+        if (next === above) return;
+        above = next;
+        actions.above?.set(next);
+        hologram!.look("chosen");
+      };
+      if (wide && !ui.phone) {
+        const w = 118;
+        drawSegmented(
           ui,
-          "station-map-you",
-          "locate",
-          "Find yourself",
-          at,
-          find,
+          "station-map-look",
+          { x: x - w, y: r.y, w, h: r.h },
           {
-            variant: "secondary",
+            label: "Look at the map",
+            value: above ? "top" : "3d",
+            options: [
+              { value: "3d", label: "3D" },
+              { value: "top", label: "Top" },
+            ],
+            change: (value) => look(value === "top"),
           },
         );
+        x -= w + 6;
+      } else {
+        const w = Math.max(54, r.h);
+        x -= w;
+        drawButton(
+          ui,
+          "station-map-look",
+          above ? "3D" : "Top",
+          { x, y: r.y, w, h: r.h },
+          () => look(!above),
+          {
+            fontSize: 15,
+            description: above ? "Look at it in 3D" : "Look from above",
+          },
+        );
+        x -= 6;
+      }
     }
-    const bar = {
-      x: r.x,
-      y: r.y,
-      w: Math.min(
-        r.w - (here || actions.space ? side + 8 : 0),
-        170 * decks.length,
-      ),
-      h: r.h,
-    };
-    const room = bar.w / Math.max(1, decks.length);
-    const changeDeck = (value: number) => {
-      deck = value;
+    /** Nothing: all of them. */
+    const value = solid && allDecks && !above ? undefined : shown,
+      values = solid && !above ? [undefined, ...decks] : decks,
+      bar = {
+        x: r.x,
+        y: r.y,
+        w: Math.min(x - r.x - 2, 170 * values.length),
+        h: r.h,
+      },
+      room = bar.w / Math.max(1, values.length);
+    const changeDeck = (next: number | undefined) => {
+      if (solid) {
+        // From one deck to another the view stays as somebody has turned it.
+        if (value === undefined || next === undefined || !hologram!.left)
+          hologram!.look("keep");
+        allDecks = next === undefined;
+      }
+      deck = next ?? deck;
       // Somebody who looks at another deck is no longer followed on this one.
       if (view!.tracking) view!.focus([view!.camera.x, view!.camera.y]);
       ui.invalidate();
     };
-    if (ui.phone) return ui.phone.decks(ui, bar, decks, shown, changeDeck);
+    if (ui.phone) return ui.phone.decks(ui, bar, values, value, changeDeck);
     drawSegmented(ui, "station-map-deck", bar, {
       label: "Deck",
-      value: String(shown),
-      options: decks.map((d) => ({
-        value: String(d),
-        label:
-          room > 120 && d === here?.deck
-            ? `Deck ${d} · you`
-            : room > 66
-              ? `Deck ${d}`
-              : String(d),
-      })),
-      change: (value) => changeDeck(Number(value)),
+      value: value === undefined ? "all" : String(value),
+      options: values.map((d) =>
+        d === undefined
+          ? { value: "all", label: room > 100 ? "All decks" : "All" }
+          : {
+              value: String(d),
+              label:
+                room > 120 && d === here?.deck
+                  ? `Deck ${d} · you`
+                  : room > 66
+                    ? `Deck ${d}`
+                    : String(d),
+            },
+      ),
+      change: (next) => changeDeck(next === "all" ? undefined : Number(next)),
     });
   }
 
@@ -1311,6 +1584,7 @@ export function createStationMap(
         mode: "single",
         selected: new Set(chosen ? [chosen] : []),
         onActivate: (item) => !isHeading(item) && select(item.room),
+        onContext: (item, _, at) => !isHeading(item) && openMenu(item.room, at),
         status: items.length
           ? undefined
           : {
@@ -1340,8 +1614,8 @@ export function createStationMap(
             `station-map-row-${item.room}`,
             row,
             {
-              title: nameText(item.name),
-              detail: `${item.code} · deck ${item.deck}${
+              title: item.ship ? item.name : nameText(item.name),
+              detail: `${item.ship ? "Your ship · " : ""}${item.code} · deck ${item.deck}${
                 pin && !(pin.work && item.told)
                   ? ` · ${pinText(pin)}`
                   : item.told
@@ -1360,12 +1634,15 @@ export function createStationMap(
               icon: (_, at) => {
                 c.save();
                 if (item.told) c.globalAlpha = 0.5;
-                drawRoomTile(
-                  ui,
-                  at,
-                  item,
-                  plan.districts.find((d) => d.id === item.district)!,
-                );
+                if (item.ship)
+                  drawIcon(ui, at, "ship", { color: palette.gold });
+                else
+                  drawRoomTile(
+                    ui,
+                    at,
+                    item,
+                    plan.districts.find((d) => d.id === item.district)!,
+                  );
                 c.restore();
               },
             },
@@ -1376,11 +1653,24 @@ export function createStationMap(
     );
   }
   function drawBody(ui: CanvasUI, r: Rect, state: StationMapState) {
-    const { here } = state;
+    const { here, ownShip } = state;
+    // On a card that cannot do it, and for a station with too many decks, the flat map.
+    solid =
+      ui.hasHologram &&
+      !!hologram!.of({
+        ...{ plan: state.plan, key: `${learned}`, seen: known?.seen, ownShip },
+      });
+    if (solid && opened !== placeKey) startHologram(state);
     const shown = deck ?? here?.deck ?? decksOf(state)[0] ?? 0;
-    const layout = stationMapLayout(r, stationSize(state), !!roomOf(chosen)),
-      { map, list: column, detail } = layout;
-    turned = layout.turned;
+    const layout = stationMapLayout(
+        r,
+        solid ? HOLOGRAM_SHAPE : stationSize(state),
+        !!targetRoom(),
+      ),
+      { map, list: column, detail } = layout,
+      plot = (r: Rect) =>
+        solid ? drawHologram(r, state, shown) : drawMap(r, state, shown);
+    turned = !solid && layout.turned;
     if (ui.phone && nearby.length)
       return ui.phone.roomChoices(ui, r, nearby, (id) => {
         nearby = [];
@@ -1388,16 +1678,16 @@ export function createStationMap(
         else ui.invalidate();
       });
     if (ui.phone)
-      return ui.phone.stationPage(ui, r, !!roomOf(chosen), {
+      return ui.phone.stationPage(ui, r, !!targetRoom(), {
         bar: (bar, map) => drawBar(ui, bar, map, state, shown),
-        plot: (map) => drawMap(map, state, shown),
+        plot,
         list: (column) => drawPlaces(ui, column, state),
         details: (detail) => drawDetail(ui, detail, state),
         clear: () => select(undefined),
       });
 
     drawBar(ui, { x: map.x, y: r.y, w: map.w, h: 40 }, map, state, shown);
-    drawMap(map, state, shown);
+    plot(map);
     drawPlaces(ui, column, state);
     drawDetail(ui, detail, state);
     if (layout.legend) drawLegend(ui, layout.legend, state);
@@ -1415,6 +1705,27 @@ export function createStationMap(
       side: MAP_MARGIN.side,
       areaId: (room) => `station-map-room-${room}`,
       reducedMotion: still,
+    });
+    hologram = createHologramMap(ui, {
+      still,
+      select: (id) => select(id, true),
+      context: openMenu,
+      tap(ids) {
+        const choices = ids.flatMap(
+          (id) => places.find((p) => p.room === id) ?? [],
+        );
+        if (choices.length < 2) return choices[0] && select(ids[0], true);
+        nearby = choices.map(({ room, name }) => ({
+          id: room,
+          name,
+          loops: [],
+        }));
+        ui.invalidate();
+      },
+      showAll() {
+        allDecks = true;
+        hologram!.look("whole");
+      },
     });
     list = createVirtualList<Item>(ui, "station-map-places", {
       label: "Places",
@@ -1437,12 +1748,15 @@ export function createStationMap(
     drawIn(ui, r) {
       adopt(ui);
       const state = read();
+      windowed = false;
       refresh(state);
       drawBody(ui, r, state);
+      manager!.draw([]);
     },
     draw(ui) {
       adopt(ui);
       const state = read();
+      windowed = true;
       refresh(state);
       // On a very wide or very large screen it grows with it.
       const w = Math.min(Math.max(1680, ui.width * 0.72), ui.width - 24),
