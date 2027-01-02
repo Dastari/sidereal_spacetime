@@ -168,6 +168,11 @@ export interface MapViewProps {
   readonly onPlace?: (at: MapPoint, x: number, y: number) => void;
   /** Right button, Enter, or a tap on a touch screen, which has no such button. */
   readonly onMenu?: (at: MapPoint, x: number, y: number) => void;
+  /** Right button on an area or a mark, or on none of them. */
+  readonly onContext?: (
+    id: string | undefined,
+    at: { readonly x: number; readonly y: number },
+  ) => void;
   /** Painted on the paper, under the scene. */
   readonly under?: (frame: MapFrame) => void;
   /** Painted over the scene. */
@@ -223,9 +228,9 @@ export function fitShape(shape: Size, frame: Size) {
     turned = across >= upright * TURN_GAIN;
   return { turned, scale: turned ? across : upright };
 }
-/** An arrow to the north for a corner of a map. The letter is as high as 0.44 of the box, so a box of 37
- * is the smallest that can be read. */
-export function drawNorth(ui: CanvasUI, r: Rect, turned = false) {
+/** An arrow to the north for a corner of a map, turned so far to the right, in radians. The letter is as
+ * high as 0.44 of the box, so a box of 37 is the smallest that can be read. */
+export function drawNorth(ui: CanvasUI, r: Rect, turn = 0) {
   const c = ui.ctx,
     size = Math.min(r.w, r.h),
     x = r.x + r.w / 2,
@@ -239,7 +244,7 @@ export function drawNorth(ui: CanvasUI, r: Rect, turned = false) {
   c.lineWidth = 1;
   c.stroke();
   c.translate(x, y);
-  if (turned) c.rotate(Math.PI / 2);
+  if (turn) c.rotate(turn);
   c.beginPath();
   c.moveTo(0, -size * 0.44);
   c.lineTo(size * 0.13, -size * 0.2);
@@ -254,8 +259,8 @@ export function drawNorth(ui: CanvasUI, r: Rect, turned = false) {
   drawText(
     ui,
     "N",
-    x - (turned ? back : 0),
-    y - letter * 0.62 + (turned ? 0 : back),
+    x - back * Math.sin(turn),
+    y - letter * 0.62 + back * Math.cos(turn),
     { size: letter, align: "center", color: palette.text },
   );
 }
@@ -525,6 +530,7 @@ export function createMapView(
         selected: on,
       },
       action: () => props?.onSelect?.(area.id),
+      context: (e) => props?.onContext?.(area.id, e),
       drag: pan,
       dragCursor: gameCursors().pan,
       drop: () => {},
@@ -983,6 +989,7 @@ export function createMapView(
           const [x, y] =
             e.x < r.x + r.w ? [e.x, e.y] : [r.x + r.w / 2, r.y + r.h / 2];
           p.onMenu?.(frame.place(x, y), x, y);
+          p.onContext?.(undefined, { x, y });
         },
       });
       if (scene.grid) drawGrid(frame, scene.grid);
@@ -1023,6 +1030,7 @@ export function createMapView(
           rect: spot,
           a11y: { role: "button", label: mark.label, selected: on },
           action: () => p.onSelect?.(mark.id),
+          context: (e) => p.onContext?.(mark.id, e),
           drag: pan,
           dragCursor: gameCursors().pan,
           drop: () => {},
@@ -1034,7 +1042,7 @@ export function createMapView(
       }
       if (scene.here) drawHere(frame, scene.here);
       p.over?.(frame);
-      if (p.north) drawNorth(ui, north, turned);
+      if (p.north) drawNorth(ui, north, turned ? Math.PI / 2 : 0);
       c.restore();
     });
     if (p.tools !== false) {

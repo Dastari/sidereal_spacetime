@@ -346,6 +346,7 @@ import {
   serverMicrosToLocalMs,
   serverNowMs,
   serverSeconds,
+  ownShipAt,
 } from "./station-docking";
 import {
   createGateCommand,
@@ -584,10 +585,12 @@ import {
   openStationMap,
   remembersStation,
   roomsSeen,
+  shipWayTo,
   stationMapOfPanel,
   stationMapPanel,
   stationRoomHere,
   stationWayTo,
+  wayIsDone,
 } from "./station-map-service";
 import { roomStatesHere } from "./station-room-states";
 import { reactionWarning } from "./reactions";
@@ -596,6 +599,7 @@ import { LET_GO } from "@sidereal/sim/supercruise";
 import { characterEffects, levelStart } from "@sidereal/sim/progression";
 import {
   bodyOnScreen,
+  chosenLead,
   questLead,
   shownFrom,
   type QuestLead,
@@ -897,6 +901,8 @@ export default function App({
   const [stationWayLit, setStationWayLit] = useState<StationGuide>();
   const stationWayRef = useRef<StationGuide>(undefined);
   stationWayRef.current = stationWayLit;
+  /** The way that a followed quest lit. Any other one is a destination of the player. */
+  const jobWayRef = useRef<StationGuide>(undefined);
   /** A held world-view press that opens the cargo service straight into a move. */
   const cargoDrag = useRef<CargoServiceHost["drag"]>(undefined);
   const closeServicePanel = useCallback(() => {
@@ -1332,6 +1338,7 @@ export default function App({
   useEffect(() => () => talk.dispose(), [talk]);
   const questMusicRef = useRef<string | undefined>(undefined);
   const questWayRef = useRef<QuestLead>({});
+  const chosenLeadRef = useRef<QuestLead["deck"]>(undefined);
   /** Where something of a quest lies in space, wherever the player is now. */
   const questInSpaceRef = useRef<(target: QuestTarget) => QuestLead["space"]>(
     () => undefined,
@@ -1347,9 +1354,11 @@ export default function App({
       guide(room) {
         const spot = stationSpot.current,
           way = spot && stationWayTo(spot, room);
-        if (way) setStationWayLit(way);
+        if (way) setStationWayLit((jobWayRef.current = way));
         return !!way;
       },
+      ownWay: () =>
+        !!stationWayRef.current && stationWayRef.current !== jobWayRef.current,
       chart(target) {
         const place = questInSpaceRef.current(target);
         return (
@@ -1631,34 +1640,24 @@ export default function App({
           spot: () => stationSpot.current,
           take: (fixtureId) =>
             connection.reducers.takeStationMap({ fixtureId }),
-          guiding: () => stationWayRef.current?.to,
+          guiding: () => stationWayRef.current,
           questPins: () => quests.pins(),
           states: () => roomStatesHere(connection.db, stationSpot.current),
-          ownShip: () => {
-            const db = connection.db,
-              here = stationSpot.current?.station.stationId;
-            for (const {
-              shipId,
-              stationId,
-              berthId,
-              phase,
-            } of db.ownStationBerth.iter())
-              if (stationId === here && phase === "docked")
-                return {
-                  berth: berthId,
-                  name: db.ownShips.id.find(shipId)?.name ?? "",
-                };
-          },
-          guide: (room) => {
-            const spot = stationSpot.current;
+          ownShip: () =>
+            ownShipAt(connection.db, stationSpot.current?.station.stationId),
+          guide: (room, ship) => {
+            const spot = stationSpot.current,
+              { db } = connection,
+              stationId = spot?.station.stationId,
+              seen =
+                stationId === undefined ? undefined : roomsSeen(db, stationId),
+              berth = ship ? ownShipAt(db, stationId)?.berth : undefined;
             setStationWayLit(
-              room && spot
-                ? stationWayTo(
-                    spot,
-                    room,
-                    roomsSeen(connection.db, spot.station.stationId),
-                  )
-                : undefined,
+              !room || !spot || !seen
+                ? undefined
+                : berth
+                  ? shipWayTo(spot, berth, seen)
+                  : stationWayTo(spot, room, seen),
             );
             invalidate();
           },
@@ -2233,7 +2232,15 @@ export default function App({
   const stationRoom = stationRoomHere(spotHere);
   // The lit way goes out where it leads to, and with the station.
   useEffect(() => {
-    if (!stationRoom || stationRoom === stationWayRef.current?.to)
+    const spot = stationSpot.current;
+    if (
+      !stationRoom ||
+      wayIsDone(
+        spot && planOf(spot.station),
+        stationWayRef.current,
+        stationRoom,
+      )
+    )
       setStationWayLit(undefined);
   }, [stationRoom]);
   useEffect(() => {
@@ -4514,6 +4521,15 @@ export default function App({
     gates: c?.db.visibleTransitGates.iter(),
   });
   questWayRef.current = questWay;
+  chosenLeadRef.current =
+    c && ready && stationWayLit && stationWayLit !== jobWayRef.current
+      ? chosenLead({
+          spot: stationSpot.current,
+          way: stationWayLit,
+          job: quests.target(),
+          ownShip: ownShipDoor(c.db, stationWayLit.berth),
+        })
+      : undefined;
   // With a berth asked for, or in the middle of a flight, they have something to do.
   spaceIdea.current =
     ideas &&
@@ -8967,7 +8983,8 @@ export default function App({
                   berth: berthNow,
                   questGuide: () => {
                     if (loadingRef.current) return;
-                    const at = questWayRef.current.deck,
+                    const chosen = chosenLeadRef.current,
+                      at = chosen ?? questWayRef.current.deck,
                       { localX, localY } = sceneState.current;
                     // On another deck the way on the floor leads to the stairs.
                     if (
@@ -8990,6 +9007,7 @@ export default function App({
                         ...point,
                         label: at.label,
                         waypoint: at.waypoint,
+                        chosen: !!chosen,
                         distance,
                         sign: at.room
                           ? view.current?.doorSign(at.room, at.x, at.y)

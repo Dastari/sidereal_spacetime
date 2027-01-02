@@ -7,12 +7,15 @@ export const stationMapPage: KitPage = {
   id: "station-map",
   title: "Station map",
   create: (ui) => {
-    let guiding: string | undefined;
+    let guiding: string | undefined,
+      guidingShip = false;
     const map = createStationMap(
       () => ({
         plan: KEYSTONE_PLAN,
         here: { wing: "main", deck: 2, room: "arrivals", at: [130, 123] },
         guiding,
+        guidingShip,
+        ownShip: { berth: "N2", name: "Heron", size: [24, 12] },
         questPins: [
           { room: "atrium", name: "Find your feet" },
           { room: "ring", name: "Patrol around the station", ready: true },
@@ -20,8 +23,9 @@ export const stationMapPage: KitPage = {
         ],
       }),
       {
-        guide: (room) => {
+        guide: (room, ship) => {
           guiding = room;
+          guidingShip = !!ship;
         },
         close: () => {},
       },

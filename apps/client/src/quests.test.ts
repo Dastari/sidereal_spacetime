@@ -478,6 +478,19 @@ it("lights the way to each new room of the followed quest one time", () => {
   quests.read();
   expect(host.guide).toHaveBeenCalledTimes(3);
 });
+it("leaves the destination of the player on the map until they are there", () => {
+  let own = false;
+  rows = [row("a")];
+  const quests = createQuests({ ...host, ownWay: () => own });
+  quests.read();
+  own = true;
+  rows = [row("a", { leadsTo: "person:keystone.general" })];
+  quests.read();
+  expect(host.guide.mock.calls).toEqual([["atrium"]]);
+  own = false;
+  quests.read();
+  expect(host.guide).toHaveBeenCalledTimes(2);
+});
 it("points from every place to where the followed quest goes on", () => {
   const target = targetOf("person:keystone.general"),
     stations = [

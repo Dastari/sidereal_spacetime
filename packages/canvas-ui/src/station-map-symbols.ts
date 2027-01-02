@@ -10,7 +10,7 @@ import { roomIcon, type SignIcon } from "@sidereal/content/station-sign-icons";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { chamfer } from "./kit/display/text";
 import type { Rect } from "./layout";
-import type { CanvasUI } from "./toolkit";
+import { palette, type CanvasUI } from "./toolkit";
 
 const KIT: Readonly<Record<SignIcon, KitIcon>> = {
   shield: "shield",
@@ -83,4 +83,14 @@ export function drawRoomTile(
     roomSymbol(room),
     { color: INK },
   );
+}
+/** The colour of a room on every map. None: a place that has no area of its own. */
+export function roomColor(
+  room: Pick<StationRoom, "secret" | "area" | "access" | "district">,
+  district: (id: string) => string | undefined,
+): string | undefined {
+  if (room.secret) return undefined;
+  if (room.area === "restricted") return palette.red;
+  if (room.area === "private") return palette.gold;
+  return room.access === "public" ? district(room.district) : undefined;
 }

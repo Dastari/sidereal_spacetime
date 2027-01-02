@@ -539,6 +539,8 @@ export type MenuService = { id: string; label: string };
 /** Where the followed quest leads on this deck, and how far that is in metres. */
 export interface QuestGuide {
   waypoint?: boolean;
+  /** Not the quest but the destination that the player set on the map. */
+  chosen?: boolean;
   x: number;
   y: number;
   distance: number;
@@ -2132,7 +2134,7 @@ export function createGameUI(
       // At the upper edge there is no room over somebody.
       rawY = over > 40 ? over : (free?.y ?? at.y / ui.scale),
       { x, y } = guideHold.hold(
-        `${at.label}:${at.waypoint ?? ""}`,
+        `${at.label}:${at.waypoint ?? ""}:${at.chosen ?? ""}`,
         rawX,
         rawY,
         {
@@ -2157,7 +2159,7 @@ export function createGameUI(
         // Not under a panel: there it goes to the edge like every other mark.
         !instruments.some((r) => overlaps(mark, r)),
       marker: {
-        kind: "objective" as const,
+        kind: at.chosen ? ("waypoint" as const) : ("objective" as const),
         dx: x - ui.width / 2,
         dy: y - ui.height / 2,
         distance: at.distance,
