@@ -372,6 +372,29 @@ export function createHologramMap(
       });
     }
     candidates.sort((a, b) => b.first - a.first || b.area - a.area);
+    /** Other places in a room: first along it, then across. */
+    const aside = (id: string) => {
+      const { layer, middle, corners } = h.rooms.get(id)!,
+        [a, b, c] = corners as [StationPoint, StationPoint, StationPoint],
+        sides = [
+          [b[0] - a[0], b[1] - a[1]],
+          [c[0] - b[0], c[1] - b[1]],
+        ] as [StationPoint, StationPoint];
+      if (Math.hypot(...sides[0]) < Math.hypot(...sides[1])) sides.reverse();
+      return sides
+        .flatMap(([x, y]) => [
+          [x * 0.14, y * 0.14],
+          [x * -0.14, y * -0.14],
+          [x * 0.28, y * 0.28],
+          [x * -0.28, y * -0.28],
+        ])
+        .flatMap(
+          ([x, y]) =>
+            [
+              pixel(layer, middle[0] + x!, middle[1] + y!, now.above ? 0 : 1.5),
+            ].filter(Boolean) as (readonly [number, number])[],
+        );
+    };
     const districts = new Map(now.plan.districts.map((d) => [d.id, d]));
     for (const { room, at, w, h, area, first } of candidates) {
       const text = nameText(room.name),
@@ -379,30 +402,35 @@ export function createHologramMap(
         wide = textWidth(ui, text, size),
         fits = !!first || (wide < w * 0.9 && area > wide * 26 && h > 20),
         side = clamp(Math.sqrt(area) * 0.5, 16, 22);
-      const around = (w: number, h: number, up: number) => (dy: number) => ({
-        x: at[0] - w / 2,
-        y: at[1] - up + dy,
-        ...{ w, h },
-      });
+      const around =
+        (w: number, h: number, up: number) =>
+        ([x, y]: readonly [number, number]) => ({
+          x: x - w / 2,
+          y: y - up,
+          ...{ w, h },
+        });
       const both = around(Math.max(wide, TILE) + 6, TILE + size + 5, TILE + 1),
         name = around(wide + 6, 20, 10),
         sign = around(side + 2, side + 2, side / 2 + 1),
-        // Where somebody stands in the middle, a little nearer or further away.
-        shifts = h > 70 ? [0, h * 0.26, -h * 0.26] : [0],
-        find = (kind: typeof both) => shifts.map(kind).find(free);
+        // Where somebody stands in the middle, further along in the same room.
+        find = (kind: typeof both) =>
+          [at, ...(Math.max(w, h) > 70 ? aside(room.id) : [])]
+            .map(kind)
+            .find(free);
       let box: Rect | undefined,
         look: "both" | "name" | "sign" = "both";
       if (fits && (first || h > 44))
-        box = find(both) ?? (first ? both(0) : box);
+        box = find(both) ?? (first ? both(at) : box);
       if (!box && fits) [box, look] = [find(name), "name"];
       if (!box && area > 110) [box, look] = [find(sign), "sign"];
       if (!box) continue;
+      const x = box.x + box.w / 2;
       if (look !== "name") {
         const s = look === "both" ? TILE : side;
         drawRoomTile(
           ui,
           {
-            x: at[0] - s / 2,
+            x: x - s / 2,
             y: box.y + (look === "both" ? 0 : 1),
             ...{ w: s, h: s },
           },
@@ -415,7 +443,7 @@ export function createHologramMap(
       if (look !== "sign")
         write(
           text,
-          at[0] - wide / 2,
+          x - wide / 2,
           box.y + (look === "both" ? TILE + size / 2 + 3 : 10),
           size,
           first ? "#ffffff" : "#eaf4ff",

@@ -85,7 +85,7 @@ export const stationRoomHere = (spot: StationSpot | undefined) =>
   spot && placeOf(spot)?.here.room;
 
 /** The way from a spot to a room, for the lit line on the floor. With `seen`, only through places that the
- * character knows; to one they have only read about, the way that the signs show. */
+ * character knows; to one they have only read about, or know no way to, the way that the signs show. */
 export function stationWayTo(
   spot: StationSpot,
   room: string,
@@ -95,12 +95,14 @@ export function stationWayTo(
   if (!place) return;
   const { plan, here } = place,
     staff = plan.rooms.find(({ id }) => id === room)?.access === "staff";
-  return stationGuide(
-    seen?.has(room)
-      ? knownWays(plan, seen, staff ? "staff" : "public")
-      : waysOf(plan),
-    here,
-    room,
+  return (
+    (seen?.has(room)
+      ? stationGuide(
+          knownWays(plan, seen, staff ? "staff" : "public"),
+          here,
+          room,
+        )
+      : undefined) ?? stationGuide(waysOf(plan), here, room)
   );
 }
 
@@ -114,13 +116,10 @@ export function shipWayTo(
     berth = place?.plan.berths.find(({ id }) => id === berthId);
   return (
     berth &&
-    shipGuide(
-      seen.has(berthRoom(berth))
-        ? knownWays(place!.plan, seen, "staff")
-        : waysOf(place!.plan),
-      place!.here,
-      berthId,
-    )
+    ((seen.has(berthRoom(berth))
+      ? shipGuide(knownWays(place!.plan, seen, "staff"), place!.here, berthId)
+      : undefined) ??
+      shipGuide(waysOf(place!.plan), place!.here, berthId))
   );
 }
 /** Somebody who has come into this room needs the lit way no more. The one to a ship goes on through the
@@ -203,9 +202,23 @@ function knownOf(db: MapDb | undefined, stationId: string) {
 const places: StationMapPlaces = new Map();
 
 /** The next door, stair or lift on the way to a room, for the marker of a quest: straight at a far
- * room it would point through walls and away from the lit line. The distance is that of the whole way. */
-export function stationNextStep(spot: StationSpot, room: string) {
-  const way = stationWayTo(spot, room);
+ * room it would point through walls and away from the lit line. The distance is that of the whole way.
+ * With `lit`, along that way for as long as they are on it. */
+export function stationNextStep(
+  spot: StationSpot,
+  room: string,
+  lit?: StationGuide,
+) {
+  const here = lit && placeOf(spot)?.here,
+    at = here
+      ? lit.legs
+          .map(({ room, deck }) => deck === here.deck && room)
+          .lastIndexOf(here.room)
+      : -1,
+    way =
+      lit && at >= 0
+        ? { ...lit, legs: lit.legs.slice(at) }
+        : stationWayTo(spot, room);
   const plan = planOf(spot.station);
   if (!way || !plan) return;
   for (const [i, leg] of way.legs.entries()) {

@@ -599,6 +599,7 @@ import { LET_GO } from "@sidereal/sim/supercruise";
 import { characterEffects, levelStart } from "@sidereal/sim/progression";
 import {
   bodyOnScreen,
+  chosenLead,
   questLead,
   shownFrom,
   type QuestLead,
@@ -900,6 +901,8 @@ export default function App({
   const [stationWayLit, setStationWayLit] = useState<StationGuide>();
   const stationWayRef = useRef<StationGuide>(undefined);
   stationWayRef.current = stationWayLit;
+  /** The way that a followed quest lit. Any other one is a destination of the player. */
+  const jobWayRef = useRef<StationGuide>(undefined);
   /** A held world-view press that opens the cargo service straight into a move. */
   const cargoDrag = useRef<CargoServiceHost["drag"]>(undefined);
   const closeServicePanel = useCallback(() => {
@@ -1335,6 +1338,7 @@ export default function App({
   useEffect(() => () => talk.dispose(), [talk]);
   const questMusicRef = useRef<string | undefined>(undefined);
   const questWayRef = useRef<QuestLead>({});
+  const chosenLeadRef = useRef<QuestLead["deck"]>(undefined);
   /** Where something of a quest lies in space, wherever the player is now. */
   const questInSpaceRef = useRef<(target: QuestTarget) => QuestLead["space"]>(
     () => undefined,
@@ -1350,9 +1354,11 @@ export default function App({
       guide(room) {
         const spot = stationSpot.current,
           way = spot && stationWayTo(spot, room);
-        if (way) setStationWayLit(way);
+        if (way) setStationWayLit((jobWayRef.current = way));
         return !!way;
       },
+      ownWay: () =>
+        !!stationWayRef.current && stationWayRef.current !== jobWayRef.current,
       chart(target) {
         const place = questInSpaceRef.current(target);
         return (
@@ -4515,6 +4521,15 @@ export default function App({
     gates: c?.db.visibleTransitGates.iter(),
   });
   questWayRef.current = questWay;
+  chosenLeadRef.current =
+    c && ready && stationWayLit && stationWayLit !== jobWayRef.current
+      ? chosenLead({
+          spot: stationSpot.current,
+          way: stationWayLit,
+          job: quests.target(),
+          ownShip: ownShipDoor(c.db, stationWayLit.berth),
+        })
+      : undefined;
   // With a berth asked for, or in the middle of a flight, they have something to do.
   spaceIdea.current =
     ideas &&
@@ -8968,7 +8983,8 @@ export default function App({
                   berth: berthNow,
                   questGuide: () => {
                     if (loadingRef.current) return;
-                    const at = questWayRef.current.deck,
+                    const chosen = chosenLeadRef.current,
+                      at = chosen ?? questWayRef.current.deck,
                       { localX, localY } = sceneState.current;
                     // On another deck the way on the floor leads to the stairs.
                     if (
@@ -8991,6 +9007,7 @@ export default function App({
                         ...point,
                         label: at.label,
                         waypoint: at.waypoint,
+                        chosen: !!chosen,
                         distance,
                         sign: at.room
                           ? view.current?.doorSign(at.room, at.x, at.y)

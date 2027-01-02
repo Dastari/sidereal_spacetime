@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { stationWaysView, type StationWaysInput } from "./station-ways";
-import { questLead } from "./quest-lead";
+import { chosenLead, questLead } from "./quest-lead";
 import {
   shipWayTo,
   stationNextStep,
@@ -389,4 +389,43 @@ it("leads up to the hatch of the own ship, and to the door of its hangar", () =>
   const other = stationWayTo(spot, "security", seen)!;
   expect(wayIsDone(plan, other, "security")).toBe(true);
   expect(wayIsDone(plan, other, "atrium")).toBe(false);
+});
+
+it("marks the destination of the map door by door, before the job", () => {
+  const plan = KEYSTONE_PLAN,
+    spot = (deck: number, x: number, y: number) => ({
+      station: { ...station, planRevision: plan.revision },
+      ...{ deck, x, y },
+    }),
+    street = spot(2, 60, 60),
+    seen = new Set(plan.rooms.map(({ id }) => id));
+  const way = stationWayTo(street, "general", seen)!;
+  const first = chosenLead({ spot: street, way });
+  expect(first).toMatchObject({ waypoint: true, room: "street", deck: 2 });
+  // Along the way of the map, which goes only through what they know, not along the shortest one.
+  const gate = way.legs[1]!.room,
+    round = stationWayTo(
+      street,
+      "general",
+      new Set([...seen].filter((id) => id !== gate)),
+    )!;
+  expect(round.legs.map(({ room }) => room)).not.toContain(gate);
+  expect(chosenLead({ spot: street, way: round })).not.toEqual(first);
+  // Where the job leads into the same room, its own mark is the better one.
+  const job = { kind: "station", planId: plan.id, room: "general" } as const;
+  expect(chosenLead({ spot: street, way, job })).toBeUndefined();
+  expect(
+    chosenLead({ spot: street, way, job: { ...job, room: "wharf" } }),
+  ).toEqual(first);
+  // To the ship as far as its hatch.
+  const ship = shipWayTo(street, "N2", seen)!,
+    ownShip = { deck: 2, x: 134, y: 137 };
+  expect(chosenLead({ spot: street, way: ship, ownShip })?.label).toBe(
+    "To your ship",
+  );
+  expect(
+    chosenLead({ spot: spot(2, 120, 133), way: ship, ownShip }),
+  ).toMatchObject({ x: 134, y: 137, label: "Your ship" });
+  // It has left: nothing to walk to.
+  expect(chosenLead({ spot: street, way: ship })).toBeUndefined();
 });

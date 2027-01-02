@@ -56,7 +56,7 @@ function open(
     right(name: string) {
       const { x, y, w, h } = f.find(name).rect;
       f.find(name).context!({
-        ...{ x: x + w / 2, y: y + h / 2, button: 2, shiftKey: false },
+        ...{ x: x + w / 2, y: y + h * 0.75, button: 2, shiftKey: false },
       });
       f.paint();
     },
@@ -95,6 +95,22 @@ describe("a destination from a right click", () => {
     f.click("Set destination");
     const { hangar } = plan.berths.find(({ id }) => id === "P1")!;
     expect(guide).toHaveBeenLastCalledWith(hangar, true);
+  });
+  it("leads along the signs where no way is known, and names no room on it", () => {
+    const { f, guide, words } = open({
+      here: { wing: "main", deck: 2, room: "street", at: [60, 60] },
+      known: { seen: new Set(["street", "wharf", "general"]), told: new Set() },
+    });
+    f.click(`station-map-places:${OWN_SHIP}`);
+    const said = words();
+    expect(said).toContain("Follow the station signs");
+    expect(said).toContain("Your ship is at Berth N2");
+    expect(said).not.toMatch(/atrium|security|market row/i);
+    f.click("Set destination");
+    expect(guide).toHaveBeenLastCalledWith("wharf", true);
+    f.click("station-map-places:general");
+    f.click("Set destination");
+    expect(guide).toHaveBeenLastCalledWith("general");
   });
   it("offers nothing where they stand or to where no way is known", () => {
     const { f, guide, right } = open({
@@ -187,6 +203,38 @@ describe("the view", () => {
   });
 });
 describe("what somebody knows", () => {
+  it("moves a name aside only within its own room", () => {
+    const names = plan.rooms.filter((r) => r.deck === 2 && !r.secret);
+    for (const at of [
+      [120, 133],
+      [142, 133],
+      [134, 117],
+    ] as const) {
+      const room = at[1] > 128 ? "wharf" : "arrivals",
+        { f, guide } = open({
+          here: { wing: "main", deck: 2, room, at: [...at] },
+          known: {
+            seen: new Set(["wharf", "arrivals", "security", "lounge"]),
+            told: new Set(),
+          },
+        });
+      let shown = 0;
+      for (const { id } of names) {
+        const name = `station-map-room-${id}`;
+        if (id === room || !f.has(name)) continue;
+        const { x, y, w, h } = f.find(name).rect;
+        // What lies on the floor under its sign, asked of the picture and not of the sign.
+        f.find("station-map-plot").context!({
+          ...{ x: x + w / 2, y: y + h * 0.75, button: 2, shiftKey: false },
+        });
+        f.paint();
+        f.click("Set destination");
+        expect(guide, id).toHaveBeenLastCalledWith(id);
+        shown++;
+      }
+      expect(shown).toBeGreaterThan(1);
+    }
+  });
   it("has no shape, no name and no place for a room that they have not seen", () => {
     const secret = {
         ...plan,

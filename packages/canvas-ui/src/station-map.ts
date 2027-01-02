@@ -548,10 +548,11 @@ export function createStationMap(
     const ship = id === OWN_SHIP ? shipBerth : undefined,
       room = roomOf(ship ? berthRoom(ship) : id);
     if (!room) return undefined;
-    if (ship) return shipGuide(waysTo(room), here, ship.id);
-    return room.id === here.room
-      ? undefined
-      : stationGuide(waysTo(room), here, room.id);
+    if (!ship && room.id === here.room) return undefined;
+    const by = (ways: StationWays) =>
+      ship ? shipGuide(ways, here, ship.id) : stationGuide(ways, here, room.id);
+    // Whoever woke up in the clinic knows no way back: then along the signs.
+    return by(waysTo(room)) ?? by(signWays!);
   };
 
   function learn(state: StationMapState) {
@@ -613,10 +614,13 @@ export function createStationMap(
       placesKey = at;
       places = mapPlaces(ways!, here, known).map((p) =>
         // Ways through staff doors, and along the signs.
-        p.distance === undefined && here && (p.told || p.staff)
+        p.distance === undefined && here
           ? {
               ...p,
-              distance: waysTo(roomOf(p.room)!).next(here, p.room)?.distance,
+              distance: (
+                waysTo(roomOf(p.room)!).next(here, p.room) ??
+                signWays!.next(here, p.room)
+              )?.distance,
             }
           : p,
       );
@@ -1286,9 +1290,14 @@ export function createStationMap(
     };
     const top = r.y + (line ? 84 : 62);
     if (guide && button.y - top > 24) {
-      const steps = told
-        ? ["Follow the station signs"]
-        : guideSteps(plan, guide);
+      const steps = guideSteps(plan, guide);
+      // Of rooms that they have not seen, the signs tell and not the map.
+      if (told || guide.legs.some((leg) => !seenRoom(leg.room)))
+        steps.splice(
+          0,
+          steps.length - (ship ? 1 : 0),
+          "Follow the station signs",
+        );
       ui.paragraph(
         steps.join(". ") + ".",
         { x, y: top, w, h: button.y - top - 6 },
@@ -1312,7 +1321,7 @@ export function createStationMap(
       {
         icon: lit ? "close" : "route",
         variant: lit ? "secondary" : "primary",
-        disabled: !guide,
+        disabled: !guide && !lit,
         reason:
           !ship && room.id === here.room
             ? "You are already here"

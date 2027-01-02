@@ -10,6 +10,7 @@ import { middleOf } from "./places";
 import type { QuestTarget } from "./quests";
 import type { StationSpot } from "./station-arena";
 import { stationNextStep } from "./station-map-service";
+import type { StationGuide } from "@sidereal/content/station-wayfinding";
 
 export interface LeadInput {
   target: QuestTarget | undefined;
@@ -19,6 +20,8 @@ export interface LeadInput {
   ownShip?: { deck: number; x: number; y: number };
   /** The own ship is not at a berth here: the shuttle at the berth boards goes there. */
   shuttle?: boolean;
+  /** The way there that is lit, to go along that one. */
+  way?: StationGuide;
   /** On foot on the own ship. */
   aboard?: {
     helm?: { x: number; y: number };
@@ -145,7 +148,7 @@ export function questLead(input: LeadInput): QuestLead {
         goal &&
         goal !== here &&
         !(person && canStartTalk(person, { ...spot, room: here }))
-          ? stationNextStep(spot, goal)
+          ? stationNextStep(spot, goal, input.way)
           : undefined;
     if (next) {
       const { direction, ...step } = next;
@@ -226,4 +229,38 @@ export function questLead(input: LeadInput): QuestLead {
   return gate && !more.length
     ? { space: { x: gate.x, y: gate.y, lines: [nameText(gate.name)] } }
     : {};
+}
+
+/** The mark of the destination that a player set on the station map: door by door to that room, or to the
+ * hatch of their ship. None where the followed quest leads to the same room, for it has a better one. */
+export function chosenLead({
+  spot,
+  way,
+  job,
+  ownShip,
+}: Pick<LeadInput, "spot" | "way" | "ownShip"> & {
+  /** What the followed quest leads to. */
+  job?: QuestTarget;
+}): QuestLead["deck"] {
+  const station = spot && hostedStation(spot.station);
+  if (!station || !way) return undefined;
+  const person =
+      job?.kind === "station" && job.person
+        ? npcPlaces(station).get(job.person)
+        : undefined,
+    jobRoom =
+      job?.kind !== "station" || job.planId !== station.plan.id
+        ? undefined
+        : person
+          ? station.roomAt(person.deck, person.x, person.y)?.id
+          : job.room;
+  if (!way.berth && jobRoom === way.to) return undefined;
+  return questLead({
+    ...{ spot, way, stations: [] },
+    ...(way.berth
+      ? { ownShip, target: { kind: "helm" } }
+      : {
+          target: { kind: "station", planId: station.plan.id, room: way.to },
+        }),
+  }).deck;
 }
