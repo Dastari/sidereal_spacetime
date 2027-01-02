@@ -61,16 +61,20 @@ it("composites a full-canvas UI and restores a cropped3D camera viewport", () =>
   });
   ui.layer!.onAfterRenderObservable.notifyObservers(ui.layer!);
   expect(engine.currentViewport).toMatchObject(cropped);
-  // The marks that follow the world, and the panels over them.
+  // The marks that follow the world, a hologram of a map, and the panels over them.
   expect(scene.layers.map((l) => l.name)).toEqual([
     "game-interface-lines",
     "game-interface-marks",
+    "game-interface-hologram",
     "game-interface",
   ]);
   // Nothing marked yet — nor holding the first scene draw behind a loading cover —
   // must hold up the first picture of the game.
   expect(scene.layers[1]!.texture!.isReady()).toBe(true);
-  expect(scene.layers[2]!.texture!.isReady()).toBe(true);
+  expect(scene.layers[3]!.texture!.isReady()).toBe(true);
+  // Nobody has a map open.
+  expect(scene.layers[2]!.isEnabled).toBe(false);
+  expect(scene.layers[2]!.isReady()).toBe(true);
   ui.dispose();
   scene.dispose();
   engine.dispose();
