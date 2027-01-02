@@ -12,6 +12,10 @@
     "node": "^24.22.1 || >=26.12.1 <27"
   },
   "scripts": {
+    "roadmap:refresh": "python3 -m scripts.roadmap.publish",
+    "roadmap:sample": "python3 -m scripts.roadmap.sample",
+    "roadmap:update": "python3 -m scripts.roadmap.publish --data-only --offline",
+    "roadmap:test": "python3 -m unittest scripts.test_roadmap && node --test scripts/roadmap/delivery.test.mjs",
     "setup": "python3 scripts/dev.py setup",
     "dev": "python3 scripts/dev.py up",
     "stop": "python3 scripts/dev.py down",

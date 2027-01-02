@@ -1,3 +1,4 @@
+import { roadmap } from "./public_roadmap.mjs";
 import { gameGateway } from "./public_game_gateway.mjs";
 import { assetDelivery } from "./glb_delivery.mjs";
 import { gameStatus } from "./public_status.mjs";
@@ -24,6 +25,7 @@ export default {
           gameStatus({ target, database: policy.database }),
         );
         server.middlewares.use(gateway.middleware);
+        server.middlewares.use(roadmap());
         server.middlewares.use(assetDelivery(root));
       },
     },
