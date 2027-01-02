@@ -6,6 +6,7 @@ import { CanvasTexture } from "@sidereal/render/canvas-texture";
 import { drawInterface, interfaceWork } from "@sidereal/render/interface-work";
 import { BandLayer } from "./band-layer";
 import type { Rect } from "./layout";
+import { HologramLayer } from "./hologram-layer";
 import { LineLayer } from "./line-layer";
 import type { CanvasSurface } from "./toolkit";
 
@@ -50,7 +51,7 @@ export const sceneSurface =
         if (previousViewport) engine.setViewport(previousViewport);
       });
     };
-    // Drawn in this order: lines, marks, panels.
+    // Drawn in this order: lines, marks, a hologram, panels.
     const lines = new LineLayer("game-interface-lines", scene);
     whole(lines);
     const stopLinesPrepare = lines.prepare();
@@ -59,6 +60,9 @@ export const sceneSurface =
     // Empty, but sent: a texture that never was keeps the whole scene "not ready",
     // and the game then opens only after its 20 s of patience.
     marks.texture.update(true);
+    const hologram = new HologramLayer("game-interface-hologram", scene);
+    whole(hologram);
+    const stopHologramPrepare = hologram.prepare();
     const main = layerOf("game-interface");
     // Send the empty main layer too: when WebGPU holds the first scene draw under the
     // loading cover until scene.isReady(), onBeforeCameraRenderObservable has not fired yet.
@@ -70,6 +74,7 @@ export const sceneSurface =
       paint();
       lines.render();
       marks.layer.render();
+      hologram.render();
       main.layer.render();
     });
     scene.doNotHandleCursors = true;
@@ -80,6 +85,7 @@ export const sceneSurface =
       ...main,
       marks,
       lines,
+      hologram,
       cameraMoved() {
         const m = scene.getTransformMatrix?.()?.m;
         if (!m || m.length < 16) return false;
@@ -99,6 +105,7 @@ export const sceneSurface =
       measure: (read) => interfaceWork.set(scene, read),
       stop() {
         stopLinesPrepare();
+        stopHologramPrepare();
         drawInterface.delete(scene);
         scene.onBeforeCameraRenderObservable.remove(observer);
       },

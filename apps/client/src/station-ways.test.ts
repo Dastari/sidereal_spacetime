@@ -1,7 +1,12 @@
 import { expect, it } from "vitest";
 import { stationWaysView, type StationWaysInput } from "./station-ways";
-import { questLead } from "./quest-lead";
-import { stationNextStep, stationWayTo } from "./station-map-service";
+import { chosenLead, questLead } from "./quest-lead";
+import {
+  shipWayTo,
+  stationNextStep,
+  stationWayTo,
+  wayIsDone,
+} from "./station-map-service";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { KEYSTONE_SERVICES } from "@sidereal/content/station-services";
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
@@ -354,4 +359,73 @@ it("offers the crank only when the door's own cell is empty", () => {
   });
   expect(look(1n).notice).toEqual({ kind: "no-power", way: "door" });
   expect(look(1n, true).door(id)?.label).toBe("Crank shut");
+});
+
+it("leads up to the hatch of the own ship, and to the door of its hangar", () => {
+  const spot = { station, deck: 2, x: 130, y: 123 },
+    plan = KEYSTONE_PLAN,
+    seen = new Set(plan.rooms.filter((r) => !r.secret).map(({ id }) => id));
+  for (const berth of plan.berths) {
+    if (berth.kind === "eva") continue;
+    const way = shipWayTo(spot, berth.id, seen)!,
+      room = plan.rooms.find(({ id }) => id === way.to)!;
+    expect(way.berth, berth.id).toBe(berth.id);
+    if (berth.hangar) {
+      expect(way.to, berth.id).toBe(berth.hangar);
+      // The ship stands before whoever comes in, so the way is done.
+      expect(wayIsDone(plan, way, room.id)).toBe(true);
+      continue;
+    }
+    const [x, y] = way.legs.at(-1)!.points.at(-1)!;
+    expect(Math.hypot(x - berth.at[0], y - berth.at[1]), berth.id).toBeLessThan(
+      4,
+    );
+    expect(way.distance).toBeGreaterThan(
+      stationWayTo(spot, room.id, seen)?.distance ?? 0,
+    );
+    // In the hall of the berths it goes on to the right one.
+    expect(wayIsDone(plan, way, room.id)).toBe(false);
+  }
+  const other = stationWayTo(spot, "security", seen)!;
+  expect(wayIsDone(plan, other, "security")).toBe(true);
+  expect(wayIsDone(plan, other, "atrium")).toBe(false);
+});
+
+it("marks the destination of the map door by door, before the job", () => {
+  const plan = KEYSTONE_PLAN,
+    spot = (deck: number, x: number, y: number) => ({
+      station: { ...station, planRevision: plan.revision },
+      ...{ deck, x, y },
+    }),
+    street = spot(2, 60, 60),
+    seen = new Set(plan.rooms.map(({ id }) => id));
+  const way = stationWayTo(street, "general", seen)!;
+  const first = chosenLead({ spot: street, way });
+  expect(first).toMatchObject({ waypoint: true, room: "street", deck: 2 });
+  // Along the way of the map, which goes only through what they know, not along the shortest one.
+  const gate = way.legs[1]!.room,
+    round = stationWayTo(
+      street,
+      "general",
+      new Set([...seen].filter((id) => id !== gate)),
+    )!;
+  expect(round.legs.map(({ room }) => room)).not.toContain(gate);
+  expect(chosenLead({ spot: street, way: round })).not.toEqual(first);
+  // Where the job leads into the same room, its own mark is the better one.
+  const job = { kind: "station", planId: plan.id, room: "general" } as const;
+  expect(chosenLead({ spot: street, way, job })).toBeUndefined();
+  expect(
+    chosenLead({ spot: street, way, job: { ...job, room: "wharf" } }),
+  ).toEqual(first);
+  // To the ship as far as its hatch.
+  const ship = shipWayTo(street, "N2", seen)!,
+    ownShip = { deck: 2, x: 134, y: 137 };
+  expect(chosenLead({ spot: street, way: ship, ownShip })?.label).toBe(
+    "To your ship",
+  );
+  expect(
+    chosenLead({ spot: spot(2, 120, 133), way: ship, ownShip }),
+  ).toMatchObject({ x: 134, y: 137, label: "Your ship" });
+  // It has left: nothing to walk to.
+  expect(chosenLead({ spot: street, way: ship })).toBeUndefined();
 });

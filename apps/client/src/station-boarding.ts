@@ -99,12 +99,19 @@ function floatingAhead(
 }
 /** In front of the hatch behind which the ship of somebody ashore is docked, or of its stairs when they
  * stand beside it in its hangar. */
-export function ownShipDoor(db: DbConnection["db"]) {
+export function ownShipDoor(db: DbConnection["db"], berthId?: string) {
   const actor = activeCharacter(db),
     visit = [...db.ownStationVisit.iter()].find(
       (row) => row.characterId === actor?.id && row.stationId === actor.shipId,
     ),
-    claim = visit && db.ownStationBerth.shipId.find(visit.returnShipId),
+    claim =
+      visit &&
+      (berthId === undefined
+        ? db.ownStationBerth.shipId.find(visit.returnShipId)
+        : [...db.ownStationBerth.iter()].find(
+            (row) =>
+              row.stationId === visit.stationId && row.berthId === berthId,
+          )),
     host =
       claim &&
       claim.stationId === visit.stationId &&

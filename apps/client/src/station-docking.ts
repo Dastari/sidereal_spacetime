@@ -133,6 +133,22 @@ export function shipHalfSize(db: Db, shipId: string) {
   const half = (i: 0 | 1) => Math.max(...hull.map((at) => Math.abs(at[i])));
   return { length: half(1), width: half(0) };
 }
+/** The own ship at a berth of this station: the one they came with, or else any other of theirs. */
+export function ownShipAt(db: Db, stationId: string | undefined) {
+  const came = [...db.ownStationVisit.iter()][0]?.returnShipId,
+    docked = [...db.ownStationBerth.iter()].filter(
+      (row) => row.stationId === stationId && row.phase === "docked",
+    ),
+    claim = docked.find(({ shipId }) => shipId === came) ?? docked[0],
+    half = claim && shipHalfSize(db, claim.shipId);
+  return (
+    claim && {
+      berth: claim.berthId,
+      name: db.ownShips.id.find(claim.shipId)?.name ?? "",
+      ...(half && { size: [half.length * 2, half.width * 2] as const }),
+    }
+  );
+}
 function traffic(db: Db, stationId: string, ownShipId: string): BerthTraffic {
   const taken = new Set<string>(),
     closed = new Set<string>();

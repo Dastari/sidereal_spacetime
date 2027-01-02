@@ -53,6 +53,8 @@ export interface QuestHost {
   spot(): StationSpot | undefined;
   /** Lights the way to a room on the floor. False where there is none, as on a gangway. */
   guide(room: string): boolean;
+  /** The player set a destination on the map. The next step of a quest does not take it away. */
+  ownWay?(): boolean;
   /** The character whose quests these are, once the server has sent them. */
   who?(): string | undefined;
   /** Opens the chart where this leads. False where it cannot show it. */
@@ -710,7 +712,8 @@ export function createQuests(host: QuestHost) {
           : "";
     if (key === guided) return;
     const room = row && roomOf(row.leadsTo, spot);
-    if (!room || host.guide(room)) guided = key;
+    if (!room) guided = key;
+    else if (!(guided && host.ownWay?.()) && host.guide(room)) guided = key;
   }
   /** For the Station Map: where tracked quests lead on this station, and who else has work there. */
   function pins(): StationMapQuestPin[] {

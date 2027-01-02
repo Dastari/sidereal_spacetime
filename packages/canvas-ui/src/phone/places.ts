@@ -75,42 +75,52 @@ export function roomChoices(
 export function decks(
   ui: CanvasUI,
   r: Rect,
-  values: readonly number[],
-  shown: number,
-  change: (d: number) => void,
+  /** Nothing stands for all of them at once. */
+  values: readonly (number | undefined)[],
+  shown: number | undefined,
+  change: (d: number | undefined) => void,
 ) {
+  const name = (d: number | undefined, long: boolean) =>
+    d === undefined
+      ? long
+        ? "All decks"
+        : "All"
+      : long
+        ? "Deck " + d
+        : `${d}`;
   const w = (r.w + 8) / values.length - 8;
   if (w >= 48) {
     values.forEach((d, i) =>
       drawButton(
         ui,
-        "station-map-deck-" + d,
-        w >= 76 ? "Deck " + d : String(d),
+        "station-map-deck-" + (d ?? "all"),
+        name(d, w >= 76),
         { ...r, x: r.x + i * (w + 8), w, h: 48 },
         () => change(d),
-        { selected: d === shown, fontSize: 15, description: "Deck " + d },
+        { selected: d === shown, fontSize: 15, description: name(d, true) },
       ),
     );
     return;
   }
   const pos = values.indexOf(shown);
   for (const dir of [-1, 1]) {
-    const next = values[pos + dir];
+    const at = pos + dir,
+      none = at < 0 || at >= values.length;
     drawButton(
       ui,
       "station-map-step-" + dir,
       dir < 0 ? "↑" : "↓",
       { x: r.x + (dir < 0 ? 0 : r.w - 48), y: r.y, w: 48, h: 48 },
       () => {
-        if (next !== undefined) change(next);
+        if (!none) change(values[at]);
       },
       {
-        disabled: next === undefined,
+        disabled: none,
         description: dir < 0 ? "Higher deck" : "Lower deck",
       },
     );
   }
-  drawText(ui, String(shown), r.x + r.w / 2, r.y + 14, {
+  drawText(ui, name(shown, r.w > 190), r.x + r.w / 2, r.y + 14, {
     align: "center",
     size: 16,
     width: r.w - 100,

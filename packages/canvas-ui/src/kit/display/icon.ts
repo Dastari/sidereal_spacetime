@@ -190,9 +190,10 @@ export function drawIcon(
     c.strokeStyle = color;
   }
   if (tint) {
-    c.globalAlpha = options.tint ?? 0.24;
+    const alpha = c.globalAlpha;
+    c.globalAlpha = alpha * (options.tint ?? 0.24);
     c.fill(tint);
-    c.globalAlpha = 1;
+    c.globalAlpha = alpha;
   }
   if (options.glow) {
     c.shadowColor = color;
